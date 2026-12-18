@@ -32,6 +32,12 @@ extension Label: _LabelDescriptorProvider {
     }
 }
 
+extension Button: _LabelDescriptorProvider {
+    func _extractLabel() -> _ExtractedLabel {
+        _ExtractedLabel(title: title ?? "", systemImage: systemImage)
+    }
+}
+
 extension TupleView: _LabelDescriptorProvider {
     func _extractLabel() -> _ExtractedLabel {
         var title = ""
@@ -84,7 +90,7 @@ protocol _SelectionEntryProvider {
 }
 
 @MainActor
-private func _extractEntries<V: View>(from view: V) -> [_SelectionEntry] {
+func _extractEntries<V: View>(from view: V) -> [_SelectionEntry] {
     if let provider = view as? any _SelectionEntryProvider {
         return provider._collectSelectionEntries()
     }

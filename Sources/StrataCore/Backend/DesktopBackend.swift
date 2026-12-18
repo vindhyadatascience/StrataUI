@@ -55,6 +55,11 @@ public enum WidgetKind: String, Equatable, Hashable, Sendable {
     case navigationStack
     case navigationSplitView
     case navigationLink
+    case hSplitView
+    case vSplitView
+    case inspector
+    case searchBar
+    case swipeActions
     case tabView
     case toolbar
     case window
@@ -111,6 +116,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var tabIcons: [String]?
     public var canGoBack: Bool?
     public var navigationDepth: Int?
+    public var columnVisibility: String?
+    public var sortColumnIndex: Int?
+    public var sortAscending: Bool?
     public var gridColumnCount: Int?
     public var spacing: Double?
     public var horizontalAlignment: HorizontalAlignment?

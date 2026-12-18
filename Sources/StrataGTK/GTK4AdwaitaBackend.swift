@@ -127,6 +127,11 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         case .navigationStack: return "AdwNavigationView"
         case .navigationSplitView: return "AdwNavigationSplitView"
         case .navigationLink: return "GtkButton(.flat)"
+        case .hSplitView: return "GtkPaned(Horizontal)"
+        case .vSplitView: return "GtkPaned(Vertical)"
+        case .inspector: return "AdwOverlaySplitView"
+        case .searchBar: return "GtkSearchEntry"
+        case .swipeActions: return "GtkBox(SwipeActions)"
         case .tabView: return "AdwViewStack+AdwViewSwitcher"
         case .toolbar: return "AdwHeaderBar"
         case .group: return "GtkBox"
@@ -504,12 +509,14 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4)
         case .contentUnavailable:
             return adw_status_page_new()
-        case .vStack, .grid, .lazyVGrid, .table, .form, .section, .group, .tabView, .navigationStack, .toolbar, .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
+        case .vStack, .grid, .lazyVGrid, .vSplitView, .table, .form, .section, .group, .tabView, .navigationStack, .toolbar, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
             return gtk_box_new(GTK_ORIENTATION_VERTICAL, spacing)
-        case .hStack, .gridRow, .lazyHGrid, .tableRow:
+        case .hStack, .gridRow, .lazyHGrid, .hSplitView, .inspector, .tableRow:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, spacing)
+        case .searchBar:
+            return gtk_entry_new()
         case .zStack:
             return gtk_overlay_new()
         case .scrollView:

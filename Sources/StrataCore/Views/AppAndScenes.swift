@@ -57,6 +57,43 @@ public struct CommandMenuDescriptor: Equatable, Sendable {
     }
 }
 
+/// SwiftUI-compatible `CommandMenu` builder for declarative desktop menu bar items.
+@MainActor
+public struct CommandMenu<Content: View> {
+    public let title: String
+    public let content: Content
+
+    public init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    public func asDescriptor() -> CommandMenuDescriptor {
+        let entries = _extractEntries(from: content)
+        let items = entries.compactMap { entry -> MenuCommandItem? in
+            guard !entry.title.isEmpty else { return nil }
+            return MenuCommandItem(title: entry.title)
+        }
+        return CommandMenuDescriptor(title: title, items: items)
+    }
+}
+
+@resultBuilder
+@MainActor
+public enum CommandsBuilder {
+    public static func buildBlock(_ menus: CommandMenuDescriptor...) -> [CommandMenuDescriptor] {
+        menus
+    }
+
+    public static func buildExpression<Content: View>(_ menu: CommandMenu<Content>) -> CommandMenuDescriptor {
+        menu.asDescriptor()
+    }
+
+    public static func buildExpression(_ descriptor: CommandMenuDescriptor) -> CommandMenuDescriptor {
+        descriptor
+    }
+}
+
 // MARK: - Scenes & App Protocol
 
 @MainActor
@@ -101,6 +138,10 @@ public struct WindowGroup<Content: View>: Scene {
         var copy = self
         copy.commandMenus.append(contentsOf: menus)
         return copy
+    }
+
+    public func commands(@CommandsBuilder _ builder: () -> [CommandMenuDescriptor]) -> WindowGroup<Content> {
+        commands(builder())
     }
 
     /// Mounts this window scene's root view into a `Reconciler`.

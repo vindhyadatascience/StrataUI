@@ -177,13 +177,37 @@ public struct ScrollView<Content: View>: _BuiltinView {
     }
 }
 
-public struct List<Content: View>: _BuiltinView {
+public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
+    private enum SelectionMode {
+        case none
+        case single(Binding<SelectionValue?>)
+        case multiple(Binding<Set<SelectionValue>>)
+    }
+
+    private let selectionMode: SelectionMode
     public let content: Content
 
-    public init(@ViewBuilder content: () -> Content) {
+    public init(@ViewBuilder content: () -> Content) where SelectionValue == Never {
+        self.selectionMode = .none
+        self.content = content()
+    }
+
+    public init(
+        selection: Binding<SelectionValue?>,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.selectionMode = .single(selection)
+        self.content = content()
+    }
+
+    public init(
+        selection: Binding<Set<SelectionValue>>,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.selectionMode = .multiple(selection)
         self.content = content()
     }
 
@@ -195,9 +219,43 @@ public struct List<Content: View>: _BuiltinView {
     ) {
         var props = WidgetProperties()
         modifiers.applying(to: &props, environment: environment)
+
+        let entries: [_SelectionEntry]
+        let selectionHandler: (@MainActor (Int) -> Void)?
+        switch selectionMode {
+        case .none:
+            entries = []
+            selectionHandler = nil
+        case .single(let binding):
+            entries = _extractEntries(from: content)
+            if let selected = binding.wrappedValue {
+                let boxed = AnyHashable(selected)
+                props.selectedIndex = entries.firstIndex(where: { $0.tag == boxed })
+            }
+            selectionHandler = { idx in
+                guard idx >= 0 && idx < entries.count,
+                      let value = entries[idx].tag?.base as? SelectionValue else { return }
+                binding.wrappedValue = value
+            }
+        case .multiple(let binding):
+            entries = _extractEntries(from: content)
+            selectionHandler = { idx in
+                guard idx >= 0 && idx < entries.count,
+                      let value = entries[idx].tag?.base as? SelectionValue else { return }
+                var next = binding.wrappedValue
+                if next.contains(value) {
+                    next.remove(value)
+                } else {
+                    next.insert(value)
+                }
+                binding.wrappedValue = next
+            }
+        }
+
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .list, properties: props)
+            descriptor: WidgetDescriptor(kind: .list, properties: props),
+            selectionChanged: selectionHandler
         )
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
@@ -280,63 +338,5 @@ public struct Group<Content: View>: _BuiltinView {
             parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
-    }
-}
-
-// MARK: - Adaptive Desktop & Mobile Navigation Containers
-
-/// Adaptive split-view container mapping to:
-/// - WinUI 3 `NavigationView` (`PaneDisplayMode.Auto`) on Windows
-/// - libadwaita `AdwNavigationSplitView` on Linux
-/// - Apple `NavigationSplitView` on iOS/iPadOS/macOS
-public struct NavigationSplitView<Sidebar: View, Detail: View>: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
-    public let sidebar: Sidebar
-    public let detail: Detail
-
-    public init(
-        @ViewBuilder sidebar: () -> Sidebar,
-        @ViewBuilder detail: () -> Detail
-    ) {
-        self.sidebar = sidebar()
-        self.detail = detail()
-    }
-
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        var props = WidgetProperties()
-        modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props)
-        )
-
-        let sidebarID = node.identity.appending(.slot(0))
-        let detailID = node.identity.appending(.slot(1))
-
-        let sidebarNode = reconciler.reconcile(
-            view: sidebar,
-            existing: node.childrenByIdentity[sidebarID],
-            identity: sidebarID,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-        let detailNode = reconciler.reconcile(
-            view: detail,
-            existing: node.childrenByIdentity[detailID],
-            identity: detailID,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-
-        reconciler.attachChildren([sidebarNode, detailNode], to: node)
     }
 }

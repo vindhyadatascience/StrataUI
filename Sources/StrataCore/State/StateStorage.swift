@@ -25,6 +25,40 @@ public struct DismissAction {
     }
 }
 
+@MainActor
+public struct OpenWindowAction {
+    private let handler: @MainActor (_ id: String?, _ value: AnyHashable?) -> Void
+
+    public init(_ handler: @escaping @MainActor (_ id: String?, _ value: AnyHashable?) -> Void = { _, _ in }) {
+        self.handler = handler
+    }
+
+    public func callAsFunction(id: String) {
+        handler(id, nil)
+    }
+
+    public func callAsFunction<D: Hashable>(value: D) {
+        handler(nil, AnyHashable(value))
+    }
+
+    public func callAsFunction<D: Hashable>(id: String, value: D) {
+        handler(id, AnyHashable(value))
+    }
+}
+
+@MainActor
+public struct OpenURLAction {
+    private let handler: @MainActor (URL) -> Void
+
+    public init(_ handler: @escaping @MainActor (URL) -> Void = { _ in }) {
+        self.handler = handler
+    }
+
+    public func callAsFunction(_ url: URL) {
+        handler(url)
+    }
+}
+
 // MARK: - EnvironmentKey & EnvironmentValues
 
 public protocol EnvironmentKey {
@@ -61,6 +95,8 @@ public struct EnvironmentValues {
     private var storage: [ObjectIdentifier: Any] = [:]
     private var typedObjects: [ObjectIdentifier: AnyObject] = [:]
     public var dismiss: DismissAction = DismissAction()
+    public var openWindow: OpenWindowAction = OpenWindowAction()
+    public var openURL: OpenURLAction = OpenURLAction()
     var navigationCoordinator: NavigationCoordinator? = nil
     var autoDismissOnButtonAction: (@MainActor () -> Void)? = nil
 

@@ -37,6 +37,7 @@ public struct DropInSampleView: View {
     @State private var advancedExpanded = true
     @State private var showSheet = false
     @State private var showPopover = false
+    @State private var showInspector = false
     @State private var showAlert = false
     @State private var showConfirm = false
     @State private var loadedCount = 0
@@ -147,9 +148,15 @@ public struct DropInSampleView: View {
                         .overlay(alignment: .topTrailing) {
                             EmptyView()
                         }
+                        .background {
+                            RoundedRectangle(cornerRadius: 8).fill(.clear)
+                        }
                     }
                 }
                 .navigationTitle("Drop-In SwiftUI")
+                .inspector(isPresented: $showInspector) {
+                    Text("Inspector Panel")
+                }
                 .navigationDestination(for: String.self) { envName in
                     Text("Report for \(envName)")
                 }

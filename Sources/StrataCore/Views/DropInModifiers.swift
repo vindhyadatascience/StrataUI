@@ -256,16 +256,6 @@ public extension View {
         ToolbarModifierView(content: self, toolbarContent: content())
     }
 
-    func searchable(
-        text: Binding<String>,
-        prompt: String = "Search"
-    ) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            $0.searchText = text.wrappedValue
-            $0.searchPrompt = prompt
-        }
-    }
-
     func task(_ action: @escaping @MainActor () async -> Void) -> TaskModifierView<Self, Int> {
         TaskModifierView(content: self, taskID: 0, action: action)
     }
