@@ -7,7 +7,7 @@ struct StrataUIUmbrellaTests {
 
     @Test("StrataUI identifies the active native platform")
     func platformIdentification() {
-        #if canImport(SwiftUI) && !STRATA_FORCE_DESKTOP
+        #if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(SwiftUI) && !STRATA_FORCE_DESKTOP
         #expect(StrataPlatform.current == .apple)
         #elseif os(Windows)
         #expect(StrataPlatform.current == .windowsWinUI3)

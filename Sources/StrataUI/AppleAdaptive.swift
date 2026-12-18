@@ -1,4 +1,4 @@
-#if canImport(SwiftUI) && !STRATA_FORCE_DESKTOP
+#if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(SwiftUI) && !STRATA_FORCE_DESKTOP
 public import StrataAdaptive
 public import StrataCore
 import SwiftUI

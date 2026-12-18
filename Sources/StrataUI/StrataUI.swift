@@ -10,7 +10,7 @@
 // To test the desktop SwiftUI engine directly on macOS, import `StrataCore`
 // (and `StrataAdaptive`) or define `-DSTRATA_FORCE_DESKTOP`.
 
-#if canImport(SwiftUI) && !STRATA_FORCE_DESKTOP
+#if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(SwiftUI) && !STRATA_FORCE_DESKTOP
 @_exported import SwiftUI
 #elseif os(Android) && canImport(SkipFuseUI) && STRATA_USE_SKIP_FUSE
 @_exported import SkipFuseUI
@@ -36,7 +36,7 @@ public enum StrataPlatform: String, Sendable, Equatable {
     case desktopHeadless
 
     public static var current: StrataPlatform {
-        #if canImport(SwiftUI) && !STRATA_FORCE_DESKTOP
+        #if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(SwiftUI) && !STRATA_FORCE_DESKTOP
         return .apple
         #elseif os(Android)
         return .android
