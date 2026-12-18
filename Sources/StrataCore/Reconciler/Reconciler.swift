@@ -239,7 +239,8 @@ public final class Reconciler {
             if let stateProp = child.value as? any StatePropertyInstallable {
                 stateProp.installState(into: node, slot: stateSlot)
                 stateSlot += 1
-            } else if let envProp = child.value as? any EnvironmentPropertyInstallable {
+            }
+            if let envProp = child.value as? any EnvironmentPropertyInstallable {
                 envProp.installEnvironment(environment)
             }
         }
@@ -254,6 +255,7 @@ public final class Reconciler {
         boolChanged: (@MainActor (Bool) -> Void)? = nil,
         textChanged: (@MainActor (String) -> Void)? = nil,
         doubleChanged: (@MainActor (Double) -> Void)? = nil,
+        focusChanged: (@MainActor (Bool) -> Void)? = nil,
         selectionChanged: (@MainActor (Int) -> Void)? = nil
     ) -> WidgetHandle {
         let handle: WidgetHandle
@@ -273,6 +275,7 @@ public final class Reconciler {
         backend.setBoolChanged(boolChanged, for: handle)
         backend.setTextChanged(textChanged, for: handle)
         backend.setDoubleChanged(doubleChanged, for: handle)
+        backend.setFocusChanged(focusChanged, for: handle)
         backend.setSelectionChanged(selectionChanged, for: handle)
         return handle
     }
@@ -349,7 +352,7 @@ public final class Reconciler {
 }
 
 /// Accumulated modifier properties passed down to the next concrete widget node.
-public struct ModifierContext: Equatable, Sendable {
+public struct ModifierContext {
     public var padding: EdgeInsets?
     public var frame: FrameConstraints?
     public var font: Font?
@@ -358,6 +361,8 @@ public struct ModifierContext: Equatable, Sendable {
     public var tintColor: ColorValue?
     public var opacity: Double?
     public var isDisabled: Bool?
+    public var isFocused: Bool?
+    public var focusChanged: (@MainActor (Bool) -> Void)?
     public var isBold: Bool?
     public var isItalic: Bool?
     public var lineLimit: Int?
@@ -394,6 +399,7 @@ public struct ModifierContext: Equatable, Sendable {
         if disabled {
             properties.isDisabled = true
         }
+        if let isFocused { properties.isFocused = isFocused }
         if let isBold { properties.isBold = isBold }
         if let isItalic { properties.isItalic = isItalic }
         if let lineLimit { properties.lineLimit = lineLimit }

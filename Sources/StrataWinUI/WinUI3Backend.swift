@@ -57,6 +57,8 @@ public final class WinUI3Backend: DesktopBackend {
         case .gridRow: return "Microsoft.UI.Xaml.Controls.StackPanel(Horizontal)"
         case .scrollView: return "Microsoft.UI.Xaml.Controls.ScrollViewer"
         case .list: return "Microsoft.UI.Xaml.Controls.ListView"
+        case .table: return "Microsoft.UI.Xaml.Controls.ItemsRepeater(Table)"
+        case .tableRow: return "Microsoft.UI.Xaml.Controls.Grid(TableRow)"
         case .form: return "Microsoft.UI.Xaml.Controls.ScrollViewer(Settings)"
         case .section: return "Microsoft.UI.Xaml.Controls.StackPanel"
         case .disclosureGroup: return "Microsoft.UI.Xaml.Controls.Expander"

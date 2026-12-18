@@ -184,7 +184,8 @@ public struct TextField: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .textField, properties: props),
             textChanged: { newValue in
                 binding.wrappedValue = newValue
-            }
+            },
+            focusChanged: modifiers.focusChanged
         )
     }
 }

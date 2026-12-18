@@ -38,6 +38,8 @@ public enum WidgetKind: String, Equatable, Hashable, Sendable {
     case gridRow
     case scrollView
     case list
+    case table
+    case tableRow
     case form
     case section
     case disclosureGroup
@@ -116,6 +118,12 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var tintColor: ColorValue?
     public var opacity: Double?
     public var isDisabled: Bool?
+    public var isFocused: Bool?
+    public var isSelected: Bool?
+    public var totalRowCount: Int?
+    public var visibleRowStart: Int?
+    public var visibleRowEnd: Int?
+    public var columnTitles: [String]?
     public var isBold: Bool?
     public var isItalic: Bool?
     public var lineLimit: Int?
@@ -168,6 +176,7 @@ public protocol DesktopBackend: AnyObject {
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle)
     func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle)
+    func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle)
 
     func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize
@@ -179,6 +188,7 @@ public extension DesktopBackend {
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {}
     func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {}
+    func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {}
 }
 

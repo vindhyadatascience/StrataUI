@@ -113,6 +113,8 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         case .gridRow: return "GtkBox(GTK_ORIENTATION_HORIZONTAL)"
         case .scrollView: return "GtkScrolledWindow"
         case .list: return "GtkListBox(.boxed-list)"
+        case .table: return "GtkColumnView"
+        case .tableRow: return "GtkBox(TableRow)"
         case .form: return "GtkBox(.strata-form)"
         case .section: return "AdwPreferencesGroup"
         case .disclosureGroup: return "GtkExpander"
@@ -228,7 +230,7 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         }
         let childPtrs: [UnsafeMutablePointer<GtkWidget>?] = children.map { nativePointers[$0] }
         switch descriptor.kind {
-        case .vStack, .hStack, .grid, .gridRow, .form, .group, .section, .tabView, .navigationStack, .toolbar, .sheet, .alert:
+        case .vStack, .hStack, .grid, .gridRow, .table, .tableRow, .form, .group, .section, .tabView, .navigationStack, .toolbar, .sheet, .alert:
             childPtrs.withUnsafeBufferPointer { buf in
                 strata_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
@@ -495,10 +497,10 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4)
         case .contentUnavailable:
             return adw_status_page_new()
-        case .vStack, .grid, .form, .section, .group, .tabView, .navigationStack, .toolbar, .sheet, .alert:
+        case .vStack, .grid, .table, .form, .section, .group, .tabView, .navigationStack, .toolbar, .sheet, .alert:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
             return gtk_box_new(GTK_ORIENTATION_VERTICAL, spacing)
-        case .hStack, .gridRow:
+        case .hStack, .gridRow, .tableRow:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, spacing)
         case .zStack:
@@ -576,6 +578,9 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         }
 
         gtk_widget_set_sensitive(ptr, (props.isDisabled ?? false) ? 0 : 1)
+        if props.isFocused == true {
+            gtk_widget_grab_focus(ptr)
+        }
         if let opacity = props.opacity {
             gtk_widget_set_opacity(ptr, opacity)
         }

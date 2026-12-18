@@ -48,6 +48,8 @@ public final class ComposeBackend: StrataBackend {
         case .gridRow: return "androidx.compose.foundation.layout.Row(GridRow)"
         case .scrollView: return "androidx.compose.foundation.verticalScroll"
         case .list: return "androidx.compose.foundation.lazy.LazyColumn"
+        case .table: return "androidx.compose.foundation.lazy.LazyColumn(Table)"
+        case .tableRow: return "androidx.compose.foundation.layout.Row(TableRow)"
         case .form: return "androidx.compose.foundation.lazy.LazyColumn(Form)"
         case .section: return "androidx.compose.material3.ElevatedCard"
         case .disclosureGroup: return "androidx.compose.material3.ElevatedCard(Expandable)"

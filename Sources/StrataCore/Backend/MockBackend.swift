@@ -27,6 +27,7 @@ public final class MockBackend: DesktopBackend {
     private var boolHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var textHandlers: [WidgetHandle: @MainActor (String) -> Void] = [:]
     private var doubleHandlers: [WidgetHandle: @MainActor (Double) -> Void] = [:]
+    private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var pendingFlushes: [@MainActor () -> Void] = []
 
@@ -61,6 +62,7 @@ public final class MockBackend: DesktopBackend {
         boolHandlers.removeValue(forKey: handle)
         textHandlers.removeValue(forKey: handle)
         doubleHandlers.removeValue(forKey: handle)
+        focusHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
     }
 
@@ -91,6 +93,10 @@ public final class MockBackend: DesktopBackend {
 
     public func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {
         doubleHandlers[handle] = handler
+    }
+
+    public func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
+        focusHandlers[handle] = handler
     }
 
     public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
@@ -137,6 +143,10 @@ public final class MockBackend: DesktopBackend {
 
     public func setDoubleValue(_ handle: WidgetHandle, value: Double) {
         doubleHandlers[handle]?(value)
+    }
+
+    public func setFocused(_ handle: WidgetHandle, isFocused: Bool) {
+        focusHandlers[handle]?(isFocused)
     }
 
     public func selectOption(_ handle: WidgetHandle, index: Int) {

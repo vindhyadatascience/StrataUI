@@ -9,6 +9,19 @@ import SwiftUI
 /// - On Android: compiles against `StrataUI` (`StrataCore` + `StrataAndroid` Compose Material 3).
 @MainActor
 public struct DropInSampleView: View {
+    private enum FocusField: Hashable {
+        case username
+        case apiKey
+    }
+
+    private struct MetricRow: Identifiable {
+        let id: String
+        let name: String
+        let status: String
+    }
+
+    @AppStorage("strata.sample.theme") private var savedTheme = "system"
+    @FocusState private var focusedField: FocusField?
     @State private var username = "ada"
     @State private var password = ""
     @State private var notes = "Shared SwiftUI notes"
@@ -42,8 +55,11 @@ public struct DropInSampleView: View {
                     Section("Account") {
                         TextField("Username", text: $username)
                             .textFieldStyle(.roundedBorder)
+                            .focused($focusedField, equals: .username)
                         SecureField("API Key", text: $password)
+                            .focused($focusedField, equals: .apiKey)
                         Toggle("Notifications", isOn: $notificationsEnabled)
+                        Text("Theme: \(savedTheme)")
                     }
 
                     Section("Parameters") {
@@ -81,6 +97,14 @@ public struct DropInSampleView: View {
                                     Text("Status")
                                     Text(notificationsEnabled ? "Active" : "Muted")
                                 }
+                            }
+
+                            Table([
+                                MetricRow(id: "1", name: "Build", status: "Pass"),
+                                MetricRow(id: "2", name: "Tests", status: "Pass"),
+                            ]) {
+                                TableColumn("Check", value: \.name)
+                                TableColumn("Result", value: \.status)
                             }
 
                             Button(action: { showSheet = true }) {
