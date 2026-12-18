@@ -13,6 +13,7 @@ public final class Reconciler {
     private var nodesByID: [UInt64: ViewNode] = [:]
     private var dirtyNodes: [UInt64: ViewNode] = [:]
     private var flushScheduled: Bool = false
+    private var lastRootHandle: WidgetHandle?
     private let observationQueue = ObservationDirtyQueue()
 
     /// Root environment values inherited by the entire view tree.
@@ -64,7 +65,10 @@ public final class Reconciler {
             unmountNode(existing)
             rootNode = nil
         }
-        backend.setRoot(nil)
+        if lastRootHandle != nil {
+            lastRootHandle = nil
+            backend.setRoot(nil)
+        }
         dirtyNodes.removeAll()
         nodesByID.removeAll()
     }
@@ -117,12 +121,11 @@ public final class Reconciler {
     }
 
     private func syncRootWidget() {
-        guard let rootNode else {
-            backend.setRoot(nil)
-            return
+        let nextRoot = rootNode?.collectWidgetHandles().first
+        if nextRoot != lastRootHandle {
+            lastRootHandle = nextRoot
+            backend.setRoot(nextRoot)
         }
-        let handles = rootNode.collectWidgetHandles()
-        backend.setRoot(handles.first)
     }
 
     // MARK: - Core Reconciliation

@@ -34,15 +34,23 @@ var packageTargets: [Target] = [
         path: "Sources/StrataGTK",
         exclude: ["README.md"]
     ),
+    // Android Jetpack Compose (Material 3) backend (native Swift via Swift SDK for Android + batched JNI).
+    .target(
+        name: "StrataAndroid",
+        dependencies: ["StrataCore"],
+        path: "Sources/StrataAndroid",
+        exclude: ["README.md", "Android"]
+    ),
     // Unified cross-platform umbrella:
     // - Apple (iOS/iPadOS/macOS): re-exports real Apple SwiftUI + Apple-native Adaptive views
-    // - Android: re-exports SkipFuseUI (when integrated with Skip)
+    // - Android: re-exports StrataCore + StrataAdaptive + StrataAndroid (or SkipFuseUI interop)
     // - Windows / Linux: re-exports StrataCore + StrataAdaptive + native desktop backend
     .target(
         name: "StrataUI",
         dependencies: [
             "StrataCore",
             "StrataAdaptive",
+            .target(name: "StrataAndroid", condition: .when(platforms: [.android])),
             .target(name: "StrataWinUI", condition: .when(platforms: [.windows])),
             .target(name: "StrataGTK", condition: .when(platforms: [.linux])),
         ],
@@ -55,7 +63,7 @@ var packageTargets: [Target] = [
     ),
     .testTarget(
         name: "StrataCoreTests",
-        dependencies: ["StrataCore", "StrataAdaptive", "StrataWinUI", "StrataGTK", "StrataUI"],
+        dependencies: ["StrataCore", "StrataAdaptive", "StrataAndroid", "StrataWinUI", "StrataGTK", "StrataUI"],
         path: "Tests/StrataCoreTests"
     ),
 ]
@@ -100,6 +108,10 @@ let package = Package(
         .library(
             name: "StrataGTK",
             targets: ["StrataGTK"]
+        ),
+        .library(
+            name: "StrataAndroid",
+            targets: ["StrataAndroid"]
         ),
     ],
     targets: packageTargets

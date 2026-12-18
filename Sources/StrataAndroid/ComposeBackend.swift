@@ -1,0 +1,169 @@
+import StrataCore
+
+/// Batched mutation operation emitted by `ComposeBackend` and delivered across JNI
+/// to the reactive Kotlin `StrataComposeHost` (`SnapshotStateMap<Long, StrataWidgetState>`).
+///
+/// Batching diffs at the `StrataBackend` boundary eliminates chatty per-property JNI calls
+/// and removes the need for a transpiled Swift-to-Kotlin SwiftUI runtime.
+public enum ComposeMutation: Equatable, Sendable {
+    case create(handle: WidgetHandle, descriptor: WidgetDescriptor)
+    case update(handle: WidgetHandle, descriptor: WidgetDescriptor)
+    case destroy(handle: WidgetHandle)
+    case setChildren(parent: WidgetHandle, children: [WidgetHandle])
+    case setRoot(handle: WidgetHandle?)
+}
+
+/// Native Android Jetpack Compose (Material 3) backend driven from compiled Swift 6
+/// via the official Swift SDK for Android and a lightweight JNI / `swift-java` bridge.
+///
+/// See `docs/RFC-0002-Android-Compose.md` and `Sources/StrataAndroid/Android/StrataComposeHost.kt`.
+@MainActor
+public final class ComposeBackend: StrataBackend {
+    public let backendName = "AndroidComposeMaterial3"
+
+    /// Maps each logical SwiftUI control kind to its canonical Jetpack Compose Material 3 composable.
+    public static func nativeComposableName(for kind: WidgetKind) -> String {
+        switch kind {
+        case .text: return "androidx.compose.material3.Text"
+        case .button: return "androidx.compose.material3.Button"
+        case .toggle: return "androidx.compose.material3.Switch"
+        case .textField: return "androidx.compose.material3.OutlinedTextField"
+        case .image: return "androidx.compose.material3.Icon"
+        case .progress: return "androidx.compose.material3.CircularProgressIndicator"
+        case .divider: return "androidx.compose.material3.HorizontalDivider"
+        case .spacer: return "androidx.compose.foundation.layout.Spacer"
+        case .color: return "androidx.compose.foundation.layout.Box(background)"
+        case .picker: return "androidx.compose.material3.ExposedDropdownMenuBox"
+        case .vStack: return "androidx.compose.foundation.layout.Column"
+        case .hStack: return "androidx.compose.foundation.layout.Row"
+        case .zStack: return "androidx.compose.foundation.layout.Box"
+        case .scrollView: return "androidx.compose.foundation.verticalScroll"
+        case .list: return "androidx.compose.foundation.lazy.LazyColumn"
+        case .section: return "androidx.compose.material3.ElevatedCard"
+        case .group: return "androidx.compose.foundation.layout.Box"
+        case .navigationStack: return "androidx.compose.material3.Scaffold+TopAppBar"
+        case .navigationSplitView: return "androidx.compose.material3.adaptive.NavigationSuiteScaffold"
+        case .tabView: return "androidx.compose.material3.NavigationBar"
+        case .window: return "androidx.activity.ComponentActivity"
+        case .sheet: return "androidx.compose.material3.ModalBottomSheet"
+        case .alert: return "androidx.compose.material3.AlertDialog"
+        }
+    }
+
+    /// Maps a semantic SF Symbol name to its Material Symbols icon identifier.
+    public static func materialIconName(for systemName: String) -> String {
+        SemanticSymbol.lookup(systemName).materialIconName
+    }
+
+    /// Optional sink invoked when a batch of mutations is drained for JNI delivery to Kotlin.
+    public var onCommitBatch: ((@Sendable ([ComposeMutation]) -> Void))?
+
+    private var nextID: UInt64 = 1
+    private var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
+    private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
+    private var rootHandle: WidgetHandle?
+    private var pendingMutations: [ComposeMutation] = []
+
+    private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var boolHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var textHandlers: [WidgetHandle: @MainActor (String) -> Void] = [:]
+    private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
+
+    public init() {}
+
+    public func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle {
+        let handle = WidgetHandle(rawValue: nextID)
+        nextID += 1
+        liveWidgets[handle] = descriptor
+        childMap[handle] = []
+        pendingMutations.append(.create(handle: handle, descriptor: descriptor))
+        return handle
+    }
+
+    public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
+        liveWidgets[handle] = descriptor
+        pendingMutations.append(.update(handle: handle, descriptor: descriptor))
+    }
+
+    public func destroyWidget(_ handle: WidgetHandle) {
+        liveWidgets.removeValue(forKey: handle)
+        childMap.removeValue(forKey: handle)
+        actions.removeValue(forKey: handle)
+        boolHandlers.removeValue(forKey: handle)
+        textHandlers.removeValue(forKey: handle)
+        selectionHandlers.removeValue(forKey: handle)
+        pendingMutations.append(.destroy(handle: handle))
+    }
+
+    public func setChildren(_ children: [WidgetHandle], of parent: WidgetHandle) {
+        childMap[parent] = children
+        pendingMutations.append(.setChildren(parent: parent, children: children))
+    }
+
+    public func setRoot(_ handle: WidgetHandle?) {
+        rootHandle = handle
+        pendingMutations.append(.setRoot(handle: handle))
+    }
+
+    public func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
+        actions[handle] = action
+    }
+
+    public func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
+        boolHandlers[handle] = handler
+    }
+
+    public func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {
+        textHandlers[handle] = handler
+    }
+
+    public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
+        selectionHandlers[handle] = handler
+    }
+
+    public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
+        guard let descriptor = liveWidgets[handle] else { return .zero }
+        return DefaultMetricEstimator.estimate(descriptor: descriptor, proposal: proposal)
+    }
+
+    public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {
+        callback()
+    }
+
+    /// Drains and returns all queued mutations since the last commit, notifying `onCommitBatch` if attached.
+    @discardableResult
+    public func drainMutationBatch() -> [ComposeMutation] {
+        let batch = pendingMutations
+        pendingMutations.removeAll()
+        if !batch.isEmpty {
+            onCommitBatch?(batch)
+        }
+        return batch
+    }
+
+    // MARK: - Inbound JNI Event Entry Points (called from Kotlin on Android Main Looper)
+
+    public func dispatchClick(handle: WidgetHandle) {
+        actions[handle]?()
+    }
+
+    public func dispatchBoolChange(handle: WidgetHandle, isOn: Bool) {
+        boolHandlers[handle]?(isOn)
+    }
+
+    public func dispatchTextChange(handle: WidgetHandle, text: String) {
+        textHandlers[handle]?(text)
+    }
+
+    public func dispatchSelectionChange(handle: WidgetHandle, index: Int) {
+        selectionHandlers[handle]?(index)
+    }
+
+    public var currentRoot: WidgetHandle? {
+        rootHandle
+    }
+
+    public func children(of handle: WidgetHandle) -> [WidgetHandle] {
+        childMap[handle] ?? []
+    }
+}

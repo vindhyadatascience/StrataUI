@@ -111,8 +111,11 @@ public struct WidgetDescriptor: Equatable, Hashable, Sendable {
     }
 }
 
-/// Imperative backend protocol implemented by `SkipWinUI` (WinUI 3),
-/// `SkipGTK` (GTK4 + libadwaita), and `MockBackend` (headless test runner).
+/// Unified backend protocol implemented by `StrataWinUI` (WinUI 3),
+/// `StrataGTK` (GTK4 + libadwaita), `StrataAndroid` (Jetpack Compose / Material 3),
+/// and `MockBackend` (headless test runner).
+public typealias StrataBackend = DesktopBackend
+
 @MainActor
 public protocol DesktopBackend: AnyObject {
     var backendName: String { get }

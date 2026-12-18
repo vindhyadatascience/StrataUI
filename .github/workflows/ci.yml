@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   macos:
     name: macOS (Swift 6.4)
@@ -65,4 +69,6 @@ jobs:
       - name: Test
         run: swift test --scratch-path C:\strata\build
       - name: Run CounterDemo
-        run: swift run --scratch-path C:\strata\build CounterDemo
+        run: |
+          $binDir = (swift build --scratch-path C:\strata\build --show-bin-path).Trim()
+          & (Join-Path $binDir "CounterDemo.exe")

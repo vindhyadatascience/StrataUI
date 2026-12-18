@@ -103,13 +103,15 @@ public struct AdaptiveShell<ID: Hashable & Sendable, Detail: SwiftUI.View>: Swif
     }
 }
 
-#elseif os(Android) && canImport(SkipFuseUI)
+#elseif os(Android) && canImport(SkipFuseUI) && STRATA_USE_SKIP_FUSE
 @_exported import SkipFuseUI
 #else
 @_exported import StrataCore
 @_exported import StrataAdaptive
 
-#if os(Windows)
+#if os(Android)
+@_exported import StrataAndroid
+#elseif os(Windows)
 @_exported import StrataWinUI
 #elseif os(Linux)
 @_exported import StrataGTK

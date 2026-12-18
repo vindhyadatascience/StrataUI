@@ -9,7 +9,7 @@ StrataUI unifies native UI across the mobile and desktop divide: **zero abstract
 | Platform | UI Toolkit | Runtime | Status |
 | :--- | :--- | :--- | :--- |
 | **iOS / iPadOS / macOS** | Real Apple `SwiftUI` | Native Swift (zero wrapper) | Re-exported directly |
-| **Android** | Jetpack Compose | Skip (`SkipFuseUI` / `SkipUI`) | Companion integration |
+| **Android** | **Jetpack Compose** (Material 3) | Native Swift (`StrataAndroid` → batched JNI → Compose) or Skip interop | RFC-0002 + `ComposeBackend` + Kotlin Compose host |
 | **Windows 10/11** | **WinUI 3** (Windows App SDK) | Pure Swift via curated `swift-winrt` projections | Backend adapter + `swift-winrt` pipeline |
 | **Linux** | **GTK4 + libadwaita** (GNOME HIG) | Pure Swift via direct C interop (`CGTK4Adwaita`) | Live C interop wired for Linux |
 | **Headless / Tests** | `MockBackend` (in-memory widget graph) | Native Swift (macOS, Linux, Windows) | Implemented & verified |
@@ -65,7 +65,9 @@ swift run CounterDemo
 ## Documentation
 
 - [RFC-0001: Architecture & Design](docs/RFC-0001-Architecture.md)
+- [RFC-0002: Harmonious Android / Jetpack Compose Architecture (`StrataAndroid`)](docs/RFC-0002-Android-Compose.md)
 - [Platform Control & Modifier Mappings](docs/PlatformMappings.md)
+- [Android Jetpack Compose Backend (`StrataAndroid`)](Sources/StrataAndroid/README.md)
 - [WinUI 3 Backend & `swift-winrt` Pipeline (`StrataWinUI`)](Sources/StrataWinUI/README.md)
 - [GTK4 + libadwaita Backend (`StrataGTK`)](Sources/StrataGTK/README.md)
 

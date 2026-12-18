@@ -1,3 +1,4 @@
+import StrataAndroid
 import StrataGTK
 import StrataWinUI
 import Testing
@@ -137,5 +138,43 @@ struct NavigationAndDesktopTests {
         gtkReconciler.mount(VStack { Text("Hello Linux"); Button("OK") {} })
         #expect(gtkBackend.currentRoot != nil)
         #expect(gtkBackend.children(of: gtkBackend.currentRoot!).count == 2)
+    }
+
+    @Test("Android ComposeBackend batches mutations and dispatches JNI interaction callbacks")
+    func androidComposeBackendMutationsAndEvents() {
+        #expect(ComposeBackend.nativeComposableName(for: .navigationSplitView) == "androidx.compose.material3.adaptive.NavigationSuiteScaffold")
+        #expect(ComposeBackend.nativeComposableName(for: .sheet) == "androidx.compose.material3.ModalBottomSheet")
+        #expect(ComposeBackend.materialIconName(for: "magnifyingglass") == "search")
+
+        struct TapCounter: View {
+            @State private var count = 0
+            var body: some View {
+                VStack {
+                    Text("Count: \(count)")
+                    Button("Tap") { count += 1 }
+                }
+            }
+        }
+
+        let composeBackend = ComposeBackend()
+        let reconciler = Reconciler(backend: composeBackend)
+        reconciler.mount(TapCounter())
+
+        let initialBatch = composeBackend.drainMutationBatch()
+        // create VStack + create Text + create Button + setChildren + setRoot = 5 mutations
+        #expect(initialBatch.count == 5)
+        #expect(composeBackend.currentRoot != nil)
+
+        // Dispatch click from Kotlin Compose side -> only the Text widget emits an update mutation!
+        let buttonHandle = composeBackend.children(of: composeBackend.currentRoot!)[1]
+        composeBackend.dispatchClick(handle: buttonHandle)
+
+        let updateBatch = composeBackend.drainMutationBatch()
+        #expect(updateBatch.count == 1)
+        if case .update(_, let descriptor) = updateBatch[0] {
+            #expect(descriptor.properties.text == "Count: 1")
+        } else {
+            Issue.record("Expected single .update mutation after click")
+        }
     }
 }
