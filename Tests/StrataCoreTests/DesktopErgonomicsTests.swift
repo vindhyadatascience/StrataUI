@@ -168,7 +168,15 @@ struct DesktopErgonomicsTests {
         // Trigger refreshable action
         let refreshNode = backend.findWidgets(where: { $0.descriptor.kind == .group && $0.descriptor.properties.title == "Refresh" }).first!
         backend.tap(refreshNode.handle)
-        try? await Task.sleep(for: .milliseconds(25))
+        for _ in 0..<100 {
+            reconciler.flushIfNeeded()
+            if backend.findWidgets(where: {
+                $0.descriptor.properties.text == "Selected: a,b | Archived: true | Refreshed: 1"
+            }).count == 1 {
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
         reconciler.flushIfNeeded()
 
         #expect(backend.findWidgets(where: {

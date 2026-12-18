@@ -143,12 +143,20 @@ struct CanvasAndRichMediaTests {
             }
         )
 
-        try? await Task.sleep(for: .milliseconds(30))
+        for _ in 0..<100 {
+            reconciler.flushIfNeeded()
+            let loaded = backend.findWidgets(where: { $0.descriptor.kind == .image })
+            let failed = backend.findWidgets(where: { $0.descriptor.properties.text == "Failed to load" })
+            if loaded.count == 1 && failed.count == 1 {
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
         reconciler.flushIfNeeded()
 
         let loadedImages = backend.findWidgets(where: { $0.descriptor.kind == .image })
         #expect(loadedImages.count == 1)
-        #expect(loadedImages[0].descriptor.properties.imageContentMode == "fit")
+        #expect(loadedImages.first?.descriptor.properties.imageContentMode == "fit")
         #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "Loading..." }).isEmpty)
         #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "Failed to load" }).count == 1)
     }
