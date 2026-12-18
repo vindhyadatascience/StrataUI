@@ -29,6 +29,10 @@ public final class MockBackend: DesktopBackend {
     private var doubleHandlers: [WidgetHandle: @MainActor (Double) -> Void] = [:]
     private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
+    private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
+    private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var pendingFlushes: [@MainActor () -> Void] = []
 
     /// When `true` (default), `scheduleFlush` executes immediately for ergonomic synchronous tests.
@@ -64,6 +68,10 @@ public final class MockBackend: DesktopBackend {
         doubleHandlers.removeValue(forKey: handle)
         focusHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
+        hoverHandlers.removeValue(forKey: handle)
+        longPressHandlers.removeValue(forKey: handle)
+        keyPressHandlers.removeValue(forKey: handle)
+        dropHandlers.removeValue(forKey: handle)
     }
 
     public func setChildren(_ children: [WidgetHandle], of parent: WidgetHandle) {
@@ -101,6 +109,22 @@ public final class MockBackend: DesktopBackend {
 
     public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
         selectionHandlers[handle] = handler
+    }
+
+    public func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
+        hoverHandlers[handle] = handler
+    }
+
+    public func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
+        longPressHandlers[handle] = action
+    }
+
+    public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
+        keyPressHandlers[handle] = handler
+    }
+
+    public func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {
+        dropHandlers[handle] = handler
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
@@ -151,6 +175,24 @@ public final class MockBackend: DesktopBackend {
 
     public func selectOption(_ handle: WidgetHandle, index: Int) {
         selectionHandlers[handle]?(index)
+    }
+
+    public func setHover(_ handle: WidgetHandle, isHovering: Bool) {
+        hoverHandlers[handle]?(isHovering)
+    }
+
+    public func longPress(_ handle: WidgetHandle) {
+        longPressHandlers[handle]?()
+    }
+
+    @discardableResult
+    public func sendKeyPress(_ handle: WidgetHandle, event: KeyPressEvent) -> KeyPressResult {
+        keyPressHandlers[handle]?(event) ?? .ignored
+    }
+
+    @discardableResult
+    public func deliverDrop(_ handle: WidgetHandle, items: [String]) -> Bool {
+        dropHandlers[handle]?(items) ?? false
     }
 
     /// Finds all live widgets matching a predicate in depth-first traversal from `rootHandle`.

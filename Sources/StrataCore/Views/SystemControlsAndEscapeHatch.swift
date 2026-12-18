@@ -1,0 +1,294 @@
+import Foundation
+
+// Cross-platform system controls (Gauge, ShareLink, PasteButton, StrataClipboard)
+// and the native escape hatch (`StrataNativeViewRepresentable`) for embedding raw
+// GTK4, WinUI 3, or Jetpack Compose widgets directly inside a StrataUI view tree.
+
+// MARK: - Cross-Platform Clipboard & PasteButton
+
+@MainActor
+public protocol StrataClipboard: AnyObject {
+    func setString(_ value: String)
+    func getString() -> String?
+}
+
+@MainActor
+public final class InMemoryClipboard: StrataClipboard {
+    public static let shared = InMemoryClipboard()
+    private var content: String?
+
+    public init(initial: String? = nil) {
+        self.content = initial
+    }
+
+    public func setString(_ value: String) {
+        content = value
+    }
+
+    public func getString() -> String? {
+        content
+    }
+}
+
+private struct ClipboardKey: EnvironmentKey {
+    static var defaultValue: (any StrataClipboard)? { nil }
+}
+
+public extension EnvironmentValues {
+    var clipboard: any StrataClipboard {
+        get { self[ClipboardKey.self] ?? InMemoryClipboard.shared }
+        set { self[ClipboardKey.self] = newValue }
+    }
+}
+
+public struct PasteButton: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    private let onPaste: @MainActor ([String]) -> Void
+
+    public init(
+        payloadType: String.Type,
+        onPaste: @escaping @MainActor ([String]) -> Void
+    ) {
+        _ = payloadType
+        self.onPaste = onPaste
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.title = "Paste"
+        props.systemImage = "doc.on.clipboard"
+        modifiers.applying(to: &props, environment: environment)
+
+        let clipboard = environment.clipboard
+        let handler = onPaste
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .button, properties: props),
+            action: {
+                if let text = clipboard.getString() {
+                    handler([text])
+                }
+            }
+        )
+    }
+}
+
+// MARK: - Gauge
+
+public struct Gauge<LabelView: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let value: Double
+    public let bounds: ClosedRange<Double>
+    public let title: String
+    private let labelView: LabelView?
+
+    public init(
+        value: Double,
+        in bounds: ClosedRange<Double> = 0...1,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        let built = label()
+        self.value = value
+        self.bounds = bounds
+        self.labelView = built
+        if let provider = built as? any _LabelDescriptorProvider {
+            self.title = provider._extractLabel().title
+        } else {
+            self.title = ""
+        }
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.title = title
+        props.doubleValue = min(max(value, bounds.lowerBound), bounds.upperBound)
+        props.rangeLower = bounds.lowerBound
+        props.rangeUpper = bounds.upperBound
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .gauge, properties: props)
+        )
+    }
+}
+
+// MARK: - ShareLink & Pluggable ShareHandler
+
+@MainActor
+public protocol ShareHandler: AnyObject {
+    func share(_ items: [String])
+}
+
+private struct ShareHandlerKey: EnvironmentKey {
+    static var defaultValue: (any ShareHandler)? { nil }
+}
+
+public extension EnvironmentValues {
+    var shareHandler: (any ShareHandler)? {
+        get { self[ShareHandlerKey.self] }
+        set { self[ShareHandlerKey.self] = newValue }
+    }
+}
+
+public struct ShareLink: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let title: String
+    public let itemDescription: String
+
+    public init(item: URL) {
+        self.title = "Share"
+        self.itemDescription = item.absoluteString
+    }
+
+    public init(_ title: String, item: URL) {
+        self.title = title
+        self.itemDescription = item.absoluteString
+    }
+
+    public init(_ title: String, item: String) {
+        self.title = title
+        self.itemDescription = item
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.title = title
+        props.systemImage = "square.and.arrow.up"
+        props.urlString = itemDescription
+        modifiers.applying(to: &props, environment: environment)
+
+        let handler = environment.shareHandler
+        let payload = itemDescription
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .button, properties: props),
+            action: {
+                handler?.share([payload])
+            }
+        )
+    }
+}
+
+// MARK: - StrataNativeViewRepresentable (Cross-Platform Native Escape Hatch)
+
+@MainActor
+public struct StrataNativeViewContext<Coordinator> {
+    public let coordinator: Coordinator
+    public let environment: EnvironmentValues
+    public let backendName: String
+
+    public init(coordinator: Coordinator, environment: EnvironmentValues, backendName: String) {
+        self.coordinator = coordinator
+        self.environment = environment
+        self.backendName = backendName
+    }
+}
+
+/// Cross-platform equivalent of `NSViewRepresentable` / `UIViewRepresentable`.
+/// Allows embedding custom platform-native controls (GTK4 `GtkWidget`, WinUI 3 `UIElement`,
+/// or Android Jetpack Compose `@Composable`) directly inside any StrataUI `View` hierarchy.
+@MainActor
+public protocol StrataNativeViewRepresentable: View {
+    associatedtype NativeViewHandle: AnyObject
+    associatedtype Coordinator = Void
+
+    var nativeViewTypeName: String { get }
+
+    func makeCoordinator() -> Coordinator
+    func makeNativeView(context: StrataNativeViewContext<Coordinator>) -> NativeViewHandle
+    func updateNativeView(_ nativeView: NativeViewHandle, context: StrataNativeViewContext<Coordinator>)
+    static func dismantleNativeView(_ nativeView: NativeViewHandle, coordinator: Coordinator)
+}
+
+public extension StrataNativeViewRepresentable where Coordinator == Void {
+    func makeCoordinator() -> Void { () }
+}
+
+public extension StrataNativeViewRepresentable {
+    var nativeViewTypeName: String { String(describing: Self.self) }
+    static func dismantleNativeView(_ nativeView: NativeViewHandle, coordinator: Coordinator) {}
+
+    var body: some View {
+        _NativeViewHostWrapper(representable: self)
+    }
+}
+
+@MainActor
+private final class NativeRepresentableStorage<R: StrataNativeViewRepresentable> {
+    let coordinator: R.Coordinator
+    let nativeView: R.NativeViewHandle
+
+    init(coordinator: R.Coordinator, nativeView: R.NativeViewHandle) {
+        self.coordinator = coordinator
+        self.nativeView = nativeView
+    }
+}
+
+private struct _NativeViewHostWrapper<R: StrataNativeViewRepresentable>: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    let representable: R
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let storage: NativeRepresentableStorage<R>
+        if let existing = node.stateBackings[0] as? NativeRepresentableStorage<R> {
+            storage = existing
+        } else {
+            let coordinator = representable.makeCoordinator()
+            let ctx = StrataNativeViewContext(
+                coordinator: coordinator,
+                environment: environment,
+                backendName: reconciler.backend.backendName
+            )
+            let nativeView = representable.makeNativeView(context: ctx)
+            let created = NativeRepresentableStorage<R>(coordinator: coordinator, nativeView: nativeView)
+            node.stateBackings[0] = created
+            node.cleanupActions.append {
+                R.dismantleNativeView(created.nativeView, coordinator: created.coordinator)
+            }
+            storage = created
+        }
+
+        let ctx = StrataNativeViewContext(
+            coordinator: storage.coordinator,
+            environment: environment,
+            backendName: reconciler.backend.backendName
+        )
+        representable.updateNativeView(storage.nativeView, context: ctx)
+
+        var props = WidgetProperties()
+        props.nativeViewType = representable.nativeViewTypeName
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .nativeHost, properties: props)
+        )
+    }
+}

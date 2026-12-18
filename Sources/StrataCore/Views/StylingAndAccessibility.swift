@@ -1,0 +1,234 @@
+// Gradients (LinearGradient, RadialGradient), Shape.stroke, live .border/.shadow,
+// withAnimation/.animation/.transition hooks, and full Accessibility modifiers.
+
+// MARK: - Gradients
+
+public struct GradientStop: Equatable, Hashable, Sendable, Codable {
+    public var color: ColorValue
+    public var location: Double
+
+    public init(color: ColorValue, location: Double) {
+        self.color = color
+        self.location = location
+    }
+
+    public init(color: Color, location: Double) {
+        self.color = color.value
+        self.location = location
+    }
+}
+
+public struct Gradient: Equatable, Hashable, Sendable {
+    public var stops: [GradientStop]
+
+    public init(stops: [GradientStop]) {
+        self.stops = stops
+    }
+
+    public init(colors: [Color]) {
+        if colors.count <= 1 {
+            self.stops = colors.map { GradientStop(color: $0, location: 0) }
+        } else {
+            let denom = Double(colors.count - 1)
+            self.stops = colors.enumerated().map { idx, color in
+                GradientStop(color: color, location: Double(idx) / denom)
+            }
+        }
+    }
+}
+
+public struct LinearGradient: _BuiltinView, Equatable, Sendable {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let gradient: Gradient
+    public let startPoint: UnitPoint
+    public let endPoint: UnitPoint
+
+    public init(gradient: Gradient, startPoint: UnitPoint, endPoint: UnitPoint) {
+        self.gradient = gradient
+        self.startPoint = startPoint
+        self.endPoint = endPoint
+    }
+
+    public init(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) {
+        self.gradient = Gradient(colors: colors)
+        self.startPoint = startPoint
+        self.endPoint = endPoint
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.gradientStops = gradient.stops
+        props.gradientStart = startPoint
+        props.gradientEnd = endPoint
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .linearGradient, properties: props)
+        )
+    }
+}
+
+public struct RadialGradient: _BuiltinView, Equatable, Sendable {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let gradient: Gradient
+    public let center: UnitPoint
+    public let startRadius: Double
+    public let endRadius: Double
+
+    public init(gradient: Gradient, center: UnitPoint, startRadius: Double, endRadius: Double) {
+        self.gradient = gradient
+        self.center = center
+        self.startRadius = startRadius
+        self.endRadius = endRadius
+    }
+
+    public init(colors: [Color], center: UnitPoint, startRadius: Double, endRadius: Double) {
+        self.gradient = Gradient(colors: colors)
+        self.center = center
+        self.startRadius = startRadius
+        self.endRadius = endRadius
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.gradientStops = gradient.stops
+        props.gradientStart = center
+        props.rangeLower = startRadius
+        props.rangeUpper = endRadius
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .radialGradient, properties: props)
+        )
+    }
+}
+
+// MARK: - Shape.stroke
+
+public struct StrokedShapeView<S: Shape>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let shape: S
+    public let strokeColor: ColorValue
+    public let lineWidth: Double
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.shapeKind = shape.shapeKind
+        props.cornerRadius = shape.shapeCornerRadius
+        props.strokeColor = strokeColor
+        props.strokeWidth = lineWidth
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .shape, properties: props)
+        )
+    }
+}
+
+public extension Shape {
+    func stroke(_ color: Color, lineWidth: Double = 1) -> StrokedShapeView<Self> {
+        StrokedShapeView(shape: self, strokeColor: color.value, lineWidth: lineWidth)
+    }
+
+    func stroke(_ color: Color, style: StrokeStyle) -> StrokedShapeView<Self> {
+        StrokedShapeView(shape: self, strokeColor: color.value, lineWidth: style.lineWidth)
+    }
+}
+
+// MARK: - Animation Transaction Helper
+
+@MainActor
+public final class AnimationContext {
+    public static let shared = AnimationContext()
+    public private(set) var currentAnimation: Animation?
+
+    fileprivate func perform<Result>(_ animation: Animation?, _ body: () throws -> Result) rethrows -> Result {
+        let previous = currentAnimation
+        currentAnimation = animation
+        defer { currentAnimation = previous }
+        return try body()
+    }
+}
+
+@MainActor
+public func withAnimation<Result>(
+    _ animation: Animation? = .default,
+    _ body: () throws -> Result
+) rethrows -> Result {
+    try AnimationContext.shared.perform(animation, body)
+}
+
+// MARK: - Live Styling, Animation & Accessibility View Modifiers
+
+public extension View {
+    func border(_ color: Color, width: Double = 1) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.borderColor = color.value
+            $0.borderWidth = width
+        }
+    }
+
+    func shadow(
+        color: Color = .black,
+        radius: Double,
+        x: Double = 0,
+        y: Double = 0
+    ) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.shadowColor = color.value
+            $0.shadowRadius = radius
+            $0.shadowX = x
+            $0.shadowY = y
+        }
+    }
+
+    func animation<V: Equatable>(_ animation: Animation?, value: V) -> ModifierView<Self> {
+        _ = value
+        return ModifierView(content: self) {
+            $0.animationName = animation?.name
+        }
+    }
+
+    func transition(_ t: AnyTransition) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.transitionName = t.name
+        }
+    }
+
+    func accessibilityHint(_ hint: String) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.accessibilityHint = hint }
+    }
+
+    func accessibilityValue(_ value: String) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.accessibilityValue = value }
+    }
+
+    func accessibilityHidden(_ hidden: Bool) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.accessibilityHidden = hidden }
+    }
+
+    func accessibilityIdentifier(_ identifier: String) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.accessibilityIdentifier = identifier }
+    }
+}

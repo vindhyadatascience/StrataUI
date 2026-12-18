@@ -227,22 +227,6 @@ public extension View {
         ModifierView(content: self) { $0.cornerRadius = shape.shapeCornerRadius }
     }
 
-    func shadow(
-        color: Color = .black,
-        radius: Double,
-        x: Double = 0,
-        y: Double = 0
-    ) -> Self {
-        // Advisory modifier: gracefully degrades on backends without drop-shadow hooks yet.
-        _ = (color, radius, x, y)
-        return self
-    }
-
-    func border(_ color: Color, width: Double = 1) -> Self {
-        _ = (color, width)
-        return self
-    }
-
     func overlay<Overlay: View>(
         alignment: Alignment = .center,
         @ViewBuilder content: () -> Overlay
@@ -273,15 +257,5 @@ public extension View {
 
     func badge(_ label: String?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.badgeText = label }
-    }
-
-    func animation<V: Equatable>(_ animation: Animation?, value: V) -> Self {
-        _ = (animation, value)
-        return self
-    }
-
-    func transition(_ t: AnyTransition) -> Self {
-        _ = t
-        return self
     }
 }

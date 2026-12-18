@@ -284,7 +284,11 @@ public final class Reconciler {
         textChanged: (@MainActor (String) -> Void)? = nil,
         doubleChanged: (@MainActor (Double) -> Void)? = nil,
         focusChanged: (@MainActor (Bool) -> Void)? = nil,
-        selectionChanged: (@MainActor (Int) -> Void)? = nil
+        selectionChanged: (@MainActor (Int) -> Void)? = nil,
+        hoverChanged: (@MainActor (Bool) -> Void)? = nil,
+        longPress: (@MainActor () -> Void)? = nil,
+        keyPress: (@MainActor (KeyPressEvent) -> KeyPressResult)? = nil,
+        dropReceived: (@MainActor ([String]) -> Bool)? = nil
     ) -> WidgetHandle {
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
@@ -305,6 +309,10 @@ public final class Reconciler {
         backend.setDoubleChanged(doubleChanged, for: handle)
         backend.setFocusChanged(focusChanged, for: handle)
         backend.setSelectionChanged(selectionChanged, for: handle)
+        backend.setHoverChanged(hoverChanged, for: handle)
+        backend.setLongPress(longPress, for: handle)
+        backend.setKeyPress(keyPress, for: handle)
+        backend.setDropReceived(dropReceived, for: handle)
         return handle
     }
 
@@ -396,6 +404,14 @@ public struct ModifierContext {
     public var foregroundColor: ColorValue?
     public var backgroundColor: ColorValue?
     public var tintColor: ColorValue?
+    public var borderColor: ColorValue?
+    public var borderWidth: Double?
+    public var shadowColor: ColorValue?
+    public var shadowRadius: Double?
+    public var shadowX: Double?
+    public var shadowY: Double?
+    public var animationName: String?
+    public var transitionName: String?
     public var opacity: Double?
     public var isDisabled: Bool?
     public var isFocused: Bool?
@@ -416,7 +432,12 @@ public struct ModifierContext {
     public var navigationTitle: String?
     public var keyboardShortcut: KeyboardShortcutDescriptor?
     public var accessibilityLabel: String?
+    public var accessibilityHint: String?
+    public var accessibilityValue: String?
+    public var accessibilityHidden: Bool?
+    public var accessibilityIdentifier: String?
     public var helpText: String?
+    public var dragPayload: String?
 
     public init() {}
 
@@ -432,6 +453,14 @@ public struct ModifierContext {
         }
         if let backgroundColor { properties.backgroundColor = backgroundColor }
         if let tintColor { properties.tintColor = tintColor }
+        if let borderColor { properties.borderColor = borderColor }
+        if let borderWidth { properties.borderWidth = borderWidth }
+        if let shadowColor { properties.shadowColor = shadowColor }
+        if let shadowRadius { properties.shadowRadius = shadowRadius }
+        if let shadowX { properties.shadowX = shadowX }
+        if let shadowY { properties.shadowY = shadowY }
+        if let animationName { properties.animationName = animationName }
+        if let transitionName { properties.transitionName = transitionName }
         if let opacity { properties.opacity = opacity }
         let disabled = isDisabled ?? (!environment.isEnabled)
         if disabled {
@@ -453,6 +482,11 @@ public struct ModifierContext {
         if let navigationTitle { properties.navigationTitle = navigationTitle }
         if let keyboardShortcut { properties.keyboardShortcut = keyboardShortcut }
         if let accessibilityLabel { properties.accessibilityLabel = accessibilityLabel }
+        if let accessibilityHint { properties.accessibilityHint = accessibilityHint }
+        if let accessibilityValue { properties.accessibilityValue = accessibilityValue }
+        if let accessibilityHidden { properties.accessibilityHidden = accessibilityHidden }
+        if let accessibilityIdentifier { properties.accessibilityIdentifier = accessibilityIdentifier }
         if let helpText { properties.helpText = helpText }
+        if let dragPayload { properties.dragPayload = dragPayload }
     }
 }

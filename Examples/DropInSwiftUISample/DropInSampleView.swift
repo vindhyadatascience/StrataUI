@@ -106,8 +106,14 @@ public struct DropInSampleView: View {
                                     .fill(.blue)
                                     .frame(width: 24, height: 24)
                                 Circle()
-                                    .fill(.green)
+                                    .stroke(.green, lineWidth: 2)
                                     .frame(width: 16, height: 16)
+                                LinearGradient(colors: [.blue, .purple], startPoint: .leading, endPoint: .trailing)
+                                    .frame(width: 40, height: 16)
+                                    .cornerRadius(4)
+                                Gauge(value: threshold, in: 0...1) {
+                                    Text("Load")
+                                }
                                 AsyncImage(url: nil) { image in
                                     image.resizable().aspectRatio(contentMode: .fit)
                                 } placeholder: {
@@ -115,8 +121,11 @@ public struct DropInSampleView: View {
                                 }
                                 .frame(width: 24, height: 24)
                                 Spacer()
+                                ShareLink("Share", item: URL(string: "https://github.com/vindhyadatascience/StrataUI")!)
                                 Link("Docs", destination: URL(string: "https://github.com/vindhyadatascience/StrataUI")!)
                             }
+                            .accessibilityHint("Preview status strip")
+                            .accessibilityIdentifier("preview.status.strip")
 
                             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                                 Text("Status")

@@ -100,11 +100,15 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         case .link: return "GtkLinkButton"
         case .image: return "GtkImage"
         case .progress: return "GtkSpinner"
+        case .gauge: return "GtkLevelBar"
         case .divider: return "GtkSeparator"
         case .spacer: return "GtkBox(expand)"
         case .color: return "GtkDrawingArea"
         case .shape: return "GtkBox(.strata-shape)"
+        case .linearGradient: return "GtkDrawingArea(LinearGradient)"
+        case .radialGradient: return "GtkDrawingArea(RadialGradient)"
         case .canvas: return "GtkDrawingArea(Cairo)"
+        case .nativeHost: return "GtkWidget(NativeRepresentable)"
         case .picker: return "GtkDropDown"
         case .datePicker: return "GtkCalendar"
         case .colorPicker: return "GtkColorDialogButton"
@@ -489,7 +493,7 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         case .image:
             let icon = Self.freedesktopIconName(for: descriptor.properties.systemImage ?? "")
             return gtk_image_new_from_icon_name(icon)
-        case .progress:
+        case .progress, .gauge:
             let spinner = gtk_spinner_new()
             if let spinner {
                 strata_spinner_start(spinner)
@@ -504,8 +508,10 @@ public final class GTK4AdwaitaBackend: StrataBackend {
                 gtk_widget_set_vexpand(spacer, 1)
             }
             return spacer
-        case .color, .shape, .canvas:
+        case .color, .shape, .linearGradient, .radialGradient, .canvas:
             return gtk_drawing_area_new()
+        case .nativeHost:
+            return gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)
         case .picker, .datePicker, .colorPicker, .menu:
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4)
         case .contentUnavailable:

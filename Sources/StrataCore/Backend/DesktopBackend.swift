@@ -23,11 +23,15 @@ public enum WidgetKind: String, Equatable, Hashable, Sendable {
     case link
     case image
     case progress
+    case gauge
     case divider
     case spacer
     case color
     case shape
+    case linearGradient
+    case radialGradient
     case canvas
+    case nativeHost
     case picker
     case datePicker
     case colorPicker
@@ -112,9 +116,17 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var subtitle: String?
     public var shapeKind: String?
     public var cornerRadius: Double?
+    public var strokeColor: ColorValue?
+    public var strokeWidth: Double?
+    public var gradientStops: [GradientStop]?
+    public var gradientStart: UnitPoint?
+    public var gradientEnd: UnitPoint?
     public var canvasCommands: [CanvasDrawCommand]?
     public var imageSource: ImageSource?
     public var imageContentMode: String?
+    public var nativeViewType: String?
+    public var dragPayload: String?
+    public var acceptsDrop: Bool?
     public var selectedIndex: Int?
     public var options: [String]?
     public var tabIcons: [String]?
@@ -139,6 +151,14 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var foregroundColor: ColorValue?
     public var backgroundColor: ColorValue?
     public var tintColor: ColorValue?
+    public var borderColor: ColorValue?
+    public var borderWidth: Double?
+    public var shadowColor: ColorValue?
+    public var shadowRadius: Double?
+    public var shadowX: Double?
+    public var shadowY: Double?
+    public var animationName: String?
+    public var transitionName: String?
     public var opacity: Double?
     public var isDisabled: Bool?
     public var isFocused: Bool?
@@ -161,6 +181,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var navigationTitle: String?
     public var keyboardShortcut: KeyboardShortcutDescriptor?
     public var accessibilityLabel: String?
+    public var accessibilityHint: String?
+    public var accessibilityValue: String?
+    public var accessibilityHidden: Bool?
+    public var accessibilityIdentifier: String?
     public var helpText: String?
     public var isPresented: Bool?
     public var alertTitle: String?
@@ -201,6 +225,10 @@ public protocol DesktopBackend: AnyObject {
     func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle)
     func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle)
+    func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
+    func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle)
+    func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle)
+    func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle)
 
     func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize
     func scheduleFlush(_ callback: @escaping @MainActor () -> Void)
@@ -213,6 +241,10 @@ public extension DesktopBackend {
     func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {}
     func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {}
+    func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
+    func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
+    func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {}
+    func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {}
 }
 
 /// Baseline deterministic widget measurement estimator used by headless backends
