@@ -4,15 +4,83 @@ import StrataCore
 import CGTK4Adwaita
 #endif
 
+/// Builds scoped GTK4 CSS rules for a widget from its `WidgetProperties`.
+/// Exposed publicly so styling output can be unit-tested on macOS, Linux, and Windows.
+public enum GTK4StyleRenderer {
+    public static func cssClass(for handle: WidgetHandle) -> String {
+        "strata-w-\(handle.rawValue)"
+    }
+
+    public static func cssRules(for properties: WidgetProperties, handle: WidgetHandle) -> String {
+        var declarations: [String] = []
+
+        if let font = properties.font {
+            declarations.append("font-size: \(Int(font.pointSize))pt;")
+            declarations.append("font-weight: \(cssFontWeight(font.weight));")
+            if font.design == .monospaced {
+                declarations.append("font-family: monospace;")
+            } else if font.design == .serif {
+                declarations.append("font-family: serif;")
+            }
+        }
+
+        if let fg = properties.foregroundColor, fg.semantic != .primary {
+            declarations.append("color: \(cssColor(fg));")
+        }
+
+        if let bg = properties.backgroundColor {
+            declarations.append("background-color: \(cssColor(bg));")
+        }
+
+        guard !declarations.isEmpty else { return "" }
+        let body = declarations.joined(separator: " ")
+        return ".\(cssClass(for: handle)) { \(body) }"
+    }
+
+    private static func cssFontWeight(_ weight: Font.Weight) -> Int {
+        switch weight {
+        case .ultraLight: return 100
+        case .thin: return 200
+        case .light: return 300
+        case .regular: return 400
+        case .medium: return 500
+        case .semibold: return 600
+        case .bold: return 700
+        case .heavy: return 800
+        case .black: return 900
+        }
+    }
+
+    private static func cssColor(_ color: ColorValue) -> String {
+        let r = Int((color.red * 255).rounded())
+        let g = Int((color.green * 255).rounded())
+        let b = Int((color.blue * 255).rounded())
+        return "rgba(\(r), \(g), \(b), \(color.opacity))"
+    }
+}
+
+#if os(Linux) && canImport(CGTK4Adwaita)
+/// Heap-retained box holding a widget handle + unowned backend pointer for C GObject trampolines.
+@MainActor
+private final class GTKCallbackContext {
+    let handle: WidgetHandle
+    weak var backend: GTK4AdwaitaBackend?
+
+    init(handle: WidgetHandle, backend: GTK4AdwaitaBackend) {
+        self.handle = handle
+        self.backend = backend
+    }
+}
+#endif
+
 /// Linux GTK4 + libadwaita backend (`libgtk-4`, `libadwaita-1`) driven from pure Swift
 /// via direct C interop (`CGTK4Adwaita`).
 ///
-/// On Linux with an active Wayland/X11 display (`gtk_init_check()` succeeds), this backend
-/// allocates and mutates live `GtkWidget` / `AdwNavigationSplitView` / `AdwHeaderBar` /
-/// `AdwDialog` instances. In headless environments (or on non-Linux hosts during testing),
-/// it transparently falls back to in-memory descriptor tracking while preserving full API parity.
+/// On Linux with an active Wayland/X11/Xvfb display (`gtk_init_check()` succeeds), this backend
+/// allocates and mutates live `GtkWidget` / `AdwNavigationSplitView` / `GtkCssProvider` instances
+/// and connects real GObject signals (`clicked`, `notify::active`, `changed`) back to Swift.
 @MainActor
-public final class GTK4AdwaitaBackend: DesktopBackend {
+public final class GTK4AdwaitaBackend: StrataBackend {
     public let backendName = "GTK4+libadwaita"
 
     /// Whether a live GTK4 display server is initialized and backing widget handles.
@@ -57,8 +125,21 @@ public final class GTK4AdwaitaBackend: DesktopBackend {
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
     private var rootHandle: WidgetHandle?
 
+    private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var boolHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var textHandlers: [WidgetHandle: @MainActor (String) -> Void] = [:]
+    private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
+
+    /// Suppresses GTK signal re-entrancy while programmatically mutating widget properties.
+    private var isApplyingProperties: Bool = false
+
     #if os(Linux) && canImport(CGTK4Adwaita)
-    private var nativePointers: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    var nativePointers: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var callbackContexts: [WidgetHandle: GTKCallbackContext] = [:]
+    private var clickSignalIDs: [WidgetHandle: gulong] = [:]
+    private var boolSignalIDs: [WidgetHandle: gulong] = [:]
+    private var textSignalIDs: [WidgetHandle: gulong] = [:]
+    var onRootChanged: ((UnsafeMutablePointer<GtkWidget>?) -> Void)?
     #endif
 
     public init(enableLiveDisplay: Bool = true) {
@@ -80,7 +161,8 @@ public final class GTK4AdwaitaBackend: DesktopBackend {
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive, let ptr = allocateNativeWidget(for: descriptor) {
             nativePointers[handle] = strata_ref_sink_widget(ptr)
-            applyNativeProperties(descriptor, to: ptr)
+            callbackContexts[handle] = GTKCallbackContext(handle: handle, backend: self)
+            applyNativeProperties(descriptor, handle: handle, to: ptr)
         }
         #endif
 
@@ -91,7 +173,7 @@ public final class GTK4AdwaitaBackend: DesktopBackend {
         liveWidgets[handle] = descriptor
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive, let ptr = nativePointers[handle] {
-            applyNativeProperties(descriptor, to: ptr)
+            applyNativeProperties(descriptor, handle: handle, to: ptr)
         }
         #endif
     }
@@ -99,10 +181,25 @@ public final class GTK4AdwaitaBackend: DesktopBackend {
     public func destroyWidget(_ handle: WidgetHandle) {
         liveWidgets.removeValue(forKey: handle)
         childMap.removeValue(forKey: handle)
+        actions.removeValue(forKey: handle)
+        boolHandlers.removeValue(forKey: handle)
+        textHandlers.removeValue(forKey: handle)
+        selectionHandlers.removeValue(forKey: handle)
+
         #if os(Linux) && canImport(CGTK4Adwaita)
         if let ptr = nativePointers.removeValue(forKey: handle) {
+            if let id = clickSignalIDs.removeValue(forKey: handle) {
+                strata_disconnect_handler(ptr, id)
+            }
+            if let id = boolSignalIDs.removeValue(forKey: handle) {
+                strata_disconnect_handler(ptr, id)
+            }
+            if let id = textSignalIDs.removeValue(forKey: handle) {
+                strata_disconnect_handler(ptr, id)
+            }
             strata_unref_widget(ptr)
         }
+        callbackContexts.removeValue(forKey: handle)
         #endif
     }
 
@@ -139,6 +236,94 @@ public final class GTK4AdwaitaBackend: DesktopBackend {
 
     public func setRoot(_ handle: WidgetHandle?) {
         rootHandle = handle
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        if isLiveDisplayActive {
+            onRootChanged?(handle.flatMap { nativePointers[$0] })
+        }
+        #endif
+    }
+
+    public func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
+        actions[handle] = action
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive,
+              let ptr = nativePointers[handle],
+              liveWidgets[handle]?.kind == .button,
+              let ctx = callbackContexts[handle] else {
+            return
+        }
+        if let oldID = clickSignalIDs.removeValue(forKey: handle) {
+            strata_disconnect_handler(ptr, oldID)
+        }
+        if action != nil {
+            let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
+            let signalID = strata_connect_clicked(ptr, { raw in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated {
+                    box.backend?.handleNativeClick(box.handle)
+                }
+            }, rawCtx)
+            clickSignalIDs[handle] = signalID
+        }
+        #endif
+    }
+
+    public func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
+        boolHandlers[handle] = handler
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive,
+              let ptr = nativePointers[handle],
+              liveWidgets[handle]?.kind == .toggle,
+              let ctx = callbackContexts[handle] else {
+            return
+        }
+        if let oldID = boolSignalIDs.removeValue(forKey: handle) {
+            strata_disconnect_handler(ptr, oldID)
+        }
+        if handler != nil {
+            let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
+            let signalID = strata_connect_switch_active(ptr, { raw, active in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated {
+                    box.backend?.handleNativeBoolChange(box.handle, isOn: active != 0)
+                }
+            }, rawCtx)
+            boolSignalIDs[handle] = signalID
+        }
+        #endif
+    }
+
+    public func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {
+        textHandlers[handle] = handler
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive,
+              let ptr = nativePointers[handle],
+              liveWidgets[handle]?.kind == .textField,
+              let ctx = callbackContexts[handle] else {
+            return
+        }
+        if let oldID = textSignalIDs.removeValue(forKey: handle) {
+            strata_disconnect_handler(ptr, oldID)
+        }
+        if handler != nil {
+            let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
+            let signalID = strata_connect_editable_changed(ptr, { raw, cStr in
+                guard let raw else { return }
+                let text = cStr.map { String(cString: $0) } ?? ""
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated {
+                    box.backend?.handleNativeTextChange(box.handle, text: text)
+                }
+            }, rawCtx)
+            textSignalIDs[handle] = signalID
+        }
+        #endif
+    }
+
+    public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
+        selectionHandlers[handle] = handler
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
@@ -164,6 +349,73 @@ public final class GTK4AdwaitaBackend: DesktopBackend {
         rootHandle
     }
 
+    // MARK: - Live GTK4 Inspection & Testing Helpers (Linux)
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    public func liveWidgetTypeName(for handle: WidgetHandle) -> String? {
+        guard let ptr = nativePointers[handle] else { return nil }
+        return String(cString: strata_widget_get_type_name(ptr))
+    }
+
+    public func liveLabelText(for handle: WidgetHandle) -> String? {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .text else { return nil }
+        return String(cString: strata_label_get_text(ptr))
+    }
+
+    public func liveButtonLabel(for handle: WidgetHandle) -> String? {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .button else { return nil }
+        return String(cString: strata_button_get_label(ptr))
+    }
+
+    public func liveSwitchIsActive(for handle: WidgetHandle) -> Bool? {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .toggle else { return nil }
+        return strata_switch_get_active(ptr) != 0
+    }
+
+    public func liveEntryText(for handle: WidgetHandle) -> String? {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .textField else { return nil }
+        return String(cString: strata_entry_get_text(ptr))
+    }
+
+    /// Emits a real GTK4 `"clicked"` signal on the live `GtkButton`.
+    public func emitNativeClick(for handle: WidgetHandle) {
+        if let ptr = nativePointers[handle] {
+            strata_simulate_button_click(ptr)
+        }
+    }
+
+    /// Mutates the live `GtkSwitch` as a user interaction (emitting `"notify::active"`).
+    public func emitNativeSwitchToggle(for handle: WidgetHandle, isOn: Bool) {
+        if let ptr = nativePointers[handle] {
+            strata_switch_set_active(ptr, isOn ? 1 : 0)
+        }
+    }
+
+    /// Mutates the live `GtkEntry` as a user edit (emitting `"changed"`).
+    public func emitNativeTextEdit(for handle: WidgetHandle, text: String) {
+        if let ptr = nativePointers[handle] {
+            strata_entry_set_text(ptr, text)
+        }
+    }
+    #endif
+
+    // MARK: - Signal Handlers
+
+    private func handleNativeClick(_ handle: WidgetHandle) {
+        guard !isApplyingProperties else { return }
+        actions[handle]?()
+    }
+
+    private func handleNativeBoolChange(_ handle: WidgetHandle, isOn: Bool) {
+        guard !isApplyingProperties else { return }
+        boolHandlers[handle]?(isOn)
+    }
+
+    private func handleNativeTextChange(_ handle: WidgetHandle, text: String) {
+        guard !isApplyingProperties else { return }
+        textHandlers[handle]?(text)
+    }
+
     // MARK: - Live Linux GTK4 + libadwaita C Interop
 
     #if os(Linux) && canImport(CGTK4Adwaita)
@@ -182,13 +434,18 @@ public final class GTK4AdwaitaBackend: DesktopBackend {
             return gtk_image_new_from_icon_name(icon)
         case .progress:
             let spinner = gtk_spinner_new()
+            if let spinner {
+                strata_spinner_start(spinner)
+            }
             return spinner
         case .divider:
             return gtk_separator_new(GTK_ORIENTATION_HORIZONTAL)
         case .spacer:
             let spacer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
-            gtk_widget_set_hexpand(spacer, 1)
-            gtk_widget_set_vexpand(spacer, 1)
+            if let spacer {
+                gtk_widget_set_hexpand(spacer, 1)
+                gtk_widget_set_vexpand(spacer, 1)
+            }
             return spacer
         case .color:
             return gtk_drawing_area_new()
@@ -213,7 +470,14 @@ public final class GTK4AdwaitaBackend: DesktopBackend {
         }
     }
 
-    private func applyNativeProperties(_ descriptor: WidgetDescriptor, to ptr: UnsafeMutablePointer<GtkWidget>) {
+    private func applyNativeProperties(
+        _ descriptor: WidgetDescriptor,
+        handle: WidgetHandle,
+        to ptr: UnsafeMutablePointer<GtkWidget>
+    ) {
+        isApplyingProperties = true
+        defer { isApplyingProperties = false }
+
         let props = descriptor.properties
         switch descriptor.kind {
         case .text:
@@ -223,7 +487,11 @@ public final class GTK4AdwaitaBackend: DesktopBackend {
         case .toggle:
             strata_switch_set_active(ptr, (props.isOn ?? false) ? 1 : 0)
         case .textField:
-            strata_entry_set_text(ptr, props.text)
+            let current = String(cString: strata_entry_get_text(ptr))
+            let desired = props.text ?? ""
+            if current != desired {
+                strata_entry_set_text(ptr, desired)
+            }
             strata_entry_set_placeholder(ptr, props.placeholder)
         case .image:
             let icon = Self.freedesktopIconName(for: props.systemImage ?? "")
@@ -252,6 +520,17 @@ public final class GTK4AdwaitaBackend: DesktopBackend {
                 Int32(padding.trailing)
             )
         }
+        if let frame = props.frame {
+            let w = Int32(frame.width ?? frame.minWidth ?? -1)
+            let h = Int32(frame.height ?? frame.minHeight ?? -1)
+            if w > 0 || h > 0 {
+                strata_widget_set_size_request(ptr, w, h)
+            }
+        }
+
+        let cssClass = GTK4StyleRenderer.cssClass(for: handle)
+        let cssRules = GTK4StyleRenderer.cssRules(for: props, handle: handle)
+        strata_apply_widget_css(ptr, cssClass, cssRules)
     }
     #endif
 }

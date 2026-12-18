@@ -36,16 +36,16 @@ jobs:
       image: swift:6.4.2-noble
     steps:
       - uses: actions/checkout@v4
-      - name: Install GTK4 & libadwaita development headers
+      - name: Install GTK4, libadwaita headers, and Xvfb
         run: |
           apt-get update
-          apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev
+          apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev xvfb
       - name: Show Swift version
         run: swift --version
       - name: Build (with live CGTK4Adwaita C interop)
         run: swift build
-      - name: Test
-        run: swift test
+      - name: Test (including live GTK4 + libadwaita widgets under Xvfb)
+        run: xvfb-run -a swift test
       - name: Run CounterDemo
         run: swift run CounterDemo
 

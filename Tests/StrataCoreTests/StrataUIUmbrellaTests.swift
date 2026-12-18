@@ -18,26 +18,57 @@ struct StrataUIUmbrellaTests {
         #endif
     }
 
-    @Test("Shared AdaptiveShell compiles cleanly against StrataUI on every platform")
-    func adaptiveShellCompilesAgainstUmbrella() {
+    @Test("Shared AdaptiveShell, AdaptiveTable, and AdaptiveActionBar compile identically via StrataUI")
+    func fullAdaptiveSurfaceCompilesAgainstUmbrella() {
         enum Section: String, Hashable, Sendable {
-            case home
+            case items
             case settings
         }
 
+        struct SampleItem: Identifiable {
+            let id: String
+            let title: String
+            let count: Int
+        }
+
         struct SampleAppView: View {
-            @State private var selection: Section = .home
+            @State private var selection: Section = .items
+
+            private let rows = [
+                SampleItem(id: "1", title: "Alpha", count: 4),
+                SampleItem(id: "2", title: "Beta", count: 9),
+            ]
+
+            private let columns = [
+                AdaptiveColumn<SampleItem>(id: "title", title: "Title", value: { $0.title }, comparator: { $0.title < $1.title }),
+                AdaptiveColumn<SampleItem>(id: "count", title: "Count", value: { String($0.count) }, comparator: { $0.count < $1.count }),
+            ]
 
             var body: some View {
                 AdaptiveShell(
                     title: "StrataUI",
                     destinations: [
-                        .init(id: Section.home, title: "Home", systemImage: "house"),
-                        .init(id: Section.settings, title: "Settings", systemImage: "gear"),
+                        AdaptiveDestination(id: Section.items, title: "Items", systemImage: "list.bullet"),
+                        AdaptiveDestination(id: Section.settings, title: "Settings", systemImage: "gear"),
                     ],
                     selection: $selection
                 ) { section in
-                    Text("Section: \(section.rawValue)")
+                    VStack(alignment: .leading, spacing: 12) {
+                        AdaptiveActionBar(actions: [
+                            AdaptiveAction(
+                                id: "refresh",
+                                title: "Refresh",
+                                systemImage: "arrow.clockwise",
+                                shortcut: KeyboardShortcutDescriptor(key: "r", modifiers: .command),
+                                helpText: "Reload items"
+                            ) {}
+                        ])
+                        if section == .items {
+                            AdaptiveTable(rows: rows, columns: columns)
+                        } else {
+                            Text("Settings")
+                        }
+                    }
                 }
             }
         }
