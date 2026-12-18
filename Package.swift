@@ -113,6 +113,13 @@ packageTargets.append(
         ]
     )
 )
+packageTargets.append(
+    .executableTarget(
+        name: "GTK4Demo",
+        dependencies: ["DropInSwiftUISample", "StrataGTK"],
+        path: "Examples/GTK4Demo"
+    )
+)
 #endif
 
 var packageProducts: [Product] = [

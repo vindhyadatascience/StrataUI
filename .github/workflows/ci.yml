@@ -48,6 +48,12 @@ jobs:
         run: xvfb-run -a swift test
       - name: Run CounterDemo
         run: swift run CounterDemo
+      - name: Verify GTK4Demo binary and -module-alias SwiftUI=StrataUI
+        run: |
+          BIN_PATH=$(swift build --show-bin-path)
+          test -x "$BIN_PATH/GTK4Demo"
+          CC_FLAGS=$(pkg-config --cflags libadwaita-1 | tr ' ' '\n' | sed '/^$/d; s/^/-Xcc /' | tr '\n' ' ')
+          swiftc -typecheck -module-alias SwiftUI=StrataUI -I "$BIN_PATH" -I "$BIN_PATH/Modules" -I Sources/CGTK4Adwaita $CC_FLAGS Examples/DropInSwiftUISample/DropInSampleView.swift
 
   windows:
     name: Windows (Swift 6.4)
@@ -72,6 +78,10 @@ jobs:
         run: |
           $binDir = (swift build --scratch-path C:\strata\build --show-bin-path).Trim()
           & (Join-Path $binDir "CounterDemo.exe")
+      - name: Verify -module-alias SwiftUI=StrataUI on Windows
+        run: |
+          $binDir = (swift build --scratch-path C:\strata\build --show-bin-path).Trim()
+          swiftc -typecheck -module-alias SwiftUI=StrataUI -I "$binDir" -I (Join-Path $binDir "Modules") Examples/DropInSwiftUISample/DropInSampleView.swift
       - name: Test WinUI 3 Host Core (xUnit)
         run: dotnet test Sources/StrataWinUI/WinUIHost/StrataWinUI.Core.Tests/StrataWinUI.Core.Tests.csproj --verbosity normal
       - name: Build WinUI 3 Host against Windows App SDK (Microsoft.UI.Xaml)

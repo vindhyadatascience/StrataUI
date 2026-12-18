@@ -1,0 +1,23 @@
+app-id: org.strataui.Demo
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+command: strata-demo
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  # File open/save dialogs use xdg-desktop-portal (GtkFileDialog) automatically;
+  # no broad --filesystem=host permission is required.
+modules:
+  - name: strata-demo
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 dist/linux/bin/strata-demo /app/bin/strata-demo
+      - install -d /app/lib
+      - cp -af dist/linux/lib/lib*.so* /app/lib/
+      - install -Dm644 Packaging/linux/org.strataui.Demo.desktop /app/share/applications/org.strataui.Demo.desktop
+    sources:
+      - type: dir
+        path: ../..

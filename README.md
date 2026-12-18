@@ -1,69 +1,76 @@
 # StrataUI
 
-**Write real SwiftUI once. Ship genuinely native apps on Apple, Android, Windows (WinUI 3), and Linux (GTK4 + libadwaita).**
+**Write real SwiftUI once. Ship genuinely native apps on Apple, Android (Jetpack Compose Material 3), Windows (WinUI 3), and Linux (GTK4 + libadwaita).**
 
-StrataUI unifies native UI across the mobile and desktop divide: **zero abstraction tax on Apple**, companion compatibility with **Skip** (Jetpack Compose) on Android, pure-Swift native **WinUI 3** on Windows, pure-Swift native **GTK4 + libadwaita** on Linux, and a shared **`StrataAdaptive`** layer that dramatically reduces `#if` per-platform UI rewrites.
+StrataUI unifies native UI across the mobile and desktop divide: **zero abstraction tax on Apple**, native Swift 6.4 → **Jetpack Compose Material 3** on Android (incrementally embeddable in existing Skip or Compose apps), native **WinUI 3** on Windows, pure-Swift native **GTK4 + libadwaita** on Linux, an **unmodified `import SwiftUI` drop-in shim**, and a shared **`StrataAdaptive`** layer that dramatically reduces `#if` per-platform UI rewrites.
 
 ## Platform Matrix
 
 | Platform | UI Toolkit | Runtime | Status |
 | :--- | :--- | :--- | :--- |
-| **iOS / iPadOS / macOS** | Real Apple `SwiftUI` | Native Swift (zero wrapper) | Re-exported directly |
-| **Android** | **Jetpack Compose** (Material 3) | Native Swift (`StrataAndroid` → batched JNI → Compose) or Skip interop | RFC-0002 + `ComposeBackend` + Kotlin Compose host |
-| **Windows 10/11** | **WinUI 3** (Windows App SDK) | Pure Swift via curated `swift-winrt` projections | Backend adapter + `swift-winrt` pipeline |
-| **Linux** | **GTK4 + libadwaita** (GNOME HIG) | Pure Swift via direct C interop (`CGTK4Adwaita`) | Live C interop wired for Linux |
-| **Headless / Tests** | `MockBackend` (in-memory widget graph) | Native Swift (macOS, Linux, Windows) | Implemented & verified |
+| **iOS / iPadOS / macOS** | Real Apple `SwiftUI` | Native Swift (zero wrapper) | Re-exported directly + Apple `StrataAdaptive` (CI-verified) |
+| **Android (API 28+)** | **Jetpack Compose** (Material 3) | Native Swift 6.4 (`StrataAndroid` → single-hop JNI → Compose M3) | Swift ARM64 cross-compile + Gradle/NDK/JUnit (CI-verified) |
+| **Windows 10/11** | **WinUI 3** (Windows App SDK) | Native Swift 6.4 (`StrataWinUI` → WinUI 3 Host + curated `swift-winrt` projections) | Swift + Windows App SDK 1.6 `Microsoft.UI.Xaml` host (CI-verified) |
+| **Linux** | **GTK4 + libadwaita** (GNOME HIG) | Pure Swift via direct C interop (`CGTK4Adwaita`) | Live GTK4/Adwaita widgets & GObject signals under Xvfb (CI-verified) |
+| **Headless / Tests** | `MockBackend` (in-memory widget graph) | Native Swift (macOS, Linux, Windows) | Implemented & CI-verified |
 
 ## Why StrataUI?
 
 Cross-platform UI approaches usually force an uncomfortable trade-off:
 1. **Canvas/WebView frameworks** (Electron, Flutter, Compose Multiplatform Desktop) duplicate or approximate platform look-and-feel, losing native menus, Fluent/Mica materials, GNOME adaptive navigation, accessibility, and OS conventions.
-2. **Custom cross-platform Swift DSLs** (like `SwiftCrossUI`) achieve native desktop widgets, but diverge from Apple's `SwiftUI` API—forcing you to give up real SwiftUI on iOS/macOS and Skip on Android.
+2. **Custom cross-platform Swift DSLs** (like `SwiftCrossUI`) achieve native desktop widgets, but diverge from Apple's `SwiftUI` API—forcing you to give up real SwiftUI on iOS/macOS.
 3. **Mobile-only bridges** leave desktop apps to be rewritten from scratch or cluttered with hundreds of `#if` platform forks.
 
 **StrataUI** solves both halves of the problem:
-- **Layer 1 (`StrataCore` + `StrataWinUI` + `StrataGTK`):** A SwiftUI-source-compatible desktop runtime with a shared declarative-to-imperative reconciler and layout engine driving native **WinUI 3** and **GTK4 + libadwaita**.
-- **Layer 2 (`StrataAdaptive`):** A shared adaptive UI foundation (`PlatformCapabilities`, `AdaptiveShell`, `AdaptiveTable`, `AdaptiveCommandSurface`, `AdaptiveActionBar`) that adapts via runtime capabilities and size classes instead of scattering `#if SKIP` / `#if os(macOS)` / `#if os(Windows)` through every screen.
+- **Drop-In `import SwiftUI` Compatibility (`SwiftUI` shim / `-module-alias SwiftUI=StrataUI`):** Bring existing SwiftUI screens across Apple, Android, Windows, and Linux with zero source modifications to establish an immediate native baseline. See [Examples/DropInSwiftUISample/DropInSampleView.swift](Examples/DropInSwiftUISample/DropInSampleView.swift).
+- **Layer 1 (`StrataCore` + `StrataAndroid` + `StrataWinUI` + `StrataGTK`):** A SwiftUI-source-compatible reconciler, `@Observable` / `@AppStorage` / `@FocusState` state engine, 3-step stack layout solver, and virtualized `Table` driving authentic native toolkits on every OS.
+- **Layer 2 (`StrataAdaptive`):** A shared adaptive UI foundation (`PlatformCapabilities`, `AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `AdaptiveCommandMenu`) that adapts via runtime capabilities and size classes instead of scattering `#if os(...)` through every screen.
 
 ## Architecture Overview
 
 ```
-                  ┌───────────────────────────────────────┐
-                  │         Your Shared SwiftUI           │
-                  │    (import StrataUI / StrataAdaptive) │
-                  └───────────────────┬───────────────────┘
-                                      │
-        ┌─────────────────────────────┼─────────────────────────────┐
-        ▼                             ▼                             ▼
-┌───────────────┐             ┌───────────────┐           ┌───────────────────┐
-│ Apple Targets │             │    Android    │           │  Windows & Linux  │
-│ Real SwiftUI  │             │  SkipFuseUI   │           │    StrataCore     │
-│ (0 overhead)  │             │   (Compose)   │           │  (Reconciler +    │
-└───────────────┘             └───────────────┘           │   Layout Engine)  │
-                                                          └─────────┬─────────┘
-                                                                    │
-                                               ┌────────────────────┼────────────────────┐
-                                               ▼                    ▼                    ▼
-                                      ┌────────────────┐   ┌────────────────┐   ┌────────────────┐
-                                      │  StrataWinUI   │   │   StrataGTK    │   │  MockBackend   │
-                                      │ WinUI 3 / WinRT│   │ GTK4+libadwaita│   │ (Headless CI)  │
-                                      └────────────────┘   └────────────────┘   └────────────────┘
+                   ┌──────────────────────────────────────────────┐
+                   │             Your Shared SwiftUI              │
+                   │  (unmodified `import SwiftUI` or `StrataUI`) │
+                   └──────────────────────┬───────────────────────┘
+                                          │
+          ┌───────────────────────────────┴───────────────────────────────┐
+          ▼                                                               ▼
+┌───────────────────┐                                       ┌───────────────────────────┐
+│   Apple Targets   │                                       │  Android, Windows, Linux  │
+│   Real SwiftUI    │                                       │        StrataCore         │
+│  (0 overhead) +   │                                       │  (Reconciler, Layout,     │
+│  Apple Adaptive   │                                       │   State, StrataAdaptive)  │
+└───────────────────┘                                       └─────────────┬─────────────┘
+                                                                          │
+                        ┌────────────────────────┬────────────────────────┴────────────────────────┐
+                        ▼                        ▼                        ▼                        ▼
+               ┌─────────────────┐      ┌─────────────────┐      ┌─────────────────┐      ┌─────────────────┐
+               │  StrataAndroid  │      │   StrataWinUI   │      │    StrataGTK    │      │   MockBackend   │
+               │ Compose M3 /JNI │      │ WinUI 3 / WinRT │      │ GTK4+libadwaita │      │  (Headless CI)  │
+               │ (+Skip Interop) │      │ (Fluent / Mica) │      │   (GNOME HIG)   │      │                 │
+               └─────────────────┘      └─────────────────┘      └─────────────────┘      └─────────────────┘
 ```
 
-Read the full technical design in [docs/RFC-0001-Architecture.md](docs/RFC-0001-Architecture.md) and the control-by-control mapping in [docs/PlatformMappings.md](docs/PlatformMappings.md).
+## Quick Start
 
-## Building & Testing
-
-`StrataCore`, `StrataAdaptive`, `StrataWinUI`, `StrataGTK`, and `StrataUI` build and test natively with Swift 6.2+ (tested on Swift 6.4):
+`StrataCore`, `StrataAdaptive`, `StrataAndroid`, `StrataWinUI`, `StrataGTK`, `StrataUI`, and the unmodified `DropInSwiftUISample` build and test natively with Swift 6.2+ (CI-verified on Swift 6.4):
 
 ```bash
 swift build
 swift test
 swift run CounterDemo
+
+# On Linux with GTK4 + libadwaita installed, launch the native GNOME GUI demo:
+swift run GTK4Demo
 ```
+
+See **[docs/GettingStarted.md](docs/GettingStarted.md)** for `Package.swift` setup, drop-in `SwiftUI` shim vs. `-module-alias SwiftUI=StrataUI`, and migration guidance.
 
 ## Documentation
 
+- **[Getting Started & Migration Guide](docs/GettingStarted.md)** — `Package.swift` setup, drop-in `SwiftUI` shim, `-module-alias SwiftUI=StrataUI`, and platform launch guides
+- **[Packaging & Distribution Recipes](docs/Packaging.md)** — `SwiftBundler`, Linux Flatpak & AppImage, Windows MSIX & unpackaged self-contained ZIP, and Android AAR / APK / AAB ([Packaging/](Packaging/))
 - [RFC-0001: Architecture & Design](docs/RFC-0001-Architecture.md)
 - [RFC-0002: Harmonious Android / Jetpack Compose Architecture (`StrataAndroid`)](docs/RFC-0002-Android-Compose.md)
 - [Platform Control & Modifier Mappings](docs/PlatformMappings.md)
