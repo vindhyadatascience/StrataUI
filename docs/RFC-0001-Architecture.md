@@ -2,7 +2,7 @@
 
 - **Status:** Draft / Active Foundation (v0.1)
 - **License:** Apache-2.0
-- **Minimum Toolchain:** Swift 6.2+
+- **Minimum Toolchain:** Swift 6.2+ (CI verified on Swift 6.4)
 
 ## 1. Motivation & Design Goals
 

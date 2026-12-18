@@ -54,7 +54,7 @@ Read the full technical design in [docs/RFC-0001-Architecture.md](docs/RFC-0001-
 
 ## Building & Testing
 
-`StrataCore`, `StrataAdaptive`, `StrataWinUI`, `StrataGTK`, and `StrataUI` build and test natively with Swift 6.2+:
+`StrataCore`, `StrataAdaptive`, `StrataWinUI`, `StrataGTK`, and `StrataUI` build and test natively with Swift 6.2+ (tested on Swift 6.4):
 
 ```bash
 swift build
