@@ -84,6 +84,13 @@ var packageTargets: [Target] = [
         dependencies: ["StrataCore", "StrataAdaptive"],
         path: "Examples/CounterDemo"
     ),
+    // Live dynamic-library demo exporting C-ABI symbols (`strata_winui_*`, `strata_android_*`,
+    // and `strata_demo_create_*`) for end-to-end P/Invoke (Windows) and JNI (Linux/Android) tests.
+    .target(
+        name: "StrataApp",
+        dependencies: ["StrataCore", "StrataWinUI", "StrataAndroid"],
+        path: "Examples/StrataNativeDemo"
+    ),
     .testTarget(
         name: "StrataCoreTests",
         dependencies: testDependencies,
@@ -129,6 +136,7 @@ var packageProducts: [Product] = [
     .library(name: "StrataWinUI", targets: ["StrataWinUI"]),
     .library(name: "StrataGTK", targets: ["StrataGTK"]),
     .library(name: "StrataAndroid", targets: ["StrataAndroid"]),
+    .library(name: "StrataApp", type: .dynamic, targets: ["StrataApp", "StrataWinUI", "StrataAndroid"]),
 ]
 
 #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)

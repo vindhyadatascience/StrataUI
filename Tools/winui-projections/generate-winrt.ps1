@@ -5,13 +5,17 @@
     Reads Tools/winui-projections/namespaces.json and runs swift-winrt against the
     Windows SDK and Windows App SDK .winmd metadata files, emitting a compact
     StrataWinUIProjections Swift package without projecting unused Windows APIs.
+    Pass -DryRun in CI to validate the manifest schema, locate Windows App SDK .winmd
+    metadata files, and verify the exact swift-winrt argument vector without needing
+    swift-winrt.exe installed on the runner.
 #>
 param(
     [Parameter(Mandatory = $true)]
     [string]$WindowsAppSDKPath,
 
     [string]$SwiftWinRTExe = "swift-winrt.exe",
-    [string]$OutputDir = "./Generated/StrataWinUIProjections"
+    [string]$OutputDir = "./Generated/StrataWinUIProjections",
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,12 +23,30 @@ $ErrorActionPreference = "Stop"
 $manifestPath = Join-Path $PSScriptRoot "namespaces.json"
 $manifest = Get-Content -Raw $manifestPath | ConvertFrom-Json
 
-$winmdFiles = Get-ChildItem -Path $WindowsAppSDKPath -Recurse -Filter "*.winmd" | Select-Object -ExpandProperty FullName
-if (-not $winmdFiles -or $winmdFiles.Count -eq 0) {
+if (-not $manifest.include -or $manifest.include.Count -eq 0) {
+    throw "Manifest '$manifestPath' has an empty 'include' list."
+}
+
+$seen = @{}
+foreach ($typeName in $manifest.include) {
+    if ([string]::IsNullOrWhiteSpace($typeName) -or $typeName -notmatch '^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$') {
+        throw "Invalid WinRT type name in manifest: '$typeName'"
+    }
+    if ($seen.ContainsKey($typeName)) {
+        throw "Duplicate WinRT type name in manifest: '$typeName'"
+    }
+    $seen[$typeName] = $true
+}
+
+$winmdFiles = @(Get-ChildItem -Path $WindowsAppSDKPath -Recurse -Filter "*.winmd" | Select-Object -ExpandProperty FullName | Sort-Object -Unique)
+if ($winmdFiles.Count -eq 0) {
     throw "No .winmd files found under '$WindowsAppSDKPath'. Pass the unpacked Microsoft.WindowsAppSDK NuGet folder."
 }
 
-New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
+$hasXamlMetadata = ($winmdFiles | Where-Object { $_ -match 'Microsoft\.UI\.Xaml\.winmd$' }).Count -gt 0
+if (-not $hasXamlMetadata) {
+    throw "Expected Microsoft.UI.Xaml.winmd under '$WindowsAppSDKPath', found: $($winmdFiles -join ', ')"
+}
 
 $argsList = @()
 foreach ($winmd in $winmdFiles) {
@@ -35,6 +57,14 @@ foreach ($typeName in $manifest.include) {
     $argsList += @("-include", $typeName)
 }
 $argsList += @("-output", $OutputDir)
+
+if ($DryRun) {
+    Write-Host "DRY RUN PASS: Validated $($manifest.include.Count) unique WinUI 3 / WinRT types across $($winmdFiles.Count) .winmd metadata files (including Microsoft.UI.Xaml.winmd)."
+    Write-Host "Command preview: $SwiftWinRTExe -input <$($winmdFiles.Count) winmds> -input sdk+ -include <$($manifest.include.Count) types> -output $OutputDir"
+    exit 0
+}
+
+New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
 Write-Host "Running $SwiftWinRTExe for $($manifest.include.Count) curated WinUI 3 types..."
 & $SwiftWinRTExe @argsList

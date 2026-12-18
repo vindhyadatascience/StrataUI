@@ -28,6 +28,18 @@ jobs:
         run: swift test
       - name: Run CounterDemo
         run: swift run CounterDemo
+      - name: Live Swift dylib <-> strata_jni.c end-to-end integration test
+        run: |
+          swift build --product StrataApp
+          BIN_PATH=$(swift build --show-bin-path)
+          cc -Wall -Wextra -Werror \
+            -ITests/NativeIntegration/mock_jni \
+            -ISources/StrataAndroid/include \
+            Tests/NativeIntegration/android_jni_integration_test.c \
+            Sources/StrataAndroid/Android/src/main/cpp/strata_jni.c \
+            -L"$BIN_PATH" -lStrataApp -Wl,-rpath,"$BIN_PATH" \
+            -o "$BIN_PATH/android_jni_integration_test"
+          "$BIN_PATH/android_jni_integration_test"
 
   linux:
     name: Linux GTK4 + libadwaita (Swift 6.4, Ubuntu 24.04)
@@ -48,12 +60,36 @@ jobs:
         run: xvfb-run -a swift test
       - name: Run CounterDemo
         run: swift run CounterDemo
+      - name: Live Swift dylib <-> strata_jni.c end-to-end integration test
+        run: |
+          swift build --product StrataApp
+          BIN_PATH=$(swift build --show-bin-path)
+          cc -Wall -Wextra -Werror \
+            -ITests/NativeIntegration/mock_jni \
+            -ISources/StrataAndroid/include \
+            Tests/NativeIntegration/android_jni_integration_test.c \
+            Sources/StrataAndroid/Android/src/main/cpp/strata_jni.c \
+            -L"$BIN_PATH" -lStrataApp -Wl,-rpath,"$BIN_PATH" \
+            -o "$BIN_PATH/android_jni_integration_test"
+          "$BIN_PATH/android_jni_integration_test"
       - name: Verify GTK4Demo binary and -module-alias SwiftUI=StrataUI
         run: |
           BIN_PATH=$(swift build --show-bin-path)
           test -x "$BIN_PATH/GTK4Demo"
           CC_FLAGS=$(pkg-config --cflags libadwaita-1 | tr ' ' '\n' | sed '/^$/d; s/^/-Xcc /' | tr '\n' ' ')
           swiftc -typecheck -module-alias SwiftUI=StrataUI -I "$BIN_PATH" -I "$BIN_PATH/Modules" -I Sources/CGTK4Adwaita $CC_FLAGS Examples/DropInSwiftUISample/DropInSampleView.swift
+      - name: Live Swift .so <-> strata_jni.c end-to-end integration test
+        run: |
+          swift build --product StrataApp
+          BIN_PATH=$(swift build --show-bin-path)
+          cc -Wall -Wextra -Werror \
+            -ITests/NativeIntegration/mock_jni \
+            -ISources/StrataAndroid/include \
+            Tests/NativeIntegration/android_jni_integration_test.c \
+            Sources/StrataAndroid/Android/src/main/cpp/strata_jni.c \
+            -L"$BIN_PATH" -lStrataApp -Wl,-rpath,"$BIN_PATH" \
+            -o "$BIN_PATH/android_jni_integration_test"
+          "$BIN_PATH/android_jni_integration_test"
 
   windows:
     name: Windows (Swift 6.4)
@@ -84,8 +120,25 @@ jobs:
           swiftc -typecheck -module-alias SwiftUI=StrataUI -I "$binDir" -I (Join-Path $binDir "Modules") Examples/DropInSwiftUISample/DropInSampleView.swift
       - name: Test WinUI 3 Host Core (xUnit)
         run: dotnet test Sources/StrataWinUI/WinUIHost/StrataWinUI.Core.Tests/StrataWinUI.Core.Tests.csproj --verbosity normal
+      - name: Live Swift DLL <-> StrataWinUI.Core P/Invoke end-to-end integration test
+        run: |
+          swift build --scratch-path C:\strata\build --product StrataApp
+          $binDir = (swift build --scratch-path C:\strata\build --show-bin-path).Trim()
+          if (-not (Test-Path (Join-Path $binDir "StrataApp.dll"))) {
+            throw "Expected StrataApp.dll in $binDir"
+          }
+          $env:PATH = "$binDir;$env:PATH"
+          dotnet run --project Sources/StrataWinUI/WinUIHost/StrataWinUI.IntegrationTest/StrataWinUI.IntegrationTest.csproj
       - name: Build WinUI 3 Host against Windows App SDK (Microsoft.UI.Xaml)
         run: dotnet build Sources/StrataWinUI/WinUIHost/StrataWinUI.Host/StrataWinUI.Host.csproj -p:Platform=x64 -p:Configuration=Debug
+      - name: Validate swift-winrt projection pipeline against Microsoft.WindowsAppSDK .winmd metadata
+        run: |
+          $sdkRoot = Join-Path $HOME ".nuget/packages/microsoft.windowsappsdk"
+          $sdkPkg = Get-ChildItem -Path $sdkRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $sdkPkg) {
+            throw "Restored Microsoft.WindowsAppSDK NuGet package not found under $sdkRoot"
+          }
+          & Tools/winui-projections/generate-winrt.ps1 -WindowsAppSDKPath $sdkPkg.FullName -DryRun
 
   android-compose:
     name: Android Compose & NDK JNI (Gradle + JUnit)
@@ -127,8 +180,16 @@ jobs:
             bash "$SETUP_SCRIPT"
           fi
           swift sdk list
-      - name: Cross-compile StrataAndroid, StrataUI, and unmodified DropInSwiftUISample for ARM64 Android
+      - name: Cross-compile StrataAndroid, StrataUI, StrataApp (.so), and unmodified DropInSwiftUISample for ARM64 Android
         run: |
           swift build --swift-sdk aarch64-unknown-linux-android28 --product StrataAndroid
           swift build --swift-sdk aarch64-unknown-linux-android28 --product StrataUI
           swift build --swift-sdk aarch64-unknown-linux-android28 --target DropInSwiftUISample
+          swift build --swift-sdk aarch64-unknown-linux-android28 --product StrataApp
+          BIN_PATH=$(swift build --swift-sdk aarch64-unknown-linux-android28 --show-bin-path)
+          test -f "$BIN_PATH/libStrataApp.so"
+          SYMS=$(readelf --dyn-syms --wide "$BIN_PATH/libStrataApp.so")
+          for sym in strata_android_abi_version strata_android_drain_batch strata_android_dispatch_event strata_android_destroy_session strata_android_string_free strata_demo_create_android_session; do
+            echo "$SYMS" | grep -q " $sym$" || { echo "Missing exported Android symbol: $sym"; exit 1; }
+          done
+          echo "PASS: Verified ARM64 Android libStrataApp.so exports all strata_android_* C-ABI symbols."
