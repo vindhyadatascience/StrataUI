@@ -2,6 +2,11 @@ import StrataCore
 
 #if os(Linux) && canImport(CGTK4Adwaita)
 import CGTK4Adwaita
+
+private final class GTKActivationBox {
+    let activate: @MainActor () -> Void
+    init(_ activate: @escaping @MainActor () -> Void) { self.activate = activate }
+}
 #endif
 
 /// Native Linux desktop application host built on `AdwApplication` + `AdwApplicationWindow`.
@@ -35,15 +40,10 @@ public final class GTK4AppHost {
             return 1
         }
 
-        final class ActivationBox {
-            let activate: @MainActor () -> Void
-            init(_ activate: @escaping @MainActor () -> Void) { self.activate = activate }
-        }
-
         var retainedReconciler: Reconciler?
         var retainedBackend: GTK4AdwaitaBackend?
 
-        let box = ActivationBox {
+        let box = GTKActivationBox {
             let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
             let reconciler = Reconciler(backend: backend)
             let window = strata_adw_window_new(app, self.title, Int32(self.defaultWidth), Int32(self.defaultHeight))
@@ -63,14 +63,14 @@ public final class GTK4AppHost {
         let rawBox = Unmanaged.passRetained(box).toOpaque()
         _ = strata_adw_app_connect_activate(app, { raw in
             guard let raw else { return }
-            let box = Unmanaged<ActivationBox>.fromOpaque(raw).takeUnretainedValue()
+            let box = Unmanaged<GTKActivationBox>.fromOpaque(raw).takeUnretainedValue()
             MainActor.assumeIsolated {
                 box.activate()
             }
         }, rawBox)
 
         let exitCode = strata_adw_app_run(app)
-        Unmanaged<ActivationBox>.fromOpaque(rawBox).release()
+        Unmanaged<GTKActivationBox>.fromOpaque(rawBox).release()
         return exitCode
     }
     #endif
