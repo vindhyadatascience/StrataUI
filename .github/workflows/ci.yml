@@ -60,18 +60,6 @@ jobs:
         run: xvfb-run -a swift test
       - name: Run CounterDemo
         run: swift run CounterDemo
-      - name: Live Swift dylib <-> strata_jni.c end-to-end integration test
-        run: |
-          swift build --product StrataApp
-          BIN_PATH=$(swift build --show-bin-path)
-          cc -Wall -Wextra -Werror \
-            -ITests/NativeIntegration/mock_jni \
-            -ISources/StrataAndroid/include \
-            Tests/NativeIntegration/android_jni_integration_test.c \
-            Sources/StrataAndroid/Android/src/main/cpp/strata_jni.c \
-            -L"$BIN_PATH" -lStrataApp -Wl,-rpath,"$BIN_PATH" \
-            -o "$BIN_PATH/android_jni_integration_test"
-          "$BIN_PATH/android_jni_integration_test"
       - name: Verify GTK4Demo binary and -module-alias SwiftUI=StrataUI
         run: |
           BIN_PATH=$(swift build --show-bin-path)
@@ -82,12 +70,13 @@ jobs:
         run: |
           swift build --product StrataApp
           BIN_PATH=$(swift build --show-bin-path)
-          cc -Wall -Wextra -Werror \
+          clang -Wall -Wextra -Werror \
             -ITests/NativeIntegration/mock_jni \
             -ISources/StrataAndroid/include \
             Tests/NativeIntegration/android_jni_integration_test.c \
             Sources/StrataAndroid/Android/src/main/cpp/strata_jni.c \
-            -L"$BIN_PATH" -lStrataApp -Wl,-rpath,"$BIN_PATH" \
+            -L"$BIN_PATH" -lStrataApp \
+            -Wl,-rpath,"$BIN_PATH" -Wl,-rpath,/usr/lib/swift/linux \
             -o "$BIN_PATH/android_jni_integration_test"
           "$BIN_PATH/android_jni_integration_test"
 
