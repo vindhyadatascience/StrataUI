@@ -40,6 +40,7 @@ public final class WinUI3Backend: StrataBackend {
         case .spacer: return "StrataWinUI.SpacerElement"
         case .color: return "Microsoft.UI.Xaml.Shapes.Rectangle"
         case .shape: return "Microsoft.UI.Xaml.Controls.Border"
+        case .canvas: return "Microsoft.UI.Xaml.Controls.Canvas"
         case .picker: return "Microsoft.UI.Xaml.Controls.ComboBox"
         case .datePicker: return "Microsoft.UI.Xaml.Controls.CalendarDatePicker"
         case .colorPicker: return "Microsoft.UI.Xaml.Controls.ColorPicker"

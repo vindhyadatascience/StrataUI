@@ -104,6 +104,7 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         case .spacer: return "GtkBox(expand)"
         case .color: return "GtkDrawingArea"
         case .shape: return "GtkBox(.strata-shape)"
+        case .canvas: return "GtkDrawingArea(Cairo)"
         case .picker: return "GtkDropDown"
         case .datePicker: return "GtkCalendar"
         case .colorPicker: return "GtkColorDialogButton"
@@ -503,7 +504,7 @@ public final class GTK4AdwaitaBackend: StrataBackend {
                 gtk_widget_set_vexpand(spacer, 1)
             }
             return spacer
-        case .color, .shape:
+        case .color, .shape, .canvas:
             return gtk_drawing_area_new()
         case .picker, .datePicker, .colorPicker, .menu:
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4)

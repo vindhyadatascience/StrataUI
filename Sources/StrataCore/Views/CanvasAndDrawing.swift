@@ -1,0 +1,281 @@
+import Foundation
+
+// SwiftUI-compatible Angle, Path, StrokeStyle, GraphicsContext, and Canvas
+// emitting a Codable vector display list (`[CanvasDrawCommand]`) for Cairo (GTK4),
+// WinUI 3 Canvas/Shapes, and Android Jetpack Compose Canvas.
+
+// MARK: - Angle
+
+public struct Angle: Equatable, Hashable, Sendable, Codable {
+    public var radians: Double
+
+    public var degrees: Double {
+        get { radians * 180.0 / .pi }
+        set { radians = newValue * .pi / 180.0 }
+    }
+
+    public init(radians: Double) {
+        self.radians = radians
+    }
+
+    public init(degrees: Double) {
+        self.radians = degrees * .pi / 180.0
+    }
+
+    public static let zero = Angle(radians: 0)
+    public static func degrees(_ degrees: Double) -> Angle { Angle(degrees: degrees) }
+    public static func radians(_ radians: Double) -> Angle { Angle(radians: radians) }
+}
+
+// MARK: - StrokeStyle
+
+public enum LineCap: String, Equatable, Hashable, Sendable, Codable {
+    case butt
+    case round
+    case square
+}
+
+public enum LineJoin: String, Equatable, Hashable, Sendable, Codable {
+    case miter
+    case round
+    case bevel
+}
+
+public struct StrokeStyle: Equatable, Hashable, Sendable, Codable {
+    public var lineWidth: Double
+    public var lineCap: LineCap
+    public var lineJoin: LineJoin
+    public var dash: [Double]
+
+    public init(
+        lineWidth: Double = 1,
+        lineCap: LineCap = .butt,
+        lineJoin: LineJoin = .miter,
+        dash: [Double] = []
+    ) {
+        self.lineWidth = lineWidth
+        self.lineCap = lineCap
+        self.lineJoin = lineJoin
+        self.dash = dash
+    }
+}
+
+// MARK: - Path
+
+public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public var shapeKind: String { "path" }
+    public var shapeCornerRadius: Double? { nil }
+
+    public enum Element: Equatable, Hashable, Sendable, Codable {
+        case move(to: LayoutPoint)
+        case line(to: LayoutPoint)
+        case quadCurve(to: LayoutPoint, control: LayoutPoint)
+        case curve(to: LayoutPoint, control1: LayoutPoint, control2: LayoutPoint)
+        case rect(LayoutRect)
+        case roundedRect(LayoutRect, cornerRadius: Double)
+        case ellipse(LayoutRect)
+        case arc(
+            center: LayoutPoint,
+            radius: Double,
+            startAngleRadians: Double,
+            endAngleRadians: Double,
+            clockwise: Bool
+        )
+        case closeSubpath
+    }
+
+    public private(set) var elements: [Element] = []
+
+    public var isEmpty: Bool { elements.isEmpty }
+
+    public init() {}
+
+    public init(_ callback: (inout Path) -> Void) {
+        callback(&self)
+    }
+
+    public init(_ rect: LayoutRect) {
+        self.elements = [.rect(rect)]
+    }
+
+    public init(roundedRect rect: LayoutRect, cornerRadius: Double) {
+        self.elements = [.roundedRect(rect, cornerRadius: cornerRadius)]
+    }
+
+    public init(ellipseIn rect: LayoutRect) {
+        self.elements = [.ellipse(rect)]
+    }
+
+    public mutating func move(to point: LayoutPoint) {
+        elements.append(.move(to: point))
+    }
+
+    public mutating func addLine(to point: LayoutPoint) {
+        elements.append(.line(to: point))
+    }
+
+    public mutating func addLines(_ lines: [LayoutPoint]) {
+        guard let first = lines.first else { return }
+        move(to: first)
+        for pt in lines.dropFirst() {
+            addLine(to: pt)
+        }
+    }
+
+    public mutating func addQuadCurve(to end: LayoutPoint, control: LayoutPoint) {
+        elements.append(.quadCurve(to: end, control: control))
+    }
+
+    public mutating func addCurve(to end: LayoutPoint, control1: LayoutPoint, control2: LayoutPoint) {
+        elements.append(.curve(to: end, control1: control1, control2: control2))
+    }
+
+    public mutating func addRect(_ rect: LayoutRect) {
+        elements.append(.rect(rect))
+    }
+
+    public mutating func addRoundedRect(in rect: LayoutRect, cornerSize: LayoutSize) {
+        elements.append(.roundedRect(rect, cornerRadius: (cornerSize.width + cornerSize.height) / 2.0))
+    }
+
+    public mutating func addEllipse(in rect: LayoutRect) {
+        elements.append(.ellipse(rect))
+    }
+
+    public mutating func addArc(
+        center: LayoutPoint,
+        radius: Double,
+        startAngle: Angle,
+        endAngle: Angle,
+        clockwise: Bool
+    ) {
+        elements.append(.arc(
+            center: center,
+            radius: radius,
+            startAngleRadians: startAngle.radians,
+            endAngleRadians: endAngle.radians,
+            clockwise: clockwise
+        ))
+    }
+
+    public mutating func closeSubpath() {
+        elements.append(.closeSubpath)
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.shapeKind = shapeKind
+        let fillColor = modifiers.foregroundColor ?? ColorValue.primary
+        props.canvasCommands = [.fill(path: elements, color: fillColor)]
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .canvas, properties: props)
+        )
+    }
+}
+
+// MARK: - Serializable Vector Display List & GraphicsContext
+
+public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
+    case fill(path: [Path.Element], color: ColorValue)
+    case stroke(path: [Path.Element], color: ColorValue, lineWidth: Double, dash: [Double])
+    case drawText(text: String, at: LayoutPoint, color: ColorValue, fontSize: Double)
+    case clip(rect: LayoutRect)
+}
+
+@MainActor
+public struct GraphicsContext: Sendable {
+    public struct Shading: Equatable, Hashable, Sendable {
+        public let color: ColorValue
+
+        public static func color(_ color: Color) -> Shading {
+            Shading(color: color.value)
+        }
+    }
+
+    public private(set) var commands: [CanvasDrawCommand] = []
+    public var opacity: Double = 1.0
+
+    public init() {}
+
+    public mutating func fill(_ path: Path, with shading: Shading) {
+        var color = shading.color
+        color.opacity *= opacity
+        commands.append(.fill(path: path.elements, color: color))
+    }
+
+    public mutating func stroke(_ path: Path, with shading: Shading, lineWidth: Double = 1.0) {
+        stroke(path, with: shading, style: StrokeStyle(lineWidth: lineWidth))
+    }
+
+    public mutating func stroke(_ path: Path, with shading: Shading, style: StrokeStyle) {
+        var color = shading.color
+        color.opacity *= opacity
+        commands.append(.stroke(
+            path: path.elements,
+            color: color,
+            lineWidth: style.lineWidth,
+            dash: style.dash
+        ))
+    }
+
+    public mutating func draw(_ text: Text, at point: LayoutPoint, color: Color = .primary, fontSize: Double = 14) {
+        var resolved = color.value
+        resolved.opacity *= opacity
+        commands.append(.drawText(text: text.content, at: point, color: resolved, fontSize: fontSize))
+    }
+
+    public mutating func clip(to rect: LayoutRect) {
+        commands.append(.clip(rect: rect))
+    }
+}
+
+// MARK: - Canvas View
+
+public struct Canvas: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let opaque: Bool
+    private let renderer: @MainActor (inout GraphicsContext, LayoutSize) -> Void
+
+    public init(
+        opaque: Bool = false,
+        renderer: @escaping @MainActor (inout GraphicsContext, LayoutSize) -> Void
+    ) {
+        self.opaque = opaque
+        self.renderer = renderer
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let size = LayoutSize(
+            width: modifiers.frame?.width ?? modifiers.frame?.idealWidth ?? 300,
+            height: modifiers.frame?.height ?? modifiers.frame?.idealHeight ?? 200
+        )
+        var context = GraphicsContext()
+        renderer(&context, size)
+
+        var props = WidgetProperties()
+        props.isOn = opaque
+        props.canvasCommands = context.commands
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .canvas, properties: props)
+        )
+    }
+}

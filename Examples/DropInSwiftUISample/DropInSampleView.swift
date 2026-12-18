@@ -108,6 +108,12 @@ public struct DropInSampleView: View {
                                 Circle()
                                     .fill(.green)
                                     .frame(width: 16, height: 16)
+                                AsyncImage(url: nil) { image in
+                                    image.resizable().aspectRatio(contentMode: .fit)
+                                } placeholder: {
+                                    ProgressView()
+                                }
+                                .frame(width: 24, height: 24)
                                 Spacer()
                                 Link("Docs", destination: URL(string: "https://github.com/vindhyadatascience/StrataUI")!)
                             }

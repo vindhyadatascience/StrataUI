@@ -26,7 +26,7 @@ public struct ProposedViewSize: Equatable, Hashable, Sendable {
     }
 }
 
-public struct LayoutSize: Equatable, Hashable, Sendable {
+public struct LayoutSize: Equatable, Hashable, Sendable, Codable {
     public var width: Double
     public var height: Double
 
@@ -38,7 +38,7 @@ public struct LayoutSize: Equatable, Hashable, Sendable {
     }
 }
 
-public struct LayoutPoint: Equatable, Hashable, Sendable {
+public struct LayoutPoint: Equatable, Hashable, Sendable, Codable {
     public var x: Double
     public var y: Double
 
@@ -50,7 +50,7 @@ public struct LayoutPoint: Equatable, Hashable, Sendable {
     }
 }
 
-public struct LayoutRect: Equatable, Hashable, Sendable {
+public struct LayoutRect: Equatable, Hashable, Sendable, Codable {
     public var origin: LayoutPoint
     public var size: LayoutSize
 
@@ -283,8 +283,8 @@ public struct Font: Equatable, Hashable, Sendable {
     }
 }
 
-public struct ColorValue: Equatable, Hashable, Sendable {
-    public enum Semantic: String, Equatable, Hashable, Sendable {
+public struct ColorValue: Equatable, Hashable, Sendable, Codable {
+    public enum Semantic: String, Equatable, Hashable, Sendable, Codable {
         case primary
         case secondary
         case accent

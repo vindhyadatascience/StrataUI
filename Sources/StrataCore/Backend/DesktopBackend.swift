@@ -27,6 +27,7 @@ public enum WidgetKind: String, Equatable, Hashable, Sendable {
     case spacer
     case color
     case shape
+    case canvas
     case picker
     case datePicker
     case colorPicker
@@ -111,6 +112,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var subtitle: String?
     public var shapeKind: String?
     public var cornerRadius: Double?
+    public var canvasCommands: [CanvasDrawCommand]?
+    public var imageSource: ImageSource?
+    public var imageContentMode: String?
     public var selectedIndex: Int?
     public var options: [String]?
     public var tabIcons: [String]?

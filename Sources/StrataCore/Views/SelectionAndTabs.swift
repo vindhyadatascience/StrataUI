@@ -20,12 +20,6 @@ extension Text: _LabelDescriptorProvider {
     }
 }
 
-extension Image: _LabelDescriptorProvider {
-    func _extractLabel() -> _ExtractedLabel {
-        _ExtractedLabel(title: "", systemImage: systemName)
-    }
-}
-
 extension Label: _LabelDescriptorProvider {
     func _extractLabel() -> _ExtractedLabel {
         _ExtractedLabel(title: title, systemImage: systemImage)

@@ -200,33 +200,7 @@ public struct TextField: _BuiltinView {
     }
 }
 
-// MARK: - Image & Label
-
-public struct Image: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
-    public let systemName: String
-
-    public init(systemName: String) {
-        self.systemName = systemName
-    }
-
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        var props = WidgetProperties()
-        props.systemImage = systemName
-        modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .image, properties: props)
-        )
-    }
-}
+// MARK: - Label
 
 public struct Label: View {
     public let title: String

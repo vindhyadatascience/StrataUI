@@ -39,6 +39,7 @@ public final class ComposeBackend: StrataBackend {
         case .spacer: return "androidx.compose.foundation.layout.Spacer"
         case .color: return "androidx.compose.foundation.layout.Box(background)"
         case .shape: return "androidx.compose.foundation.layout.Box(clip)"
+        case .canvas: return "androidx.compose.foundation.Canvas"
         case .picker: return "androidx.compose.material3.ExposedDropdownMenuBox"
         case .datePicker: return "androidx.compose.material3.DatePicker"
         case .colorPicker: return "androidx.compose.foundation.layout.Row(ColorPicker)"
