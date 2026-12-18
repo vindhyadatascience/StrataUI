@@ -35,12 +35,12 @@ var packageTargets: [Target] = [
         dependencies: ["StrataCore"],
         path: "Sources/StrataAdaptive"
     ),
-    // Windows WinUI 3 backend (pure Swift via curated swift-winrt projections).
+    // Windows WinUI 3 backend (pure Swift via curated swift-winrt projections + C-ABI WinUI 3 host).
     .target(
         name: "StrataWinUI",
         dependencies: ["StrataCore"],
         path: "Sources/StrataWinUI",
-        exclude: ["README.md"]
+        exclude: ["README.md", "WinUIHost", "include"]
     ),
     // Linux GTK4 + libadwaita backend (pure Swift via direct C interop).
     .target(

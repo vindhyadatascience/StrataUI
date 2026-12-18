@@ -72,6 +72,10 @@ jobs:
         run: |
           $binDir = (swift build --scratch-path C:\strata\build --show-bin-path).Trim()
           & (Join-Path $binDir "CounterDemo.exe")
+      - name: Test WinUI 3 Host Core (xUnit)
+        run: dotnet test Sources/StrataWinUI/WinUIHost/StrataWinUI.Core.Tests/StrataWinUI.Core.Tests.csproj --verbosity normal
+      - name: Build WinUI 3 Host against Windows App SDK (Microsoft.UI.Xaml)
+        run: dotnet build Sources/StrataWinUI/WinUIHost/StrataWinUI.Host/StrataWinUI.Host.csproj -p:Platform=x64 -p:Configuration=Debug
 
   android-compose:
     name: Android Compose & NDK JNI (Gradle + JUnit)

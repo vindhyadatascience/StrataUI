@@ -1,27 +1,25 @@
-# StrataWinUI (WinUI 3 Backend)
+# StrataWinUI (Windows 10/11 WinUI 3 Backend)
 
-`StrataWinUI` implements `StrataCore.DesktopBackend` on Windows 10/11 using **WinUI 3** (Windows App SDK) directly from Swift via curated [`swift-winrt`](https://github.com/thebrowsercompany/swift-winrt) language projections—no .NET runtime or WebView required.
+`StrataWinUI` implements `StrataCore.StrataBackend` on Windows 10/11 using **WinUI 3** (Windows App SDK) with two complementary native hosting options:
 
-## Generating Curated `swift-winrt` Projections
+1. **Windows App SDK WinUI 3 Host (`Sources/StrataWinUI/WinUIHost` — CI-verified today):**
+   - Your Swift 6 app (`StrataCore` + `StrataAdaptive` + `StrataWinUI`) compiles natively to a Windows DLL exporting the single-hop `strata_winui_*` C-ABI (`include/strata_winui.h`).
+   - `StrataWinUI.Host` renders authentic `Microsoft.UI.Xaml.Controls` (`NavigationView`, `TextBlock`, `Button` with `AccentButtonStyle` & `KeyboardAccelerator`, `ToggleSwitch`, `TextBox`, `PasswordBox`, `Slider`, `NumberBox`, `Expander`, `FontIcon` Segoe Fluent Icons, `MicaBackdrop`) marshaled onto `DispatcherQueue`.
+   - Zero engine logic in C#; supports unpackaged self-contained deployment (`WindowsPackageType=None`) and signed MSIX.
 
-The Browser Company's archived `swift-winui` / `swift-windowsappsdk` snapshots explicitly recommend generating fresh projections with `swift-winrt`. StrataUI ships a curated namespace list ([Tools/winui-projections/namespaces.json](../../Tools/winui-projections/namespaces.json)) and PowerShell generator ([Tools/winui-projections/generate-winrt.ps1](../../Tools/winui-projections/generate-winrt.ps1)) that projects only the namespaces and WinUI 3 controls StrataUI actually wraps, keeping Swift-on-Windows compile times fast.
+2. **Pure Swift via Curated `swift-winrt` Projections (No .NET Runtime):**
+   - Generate targeted Swift 6 WinRT projections for the ~47 Windows App SDK types in [Tools/winui-projections/namespaces.json](../../Tools/winui-projections/namespaces.json):
+     ```powershell
+     ./Tools/winui-projections/generate-winrt.ps1 `
+         -WindowsAppSDKPath "$env:USERPROFILE\.nuget\packages\microsoft.windowsappsdk\1.6.250108002" `
+         -OutputDir "./Generated/StrataWinUIProjections"
+     ```
+   - `WinUI3Backend.swift` routes directly to the generated `WinUI` module under `#if os(Windows) && canImport(WinUI)`.
 
-```powershell
-# Run from a Developer PowerShell for VS 2022 with swift-winrt on PATH
-./Tools/winui-projections/generate-winrt.ps1 `
-    -WindowsAppSDKPath "$env:USERPROFILE\.nuget\packages\microsoft.windowsappsdk\1.6.250108002" `
-    -OutputDir "./Generated/StrataWinUIProjections"
-```
+## Fluent Design Translation Highlights
 
-## Unpackaged Self-Contained Development
-
-During local development and testing, use unpackaged self-contained Windows App SDK deployment (`WindowsPackageType=None`, `WindowsAppSDKSelfContained=true`) so executables run immediately without MSIX signing friction. Signed MSIX packaging can be layered on for Microsoft Store or enterprise distribution.
-
-## Native Control Mapping Highlights
-
-- `NavigationSplitView` → `Microsoft.UI.Xaml.Controls.NavigationView` (`PaneDisplayMode.Auto`)
-- `.toolbar` → `CommandBar` + TitleBar content
-- `.commands` → `MenuBar` / `MenuBarItem` / `MenuFlyoutItem`
-- `.keyboardShortcut` → `KeyboardAccelerator`
-- `.sheet` / `.alert` → `ContentDialog`
-- `Image(systemName:)` → `FontIcon` (Segoe Fluent Icons via `SemanticSymbol`)
+- `.keyboardShortcut("s", modifiers: .command)` → Windows `KeyboardAccelerator` **`Ctrl+S`** (`VirtualKeyModifiers.Control`)
+- `Image(systemName:)` → `FontIcon` (`Segoe Fluent Icons` via `SemanticSymbol`)
+- `NavigationSplitView` → `NavigationView` (`PaneDisplayMode.Auto`)
+- `WindowGroup` → `StrataWinUIWindow` with `MicaBackdrop`
+- `.font(.body.monospaced())` → `Cascadia Mono` / `Segoe UI Variable`

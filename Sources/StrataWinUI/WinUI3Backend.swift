@@ -1,21 +1,13 @@
+import Foundation
 import StrataCore
 
-/// WinUI 3 backend (`Microsoft.UI.Xaml.*`) driven from pure Swift via curated
-/// `swift-winrt` projections of the Windows App SDK.
-///
-/// Architectural responsibilities:
-/// - Maps `WidgetDescriptor` mutations to live `UIElement` / `FrameworkElement` instances
-///   (`TextBlock`, `Button`, `ToggleSwitch`, `TextBox`, `ComboBox`, `ProgressRing`,
-///   `NavigationView`, `ContentDialog`, `CommandBar`, `MenuBar`, `ScrollViewer`).
-/// - Maps `SemanticSymbol` names to Segoe Fluent Icons glyphs via `FontIcon`.
-/// - Schedules reconciler flushes on `Microsoft.UI.Dispatching.DispatcherQueue`.
-/// - Bridges `MeasureOverride` / `ArrangeOverride` on custom `Panel` containers
-///   to `StrataCore`'s `StackLayoutEngine`.
-///
-/// See `Sources/StrataWinUI/README.md` and `Tools/winui-projections/generate-winrt.ps1`
-/// for generating the curated Swift 6 WinRT projections against the Windows App SDK.
+/// WinUI 3 backend (`Microsoft.UI.Xaml.*`) supporting two complementary native Windows paths:
+/// 1. **Pure Swift via curated `swift-winrt` projections** (`#if os(Windows) && canImport(WinUI)`),
+///    generated with `Tools/winui-projections/generate-winrt.ps1`.
+/// 2. **Single-hop C-ABI / P/Invoke bridge** driving `Sources/StrataWinUI/WinUIHost` (Windows App SDK
+///    `Microsoft.UI.Xaml` controls + `MicaBackdrop` + `DispatcherQueue`, zero .NET engine duplication).
 @MainActor
-public final class WinUI3Backend: DesktopBackend {
+public final class WinUI3Backend: StrataBackend {
     public let backendName = "WinUI3"
 
     /// Curated WinRT namespaces required by `StrataWinUI` when generating projections via `swift-winrt`.
@@ -31,7 +23,7 @@ public final class WinUI3Backend: DesktopBackend {
     ]
 
     /// Maps each logical SwiftUI control kind to its canonical WinUI 3 XAML class name.
-    public static func nativeControlName(for kind: WidgetKind) -> String {
+    public nonisolated static func nativeControlName(for kind: WidgetKind) -> String {
         switch kind {
         case .text: return "Microsoft.UI.Xaml.Controls.TextBlock"
         case .button: return "Microsoft.UI.Xaml.Controls.Button"
@@ -85,6 +77,14 @@ public final class WinUI3Backend: DesktopBackend {
     private var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
     private var rootHandle: WidgetHandle?
+    private var pendingMutations: [WinUIMutation] = []
+
+    private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var boolHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var textHandlers: [WidgetHandle: @MainActor (String) -> Void] = [:]
+    private var doubleHandlers: [WidgetHandle: @MainActor (Double) -> Void] = [:]
+    private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
 
     public init() {}
 
@@ -93,6 +93,7 @@ public final class WinUI3Backend: DesktopBackend {
         nextID += 1
         liveWidgets[handle] = descriptor
         childMap[handle] = []
+        pendingMutations.append(.create(handle: handle, descriptor: descriptor))
         #if os(Windows) && canImport(WinUI)
         // Live Microsoft.UI.Xaml.UIElement instantiation via generated swift-winrt projections.
         #endif
@@ -101,6 +102,7 @@ public final class WinUI3Backend: DesktopBackend {
 
     public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
         liveWidgets[handle] = descriptor
+        pendingMutations.append(.update(handle: handle, descriptor: descriptor))
         #if os(Windows) && canImport(WinUI)
         // Minimal property diff applied onto the live WinUI 3 UIElement.
         #endif
@@ -109,6 +111,13 @@ public final class WinUI3Backend: DesktopBackend {
     public func destroyWidget(_ handle: WidgetHandle) {
         liveWidgets.removeValue(forKey: handle)
         childMap.removeValue(forKey: handle)
+        actions.removeValue(forKey: handle)
+        boolHandlers.removeValue(forKey: handle)
+        textHandlers.removeValue(forKey: handle)
+        doubleHandlers.removeValue(forKey: handle)
+        focusHandlers.removeValue(forKey: handle)
+        selectionHandlers.removeValue(forKey: handle)
+        pendingMutations.append(.destroy(handle: handle))
         #if os(Windows) && canImport(WinUI)
         // Detach from visual tree and release WinRT COM reference.
         #endif
@@ -116,6 +125,7 @@ public final class WinUI3Backend: DesktopBackend {
 
     public func setChildren(_ children: [WidgetHandle], of parent: WidgetHandle) {
         childMap[parent] = children
+        pendingMutations.append(.setChildren(parent: parent, children: children))
         #if os(Windows) && canImport(WinUI)
         // Reconcile Panel.Children / NavigationView.MenuItems / ContentControl.Content.
         #endif
@@ -123,9 +133,34 @@ public final class WinUI3Backend: DesktopBackend {
 
     public func setRoot(_ handle: WidgetHandle?) {
         rootHandle = handle
+        pendingMutations.append(.setRoot(handle: handle))
         #if os(Windows) && canImport(WinUI)
         // Assign Window.Content = element.
         #endif
+    }
+
+    public func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
+        actions[handle] = action
+    }
+
+    public func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
+        boolHandlers[handle] = handler
+    }
+
+    public func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {
+        textHandlers[handle] = handler
+    }
+
+    public func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {
+        doubleHandlers[handle] = handler
+    }
+
+    public func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
+        focusHandlers[handle] = handler
+    }
+
+    public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
+        selectionHandlers[handle] = handler
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
@@ -142,6 +177,40 @@ public final class WinUI3Backend: DesktopBackend {
         #else
         callback()
         #endif
+    }
+
+    @discardableResult
+    public func drainMutationBatch() -> [WinUIMutation] {
+        let batch = pendingMutations
+        pendingMutations.removeAll()
+        return batch
+    }
+
+    public func drainEncodedBatchJSON() throws -> Data {
+        let batch = WinUIMutationBatch(
+            abiVersion: StrataWinUIABI.version,
+            mutations: drainMutationBatch().map(WinUIMutationOp.init)
+        )
+        return try JSONEncoder().encode(batch)
+    }
+
+    public func applyInboundEventJSON(_ data: Data) throws {
+        let event = try JSONDecoder().decode(WinUIInboundEvent.self, from: data)
+        let handle = WidgetHandle(rawValue: event.handle)
+        switch event.type {
+        case .click:
+            actions[handle]?()
+        case .boolChanged:
+            if let value = event.boolValue { boolHandlers[handle]?(value) }
+        case .textChanged:
+            if let value = event.textValue { textHandlers[handle]?(value) }
+        case .doubleChanged:
+            if let value = event.doubleValue { doubleHandlers[handle]?(value) }
+        case .selectionChanged:
+            if let value = event.intValue { selectionHandlers[handle]?(value) }
+        case .focusChanged:
+            if let value = event.boolValue { focusHandlers[handle]?(value) }
+        }
     }
 
     public func descriptor(for handle: WidgetHandle) -> WidgetDescriptor? {

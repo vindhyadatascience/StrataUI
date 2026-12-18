@@ -1,0 +1,73 @@
+import StrataCore
+
+/// Maps `StrataCore` styling, typography, and shortcuts onto Windows 11 Fluent Design / WinUI 3 conventions.
+public enum WinUI3StyleRenderer {
+
+    /// Maps SwiftUI `Font.Design` to canonical Windows 11 typography families.
+    public static func fluentFontFamily(for design: Font.Design) -> String {
+        switch design {
+        case .default, .rounded: return "Segoe UI Variable"
+        case .monospaced: return "Cascadia Mono"
+        case .serif: return "Georgia"
+        }
+    }
+
+    /// Maps SwiftUI `Font.Weight` to WinUI `Windows.UI.Text.FontWeights` names.
+    public static func fluentFontWeight(for weight: Font.Weight) -> String {
+        switch weight {
+        case .ultraLight, .thin: return "Thin"
+        case .light: return "Light"
+        case .regular: return "Normal"
+        case .medium: return "Medium"
+        case .semibold: return "SemiBold"
+        case .bold: return "Bold"
+        case .heavy: return "ExtraBold"
+        case .black: return "Black"
+        }
+    }
+
+    /// Maps SwiftUI button style & role to WinUI 3 `ThemeResource` style keys.
+    public static func fluentButtonStyleResource(styleName: String?, role: String?) -> String? {
+        if role == "destructive" {
+            return "AccentButtonStyle"
+        }
+        switch styleName {
+        case "borderedProminent": return "AccentButtonStyle"
+        case "bordered": return "DefaultButtonStyle"
+        default: return nil
+        }
+    }
+
+    /// Formats a `ColorValue` as `#AARRGGBB` for WinUI 3 `ColorHelper.FromArgb`.
+    public static func fluentColorHex(_ color: ColorValue) -> String {
+        func byte(_ v: Double) -> Int {
+            min(255, max(0, Int((v * 255.0).rounded())))
+        }
+        let a = byte(color.opacity)
+        let r = byte(color.red)
+        let g = byte(color.green)
+        let b = byte(color.blue)
+        return String(format: "#%02X%02X%02X%02X", a, r, g, b)
+    }
+
+    /// Translates SwiftUI `EventModifiers` into Windows `VirtualKeyModifiers` strings.
+    /// Automatically maps `.command` (macOS Cmd) to `"Control"` (Windows Ctrl) so shared
+    /// `.keyboardShortcut("s", modifiers: .command)` feels authentically native on Windows.
+    public static func windowsAcceleratorModifiers(from modifiers: EventModifiers) -> [String] {
+        var result: [String] = []
+        if modifiers.contains(.command) || modifiers.contains(.control) {
+            result.append("Control")
+        }
+        if modifiers.contains(.shift) {
+            result.append("Shift")
+        }
+        if modifiers.contains(.option) {
+            result.append("Menu")
+        }
+        return result
+    }
+
+    /// Standard XAML snippets used with `XamlReader.Load` for Fluent materials.
+    public static let micaBackdropXAML = "<MicaBackdrop xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" />"
+    public static let acrylicBackdropXAML = "<DesktopAcrylicBackdrop xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" />"
+}

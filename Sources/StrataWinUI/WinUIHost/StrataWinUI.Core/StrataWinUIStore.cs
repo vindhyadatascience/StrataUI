@@ -1,0 +1,246 @@
+using System.Text.Json;
+
+namespace StrataWinUI.Core;
+
+public sealed record StrataWinUIInsets(double Left, double Top, double Right, double Bottom);
+
+public sealed record StrataWinUIWidgetNode(
+    ulong Handle,
+    string Kind,
+    string NativeControl,
+    string? Text = null,
+    string? Title = null,
+    string? Placeholder = null,
+    string? Subtitle = null,
+    string? FluentGlyph = null,
+    bool IsOn = false,
+    double DoubleValue = 0.0,
+    double RangeLower = 0.0,
+    double RangeUpper = 1.0,
+    double StepValue = 1.0,
+    string? UrlString = null,
+    bool IsExpanded = true,
+    string? ButtonRole = null,
+    string? FluentButtonStyle = null,
+    double Spacing = 8.0,
+    StrataWinUIInsets? Padding = null,
+    double? Width = null,
+    double? Height = null,
+    double? FontSize = null,
+    string? FluentFontWeight = null,
+    string? FluentFontFamily = null,
+    bool IsItalic = false,
+    int? LineLimit = null,
+    string? ForegroundHex = null,
+    string? BackgroundHex = null,
+    double? CornerRadius = null,
+    double Opacity = 1.0,
+    bool IsDisabled = false,
+    bool IsFocused = false,
+    bool IsSelected = false,
+    string? NavigationTitle = null,
+    string? AcceleratorKey = null,
+    IReadOnlyList<string>? AcceleratorModifiers = null,
+    string? TooltipText = null,
+    string? AutomationName = null,
+    IReadOnlyList<string>? ColumnTitles = null,
+    IReadOnlyList<string>? Options = null,
+    int SelectedIndex = 0,
+    bool IsPresented = false,
+    string? AlertTitle = null,
+    string? AlertMessage = null,
+    IReadOnlyList<ulong>? Children = null
+)
+{
+    public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
+}
+
+/// <summary>
+/// Maintains the live widget graph parsed from Swift StrataWinUI mutation batches and emits
+/// fine-grained events so the WinUI 3 renderer patches only mutated UIElements.
+/// </summary>
+public sealed class StrataWinUIStore
+{
+    private readonly Dictionary<ulong, StrataWinUIWidgetNode> _nodes = new();
+
+    public IReadOnlyDictionary<ulong, StrataWinUIWidgetNode> Nodes => _nodes;
+    public ulong? RootHandle { get; private set; }
+
+    public event Action<StrataWinUIWidgetNode>? NodeCreated;
+    public event Action<StrataWinUIWidgetNode>? NodeUpdated;
+    public event Action<ulong>? NodeDestroyed;
+    public event Action<ulong, IReadOnlyList<ulong>>? ChildrenChanged;
+    public event Action<ulong?>? RootChanged;
+
+    public void ApplyMutationBatchJson(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return;
+        }
+
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("mutations", out var mutations) ||
+            mutations.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var item in mutations.EnumerateArray())
+        {
+            var op = item.GetProperty("op").GetString();
+            switch (op)
+            {
+                case "create":
+                {
+                    var handle = item.GetProperty("handle").GetUInt64();
+                    var widget = ParseWidget(handle, item.GetProperty("widget"), Array.Empty<ulong>());
+                    _nodes[handle] = widget;
+                    NodeCreated?.Invoke(widget);
+                    break;
+                }
+                case "update":
+                {
+                    var handle = item.GetProperty("handle").GetUInt64();
+                    var existingChildren = _nodes.TryGetValue(handle, out var prev)
+                        ? prev.SafeChildren
+                        : Array.Empty<ulong>();
+                    var widget = ParseWidget(handle, item.GetProperty("widget"), existingChildren);
+                    _nodes[handle] = widget;
+                    NodeUpdated?.Invoke(widget);
+                    break;
+                }
+                case "destroy":
+                {
+                    var handle = item.GetProperty("handle").GetUInt64();
+                    _nodes.Remove(handle);
+                    NodeDestroyed?.Invoke(handle);
+                    break;
+                }
+                case "setChildren":
+                {
+                    var parent = item.GetProperty("handle").GetUInt64();
+                    var list = new List<ulong>();
+                    if (item.TryGetProperty("children", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var el in arr.EnumerateArray())
+                        {
+                            list.Add(el.GetUInt64());
+                        }
+                    }
+                    if (_nodes.TryGetValue(parent, out var existing))
+                    {
+                        _nodes[parent] = existing with { Children = list };
+                    }
+                    ChildrenChanged?.Invoke(parent, list);
+                    break;
+                }
+                case "setRoot":
+                {
+                    ulong? nextRoot = null;
+                    if (item.TryGetProperty("handle", out var handleEl) &&
+                        handleEl.ValueKind == JsonValueKind.Number)
+                    {
+                        nextRoot = handleEl.GetUInt64();
+                    }
+                    RootHandle = nextRoot;
+                    RootChanged?.Invoke(nextRoot);
+                    break;
+                }
+            }
+        }
+    }
+
+    private static StrataWinUIWidgetNode ParseWidget(ulong handle, JsonElement el, IReadOnlyList<ulong> existingChildren)
+    {
+        StrataWinUIInsets? padding = null;
+        if (el.TryGetProperty("padding", out var padEl) && padEl.ValueKind == JsonValueKind.Object)
+        {
+            padding = new StrataWinUIInsets(
+                GetDouble(padEl, "left") ?? 0,
+                GetDouble(padEl, "top") ?? 0,
+                GetDouble(padEl, "right") ?? 0,
+                GetDouble(padEl, "bottom") ?? 0
+            );
+        }
+
+        return new StrataWinUIWidgetNode(
+            Handle: handle,
+            Kind: GetString(el, "kind") ?? "group",
+            NativeControl: GetString(el, "nativeControl") ?? string.Empty,
+            Text: GetString(el, "text"),
+            Title: GetString(el, "title"),
+            Placeholder: GetString(el, "placeholder"),
+            Subtitle: GetString(el, "subtitle"),
+            FluentGlyph: GetString(el, "fluentGlyph"),
+            IsOn: GetBool(el, "isOn") ?? false,
+            DoubleValue: GetDouble(el, "doubleValue") ?? 0.0,
+            RangeLower: GetDouble(el, "rangeLower") ?? 0.0,
+            RangeUpper: GetDouble(el, "rangeUpper") ?? 1.0,
+            StepValue: GetDouble(el, "stepValue") ?? 1.0,
+            UrlString: GetString(el, "urlString"),
+            IsExpanded: GetBool(el, "isExpanded") ?? true,
+            ButtonRole: GetString(el, "buttonRole"),
+            FluentButtonStyle: GetString(el, "fluentButtonStyle"),
+            Spacing: GetDouble(el, "spacing") ?? 8.0,
+            Padding: padding,
+            Width: GetDouble(el, "width"),
+            Height: GetDouble(el, "height"),
+            FontSize: GetDouble(el, "fontSize"),
+            FluentFontWeight: GetString(el, "fluentFontWeight"),
+            FluentFontFamily: GetString(el, "fluentFontFamily"),
+            IsItalic: GetBool(el, "isItalic") ?? false,
+            LineLimit: GetInt(el, "lineLimit"),
+            ForegroundHex: GetString(el, "foregroundHex"),
+            BackgroundHex: GetString(el, "backgroundHex"),
+            CornerRadius: GetDouble(el, "cornerRadius"),
+            Opacity: GetDouble(el, "opacity") ?? 1.0,
+            IsDisabled: GetBool(el, "isDisabled") ?? false,
+            IsFocused: GetBool(el, "isFocused") ?? false,
+            IsSelected: GetBool(el, "isSelected") ?? false,
+            NavigationTitle: GetString(el, "navigationTitle"),
+            AcceleratorKey: GetString(el, "acceleratorKey"),
+            AcceleratorModifiers: GetStringList(el, "acceleratorModifiers"),
+            TooltipText: GetString(el, "tooltipText"),
+            AutomationName: GetString(el, "automationName"),
+            ColumnTitles: GetStringList(el, "columnTitles"),
+            Options: GetStringList(el, "options"),
+            SelectedIndex: GetInt(el, "selectedIndex") ?? 0,
+            IsPresented: GetBool(el, "isPresented") ?? false,
+            AlertTitle: GetString(el, "alertTitle"),
+            AlertMessage: GetString(el, "alertMessage"),
+            Children: existingChildren
+        );
+    }
+
+    private static string? GetString(JsonElement el, string name) =>
+        el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static bool? GetBool(JsonElement el, string name) =>
+        el.TryGetProperty(name, out var v) && (v.ValueKind == JsonValueKind.True || v.ValueKind == JsonValueKind.False)
+            ? v.GetBoolean()
+            : null;
+
+    private static double? GetDouble(JsonElement el, string name) =>
+        el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+
+    private static int? GetInt(JsonElement el, string name) =>
+        el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
+
+    private static IReadOnlyList<string>? GetStringList(JsonElement el, string name)
+    {
+        if (!el.TryGetProperty(name, out var arr) || arr.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+        var list = new List<string>();
+        foreach (var item in arr.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String && item.GetString() is string s)
+            {
+                list.Add(s);
+            }
+        }
+        return list;
+    }
+}

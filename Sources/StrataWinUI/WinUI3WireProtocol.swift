@@ -1,0 +1,210 @@
+import Foundation
+import StrataCore
+
+/// Batched mutation operation emitted by `WinUI3Backend` for live WinUI 3 visual tree reconciliation.
+public enum WinUIMutation: Equatable, Sendable {
+    case create(handle: WidgetHandle, descriptor: WidgetDescriptor)
+    case update(handle: WidgetHandle, descriptor: WidgetDescriptor)
+    case destroy(handle: WidgetHandle)
+    case setChildren(parent: WidgetHandle, children: [WidgetHandle])
+    case setRoot(handle: WidgetHandle?)
+}
+
+public struct WinUIInsetsPayload: Codable, Equatable, Sendable {
+    public let left: Double
+    public let top: Double
+    public let right: Double
+    public let bottom: Double
+
+    public init(_ insets: EdgeInsets) {
+        self.left = insets.leading
+        self.top = insets.top
+        self.right = insets.trailing
+        self.bottom = insets.bottom
+    }
+}
+
+public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
+    public let kind: String
+    public let nativeControl: String
+    public let text: String?
+    public let title: String?
+    public let placeholder: String?
+    public let subtitle: String?
+    public let fluentGlyph: String?
+    public let isOn: Bool?
+    public let doubleValue: Double?
+    public let rangeLower: Double?
+    public let rangeUpper: Double?
+    public let stepValue: Double?
+    public let urlString: String?
+    public let isExpanded: Bool?
+    public let buttonRole: String?
+    public let fluentButtonStyle: String?
+    public let spacing: Double?
+    public let padding: WinUIInsetsPayload?
+    public let width: Double?
+    public let height: Double?
+    public let fontSize: Double?
+    public let fluentFontWeight: String?
+    public let fluentFontFamily: String?
+    public let isItalic: Bool?
+    public let lineLimit: Int?
+    public let foregroundHex: String?
+    public let backgroundHex: String?
+    public let cornerRadius: Double?
+    public let opacity: Double?
+    public let isDisabled: Bool?
+    public let isFocused: Bool?
+    public let isSelected: Bool?
+    public let navigationTitle: String?
+    public let acceleratorKey: String?
+    public let acceleratorModifiers: [String]?
+    public let tooltipText: String?
+    public let automationName: String?
+    public let columnTitles: [String]?
+    public let options: [String]?
+    public let selectedIndex: Int?
+    public let isPresented: Bool?
+    public let alertTitle: String?
+    public let alertMessage: String?
+
+    public init(descriptor: WidgetDescriptor) {
+        let p = descriptor.properties
+        self.kind = descriptor.kind.rawValue
+        self.nativeControl = WinUI3Backend.nativeControlName(for: descriptor.kind)
+        self.text = p.text
+        self.title = p.title
+        self.placeholder = p.placeholder
+        self.subtitle = p.subtitle
+        self.fluentGlyph = p.systemImage.map { SemanticSymbol.lookup($0).fluentGlyph }
+        self.isOn = p.isOn
+        self.doubleValue = p.doubleValue
+        self.rangeLower = p.rangeLower
+        self.rangeUpper = p.rangeUpper
+        self.stepValue = p.stepValue
+        self.urlString = p.urlString
+        self.isExpanded = p.isExpanded
+        self.buttonRole = p.buttonRole
+        self.fluentButtonStyle = WinUI3StyleRenderer.fluentButtonStyleResource(
+            styleName: p.buttonStyleName,
+            role: p.buttonRole
+        )
+        self.spacing = p.spacing
+        self.padding = p.padding.map(WinUIInsetsPayload.init)
+        self.width = p.frame?.width
+        self.height = p.frame?.height
+        self.fontSize = p.font?.pointSize
+        if p.isBold == true {
+            self.fluentFontWeight = "Bold"
+        } else {
+            self.fluentFontWeight = p.font.map { WinUI3StyleRenderer.fluentFontWeight(for: $0.weight) }
+        }
+        self.fluentFontFamily = p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design) }
+        self.isItalic = p.isItalic
+        self.lineLimit = p.lineLimit
+        self.foregroundHex = p.foregroundColor.flatMap {
+            $0.semantic == .primary ? nil : WinUI3StyleRenderer.fluentColorHex($0)
+        }
+        self.backgroundHex = p.backgroundColor.map { WinUI3StyleRenderer.fluentColorHex($0) }
+        self.cornerRadius = p.cornerRadius
+        self.opacity = p.opacity
+        self.isDisabled = p.isDisabled
+        self.isFocused = p.isFocused
+        self.isSelected = p.isSelected
+        self.navigationTitle = p.navigationTitle
+        self.acceleratorKey = p.keyboardShortcut?.key
+        self.acceleratorModifiers = p.keyboardShortcut.map {
+            WinUI3StyleRenderer.windowsAcceleratorModifiers(from: $0.modifiers)
+        }
+        self.tooltipText = p.helpText
+        self.automationName = p.accessibilityLabel
+        self.columnTitles = p.columnTitles
+        self.options = p.options
+        self.selectedIndex = p.selectedIndex
+        self.isPresented = p.isPresented
+        self.alertTitle = p.alertTitle
+        self.alertMessage = p.alertMessage
+    }
+}
+
+public struct WinUIMutationOp: Codable, Equatable, Sendable {
+    public let op: String
+    public let handle: UInt64?
+    public let widget: WinUIWidgetPayload?
+    public let children: [UInt64]?
+
+    public init(mutation: WinUIMutation) {
+        switch mutation {
+        case .create(let handle, let descriptor):
+            self.op = "create"
+            self.handle = handle.rawValue
+            self.widget = WinUIWidgetPayload(descriptor: descriptor)
+            self.children = nil
+        case .update(let handle, let descriptor):
+            self.op = "update"
+            self.handle = handle.rawValue
+            self.widget = WinUIWidgetPayload(descriptor: descriptor)
+            self.children = nil
+        case .destroy(let handle):
+            self.op = "destroy"
+            self.handle = handle.rawValue
+            self.widget = nil
+            self.children = nil
+        case .setChildren(let parent, let children):
+            self.op = "setChildren"
+            self.handle = parent.rawValue
+            self.widget = nil
+            self.children = children.map(\.rawValue)
+        case .setRoot(let handle):
+            self.op = "setRoot"
+            self.handle = handle?.rawValue
+            self.widget = nil
+            self.children = nil
+        }
+    }
+}
+
+public struct WinUIMutationBatch: Codable, Equatable, Sendable {
+    public let abiVersion: UInt32
+    public let mutations: [WinUIMutationOp]
+
+    public init(abiVersion: UInt32 = 1, mutations: [WinUIMutationOp]) {
+        self.abiVersion = abiVersion
+        self.mutations = mutations
+    }
+}
+
+public struct WinUIInboundEvent: Codable, Equatable, Sendable {
+    public enum EventType: String, Codable, Sendable {
+        case click
+        case boolChanged
+        case textChanged
+        case doubleChanged
+        case selectionChanged
+        case focusChanged
+    }
+
+    public let type: EventType
+    public let handle: UInt64
+    public let boolValue: Bool?
+    public let textValue: String?
+    public let doubleValue: Double?
+    public let intValue: Int?
+
+    public init(
+        type: EventType,
+        handle: UInt64,
+        boolValue: Bool? = nil,
+        textValue: String? = nil,
+        doubleValue: Double? = nil,
+        intValue: Int? = nil
+    ) {
+        self.type = type
+        self.handle = handle
+        self.boolValue = boolValue
+        self.textValue = textValue
+        self.doubleValue = doubleValue
+        self.intValue = intValue
+    }
+}
