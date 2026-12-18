@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "strata",
+  "project_id": "e723181b-2ce1-44dd-850d-ed666c670e11"
+}
