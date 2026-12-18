@@ -30,10 +30,14 @@ public struct DropInSampleView: View {
     @State private var searchText = ""
     @State private var threshold: Double = 0.5
     @State private var replicas: Int = 2
+    @State private var scheduledDate = Date(timeIntervalSince1970: 1_700_000_000)
+    @State private var accentChoice = Color.blue
     @State private var notificationsEnabled = true
     @State private var advancedExpanded = true
     @State private var showSheet = false
+    @State private var showPopover = false
     @State private var showAlert = false
+    @State private var showConfirm = false
     @State private var loadedCount = 0
 
     public init() {}
@@ -58,6 +62,9 @@ public struct DropInSampleView: View {
                         TextField("Username", text: $username)
                             .textFieldStyle(.roundedBorder)
                             .focused($focusedField, equals: .username)
+                            .onSubmit {
+                                loadedCount += 1
+                            }
                         SecureField("API Key", text: $password)
                             .focused($focusedField, equals: .apiKey)
                         Toggle("Notifications", isOn: $notificationsEnabled)
@@ -72,7 +79,10 @@ public struct DropInSampleView: View {
 
                     Section("Parameters") {
                         Slider(value: $threshold, in: 0...1, step: 0.1)
+                        ProgressView("Completion", value: threshold, total: 1.0)
                         Stepper("Replicas: \(replicas)", value: $replicas, in: 1...10)
+                        DatePicker("Schedule", selection: $scheduledDate, displayedComponents: [.date])
+                        ColorPicker("Accent", selection: $accentChoice)
                         DisclosureGroup("Advanced", isExpanded: $advancedExpanded) {
                             GroupBox("Notes") {
                                 TextEditor(text: $notes)
@@ -100,10 +110,13 @@ public struct DropInSampleView: View {
                                 Link("Docs", destination: URL(string: "https://github.com/vindhyadatascience/StrataUI")!)
                             }
 
-                            Grid {
-                                GridRow {
-                                    Text("Status")
-                                    Text(notificationsEnabled ? "Active" : "Muted")
+                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                                Text("Status")
+                                Text(notificationsEnabled ? "Active" : "Muted")
+                            }
+                            .contextMenu {
+                                Button("Toggle Notifications") {
+                                    notificationsEnabled.toggle()
                                 }
                             }
 
@@ -158,6 +171,13 @@ public struct DropInSampleView: View {
                     Button("Reset", role: .destructive) {
                         replicas = 2
                     }
+                }
+                .popover(isPresented: $showPopover) {
+                    Text("Popover Info")
+                }
+                .confirmationDialog("Export Options", isPresented: $showConfirm) {
+                    Button("Export JSON") { loadedCount += 1 }
+                    Button("Cancel", role: .cancel) {}
                 }
                 .task {
                     loadedCount = 1

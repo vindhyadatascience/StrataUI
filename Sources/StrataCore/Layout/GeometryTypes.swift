@@ -72,6 +72,27 @@ public struct LayoutRect: Equatable, Hashable, Sendable {
     public var maxY: Double { origin.y + size.height }
 }
 
+public struct UnitPoint: Equatable, Hashable, Sendable {
+    public var x: Double
+    public var y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+
+    public static let zero = UnitPoint(x: 0, y: 0)
+    public static let center = UnitPoint(x: 0.5, y: 0.5)
+    public static let leading = UnitPoint(x: 0, y: 0.5)
+    public static let trailing = UnitPoint(x: 1, y: 0.5)
+    public static let top = UnitPoint(x: 0.5, y: 0)
+    public static let bottom = UnitPoint(x: 0.5, y: 1)
+    public static let topLeading = UnitPoint(x: 0, y: 0)
+    public static let topTrailing = UnitPoint(x: 1, y: 0)
+    public static let bottomLeading = UnitPoint(x: 0, y: 1)
+    public static let bottomTrailing = UnitPoint(x: 1, y: 1)
+}
+
 public enum Axis: String, Equatable, Hashable, Sendable {
     case horizontal
     case vertical
@@ -310,5 +331,28 @@ public struct ColorValue: Equatable, Hashable, Sendable {
 
     public static func rgba(red: Double, green: Double, blue: Double, opacity: Double = 1) -> ColorValue {
         ColorValue(semantic: .custom, red: red, green: green, blue: blue, opacity: opacity)
+    }
+
+    /// Parses `#RRGGBB` or `#AARRGGBB` hex color strings (used by `ColorPicker` round-trips).
+    public static func fromHex(_ hex: String) -> ColorValue? {
+        var cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleaned.hasPrefix("#") {
+            cleaned.removeFirst()
+        }
+        guard cleaned.count == 6 || cleaned.count == 8, let raw = UInt64(cleaned, radix: 16) else {
+            return nil
+        }
+        if cleaned.count == 6 {
+            let r = Double((raw >> 16) & 0xFF) / 255.0
+            let g = Double((raw >> 8) & 0xFF) / 255.0
+            let b = Double(raw & 0xFF) / 255.0
+            return .rgba(red: r, green: g, blue: b, opacity: 1.0)
+        } else {
+            let a = Double((raw >> 24) & 0xFF) / 255.0
+            let r = Double((raw >> 16) & 0xFF) / 255.0
+            let g = Double((raw >> 8) & 0xFF) / 255.0
+            let b = Double(raw & 0xFF) / 255.0
+            return .rgba(red: r, green: g, blue: b, opacity: a)
+        }
     }
 }

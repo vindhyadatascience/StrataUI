@@ -285,32 +285,6 @@ public extension View {
         ModifierView(content: self) { $0.badgeText = label }
     }
 
-    func onSubmit(_ action: @escaping @MainActor () -> Void) -> Self {
-        _ = action
-        return self
-    }
-
-    func contextMenu<MenuItems: View>(@ViewBuilder menuItems: () -> MenuItems) -> Self {
-        _ = menuItems
-        return self
-    }
-
-    func popover<PopoverContent: View>(
-        isPresented: Binding<Bool>,
-        @ViewBuilder content: @escaping @MainActor () -> PopoverContent
-    ) -> SheetPresentationView<Self, PopoverContent> {
-        sheet(isPresented: isPresented, content: content)
-    }
-
-    func confirmationDialog<Actions: View>(
-        _ title: String,
-        isPresented: Binding<Bool>,
-        @ViewBuilder actions: () -> Actions
-    ) -> AlertPresentationView<Self> {
-        _ = actions
-        return alert(title, isPresented: isPresented)
-    }
-
     func animation<V: Equatable>(_ animation: Animation?, value: V) -> Self {
         _ = (animation, value)
         return self

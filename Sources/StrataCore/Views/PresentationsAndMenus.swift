@@ -1,0 +1,607 @@
+// Interactive SwiftUI-compatible presentations and menus:
+// .sheet(isPresented:), .sheet(item:), .popover(isPresented:/item:),
+// interactive .alert (with action buttons & message), .confirmationDialog, and .contextMenu.
+
+public enum Visibility: String, Equatable, Hashable, Sendable {
+    case automatic
+    case visible
+    case hidden
+}
+
+// MARK: - Sheet (Bool & Identifiable Item)
+
+public struct SheetPresentationView<Content: View, SheetContent: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let isPresented: Binding<Bool>
+    let onDismiss: (@MainActor () -> Void)?
+    let sheetContent: @MainActor () -> SheetContent
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let nowPresented = isPresented.wrappedValue
+        let wasPresented = (node.previousObservedValue as? Bool) ?? false
+        node.previousObservedValue = nowPresented
+
+        var props = WidgetProperties()
+        props.isPresented = nowPresented
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .sheet, properties: props)
+        )
+
+        var children: [ViewNode] = []
+        let baseID = node.identity.appending(.slot(0))
+        let baseNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[baseID],
+            identity: baseID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        children.append(baseNode)
+
+        if nowPresented {
+            var sheetEnv = environment
+            let binding = isPresented
+            sheetEnv.dismiss = DismissAction {
+                binding.wrappedValue = false
+            }
+            let sheetID = node.identity.appending(.slot(1))
+            let sheetNode = reconciler.reconcile(
+                view: sheetContent(),
+                existing: node.childrenByIdentity[sheetID],
+                identity: sheetID,
+                environment: sheetEnv,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            children.append(sheetNode)
+        } else if wasPresented {
+            onDismiss?()
+        }
+
+        reconciler.attachChildren(children, to: node)
+    }
+}
+
+public struct SheetItemPresentationView<Content: View, Item: Identifiable, SheetContent: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let item: Binding<Item?>
+    let onDismiss: (@MainActor () -> Void)?
+    let sheetContent: @MainActor (Item) -> SheetContent
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let currentItem = item.wrappedValue
+        let wasPresented = (node.previousObservedValue as? Bool) ?? false
+        let nowPresented = currentItem != nil
+        node.previousObservedValue = nowPresented
+
+        var props = WidgetProperties()
+        props.isPresented = nowPresented
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .sheet, properties: props)
+        )
+
+        var children: [ViewNode] = []
+        let baseID = node.identity.appending(.slot(0))
+        let baseNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[baseID],
+            identity: baseID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        children.append(baseNode)
+
+        if let currentItem {
+            var sheetEnv = environment
+            let binding = item
+            sheetEnv.dismiss = DismissAction {
+                binding.wrappedValue = nil
+            }
+            let sheetID = node.identity.appending(.explicit(AnyHashableSendable(currentItem.id)))
+            let sheetNode = reconciler.reconcile(
+                view: sheetContent(currentItem),
+                existing: node.childrenByIdentity[sheetID],
+                identity: sheetID,
+                environment: sheetEnv,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            children.append(sheetNode)
+        } else if wasPresented {
+            onDismiss?()
+        }
+
+        reconciler.attachChildren(children, to: node)
+    }
+}
+
+// MARK: - Popover (Bool & Identifiable Item)
+
+public struct PopoverPresentationView<Content: View, PopoverContent: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let isPresented: Binding<Bool>
+    let popoverContent: @MainActor () -> PopoverContent
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let nowPresented = isPresented.wrappedValue
+        var props = WidgetProperties()
+        props.isPresented = nowPresented
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .popover, properties: props)
+        )
+
+        var children: [ViewNode] = []
+        let baseID = node.identity.appending(.slot(0))
+        let baseNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[baseID],
+            identity: baseID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        children.append(baseNode)
+
+        if nowPresented {
+            var popEnv = environment
+            let binding = isPresented
+            popEnv.dismiss = DismissAction {
+                binding.wrappedValue = false
+            }
+            let popID = node.identity.appending(.slot(1))
+            let popNode = reconciler.reconcile(
+                view: popoverContent(),
+                existing: node.childrenByIdentity[popID],
+                identity: popID,
+                environment: popEnv,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            children.append(popNode)
+        }
+
+        reconciler.attachChildren(children, to: node)
+    }
+}
+
+public struct PopoverItemPresentationView<Content: View, Item: Identifiable, PopoverContent: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let item: Binding<Item?>
+    let popoverContent: @MainActor (Item) -> PopoverContent
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let currentItem = item.wrappedValue
+        var props = WidgetProperties()
+        props.isPresented = currentItem != nil
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .popover, properties: props)
+        )
+
+        var children: [ViewNode] = []
+        let baseID = node.identity.appending(.slot(0))
+        let baseNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[baseID],
+            identity: baseID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        children.append(baseNode)
+
+        if let currentItem {
+            var popEnv = environment
+            let binding = item
+            popEnv.dismiss = DismissAction {
+                binding.wrappedValue = nil
+            }
+            let popID = node.identity.appending(.explicit(AnyHashableSendable(currentItem.id)))
+            let popNode = reconciler.reconcile(
+                view: popoverContent(currentItem),
+                existing: node.childrenByIdentity[popID],
+                identity: popID,
+                environment: popEnv,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            children.append(popNode)
+        }
+
+        reconciler.attachChildren(children, to: node)
+    }
+}
+
+// MARK: - Interactive Alert & ConfirmationDialog
+
+public struct AlertPresentationView<Content: View, Actions: View, Message: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let title: String
+    let messageText: String?
+    let isPresented: Binding<Bool>
+    let actions: @MainActor () -> Actions
+    let message: @MainActor () -> Message
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let nowPresented = isPresented.wrappedValue
+        var resolvedMessage = messageText
+        let messageView: Message? = nowPresented ? message() : nil
+        if resolvedMessage == nil, let provider = messageView as? any _LabelDescriptorProvider {
+            let extracted = provider._extractLabel().title
+            if !extracted.isEmpty {
+                resolvedMessage = extracted
+            }
+        }
+
+        var props = WidgetProperties()
+        props.isPresented = nowPresented
+        props.alertTitle = title
+        props.alertMessage = resolvedMessage
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .alert, properties: props)
+        )
+
+        var children: [ViewNode] = []
+        let baseID = node.identity.appending(.slot(0))
+        let baseNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[baseID],
+            identity: baseID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        children.append(baseNode)
+
+        if nowPresented {
+            var alertEnv = environment
+            let binding = isPresented
+            alertEnv.dismiss = DismissAction { binding.wrappedValue = false }
+            alertEnv.autoDismissOnButtonAction = { binding.wrappedValue = false }
+
+            let actionsID = node.identity.appending(.slot(1))
+            let actionsNode = reconciler.reconcile(
+                view: actions(),
+                existing: node.childrenByIdentity[actionsID],
+                identity: actionsID,
+                environment: alertEnv,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            children.append(actionsNode)
+
+            if let messageView {
+                let messageID = node.identity.appending(.slot(2))
+                let messageNode = reconciler.reconcile(
+                    view: messageView,
+                    existing: node.childrenByIdentity[messageID],
+                    identity: messageID,
+                    environment: alertEnv,
+                    modifiers: ModifierContext(),
+                    parent: node
+                )
+                children.append(messageNode)
+            }
+        }
+
+        reconciler.attachChildren(children, to: node)
+    }
+}
+
+public struct ConfirmationDialogPresentationView<Content: View, Actions: View, Message: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let title: String
+    let titleVisibility: Visibility
+    let isPresented: Binding<Bool>
+    let actions: @MainActor () -> Actions
+    let message: @MainActor () -> Message
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let nowPresented = isPresented.wrappedValue
+        var resolvedMessage: String?
+        let messageView: Message? = nowPresented ? message() : nil
+        if let provider = messageView as? any _LabelDescriptorProvider {
+            let extracted = provider._extractLabel().title
+            if !extracted.isEmpty {
+                resolvedMessage = extracted
+            }
+        }
+
+        var props = WidgetProperties()
+        props.isPresented = nowPresented
+        props.alertTitle = titleVisibility == .hidden ? nil : title
+        props.alertMessage = resolvedMessage
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .confirmationDialog, properties: props)
+        )
+
+        var children: [ViewNode] = []
+        let baseID = node.identity.appending(.slot(0))
+        let baseNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[baseID],
+            identity: baseID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        children.append(baseNode)
+
+        if nowPresented {
+            var dialogEnv = environment
+            let binding = isPresented
+            dialogEnv.dismiss = DismissAction { binding.wrappedValue = false }
+            dialogEnv.autoDismissOnButtonAction = { binding.wrappedValue = false }
+
+            let actionsID = node.identity.appending(.slot(1))
+            let actionsNode = reconciler.reconcile(
+                view: actions(),
+                existing: node.childrenByIdentity[actionsID],
+                identity: actionsID,
+                environment: dialogEnv,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            children.append(actionsNode)
+
+            if let messageView {
+                let messageID = node.identity.appending(.slot(2))
+                let messageNode = reconciler.reconcile(
+                    view: messageView,
+                    existing: node.childrenByIdentity[messageID],
+                    identity: messageID,
+                    environment: dialogEnv,
+                    modifiers: ModifierContext(),
+                    parent: node
+                )
+                children.append(messageNode)
+            }
+        }
+
+        reconciler.attachChildren(children, to: node)
+    }
+}
+
+// MARK: - Context Menu
+
+public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let menuItems: MenuItems
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .contextMenu, properties: props)
+        )
+
+        let baseID = node.identity.appending(.slot(0))
+        let baseNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[baseID],
+            identity: baseID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+
+        let menuID = node.identity.appending(.slot(1))
+        let menuNode = reconciler.reconcile(
+            view: menuItems,
+            existing: node.childrenByIdentity[menuID],
+            identity: menuID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+
+        reconciler.attachChildren([baseNode, menuNode], to: node)
+    }
+}
+
+// MARK: - View Extension Presentation Modifiers
+
+public extension View {
+    func sheet<SheetContent: View>(
+        isPresented: Binding<Bool>,
+        onDismiss: (@MainActor () -> Void)? = nil,
+        @ViewBuilder content: @escaping @MainActor () -> SheetContent
+    ) -> SheetPresentationView<Self, SheetContent> {
+        SheetPresentationView(
+            content: self,
+            isPresented: isPresented,
+            onDismiss: onDismiss,
+            sheetContent: content
+        )
+    }
+
+    func sheet<Item: Identifiable, SheetContent: View>(
+        item: Binding<Item?>,
+        onDismiss: (@MainActor () -> Void)? = nil,
+        @ViewBuilder content: @escaping @MainActor (Item) -> SheetContent
+    ) -> SheetItemPresentationView<Self, Item, SheetContent> {
+        SheetItemPresentationView(
+            content: self,
+            item: item,
+            onDismiss: onDismiss,
+            sheetContent: content
+        )
+    }
+
+    func popover<PopoverContent: View>(
+        isPresented: Binding<Bool>,
+        @ViewBuilder content: @escaping @MainActor () -> PopoverContent
+    ) -> PopoverPresentationView<Self, PopoverContent> {
+        PopoverPresentationView(
+            content: self,
+            isPresented: isPresented,
+            popoverContent: content
+        )
+    }
+
+    func popover<Item: Identifiable, PopoverContent: View>(
+        item: Binding<Item?>,
+        @ViewBuilder content: @escaping @MainActor (Item) -> PopoverContent
+    ) -> PopoverItemPresentationView<Self, Item, PopoverContent> {
+        PopoverItemPresentationView(
+            content: self,
+            item: item,
+            popoverContent: content
+        )
+    }
+
+    func alert(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        message: String? = nil
+    ) -> AlertPresentationView<Self, EmptyView, EmptyView> {
+        AlertPresentationView(
+            content: self,
+            title: title,
+            messageText: message,
+            isPresented: isPresented,
+            actions: { EmptyView() },
+            message: { EmptyView() }
+        )
+    }
+
+    func alert<Actions: View>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: @escaping @MainActor () -> Actions
+    ) -> AlertPresentationView<Self, Actions, EmptyView> {
+        AlertPresentationView(
+            content: self,
+            title: title,
+            messageText: nil,
+            isPresented: isPresented,
+            actions: actions,
+            message: { EmptyView() }
+        )
+    }
+
+    func alert<Actions: View, Message: View>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: @escaping @MainActor () -> Actions,
+        @ViewBuilder message: @escaping @MainActor () -> Message
+    ) -> AlertPresentationView<Self, Actions, Message> {
+        AlertPresentationView(
+            content: self,
+            title: title,
+            messageText: nil,
+            isPresented: isPresented,
+            actions: actions,
+            message: message
+        )
+    }
+
+    func confirmationDialog<Actions: View>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        @ViewBuilder actions: @escaping @MainActor () -> Actions
+    ) -> ConfirmationDialogPresentationView<Self, Actions, EmptyView> {
+        ConfirmationDialogPresentationView(
+            content: self,
+            title: title,
+            titleVisibility: titleVisibility,
+            isPresented: isPresented,
+            actions: actions,
+            message: { EmptyView() }
+        )
+    }
+
+    func confirmationDialog<Actions: View, Message: View>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        @ViewBuilder actions: @escaping @MainActor () -> Actions,
+        @ViewBuilder message: @escaping @MainActor () -> Message
+    ) -> ConfirmationDialogPresentationView<Self, Actions, Message> {
+        ConfirmationDialogPresentationView(
+            content: self,
+            title: title,
+            titleVisibility: titleVisibility,
+            isPresented: isPresented,
+            actions: actions,
+            message: message
+        )
+    }
+
+    func contextMenu<MenuItems: View>(
+        @ViewBuilder menuItems: () -> MenuItems
+    ) -> ContextMenuPresentationView<Self, MenuItems> {
+        ContextMenuPresentationView(content: self, menuItems: menuItems())
+    }
+}

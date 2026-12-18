@@ -28,6 +28,8 @@ public enum WidgetKind: String, Equatable, Hashable, Sendable {
     case color
     case shape
     case picker
+    case datePicker
+    case colorPicker
     case contentUnavailable
 
     // Layout & containers
@@ -36,6 +38,8 @@ public enum WidgetKind: String, Equatable, Hashable, Sendable {
     case zStack
     case grid
     case gridRow
+    case lazyVGrid
+    case lazyHGrid
     case scrollView
     case list
     case table
@@ -55,7 +59,10 @@ public enum WidgetKind: String, Equatable, Hashable, Sendable {
     case toolbar
     case window
     case sheet
+    case popover
     case alert
+    case confirmationDialog
+    case contextMenu
 }
 
 /// Keyboard shortcut descriptor attached to a widget or menu command.
@@ -104,6 +111,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var tabIcons: [String]?
     public var canGoBack: Bool?
     public var navigationDepth: Int?
+    public var gridColumnCount: Int?
     public var spacing: Double?
     public var horizontalAlignment: HorizontalAlignment?
     public var verticalAlignment: VerticalAlignment?

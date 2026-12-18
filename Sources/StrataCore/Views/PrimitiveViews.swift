@@ -99,10 +99,19 @@ public struct Button<LabelView: View>: _BuiltinView {
         modifiers.applying(to: &props, environment: environment)
         let isDisabled = props.isDisabled ?? false
         let actionClosure = action
+        let autoDismiss = environment.autoDismissOnButtonAction
+        let combinedAction: (@MainActor () -> Void)? = if isDisabled {
+            nil
+        } else {
+            { @MainActor in
+                actionClosure()
+                autoDismiss?()
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .button, properties: props),
-            action: isDisabled ? nil : actionClosure
+            action: combinedAction
         )
         if let customLabel {
             let childID = node.identity.appending(.slot(0))
@@ -182,6 +191,7 @@ public struct TextField: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .textField, properties: props),
+            action: modifiers.onSubmit,
             textChanged: { newValue in
                 binding.wrappedValue = newValue
             },
@@ -242,9 +252,19 @@ public struct ProgressView: _BuiltinView {
     public var body: Never { fatalError() }
 
     public let title: String?
+    public let value: Double?
+    public let total: Double?
 
     public init(_ title: String? = nil) {
         self.title = title
+        self.value = nil
+        self.total = nil
+    }
+
+    public init(_ title: String? = nil, value: Double?, total: Double = 1.0) {
+        self.title = title
+        self.value = value
+        self.total = total
     }
 
     func _reconcile(
@@ -255,6 +275,11 @@ public struct ProgressView: _BuiltinView {
     ) {
         var props = WidgetProperties()
         props.title = title
+        props.doubleValue = value
+        if let total {
+            props.rangeLower = 0
+            props.rangeUpper = total
+        }
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,

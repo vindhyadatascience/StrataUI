@@ -59,8 +59,10 @@ private struct ForegroundStyleKey: EnvironmentKey {
 @MainActor
 public struct EnvironmentValues {
     private var storage: [ObjectIdentifier: Any] = [:]
+    private var typedObjects: [ObjectIdentifier: AnyObject] = [:]
     public var dismiss: DismissAction = DismissAction()
     var navigationCoordinator: NavigationCoordinator? = nil
+    var autoDismissOnButtonAction: (@MainActor () -> Void)? = nil
 
     public init() {}
 
@@ -70,6 +72,20 @@ public struct EnvironmentValues {
         }
         set {
             storage[ObjectIdentifier(key)] = newValue
+        }
+    }
+
+    public subscript<T: AnyObject>(objectType: T.Type) -> T? {
+        get {
+            typedObjects[ObjectIdentifier(objectType)] as? T
+        }
+        set {
+            let key = ObjectIdentifier(objectType)
+            if let newValue {
+                typedObjects[key] = newValue
+            } else {
+                typedObjects.removeValue(forKey: key)
+            }
         }
     }
 
@@ -211,6 +227,37 @@ public struct Binding<Value> {
     }
 }
 
+// MARK: - @Bindable (SwiftUI iOS 17+ / @Observable Two-Way Bindings)
+
+@dynamicMemberLookup
+@propertyWrapper
+@MainActor
+public struct Bindable<Value> {
+    public var wrappedValue: Value
+
+    public var projectedValue: Bindable<Value> {
+        self
+    }
+
+    public init(wrappedValue: Value) {
+        self.wrappedValue = wrappedValue
+    }
+
+    public init(_ wrappedValue: Value) {
+        self.wrappedValue = wrappedValue
+    }
+
+    public subscript<Subject>(
+        dynamicMember keyPath: ReferenceWritableKeyPath<Value, Subject>
+    ) -> Binding<Subject> where Value: AnyObject {
+        let object = wrappedValue
+        return Binding(
+            get: { object[keyPath: keyPath] },
+            set: { object[keyPath: keyPath] = $0 }
+        )
+    }
+}
+
 // MARK: - @Environment
 
 @MainActor
@@ -221,15 +268,30 @@ final class EnvironmentLocation {
 @propertyWrapper
 @MainActor
 public struct Environment<Value>: EnvironmentPropertyInstallable {
-    private let keyPath: KeyPath<EnvironmentValues, Value>
+    private let resolver: @MainActor (EnvironmentValues) -> Value
     private let location = EnvironmentLocation()
 
     public init(_ keyPath: KeyPath<EnvironmentValues, Value>) {
-        self.keyPath = keyPath
+        self.resolver = { $0[keyPath: keyPath] }
+    }
+
+    public init(_ objectType: Value.Type) where Value: AnyObject {
+        self.resolver = { values in
+            guard let object = values[objectType] else {
+                fatalError("No object of type \(Value.self) found in EnvironmentValues. Inject it via .environment(_:).")
+            }
+            return object
+        }
+    }
+
+    public init<T: AnyObject>(_ objectType: T.Type) where Value == T? {
+        self.resolver = { values in
+            values[objectType]
+        }
     }
 
     public var wrappedValue: Value {
-        location.values[keyPath: keyPath]
+        resolver(location.values)
     }
 
     func installEnvironment(_ values: EnvironmentValues) {

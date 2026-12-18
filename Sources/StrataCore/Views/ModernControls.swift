@@ -1,0 +1,321 @@
+import Foundation
+
+// Modern SwiftUI controls, adaptive grids, programmatic scroll proxy, and .onSubmit.
+
+// MARK: - DatePicker
+
+public struct DatePickerComponents: OptionSet, Equatable, Hashable, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+
+    public static let date = DatePickerComponents(rawValue: 1 << 0)
+    public static let hourAndMinute = DatePickerComponents(rawValue: 1 << 1)
+}
+
+public struct DatePicker: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let title: String
+    private let selection: Binding<Date>
+    public let range: ClosedRange<Date>?
+    public let displayedComponents: DatePickerComponents
+
+    public init(
+        _ title: String,
+        selection: Binding<Date>,
+        in range: ClosedRange<Date>? = nil,
+        displayedComponents: DatePickerComponents = [.date, .hourAndMinute]
+    ) {
+        self.title = title
+        self.selection = selection
+        self.range = range
+        self.displayedComponents = displayedComponents
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.title = title
+        props.doubleValue = selection.wrappedValue.timeIntervalSince1970
+        props.rangeLower = range?.lowerBound.timeIntervalSince1970
+        props.rangeUpper = range?.upperBound.timeIntervalSince1970
+
+        var componentNames: [String] = []
+        if displayedComponents.contains(.date) { componentNames.append("date") }
+        if displayedComponents.contains(.hourAndMinute) { componentNames.append("hourAndMinute") }
+        props.options = componentNames
+
+        modifiers.applying(to: &props, environment: environment)
+
+        let binding = selection
+        let bounds = range
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .datePicker, properties: props),
+            doubleChanged: { timestamp in
+                var nextDate = Date(timeIntervalSince1970: timestamp)
+                if let bounds {
+                    if nextDate < bounds.lowerBound { nextDate = bounds.lowerBound }
+                    if nextDate > bounds.upperBound { nextDate = bounds.upperBound }
+                }
+                binding.wrappedValue = nextDate
+            }
+        )
+    }
+}
+
+// MARK: - ColorPicker
+
+public struct ColorPicker: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let title: String
+    private let selection: Binding<Color>
+    public let supportsOpacity: Bool
+
+    public init(
+        _ title: String,
+        selection: Binding<Color>,
+        supportsOpacity: Bool = true
+    ) {
+        self.title = title
+        self.selection = selection
+        self.supportsOpacity = supportsOpacity
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.title = title
+        props.color = selection.wrappedValue.value
+        props.isOn = supportsOpacity
+        modifiers.applying(to: &props, environment: environment)
+
+        let binding = selection
+        let allowOpacity = supportsOpacity
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .colorPicker, properties: props),
+            textChanged: { hex in
+                if var parsed = ColorValue.fromHex(hex) {
+                    if !allowOpacity {
+                        parsed.opacity = 1.0
+                    }
+                    binding.wrappedValue = Color(parsed)
+                }
+            }
+        )
+    }
+}
+
+// MARK: - GridItem, LazyVGrid & LazyHGrid
+
+public struct GridItem: Equatable, Hashable, Sendable {
+    public enum Size: Equatable, Hashable, Sendable {
+        case fixed(Double)
+        case flexible(minimum: Double = 10, maximum: Double = .infinity)
+        case adaptive(minimum: Double, maximum: Double = .infinity)
+    }
+
+    public var size: Size
+    public var spacing: Double?
+    public var alignment: Alignment?
+
+    public init(
+        _ size: Size = .flexible(),
+        spacing: Double? = nil,
+        alignment: Alignment? = nil
+    ) {
+        self.size = size
+        self.spacing = spacing
+        self.alignment = alignment
+    }
+}
+
+public struct LazyVGrid<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let columns: [GridItem]
+    public let alignment: HorizontalAlignment
+    public let spacing: Double?
+    public let content: Content
+
+    public init(
+        columns: [GridItem],
+        alignment: HorizontalAlignment = .center,
+        spacing: Double? = nil,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.columns = columns
+        self.alignment = alignment
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.horizontalAlignment = alignment
+        props.spacing = spacing ?? 8
+        props.gridColumnCount = max(1, columns.count)
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .lazyVGrid, properties: props)
+        )
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        reconciler.attachChildren([childNode], to: node)
+    }
+}
+
+public struct LazyHGrid<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let rows: [GridItem]
+    public let alignment: VerticalAlignment
+    public let spacing: Double?
+    public let content: Content
+
+    public init(
+        rows: [GridItem],
+        alignment: VerticalAlignment = .center,
+        spacing: Double? = nil,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.rows = rows
+        self.alignment = alignment
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.verticalAlignment = alignment
+        props.spacing = spacing ?? 8
+        props.gridColumnCount = max(1, rows.count)
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .lazyHGrid, properties: props)
+        )
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        reconciler.attachChildren([childNode], to: node)
+    }
+}
+
+// MARK: - ScrollViewReader & ScrollViewProxy
+
+@MainActor
+public final class ScrollRequestRecord {
+    public var targetID: AnyHashable?
+    public var anchor: UnitPoint?
+    public var scrollCount: Int = 0
+
+    public init() {}
+}
+
+@MainActor
+public struct ScrollViewProxy {
+    public let record: ScrollRequestRecord
+    private let onScroll: (@MainActor (AnyHashable, UnitPoint?) -> Void)?
+
+    public init(
+        record: ScrollRequestRecord = ScrollRequestRecord(),
+        onScroll: (@MainActor (AnyHashable, UnitPoint?) -> Void)? = nil
+    ) {
+        self.record = record
+        self.onScroll = onScroll
+    }
+
+    public func scrollTo<ID: Hashable>(_ id: ID, anchor: UnitPoint? = nil) {
+        let boxed = AnyHashable(id)
+        record.targetID = boxed
+        record.anchor = anchor
+        record.scrollCount += 1
+        onScroll?(boxed, anchor)
+    }
+}
+
+public struct ScrollViewReader<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    private let content: @MainActor (ScrollViewProxy) -> Content
+
+    public init(@ViewBuilder content: @escaping @MainActor (ScrollViewProxy) -> Content) {
+        self.content = content
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let record: ScrollRequestRecord
+        if let existing = node.stateBackings[0] as? ScrollRequestRecord {
+            record = existing
+        } else {
+            let created = ScrollRequestRecord()
+            node.stateBackings[0] = created
+            record = created
+        }
+
+        let proxy = ScrollViewProxy(record: record)
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content(proxy),
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+// MARK: - Interactive .onSubmit
+
+public extension View {
+    func onSubmit(_ action: @escaping @MainActor () -> Void) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.onSubmit = action }
+    }
+}

@@ -156,100 +156,6 @@ public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
     }
 }
 
-public struct SheetPresentationView<Content: View, SheetContent: View>: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
-    let content: Content
-    let isPresented: Binding<Bool>
-    let sheetContent: @MainActor () -> SheetContent
-
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        var props = WidgetProperties()
-        props.isPresented = isPresented.wrappedValue
-        modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .sheet, properties: props)
-        )
-
-        var children: [ViewNode] = []
-        let baseID = node.identity.appending(.slot(0))
-        let baseNode = reconciler.reconcile(
-            view: content,
-            existing: node.childrenByIdentity[baseID],
-            identity: baseID,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-        children.append(baseNode)
-
-        if isPresented.wrappedValue {
-            var sheetEnv = environment
-            let binding = isPresented
-            sheetEnv.dismiss = DismissAction {
-                binding.wrappedValue = false
-            }
-            let sheetID = node.identity.appending(.slot(1))
-            let sheetNode = reconciler.reconcile(
-                view: sheetContent(),
-                existing: node.childrenByIdentity[sheetID],
-                identity: sheetID,
-                environment: sheetEnv,
-                modifiers: ModifierContext(),
-                parent: node
-            )
-            children.append(sheetNode)
-        }
-
-        reconciler.attachChildren(children, to: node)
-    }
-}
-
-public struct AlertPresentationView<Content: View>: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
-    let content: Content
-    let title: String
-    let message: String?
-    let isPresented: Binding<Bool>
-
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        var props = WidgetProperties()
-        props.isPresented = isPresented.wrappedValue
-        props.alertTitle = title
-        props.alertMessage = message
-        modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .alert, properties: props)
-        )
-
-        let baseID = node.identity.appending(.slot(0))
-        let baseNode = reconciler.reconcile(
-            view: content,
-            existing: node.childrenByIdentity[baseID],
-            identity: baseID,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-        reconciler.attachChildren([baseNode], to: node)
-    }
-}
-
 // MARK: - View Extension Modifiers
 
 public extension View {
@@ -331,6 +237,12 @@ public extension View {
         }
     }
 
+    func environment<T: AnyObject>(_ object: T?) -> EnvironmentModifierView<Self> {
+        EnvironmentModifierView(content: self) { env in
+            env[T.self] = object
+        }
+    }
+
     func navigationTitle(_ title: String) -> ModifierView<Self> {
         ModifierView(content: self) { $0.navigationTitle = title }
     }
@@ -362,39 +274,5 @@ public extension View {
         _ action: @escaping @MainActor (_ oldValue: V, _ newValue: V) -> Void
     ) -> OnChangeView<Self, V> {
         OnChangeView(content: self, value: value, action: action)
-    }
-
-    func sheet<SheetContent: View>(
-        isPresented: Binding<Bool>,
-        @ViewBuilder content: @escaping @MainActor () -> SheetContent
-    ) -> SheetPresentationView<Self, SheetContent> {
-        SheetPresentationView(content: self, isPresented: isPresented, sheetContent: content)
-    }
-
-    func alert(
-        _ title: String,
-        isPresented: Binding<Bool>,
-        message: String? = nil
-    ) -> AlertPresentationView<Self> {
-        AlertPresentationView(content: self, title: title, message: message, isPresented: isPresented)
-    }
-
-    func alert<Actions: View>(
-        _ title: String,
-        isPresented: Binding<Bool>,
-        @ViewBuilder actions: () -> Actions
-    ) -> AlertPresentationView<Self> {
-        _ = actions
-        return AlertPresentationView(content: self, title: title, message: nil, isPresented: isPresented)
-    }
-
-    func alert<Actions: View, Message: View>(
-        _ title: String,
-        isPresented: Binding<Bool>,
-        @ViewBuilder actions: () -> Actions,
-        @ViewBuilder message: () -> Message
-    ) -> AlertPresentationView<Self> {
-        _ = (actions, message)
-        return AlertPresentationView(content: self, title: title, message: nil, isPresented: isPresented)
     }
 }

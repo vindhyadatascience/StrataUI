@@ -40,12 +40,16 @@ public final class ComposeBackend: StrataBackend {
         case .color: return "androidx.compose.foundation.layout.Box(background)"
         case .shape: return "androidx.compose.foundation.layout.Box(clip)"
         case .picker: return "androidx.compose.material3.ExposedDropdownMenuBox"
+        case .datePicker: return "androidx.compose.material3.DatePicker"
+        case .colorPicker: return "androidx.compose.foundation.layout.Row(ColorPicker)"
         case .contentUnavailable: return "androidx.compose.foundation.layout.Column(EmptyState)"
         case .vStack: return "androidx.compose.foundation.layout.Column"
         case .hStack: return "androidx.compose.foundation.layout.Row"
         case .zStack: return "androidx.compose.foundation.layout.Box"
         case .grid: return "androidx.compose.foundation.layout.Column(Grid)"
         case .gridRow: return "androidx.compose.foundation.layout.Row(GridRow)"
+        case .lazyVGrid: return "androidx.compose.foundation.lazy.grid.LazyVerticalGrid"
+        case .lazyHGrid: return "androidx.compose.foundation.lazy.grid.LazyHorizontalGrid"
         case .scrollView: return "androidx.compose.foundation.verticalScroll"
         case .list: return "androidx.compose.foundation.lazy.LazyColumn"
         case .table: return "androidx.compose.foundation.lazy.LazyColumn(Table)"
@@ -63,7 +67,10 @@ public final class ComposeBackend: StrataBackend {
         case .toolbar: return "androidx.compose.material3.TopAppBar"
         case .window: return "androidx.activity.ComponentActivity"
         case .sheet: return "androidx.compose.material3.ModalBottomSheet"
+        case .popover: return "androidx.compose.material3.DropdownMenu(Popover)"
         case .alert: return "androidx.compose.material3.AlertDialog"
+        case .confirmationDialog: return "androidx.compose.material3.ModalBottomSheet(ActionSheet)"
+        case .contextMenu: return "androidx.compose.material3.DropdownMenu(ContextMenu)"
         }
     }
 

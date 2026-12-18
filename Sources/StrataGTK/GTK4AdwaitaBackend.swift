@@ -105,12 +105,16 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         case .color: return "GtkDrawingArea"
         case .shape: return "GtkBox(.strata-shape)"
         case .picker: return "GtkDropDown"
+        case .datePicker: return "GtkCalendar"
+        case .colorPicker: return "GtkColorDialogButton"
         case .contentUnavailable: return "AdwStatusPage"
         case .vStack: return "GtkBox(GTK_ORIENTATION_VERTICAL)"
         case .hStack: return "GtkBox(GTK_ORIENTATION_HORIZONTAL)"
         case .zStack: return "GtkOverlay"
         case .grid: return "GtkBox(GTK_ORIENTATION_VERTICAL)"
         case .gridRow: return "GtkBox(GTK_ORIENTATION_HORIZONTAL)"
+        case .lazyVGrid: return "GtkFlowBox(Vertical)"
+        case .lazyHGrid: return "GtkFlowBox(Horizontal)"
         case .scrollView: return "GtkScrolledWindow"
         case .list: return "GtkListBox(.boxed-list)"
         case .table: return "GtkColumnView"
@@ -128,7 +132,10 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         case .group: return "GtkBox"
         case .window: return "AdwApplicationWindow"
         case .sheet: return "AdwDialog"
+        case .popover: return "GtkPopover"
         case .alert: return "AdwAlertDialog"
+        case .confirmationDialog: return "AdwAlertDialog(ActionSheet)"
+        case .contextMenu: return "GtkPopoverMenu"
         }
     }
 
@@ -493,14 +500,14 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             return spacer
         case .color, .shape:
             return gtk_drawing_area_new()
-        case .picker, .menu:
+        case .picker, .datePicker, .colorPicker, .menu:
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4)
         case .contentUnavailable:
             return adw_status_page_new()
-        case .vStack, .grid, .table, .form, .section, .group, .tabView, .navigationStack, .toolbar, .sheet, .alert:
+        case .vStack, .grid, .lazyVGrid, .table, .form, .section, .group, .tabView, .navigationStack, .toolbar, .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
             return gtk_box_new(GTK_ORIENTATION_VERTICAL, spacing)
-        case .hStack, .gridRow, .tableRow:
+        case .hStack, .gridRow, .lazyHGrid, .tableRow:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, spacing)
         case .zStack:

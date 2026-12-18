@@ -31,6 +31,7 @@ public struct SecureField: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .secureField, properties: props),
+            action: modifiers.onSubmit,
             textChanged: { binding.wrappedValue = $0 },
             focusChanged: modifiers.focusChanged
         )

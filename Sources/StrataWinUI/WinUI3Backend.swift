@@ -41,12 +41,16 @@ public final class WinUI3Backend: StrataBackend {
         case .color: return "Microsoft.UI.Xaml.Shapes.Rectangle"
         case .shape: return "Microsoft.UI.Xaml.Controls.Border"
         case .picker: return "Microsoft.UI.Xaml.Controls.ComboBox"
+        case .datePicker: return "Microsoft.UI.Xaml.Controls.CalendarDatePicker"
+        case .colorPicker: return "Microsoft.UI.Xaml.Controls.ColorPicker"
         case .contentUnavailable: return "Microsoft.UI.Xaml.Controls.StackPanel(EmptyState)"
         case .vStack: return "StrataWinUI.StrataStackPanel(Vertical)"
         case .hStack: return "StrataWinUI.StrataStackPanel(Horizontal)"
         case .zStack: return "Microsoft.UI.Xaml.Controls.Grid"
         case .grid: return "Microsoft.UI.Xaml.Controls.Grid"
         case .gridRow: return "Microsoft.UI.Xaml.Controls.StackPanel(Horizontal)"
+        case .lazyVGrid: return "Microsoft.UI.Xaml.Controls.ItemsRepeater(UniformGrid)"
+        case .lazyHGrid: return "Microsoft.UI.Xaml.Controls.ItemsRepeater(HorizontalGrid)"
         case .scrollView: return "Microsoft.UI.Xaml.Controls.ScrollViewer"
         case .list: return "Microsoft.UI.Xaml.Controls.ListView"
         case .table: return "Microsoft.UI.Xaml.Controls.ItemsRepeater(Table)"
@@ -64,7 +68,10 @@ public final class WinUI3Backend: StrataBackend {
         case .group: return "Microsoft.UI.Xaml.Controls.Grid"
         case .window: return "Microsoft.UI.Xaml.Window"
         case .sheet: return "Microsoft.UI.Xaml.Controls.ContentDialog"
+        case .popover: return "Microsoft.UI.Xaml.Controls.Flyout"
         case .alert: return "Microsoft.UI.Xaml.Controls.ContentDialog"
+        case .confirmationDialog: return "Microsoft.UI.Xaml.Controls.ContentDialog(Actions)"
+        case .contextMenu: return "Microsoft.UI.Xaml.Controls.MenuFlyout"
         }
     }
 
