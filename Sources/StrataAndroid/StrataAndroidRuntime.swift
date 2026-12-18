@@ -1,0 +1,125 @@
+import Foundation
+import StrataCore
+
+public enum StrataAndroidABI {
+    public static let version: UInt32 = 1
+}
+
+/// Manages live Android Compose sessions (each owning a `ComposeBackend` + `Reconciler`),
+/// enabling multiple Activities or incrementally embedded Compose screens inside existing Skip apps.
+@MainActor
+public final class StrataAndroidSessionRegistry {
+    public static let shared = StrataAndroidSessionRegistry()
+
+    public struct Session {
+        public let id: UInt64
+        public let backend: ComposeBackend
+        public let reconciler: Reconciler
+    }
+
+    private var nextID: UInt64 = 1
+    private var sessions: [UInt64: Session] = [:]
+
+    private init() {}
+
+    /// Creates and mounts a SwiftUI root view into a new Android Compose session.
+    public func createSession<Root: View>(
+        environment: EnvironmentValues = EnvironmentValues(),
+        @ViewBuilder rootView: () -> Root
+    ) -> UInt64 {
+        let id = nextID
+        nextID += 1
+        let backend = ComposeBackend()
+        let reconciler = Reconciler(backend: backend, environment: environment)
+        reconciler.mount(rootView())
+        sessions[id] = Session(id: id, backend: backend, reconciler: reconciler)
+        return id
+    }
+
+    public func session(id: UInt64) -> Session? {
+        sessions[id]
+    }
+
+    public func drainBatchJSON(sessionID: UInt64) -> String? {
+        guard let session = sessions[sessionID] else { return nil }
+        session.reconciler.flushIfNeeded()
+        guard let data = try? session.backend.drainEncodedBatchJSON(),
+              let json = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return json
+    }
+
+    /// Single-hop JNI cycle: applies an inbound Compose event JSON, flushes dirty SwiftUI state,
+    /// and immediately returns the minimal resulting mutation batch JSON.
+    public func dispatchEventJSON(sessionID: UInt64, eventJSON: String) -> String? {
+        guard let session = sessions[sessionID],
+              let data = eventJSON.data(using: .utf8) else {
+            return nil
+        }
+        do {
+            try session.backend.applyInboundEventJSON(data)
+            session.reconciler.flushIfNeeded()
+            let diffData = try session.backend.drainEncodedBatchJSON()
+            return String(data: diffData, encoding: .utf8)
+        } catch {
+            return nil
+        }
+    }
+
+    public func destroySession(id: UInt64) {
+        if let session = sessions.removeValue(forKey: id) {
+            session.reconciler.unmount()
+        }
+    }
+}
+
+// MARK: - C-ABI Entry Points (Called by Android NDK JNI shim `strata_jni.c` on Main Looper)
+
+private func allocateCString(_ string: String) -> UnsafeMutablePointer<CChar> {
+    let utf8 = Array(string.utf8CString)
+    let buffer = UnsafeMutablePointer<CChar>.allocate(capacity: utf8.count)
+    buffer.initialize(from: utf8, count: utf8.count)
+    return buffer
+}
+
+@_cdecl("strata_android_abi_version")
+public func strata_android_abi_version() -> UInt32 {
+    StrataAndroidABI.version
+}
+
+@_cdecl("strata_android_drain_batch")
+public func strata_android_drain_batch(_ sessionID: UInt64) -> UnsafeMutablePointer<CChar>? {
+    let json: String? = MainActor.assumeIsolated {
+        StrataAndroidSessionRegistry.shared.drainBatchJSON(sessionID: sessionID)
+    }
+    return json.map(allocateCString)
+}
+
+@_cdecl("strata_android_dispatch_event")
+public func strata_android_dispatch_event(
+    _ sessionID: UInt64,
+    _ eventJSON: UnsafePointer<CChar>?
+) -> UnsafeMutablePointer<CChar>? {
+    guard let eventJSON else { return nil }
+    let jsonStr = String(cString: eventJSON)
+    let diff: String? = MainActor.assumeIsolated {
+        StrataAndroidSessionRegistry.shared.dispatchEventJSON(
+            sessionID: sessionID,
+            eventJSON: jsonStr
+        )
+    }
+    return diff.map(allocateCString)
+}
+
+@_cdecl("strata_android_destroy_session")
+public func strata_android_destroy_session(_ sessionID: UInt64) {
+    MainActor.assumeIsolated {
+        StrataAndroidSessionRegistry.shared.destroySession(id: sessionID)
+    }
+}
+
+@_cdecl("strata_android_string_free")
+public func strata_android_string_free(_ ptr: UnsafeMutablePointer<CChar>?) {
+    ptr?.deallocate()
+}

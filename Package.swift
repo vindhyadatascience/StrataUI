@@ -54,7 +54,7 @@ var packageTargets: [Target] = [
         name: "StrataAndroid",
         dependencies: ["StrataCore"],
         path: "Sources/StrataAndroid",
-        exclude: ["README.md", "Android"]
+        exclude: ["README.md", "Android", "include"]
     ),
     // Unified cross-platform umbrella:
     // - Apple (iOS/iPadOS/macOS): re-exports real Apple SwiftUI + Apple-native Adaptive views

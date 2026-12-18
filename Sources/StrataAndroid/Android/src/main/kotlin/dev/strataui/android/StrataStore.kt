@@ -1,0 +1,189 @@
+package dev.strataui.android
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import org.json.JSONObject
+
+data class StrataInsets(
+    val top: Float = 0f,
+    val leading: Float = 0f,
+    val bottom: Float = 0f,
+    val trailing: Float = 0f,
+)
+
+data class StrataWidgetNode(
+    val handle: Long,
+    val kind: String,
+    val text: String? = null,
+    val title: String? = null,
+    val placeholder: String? = null,
+    val subtitle: String? = null,
+    val materialIcon: String? = null,
+    val isOn: Boolean = false,
+    val doubleValue: Double = 0.0,
+    val rangeLower: Double = 0.0,
+    val rangeUpper: Double = 1.0,
+    val stepValue: Double = 1.0,
+    val urlString: String? = null,
+    val isExpanded: Boolean = true,
+    val buttonRole: String? = null,
+    val buttonStyle: String? = null,
+    val spacingDp: Float = 8f,
+    val padding: StrataInsets? = null,
+    val fontSizeSp: Float? = null,
+    val isBold: Boolean = false,
+    val isItalic: Boolean = false,
+    val isMonospaced: Boolean = false,
+    val lineLimit: Int? = null,
+    val foregroundColor: Color? = null,
+    val backgroundColor: Color? = null,
+    val cornerRadiusDp: Float? = null,
+    val opacity: Float = 1f,
+    val isDisabled: Boolean = false,
+    val isFocused: Boolean = false,
+    val isSelected: Boolean = false,
+    val navigationTitle: String? = null,
+    val columnTitles: List<String> = emptyList(),
+    val options: List<String> = emptyList(),
+    val selectedIndex: Int = 0,
+    val isPresented: Boolean = false,
+    val alertTitle: String? = null,
+    val alertMessage: String? = null,
+    val badgeText: String? = null,
+    val children: List<Long> = emptyList(),
+)
+
+/**
+ * Reactive Jetpack Compose widget store backed by [mutableStateMapOf].
+ *
+ * When [applyMutationBatchJson] processes a batched JSON diff from Swift `StrataCore`,
+ * only modified entries in [nodes] change—causing Compose to recompose solely those widgets.
+ */
+class StrataStore {
+    val nodes = mutableStateMapOf<Long, StrataWidgetNode>()
+    var rootHandle by mutableStateOf<Long?>(null)
+
+    fun applyMutationBatchJson(json: String) {
+        if (json.isBlank()) return
+        val batch = JSONObject(json)
+        val mutations = batch.optJSONArray("mutations") ?: return
+        for (i in 0 until mutations.length()) {
+            val item = mutations.getJSONObject(i)
+            when (item.optString("op")) {
+                "create" -> {
+                    val handle = item.getLong("handle")
+                    val payload = item.getJSONObject("widget")
+                    nodes[handle] = parseWidget(handle, payload, existingChildren = emptyList())
+                }
+                "update" -> {
+                    val handle = item.getLong("handle")
+                    val payload = item.getJSONObject("widget")
+                    val prevChildren = nodes[handle]?.children ?: emptyList()
+                    nodes[handle] = parseWidget(handle, payload, existingChildren = prevChildren)
+                }
+                "destroy" -> {
+                    val handle = item.getLong("handle")
+                    nodes.remove(handle)
+                }
+                "setChildren" -> {
+                    val parent = item.getLong("handle")
+                    val arr = item.optJSONArray("children")
+                    val childList = buildList {
+                        if (arr != null) {
+                            for (j in 0 until arr.length()) {
+                                add(arr.getLong(j))
+                            }
+                        }
+                    }
+                    nodes[parent]?.let { existing ->
+                        nodes[parent] = existing.copy(children = childList)
+                    }
+                }
+                "setRoot" -> {
+                    rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
+                }
+            }
+        }
+    }
+
+    private fun parseWidget(handle: Long, obj: JSONObject, existingChildren: List<Long>): StrataWidgetNode {
+        val paddingObj = obj.optJSONObject("padding")
+        val padding = paddingObj?.let {
+            StrataInsets(
+                top = it.optDouble("top", 0.0).toFloat(),
+                leading = it.optDouble("leading", 0.0).toFloat(),
+                bottom = it.optDouble("bottom", 0.0).toFloat(),
+                trailing = it.optDouble("trailing", 0.0).toFloat(),
+            )
+        }
+
+        val cols = buildList {
+            obj.optJSONArray("columnTitles")?.let { arr ->
+                for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }
+        val opts = buildList {
+            obj.optJSONArray("options")?.let { arr ->
+                for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }
+
+        return StrataWidgetNode(
+            handle = handle,
+            kind = obj.optString("kind"),
+            text = obj.optStringOrNull("text"),
+            title = obj.optStringOrNull("title"),
+            placeholder = obj.optStringOrNull("placeholder"),
+            subtitle = obj.optStringOrNull("subtitle"),
+            materialIcon = obj.optStringOrNull("materialIcon"),
+            isOn = obj.optBoolean("isOn", false),
+            doubleValue = obj.optDouble("doubleValue", 0.0),
+            rangeLower = obj.optDouble("rangeLower", 0.0),
+            rangeUpper = obj.optDouble("rangeUpper", 1.0),
+            stepValue = obj.optDouble("stepValue", 1.0),
+            urlString = obj.optStringOrNull("urlString"),
+            isExpanded = obj.optBoolean("isExpanded", true),
+            buttonRole = obj.optStringOrNull("buttonRole"),
+            buttonStyle = obj.optStringOrNull("buttonStyle"),
+            spacingDp = obj.optDouble("spacing", 8.0).toFloat(),
+            padding = padding,
+            fontSizeSp = if (obj.has("fontSize")) obj.optDouble("fontSize").toFloat() else null,
+            isBold = obj.optBoolean("isBold", false) || obj.optString("fontWeight") in listOf("bold", "semibold", "heavy", "black"),
+            isItalic = obj.optBoolean("isItalic", false),
+            isMonospaced = obj.optBoolean("isMonospaced", false),
+            lineLimit = if (obj.has("lineLimit")) obj.optInt("lineLimit") else null,
+            foregroundColor = parseColor(obj.optJSONObject("foreground")),
+            backgroundColor = parseColor(obj.optJSONObject("background")),
+            cornerRadiusDp = if (obj.has("cornerRadius")) obj.optDouble("cornerRadius").toFloat() else null,
+            opacity = obj.optDouble("opacity", 1.0).toFloat(),
+            isDisabled = obj.optBoolean("isDisabled", false),
+            isFocused = obj.optBoolean("isFocused", false),
+            isSelected = obj.optBoolean("isSelected", false),
+            navigationTitle = obj.optStringOrNull("navigationTitle"),
+            columnTitles = cols,
+            options = opts,
+            selectedIndex = obj.optInt("selectedIndex", 0),
+            isPresented = obj.optBoolean("isPresented", false),
+            alertTitle = obj.optStringOrNull("alertTitle"),
+            alertMessage = obj.optStringOrNull("alertMessage"),
+            badgeText = obj.optStringOrNull("badgeText"),
+            children = existingChildren,
+        )
+    }
+
+    private fun parseColor(obj: JSONObject?): Color? {
+        if (obj == null) return null
+        return Color(
+            red = obj.optDouble("r", 0.0).toFloat().coerceIn(0f, 1f),
+            green = obj.optDouble("g", 0.0).toFloat().coerceIn(0f, 1f),
+            blue = obj.optDouble("b", 0.0).toFloat().coerceIn(0f, 1f),
+            alpha = obj.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f),
+        )
+    }
+
+    private fun JSONObject.optStringOrNull(key: String): String? =
+        if (has(key) && !isNull(key)) optString(key) else null
+}

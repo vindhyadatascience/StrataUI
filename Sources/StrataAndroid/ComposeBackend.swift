@@ -84,6 +84,8 @@ public final class ComposeBackend: StrataBackend {
     private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
     private var boolHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var textHandlers: [WidgetHandle: @MainActor (String) -> Void] = [:]
+    private var doubleHandlers: [WidgetHandle: @MainActor (Double) -> Void] = [:]
+    private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
 
     public init() {}
@@ -108,6 +110,8 @@ public final class ComposeBackend: StrataBackend {
         actions.removeValue(forKey: handle)
         boolHandlers.removeValue(forKey: handle)
         textHandlers.removeValue(forKey: handle)
+        doubleHandlers.removeValue(forKey: handle)
+        focusHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
     }
@@ -132,6 +136,14 @@ public final class ComposeBackend: StrataBackend {
 
     public func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {
         textHandlers[handle] = handler
+    }
+
+    public func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {
+        doubleHandlers[handle] = handler
+    }
+
+    public func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
+        focusHandlers[handle] = handler
     }
 
     public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
@@ -170,6 +182,14 @@ public final class ComposeBackend: StrataBackend {
 
     public func dispatchTextChange(handle: WidgetHandle, text: String) {
         textHandlers[handle]?(text)
+    }
+
+    public func dispatchDoubleChange(handle: WidgetHandle, value: Double) {
+        doubleHandlers[handle]?(value)
+    }
+
+    public func dispatchFocusChange(handle: WidgetHandle, isFocused: Bool) {
+        focusHandlers[handle]?(isFocused)
     }
 
     public func dispatchSelectionChange(handle: WidgetHandle, index: Int) {

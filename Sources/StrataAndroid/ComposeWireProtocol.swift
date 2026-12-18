@@ -1,0 +1,249 @@
+import Foundation
+import StrataCore
+
+// MARK: - Outbound Wire DTOs (Swift StrataCore -> Kotlin Jetpack Compose)
+
+public struct WireRGBA: Codable, Equatable, Sendable {
+    public let r: Double
+    public let g: Double
+    public let b: Double
+    public let a: Double
+
+    public init(_ color: ColorValue) {
+        self.r = color.red
+        self.g = color.green
+        self.b = color.blue
+        self.a = color.opacity
+    }
+}
+
+public struct WireInsets: Codable, Equatable, Sendable {
+    public let top: Double
+    public let leading: Double
+    public let bottom: Double
+    public let trailing: Double
+
+    public init(_ insets: EdgeInsets) {
+        self.top = insets.top
+        self.leading = insets.leading
+        self.bottom = insets.bottom
+        self.trailing = insets.trailing
+    }
+}
+
+public struct WireWidgetPayload: Codable, Equatable, Sendable {
+    public let kind: String
+    public let text: String?
+    public let title: String?
+    public let placeholder: String?
+    public let subtitle: String?
+    public let materialIcon: String?
+    public let isOn: Bool?
+    public let doubleValue: Double?
+    public let rangeLower: Double?
+    public let rangeUpper: Double?
+    public let stepValue: Double?
+    public let urlString: String?
+    public let isExpanded: Bool?
+    public let buttonRole: String?
+    public let buttonStyle: String?
+    public let spacing: Double?
+    public let padding: WireInsets?
+    public let fontSize: Double?
+    public let fontWeight: String?
+    public let isMonospaced: Bool?
+    public let isBold: Bool?
+    public let isItalic: Bool?
+    public let lineLimit: Int?
+    public let foreground: WireRGBA?
+    public let background: WireRGBA?
+    public let tint: WireRGBA?
+    public let cornerRadius: Double?
+    public let opacity: Double?
+    public let isDisabled: Bool?
+    public let isFocused: Bool?
+    public let isSelected: Bool?
+    public let navigationTitle: String?
+    public let columnTitles: [String]?
+    public let options: [String]?
+    public let selectedIndex: Int?
+    public let isPresented: Bool?
+    public let alertTitle: String?
+    public let alertMessage: String?
+    public let searchText: String?
+    public let searchPrompt: String?
+    public let badgeText: String?
+
+    public init(descriptor: WidgetDescriptor) {
+        let p = descriptor.properties
+        self.kind = descriptor.kind.rawValue
+        self.text = p.text
+        self.title = p.title
+        self.placeholder = p.placeholder
+        self.subtitle = p.subtitle
+        self.materialIcon = p.systemImage.map { SemanticSymbol.lookup($0).materialIconName }
+        self.isOn = p.isOn
+        self.doubleValue = p.doubleValue
+        self.rangeLower = p.rangeLower
+        self.rangeUpper = p.rangeUpper
+        self.stepValue = p.stepValue
+        self.urlString = p.urlString
+        self.isExpanded = p.isExpanded
+        self.buttonRole = p.buttonRole
+        self.buttonStyle = p.buttonStyleName
+        self.spacing = p.spacing
+        self.padding = p.padding.map(WireInsets.init)
+        self.fontSize = p.font?.pointSize
+        self.fontWeight = p.font?.weight.rawValue
+        self.isMonospaced = p.font.map { $0.design == .monospaced }
+        self.isBold = p.isBold
+        self.isItalic = p.isItalic
+        self.lineLimit = p.lineLimit
+        self.foreground = p.foregroundColor.flatMap { $0.semantic == .primary ? nil : WireRGBA($0) }
+        self.background = p.backgroundColor.map(WireRGBA.init)
+        self.tint = p.tintColor.map(WireRGBA.init)
+        self.cornerRadius = p.cornerRadius
+        self.opacity = p.opacity
+        self.isDisabled = p.isDisabled
+        self.isFocused = p.isFocused
+        self.isSelected = p.isSelected
+        self.navigationTitle = p.navigationTitle
+        self.columnTitles = p.columnTitles
+        self.options = p.options
+        self.selectedIndex = p.selectedIndex
+        self.isPresented = p.isPresented
+        self.alertTitle = p.alertTitle
+        self.alertMessage = p.alertMessage
+        self.searchText = p.searchText
+        self.searchPrompt = p.searchPrompt
+        self.badgeText = p.badgeText
+    }
+}
+
+public struct WireMutationOp: Codable, Equatable, Sendable {
+    public let op: String
+    public let handle: UInt64?
+    public let widget: WireWidgetPayload?
+    public let children: [UInt64]?
+
+    public init(mutation: ComposeMutation) {
+        switch mutation {
+        case .create(let handle, let descriptor):
+            self.op = "create"
+            self.handle = handle.rawValue
+            self.widget = WireWidgetPayload(descriptor: descriptor)
+            self.children = nil
+        case .update(let handle, let descriptor):
+            self.op = "update"
+            self.handle = handle.rawValue
+            self.widget = WireWidgetPayload(descriptor: descriptor)
+            self.children = nil
+        case .destroy(let handle):
+            self.op = "destroy"
+            self.handle = handle.rawValue
+            self.widget = nil
+            self.children = nil
+        case .setChildren(let parent, let children):
+            self.op = "setChildren"
+            self.handle = parent.rawValue
+            self.widget = nil
+            self.children = children.map(\.rawValue)
+        case .setRoot(let handle):
+            self.op = "setRoot"
+            self.handle = handle?.rawValue
+            self.widget = nil
+            self.children = nil
+        }
+    }
+}
+
+public struct WireMutationBatch: Codable, Equatable, Sendable {
+    public let abiVersion: UInt32
+    public let mutations: [WireMutationOp]
+
+    public init(abiVersion: UInt32 = 1, mutations: [WireMutationOp]) {
+        self.abiVersion = abiVersion
+        self.mutations = mutations
+    }
+}
+
+// MARK: - Inbound Wire Events (Kotlin Jetpack Compose -> Swift StrataCore)
+
+public struct WireInboundEvent: Codable, Equatable, Sendable {
+    public enum EventType: String, Codable, Sendable {
+        case click
+        case boolChanged
+        case textChanged
+        case doubleChanged
+        case selectionChanged
+        case focusChanged
+    }
+
+    public let type: EventType
+    public let handle: UInt64
+    public let boolValue: Bool?
+    public let textValue: String?
+    public let doubleValue: Double?
+    public let intValue: Int?
+
+    public init(
+        type: EventType,
+        handle: UInt64,
+        boolValue: Bool? = nil,
+        textValue: String? = nil,
+        doubleValue: Double? = nil,
+        intValue: Int? = nil
+    ) {
+        self.type = type
+        self.handle = handle
+        self.boolValue = boolValue
+        self.textValue = textValue
+        self.doubleValue = doubleValue
+        self.intValue = intValue
+    }
+}
+
+// MARK: - ComposeBackend Wire Encoding & Event Decoding Extensions
+
+public extension ComposeBackend {
+    /// Drains pending mutations and serializes them into a compact UTF-8 JSON batch
+    /// for single-hop JNI transfer to Kotlin's `StrataStore.applyMutationBatchJson`.
+    func drainEncodedBatchJSON() throws -> Data {
+        let batch = WireMutationBatch(
+            abiVersion: StrataAndroidABI.version,
+            mutations: drainMutationBatch().map(WireMutationOp.init)
+        )
+        let encoder = JSONEncoder()
+        return try encoder.encode(batch)
+    }
+
+    /// Decodes an inbound JSON UI event from Kotlin Compose and dispatches it to the matching widget handler.
+    func applyInboundEventJSON(_ data: Data) throws {
+        let event = try JSONDecoder().decode(WireInboundEvent.self, from: data)
+        let handle = WidgetHandle(rawValue: event.handle)
+        switch event.type {
+        case .click:
+            dispatchClick(handle: handle)
+        case .boolChanged:
+            if let value = event.boolValue {
+                dispatchBoolChange(handle: handle, isOn: value)
+            }
+        case .textChanged:
+            if let value = event.textValue {
+                dispatchTextChange(handle: handle, text: value)
+            }
+        case .doubleChanged:
+            if let value = event.doubleValue {
+                dispatchDoubleChange(handle: handle, value: value)
+            }
+        case .selectionChanged:
+            if let value = event.intValue {
+                dispatchSelectionChange(handle: handle, index: value)
+            }
+        case .focusChanged:
+            if let value = event.boolValue {
+                dispatchFocusChange(handle: handle, isFocused: value)
+            }
+        }
+    }
+}
