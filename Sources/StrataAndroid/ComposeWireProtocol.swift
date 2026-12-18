@@ -31,6 +31,16 @@ public struct WireInsets: Codable, Equatable, Sendable {
     }
 }
 
+public struct WireGradientStop: Codable, Equatable, Sendable {
+    public let color: WireRGBA
+    public let location: Double
+
+    public init(_ stop: GradientStop) {
+        self.color = WireRGBA(stop.color)
+        self.location = stop.location
+    }
+}
+
 public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let kind: String
     public let text: String?
@@ -39,6 +49,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let subtitle: String?
     public let materialIcon: String?
     public let isOn: Bool?
+    public let hasDoubleValue: Bool?
     public let doubleValue: Double?
     public let rangeLower: Double?
     public let rangeUpper: Double?
@@ -47,6 +58,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let isExpanded: Bool?
     public let buttonRole: String?
     public let buttonStyle: String?
+    public let pickerStyle: String?
     public let spacing: Double?
     public let padding: WireInsets?
     public let fontSize: Double?
@@ -58,14 +70,20 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let foreground: WireRGBA?
     public let background: WireRGBA?
     public let tint: WireRGBA?
+    public let borderColor: WireRGBA?
+    public let borderWidth: Double?
     public let cornerRadius: Double?
     public let opacity: Double?
     public let isDisabled: Bool?
     public let isFocused: Bool?
     public let isSelected: Bool?
     public let navigationTitle: String?
+    public let canGoBack: Bool?
+    public let navigationDepth: Int?
+    public let gridColumnCount: Int?
     public let columnTitles: [String]?
     public let options: [String]?
+    public let tabIcons: [String]?
     public let selectedIndex: Int?
     public let isPresented: Bool?
     public let alertTitle: String?
@@ -73,6 +91,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let searchText: String?
     public let searchPrompt: String?
     public let badgeText: String?
+    public let gradientStops: [WireGradientStop]?
+    public let canvasCommands: [CanvasDrawCommand]?
 
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
@@ -83,6 +103,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.subtitle = p.subtitle
         self.materialIcon = p.systemImage.map { SemanticSymbol.lookup($0).materialIconName }
         self.isOn = p.isOn
+        self.hasDoubleValue = p.doubleValue != nil ? true : nil
         self.doubleValue = p.doubleValue
         self.rangeLower = p.rangeLower
         self.rangeUpper = p.rangeUpper
@@ -91,6 +112,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isExpanded = p.isExpanded
         self.buttonRole = p.buttonRole
         self.buttonStyle = p.buttonStyleName
+        self.pickerStyle = p.pickerStyleName
         self.spacing = p.spacing
         self.padding = p.padding.map(WireInsets.init)
         self.fontSize = p.font?.pointSize
@@ -102,14 +124,20 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.foreground = p.foregroundColor.flatMap { $0.semantic == .primary ? nil : WireRGBA($0) }
         self.background = p.backgroundColor.map(WireRGBA.init)
         self.tint = p.tintColor.map(WireRGBA.init)
+        self.borderColor = p.borderColor.map(WireRGBA.init)
+        self.borderWidth = p.borderWidth
         self.cornerRadius = p.cornerRadius
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
         self.isFocused = p.isFocused
         self.isSelected = p.isSelected
         self.navigationTitle = p.navigationTitle
+        self.canGoBack = p.canGoBack
+        self.navigationDepth = p.navigationDepth
+        self.gridColumnCount = p.gridColumnCount
         self.columnTitles = p.columnTitles
         self.options = p.options
+        self.tabIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).materialIconName }
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
         self.alertTitle = p.alertTitle
@@ -117,6 +145,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.searchText = p.searchText
         self.searchPrompt = p.searchPrompt
         self.badgeText = p.badgeText
+        self.gradientStops = p.gradientStops?.map(WireGradientStop.init)
+        self.canvasCommands = p.canvasCommands
     }
 }
 

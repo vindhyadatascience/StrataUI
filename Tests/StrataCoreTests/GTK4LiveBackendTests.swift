@@ -12,6 +12,17 @@ struct GTK4LiveBackendTests {
         props.font = Font.title.monospaced()
         props.foregroundColor = .blue
         props.backgroundColor = .white
+        props.borderColor = .orange
+        props.borderWidth = 2
+        props.cornerRadius = 8
+        props.shadowColor = .black
+        props.shadowRadius = 4
+        props.shadowX = 1
+        props.shadowY = 2
+        props.gradientStops = [
+            GradientStop(color: ColorValue.blue, location: 0),
+            GradientStop(color: ColorValue.purple, location: 1),
+        ]
 
         let handle = WidgetHandle(rawValue: 42)
         let css = GTK4StyleRenderer.cssRules(for: props, handle: handle)
@@ -22,6 +33,10 @@ struct GTK4LiveBackendTests {
         #expect(css.contains("font-family: monospace;"))
         #expect(css.contains("color: rgba("))
         #expect(css.contains("background-color: rgba(255, 255, 255, 1.0);"))
+        #expect(css.contains("border: 2px solid rgba("))
+        #expect(css.contains("border-radius: 8px;"))
+        #expect(css.contains("box-shadow: 1px 2px 4px rgba("))
+        #expect(css.contains("background-image: linear-gradient("))
 
         // Unstyled widget produces no CSS override so native Adwaita theme applies untouched
         let emptyCSS = GTK4StyleRenderer.cssRules(for: WidgetProperties(), handle: handle)
@@ -100,6 +115,77 @@ struct GTK4LiveBackendTests {
         // 3. Edit real GtkEntry -> GTK "changed" -> Swift @Binding -> live GtkLabel update
         backend.emitNativeTextEdit(for: entryHandle, text: "hello")
         #expect(backend.liveLabelText(for: labelHandle) == "Count: 1 | on | hello")
+    }
+
+    @Test("Live GTK4 deep controls: GtkDropDown Picker, GtkProgressBar, GtkLevelBar, GtkPaned, GtkSearchEntry, Cairo Canvas")
+    func liveGTK4DeepControls() {
+        struct DeepGTKView: View {
+            @State private var env = "dev"
+            @State private var search = ""
+
+            var body: some View {
+                HSplitView {
+                    VStack {
+                        Text("Env: \(env) | Search: \(search)")
+                        Picker("Env", selection: $env) {
+                            Text("Dev").tag("dev")
+                            Text("Staging").tag("staging")
+                            Text("Prod").tag("prod")
+                        }
+                        ProgressView("Upload", value: 0.75, total: 1.0)
+                        Gauge(value: 60, in: 0...100) {
+                            Text("Load")
+                        }
+                        Canvas { ctx, _ in
+                            ctx.fill(Path(LayoutRect(x: 0, y: 0, width: 40, height: 20)), with: .color(.blue))
+                        }
+                    }
+                    .searchable(text: $search, prompt: "Find")
+
+                    Text("Secondary Pane")
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(DeepGTKView())
+
+        let root = backend.currentRoot!
+        #expect(backend.liveWidgetTypeName(for: root) == "GtkPaned")
+
+        let panes = backend.children(of: root)
+        #expect(panes.count == 2)
+        let searchHandle = panes[0]
+        #expect(backend.liveWidgetTypeName(for: searchHandle) == "GtkSearchEntry")
+
+        let stack = backend.children(of: searchHandle)[0]
+        let controls = backend.children(of: stack)
+        #expect(controls.count == 5)
+        let statusLabel = controls[0]
+        let pickerHandle = controls[1]
+        let progressHandle = controls[2]
+        let gaugeHandle = controls[3]
+        let canvasHandle = controls[4]
+
+        #expect(backend.liveWidgetTypeName(for: pickerHandle) == "GtkDropDown")
+        #expect(backend.liveWidgetTypeName(for: progressHandle) == "GtkProgressBar")
+        #expect(backend.liveWidgetTypeName(for: gaugeHandle) == "GtkLevelBar")
+        #expect(backend.liveWidgetTypeName(for: canvasHandle) == "GtkDrawingArea")
+
+        #expect(abs((backend.liveProgressFraction(for: progressHandle) ?? 0) - 0.75) < 0.01)
+        #expect(abs((backend.liveLevelBarValue(for: gaugeHandle) ?? 0) - 60.0) < 0.01)
+
+        // Select "Prod" (index 2) on live GtkDropDown -> notify::selected -> Swift @State -> live GtkLabel
+        backend.emitNativeDropDownSelect(for: pickerHandle, index: 2)
+        #expect(backend.liveDropDownSelected(for: pickerHandle) == 2)
+        #expect(backend.liveLabelText(for: statusLabel) == "Env: prod | Search: ")
+
+        // Edit live GtkSearchEntry -> changed -> Swift @Binding -> live GtkLabel
+        backend.emitNativeTextEdit(for: searchHandle, text: "alpha")
+        #expect(backend.liveLabelText(for: statusLabel) == "Env: prod | Search: alpha")
     }
     #endif
 }

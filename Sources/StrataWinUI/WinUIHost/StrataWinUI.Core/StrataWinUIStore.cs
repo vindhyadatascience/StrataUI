@@ -4,6 +4,8 @@ namespace StrataWinUI.Core;
 
 public sealed record StrataWinUIInsets(double Left, double Top, double Right, double Bottom);
 
+public sealed record StrataWinUIGradientStop(string ColorHex, double Location);
+
 public sealed record StrataWinUIWidgetNode(
     ulong Handle,
     string Kind,
@@ -14,6 +16,7 @@ public sealed record StrataWinUIWidgetNode(
     string? Subtitle = null,
     string? FluentGlyph = null,
     bool IsOn = false,
+    bool HasDoubleValue = false,
     double DoubleValue = 0.0,
     double RangeLower = 0.0,
     double RangeUpper = 1.0,
@@ -33,22 +36,32 @@ public sealed record StrataWinUIWidgetNode(
     int? LineLimit = null,
     string? ForegroundHex = null,
     string? BackgroundHex = null,
+    string? BorderHex = null,
+    double? BorderWidth = null,
     double? CornerRadius = null,
     double Opacity = 1.0,
     bool IsDisabled = false,
     bool IsFocused = false,
     bool IsSelected = false,
     string? NavigationTitle = null,
+    bool CanGoBack = false,
+    int NavigationDepth = 0,
+    int? GridColumnCount = null,
     string? AcceleratorKey = null,
     IReadOnlyList<string>? AcceleratorModifiers = null,
     string? TooltipText = null,
     string? AutomationName = null,
+    string? AccessibilityHint = null,
+    string? AccessibilityIdentifier = null,
     IReadOnlyList<string>? ColumnTitles = null,
     IReadOnlyList<string>? Options = null,
+    IReadOnlyList<string>? TabGlyphs = null,
     int SelectedIndex = 0,
     bool IsPresented = false,
     string? AlertTitle = null,
     string? AlertMessage = null,
+    IReadOnlyList<StrataWinUIGradientStop>? GradientStops = null,
+    string? CanvasCommandsJson = null,
     IReadOnlyList<ulong>? Children = null
 )
 {
@@ -164,6 +177,26 @@ public sealed class StrataWinUIStore
             );
         }
 
+        IReadOnlyList<StrataWinUIGradientStop>? gradientStops = null;
+        if (el.TryGetProperty("gradientStops", out var stopsEl) && stopsEl.ValueKind == JsonValueKind.Array)
+        {
+            var stops = new List<StrataWinUIGradientStop>();
+            foreach (var s in stopsEl.EnumerateArray())
+            {
+                if (GetString(s, "colorHex") is string hex)
+                {
+                    stops.Add(new StrataWinUIGradientStop(hex, GetDouble(s, "location") ?? 0.0));
+                }
+            }
+            gradientStops = stops;
+        }
+
+        string? canvasCommandsJson = null;
+        if (el.TryGetProperty("canvasCommands", out var cmdsEl) && cmdsEl.ValueKind == JsonValueKind.Array)
+        {
+            canvasCommandsJson = cmdsEl.GetRawText();
+        }
+
         return new StrataWinUIWidgetNode(
             Handle: handle,
             Kind: GetString(el, "kind") ?? "group",
@@ -174,6 +207,7 @@ public sealed class StrataWinUIStore
             Subtitle: GetString(el, "subtitle"),
             FluentGlyph: GetString(el, "fluentGlyph"),
             IsOn: GetBool(el, "isOn") ?? false,
+            HasDoubleValue: GetBool(el, "hasDoubleValue") ?? (GetDouble(el, "doubleValue") is not null),
             DoubleValue: GetDouble(el, "doubleValue") ?? 0.0,
             RangeLower: GetDouble(el, "rangeLower") ?? 0.0,
             RangeUpper: GetDouble(el, "rangeUpper") ?? 1.0,
@@ -193,22 +227,32 @@ public sealed class StrataWinUIStore
             LineLimit: GetInt(el, "lineLimit"),
             ForegroundHex: GetString(el, "foregroundHex"),
             BackgroundHex: GetString(el, "backgroundHex"),
+            BorderHex: GetString(el, "borderHex"),
+            BorderWidth: GetDouble(el, "borderWidth"),
             CornerRadius: GetDouble(el, "cornerRadius"),
             Opacity: GetDouble(el, "opacity") ?? 1.0,
             IsDisabled: GetBool(el, "isDisabled") ?? false,
             IsFocused: GetBool(el, "isFocused") ?? false,
             IsSelected: GetBool(el, "isSelected") ?? false,
             NavigationTitle: GetString(el, "navigationTitle"),
+            CanGoBack: GetBool(el, "canGoBack") ?? false,
+            NavigationDepth: GetInt(el, "navigationDepth") ?? 0,
+            GridColumnCount: GetInt(el, "gridColumnCount"),
             AcceleratorKey: GetString(el, "acceleratorKey"),
             AcceleratorModifiers: GetStringList(el, "acceleratorModifiers"),
             TooltipText: GetString(el, "tooltipText"),
             AutomationName: GetString(el, "automationName"),
+            AccessibilityHint: GetString(el, "accessibilityHint"),
+            AccessibilityIdentifier: GetString(el, "accessibilityIdentifier"),
             ColumnTitles: GetStringList(el, "columnTitles"),
             Options: GetStringList(el, "options"),
+            TabGlyphs: GetStringList(el, "tabGlyphs"),
             SelectedIndex: GetInt(el, "selectedIndex") ?? 0,
             IsPresented: GetBool(el, "isPresented") ?? false,
             AlertTitle: GetString(el, "alertTitle"),
             AlertMessage: GetString(el, "alertMessage"),
+            GradientStops: gradientStops,
+            CanvasCommandsJson: canvasCommandsJson,
             Children: existingChildren
         );
     }

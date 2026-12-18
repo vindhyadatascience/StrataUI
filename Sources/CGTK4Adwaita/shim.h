@@ -84,6 +84,124 @@ static inline void strata_spinner_start(GtkWidget *w) {
     gtk_spinner_start(GTK_SPINNER(w));
 }
 
+static inline void strata_progress_bar_set_fraction(GtkWidget *w, double fraction) {
+    if (fraction < 0.0) fraction = 0.0;
+    if (fraction > 1.0) fraction = 1.0;
+    gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(w), fraction);
+}
+
+static inline double strata_progress_bar_get_fraction(GtkWidget *w) {
+    return gtk_progress_bar_get_fraction(GTK_PROGRESS_BAR(w));
+}
+
+static inline void strata_level_bar_configure(GtkWidget *w, double min_val, double max_val, double value) {
+    gtk_level_bar_set_min_value(GTK_LEVEL_BAR(w), min_val);
+    gtk_level_bar_set_max_value(GTK_LEVEL_BAR(w), max_val > min_val ? max_val : min_val + 1.0);
+    gtk_level_bar_set_value(GTK_LEVEL_BAR(w), value);
+}
+
+static inline double strata_level_bar_get_value(GtkWidget *w) {
+    return gtk_level_bar_get_value(GTK_LEVEL_BAR(w));
+}
+
+static inline GtkWidget *strata_dropdown_new(void) {
+    return gtk_drop_down_new(G_LIST_MODEL(gtk_string_list_new(NULL)), NULL);
+}
+
+static inline void strata_dropdown_set_options(GtkWidget *w, const char *const *options, int count) {
+    GtkStringList *list = gtk_string_list_new(NULL);
+    for (int i = 0; i < count; i++) {
+        gtk_string_list_append(list, options[i] ? options[i] : "");
+    }
+    gtk_drop_down_set_model(GTK_DROP_DOWN(w), G_LIST_MODEL(list));
+    g_object_unref(list);
+}
+
+static inline void strata_dropdown_set_selected(GtkWidget *w, guint index) {
+    gtk_drop_down_set_selected(GTK_DROP_DOWN(w), index);
+}
+
+static inline guint strata_dropdown_get_selected(GtkWidget *w) {
+    return gtk_drop_down_get_selected(GTK_DROP_DOWN(w));
+}
+
+static inline void strata_paned_set_children(GtkWidget *paned, GtkWidget *start, GtkWidget *end) {
+    if (start && gtk_widget_get_parent(start) != NULL) {
+        gtk_widget_unparent(start);
+    }
+    if (end && gtk_widget_get_parent(end) != NULL) {
+        gtk_widget_unparent(end);
+    }
+    gtk_paned_set_start_child(GTK_PANED(paned), start);
+    gtk_paned_set_end_child(GTK_PANED(paned), end);
+}
+
+// MARK: - Cairo Canvas Drawing Helpers
+
+typedef void (*strata_cairo_draw_fn)(void *ctx, cairo_t *cr, int width, int height);
+
+typedef struct {
+    strata_cairo_draw_fn fn;
+    void *ctx;
+} strata_cairo_draw_closure;
+
+static inline void strata_cairo_draw_trampoline(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpointer user_data) {
+    (void)area;
+    strata_cairo_draw_closure *c = (strata_cairo_draw_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx, cr, width, height);
+    }
+}
+
+static inline void strata_drawing_area_set_draw_fn(GtkWidget *area, strata_cairo_draw_fn fn, void *ctx) {
+    strata_cairo_draw_closure *c = (strata_cairo_draw_closure *)malloc(sizeof(strata_cairo_draw_closure));
+    if (!c) return;
+    c->fn = fn;
+    c->ctx = ctx;
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(area), strata_cairo_draw_trampoline, c, free);
+}
+
+static inline void strata_cairo_set_rgba(cairo_t *cr, double r, double g, double b, double a) {
+    cairo_set_source_rgba(cr, r, g, b, a);
+}
+
+static inline void strata_cairo_move_to(cairo_t *cr, double x, double y) {
+    cairo_move_to(cr, x, y);
+}
+
+static inline void strata_cairo_line_to(cairo_t *cr, double x, double y) {
+    cairo_line_to(cr, x, y);
+}
+
+static inline void strata_cairo_rect(cairo_t *cr, double x, double y, double w, double h) {
+    cairo_rectangle(cr, x, y, w, h);
+}
+
+static inline void strata_cairo_arc(cairo_t *cr, double cx, double cy, double r, double a1, double a2) {
+    cairo_arc(cr, cx, cy, r, a1, a2);
+}
+
+static inline void strata_cairo_close_path(cairo_t *cr) {
+    cairo_close_path(cr);
+}
+
+static inline void strata_cairo_set_line_width(cairo_t *cr, double w) {
+    cairo_set_line_width(cr, w);
+}
+
+static inline void strata_cairo_fill(cairo_t *cr) {
+    cairo_fill(cr);
+}
+
+static inline void strata_cairo_stroke(cairo_t *cr) {
+    cairo_stroke(cr);
+}
+
+static inline void strata_cairo_clip_rect(cairo_t *cr, double x, double y, double w, double h) {
+    cairo_rectangle(cr, x, y, w, h);
+    cairo_clip(cr);
+}
+
 // MARK: - Container Child Reconciliation
 
 static inline void strata_box_clear_and_append(GtkWidget *box, GtkWidget *const *children, int count) {
@@ -246,6 +364,8 @@ static inline void strata_apply_widget_css(GtkWidget *w, const char *css_class, 
 typedef void (*strata_void_fn)(void *ctx);
 typedef void (*strata_bool_fn)(void *ctx, gboolean value);
 typedef void (*strata_text_fn)(void *ctx, const char *text);
+typedef void (*strata_int_fn)(void *ctx, int value);
+typedef void (*strata_double_fn)(void *ctx, double value);
 
 typedef struct {
     strata_void_fn fn;
@@ -261,6 +381,16 @@ typedef struct {
     strata_text_fn fn;
     void *ctx;
 } strata_text_closure;
+
+typedef struct {
+    strata_int_fn fn;
+    void *ctx;
+} strata_int_closure;
+
+typedef struct {
+    strata_double_fn fn;
+    void *ctx;
+} strata_double_closure;
 
 static inline void strata_free_closure(gpointer data, GClosure *closure) {
     (void)closure;
@@ -331,6 +461,77 @@ static inline gulong strata_connect_editable_changed(GtkWidget *entry, strata_te
         G_OBJECT(entry),
         "changed",
         G_CALLBACK(strata_on_editable_changed),
+        c,
+        strata_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline void strata_on_entry_activate(GtkEntry *entry, gpointer user_data) {
+    (void)entry;
+    strata_void_closure *c = (strata_void_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx);
+    }
+}
+
+static inline gulong strata_connect_entry_activate(GtkWidget *entry, strata_void_fn fn, void *ctx) {
+    strata_void_closure *c = (strata_void_closure *)malloc(sizeof(strata_void_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(entry),
+        "activate",
+        G_CALLBACK(strata_on_entry_activate),
+        c,
+        strata_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline void strata_on_dropdown_notify_selected(GObject *object, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    strata_int_closure *c = (strata_int_closure *)user_data;
+    if (c && c->fn) {
+        guint selected = gtk_drop_down_get_selected(GTK_DROP_DOWN(object));
+        if (selected != GTK_INVALID_LIST_POSITION) {
+            c->fn(c->ctx, (int)selected);
+        }
+    }
+}
+
+static inline gulong strata_connect_dropdown_selected(GtkWidget *dd, strata_int_fn fn, void *ctx) {
+    strata_int_closure *c = (strata_int_closure *)malloc(sizeof(strata_int_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(dd),
+        "notify::selected",
+        G_CALLBACK(strata_on_dropdown_notify_selected),
+        c,
+        strata_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline void strata_on_range_value_changed(GtkRange *range, gpointer user_data) {
+    strata_double_closure *c = (strata_double_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx, gtk_range_get_value(range));
+    }
+}
+
+static inline gulong strata_connect_range_changed(GtkWidget *scale, strata_double_fn fn, void *ctx) {
+    strata_double_closure *c = (strata_double_closure *)malloc(sizeof(strata_double_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(scale),
+        "value-changed",
+        G_CALLBACK(strata_on_range_value_changed),
         c,
         strata_free_closure,
         (GConnectFlags)0

@@ -1,29 +1,41 @@
 package dev.strataui.android
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Top-level Material 3 Jetpack Compose host for StrataUI.
@@ -127,8 +139,70 @@ private fun StrataRenderNode(
             placeholder = node.placeholder?.let { { Text(it) } },
             enabled = !node.isDisabled,
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { bridge.onClick(handle) }),
             modifier = baseModifier.fillMaxWidth(),
         )
+
+        "searchBar" -> Column(modifier = baseModifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = node.text.orEmpty(),
+                onValueChange = { bridge.onTextChanged(handle, it) },
+                placeholder = { Text(node.placeholder ?: "Search") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = "Search") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+        }
+
+        "picker" -> {
+            if (node.pickerStyle == "segmented") {
+                Row(
+                    modifier = baseModifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    node.options.forEachIndexed { idx, opt ->
+                        FilterChip(
+                            selected = idx == node.selectedIndex,
+                            onClick = { bridge.onSelectionChanged(handle, idx) },
+                            label = { Text(opt) },
+                        )
+                    }
+                }
+            } else {
+                var expanded by remember { mutableStateOf(false) }
+                val currentLabel = node.options.getOrNull(node.selectedIndex).orEmpty()
+                ExposedDropdownMenuBox(
+                    expanded = expanded,
+                    onExpandedChange = { if (!node.isDisabled) expanded = !expanded },
+                    modifier = baseModifier.fillMaxWidth(),
+                ) {
+                    OutlinedTextField(
+                        value = currentLabel,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = node.title?.let { { Text(it) } },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                    )
+                    ExposedDropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                    ) {
+                        node.options.forEachIndexed { idx, opt ->
+                            DropdownMenuItem(
+                                text = { Text(opt) },
+                                onClick = {
+                                    expanded = false
+                                    bridge.onSelectionChanged(handle, idx)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         "secureField" -> OutlinedTextField(
             value = node.text.orEmpty(),
@@ -183,7 +257,119 @@ private fun StrataRenderNode(
             tint = node.foregroundColor ?: LocalContentColor.current,
         )
 
-        "progress" -> CircularProgressIndicator(modifier = baseModifier)
+        "progress" -> {
+            if (node.hasDoubleValue) {
+                val denom = (node.rangeUpper - node.rangeLower).coerceAtLeast(0.0001)
+                val fraction = ((node.doubleValue - node.rangeLower) / denom).toFloat().coerceIn(0f, 1f)
+                LinearProgressIndicator(progress = { fraction }, modifier = baseModifier.fillMaxWidth())
+            } else {
+                CircularProgressIndicator(modifier = baseModifier)
+            }
+        }
+
+        "gauge" -> Column(modifier = baseModifier.fillMaxWidth()) {
+            node.title?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+            val denom = (node.rangeUpper - node.rangeLower).coerceAtLeast(0.0001)
+            val fraction = ((node.doubleValue - node.rangeLower) / denom).toFloat().coerceIn(0f, 1f)
+            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+        }
+
+        "linearGradient" -> {
+            val colors = node.gradientStops.map { it.color }.ifEmpty { listOf(Color.Transparent, Color.Transparent) }
+            Box(
+                modifier = baseModifier
+                    .defaultMinSize(minWidth = 24.dp, minHeight = 16.dp)
+                    .background(Brush.linearGradient(colors)),
+            )
+        }
+
+        "canvas" -> Canvas(
+            modifier = baseModifier.defaultMinSize(minWidth = 100.dp, minHeight = 100.dp),
+        ) {
+            val raw = node.canvasCommandsJson ?: return@Canvas
+            val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return@Canvas
+            for (i in 0 until arr.length()) {
+                val cmd = arr.optJSONObject(i) ?: continue
+                val fillObj = cmd.optJSONObject("fill")
+                val strokeObj = cmd.optJSONObject("stroke")
+                val payload = fillObj ?: strokeObj ?: continue
+                val isStroke = strokeObj != null
+                val color = parseCanvasColor(payload.optJSONObject("color"))
+                val lineWidth = payload.optDouble("lineWidth", 1.0).toFloat()
+                val pathArr = payload.optJSONArray("path") ?: continue
+                val path = Path()
+                var hasPathOps = false
+                for (j in 0 until pathArr.length()) {
+                    val el = pathArr.optJSONObject(j) ?: continue
+                    el.optJSONObject("move")?.optJSONObject("to")?.let { pt ->
+                        path.moveTo(pt.optDouble("x").toFloat(), pt.optDouble("y").toFloat())
+                        hasPathOps = true
+                    }
+                    el.optJSONObject("line")?.optJSONObject("to")?.let { pt ->
+                        path.lineTo(pt.optDouble("x").toFloat(), pt.optDouble("y").toFloat())
+                        hasPathOps = true
+                    }
+                    el.optJSONObject("rect")?.optJSONObject("_0")?.let { r ->
+                        val o = r.optJSONObject("origin")
+                        val s = r.optJSONObject("size")
+                        if (o != null && s != null) {
+                            val topLeft = Offset(o.optDouble("x").toFloat(), o.optDouble("y").toFloat())
+                            val rectSize = Size(s.optDouble("width").toFloat(), s.optDouble("height").toFloat())
+                            if (isStroke) {
+                                drawRect(color = color, topLeft = topLeft, size = rectSize, style = Stroke(width = lineWidth))
+                            } else {
+                                drawRect(color = color, topLeft = topLeft, size = rectSize)
+                            }
+                        }
+                    }
+                    el.optJSONObject("ellipse")?.optJSONObject("_0")?.let { r ->
+                        val o = r.optJSONObject("origin")
+                        val s = r.optJSONObject("size")
+                        if (o != null && s != null) {
+                            val topLeft = Offset(o.optDouble("x").toFloat(), o.optDouble("y").toFloat())
+                            val ovalSize = Size(s.optDouble("width").toFloat(), s.optDouble("height").toFloat())
+                            if (isStroke) {
+                                drawOval(color = color, topLeft = topLeft, size = ovalSize, style = Stroke(width = lineWidth))
+                            } else {
+                                drawOval(color = color, topLeft = topLeft, size = ovalSize)
+                            }
+                        }
+                    }
+                    if (el.has("closeSubpath")) {
+                        path.close()
+                    }
+                }
+                if (hasPathOps) {
+                    if (isStroke) {
+                        drawPath(path = path, color = color, style = Stroke(width = lineWidth))
+                    } else {
+                        drawPath(path = path, color = color)
+                    }
+                }
+            }
+        }
+
+        "lazyVGrid" -> {
+            val cols = (node.gridColumnCount ?: 2).coerceAtLeast(1)
+            val rows = node.children.chunked(cols)
+            Column(
+                modifier = baseModifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
+            ) {
+                rows.forEach { rowChildren ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
+                    ) {
+                        rowChildren.forEach { child ->
+                            Box(modifier = Modifier.weight(1f)) {
+                                StrataRenderNode(child, store, bridge)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         "divider" -> HorizontalDivider(modifier = baseModifier)
         "spacer" -> Spacer(modifier = baseModifier.defaultMinSize(minWidth = 8.dp, minHeight = 8.dp))
         "color", "shape" -> Box(modifier = baseModifier.defaultMinSize(minWidth = 16.dp, minHeight = 16.dp))
@@ -347,8 +533,17 @@ private fun StrataRenderNode(
             topBar = {
                 val title = node.navigationTitle
                     ?: node.children.firstOrNull()?.let { store.nodes[it]?.navigationTitle }
-                if (title != null) {
-                    TopAppBar(title = { Text(title) })
+                if (title != null || node.canGoBack) {
+                    TopAppBar(
+                        title = { Text(title.orEmpty()) },
+                        navigationIcon = {
+                            if (node.canGoBack) {
+                                IconButton(onClick = { bridge.onClick(handle) }) {
+                                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back")
+                                }
+                            }
+                        },
+                    )
                 }
             },
         ) { innerPadding ->
@@ -357,7 +552,36 @@ private fun StrataRenderNode(
             }
         }
 
-        "sheet" -> {
+        "tabView" -> {
+            if (node.options.isNotEmpty()) {
+                Scaffold(
+                    modifier = baseModifier,
+                    bottomBar = {
+                        NavigationBar {
+                            node.options.forEachIndexed { idx, tabTitle ->
+                                val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
+                                NavigationBarItem(
+                                    selected = idx == node.selectedIndex,
+                                    onClick = { bridge.onSelectionChanged(handle, idx) },
+                                    icon = { Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle) },
+                                    label = { Text(tabTitle) },
+                                )
+                            }
+                        }
+                    },
+                ) { innerPadding ->
+                    Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+                        node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+                    }
+                }
+            } else {
+                Column(modifier = baseModifier) {
+                    node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+                }
+            }
+        }
+
+        "sheet", "popover" -> {
             val baseChild = node.children.getOrNull(0)
             val sheetChild = node.children.getOrNull(1)
             Box(modifier = baseModifier) {
@@ -372,8 +596,9 @@ private fun StrataRenderNode(
             }
         }
 
-        "alert" -> {
+        "alert", "confirmationDialog" -> {
             val baseChild = node.children.getOrNull(0)
+            val actionChildren = node.children.drop(1)
             Box(modifier = baseModifier) {
                 if (baseChild != null) {
                     StrataRenderNode(baseChild, store, bridge)
@@ -384,7 +609,13 @@ private fun StrataRenderNode(
                         title = { Text(node.alertTitle.orEmpty()) },
                         text = node.alertMessage?.let { { Text(it) } },
                         confirmButton = {
-                            TextButton(onClick = { bridge.onClick(handle) }) { Text("OK") }
+                            if (actionChildren.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    actionChildren.forEach { child -> StrataRenderNode(child, store, bridge) }
+                                }
+                            } else {
+                                TextButton(onClick = { bridge.onClick(handle) }) { Text("OK") }
+                            }
                         },
                     )
                 }
@@ -413,10 +644,24 @@ private fun StrataWidgetNode.toComposeModifier(): Modifier {
     backgroundColor?.let { bg ->
         mod = mod.background(bg)
     }
+    if (borderColor != null && borderWidthDp != null && borderWidthDp > 0f) {
+        val shape = RoundedCornerShape((cornerRadiusDp ?: 0f).dp)
+        mod = mod.border(borderWidthDp.dp, borderColor, shape)
+    }
     if (opacity < 1f) {
         mod = mod.alpha(opacity)
     }
     return mod
+}
+
+private fun parseCanvasColor(obj: JSONObject?): Color {
+    if (obj == null) return Color.Black
+    return Color(
+        red = obj.optDouble("red", 0.0).toFloat().coerceIn(0f, 1f),
+        green = obj.optDouble("green", 0.0).toFloat().coerceIn(0f, 1f),
+        blue = obj.optDouble("blue", 0.0).toFloat().coerceIn(0f, 1f),
+        alpha = obj.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f),
+    )
 }
 
 private fun resolveMaterialIcon(name: String): ImageVector = when (name) {

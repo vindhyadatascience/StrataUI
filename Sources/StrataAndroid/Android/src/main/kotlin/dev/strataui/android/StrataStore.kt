@@ -14,6 +14,11 @@ data class StrataInsets(
     val trailing: Float = 0f,
 )
 
+data class StrataGradientStop(
+    val color: Color,
+    val location: Float,
+)
+
 data class StrataWidgetNode(
     val handle: Long,
     val kind: String,
@@ -23,6 +28,7 @@ data class StrataWidgetNode(
     val subtitle: String? = null,
     val materialIcon: String? = null,
     val isOn: Boolean = false,
+    val hasDoubleValue: Boolean = false,
     val doubleValue: Double = 0.0,
     val rangeLower: Double = 0.0,
     val rangeUpper: Double = 1.0,
@@ -31,6 +37,7 @@ data class StrataWidgetNode(
     val isExpanded: Boolean = true,
     val buttonRole: String? = null,
     val buttonStyle: String? = null,
+    val pickerStyle: String? = null,
     val spacingDp: Float = 8f,
     val padding: StrataInsets? = null,
     val fontSizeSp: Float? = null,
@@ -40,19 +47,27 @@ data class StrataWidgetNode(
     val lineLimit: Int? = null,
     val foregroundColor: Color? = null,
     val backgroundColor: Color? = null,
+    val borderColor: Color? = null,
+    val borderWidthDp: Float? = null,
     val cornerRadiusDp: Float? = null,
     val opacity: Float = 1f,
     val isDisabled: Boolean = false,
     val isFocused: Boolean = false,
     val isSelected: Boolean = false,
     val navigationTitle: String? = null,
+    val canGoBack: Boolean = false,
+    val navigationDepth: Int = 0,
+    val gridColumnCount: Int? = null,
     val columnTitles: List<String> = emptyList(),
     val options: List<String> = emptyList(),
+    val tabIcons: List<String> = emptyList(),
     val selectedIndex: Int = 0,
     val isPresented: Boolean = false,
     val alertTitle: String? = null,
     val alertMessage: String? = null,
     val badgeText: String? = null,
+    val gradientStops: List<StrataGradientStop> = emptyList(),
+    val canvasCommandsJson: String? = null,
     val children: List<Long> = emptyList(),
 )
 
@@ -130,6 +145,23 @@ class StrataStore {
                 for (i in 0 until arr.length()) add(arr.getString(i))
             }
         }
+        val tabIcons = buildList {
+            obj.optJSONArray("tabIcons")?.let { arr ->
+                for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }
+        val stops = buildList {
+            obj.optJSONArray("gradientStops")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val item = arr.getJSONObject(i)
+                    val color = parseColor(item.optJSONObject("color"))
+                    if (color != null) {
+                        add(StrataGradientStop(color = color, location = item.optDouble("location", 0.0).toFloat()))
+                    }
+                }
+            }
+        }
+        val canvasCommandsJson = obj.optJSONArray("canvasCommands")?.toString()
 
         return StrataWidgetNode(
             handle = handle,
@@ -140,6 +172,7 @@ class StrataStore {
             subtitle = obj.optStringOrNull("subtitle"),
             materialIcon = obj.optStringOrNull("materialIcon"),
             isOn = obj.optBoolean("isOn", false),
+            hasDoubleValue = obj.optBoolean("hasDoubleValue", obj.has("doubleValue")),
             doubleValue = obj.optDouble("doubleValue", 0.0),
             rangeLower = obj.optDouble("rangeLower", 0.0),
             rangeUpper = obj.optDouble("rangeUpper", 1.0),
@@ -148,6 +181,7 @@ class StrataStore {
             isExpanded = obj.optBoolean("isExpanded", true),
             buttonRole = obj.optStringOrNull("buttonRole"),
             buttonStyle = obj.optStringOrNull("buttonStyle"),
+            pickerStyle = obj.optStringOrNull("pickerStyle"),
             spacingDp = obj.optDouble("spacing", 8.0).toFloat(),
             padding = padding,
             fontSizeSp = if (obj.has("fontSize")) obj.optDouble("fontSize").toFloat() else null,
@@ -157,19 +191,27 @@ class StrataStore {
             lineLimit = if (obj.has("lineLimit")) obj.optInt("lineLimit") else null,
             foregroundColor = parseColor(obj.optJSONObject("foreground")),
             backgroundColor = parseColor(obj.optJSONObject("background")),
+            borderColor = parseColor(obj.optJSONObject("borderColor")),
+            borderWidthDp = if (obj.has("borderWidth")) obj.optDouble("borderWidth").toFloat() else null,
             cornerRadiusDp = if (obj.has("cornerRadius")) obj.optDouble("cornerRadius").toFloat() else null,
             opacity = obj.optDouble("opacity", 1.0).toFloat(),
             isDisabled = obj.optBoolean("isDisabled", false),
             isFocused = obj.optBoolean("isFocused", false),
             isSelected = obj.optBoolean("isSelected", false),
             navigationTitle = obj.optStringOrNull("navigationTitle"),
+            canGoBack = obj.optBoolean("canGoBack", false),
+            navigationDepth = obj.optInt("navigationDepth", 0),
+            gridColumnCount = if (obj.has("gridColumnCount")) obj.optInt("gridColumnCount") else null,
             columnTitles = cols,
             options = opts,
+            tabIcons = tabIcons,
             selectedIndex = obj.optInt("selectedIndex", 0),
             isPresented = obj.optBoolean("isPresented", false),
             alertTitle = obj.optStringOrNull("alertTitle"),
             alertMessage = obj.optStringOrNull("alertMessage"),
             badgeText = obj.optStringOrNull("badgeText"),
+            gradientStops = stops,
+            canvasCommandsJson = canvasCommandsJson,
             children = existingChildren,
         )
     }

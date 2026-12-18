@@ -132,4 +132,83 @@ public sealed class StrataWinUIStoreTests
         Assert.False(store.Nodes.ContainsKey(3));
         Assert.Null(store.RootHandle);
     }
+
+    [Fact]
+    public void ParsesNavigationBackTabsGradientsBordersAccessibilityAndCanvasCommands()
+    {
+        var store = new StrataWinUIStore();
+        const string batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 10,
+              "widget": {
+                "kind": "navigationStack",
+                "nativeControl": "Microsoft.UI.Xaml.Controls.Frame",
+                "canGoBack": true,
+                "navigationDepth": 2
+              }
+            },
+            {
+              "op": "create",
+              "handle": 11,
+              "widget": {
+                "kind": "tabView",
+                "nativeControl": "Microsoft.UI.Xaml.Controls.TabView",
+                "options": ["Home", "Settings"],
+                "tabGlyphs": ["\uE80F", "\uE713"],
+                "selectedIndex": 1
+              }
+            },
+            {
+              "op": "create",
+              "handle": 12,
+              "widget": {
+                "kind": "linearGradient",
+                "nativeControl": "Microsoft.UI.Xaml.Media.LinearGradientBrush",
+                "borderHex": "#FFFF8C1A",
+                "borderWidth": 2.0,
+                "accessibilityHint": "Hero banner",
+                "accessibilityIdentifier": "hero.gradient",
+                "gradientStops": [
+                  { "colorHex": "#FF1A73F2", "location": 0.0 },
+                  { "colorHex": "#FF994DD9", "location": 1.0 }
+                ]
+              }
+            },
+            {
+              "op": "create",
+              "handle": 13,
+              "widget": {
+                "kind": "canvas",
+                "nativeControl": "Microsoft.UI.Xaml.Controls.Canvas",
+                "canvasCommands": [
+                  { "drawText": { "text": "Peak", "at": { "x": 10.0, "y": 20.0 }, "fontSize": 12.0 } }
+                ]
+              }
+            }
+          ]
+        }
+        """;
+
+        store.ApplyMutationBatchJson(batch);
+
+        Assert.True(store.Nodes[10].CanGoBack);
+        Assert.Equal(2, store.Nodes[10].NavigationDepth);
+
+        Assert.Equal(new[] { "Home", "Settings" }, store.Nodes[11].Options);
+        Assert.Equal(2, store.Nodes[11].TabGlyphs?.Count);
+        Assert.Equal(1, store.Nodes[11].SelectedIndex);
+
+        Assert.Equal("#FFFF8C1A", store.Nodes[12].BorderHex);
+        Assert.Equal(2.0, store.Nodes[12].BorderWidth);
+        Assert.Equal("Hero banner", store.Nodes[12].AccessibilityHint);
+        Assert.Equal("hero.gradient", store.Nodes[12].AccessibilityIdentifier);
+        Assert.Equal(2, store.Nodes[12].GradientStops?.Count);
+
+        Assert.NotNull(store.Nodes[13].CanvasCommandsJson);
+        Assert.Contains("Peak", store.Nodes[13].CanvasCommandsJson);
+    }
 }

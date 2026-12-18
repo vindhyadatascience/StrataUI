@@ -23,6 +23,12 @@ public enum GTK4StyleRenderer {
                 declarations.append("font-family: serif;")
             }
         }
+        if properties.isBold == true {
+            declarations.append("font-weight: 700;")
+        }
+        if properties.isItalic == true {
+            declarations.append("font-style: italic;")
+        }
 
         if let fg = properties.foregroundColor, fg.semantic != .primary {
             declarations.append("color: \(cssColor(fg));")
@@ -30,6 +36,27 @@ public enum GTK4StyleRenderer {
 
         if let bg = properties.backgroundColor {
             declarations.append("background-color: \(cssColor(bg));")
+        }
+
+        if let stops = properties.gradientStops, stops.count >= 2 {
+            let stopCSS = stops.map { "\(cssColor($0.color)) \(Int(($0.location * 100).rounded()))%" }.joined(separator: ", ")
+            declarations.append("background-image: linear-gradient(to right, \(stopCSS));")
+        }
+
+        if let borderColor = properties.borderColor, let borderWidth = properties.borderWidth {
+            declarations.append("border: \(Int(borderWidth.rounded()))px solid \(cssColor(borderColor));")
+        }
+
+        if let radius = properties.cornerRadius, radius > 0 {
+            declarations.append("border-radius: \(Int(min(radius, 999).rounded()))px;")
+        }
+
+        if let shadowRadius = properties.shadowRadius, shadowRadius > 0 {
+            let sx = Int((properties.shadowX ?? 0).rounded())
+            let sy = Int((properties.shadowY ?? 0).rounded())
+            let sr = Int(shadowRadius.rounded())
+            let sc = cssColor(properties.shadowColor ?? .black)
+            declarations.append("box-shadow: \(sx)px \(sy)px \(sr)px \(sc);")
         }
 
         guard !declarations.isEmpty else { return "" }
@@ -162,6 +189,7 @@ public final class GTK4AdwaitaBackend: StrataBackend {
     private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
     private var boolHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var textHandlers: [WidgetHandle: @MainActor (String) -> Void] = [:]
+    private var doubleHandlers: [WidgetHandle: @MainActor (Double) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
 
     /// Suppresses GTK signal re-entrancy while programmatically mutating widget properties.
@@ -173,6 +201,9 @@ public final class GTK4AdwaitaBackend: StrataBackend {
     private var clickSignalIDs: [WidgetHandle: gulong] = [:]
     private var boolSignalIDs: [WidgetHandle: gulong] = [:]
     private var textSignalIDs: [WidgetHandle: gulong] = [:]
+    private var doubleSignalIDs: [WidgetHandle: gulong] = [:]
+    private var selectionSignalIDs: [WidgetHandle: gulong] = [:]
+    private var lastDropdownOptions: [WidgetHandle: [String]] = [:]
     var onRootChanged: ((UnsafeMutablePointer<GtkWidget>?) -> Void)?
     #endif
 
@@ -218,6 +249,7 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         actions.removeValue(forKey: handle)
         boolHandlers.removeValue(forKey: handle)
         textHandlers.removeValue(forKey: handle)
+        doubleHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
 
         #if os(Linux) && canImport(CGTK4Adwaita)
@@ -231,8 +263,15 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             if let id = textSignalIDs.removeValue(forKey: handle) {
                 strata_disconnect_handler(ptr, id)
             }
+            if let id = doubleSignalIDs.removeValue(forKey: handle) {
+                strata_disconnect_handler(ptr, id)
+            }
+            if let id = selectionSignalIDs.removeValue(forKey: handle) {
+                strata_disconnect_handler(ptr, id)
+            }
             strata_unref_widget(ptr)
         }
+        lastDropdownOptions.removeValue(forKey: handle)
         callbackContexts.removeValue(forKey: handle)
         #endif
     }
@@ -247,10 +286,14 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         }
         let childPtrs: [UnsafeMutablePointer<GtkWidget>?] = children.map { nativePointers[$0] }
         switch descriptor.kind {
-        case .vStack, .hStack, .grid, .gridRow, .table, .tableRow, .form, .group, .section, .tabView, .navigationStack, .toolbar, .sheet, .alert:
+        case .vStack, .hStack, .grid, .gridRow, .lazyVGrid, .lazyHGrid, .table, .tableRow, .form, .group, .section, .tabView, .navigationStack, .toolbar, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions, .inspector:
             childPtrs.withUnsafeBufferPointer { buf in
                 strata_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
+        case .hSplitView, .vSplitView:
+            let startChild = childPtrs.count > 0 ? childPtrs[0] : nil
+            let endChild = childPtrs.count > 1 ? childPtrs[1] : nil
+            strata_paned_set_children(parentPtr, startChild, endChild)
         case .list:
             childPtrs.withUnsafeBufferPointer { buf in
                 strata_list_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
@@ -290,7 +333,7 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         #if os(Linux) && canImport(CGTK4Adwaita)
         guard isLiveDisplayActive,
               let ptr = nativePointers[handle],
-              liveWidgets[handle]?.kind == .button,
+              let kind = liveWidgets[handle]?.kind,
               let ctx = callbackContexts[handle] else {
             return
         }
@@ -299,14 +342,25 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         }
         if action != nil {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
-            let signalID = strata_connect_clicked(ptr, { raw in
-                guard let raw else { return }
-                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
-                MainActor.assumeIsolated {
-                    box.backend?.handleNativeClick(box.handle)
-                }
-            }, rawCtx)
-            clickSignalIDs[handle] = signalID
+            if kind == .button || kind == .navigationLink {
+                let signalID = strata_connect_clicked(ptr, { raw in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativeClick(box.handle)
+                    }
+                }, rawCtx)
+                clickSignalIDs[handle] = signalID
+            } else if kind == .textField {
+                let signalID = strata_connect_entry_activate(ptr, { raw in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativeClick(box.handle)
+                    }
+                }, rawCtx)
+                clickSignalIDs[handle] = signalID
+            }
         }
         #endif
     }
@@ -342,7 +396,8 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         #if os(Linux) && canImport(CGTK4Adwaita)
         guard isLiveDisplayActive,
               let ptr = nativePointers[handle],
-              liveWidgets[handle]?.kind == .textField,
+              let kind = liveWidgets[handle]?.kind,
+              kind == .textField || kind == .secureField || kind == .searchBar,
               let ctx = callbackContexts[handle] else {
             return
         }
@@ -364,8 +419,56 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         #endif
     }
 
+    public func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {
+        doubleHandlers[handle] = handler
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive,
+              let ptr = nativePointers[handle],
+              liveWidgets[handle]?.kind == .slider,
+              let ctx = callbackContexts[handle] else {
+            return
+        }
+        if let oldID = doubleSignalIDs.removeValue(forKey: handle) {
+            strata_disconnect_handler(ptr, oldID)
+        }
+        if handler != nil {
+            let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
+            let signalID = strata_connect_range_changed(ptr, { raw, val in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated {
+                    box.backend?.handleNativeDoubleChange(box.handle, value: val)
+                }
+            }, rawCtx)
+            doubleSignalIDs[handle] = signalID
+        }
+        #endif
+    }
+
     public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
         selectionHandlers[handle] = handler
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive,
+              let ptr = nativePointers[handle],
+              liveWidgets[handle]?.kind == .picker,
+              let ctx = callbackContexts[handle] else {
+            return
+        }
+        if let oldID = selectionSignalIDs.removeValue(forKey: handle) {
+            strata_disconnect_handler(ptr, oldID)
+        }
+        if handler != nil {
+            let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
+            let signalID = strata_connect_dropdown_selected(ptr, { raw, selected in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated {
+                    box.backend?.handleNativeSelectionChange(box.handle, index: Int(selected))
+                }
+            }, rawCtx)
+            selectionSignalIDs[handle] = signalID
+        }
+        #endif
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
@@ -439,6 +542,29 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             strata_entry_set_text(ptr, text)
         }
     }
+
+    public func liveDropDownSelected(for handle: WidgetHandle) -> Int? {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .picker else { return nil }
+        return Int(strata_dropdown_get_selected(ptr))
+    }
+
+    public func emitNativeDropDownSelect(for handle: WidgetHandle, index: Int) {
+        if let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .picker {
+            strata_dropdown_set_selected(ptr, guint(max(0, index)))
+        }
+    }
+
+    public func liveProgressFraction(for handle: WidgetHandle) -> Double? {
+        guard let ptr = nativePointers[handle],
+              liveWidgets[handle]?.kind == .progress,
+              liveWidgets[handle]?.properties.doubleValue != nil else { return nil }
+        return strata_progress_bar_get_fraction(ptr)
+    }
+
+    public func liveLevelBarValue(for handle: WidgetHandle) -> Double? {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .gauge else { return nil }
+        return strata_level_bar_get_value(ptr)
+    }
     #endif
 
     // MARK: - Signal Handlers
@@ -456,6 +582,16 @@ public final class GTK4AdwaitaBackend: StrataBackend {
     private func handleNativeTextChange(_ handle: WidgetHandle, text: String) {
         guard !isApplyingProperties else { return }
         textHandlers[handle]?(text)
+    }
+
+    private func handleNativeDoubleChange(_ handle: WidgetHandle, value: Double) {
+        guard !isApplyingProperties else { return }
+        doubleHandlers[handle]?(value)
+    }
+
+    private func handleNativeSelectionChange(_ handle: WidgetHandle, index: Int) {
+        guard !isApplyingProperties else { return }
+        selectionHandlers[handle]?(index)
     }
 
     // MARK: - Live Linux GTK4 + libadwaita C Interop
@@ -493,12 +629,17 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         case .image:
             let icon = Self.freedesktopIconName(for: descriptor.properties.systemImage ?? "")
             return gtk_image_new_from_icon_name(icon)
-        case .progress, .gauge:
+        case .progress:
+            if descriptor.properties.doubleValue != nil {
+                return gtk_progress_bar_new()
+            }
             let spinner = gtk_spinner_new()
             if let spinner {
                 strata_spinner_start(spinner)
             }
             return spinner
+        case .gauge:
+            return gtk_level_bar_new()
         case .divider:
             return gtk_separator_new(GTK_ORIENTATION_HORIZONTAL)
         case .spacer:
@@ -508,22 +649,32 @@ public final class GTK4AdwaitaBackend: StrataBackend {
                 gtk_widget_set_vexpand(spacer, 1)
             }
             return spacer
-        case .color, .shape, .linearGradient, .radialGradient, .canvas:
+        case .color, .shape, .linearGradient, .radialGradient:
+            return gtk_drawing_area_new()
+        case .canvas:
             return gtk_drawing_area_new()
         case .nativeHost:
             return gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)
-        case .picker, .datePicker, .colorPicker, .menu:
+        case .picker:
+            return strata_dropdown_new()
+        case .datePicker:
+            return gtk_calendar_new()
+        case .colorPicker, .menu:
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4)
         case .contentUnavailable:
             return adw_status_page_new()
-        case .vStack, .grid, .lazyVGrid, .vSplitView, .table, .form, .section, .group, .tabView, .navigationStack, .toolbar, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions:
+        case .vStack, .grid, .lazyVGrid, .table, .form, .section, .group, .tabView, .navigationStack, .toolbar, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
             return gtk_box_new(GTK_ORIENTATION_VERTICAL, spacing)
-        case .hStack, .gridRow, .lazyHGrid, .hSplitView, .inspector, .tableRow:
+        case .hStack, .gridRow, .lazyHGrid, .inspector, .tableRow:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, spacing)
+        case .hSplitView:
+            return gtk_paned_new(GTK_ORIENTATION_HORIZONTAL)
+        case .vSplitView:
+            return gtk_paned_new(GTK_ORIENTATION_VERTICAL)
         case .searchBar:
-            return gtk_entry_new()
+            return gtk_search_entry_new()
         case .zStack:
             return gtk_overlay_new()
         case .scrollView:
@@ -568,11 +719,47 @@ public final class GTK4AdwaitaBackend: StrataBackend {
                 strata_entry_set_text(ptr, desired)
             }
             strata_entry_set_placeholder(ptr, props.placeholder)
-        case .secureField:
+        case .secureField, .searchBar:
             let current = String(cString: strata_entry_get_text(ptr))
             let desired = props.text ?? ""
             if current != desired {
                 strata_entry_set_text(ptr, desired)
+            }
+        case .picker:
+            let options = props.options ?? []
+            if lastDropdownOptions[handle] != options {
+                lastDropdownOptions[handle] = options
+                Self.withCStringArray(options) { ptrs in
+                    ptrs.withUnsafeBufferPointer { arrBuf in
+                        strata_dropdown_set_options(ptr, arrBuf.baseAddress, Int32(arrBuf.count))
+                    }
+                }
+            }
+            if let selected = props.selectedIndex, selected >= 0 {
+                strata_dropdown_set_selected(ptr, guint(selected))
+            }
+        case .progress:
+            if let value = props.doubleValue {
+                let total = props.rangeUpper ?? 1.0
+                let fraction = total > 0 ? (value / total) : 0
+                strata_progress_bar_set_fraction(ptr, fraction)
+            }
+        case .gauge:
+            let lo = props.rangeLower ?? 0
+            let hi = props.rangeUpper ?? 1
+            let val = props.doubleValue ?? lo
+            strata_level_bar_configure(ptr, lo, hi, val)
+        case .canvas:
+            if let ctx = callbackContexts[handle] {
+                let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
+                strata_drawing_area_set_draw_fn(ptr, { raw, cr, _, _ in
+                    guard let raw, let cr else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.renderCairoCanvas(handle: box.handle, cr: cr)
+                    }
+                }, rawCtx)
+                gtk_widget_queue_draw(ptr)
             }
         case .slider:
             if let val = props.doubleValue {
@@ -628,6 +815,66 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         let cssClass = GTK4StyleRenderer.cssClass(for: handle)
         let cssRules = GTK4StyleRenderer.cssRules(for: props, handle: handle)
         strata_apply_widget_css(ptr, cssClass, cssRules)
+    }
+
+    private static func withCStringArray(
+        _ strings: [String],
+        index: Int = 0,
+        accumulated: [UnsafePointer<CChar>?] = [],
+        body: ([UnsafePointer<CChar>?]) -> Void
+    ) {
+        if index >= strings.count {
+            body(accumulated)
+            return
+        }
+        strings[index].withCString { cStr in
+            var next = accumulated
+            next.append(cStr)
+            withCStringArray(strings, index: index + 1, accumulated: next, body: body)
+        }
+    }
+
+    private func renderCairoCanvas(handle: WidgetHandle, cr: OpaquePointer) {
+        guard let commands = liveWidgets[handle]?.properties.canvasCommands else { return }
+        for command in commands {
+            switch command {
+            case .clip(let rect):
+                strata_cairo_clip_rect(cr, rect.origin.x, rect.origin.y, rect.size.width, rect.size.height)
+            case .fill(let elements, let color):
+                traceCairoPath(elements, cr: cr)
+                strata_cairo_set_rgba(cr, color.red, color.green, color.blue, color.opacity)
+                strata_cairo_fill(cr)
+            case .stroke(let elements, let color, let lineWidth, _):
+                traceCairoPath(elements, cr: cr)
+                strata_cairo_set_rgba(cr, color.red, color.green, color.blue, color.opacity)
+                strata_cairo_set_line_width(cr, lineWidth)
+                strata_cairo_stroke(cr)
+            case .drawText:
+                break
+            }
+        }
+    }
+
+    private func traceCairoPath(_ elements: [Path.Element], cr: OpaquePointer) {
+        for element in elements {
+            switch element {
+            case .move(let pt):
+                strata_cairo_move_to(cr, pt.x, pt.y)
+            case .line(let pt):
+                strata_cairo_line_to(cr, pt.x, pt.y)
+            case .rect(let r), .roundedRect(let r, _):
+                strata_cairo_rect(cr, r.origin.x, r.origin.y, r.size.width, r.size.height)
+            case .ellipse(let r):
+                let radius = min(r.size.width, r.size.height) / 2.0
+                strata_cairo_arc(cr, r.origin.x + r.size.width / 2.0, r.origin.y + r.size.height / 2.0, radius, 0, .pi * 2.0)
+            case .arc(let center, let radius, let start, let end, _):
+                strata_cairo_arc(cr, center.x, center.y, radius, start, end)
+            case .quadCurve(let end, _), .curve(let end, _, _):
+                strata_cairo_line_to(cr, end.x, end.y)
+            case .closeSubpath:
+                strata_cairo_close_path(cr)
+            }
+        }
     }
     #endif
 }

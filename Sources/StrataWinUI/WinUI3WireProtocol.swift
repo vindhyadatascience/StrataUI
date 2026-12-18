@@ -24,6 +24,16 @@ public struct WinUIInsetsPayload: Codable, Equatable, Sendable {
     }
 }
 
+public struct WinUIGradientStopPayload: Codable, Equatable, Sendable {
+    public let colorHex: String
+    public let location: Double
+
+    public init(_ stop: GradientStop) {
+        self.colorHex = WinUI3StyleRenderer.fluentColorHex(stop.color)
+        self.location = stop.location
+    }
+}
+
 public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let kind: String
     public let nativeControl: String
@@ -33,6 +43,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let subtitle: String?
     public let fluentGlyph: String?
     public let isOn: Bool?
+    public let hasDoubleValue: Bool?
     public let doubleValue: Double?
     public let rangeLower: Double?
     public let rangeUpper: Double?
@@ -52,22 +63,32 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let lineLimit: Int?
     public let foregroundHex: String?
     public let backgroundHex: String?
+    public let borderHex: String?
+    public let borderWidth: Double?
     public let cornerRadius: Double?
     public let opacity: Double?
     public let isDisabled: Bool?
     public let isFocused: Bool?
     public let isSelected: Bool?
     public let navigationTitle: String?
+    public let canGoBack: Bool?
+    public let navigationDepth: Int?
+    public let gridColumnCount: Int?
     public let acceleratorKey: String?
     public let acceleratorModifiers: [String]?
     public let tooltipText: String?
     public let automationName: String?
+    public let accessibilityHint: String?
+    public let accessibilityIdentifier: String?
     public let columnTitles: [String]?
     public let options: [String]?
+    public let tabGlyphs: [String]?
     public let selectedIndex: Int?
     public let isPresented: Bool?
     public let alertTitle: String?
     public let alertMessage: String?
+    public let gradientStops: [WinUIGradientStopPayload]?
+    public let canvasCommands: [CanvasDrawCommand]?
 
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
@@ -79,6 +100,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.subtitle = p.subtitle
         self.fluentGlyph = p.systemImage.map { SemanticSymbol.lookup($0).fluentGlyph }
         self.isOn = p.isOn
+        self.hasDoubleValue = p.doubleValue != nil ? true : nil
         self.doubleValue = p.doubleValue
         self.rangeLower = p.rangeLower
         self.rangeUpper = p.rangeUpper
@@ -107,24 +129,34 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
             $0.semantic == .primary ? nil : WinUI3StyleRenderer.fluentColorHex($0)
         }
         self.backgroundHex = p.backgroundColor.map { WinUI3StyleRenderer.fluentColorHex($0) }
+        self.borderHex = p.borderColor.map { WinUI3StyleRenderer.fluentColorHex($0) }
+        self.borderWidth = p.borderWidth
         self.cornerRadius = p.cornerRadius
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
         self.isFocused = p.isFocused
         self.isSelected = p.isSelected
         self.navigationTitle = p.navigationTitle
+        self.canGoBack = p.canGoBack
+        self.navigationDepth = p.navigationDepth
+        self.gridColumnCount = p.gridColumnCount
         self.acceleratorKey = p.keyboardShortcut?.key
         self.acceleratorModifiers = p.keyboardShortcut.map {
             WinUI3StyleRenderer.windowsAcceleratorModifiers(from: $0.modifiers)
         }
         self.tooltipText = p.helpText
         self.automationName = p.accessibilityLabel
+        self.accessibilityHint = p.accessibilityHint
+        self.accessibilityIdentifier = p.accessibilityIdentifier
         self.columnTitles = p.columnTitles
         self.options = p.options
+        self.tabGlyphs = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentGlyph }
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
         self.alertTitle = p.alertTitle
         self.alertMessage = p.alertMessage
+        self.gradientStops = p.gradientStops?.map(WinUIGradientStopPayload.init)
+        self.canvasCommands = p.canvasCommands
     }
 }
 

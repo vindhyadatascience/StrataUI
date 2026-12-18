@@ -4,7 +4,10 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 using StrataWinUI.Core;
+using System.Text.Json;
+using Windows.Foundation;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.Text;
@@ -80,6 +83,35 @@ public sealed class StrataWinUIRenderer
         {
             case Panel panel:
                 panel.Children.Clear();
+                if (parentNode.Kind == "navigationStack" && parentNode.CanGoBack)
+                {
+                    var backBtn = new Button
+                    {
+                        Content = new FontIcon
+                        {
+                            FontFamily = new FontFamily("Segoe Fluent Icons"),
+                            Glyph = "\uE72B",
+                        },
+                    };
+                    backBtn.Click += (_, _) => _events.SendClick(parentHandle);
+                    panel.Children.Add(backBtn);
+                }
+                else if (parentNode.Kind == "tabView" && parentNode.Options is { Count: > 0 } tabTitles)
+                {
+                    var tabBar = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 6,
+                    };
+                    for (var i = 0; i < tabTitles.Count; i++)
+                    {
+                        var idx = i;
+                        var tabBtn = new Button { Content = tabTitles[i] };
+                        tabBtn.Click += (_, _) => _events.SendSelectionChanged(parentHandle, idx);
+                        tabBar.Children.Add(tabBtn);
+                    }
+                    panel.Children.Add(tabBar);
+                }
                 foreach (var child in childElements)
                 {
                     panel.Children.Add(child);
@@ -165,6 +197,16 @@ public sealed class StrataWinUIRenderer
                 {
                     if (!_isApplyingProperties) _events.SendFocusChanged(handle, false);
                 };
+                if (node.Kind == "textField")
+                {
+                    box.KeyDown += (_, e) =>
+                    {
+                        if (!_isApplyingProperties && e.Key == VirtualKey.Enter)
+                        {
+                            _events.SendClick(handle);
+                        }
+                    };
+                }
                 return box;
             }
 
@@ -215,8 +257,70 @@ public sealed class StrataWinUIRenderer
             case "image":
                 return new FontIcon { FontFamily = new FontFamily("Segoe Fluent Icons") };
 
+            case "picker":
+            {
+                var combo = new ComboBox();
+                combo.SelectionChanged += (_, _) =>
+                {
+                    if (!_isApplyingProperties && combo.SelectedIndex >= 0)
+                    {
+                        _events.SendSelectionChanged(handle, combo.SelectedIndex);
+                    }
+                };
+                return combo;
+            }
+
+            case "searchBar":
+            {
+                var search = new AutoSuggestBox { QueryIcon = new SymbolIcon(Symbol.Find) };
+                search.TextChanged += (_, e) =>
+                {
+                    if (!_isApplyingProperties && e.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+                    {
+                        _events.SendTextChanged(handle, search.Text);
+                    }
+                };
+                return search;
+            }
+
+            case "datePicker":
+            {
+                var dp = new CalendarDatePicker();
+                dp.DateChanged += (_, e) =>
+                {
+                    if (!_isApplyingProperties && e.NewDate is DateTimeOffset dto)
+                    {
+                        _events.SendDoubleChanged(handle, dto.ToUnixTimeSeconds());
+                    }
+                };
+                return dp;
+            }
+
+            case "colorPicker":
+            {
+                var cp = new ColorPicker();
+                cp.ColorChanged += (_, e) =>
+                {
+                    if (!_isApplyingProperties)
+                    {
+                        var c = e.NewColor;
+                        var hex = $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
+                        _events.SendTextChanged(handle, hex);
+                    }
+                };
+                return cp;
+            }
+
             case "progress":
-                return new ProgressRing { IsActive = true };
+                return node.HasDoubleValue
+                    ? new ProgressBar()
+                    : new ProgressRing { IsActive = true };
+
+            case "gauge":
+                return new ProgressBar();
+
+            case "canvas":
+                return new Canvas();
 
             case "divider":
                 return new Border { Height = 1, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -226,6 +330,8 @@ public sealed class StrataWinUIRenderer
 
             case "color":
             case "shape":
+            case "linearGradient":
+            case "radialGradient":
             case "groupBox":
                 return new Border();
 
@@ -245,6 +351,8 @@ public sealed class StrataWinUIRenderer
 
             case "vStack":
             case "grid":
+            case "lazyVGrid":
+            case "vSplitView":
             case "form":
             case "section":
             case "list":
@@ -252,11 +360,18 @@ public sealed class StrataWinUIRenderer
             case "contentUnavailable":
             case "toolbar":
             case "sheet":
+            case "popover":
             case "alert":
+            case "confirmationDialog":
+            case "contextMenu":
+            case "swipeActions":
                 return new StackPanel { Orientation = Orientation.Vertical };
 
             case "hStack":
             case "gridRow":
+            case "lazyHGrid":
+            case "hSplitView":
+            case "inspector":
             case "tableRow":
                 return new StackPanel { Orientation = Orientation.Horizontal };
 
@@ -304,6 +419,14 @@ public sealed class StrataWinUIRenderer
                 if (!string.IsNullOrEmpty(node.AutomationName))
                 {
                     AutomationProperties.SetName(fe, node.AutomationName);
+                }
+                if (!string.IsNullOrEmpty(node.AccessibilityHint))
+                {
+                    AutomationProperties.SetHelpText(fe, node.AccessibilityHint);
+                }
+                if (!string.IsNullOrEmpty(node.AccessibilityIdentifier))
+                {
+                    AutomationProperties.SetAutomationId(fe, node.AccessibilityIdentifier);
                 }
             }
 
@@ -395,14 +518,73 @@ public sealed class StrataWinUIRenderer
                     expander.IsExpanded = node.IsExpanded;
                     break;
 
+                case ComboBox combo:
+                    combo.Header = node.Title ?? string.Empty;
+                    if (node.Options is not null)
+                    {
+                        combo.ItemsSource = node.Options;
+                    }
+                    if (node.SelectedIndex >= 0 && node.Options is not null && node.SelectedIndex < node.Options.Count)
+                    {
+                        combo.SelectedIndex = node.SelectedIndex;
+                    }
+                    break;
+
+                case AutoSuggestBox search:
+                    if (search.Text != (node.Text ?? string.Empty))
+                    {
+                        search.Text = node.Text ?? string.Empty;
+                    }
+                    search.PlaceholderText = node.Placeholder ?? "Search";
+                    break;
+
+                case ProgressBar bar:
+                    bar.Minimum = node.RangeLower;
+                    bar.Maximum = node.RangeUpper > node.RangeLower ? node.RangeUpper : node.RangeLower + 1.0;
+                    bar.Value = node.DoubleValue;
+                    break;
+
+                case CalendarDatePicker dp:
+                    dp.Header = node.Title ?? string.Empty;
+                    if (node.DoubleValue > 0)
+                    {
+                        dp.Date = DateTimeOffset.FromUnixTimeSeconds((long)node.DoubleValue);
+                    }
+                    break;
+
+                case Canvas canvas:
+                    RenderWinUICanvas(canvas, node.CanvasCommandsJson);
+                    break;
+
                 case Border border:
                     if (node.CornerRadius is double cr)
                     {
                         border.CornerRadius = new CornerRadius(cr);
                     }
-                    if (TryParseColor(node.BackgroundHex, out var bg))
+                    if (node.GradientStops is { Count: >= 2 } stops)
+                    {
+                        var brush = new LinearGradientBrush
+                        {
+                            StartPoint = new Point(0, 0),
+                            EndPoint = new Point(1, 1),
+                        };
+                        foreach (var stop in stops)
+                        {
+                            if (TryParseColor(stop.ColorHex, out var sc))
+                            {
+                                brush.GradientStops.Add(new GradientStop { Color = sc, Offset = stop.Location });
+                            }
+                        }
+                        border.Background = brush;
+                    }
+                    else if (TryParseColor(node.BackgroundHex, out var bg))
                     {
                         border.Background = new SolidColorBrush(bg);
+                    }
+                    if (TryParseColor(node.BorderHex, out var bc) && node.BorderWidth is double bw)
+                    {
+                        border.BorderBrush = new SolidColorBrush(bc);
+                        border.BorderThickness = new Thickness(bw);
                     }
                     break;
 
@@ -477,5 +659,121 @@ public sealed class StrataWinUIRenderer
         {
             return false;
         }
+    }
+
+    private static void RenderWinUICanvas(Canvas canvas, string? commandsJson)
+    {
+        canvas.Children.Clear();
+        if (string.IsNullOrWhiteSpace(commandsJson))
+        {
+            return;
+        }
+
+        using var doc = JsonDocument.Parse(commandsJson);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var cmd in doc.RootElement.EnumerateArray())
+        {
+            if (cmd.TryGetProperty("drawText", out var drawTextEl))
+            {
+                var tb = new TextBlock
+                {
+                    Text = drawTextEl.TryGetProperty("text", out var t) ? t.GetString() ?? string.Empty : string.Empty,
+                    FontSize = drawTextEl.TryGetProperty("fontSize", out var fs) ? fs.GetDouble() : 14.0,
+                };
+                if (drawTextEl.TryGetProperty("at", out var pt))
+                {
+                    Canvas.SetLeft(tb, pt.TryGetProperty("x", out var x) ? x.GetDouble() : 0);
+                    Canvas.SetTop(tb, pt.TryGetProperty("y", out var y) ? y.GetDouble() : 0);
+                }
+                canvas.Children.Add(tb);
+            }
+            else if (cmd.TryGetProperty("fill", out var fillEl))
+            {
+                AddCanvasPathElements(canvas, fillEl, isStroke: false);
+            }
+            else if (cmd.TryGetProperty("stroke", out var strokeEl))
+            {
+                AddCanvasPathElements(canvas, strokeEl, isStroke: true);
+            }
+        }
+    }
+
+    private static void AddCanvasPathElements(Canvas canvas, JsonElement payload, bool isStroke)
+    {
+        var color = ParseColorObject(payload, "color");
+        var brush = new SolidColorBrush(color);
+        var lineWidth = payload.TryGetProperty("lineWidth", out var lw) ? lw.GetDouble() : 1.0;
+
+        if (!payload.TryGetProperty("path", out var pathArr) || pathArr.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        var polyPoints = new PointCollection();
+        foreach (var el in pathArr.EnumerateArray())
+        {
+            if (el.TryGetProperty("move", out var mv) && mv.TryGetProperty("to", out var mvPt))
+            {
+                polyPoints.Add(new Point(mvPt.GetProperty("x").GetDouble(), mvPt.GetProperty("y").GetDouble()));
+            }
+            else if (el.TryGetProperty("line", out var ln) && ln.TryGetProperty("to", out var lnPt))
+            {
+                polyPoints.Add(new Point(lnPt.GetProperty("x").GetDouble(), lnPt.GetProperty("y").GetDouble()));
+            }
+            else if (el.TryGetProperty("rect", out var rectWrap) && rectWrap.TryGetProperty("_0", out var r))
+            {
+                var rectShape = new Rectangle
+                {
+                    Width = r.GetProperty("size").GetProperty("width").GetDouble(),
+                    Height = r.GetProperty("size").GetProperty("height").GetDouble(),
+                    Fill = isStroke ? null : brush,
+                    Stroke = isStroke ? brush : null,
+                    StrokeThickness = isStroke ? lineWidth : 0,
+                };
+                Canvas.SetLeft(rectShape, r.GetProperty("origin").GetProperty("x").GetDouble());
+                Canvas.SetTop(rectShape, r.GetProperty("origin").GetProperty("y").GetDouble());
+                canvas.Children.Add(rectShape);
+            }
+            else if (el.TryGetProperty("ellipse", out var ellWrap) && ellWrap.TryGetProperty("_0", out var er))
+            {
+                var ellipse = new Ellipse
+                {
+                    Width = er.GetProperty("size").GetProperty("width").GetDouble(),
+                    Height = er.GetProperty("size").GetProperty("height").GetDouble(),
+                    Fill = isStroke ? null : brush,
+                    Stroke = isStroke ? brush : null,
+                    StrokeThickness = isStroke ? lineWidth : 0,
+                };
+                Canvas.SetLeft(ellipse, er.GetProperty("origin").GetProperty("x").GetDouble());
+                Canvas.SetTop(ellipse, er.GetProperty("origin").GetProperty("y").GetDouble());
+                canvas.Children.Add(ellipse);
+            }
+        }
+
+        if (polyPoints.Count >= 2)
+        {
+            var polyline = new Polyline
+            {
+                Points = polyPoints,
+                Stroke = brush,
+                StrokeThickness = lineWidth,
+            };
+            canvas.Children.Add(polyline);
+        }
+    }
+
+    private static Color ParseColorObject(JsonElement parent, string propName)
+    {
+        if (!parent.TryGetProperty(propName, out var c) || c.ValueKind != JsonValueKind.Object)
+        {
+            return Color.FromArgb(255, 0, 0, 0);
+        }
+        byte ToByte(string k, double fallback) =>
+            (byte)Math.Clamp(Math.Round((c.TryGetProperty(k, out var v) ? v.GetDouble() : fallback) * 255.0), 0, 255);
+        return Color.FromArgb(ToByte("opacity", 1.0), ToByte("red", 0.0), ToByte("green", 0.0), ToByte("blue", 0.0));
     }
 }

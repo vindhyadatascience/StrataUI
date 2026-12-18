@@ -131,4 +131,88 @@ class StrataStoreTest {
         assertNull(store.nodes[4L])
         assertNull(store.rootHandle)
     }
+
+    @Test
+    fun parsesDeepNavigationTabsPickerGradientBorderAndCanvasFields() {
+        val store = StrataStore()
+        val batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 10,
+              "widget": {
+                "kind": "navigationStack",
+                "canGoBack": true,
+                "navigationDepth": 3
+              }
+            },
+            {
+              "op": "create",
+              "handle": 11,
+              "widget": {
+                "kind": "tabView",
+                "options": ["Home", "Settings"],
+                "tabIcons": ["home", "settings"],
+                "selectedIndex": 1
+              }
+            },
+            {
+              "op": "create",
+              "handle": 12,
+              "widget": {
+                "kind": "picker",
+                "title": "Env",
+                "pickerStyle": "segmented",
+                "options": ["Dev", "Prod"],
+                "selectedIndex": 0
+              }
+            },
+            {
+              "op": "create",
+              "handle": 13,
+              "widget": {
+                "kind": "linearGradient",
+                "borderColor": { "r": 1.0, "g": 0.5, "b": 0.0, "a": 1.0 },
+                "borderWidth": 2.0,
+                "gradientStops": [
+                  { "color": { "r": 0.1, "g": 0.4, "b": 0.9, "a": 1.0 }, "location": 0.0 },
+                  { "color": { "r": 0.6, "g": 0.2, "b": 0.8, "a": 1.0 }, "location": 1.0 }
+                ]
+              }
+            },
+            {
+              "op": "create",
+              "handle": 14,
+              "widget": {
+                "kind": "canvas",
+                "canvasCommands": [
+                  { "fill": { "path": [], "color": { "red": 0.0, "green": 0.5, "blue": 1.0, "opacity": 1.0 } } }
+                ]
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+
+        store.applyMutationBatchJson(batch)
+
+        assertTrue(store.nodes[10L]?.canGoBack == true)
+        assertEquals(3, store.nodes[10L]?.navigationDepth)
+
+        assertEquals(listOf("Home", "Settings"), store.nodes[11L]?.options)
+        assertEquals(listOf("home", "settings"), store.nodes[11L]?.tabIcons)
+        assertEquals(1, store.nodes[11L]?.selectedIndex)
+
+        assertEquals("segmented", store.nodes[12L]?.pickerStyle)
+        assertEquals(listOf("Dev", "Prod"), store.nodes[12L]?.options)
+
+        assertNotNull(store.nodes[13L]?.borderColor)
+        assertEquals(2f, store.nodes[13L]?.borderWidthDp)
+        assertEquals(2, store.nodes[13L]?.gradientStops?.size)
+
+        assertNotNull(store.nodes[14L]?.canvasCommandsJson)
+        assertTrue(store.nodes[14L]?.canvasCommandsJson?.contains("fill") == true)
+    }
 }
