@@ -1,0 +1,237 @@
+import Foundation
+
+// MARK: - ColorScheme & Size Classes
+
+public enum ColorScheme: String, Equatable, Hashable, Sendable {
+    case light
+    case dark
+}
+
+public enum UserInterfaceSizeClass: String, Equatable, Hashable, Sendable {
+    case compact
+    case regular
+}
+
+@MainActor
+public struct DismissAction {
+    private let action: @MainActor () -> Void
+
+    public init(_ action: @escaping @MainActor () -> Void = {}) {
+        self.action = action
+    }
+
+    public func callAsFunction() {
+        action()
+    }
+}
+
+// MARK: - EnvironmentKey & EnvironmentValues
+
+public protocol EnvironmentKey {
+    associatedtype Value
+    static var defaultValue: Value { get }
+}
+
+private struct IsEnabledKey: EnvironmentKey {
+    static let defaultValue: Bool = true
+}
+
+private struct ColorSchemeKey: EnvironmentKey {
+    static let defaultValue: ColorScheme = .light
+}
+
+private struct FontEnvironmentKey: EnvironmentKey {
+    static let defaultValue: Font? = nil
+}
+
+private struct HorizontalSizeClassKey: EnvironmentKey {
+    static let defaultValue: UserInterfaceSizeClass = .regular
+}
+
+private struct VerticalSizeClassKey: EnvironmentKey {
+    static let defaultValue: UserInterfaceSizeClass = .regular
+}
+
+private struct ForegroundStyleKey: EnvironmentKey {
+    static let defaultValue: ColorValue? = nil
+}
+
+@MainActor
+public struct EnvironmentValues {
+    private var storage: [ObjectIdentifier: Any] = [:]
+    public var dismiss: DismissAction = DismissAction()
+
+    public init() {}
+
+    public subscript<K: EnvironmentKey>(key: K.Type) -> K.Value {
+        get {
+            (storage[ObjectIdentifier(key)] as? K.Value) ?? K.defaultValue
+        }
+        set {
+            storage[ObjectIdentifier(key)] = newValue
+        }
+    }
+
+    public var isEnabled: Bool {
+        get { self[IsEnabledKey.self] }
+        set { self[IsEnabledKey.self] = newValue }
+    }
+
+    public var colorScheme: ColorScheme {
+        get { self[ColorSchemeKey.self] }
+        set { self[ColorSchemeKey.self] = newValue }
+    }
+
+    public var font: Font? {
+        get { self[FontEnvironmentKey.self] }
+        set { self[FontEnvironmentKey.self] = newValue }
+    }
+
+    public var horizontalSizeClass: UserInterfaceSizeClass {
+        get { self[HorizontalSizeClassKey.self] }
+        set { self[HorizontalSizeClassKey.self] = newValue }
+    }
+
+    public var verticalSizeClass: UserInterfaceSizeClass {
+        get { self[VerticalSizeClassKey.self] }
+        set { self[VerticalSizeClassKey.self] = newValue }
+    }
+
+    public var foregroundColor: ColorValue? {
+        get { self[ForegroundStyleKey.self] }
+        set { self[ForegroundStyleKey.self] = newValue }
+    }
+}
+
+// MARK: - Internal State & Environment Property Installation Protocols
+
+@MainActor
+protocol StatePropertyInstallable {
+    func installState(into node: ViewNode, slot: Int)
+}
+
+@MainActor
+protocol EnvironmentPropertyInstallable {
+    func installEnvironment(_ values: EnvironmentValues)
+}
+
+// MARK: - @State
+
+@MainActor
+final class StateBacking<Value> {
+    var value: Value
+    var onDidSet: (@MainActor () -> Void)?
+
+    init(initialValue: Value) {
+        self.value = initialValue
+    }
+
+    func set(_ newValue: Value) {
+        value = newValue
+        onDidSet?()
+    }
+}
+
+@MainActor
+final class StateLocation<Value> {
+    var backing: StateBacking<Value>
+
+    init(initialValue: Value) {
+        self.backing = StateBacking(initialValue: initialValue)
+    }
+}
+
+@propertyWrapper
+@MainActor
+public struct State<Value>: StatePropertyInstallable {
+    private let location: StateLocation<Value>
+
+    public init(wrappedValue: Value) {
+        self.location = StateLocation(initialValue: wrappedValue)
+    }
+
+    public init(initialValue: Value) {
+        self.location = StateLocation(initialValue: initialValue)
+    }
+
+    public var wrappedValue: Value {
+        get { location.backing.value }
+        nonmutating set { location.backing.set(newValue) }
+    }
+
+    public var projectedValue: Binding<Value> {
+        let loc = location
+        return Binding(
+            get: { loc.backing.value },
+            set: { loc.backing.set($0) }
+        )
+    }
+
+    func installState(into node: ViewNode, slot: Int) {
+        if let existing = node.stateBackings[slot] as? StateBacking<Value> {
+            location.backing = existing
+        } else {
+            let backing = location.backing
+            backing.onDidSet = { [weak node] in
+                node?.markDirty()
+            }
+            node.stateBackings[slot] = backing
+        }
+    }
+}
+
+// MARK: - @Binding
+
+@propertyWrapper
+@MainActor
+public struct Binding<Value> {
+    private let getter: @MainActor () -> Value
+    private let setter: @MainActor (Value) -> Void
+
+    public init(
+        get: @escaping @MainActor () -> Value,
+        set: @escaping @MainActor (Value) -> Void
+    ) {
+        self.getter = get
+        self.setter = set
+    }
+
+    public static func constant(_ value: Value) -> Binding<Value> {
+        Binding(get: { value }, set: { _ in })
+    }
+
+    public var wrappedValue: Value {
+        get { getter() }
+        nonmutating set { setter(newValue) }
+    }
+
+    public var projectedValue: Binding<Value> {
+        self
+    }
+}
+
+// MARK: - @Environment
+
+@MainActor
+final class EnvironmentLocation {
+    var values: EnvironmentValues = EnvironmentValues()
+}
+
+@propertyWrapper
+@MainActor
+public struct Environment<Value>: EnvironmentPropertyInstallable {
+    private let keyPath: KeyPath<EnvironmentValues, Value>
+    private let location = EnvironmentLocation()
+
+    public init(_ keyPath: KeyPath<EnvironmentValues, Value>) {
+        self.keyPath = keyPath
+    }
+
+    public var wrappedValue: Value {
+        location.values[keyPath: keyPath]
+    }
+
+    func installEnvironment(_ values: EnvironmentValues) {
+        location.values = values
+    }
+}

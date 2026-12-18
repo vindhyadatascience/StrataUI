@@ -1,0 +1,286 @@
+// Core SwiftUI-compatible `View` protocol, `@ViewBuilder`, structural combinators,
+// and `ForEach` keyed collection view.
+
+@MainActor
+public protocol View {
+    associatedtype Body: View
+    @ViewBuilder var body: Self.Body { get }
+}
+
+/// Internal protocol conformed to by primitive, container, and structural views
+/// handled directly by `Reconciler`.
+@MainActor
+protocol _BuiltinView: View {
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    )
+}
+
+extension Never: View {
+    public var body: Never {
+        fatalError("Never.body should never be evaluated")
+    }
+}
+
+// MARK: - @ViewBuilder
+
+@resultBuilder
+@MainActor
+public enum ViewBuilder {
+    public static func buildBlock() -> EmptyView {
+        EmptyView()
+    }
+
+    public static func buildBlock<Content: View>(_ content: Content) -> Content {
+        content
+    }
+
+    public static func buildBlock<each Content: View>(_ content: repeat each Content) -> TupleView<repeat each Content> {
+        TupleView(repeat each content)
+    }
+
+    public static func buildOptional<Content: View>(_ content: Content?) -> OptionalView<Content> {
+        OptionalView(content)
+    }
+
+    public static func buildEither<TrueContent: View, FalseContent: View>(
+        first content: TrueContent
+    ) -> ConditionalView<TrueContent, FalseContent> {
+        .first(content)
+    }
+
+    public static func buildEither<TrueContent: View, FalseContent: View>(
+        second content: FalseContent
+    ) -> ConditionalView<TrueContent, FalseContent> {
+        .second(content)
+    }
+
+    public static func buildLimitedAvailability<Content: View>(_ content: Content) -> Content {
+        content
+    }
+}
+
+// MARK: - Structural Views
+
+public struct EmptyView: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public init() {}
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        reconciler.replaceChildren(of: node, with: [])
+    }
+}
+
+public struct TupleView<each Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let value: (repeat each Content)
+
+    public init(_ value: repeat each Content) {
+        self.value = (repeat each value)
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var newChildren: [ViewNode] = []
+        var slot = 0
+        for childView in repeat each value {
+            let childIdentity = node.identity.appending(.slot(slot))
+            let existing = node.childrenByIdentity[childIdentity]
+            let childNode = reconciler.reconcile(
+                view: childView,
+                existing: existing,
+                identity: childIdentity,
+                environment: environment,
+                modifiers: modifiers,
+                parent: node
+            )
+            newChildren.append(childNode)
+            slot += 1
+        }
+        reconciler.replaceChildren(of: node, with: newChildren)
+    }
+}
+
+public struct OptionalView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let content: Content?
+
+    public init(_ content: Content?) {
+        self.content = content
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        if let content {
+            let childIdentity = node.identity.appending(.branch(true))
+            let existing = node.childrenByIdentity[childIdentity]
+            let childNode = reconciler.reconcile(
+                view: content,
+                existing: existing,
+                identity: childIdentity,
+                environment: environment,
+                modifiers: modifiers,
+                parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [childNode])
+        } else {
+            reconciler.replaceChildren(of: node, with: [])
+        }
+    }
+}
+
+public enum ConditionalView<TrueContent: View, FalseContent: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    case first(TrueContent)
+    case second(FalseContent)
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        switch self {
+        case .first(let content):
+            let childIdentity = node.identity.appending(.branch(true))
+            let existing = node.childrenByIdentity[childIdentity]
+            let childNode = reconciler.reconcile(
+                view: content,
+                existing: existing,
+                identity: childIdentity,
+                environment: environment,
+                modifiers: modifiers,
+                parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [childNode])
+        case .second(let content):
+            let childIdentity = node.identity.appending(.branch(false))
+            let existing = node.childrenByIdentity[childIdentity]
+            let childNode = reconciler.reconcile(
+                view: content,
+                existing: existing,
+                identity: childIdentity,
+                environment: environment,
+                modifiers: modifiers,
+                parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [childNode])
+        }
+    }
+}
+
+// MARK: - ForEach (Keyed Identity Reconciliation)
+
+public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let data: Data
+    private let idProvider: (Data.Element) -> ID
+    private let content: @MainActor (Data.Element) -> Content
+
+    public init(
+        _ data: Data,
+        id: KeyPath<Data.Element, ID>,
+        @ViewBuilder content: @escaping @MainActor (Data.Element) -> Content
+    ) {
+        self.data = data
+        self.idProvider = { $0[keyPath: id] }
+        self.content = content
+    }
+
+    public init(
+        _ data: Data,
+        @ViewBuilder content: @escaping @MainActor (Data.Element) -> Content
+    ) where Data.Element: Identifiable, Data.Element.ID == ID {
+        self.data = data
+        self.idProvider = { $0.id }
+        self.content = content
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var newChildren: [ViewNode] = []
+        newChildren.reserveCapacity(data.count)
+        for element in data {
+            let key = AnyHashableSendable(idProvider(element))
+            let childIdentity = node.identity.appending(.explicit(key))
+            let existing = node.childrenByIdentity[childIdentity]
+            let childView = content(element)
+            let childNode = reconciler.reconcile(
+                view: childView,
+                existing: existing,
+                identity: childIdentity,
+                environment: environment,
+                modifiers: modifiers,
+                parent: node
+            )
+            newChildren.append(childNode)
+        }
+        reconciler.replaceChildren(of: node, with: newChildren)
+    }
+}
+
+// MARK: - AnyView
+
+public struct AnyView: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    private let wrappedTypeID: ObjectIdentifier
+    private let reconcileBody: @MainActor (ViewNode, Reconciler, EnvironmentValues, ModifierContext) -> ViewNode
+
+    public init<V: View>(_ view: V) {
+        self.wrappedTypeID = ObjectIdentifier(V.self)
+        self.reconcileBody = { parentNode, reconciler, environment, modifiers in
+            let childIdentity = parentNode.identity.appending(.slot(0))
+            let existing = parentNode.childrenByIdentity[childIdentity]
+            return reconciler.reconcile(
+                view: view,
+                existing: existing,
+                identity: childIdentity,
+                environment: environment,
+                modifiers: modifiers,
+                parent: parentNode
+            )
+        }
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let childNode = reconcileBody(node, reconciler, environment, modifiers)
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}

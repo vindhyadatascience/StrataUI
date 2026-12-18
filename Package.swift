@@ -1,0 +1,106 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+var strataGTKDependencies: [Target.Dependency] = ["StrataCore"]
+#if os(Linux)
+strataGTKDependencies.append("CGTK4Adwaita")
+#endif
+
+var packageTargets: [Target] = [
+    // Platform-agnostic SwiftUI API surface, declarative-to-imperative reconciler,
+    // state/observation tracking, layout solver, and headless MockBackend.
+    .target(
+        name: "StrataCore",
+        path: "Sources/StrataCore"
+    ),
+    // Shared Layer-2 Adaptive Foundation for StrataCore (Windows/Linux/headless):
+    // PlatformCapabilities, AdaptiveShell, AdaptiveTable, AdaptiveActionBar.
+    .target(
+        name: "StrataAdaptive",
+        dependencies: ["StrataCore"],
+        path: "Sources/StrataAdaptive"
+    ),
+    // Windows WinUI 3 backend (pure Swift via curated swift-winrt projections).
+    .target(
+        name: "StrataWinUI",
+        dependencies: ["StrataCore"],
+        path: "Sources/StrataWinUI",
+        exclude: ["README.md"]
+    ),
+    // Linux GTK4 + libadwaita backend (pure Swift via direct C interop).
+    .target(
+        name: "StrataGTK",
+        dependencies: strataGTKDependencies,
+        path: "Sources/StrataGTK",
+        exclude: ["README.md"]
+    ),
+    // Unified cross-platform umbrella:
+    // - Apple (iOS/iPadOS/macOS): re-exports real Apple SwiftUI + Apple-native Adaptive views
+    // - Android: re-exports SkipFuseUI (when integrated with Skip)
+    // - Windows / Linux: re-exports StrataCore + StrataAdaptive + native desktop backend
+    .target(
+        name: "StrataUI",
+        dependencies: [
+            "StrataCore",
+            "StrataAdaptive",
+            .target(name: "StrataWinUI", condition: .when(platforms: [.windows])),
+            .target(name: "StrataGTK", condition: .when(platforms: [.linux])),
+        ],
+        path: "Sources/StrataUI"
+    ),
+    .executableTarget(
+        name: "CounterDemo",
+        dependencies: ["StrataCore", "StrataAdaptive"],
+        path: "Examples/CounterDemo"
+    ),
+    .testTarget(
+        name: "StrataCoreTests",
+        dependencies: ["StrataCore", "StrataAdaptive", "StrataWinUI", "StrataGTK", "StrataUI"],
+        path: "Tests/StrataCoreTests"
+    ),
+]
+
+#if os(Linux)
+packageTargets.append(
+    .systemLibrary(
+        name: "CGTK4Adwaita",
+        path: "Sources/CGTK4Adwaita",
+        pkgConfig: "libadwaita-1",
+        providers: [
+            .apt(["libgtk-4-dev", "libadwaita-1-dev"]),
+            .yum(["gtk4-devel", "libadwaita-devel"]),
+        ]
+    )
+)
+#endif
+
+let package = Package(
+    name: "StrataUI",
+    platforms: [
+        .macOS(.v14),
+        .iOS(.v17),
+    ],
+    products: [
+        .library(
+            name: "StrataUI",
+            targets: ["StrataUI"]
+        ),
+        .library(
+            name: "StrataCore",
+            targets: ["StrataCore"]
+        ),
+        .library(
+            name: "StrataAdaptive",
+            targets: ["StrataAdaptive"]
+        ),
+        .library(
+            name: "StrataWinUI",
+            targets: ["StrataWinUI"]
+        ),
+        .library(
+            name: "StrataGTK",
+            targets: ["StrataGTK"]
+        ),
+    ],
+    targets: packageTargets
+)

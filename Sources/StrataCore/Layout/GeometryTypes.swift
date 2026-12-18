@@ -1,0 +1,308 @@
+// Core SwiftUI-compatible geometry, alignment, typography, and color value types.
+
+public struct ProposedViewSize: Equatable, Hashable, Sendable {
+    public var width: Double?
+    public var height: Double?
+
+    public static let zero = ProposedViewSize(width: 0, height: 0)
+    public static let unspecified = ProposedViewSize(width: nil, height: nil)
+    public static let infinity = ProposedViewSize(width: .infinity, height: .infinity)
+
+    public init(width: Double? = nil, height: Double? = nil) {
+        self.width = width
+        self.height = height
+    }
+
+    public init(_ size: LayoutSize) {
+        self.width = size.width
+        self.height = size.height
+    }
+
+    public func replacingUnspecifiedDimensions(by defaultSize: LayoutSize = LayoutSize(width: 10, height: 10)) -> LayoutSize {
+        LayoutSize(
+            width: width ?? defaultSize.width,
+            height: height ?? defaultSize.height
+        )
+    }
+}
+
+public struct LayoutSize: Equatable, Hashable, Sendable {
+    public var width: Double
+    public var height: Double
+
+    public static let zero = LayoutSize(width: 0, height: 0)
+
+    public init(width: Double, height: Double) {
+        self.width = width
+        self.height = height
+    }
+}
+
+public struct LayoutPoint: Equatable, Hashable, Sendable {
+    public var x: Double
+    public var y: Double
+
+    public static let zero = LayoutPoint(x: 0, y: 0)
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+}
+
+public struct LayoutRect: Equatable, Hashable, Sendable {
+    public var origin: LayoutPoint
+    public var size: LayoutSize
+
+    public static let zero = LayoutRect(origin: .zero, size: .zero)
+
+    public init(origin: LayoutPoint, size: LayoutSize) {
+        self.origin = origin
+        self.size = size
+    }
+
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.origin = LayoutPoint(x: x, y: y)
+        self.size = LayoutSize(width: width, height: height)
+    }
+
+    public var minX: Double { origin.x }
+    public var minY: Double { origin.y }
+    public var maxX: Double { origin.x + size.width }
+    public var maxY: Double { origin.y + size.height }
+}
+
+public enum Axis: String, Equatable, Hashable, Sendable {
+    case horizontal
+    case vertical
+
+    public struct Set: OptionSet, Equatable, Hashable, Sendable {
+        public let rawValue: Int
+        public init(rawValue: Int) { self.rawValue = rawValue }
+
+        public static let horizontal = Axis.Set(rawValue: 1 << 0)
+        public static let vertical = Axis.Set(rawValue: 1 << 1)
+    }
+}
+
+public enum Edge: Int8, CaseIterable, Equatable, Hashable, Sendable {
+    case top = 0
+    case leading = 1
+    case bottom = 2
+    case trailing = 3
+
+    public struct Set: OptionSet, Equatable, Hashable, Sendable {
+        public let rawValue: Int8
+        public init(rawValue: Int8) { self.rawValue = rawValue }
+
+        public static let top = Edge.Set(rawValue: 1 << 0)
+        public static let leading = Edge.Set(rawValue: 1 << 1)
+        public static let bottom = Edge.Set(rawValue: 1 << 2)
+        public static let trailing = Edge.Set(rawValue: 1 << 3)
+        public static let horizontal: Edge.Set = [.leading, .trailing]
+        public static let vertical: Edge.Set = [.top, .bottom]
+        public static let all: Edge.Set = [.top, .leading, .bottom, .trailing]
+    }
+}
+
+public struct EdgeInsets: Equatable, Hashable, Sendable {
+    public var top: Double
+    public var leading: Double
+    public var bottom: Double
+    public var trailing: Double
+
+    public static let zero = EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
+
+    public init(top: Double = 0, leading: Double = 0, bottom: Double = 0, trailing: Double = 0) {
+        self.top = top
+        self.leading = leading
+        self.bottom = bottom
+        self.trailing = trailing
+    }
+
+    public init(edges: Edge.Set, length: Double) {
+        self.top = edges.contains(.top) ? length : 0
+        self.leading = edges.contains(.leading) ? length : 0
+        self.bottom = edges.contains(.bottom) ? length : 0
+        self.trailing = edges.contains(.trailing) ? length : 0
+    }
+}
+
+public enum HorizontalAlignment: String, Equatable, Hashable, Sendable {
+    case leading
+    case center
+    case trailing
+}
+
+public enum VerticalAlignment: String, Equatable, Hashable, Sendable {
+    case top
+    case center
+    case bottom
+}
+
+public struct Alignment: Equatable, Hashable, Sendable {
+    public var horizontal: HorizontalAlignment
+    public var vertical: VerticalAlignment
+
+    public init(horizontal: HorizontalAlignment, vertical: VerticalAlignment) {
+        self.horizontal = horizontal
+        self.vertical = vertical
+    }
+
+    public static let topLeading = Alignment(horizontal: .leading, vertical: .top)
+    public static let top = Alignment(horizontal: .center, vertical: .top)
+    public static let topTrailing = Alignment(horizontal: .trailing, vertical: .top)
+    public static let leading = Alignment(horizontal: .leading, vertical: .center)
+    public static let center = Alignment(horizontal: .center, vertical: .center)
+    public static let trailing = Alignment(horizontal: .trailing, vertical: .center)
+    public static let bottomLeading = Alignment(horizontal: .leading, vertical: .bottom)
+    public static let bottom = Alignment(horizontal: .center, vertical: .bottom)
+    public static let bottomTrailing = Alignment(horizontal: .trailing, vertical: .bottom)
+}
+
+public struct FrameConstraints: Equatable, Hashable, Sendable {
+    public var width: Double?
+    public var height: Double?
+    public var minWidth: Double?
+    public var idealWidth: Double?
+    public var maxWidth: Double?
+    public var minHeight: Double?
+    public var idealHeight: Double?
+    public var maxHeight: Double?
+    public var alignment: Alignment
+
+    public init(
+        width: Double? = nil,
+        height: Double? = nil,
+        minWidth: Double? = nil,
+        idealWidth: Double? = nil,
+        maxWidth: Double? = nil,
+        minHeight: Double? = nil,
+        idealHeight: Double? = nil,
+        maxHeight: Double? = nil,
+        alignment: Alignment = .center
+    ) {
+        self.width = width
+        self.height = height
+        self.minWidth = minWidth
+        self.idealWidth = idealWidth
+        self.maxWidth = maxWidth
+        self.minHeight = minHeight
+        self.idealHeight = idealHeight
+        self.maxHeight = maxHeight
+        self.alignment = alignment
+    }
+}
+
+public struct Font: Equatable, Hashable, Sendable {
+    public enum TextStyle: String, Equatable, Hashable, Sendable {
+        case largeTitle
+        case title
+        case title2
+        case title3
+        case headline
+        case subheadline
+        case body
+        case callout
+        case footnote
+        case caption
+    }
+
+    public enum Weight: String, Equatable, Hashable, Sendable {
+        case ultraLight, thin, light, regular, medium, semibold, bold, heavy, black
+    }
+
+    public enum Design: String, Equatable, Hashable, Sendable {
+        case `default`, serif, rounded, monospaced
+    }
+
+    public var style: TextStyle?
+    public var pointSize: Double
+    public var weight: Weight
+    public var design: Design
+
+    public init(style: TextStyle? = nil, pointSize: Double, weight: Weight = .regular, design: Design = .default) {
+        self.style = style
+        self.pointSize = pointSize
+        self.weight = weight
+        self.design = design
+    }
+
+    public static let largeTitle = Font(style: .largeTitle, pointSize: 34, weight: .bold)
+    public static let title = Font(style: .title, pointSize: 28, weight: .semibold)
+    public static let title2 = Font(style: .title2, pointSize: 22, weight: .semibold)
+    public static let title3 = Font(style: .title3, pointSize: 20, weight: .medium)
+    public static let headline = Font(style: .headline, pointSize: 17, weight: .semibold)
+    public static let subheadline = Font(style: .subheadline, pointSize: 15, weight: .regular)
+    public static let body = Font(style: .body, pointSize: 14, weight: .regular)
+    public static let callout = Font(style: .callout, pointSize: 13, weight: .regular)
+    public static let footnote = Font(style: .footnote, pointSize: 12, weight: .regular)
+    public static let caption = Font(style: .caption, pointSize: 11, weight: .regular)
+
+    public static func system(size: Double, weight: Weight = .regular, design: Design = .default) -> Font {
+        Font(style: nil, pointSize: size, weight: weight, design: design)
+    }
+
+    public func bold() -> Font {
+        var copy = self
+        copy.weight = .bold
+        return copy
+    }
+
+    public func monospaced() -> Font {
+        var copy = self
+        copy.design = .monospaced
+        return copy
+    }
+}
+
+public struct ColorValue: Equatable, Hashable, Sendable {
+    public enum Semantic: String, Equatable, Hashable, Sendable {
+        case primary
+        case secondary
+        case accent
+        case clear
+        case red
+        case green
+        case blue
+        case orange
+        case yellow
+        case purple
+        case gray
+        case white
+        case black
+        case custom
+    }
+
+    public var semantic: Semantic
+    public var red: Double
+    public var green: Double
+    public var blue: Double
+    public var opacity: Double
+
+    public init(semantic: Semantic, red: Double = 0, green: Double = 0, blue: Double = 0, opacity: Double = 1) {
+        self.semantic = semantic
+        self.red = red
+        self.green = green
+        self.blue = blue
+        self.opacity = opacity
+    }
+
+    public static let primary = ColorValue(semantic: .primary)
+    public static let secondary = ColorValue(semantic: .secondary, opacity: 0.7)
+    public static let accentColor = ColorValue(semantic: .accent, red: 0.0, green: 0.478, blue: 1.0)
+    public static let clear = ColorValue(semantic: .clear, opacity: 0)
+    public static let red = ColorValue(semantic: .red, red: 0.9, green: 0.2, blue: 0.2)
+    public static let green = ColorValue(semantic: .green, red: 0.2, green: 0.75, blue: 0.35)
+    public static let blue = ColorValue(semantic: .blue, red: 0.1, green: 0.45, blue: 0.95)
+    public static let orange = ColorValue(semantic: .orange, red: 0.95, green: 0.55, blue: 0.1)
+    public static let yellow = ColorValue(semantic: .yellow, red: 0.95, green: 0.8, blue: 0.1)
+    public static let purple = ColorValue(semantic: .purple, red: 0.6, green: 0.3, blue: 0.85)
+    public static let gray = ColorValue(semantic: .gray, red: 0.55, green: 0.55, blue: 0.58)
+    public static let white = ColorValue(semantic: .white, red: 1, green: 1, blue: 1)
+    public static let black = ColorValue(semantic: .black, red: 0, green: 0, blue: 0)
+
+    public static func rgba(red: Double, green: Double, blue: Double, opacity: Double = 1) -> ColorValue {
+        ColorValue(semantic: .custom, red: red, green: green, blue: blue, opacity: opacity)
+    }
+}

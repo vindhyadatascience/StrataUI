@@ -1,0 +1,380 @@
+import Foundation
+
+/// Declarative-to-imperative reconciler driving any `DesktopBackend` (WinUI 3, GTK4+libadwaita,
+/// or `MockBackend`) from standard SwiftUI `View` hierarchies.
+@MainActor
+public final class Reconciler {
+    public let backend: any DesktopBackend
+
+    public private(set) var rootNode: ViewNode?
+    public private(set) var renderPassCount: Int = 0
+
+    private var nextNodeID: UInt64 = 1
+    private var nodesByID: [UInt64: ViewNode] = [:]
+    private var dirtyNodes: [UInt64: ViewNode] = [:]
+    private var flushScheduled: Bool = false
+    private let observationQueue = ObservationDirtyQueue()
+
+    /// Root environment values inherited by the entire view tree.
+    public var rootEnvironment: EnvironmentValues
+
+    public init(backend: any DesktopBackend, environment: EnvironmentValues = EnvironmentValues()) {
+        self.backend = backend
+        self.rootEnvironment = environment
+    }
+
+    /// Mounts a root SwiftUI view onto the backend, creating its live native widget tree.
+    public func mount<V: View>(_ rootView: V) {
+        if let existing = rootNode {
+            unmountNode(existing)
+            rootNode = nil
+        }
+        renderPassCount += 1
+        let node = reconcile(
+            view: rootView,
+            existing: nil,
+            identity: .root,
+            environment: rootEnvironment,
+            modifiers: ModifierContext(),
+            parent: nil
+        )
+        rootNode = node
+        syncRootWidget()
+    }
+
+    /// Updates the mounted root view with a new view value, preserving state and live widgets
+    /// wherever structural identity matches.
+    public func update<V: View>(_ rootView: V) {
+        renderPassCount += 1
+        let node = reconcile(
+            view: rootView,
+            existing: rootNode,
+            identity: .root,
+            environment: rootEnvironment,
+            modifiers: ModifierContext(),
+            parent: nil
+        )
+        rootNode = node
+        syncRootWidget()
+    }
+
+    /// Tears down the entire live tree and destroys all native widgets.
+    public func unmount() {
+        if let existing = rootNode {
+            unmountNode(existing)
+            rootNode = nil
+        }
+        backend.setRoot(nil)
+        dirtyNodes.removeAll()
+        nodesByID.removeAll()
+    }
+
+    /// Flushes any dirty nodes invalidated by `@State` mutations or `@Observable` property changes.
+    public func flushIfNeeded() {
+        drainObservationQueue()
+        guard !dirtyNodes.isEmpty else { return }
+
+        renderPassCount += 1
+        // Drain in creation/top-down order so parent updates run before child updates.
+        while !dirtyNodes.isEmpty {
+            let sortedIDs = dirtyNodes.keys.sorted()
+            for id in sortedIDs {
+                guard let node = dirtyNodes.removeValue(forKey: id) else { continue }
+                guard nodesByID[id] != nil else { continue } // Already unmounted
+                node.isDirty = false
+                node.reevaluateSelf?()
+            }
+            drainObservationQueue()
+        }
+        syncRootWidget()
+    }
+
+    // MARK: - Internal Scheduling
+
+    func scheduleDirtyNode(_ node: ViewNode) {
+        dirtyNodes[node.nodeID] = node
+        scheduleFlushIfNeeded()
+    }
+
+    private func scheduleFlushIfNeeded() {
+        guard !flushScheduled else { return }
+        flushScheduled = true
+        backend.scheduleFlush { [weak self] in
+            guard let self else { return }
+            self.flushScheduled = false
+            self.flushIfNeeded()
+        }
+    }
+
+    private func drainObservationQueue() {
+        let ids = observationQueue.drain()
+        for id in ids {
+            if let node = nodesByID[id] {
+                node.isDirty = true
+                dirtyNodes[id] = node
+            }
+        }
+    }
+
+    private func syncRootWidget() {
+        guard let rootNode else {
+            backend.setRoot(nil)
+            return
+        }
+        let handles = rootNode.collectWidgetHandles()
+        backend.setRoot(handles.first)
+    }
+
+    // MARK: - Core Reconciliation
+
+    func reconcile<V: View>(
+        view: V,
+        existing: ViewNode?,
+        identity: ViewIdentity,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext,
+        parent: ViewNode?
+    ) -> ViewNode {
+        let typeID = ObjectIdentifier(V.self)
+        let node: ViewNode
+
+        if let existing, existing.identity == identity, existing.viewTypeID == typeID {
+            node = existing
+        } else {
+            if let existing {
+                unmountNode(existing)
+            }
+            node = allocateNode(identity: identity, viewTypeID: typeID, parent: parent)
+        }
+
+        node.parent = parent
+        node.environment = environment
+
+        if let builtin = view as? any _BuiltinView {
+            builtin._reconcile(
+                into: node,
+                reconciler: self,
+                environment: environment,
+                modifiers: modifiers
+            )
+            // Keep reevaluation closure up to date in case a modifier/parent triggers refresh.
+            node.reevaluateSelf = { [weak self, weak node] in
+                guard let self, let node else { return }
+                builtin._reconcile(
+                    into: node,
+                    reconciler: self,
+                    environment: node.environment,
+                    modifiers: modifiers
+                )
+                self.propagateChildAttachmentUpward(from: node)
+            }
+        } else {
+            reconcileComposite(
+                view: view,
+                node: node,
+                environment: environment,
+                modifiers: modifiers
+            )
+        }
+
+        return node
+    }
+
+    private func reconcileComposite<V: View>(
+        view: V,
+        node: ViewNode,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        // Install @State and @Environment properties before evaluating body.
+        installDynamicProperties(of: view, into: node, environment: environment)
+
+        let nodeID = node.nodeID
+        let queue = observationQueue
+
+        // Evaluate `view.body` inside `Observation.withObservationTracking` so any
+        // `@Observable` property read automatically invalidates only this node.
+        let bodyView: V.Body = ObservationBridge.track {
+            view.body
+        } onChange: { [weak self] in
+            queue.markDirty(nodeID)
+            Task { @MainActor [weak self] in
+                self?.scheduleFlushIfNeeded()
+            }
+        }
+
+        let childIdentity = node.identity.appending(.slot(0))
+        let existingChild = node.childrenByIdentity[childIdentity]
+
+        let childNode = reconcile(
+            view: bodyView,
+            existing: existingChild,
+            identity: childIdentity,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+
+        replaceChildren(of: node, with: [childNode])
+
+        node.reevaluateSelf = { [weak self, weak node] in
+            guard let self, let node else { return }
+            self.reconcileComposite(
+                view: view,
+                node: node,
+                environment: node.environment,
+                modifiers: modifiers
+            )
+            self.propagateChildAttachmentUpward(from: node)
+        }
+    }
+
+    private func installDynamicProperties<V>(of view: V, into node: ViewNode, environment: EnvironmentValues) {
+        let mirror = Mirror(reflecting: view)
+        var stateSlot = 0
+        for child in mirror.children {
+            if let stateProp = child.value as? any StatePropertyInstallable {
+                stateProp.installState(into: node, slot: stateSlot)
+                stateSlot += 1
+            } else if let envProp = child.value as? any EnvironmentPropertyInstallable {
+                envProp.installEnvironment(environment)
+            }
+        }
+    }
+
+    // MARK: - Native Widget Diffing Helpers
+
+    func upsertWidget(
+        on node: ViewNode,
+        descriptor: WidgetDescriptor,
+        action: (@MainActor () -> Void)? = nil,
+        boolChanged: (@MainActor (Bool) -> Void)? = nil,
+        textChanged: (@MainActor (String) -> Void)? = nil,
+        selectionChanged: (@MainActor (Int) -> Void)? = nil
+    ) -> WidgetHandle {
+        let handle: WidgetHandle
+        if let existingHandle = node.widgetHandle {
+            handle = existingHandle
+            if node.lastDescriptor != descriptor {
+                backend.updateWidget(handle, descriptor: descriptor)
+                node.lastDescriptor = descriptor
+            }
+        } else {
+            handle = backend.createWidget(descriptor)
+            node.widgetHandle = handle
+            node.lastDescriptor = descriptor
+        }
+
+        backend.setAction(action, for: handle)
+        backend.setBoolChanged(boolChanged, for: handle)
+        backend.setTextChanged(textChanged, for: handle)
+        backend.setSelectionChanged(selectionChanged, for: handle)
+        return handle
+    }
+
+    func attachChildren(_ childNodes: [ViewNode], to containerNode: ViewNode) {
+        replaceChildren(of: containerNode, with: childNodes)
+        syncNativeChildren(of: containerNode)
+    }
+
+    func syncNativeChildren(of containerNode: ViewNode) {
+        guard let handle = containerNode.widgetHandle else { return }
+        let childHandles = containerNode.children.flatMap { $0.collectWidgetHandles() }
+        if containerNode.lastAttachedChildHandles != childHandles {
+            backend.setChildren(childHandles, of: handle)
+            containerNode.lastAttachedChildHandles = childHandles
+        }
+    }
+
+    func propagateChildAttachmentUpward(from node: ViewNode) {
+        var cursor = node.parent
+        while let current = cursor {
+            if current.widgetHandle != nil {
+                syncNativeChildren(of: current)
+                return
+            }
+            cursor = current.parent
+        }
+        syncRootWidget()
+    }
+
+    func replaceChildren(of node: ViewNode, with newChildren: [ViewNode]) {
+        let newIdentitySet = Set(newChildren.map(\.identity))
+        for oldChild in node.children where !newIdentitySet.contains(oldChild.identity) {
+            unmountNode(oldChild)
+        }
+        node.children = newChildren
+        var map: [ViewIdentity: ViewNode] = [:]
+        map.reserveCapacity(newChildren.count)
+        for child in newChildren {
+            map[child.identity] = child
+        }
+        node.childrenByIdentity = map
+    }
+
+    func allocateNode(identity: ViewIdentity, viewTypeID: ObjectIdentifier, parent: ViewNode?) -> ViewNode {
+        let id = nextNodeID
+        nextNodeID += 1
+        let node = ViewNode(nodeID: id, identity: identity, viewTypeID: viewTypeID, reconciler: self)
+        node.parent = parent
+        nodesByID[id] = node
+        return node
+    }
+
+    func unmountNode(_ node: ViewNode) {
+        for child in node.children {
+            unmountNode(child)
+        }
+        node.children.removeAll()
+        node.childrenByIdentity.removeAll()
+        if let handle = node.widgetHandle {
+            backend.destroyWidget(handle)
+            node.widgetHandle = nil
+            node.lastDescriptor = nil
+            node.lastAttachedChildHandles.removeAll()
+        }
+        node.stateBackings.removeAll()
+        node.reevaluateSelf = nil
+        dirtyNodes.removeValue(forKey: node.nodeID)
+        nodesByID.removeValue(forKey: node.nodeID)
+    }
+}
+
+/// Accumulated modifier properties passed down to the next concrete widget node.
+public struct ModifierContext: Equatable, Sendable {
+    public var padding: EdgeInsets?
+    public var frame: FrameConstraints?
+    public var font: Font?
+    public var foregroundColor: ColorValue?
+    public var backgroundColor: ColorValue?
+    public var opacity: Double?
+    public var isDisabled: Bool?
+    public var navigationTitle: String?
+    public var keyboardShortcut: KeyboardShortcutDescriptor?
+    public var accessibilityLabel: String?
+    public var helpText: String?
+
+    public init() {}
+
+    @MainActor
+    public func applying(to properties: inout WidgetProperties, environment: EnvironmentValues) {
+        if let padding { properties.padding = padding }
+        if let frame { properties.frame = frame }
+        let resolvedFont = font ?? environment.font
+        if let resolvedFont { properties.font = resolvedFont }
+        let resolvedFG = foregroundColor ?? environment.foregroundColor
+        if let resolvedFG {
+            properties.foregroundColor = resolvedFG
+        }
+        if let backgroundColor { properties.backgroundColor = backgroundColor }
+        if let opacity { properties.opacity = opacity }
+        let disabled = isDisabled ?? (!environment.isEnabled)
+        if disabled {
+            properties.isDisabled = true
+        }
+        if let navigationTitle { properties.navigationTitle = navigationTitle }
+        if let keyboardShortcut { properties.keyboardShortcut = keyboardShortcut }
+        if let accessibilityLabel { properties.accessibilityLabel = accessibilityLabel }
+        if let helpText { properties.helpText = helpText }
+    }
+}

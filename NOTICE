@@ -1,0 +1,31 @@
+StrataUI
+Copyright 2026 StrataUI Contributors
+
+This product is licensed under the Apache License, Version 2.0.
+
+Acknowledgments and Ecosystem Attributions
+------------------------------------------
+StrataUI is an independent open-source project inspired by and designed
+to interoperate with the broader cross-platform Swift UI ecosystem:
+
+- Skip (`skiptools/skip-fuse-ui`, `skiptools/skip-ui`), Apache-2.0 License
+  Skip pioneered zero-abstraction-tax SwiftUI on Apple paired with native
+  platform UI on Android (Jetpack Compose). StrataUI aligns its SwiftUI
+  API compatibility surface with Apple SwiftUI and SkipFuseUI.
+  StrataUI is not affiliated with or endorsed by Skip Tools, Inc.
+
+- SwiftCrossUI (`moreSwift/swift-cross-ui`), MIT License
+  Architectural inspiration for pure-Swift declarative-to-imperative desktop
+  backends (`WinUIBackend` for WinUI 3, `GtkBackend` for GTK4) and packaging
+  workflows with Swift Bundler.
+
+- swift-winrt (`thebrowsercompany/swift-winrt`)
+  Pure-Swift WinRT/COM projection tooling for driving WinUI 3 and the Windows
+  App SDK directly from Swift on Windows without a .NET runtime.
+
+- Adwaita for Swift (`AparokshaUI/adwaita-swift`), MIT License
+  Inspiration for idiomatic GNOME HIG / libadwaita integration from Swift.
+
+Any code directly adapted from third-party repositories in future milestones
+must retain its original copyright headers and license terms in the respective
+source files and be listed here.

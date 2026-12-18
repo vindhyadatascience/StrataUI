@@ -1,0 +1,160 @@
+/// Deterministic, in-memory `DesktopBackend` for cross-platform unit testing of the
+/// reconciler, state storage, `@Observable` invalidation, and minimal imperative patching.
+@MainActor
+public final class MockBackend: DesktopBackend {
+    public let backendName = "MockBackend"
+
+    public struct MutationStats: Equatable, Sendable {
+        public var createCount = 0
+        public var updateCount = 0
+        public var destroyCount = 0
+        public var setChildrenCount = 0
+        public var setRootCount = 0
+    }
+
+    public struct WidgetRecord: Equatable, Sendable {
+        public var handle: WidgetHandle
+        public var descriptor: WidgetDescriptor
+        public var children: [WidgetHandle]
+    }
+
+    public private(set) var stats = MutationStats()
+    public private(set) var widgets: [WidgetHandle: WidgetRecord] = [:]
+    public private(set) var rootHandle: WidgetHandle?
+
+    private var nextID: UInt64 = 1
+    private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var boolHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var textHandlers: [WidgetHandle: @MainActor (String) -> Void] = [:]
+    private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
+    private var pendingFlushes: [@MainActor () -> Void] = []
+
+    /// When `true` (default), `scheduleFlush` executes immediately for ergonomic synchronous tests.
+    /// Set to `false` to explicitly test coalescing and deferred flush batching via `drainFlushes()`.
+    public var autoFlush: Bool
+
+    public init(autoFlush: Bool = true) {
+        self.autoFlush = autoFlush
+    }
+
+    public func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle {
+        let handle = WidgetHandle(rawValue: nextID)
+        nextID += 1
+        stats.createCount += 1
+        widgets[handle] = WidgetRecord(handle: handle, descriptor: descriptor, children: [])
+        return handle
+    }
+
+    public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
+        stats.updateCount += 1
+        if var record = widgets[handle] {
+            record.descriptor = descriptor
+            widgets[handle] = record
+        }
+    }
+
+    public func destroyWidget(_ handle: WidgetHandle) {
+        stats.destroyCount += 1
+        widgets.removeValue(forKey: handle)
+        actions.removeValue(forKey: handle)
+        boolHandlers.removeValue(forKey: handle)
+        textHandlers.removeValue(forKey: handle)
+        selectionHandlers.removeValue(forKey: handle)
+    }
+
+    public func setChildren(_ children: [WidgetHandle], of parent: WidgetHandle) {
+        stats.setChildrenCount += 1
+        if var record = widgets[parent] {
+            record.children = children
+            widgets[parent] = record
+        }
+    }
+
+    public func setRoot(_ handle: WidgetHandle?) {
+        stats.setRootCount += 1
+        rootHandle = handle
+    }
+
+    public func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
+        actions[handle] = action
+    }
+
+    public func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
+        boolHandlers[handle] = handler
+    }
+
+    public func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {
+        textHandlers[handle] = handler
+    }
+
+    public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
+        selectionHandlers[handle] = handler
+    }
+
+    public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
+        guard let record = widgets[handle] else { return .zero }
+        return DefaultMetricEstimator.estimate(descriptor: record.descriptor, proposal: proposal)
+    }
+
+    public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {
+        if autoFlush {
+            callback()
+        } else {
+            pendingFlushes.append(callback)
+        }
+    }
+
+    /// Runs all queued flushes when `autoFlush == false`.
+    public func drainFlushes() {
+        while !pendingFlushes.isEmpty {
+            let batch = pendingFlushes
+            pendingFlushes.removeAll()
+            for fn in batch {
+                fn()
+            }
+        }
+    }
+
+    // MARK: - Test Interaction Helpers
+
+    public func tap(_ handle: WidgetHandle) {
+        actions[handle]?()
+    }
+
+    public func setToggle(_ handle: WidgetHandle, isOn: Bool) {
+        boolHandlers[handle]?(isOn)
+    }
+
+    public func enterText(_ handle: WidgetHandle, text: String) {
+        textHandlers[handle]?(text)
+    }
+
+    public func selectOption(_ handle: WidgetHandle, index: Int) {
+        selectionHandlers[handle]?(index)
+    }
+
+    /// Finds all live widgets matching a predicate in depth-first traversal from `rootHandle`.
+    public func findWidgets(where predicate: (WidgetRecord) -> Bool) -> [WidgetRecord] {
+        guard let root = rootHandle else { return [] }
+        var results: [WidgetRecord] = []
+        func visit(_ handle: WidgetHandle) {
+            guard let record = widgets[handle] else { return }
+            if predicate(record) {
+                results.append(record)
+            }
+            for child in record.children {
+                visit(child)
+            }
+        }
+        visit(root)
+        return results
+    }
+
+    public func findFirst(kind: WidgetKind) -> WidgetRecord? {
+        findWidgets { $0.descriptor.kind == kind }.first
+    }
+
+    public func resetStats() {
+        stats = MutationStats()
+    }
+}

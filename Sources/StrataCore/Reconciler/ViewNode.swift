@@ -1,0 +1,73 @@
+/// Retained imperative node representing one mounted `View` in the live reconciler graph.
+@MainActor
+public final class ViewNode {
+    public let nodeID: UInt64
+    public let identity: ViewIdentity
+    public let viewTypeID: ObjectIdentifier
+
+    weak var reconciler: Reconciler?
+    weak var parent: ViewNode?
+
+    /// Persistent `@State` backing storage keyed by property declaration slot.
+    var stateBackings: [Int: AnyObject] = [:]
+
+    /// Inherited environment at the time this node was last reconciled.
+    var environment: EnvironmentValues = EnvironmentValues()
+
+    /// Live native widget handle owned by this node (if this node renders a primitive/container widget).
+    public internal(set) var widgetHandle: WidgetHandle?
+
+    /// Last `WidgetDescriptor` sent to the backend (used for minimal diff patching).
+    var lastDescriptor: WidgetDescriptor?
+
+    /// Last child widget handles attached to `widgetHandle`.
+    var lastAttachedChildHandles: [WidgetHandle] = []
+
+    /// Child reconciler nodes (ordered).
+    var children: [ViewNode] = []
+
+    /// Keyed child lookup for O(1) structural / `ForEach` reconciliation.
+    var childrenByIdentity: [ViewIdentity: ViewNode] = [:]
+
+    /// Stored closure to re-reconcile this node when its own `@State` or tracked `@Observable` changes.
+    var reevaluateSelf: (@MainActor () -> Void)?
+
+    /// Stored previous value for `.onChange(of:)` modifiers.
+    var previousObservedValue: Any?
+
+    /// Tracks whether `.onAppear` has already fired for this node's lifetime.
+    var hasAppeared: Bool = false
+
+    /// Whether this node is currently marked dirty for the next flush.
+    var isDirty: Bool = false
+
+    init(
+        nodeID: UInt64,
+        identity: ViewIdentity,
+        viewTypeID: ObjectIdentifier,
+        reconciler: Reconciler
+    ) {
+        self.nodeID = nodeID
+        self.identity = identity
+        self.viewTypeID = viewTypeID
+        self.reconciler = reconciler
+    }
+
+    func markDirty() {
+        isDirty = true
+        reconciler?.scheduleDirtyNode(self)
+    }
+
+    /// Collects the immediate native `WidgetHandle`s rendered by this node or its transparent descendants
+    /// (e.g., composite user `View`s, `TupleView`, `Group`, `ForEach`, `ConditionalView`).
+    func collectWidgetHandles() -> [WidgetHandle] {
+        if let handle = widgetHandle {
+            return [handle]
+        }
+        var result: [WidgetHandle] = []
+        for child in children {
+            result.append(contentsOf: child.collectWidgetHandles())
+        }
+        return result
+    }
+}
