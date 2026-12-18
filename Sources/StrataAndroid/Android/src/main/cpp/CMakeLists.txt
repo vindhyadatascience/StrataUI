@@ -4,7 +4,7 @@ project(strata_android_jni C)
 add_library(strata_jni SHARED strata_jni.c)
 
 target_include_directories(strata_jni PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../include
 )
 
 # `strata_android_*` symbols are supplied at runtime by the host app's Swift-compiled
