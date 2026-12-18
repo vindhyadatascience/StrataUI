@@ -253,6 +253,7 @@ public final class Reconciler {
         action: (@MainActor () -> Void)? = nil,
         boolChanged: (@MainActor (Bool) -> Void)? = nil,
         textChanged: (@MainActor (String) -> Void)? = nil,
+        doubleChanged: (@MainActor (Double) -> Void)? = nil,
         selectionChanged: (@MainActor (Int) -> Void)? = nil
     ) -> WidgetHandle {
         let handle: WidgetHandle
@@ -271,6 +272,7 @@ public final class Reconciler {
         backend.setAction(action, for: handle)
         backend.setBoolChanged(boolChanged, for: handle)
         backend.setTextChanged(textChanged, for: handle)
+        backend.setDoubleChanged(doubleChanged, for: handle)
         backend.setSelectionChanged(selectionChanged, for: handle)
         return handle
     }
@@ -325,6 +327,9 @@ public final class Reconciler {
     }
 
     func unmountNode(_ node: ViewNode) {
+        node.activeTask?.cancel()
+        node.activeTask = nil
+        node.lastTaskID = nil
         for child in node.children {
             unmountNode(child)
         }
@@ -350,8 +355,21 @@ public struct ModifierContext: Equatable, Sendable {
     public var font: Font?
     public var foregroundColor: ColorValue?
     public var backgroundColor: ColorValue?
+    public var tintColor: ColorValue?
     public var opacity: Double?
     public var isDisabled: Bool?
+    public var isBold: Bool?
+    public var isItalic: Bool?
+    public var lineLimit: Int?
+    public var textAlignment: TextAlignment?
+    public var cornerRadius: Double?
+    public var buttonStyleName: String?
+    public var textFieldStyleName: String?
+    public var pickerStyleName: String?
+    public var listStyleName: String?
+    public var searchText: String?
+    public var searchPrompt: String?
+    public var badgeText: String?
     public var navigationTitle: String?
     public var keyboardShortcut: KeyboardShortcutDescriptor?
     public var accessibilityLabel: String?
@@ -370,11 +388,24 @@ public struct ModifierContext: Equatable, Sendable {
             properties.foregroundColor = resolvedFG
         }
         if let backgroundColor { properties.backgroundColor = backgroundColor }
+        if let tintColor { properties.tintColor = tintColor }
         if let opacity { properties.opacity = opacity }
         let disabled = isDisabled ?? (!environment.isEnabled)
         if disabled {
             properties.isDisabled = true
         }
+        if let isBold { properties.isBold = isBold }
+        if let isItalic { properties.isItalic = isItalic }
+        if let lineLimit { properties.lineLimit = lineLimit }
+        if let textAlignment { properties.textAlignment = textAlignment }
+        if let cornerRadius { properties.cornerRadius = cornerRadius }
+        if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
+        if let textFieldStyleName { properties.textFieldStyleName = textFieldStyleName }
+        if let pickerStyleName { properties.pickerStyleName = pickerStyleName }
+        if let listStyleName { properties.listStyleName = listStyleName }
+        if let searchText { properties.searchText = searchText }
+        if let searchPrompt { properties.searchPrompt = searchPrompt }
+        if let badgeText { properties.badgeText = badgeText }
         if let navigationTitle { properties.navigationTitle = navigationTitle }
         if let keyboardShortcut { properties.keyboardShortcut = keyboardShortcut }
         if let accessibilityLabel { properties.accessibilityLabel = accessibilityLabel }

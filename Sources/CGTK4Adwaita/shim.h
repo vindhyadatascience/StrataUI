@@ -114,6 +114,45 @@ static inline void strata_scrolled_window_set_child(GtkWidget *scroller, GtkWidg
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), child);
 }
 
+static inline void strata_frame_set_child(GtkWidget *frame, GtkWidget *child) {
+    if (child && gtk_widget_get_parent(child) != NULL) {
+        gtk_widget_unparent(child);
+    }
+    gtk_frame_set_child(GTK_FRAME(frame), child);
+}
+
+static inline void strata_expander_set_child(GtkWidget *expander, GtkWidget *child) {
+    if (child && gtk_widget_get_parent(child) != NULL) {
+        gtk_widget_unparent(child);
+    }
+    gtk_expander_set_child(GTK_EXPANDER(expander), child);
+}
+
+static inline void strata_expander_set_expanded(GtkWidget *expander, gboolean expanded) {
+    gtk_expander_set_expanded(GTK_EXPANDER(expander), expanded);
+}
+
+static inline void strata_button_set_child(GtkWidget *button, GtkWidget *child) {
+    if (child && gtk_widget_get_parent(child) != NULL) {
+        gtk_widget_unparent(child);
+    }
+    gtk_button_set_child(GTK_BUTTON(button), child);
+}
+
+static inline void strata_range_set_value(GtkWidget *scale, double value) {
+    gtk_range_set_value(GTK_RANGE(scale), value);
+}
+
+static inline void strata_spin_button_set_value(GtkWidget *spin, double value) {
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin), value);
+}
+
+static inline void strata_status_page_configure(GtkWidget *page, const char *title, const char *desc, const char *icon) {
+    adw_status_page_set_title(ADW_STATUS_PAGE(page), title ? title : "");
+    adw_status_page_set_description(ADW_STATUS_PAGE(page), desc ? desc : "");
+    adw_status_page_set_icon_name(ADW_STATUS_PAGE(page), icon ? icon : "dialog-information-symbolic");
+}
+
 static inline void strata_list_box_clear_and_append(GtkWidget *listBox, GtkWidget *const *children, int count) {
     GtkWidget *child = gtk_widget_get_first_child(listBox);
     while (child) {

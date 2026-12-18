@@ -1,0 +1,131 @@
+import Foundation
+import SwiftUI
+
+/// Unmodified, 100% vanilla `import SwiftUI` screen with ZERO StrataUI imports and ZERO `#if` guards.
+///
+/// - On macOS/iOS: compiles directly against Apple's real `SwiftUI` framework.
+/// - On Linux: compiles against `StrataUI` (`StrataCore` + live `StrataGTK` GTK4/libadwaita).
+/// - On Windows: compiles against `StrataUI` (`StrataCore` + `StrataWinUI` WinUI 3).
+/// - On Android: compiles against `StrataUI` (`StrataCore` + `StrataAndroid` Compose Material 3).
+@MainActor
+public struct DropInSampleView: View {
+    @State private var username = "ada"
+    @State private var password = ""
+    @State private var notes = "Shared SwiftUI notes"
+    @State private var searchText = ""
+    @State private var threshold: Double = 0.5
+    @State private var replicas: Int = 2
+    @State private var notificationsEnabled = true
+    @State private var advancedExpanded = true
+    @State private var showSheet = false
+    @State private var showAlert = false
+    @State private var loadedCount = 0
+
+    public init() {}
+
+    public var body: some View {
+        NavigationSplitView {
+            List {
+                Section("Workspace") {
+                    NavigationLink("Overview") {
+                        Text("Overview Detail")
+                    }
+                    Label("Metrics", systemImage: "chart.bar")
+                        .badge(replicas)
+                }
+            }
+            .listStyle(.sidebar)
+            .searchable(text: $searchText, prompt: "Filter items")
+        } detail: {
+            NavigationStack {
+                Form {
+                    Section("Account") {
+                        TextField("Username", text: $username)
+                            .textFieldStyle(.roundedBorder)
+                        SecureField("API Key", text: $password)
+                        Toggle("Notifications", isOn: $notificationsEnabled)
+                    }
+
+                    Section("Parameters") {
+                        Slider(value: $threshold, in: 0...1, step: 0.1)
+                        Stepper("Replicas: \(replicas)", value: $replicas, in: 1...10)
+                        DisclosureGroup("Advanced", isExpanded: $advancedExpanded) {
+                            GroupBox("Notes") {
+                                TextEditor(text: $notes)
+                                    .frame(height: 80)
+                            }
+                        }
+                    }
+
+                    Section("Preview") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Loaded \(loadedCount) records")
+                                .font(.headline)
+                                .bold()
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+
+                            HStack(spacing: 8) {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(.blue)
+                                    .frame(width: 24, height: 24)
+                                Circle()
+                                    .fill(.green)
+                                    .frame(width: 16, height: 16)
+                                Spacer()
+                                Link("Docs", destination: URL(string: "https://github.com/vindhyadatascience/StrataUI")!)
+                            }
+
+                            Grid {
+                                GridRow {
+                                    Text("Status")
+                                    Text(notificationsEnabled ? "Active" : "Muted")
+                                }
+                            }
+
+                            Button(action: { showSheet = true }) {
+                                Label("Inspect", systemImage: "info.circle")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.blue)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .shadow(radius: 2)
+
+                            Button("Reset", role: .destructive) {
+                                showAlert = true
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            EmptyView()
+                        }
+                    }
+                }
+                .navigationTitle("Drop-In SwiftUI")
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu("Actions", systemImage: "plus") {
+                            Button("Refresh") { loadedCount += 1 }
+                        }
+                    }
+                }
+                .sheet(isPresented: $showSheet) {
+                    ContentUnavailableView(
+                        "No Extra Details",
+                        systemImage: "doc",
+                        description: Text("Rendered from unmodified SwiftUI source.")
+                    )
+                }
+                .alert("Reset settings?", isPresented: $showAlert) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Reset", role: .destructive) {
+                        replicas = 2
+                    }
+                }
+                .task {
+                    loadedCount = 1
+                }
+            }
+        }
+    }
+}

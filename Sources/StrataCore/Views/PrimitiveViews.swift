@@ -34,24 +34,56 @@ public struct Text: _BuiltinView {
 
 // MARK: - Button
 
-public struct Button: _BuiltinView {
+public enum ButtonRole: String, Equatable, Hashable, Sendable {
+    case destructive
+    case cancel
+}
+
+public struct Button<LabelView: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let title: String
+    public let title: String?
     public let systemImage: String?
+    public let role: ButtonRole?
     public let action: @MainActor () -> Void
+    private let customLabel: LabelView?
 
-    public init(_ title: String, action: @escaping @MainActor () -> Void) {
-        self.title = title
+    public init(
+        role: ButtonRole? = nil,
+        action: @escaping @MainActor () -> Void,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        self.title = nil
         self.systemImage = nil
+        self.role = role
         self.action = action
+        self.customLabel = label()
     }
 
-    public init(_ title: String, systemImage: String, action: @escaping @MainActor () -> Void) {
+    public init(
+        _ title: String,
+        role: ButtonRole? = nil,
+        action: @escaping @MainActor () -> Void
+    ) where LabelView == Text {
+        self.title = title
+        self.systemImage = nil
+        self.role = role
+        self.action = action
+        self.customLabel = nil
+    }
+
+    public init(
+        _ title: String,
+        systemImage: String,
+        role: ButtonRole? = nil,
+        action: @escaping @MainActor () -> Void
+    ) where LabelView == StrataCore.Label {
         self.title = title
         self.systemImage = systemImage
+        self.role = role
         self.action = action
+        self.customLabel = nil
     }
 
     func _reconcile(
@@ -63,6 +95,7 @@ public struct Button: _BuiltinView {
         var props = WidgetProperties()
         props.title = title
         props.systemImage = systemImage
+        props.buttonRole = role?.rawValue
         modifiers.applying(to: &props, environment: environment)
         let isDisabled = props.isDisabled ?? false
         let actionClosure = action
@@ -71,6 +104,18 @@ public struct Button: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .button, properties: props),
             action: isDisabled ? nil : actionClosure
         )
+        if let customLabel {
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: customLabel,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+        }
     }
 }
 

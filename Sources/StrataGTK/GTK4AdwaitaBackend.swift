@@ -93,21 +93,36 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         case .button: return "GtkButton"
         case .toggle: return "GtkSwitch"
         case .textField: return "GtkEntry"
+        case .secureField: return "GtkPasswordEntry"
+        case .textEditor: return "GtkTextView"
+        case .slider: return "GtkScale"
+        case .stepper: return "GtkSpinButton"
+        case .link: return "GtkLinkButton"
         case .image: return "GtkImage"
         case .progress: return "GtkSpinner"
         case .divider: return "GtkSeparator"
         case .spacer: return "GtkBox(expand)"
         case .color: return "GtkDrawingArea"
+        case .shape: return "GtkBox(.strata-shape)"
         case .picker: return "GtkDropDown"
+        case .contentUnavailable: return "AdwStatusPage"
         case .vStack: return "GtkBox(GTK_ORIENTATION_VERTICAL)"
         case .hStack: return "GtkBox(GTK_ORIENTATION_HORIZONTAL)"
         case .zStack: return "GtkOverlay"
+        case .grid: return "GtkBox(GTK_ORIENTATION_VERTICAL)"
+        case .gridRow: return "GtkBox(GTK_ORIENTATION_HORIZONTAL)"
         case .scrollView: return "GtkScrolledWindow"
         case .list: return "GtkListBox(.boxed-list)"
+        case .form: return "GtkBox(.strata-form)"
         case .section: return "AdwPreferencesGroup"
+        case .disclosureGroup: return "GtkExpander"
+        case .groupBox: return "GtkFrame"
+        case .menu: return "GtkMenuButton"
         case .navigationStack: return "AdwNavigationView"
         case .navigationSplitView: return "AdwNavigationSplitView"
+        case .navigationLink: return "GtkButton(.flat)"
         case .tabView: return "AdwViewStack+AdwViewSwitcher"
+        case .toolbar: return "AdwHeaderBar"
         case .group: return "GtkBox"
         case .window: return "AdwApplicationWindow"
         case .sheet: return "AdwDialog"
@@ -213,7 +228,7 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         }
         let childPtrs: [UnsafeMutablePointer<GtkWidget>?] = children.map { nativePointers[$0] }
         switch descriptor.kind {
-        case .vStack, .hStack, .group, .section, .tabView, .navigationStack, .sheet, .alert:
+        case .vStack, .hStack, .grid, .gridRow, .form, .group, .section, .tabView, .navigationStack, .toolbar, .sheet, .alert:
             childPtrs.withUnsafeBufferPointer { buf in
                 strata_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
@@ -223,6 +238,14 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             }
         case .scrollView:
             strata_scrolled_window_set_child(parentPtr, childPtrs.first ?? nil)
+        case .groupBox:
+            strata_frame_set_child(parentPtr, childPtrs.first ?? nil)
+        case .disclosureGroup:
+            strata_expander_set_child(parentPtr, childPtrs.first ?? nil)
+        case .button, .navigationLink:
+            if let first = childPtrs.first ?? nil {
+                strata_button_set_child(parentPtr, first)
+            }
         case .navigationSplitView:
             let sidebar = childPtrs.count > 0 ? childPtrs[0] : nil
             let detail = childPtrs.count > 1 ? childPtrs[1] : nil
@@ -429,6 +452,25 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             return gtk_switch_new()
         case .textField:
             return gtk_entry_new()
+        case .secureField:
+            return gtk_password_entry_new()
+        case .textEditor:
+            return gtk_text_view_new()
+        case .slider:
+            let lo = descriptor.properties.rangeLower ?? 0
+            let hi = descriptor.properties.rangeUpper ?? 1
+            let step = descriptor.properties.stepValue ?? ((hi - lo) / 100.0)
+            return gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, lo, hi, max(0.001, step))
+        case .stepper:
+            let lo = descriptor.properties.rangeLower ?? -1_000_000
+            let hi = descriptor.properties.rangeUpper ?? 1_000_000
+            let step = descriptor.properties.stepValue ?? 1
+            return gtk_spin_button_new_with_range(lo, hi, max(0.001, step))
+        case .link:
+            return gtk_link_button_new_with_label(
+                descriptor.properties.urlString ?? "https://example.com",
+                descriptor.properties.title ?? ""
+            )
         case .image:
             let icon = Self.freedesktopIconName(for: descriptor.properties.systemImage ?? "")
             return gtk_image_new_from_icon_name(icon)
@@ -447,14 +489,16 @@ public final class GTK4AdwaitaBackend: StrataBackend {
                 gtk_widget_set_vexpand(spacer, 1)
             }
             return spacer
-        case .color:
+        case .color, .shape:
             return gtk_drawing_area_new()
-        case .picker:
+        case .picker, .menu:
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4)
-        case .vStack, .section, .group, .tabView, .navigationStack, .sheet, .alert:
+        case .contentUnavailable:
+            return adw_status_page_new()
+        case .vStack, .grid, .form, .section, .group, .tabView, .navigationStack, .toolbar, .sheet, .alert:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
             return gtk_box_new(GTK_ORIENTATION_VERTICAL, spacing)
-        case .hStack:
+        case .hStack, .gridRow:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, spacing)
         case .zStack:
@@ -463,8 +507,14 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             return gtk_scrolled_window_new()
         case .list:
             return gtk_list_box_new()
+        case .disclosureGroup:
+            return gtk_expander_new(descriptor.properties.title ?? "")
+        case .groupBox:
+            return gtk_frame_new(descriptor.properties.title)
         case .navigationSplitView:
             return adw_navigation_split_view_new()
+        case .navigationLink:
+            return gtk_button_new_with_label(descriptor.properties.title ?? "")
         case .window:
             return gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)
         }
@@ -482,8 +532,10 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         switch descriptor.kind {
         case .text:
             strata_label_set_text(ptr, props.text)
-        case .button:
-            strata_button_set_label(ptr, props.title)
+        case .button, .navigationLink:
+            if let title = props.title {
+                strata_button_set_label(ptr, title)
+            }
         case .toggle:
             strata_switch_set_active(ptr, (props.isOn ?? false) ? 1 : 0)
         case .textField:
@@ -493,6 +545,25 @@ public final class GTK4AdwaitaBackend: StrataBackend {
                 strata_entry_set_text(ptr, desired)
             }
             strata_entry_set_placeholder(ptr, props.placeholder)
+        case .secureField:
+            let current = String(cString: strata_entry_get_text(ptr))
+            let desired = props.text ?? ""
+            if current != desired {
+                strata_entry_set_text(ptr, desired)
+            }
+        case .slider:
+            if let val = props.doubleValue {
+                strata_range_set_value(ptr, val)
+            }
+        case .stepper:
+            if let val = props.doubleValue {
+                strata_spin_button_set_value(ptr, val)
+            }
+        case .disclosureGroup:
+            strata_expander_set_expanded(ptr, (props.isExpanded ?? true) ? 1 : 0)
+        case .contentUnavailable:
+            let icon = Self.freedesktopIconName(for: props.systemImage ?? "info.circle")
+            strata_status_page_configure(ptr, props.title ?? "", props.subtitle ?? "", icon)
         case .image:
             let icon = Self.freedesktopIconName(for: props.systemImage ?? "")
             strata_image_set_icon(ptr, icon)

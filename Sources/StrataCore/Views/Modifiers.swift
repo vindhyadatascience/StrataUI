@@ -378,4 +378,23 @@ public extension View {
     ) -> AlertPresentationView<Self> {
         AlertPresentationView(content: self, title: title, message: message, isPresented: isPresented)
     }
+
+    func alert<Actions: View>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> Actions
+    ) -> AlertPresentationView<Self> {
+        _ = actions
+        return AlertPresentationView(content: self, title: title, message: nil, isPresented: isPresented)
+    }
+
+    func alert<Actions: View, Message: View>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> Actions,
+        @ViewBuilder message: () -> Message
+    ) -> AlertPresentationView<Self> {
+        _ = (actions, message)
+        return AlertPresentationView(content: self, title: title, message: nil, isPresented: isPresented)
+    }
 }

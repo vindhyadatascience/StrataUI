@@ -26,6 +26,7 @@ public final class MockBackend: DesktopBackend {
     private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
     private var boolHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var textHandlers: [WidgetHandle: @MainActor (String) -> Void] = [:]
+    private var doubleHandlers: [WidgetHandle: @MainActor (Double) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var pendingFlushes: [@MainActor () -> Void] = []
 
@@ -59,6 +60,7 @@ public final class MockBackend: DesktopBackend {
         actions.removeValue(forKey: handle)
         boolHandlers.removeValue(forKey: handle)
         textHandlers.removeValue(forKey: handle)
+        doubleHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
     }
 
@@ -85,6 +87,10 @@ public final class MockBackend: DesktopBackend {
 
     public func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {
         textHandlers[handle] = handler
+    }
+
+    public func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {
+        doubleHandlers[handle] = handler
     }
 
     public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
@@ -127,6 +133,10 @@ public final class MockBackend: DesktopBackend {
 
     public func enterText(_ handle: WidgetHandle, text: String) {
         textHandlers[handle]?(text)
+    }
+
+    public func setDoubleValue(_ handle: WidgetHandle, value: Double) {
+        doubleHandlers[handle]?(value)
     }
 
     public func selectOption(_ handle: WidgetHandle, index: Int) {

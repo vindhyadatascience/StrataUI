@@ -134,6 +134,12 @@ public enum HorizontalAlignment: String, Equatable, Hashable, Sendable {
     case trailing
 }
 
+public enum TextAlignment: String, Equatable, Hashable, Sendable {
+    case leading
+    case center
+    case trailing
+}
+
 public enum VerticalAlignment: String, Equatable, Hashable, Sendable {
     case top
     case center

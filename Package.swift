@@ -6,6 +6,21 @@ var strataGTKDependencies: [Target.Dependency] = ["StrataCore"]
 strataGTKDependencies.append("CGTK4Adwaita")
 #endif
 
+var dropInSampleDependencies: [Target.Dependency] = []
+var testDependencies: [Target.Dependency] = [
+    "StrataCore",
+    "StrataAdaptive",
+    "StrataAndroid",
+    "StrataWinUI",
+    "StrataGTK",
+    "StrataUI",
+    "DropInSwiftUISample",
+]
+
+#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+dropInSampleDependencies.append("SwiftUI")
+#endif
+
 var packageTargets: [Target] = [
     // Platform-agnostic SwiftUI API surface, declarative-to-imperative reconciler,
     // state/observation tracking, layout solver, and headless MockBackend.
@@ -13,7 +28,7 @@ var packageTargets: [Target] = [
         name: "StrataCore",
         path: "Sources/StrataCore"
     ),
-    // Shared Layer-2 Adaptive Foundation for StrataCore (Windows/Linux/headless):
+    // Shared Layer-2 Adaptive Foundation for StrataCore (Windows/Linux/Android/headless):
     // PlatformCapabilities, AdaptiveShell, AdaptiveTable, AdaptiveActionBar.
     .target(
         name: "StrataAdaptive",
@@ -56,6 +71,14 @@ var packageTargets: [Target] = [
         ],
         path: "Sources/StrataUI"
     ),
+    // Unmodified `import SwiftUI` sample target:
+    // - Compiles against real Apple SwiftUI on macOS/iOS
+    // - Compiles against the StrataUI `SwiftUI` shim on Linux, Windows, and Android
+    .target(
+        name: "DropInSwiftUISample",
+        dependencies: dropInSampleDependencies,
+        path: "Examples/DropInSwiftUISample"
+    ),
     .executableTarget(
         name: "CounterDemo",
         dependencies: ["StrataCore", "StrataAdaptive"],
@@ -63,10 +86,20 @@ var packageTargets: [Target] = [
     ),
     .testTarget(
         name: "StrataCoreTests",
-        dependencies: ["StrataCore", "StrataAdaptive", "StrataAndroid", "StrataWinUI", "StrataGTK", "StrataUI"],
+        dependencies: testDependencies,
         path: "Tests/StrataCoreTests"
     ),
 ]
+
+#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+packageTargets.append(
+    .target(
+        name: "SwiftUI",
+        dependencies: ["StrataUI"],
+        path: "Sources/SwiftUIShim"
+    )
+)
+#endif
 
 #if os(Linux)
 packageTargets.append(
@@ -82,37 +115,25 @@ packageTargets.append(
 )
 #endif
 
+var packageProducts: [Product] = [
+    .library(name: "StrataUI", targets: ["StrataUI"]),
+    .library(name: "StrataCore", targets: ["StrataCore"]),
+    .library(name: "StrataAdaptive", targets: ["StrataAdaptive"]),
+    .library(name: "StrataWinUI", targets: ["StrataWinUI"]),
+    .library(name: "StrataGTK", targets: ["StrataGTK"]),
+    .library(name: "StrataAndroid", targets: ["StrataAndroid"]),
+]
+
+#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+packageProducts.append(.library(name: "SwiftUI", targets: ["SwiftUI"]))
+#endif
+
 let package = Package(
     name: "StrataUI",
     platforms: [
         .macOS(.v14),
         .iOS(.v17),
     ],
-    products: [
-        .library(
-            name: "StrataUI",
-            targets: ["StrataUI"]
-        ),
-        .library(
-            name: "StrataCore",
-            targets: ["StrataCore"]
-        ),
-        .library(
-            name: "StrataAdaptive",
-            targets: ["StrataAdaptive"]
-        ),
-        .library(
-            name: "StrataWinUI",
-            targets: ["StrataWinUI"]
-        ),
-        .library(
-            name: "StrataGTK",
-            targets: ["StrataGTK"]
-        ),
-        .library(
-            name: "StrataAndroid",
-            targets: ["StrataAndroid"]
-        ),
-    ],
+    products: packageProducts,
     targets: packageTargets
 )

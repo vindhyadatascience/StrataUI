@@ -9,33 +9,48 @@ public struct WidgetHandle: Hashable, Sendable, CustomStringConvertible {
     public var description: String { "Widget#\(rawValue)" }
 }
 
-/// Semantic kind of a native widget managed by a desktop backend.
+/// Semantic kind of a native widget managed by a desktop or mobile backend.
 public enum WidgetKind: String, Equatable, Hashable, Sendable {
     // Leaf controls
     case text
     case button
     case toggle
     case textField
+    case secureField
+    case textEditor
+    case slider
+    case stepper
+    case link
     case image
     case progress
     case divider
     case spacer
     case color
+    case shape
     case picker
+    case contentUnavailable
 
     // Layout & containers
     case vStack
     case hStack
     case zStack
+    case grid
+    case gridRow
     case scrollView
     case list
+    case form
     case section
+    case disclosureGroup
+    case groupBox
+    case menu
     case group
 
-    // Adaptive navigation & desktop chrome
+    // Adaptive navigation & desktop/mobile chrome
     case navigationStack
     case navigationSplitView
+    case navigationLink
     case tabView
+    case toolbar
     case window
     case sheet
     case alert
@@ -72,6 +87,16 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var placeholder: String?
     public var systemImage: String?
     public var isOn: Bool?
+    public var doubleValue: Double?
+    public var rangeLower: Double?
+    public var rangeUpper: Double?
+    public var stepValue: Double?
+    public var urlString: String?
+    public var isExpanded: Bool?
+    public var buttonRole: String?
+    public var subtitle: String?
+    public var shapeKind: String?
+    public var cornerRadius: Double?
     public var selectedIndex: Int?
     public var options: [String]?
     public var spacing: Double?
@@ -88,8 +113,20 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var font: Font?
     public var foregroundColor: ColorValue?
     public var backgroundColor: ColorValue?
+    public var tintColor: ColorValue?
     public var opacity: Double?
     public var isDisabled: Bool?
+    public var isBold: Bool?
+    public var isItalic: Bool?
+    public var lineLimit: Int?
+    public var textAlignment: TextAlignment?
+    public var buttonStyleName: String?
+    public var textFieldStyleName: String?
+    public var pickerStyleName: String?
+    public var listStyleName: String?
+    public var searchText: String?
+    public var searchPrompt: String?
+    public var badgeText: String?
     public var navigationTitle: String?
     public var keyboardShortcut: KeyboardShortcutDescriptor?
     public var accessibilityLabel: String?
@@ -130,6 +167,7 @@ public protocol DesktopBackend: AnyObject {
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle)
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle)
+    func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle)
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle)
 
     func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize
@@ -140,6 +178,7 @@ public extension DesktopBackend {
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {}
+    func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {}
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {}
 }
 

@@ -67,14 +67,15 @@ public struct AdaptiveActionBar: View {
 
     @ViewBuilder
     private func actionButton(for action: AdaptiveAction) -> some View {
-        let base: Button = {
-            if let icon = action.systemImage {
-                return Button(action.title, systemImage: icon, action: action.handler)
-            } else {
-                return Button(action.title, action: action.handler)
-            }
-        }()
+        if let icon = action.systemImage {
+            decoratedButton(Button(action.title, systemImage: icon, action: action.handler), for: action)
+        } else {
+            decoratedButton(Button(action.title, action: action.handler), for: action)
+        }
+    }
 
+    @ViewBuilder
+    private func decoratedButton<V: View>(_ base: V, for action: AdaptiveAction) -> some View {
         if capabilities.hasKeyboardShortcuts, let shortcut = action.shortcut, let firstChar = shortcut.key.first {
             base
                 .keyboardShortcut(KeyEquivalent(firstChar), modifiers: shortcut.modifiers)

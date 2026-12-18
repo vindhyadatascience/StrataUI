@@ -38,6 +38,12 @@ public final class ViewNode {
     /// Tracks whether `.onAppear` has already fired for this node's lifetime.
     var hasAppeared: Bool = false
 
+    /// Structured concurrency task managed by `.task` / `.task(id:)`, auto-cancelled on unmount.
+    var activeTask: Task<Void, Never>?
+
+    /// Last task identity value for `.task(id:)` restart detection.
+    var lastTaskID: AnyHashable?
+
     /// Whether this node is currently marked dirty for the next flush.
     var isDirty: Bool = false
 
