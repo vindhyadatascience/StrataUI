@@ -22,6 +22,8 @@ public struct DropInSampleView: View {
 
     @AppStorage("strata.sample.theme") private var savedTheme = "system"
     @FocusState private var focusedField: FocusField?
+    @State private var navPath = NavigationPath()
+    @State private var selectedEnv = "dev"
     @State private var username = "ada"
     @State private var password = ""
     @State private var notes = "Shared SwiftUI notes"
@@ -50,7 +52,7 @@ public struct DropInSampleView: View {
             .listStyle(.sidebar)
             .searchable(text: $searchText, prompt: "Filter items")
         } detail: {
-            NavigationStack {
+            NavigationStack(path: $navPath) {
                 Form {
                     Section("Account") {
                         TextField("Username", text: $username)
@@ -59,6 +61,12 @@ public struct DropInSampleView: View {
                         SecureField("API Key", text: $password)
                             .focused($focusedField, equals: .apiKey)
                         Toggle("Notifications", isOn: $notificationsEnabled)
+                        Picker("Environment", selection: $selectedEnv) {
+                            Text("Dev").tag("dev")
+                            Text("Staging").tag("staging")
+                            Text("Prod").tag("prod")
+                        }
+                        .pickerStyle(.segmented)
                         Text("Theme: \(savedTheme)")
                     }
 
@@ -119,6 +127,8 @@ public struct DropInSampleView: View {
                                 showAlert = true
                             }
                             .buttonStyle(.bordered)
+
+                            NavigationLink("Open Build Report", value: selectedEnv)
                         }
                         .overlay(alignment: .topTrailing) {
                             EmptyView()
@@ -126,6 +136,9 @@ public struct DropInSampleView: View {
                     }
                 }
                 .navigationTitle("Drop-In SwiftUI")
+                .navigationDestination(for: String.self) { envName in
+                    Text("Report for \(envName)")
+                }
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Menu("Actions", systemImage: "plus") {

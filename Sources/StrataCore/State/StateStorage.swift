@@ -60,6 +60,7 @@ private struct ForegroundStyleKey: EnvironmentKey {
 public struct EnvironmentValues {
     private var storage: [ObjectIdentifier: Any] = [:]
     public var dismiss: DismissAction = DismissAction()
+    var navigationCoordinator: NavigationCoordinator? = nil
 
     public init() {}
 

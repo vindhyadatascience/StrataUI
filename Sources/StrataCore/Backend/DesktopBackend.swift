@@ -101,6 +101,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var cornerRadius: Double?
     public var selectedIndex: Int?
     public var options: [String]?
+    public var tabIcons: [String]?
+    public var canGoBack: Bool?
+    public var navigationDepth: Int?
     public var spacing: Double?
     public var horizontalAlignment: HorizontalAlignment?
     public var verticalAlignment: VerticalAlignment?

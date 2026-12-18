@@ -190,51 +190,6 @@ public struct TextField: _BuiltinView {
     }
 }
 
-// MARK: - Picker
-
-public struct Picker<SelectionValue: Hashable>: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
-    public let title: String
-    public let options: [(label: String, value: SelectionValue)]
-    private let selection: Binding<SelectionValue>
-
-    public init(
-        _ title: String,
-        selection: Binding<SelectionValue>,
-        options: [(label: String, value: SelectionValue)]
-    ) {
-        self.title = title
-        self.selection = selection
-        self.options = options
-    }
-
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        var props = WidgetProperties()
-        props.title = title
-        props.options = options.map(\.label)
-        props.selectedIndex = options.firstIndex(where: { $0.value == selection.wrappedValue })
-        modifiers.applying(to: &props, environment: environment)
-        let opts = options
-        let binding = selection
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .picker, properties: props),
-            selectionChanged: { idx in
-                if idx >= 0 && idx < opts.count {
-                    binding.wrappedValue = opts[idx].value
-                }
-            }
-        )
-    }
-}
-
 // MARK: - Image & Label
 
 public struct Image: _BuiltinView {

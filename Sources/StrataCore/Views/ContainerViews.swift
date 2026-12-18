@@ -285,42 +285,6 @@ public struct Group<Content: View>: _BuiltinView {
 
 // MARK: - Adaptive Desktop & Mobile Navigation Containers
 
-public struct NavigationStack<Root: View>: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
-    public let root: Root
-
-    public init(@ViewBuilder root: () -> Root) {
-        self.root = root()
-    }
-
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        var props = WidgetProperties()
-        modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .navigationStack, properties: props)
-        )
-        let childIdentity = node.identity.appending(.slot(0))
-        let existing = node.childrenByIdentity[childIdentity]
-        let childNode = reconciler.reconcile(
-            view: root,
-            existing: existing,
-            identity: childIdentity,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-        reconciler.attachChildren([childNode], to: node)
-    }
-}
-
 /// Adaptive split-view container mapping to:
 /// - WinUI 3 `NavigationView` (`PaneDisplayMode.Auto`) on Windows
 /// - libadwaita `AdwNavigationSplitView` on Linux
@@ -374,41 +338,5 @@ public struct NavigationSplitView<Sidebar: View, Detail: View>: _BuiltinView {
         )
 
         reconciler.attachChildren([sidebarNode, detailNode], to: node)
-    }
-}
-
-public struct TabView<Content: View>: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
-    public let content: Content
-
-    public init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        var props = WidgetProperties()
-        modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .tabView, properties: props)
-        )
-        let childIdentity = node.identity.appending(.slot(0))
-        let existing = node.childrenByIdentity[childIdentity]
-        let childNode = reconciler.reconcile(
-            view: content,
-            existing: existing,
-            identity: childIdentity,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-        reconciler.attachChildren([childNode], to: node)
     }
 }

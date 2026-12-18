@@ -200,8 +200,8 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
     public var body: Never { fatalError() }
 
     public let data: Data
-    private let idProvider: (Data.Element) -> ID
-    private let content: @MainActor (Data.Element) -> Content
+    let idProvider: (Data.Element) -> ID
+    let content: @MainActor (Data.Element) -> Content
 
     public init(
         _ data: Data,

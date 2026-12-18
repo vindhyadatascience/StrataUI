@@ -285,11 +285,6 @@ public extension View {
         ModifierView(content: self) { $0.badgeText = label }
     }
 
-    func tag<V: Hashable>(_ tag: V) -> Self {
-        _ = tag
-        return self
-    }
-
     func onSubmit(_ action: @escaping @MainActor () -> Void) -> Self {
         _ = action
         return self

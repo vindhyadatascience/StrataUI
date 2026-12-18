@@ -395,60 +395,6 @@ public struct GroupBox<Content: View>: _BuiltinView {
     }
 }
 
-public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
-    public let title: String?
-    private let label: LabelView?
-    public let destination: Destination
-
-    public init(
-        @ViewBuilder destination: () -> Destination,
-        @ViewBuilder label: () -> LabelView
-    ) {
-        self.title = nil
-        self.label = label()
-        self.destination = destination()
-    }
-
-    public init(
-        _ title: String,
-        @ViewBuilder destination: () -> Destination
-    ) where LabelView == Text {
-        self.title = title
-        self.label = nil
-        self.destination = destination()
-    }
-
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        var props = WidgetProperties()
-        props.title = title
-        modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .navigationLink, properties: props)
-        )
-        if let label {
-            let childID = node.identity.appending(.slot(0))
-            let childNode = reconciler.reconcile(
-                view: label,
-                existing: node.childrenByIdentity[childID],
-                identity: childID,
-                environment: environment,
-                modifiers: ModifierContext(),
-                parent: node
-            )
-            reconciler.attachChildren([childNode], to: node)
-        }
-    }
-}
-
 // MARK: - Lazy Stacks & Grid
 
 public struct LazyVStack<Content: View>: View {

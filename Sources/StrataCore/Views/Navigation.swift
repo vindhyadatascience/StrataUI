@@ -1,0 +1,538 @@
+// SwiftUI-compatible NavigationPath, interactive NavigationStack (push/pop + path binding),
+// NavigationLink (destination & value forms), and .navigationDestination(for: / isPresented:).
+
+// MARK: - NavigationPath
+
+/// Type-erased navigation stack path matching SwiftUI's `NavigationPath`.
+public struct NavigationPath: Equatable {
+    struct Entry: Equatable {
+        let typeID: ObjectIdentifier
+        let value: AnyHashable
+    }
+
+    var entries: [Entry]
+
+    public init() {
+        self.entries = []
+    }
+
+    public init<S: Sequence>(_ elements: S) where S.Element: Hashable {
+        self.entries = elements.map { element in
+            Entry(typeID: ObjectIdentifier(type(of: element)), value: AnyHashable(element))
+        }
+    }
+
+    public var count: Int { entries.count }
+    public var isEmpty: Bool { entries.isEmpty }
+
+    public mutating func append<V: Hashable>(_ value: V) {
+        entries.append(Entry(typeID: ObjectIdentifier(V.self), value: AnyHashable(value)))
+    }
+
+    public mutating func removeLast(_ k: Int = 1) {
+        guard k > 0 else { return }
+        let removeCount = min(k, entries.count)
+        entries.removeLast(removeCount)
+    }
+}
+
+// MARK: - Internal NavigationCoordinator
+
+@MainActor
+final class NavigationCoordinator {
+    enum StackEntry {
+        case value(typeID: ObjectIdentifier, hashable: AnyHashable)
+        case destination(id: Int, title: String?, build: @MainActor () -> AnyView)
+    }
+
+    private var internalEntries: [StackEntry] = []
+    private var nextDestinationID: Int = 1
+    private var destinationFactories: [ObjectIdentifier: @MainActor (AnyHashable) -> AnyView] = [:]
+
+    /// Optional external path adapter when `NavigationStack(path:)` is used.
+    var externalCount: (@MainActor () -> Int)?
+    var externalTop: (@MainActor () -> (ObjectIdentifier, AnyHashable)?)?
+    var externalAppend: (@MainActor (ObjectIdentifier, AnyHashable) -> Bool)?
+    var externalPop: (@MainActor () -> Void)?
+
+    /// Invalidates the owning `NavigationStack` node when internal stack state changes.
+    var onStackChanged: (@MainActor () -> Void)?
+
+    var depth: Int {
+        if let externalCount {
+            return externalCount()
+        }
+        return internalEntries.count
+    }
+
+    var isEmpty: Bool { depth == 0 }
+
+    func registerDestination<Data: Hashable>(
+        for dataType: Data.Type,
+        factory: @escaping @MainActor (Data) -> AnyView
+    ) {
+        destinationFactories[ObjectIdentifier(dataType)] = { anyHash in
+            guard let typed = anyHash.base as? Data else {
+                return AnyView(EmptyView())
+            }
+            return factory(typed)
+        }
+    }
+
+    func push<V: Hashable>(value: V) {
+        let typeID = ObjectIdentifier(V.self)
+        let hashable = AnyHashable(value)
+        if let externalAppend {
+            if externalAppend(typeID, hashable) {
+                onStackChanged?()
+            }
+            return
+        }
+        internalEntries.append(.value(typeID: typeID, hashable: hashable))
+        onStackChanged?()
+    }
+
+    func pushDestination(title: String?, build: @escaping @MainActor () -> AnyView) {
+        let id = nextDestinationID
+        nextDestinationID += 1
+        internalEntries.append(.destination(id: id, title: title, build: build))
+        onStackChanged?()
+    }
+
+    func pop() {
+        if let externalPop {
+            externalPop()
+            onStackChanged?()
+            return
+        }
+        guard !internalEntries.isEmpty else { return }
+        internalEntries.removeLast()
+        onStackChanged?()
+    }
+
+    func popToRoot() {
+        if let externalCount, let externalPop {
+            let count = externalCount()
+            for _ in 0..<count {
+                externalPop()
+            }
+            onStackChanged?()
+            return
+        }
+        guard !internalEntries.isEmpty else { return }
+        internalEntries.removeAll()
+        onStackChanged?()
+    }
+
+    func canResolveTop() -> Bool {
+        if let externalTop {
+            guard let (typeID, _) = externalTop() else { return false }
+            return destinationFactories[typeID] != nil
+        }
+        guard let last = internalEntries.last else { return false }
+        switch last {
+        case .destination:
+            return true
+        case .value(let typeID, _):
+            return destinationFactories[typeID] != nil
+        }
+    }
+
+    func resolveTopDestination() -> (identityKey: AnyHashableSendable, view: AnyView)? {
+        if let externalTop {
+            guard let (typeID, hashable) = externalTop() else { return nil }
+            let depthKey = AnyHashableSendable("path-\(depth)-\(hashable.hashValue)")
+            if let factory = destinationFactories[typeID] {
+                return (depthKey, factory(hashable))
+            }
+            return (depthKey, AnyView(Text(String(describing: hashable.base))))
+        }
+
+        guard let last = internalEntries.last else { return nil }
+        switch last {
+        case .destination(let id, _, let build):
+            return (AnyHashableSendable("dest-\(id)"), build())
+        case .value(let typeID, let hashable):
+            let key = AnyHashableSendable("val-\(depth)-\(hashable.hashValue)")
+            if let factory = destinationFactories[typeID] {
+                return (key, factory(hashable))
+            }
+            return (key, AnyView(Text(String(describing: hashable.base))))
+        }
+    }
+}
+
+// MARK: - NavigationStack
+
+public struct NavigationStack<Root: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    private enum PathMode {
+        case internalStack
+        case navigationPath(Binding<NavigationPath>)
+        case typedArray(
+            count: @MainActor () -> Int,
+            top: @MainActor () -> (ObjectIdentifier, AnyHashable)?,
+            append: @MainActor (ObjectIdentifier, AnyHashable) -> Bool,
+            pop: @MainActor () -> Void
+        )
+    }
+
+    private let pathMode: PathMode
+    public let root: Root
+
+    public init(@ViewBuilder root: () -> Root) {
+        self.pathMode = .internalStack
+        self.root = root()
+    }
+
+    public init(path: Binding<NavigationPath>, @ViewBuilder root: () -> Root) {
+        self.pathMode = .navigationPath(path)
+        self.root = root()
+    }
+
+    public init<Data: Hashable>(path: Binding<[Data]>, @ViewBuilder root: () -> Root) {
+        self.pathMode = .typedArray(
+            count: { path.wrappedValue.count },
+            top: {
+                guard let last = path.wrappedValue.last else { return nil }
+                return (ObjectIdentifier(Data.self), AnyHashable(last))
+            },
+            append: { _, hashable in
+                guard let typed = hashable.base as? Data else { return false }
+                path.wrappedValue.append(typed)
+                return true
+            },
+            pop: {
+                if !path.wrappedValue.isEmpty {
+                    path.wrappedValue.removeLast()
+                }
+            }
+        )
+        self.root = root()
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let coordinator: NavigationCoordinator
+        if let existing = node.stateBackings[0] as? NavigationCoordinator {
+            coordinator = existing
+        } else {
+            let created = NavigationCoordinator()
+            node.stateBackings[0] = created
+            coordinator = created
+        }
+
+        coordinator.onStackChanged = { [weak node] in
+            node?.markDirty()
+        }
+
+        switch pathMode {
+        case .internalStack:
+            coordinator.externalCount = nil
+            coordinator.externalTop = nil
+            coordinator.externalAppend = nil
+            coordinator.externalPop = nil
+        case .navigationPath(let pathBinding):
+            coordinator.externalCount = { pathBinding.wrappedValue.count }
+            coordinator.externalTop = {
+                guard let last = pathBinding.wrappedValue.entries.last else { return nil }
+                return (last.typeID, last.value)
+            }
+            coordinator.externalAppend = { typeID, hashable in
+                pathBinding.wrappedValue.entries.append(
+                    NavigationPath.Entry(typeID: typeID, value: hashable)
+                )
+                return true
+            }
+            coordinator.externalPop = {
+                pathBinding.wrappedValue.removeLast()
+            }
+        case .typedArray(let count, let top, let append, let pop):
+            coordinator.externalCount = count
+            coordinator.externalTop = top
+            coordinator.externalAppend = append
+            coordinator.externalPop = pop
+        }
+
+        var navEnv = environment
+        navEnv.navigationCoordinator = coordinator
+
+        let currentDepth = coordinator.depth
+        var props = WidgetProperties()
+        props.canGoBack = currentDepth > 0
+        props.navigationDepth = currentDepth
+        modifiers.applying(to: &props, environment: environment)
+
+        let backAction: (@MainActor () -> Void)? = if currentDepth > 0 {
+            { @MainActor in coordinator.pop() }
+        } else {
+            nil
+        }
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .navigationStack, properties: props),
+            action: backAction
+        )
+
+        if currentDepth == 0 {
+            let rootID = node.identity.appending(.slot(0))
+            let rootNode = reconciler.reconcile(
+                view: root,
+                existing: node.childrenByIdentity[rootID],
+                identity: rootID,
+                environment: navEnv,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([rootNode], to: node)
+        } else {
+            // If mounted initially with a non-empty path before root reconciled,
+            // reconcile root once to register `.navigationDestination(for:)` factories.
+            if !coordinator.canResolveTop() {
+                let rootID = node.identity.appending(.slot(0))
+                let tempRoot = reconciler.reconcile(
+                    view: root,
+                    existing: node.childrenByIdentity[rootID],
+                    identity: rootID,
+                    environment: navEnv,
+                    modifiers: ModifierContext(),
+                    parent: node
+                )
+                reconciler.replaceChildren(of: node, with: [tempRoot])
+            }
+
+            if let resolved = coordinator.resolveTopDestination() {
+                var destEnv = navEnv
+                destEnv.dismiss = DismissAction {
+                    coordinator.pop()
+                }
+                let destID = node.identity.appending(.explicit(resolved.identityKey))
+                let destNode = reconciler.reconcile(
+                    view: resolved.view,
+                    existing: node.childrenByIdentity[destID],
+                    identity: destID,
+                    environment: destEnv,
+                    modifiers: ModifierContext(),
+                    parent: node
+                )
+                reconciler.attachChildren([destNode], to: node)
+            } else {
+                reconciler.attachChildren([], to: node)
+            }
+        }
+    }
+}
+
+// MARK: - NavigationLink (Destination & Value Forms)
+
+public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    private enum Target {
+        case destination(@MainActor () -> AnyView)
+        case value(@MainActor (NavigationCoordinator) -> Void)
+    }
+
+    public let title: String?
+    private let label: LabelView?
+    private let target: Target
+
+    public init(
+        @ViewBuilder destination: @escaping @MainActor () -> Destination,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        self.title = nil
+        self.label = label()
+        self.target = .destination { AnyView(destination()) }
+    }
+
+    public init(
+        _ title: String,
+        @ViewBuilder destination: @escaping @MainActor () -> Destination
+    ) where LabelView == Text {
+        self.title = title
+        self.label = nil
+        self.target = .destination { AnyView(destination()) }
+    }
+
+    public init<P: Hashable>(
+        value: P?,
+        @ViewBuilder label: () -> LabelView
+    ) where Destination == Never {
+        self.title = nil
+        self.label = label()
+        self.target = .value { coordinator in
+            if let value {
+                coordinator.push(value: value)
+            }
+        }
+    }
+
+    public init<P: Hashable>(
+        _ title: String,
+        value: P?
+    ) where LabelView == Text, Destination == Never {
+        self.title = title
+        self.label = nil
+        self.target = .value { coordinator in
+            if let value {
+                coordinator.push(value: value)
+            }
+        }
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.title = title
+        modifiers.applying(to: &props, environment: environment)
+
+        let isDisabled = props.isDisabled ?? false
+        let coordinator = environment.navigationCoordinator
+        let linkTarget = target
+        let linkTitle = title
+
+        let action: (@MainActor () -> Void)? = if isDisabled {
+            nil
+        } else {
+            {
+                guard let coordinator else { return }
+                switch linkTarget {
+                case .destination(let build):
+                    coordinator.pushDestination(title: linkTitle, build: build)
+                case .value(let pushValue):
+                    pushValue(coordinator)
+                }
+            }
+        }
+
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .navigationLink, properties: props),
+            action: action
+        )
+
+        if let label {
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: label,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+        }
+    }
+}
+
+// MARK: - .navigationDestination Modifiers
+
+public struct NavigationDestinationForTypeView<Content: View, Data: Hashable, Destination: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let dataType: Data.Type
+    let destination: @MainActor (Data) -> Destination
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let builder = destination
+        environment.navigationCoordinator?.registerDestination(for: dataType) { value in
+            AnyView(builder(value))
+        }
+
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+public struct NavigationDestinationPresentedView<Content: View, Destination: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let isPresented: Binding<Bool>
+    let destination: @MainActor () -> Destination
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        if isPresented.wrappedValue {
+            var destEnv = environment
+            let binding = isPresented
+            destEnv.dismiss = DismissAction {
+                binding.wrappedValue = false
+            }
+            let destID = node.identity.appending(.slot(1))
+            let destNode = reconciler.reconcile(
+                view: destination(),
+                existing: node.childrenByIdentity[destID],
+                identity: destID,
+                environment: destEnv,
+                modifiers: modifiers,
+                parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [destNode])
+        } else {
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: content,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: modifiers,
+                parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [childNode])
+        }
+    }
+}
+
+public extension View {
+    func navigationDestination<D: Hashable, C: View>(
+        for data: D.Type,
+        @ViewBuilder destination: @escaping @MainActor (D) -> C
+    ) -> NavigationDestinationForTypeView<Self, D, C> {
+        NavigationDestinationForTypeView(content: self, dataType: data, destination: destination)
+    }
+
+    func navigationDestination<V: View>(
+        isPresented: Binding<Bool>,
+        @ViewBuilder destination: @escaping @MainActor () -> V
+    ) -> NavigationDestinationPresentedView<Self, V> {
+        NavigationDestinationPresentedView(
+            content: self,
+            isPresented: isPresented,
+            destination: destination
+        )
+    }
+}

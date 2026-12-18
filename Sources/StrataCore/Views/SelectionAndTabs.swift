@@ -1,0 +1,494 @@
+// SwiftUI-compatible .tag(...), .tabItem { ... }, interactive TabView(selection:),
+// and @ViewBuilder Picker with automatic option/tag extraction.
+
+// MARK: - Label & Option Extraction Protocols
+
+@MainActor
+struct _ExtractedLabel {
+    var title: String
+    var systemImage: String?
+}
+
+@MainActor
+protocol _LabelDescriptorProvider {
+    func _extractLabel() -> _ExtractedLabel
+}
+
+extension Text: _LabelDescriptorProvider {
+    func _extractLabel() -> _ExtractedLabel {
+        _ExtractedLabel(title: content, systemImage: nil)
+    }
+}
+
+extension Image: _LabelDescriptorProvider {
+    func _extractLabel() -> _ExtractedLabel {
+        _ExtractedLabel(title: "", systemImage: systemName)
+    }
+}
+
+extension Label: _LabelDescriptorProvider {
+    func _extractLabel() -> _ExtractedLabel {
+        _ExtractedLabel(title: title, systemImage: systemImage)
+    }
+}
+
+extension TupleView: _LabelDescriptorProvider {
+    func _extractLabel() -> _ExtractedLabel {
+        var title = ""
+        var systemImage: String?
+        for child in repeat each value {
+            if let provider = child as? any _LabelDescriptorProvider {
+                let extracted = provider._extractLabel()
+                if title.isEmpty && !extracted.title.isEmpty {
+                    title = extracted.title
+                }
+                if systemImage == nil, let icon = extracted.systemImage {
+                    systemImage = icon
+                }
+            }
+        }
+        return _ExtractedLabel(title: title, systemImage: systemImage)
+    }
+}
+
+extension ModifierView: _LabelDescriptorProvider {
+    func _extractLabel() -> _ExtractedLabel {
+        if let provider = content as? any _LabelDescriptorProvider {
+            return provider._extractLabel()
+        }
+        return _ExtractedLabel(title: "", systemImage: nil)
+    }
+}
+
+extension EnvironmentModifierView: _LabelDescriptorProvider {
+    func _extractLabel() -> _ExtractedLabel {
+        if let provider = content as? any _LabelDescriptorProvider {
+            return provider._extractLabel()
+        }
+        return _ExtractedLabel(title: "", systemImage: nil)
+    }
+}
+
+@MainActor
+struct _SelectionEntry {
+    var title: String
+    var systemImage: String?
+    var tag: AnyHashable?
+    var hasTabItem: Bool
+    var buildView: @MainActor () -> AnyView
+}
+
+@MainActor
+protocol _SelectionEntryProvider {
+    func _collectSelectionEntries() -> [_SelectionEntry]
+}
+
+@MainActor
+private func _extractEntries<V: View>(from view: V) -> [_SelectionEntry] {
+    if let provider = view as? any _SelectionEntryProvider {
+        return provider._collectSelectionEntries()
+    }
+    let label: _ExtractedLabel = if let labelProvider = view as? any _LabelDescriptorProvider {
+        labelProvider._extractLabel()
+    } else {
+        _ExtractedLabel(title: "", systemImage: nil)
+    }
+    return [
+        _SelectionEntry(
+            title: label.title,
+            systemImage: label.systemImage,
+            tag: nil,
+            hasTabItem: false,
+            buildView: { AnyView(view) }
+        )
+    ]
+}
+
+// MARK: - TaggedView (.tag) & TabItemView (.tabItem)
+
+public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _SelectionEntryProvider, _LabelDescriptorProvider {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let content: Content
+    public let tagValue: TagValue
+
+    func _extractLabel() -> _ExtractedLabel {
+        if let provider = content as? any _LabelDescriptorProvider {
+            return provider._extractLabel()
+        }
+        return _ExtractedLabel(title: String(describing: tagValue), systemImage: nil)
+    }
+
+    func _collectSelectionEntries() -> [_SelectionEntry] {
+        var entries = _extractEntries(from: content)
+        let boxed = AnyHashable(tagValue)
+        for index in entries.indices {
+            if entries[index].tag == nil {
+                entries[index].tag = boxed
+            }
+            if entries[index].title.isEmpty {
+                entries[index].title = String(describing: tagValue)
+            }
+        }
+        return entries
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+public struct TabItemView<Content: View, LabelContent: View>: _BuiltinView, _SelectionEntryProvider {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let content: Content
+    public let labelContent: LabelContent
+
+    func _collectSelectionEntries() -> [_SelectionEntry] {
+        let extractedLabel: _ExtractedLabel = if let provider = labelContent as? any _LabelDescriptorProvider {
+            provider._extractLabel()
+        } else {
+            _ExtractedLabel(title: "", systemImage: nil)
+        }
+
+        // Preserve any inner `.tag(...)` applied before `.tabItem { ... }`.
+        var innerTag: AnyHashable?
+        if let provider = content as? any _SelectionEntryProvider {
+            innerTag = provider._collectSelectionEntries().first?.tag
+        }
+
+        let capturedContent = content
+        return [
+            _SelectionEntry(
+                title: extractedLabel.title,
+                systemImage: extractedLabel.systemImage,
+                tag: innerTag,
+                hasTabItem: true,
+                buildView: { AnyView(capturedContent) }
+            )
+        ]
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+public extension View {
+    func tag<V: Hashable>(_ tag: V) -> TaggedView<Self, V> {
+        TaggedView(content: self, tagValue: tag)
+    }
+
+    func tabItem<V: View>(@ViewBuilder _ label: () -> V) -> TabItemView<Self, V> {
+        TabItemView(content: self, labelContent: label())
+    }
+}
+
+// MARK: - Structural Provider Conformances
+
+extension EmptyView: _SelectionEntryProvider {
+    func _collectSelectionEntries() -> [_SelectionEntry] { [] }
+}
+
+extension TupleView: _SelectionEntryProvider {
+    func _collectSelectionEntries() -> [_SelectionEntry] {
+        var result: [_SelectionEntry] = []
+        for child in repeat each value {
+            result.append(contentsOf: _extractEntries(from: child))
+        }
+        return result
+    }
+}
+
+extension Group: _SelectionEntryProvider {
+    func _collectSelectionEntries() -> [_SelectionEntry] {
+        _extractEntries(from: content)
+    }
+}
+
+extension OptionalView: _SelectionEntryProvider {
+    func _collectSelectionEntries() -> [_SelectionEntry] {
+        guard let content else { return [] }
+        return _extractEntries(from: content)
+    }
+}
+
+extension ConditionalView: _SelectionEntryProvider {
+    func _collectSelectionEntries() -> [_SelectionEntry] {
+        switch self {
+        case .first(let content):
+            return _extractEntries(from: content)
+        case .second(let content):
+            return _extractEntries(from: content)
+        }
+    }
+}
+
+extension ModifierView: _SelectionEntryProvider {
+    func _collectSelectionEntries() -> [_SelectionEntry] {
+        _extractEntries(from: content)
+    }
+}
+
+extension EnvironmentModifierView: _SelectionEntryProvider {
+    func _collectSelectionEntries() -> [_SelectionEntry] {
+        _extractEntries(from: content)
+    }
+}
+
+extension ForEach: _SelectionEntryProvider {
+    func _collectSelectionEntries() -> [_SelectionEntry] {
+        var result: [_SelectionEntry] = []
+        result.reserveCapacity(data.count)
+        for element in data {
+            let itemView = content(element)
+            var entries = _extractEntries(from: itemView)
+            let implicitTag = AnyHashable(idProvider(element))
+            for index in entries.indices {
+                if entries[index].tag == nil {
+                    entries[index].tag = implicitTag
+                }
+            }
+            result.append(contentsOf: entries)
+        }
+        return result
+    }
+}
+
+// MARK: - Interactive TabView
+
+public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    private let selection: Binding<SelectionValue>?
+    public let content: Content
+
+    public init(
+        selection: Binding<SelectionValue>?,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.selection = selection
+        self.content = content()
+    }
+
+    public init(@ViewBuilder content: () -> Content) where SelectionValue == Int {
+        self.selection = nil
+        self.content = content()
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let entries = _extractEntries(from: content)
+        let usesTabbedSelection = selection != nil || entries.contains(where: \.hasTabItem)
+
+        guard usesTabbedSelection, !entries.isEmpty else {
+            var props = WidgetProperties()
+            modifiers.applying(to: &props, environment: environment)
+            _ = reconciler.upsertWidget(
+                on: node,
+                descriptor: WidgetDescriptor(kind: .tabView, properties: props)
+            )
+            let childIdentity = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: content,
+                existing: node.childrenByIdentity[childIdentity],
+                identity: childIdentity,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+            return
+        }
+
+        // Unmanaged tab index storage when `selection:` is nil
+        let internalIndexBacking: StateBacking<Int>
+        if let existing = node.stateBackings[0] as? StateBacking<Int> {
+            internalIndexBacking = existing
+        } else {
+            let created = StateBacking<Int>(initialValue: 0)
+            created.onDidSet = { [weak node] in
+                node?.markDirty()
+            }
+            node.stateBackings[0] = created
+            internalIndexBacking = created
+        }
+
+        let activeIndex: Int
+        if let selection {
+            let target = AnyHashable(selection.wrappedValue)
+            activeIndex = entries.firstIndex(where: { $0.tag == target }) ?? 0
+        } else {
+            activeIndex = min(max(internalIndexBacking.value, 0), entries.count - 1)
+        }
+
+        var props = WidgetProperties()
+        props.options = entries.enumerated().map { idx, entry in
+            entry.title.isEmpty ? "Tab \(idx + 1)" : entry.title
+        }
+        props.tabIcons = entries.map { $0.systemImage ?? "" }
+        props.selectedIndex = activeIndex
+        modifiers.applying(to: &props, environment: environment)
+
+        let selectionBinding = selection
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .tabView, properties: props),
+            selectionChanged: { newIndex in
+                guard newIndex >= 0 && newIndex < entries.count else { return }
+                if let selectionBinding {
+                    if let typedTag = entries[newIndex].tag?.base as? SelectionValue {
+                        selectionBinding.wrappedValue = typedTag
+                    }
+                } else {
+                    internalIndexBacking.set(newIndex)
+                }
+            }
+        )
+
+        let selectedEntry = entries[activeIndex]
+        let tabIdentityKey: AnyHashableSendable = if let tag = selectedEntry.tag {
+            AnyHashableSendable("tab-\(tag.hashValue)-\(activeIndex)")
+        } else {
+            AnyHashableSendable("tab-\(activeIndex)")
+        }
+        let activeID = node.identity.appending(.explicit(tabIdentityKey))
+        let activeNode = reconciler.reconcile(
+            view: selectedEntry.buildView(),
+            existing: node.childrenByIdentity[activeID],
+            identity: activeID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        reconciler.attachChildren([activeNode], to: node)
+    }
+}
+
+// MARK: - Interactive @ViewBuilder Picker
+
+public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let title: String
+    private let explicitOptions: [(label: String, value: SelectionValue)]?
+    private let content: Content?
+    private let selection: Binding<SelectionValue>
+
+    public init(
+        _ title: String,
+        selection: Binding<SelectionValue>,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.explicitOptions = nil
+        self.content = content()
+        self.selection = selection
+    }
+
+    public init<LabelView: View>(
+        selection: Binding<SelectionValue>,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        let labelView = label()
+        if let provider = labelView as? any _LabelDescriptorProvider {
+            self.title = provider._extractLabel().title
+        } else {
+            self.title = ""
+        }
+        self.explicitOptions = nil
+        self.content = content()
+        self.selection = selection
+    }
+
+    public init(
+        _ title: String,
+        selection: Binding<SelectionValue>,
+        options: [(label: String, value: SelectionValue)]
+    ) where Content == EmptyView {
+        self.title = title
+        self.explicitOptions = options
+        self.content = nil
+        self.selection = selection
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let resolvedOptions: [(label: String, value: SelectionValue)]
+        if let explicitOptions {
+            resolvedOptions = explicitOptions
+        } else if let content {
+            let entries = _extractEntries(from: content)
+            resolvedOptions = entries.compactMap { entry in
+                if let typed = entry.tag?.base as? SelectionValue {
+                    let label = entry.title.isEmpty ? String(describing: typed) : entry.title
+                    return (label: label, value: typed)
+                }
+                if SelectionValue.self == String.self, let labelAsValue = entry.title as? SelectionValue {
+                    return (label: entry.title, value: labelAsValue)
+                }
+                return nil
+            }
+        } else {
+            resolvedOptions = []
+        }
+
+        var props = WidgetProperties()
+        props.title = title
+        props.options = resolvedOptions.map(\.label)
+        props.selectedIndex = resolvedOptions.firstIndex(where: { $0.value == selection.wrappedValue })
+        modifiers.applying(to: &props, environment: environment)
+
+        let binding = selection
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .picker, properties: props),
+            selectionChanged: { idx in
+                if idx >= 0 && idx < resolvedOptions.count {
+                    binding.wrappedValue = resolvedOptions[idx].value
+                }
+            }
+        )
+    }
+}
