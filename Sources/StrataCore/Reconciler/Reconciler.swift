@@ -116,6 +116,16 @@ public final class Reconciler {
         scheduleFlushIfNeeded()
     }
 
+    /// Thread-safe invalidation entry point used by `@Observable` and `ObservableObjectPublisher`.
+    /// Enqueues `nodeID` synchronously so both immediate `flushIfNeeded()` calls and async runloops
+    /// observe the dirty node reliably on macOS, Linux, Windows, and Android.
+    nonisolated func enqueueDirtyNodeFromAnyThread(_ nodeID: UInt64) {
+        observationQueue.markDirty(nodeID)
+        Task { @MainActor [weak self] in
+            self?.scheduleFlushIfNeeded()
+        }
+    }
+
     private func scheduleFlushIfNeeded() {
         guard !flushScheduled else { return }
         flushScheduled = true

@@ -8,12 +8,12 @@ import Foundation
 
 public final class ObservableObjectPublisher: @unchecked Sendable {
     private let lock = NSLock()
-    private var subscribers: [UUID: @MainActor () -> Void] = [:]
+    private var subscribers: [UUID: @Sendable () -> Void] = [:]
 
     public init() {}
 
     @discardableResult
-    public func subscribe(_ handler: @escaping @MainActor () -> Void) -> UUID {
+    public func subscribe(_ handler: @escaping @Sendable () -> Void) -> UUID {
         let token = UUID()
         lock.lock()
         subscribers[token] = handler
@@ -32,19 +32,8 @@ public final class ObservableObjectPublisher: @unchecked Sendable {
         let handlers = Array(subscribers.values)
         lock.unlock()
 
-        guard !handlers.isEmpty else { return }
-        if Thread.isMainThread {
-            MainActor.assumeIsolated {
-                for handler in handlers {
-                    handler()
-                }
-            }
-        } else {
-            Task { @MainActor in
-                for handler in handlers {
-                    handler()
-                }
-            }
+        for handler in handlers {
+            handler()
         }
     }
 }
@@ -159,8 +148,10 @@ private final class ObjectSubscriptionBox {
         }
         unsubscribe?()
         let publisher = object.objectWillChange
-        let token = publisher.subscribe { [weak node] in
-            node?.markDirty()
+        let nodeID = node.nodeID
+        let reconciler = node.reconciler
+        let token = publisher.subscribe { [weak reconciler] in
+            reconciler?.enqueueDirtyNodeFromAnyThread(nodeID)
         }
         subscribedObjectID = objID
         let cancel: () -> Void = {
