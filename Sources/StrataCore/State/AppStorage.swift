@@ -107,10 +107,23 @@ private struct PreferencesStoreKey: EnvironmentKey {
     static var defaultValue: (any PreferencesStore)? { nil }
 }
 
+private struct SceneStorageStoreKey: EnvironmentKey {
+    static var defaultValue: (any PreferencesStore)? { nil }
+}
+
 public extension EnvironmentValues {
     var preferencesStore: any PreferencesStore {
         get { self[PreferencesStoreKey.self] ?? InMemoryPreferencesStore.shared }
         set { self[PreferencesStoreKey.self] = newValue }
+    }
+
+    var sceneStorageStore: any PreferencesStore {
+        get { self[SceneStorageStoreKey.self] ?? InMemoryPreferencesStore.shared }
+        set { self[SceneStorageStoreKey.self] = newValue }
+    }
+
+    internal var hasCustomSceneStorageStore: Bool {
+        self[SceneStorageStoreKey.self] != nil
     }
 }
 
@@ -258,6 +271,120 @@ public struct AppStorage<Value>: StatePropertyInstallable, EnvironmentPropertyIn
             store: store ?? InMemoryPreferencesStore(),
             read: { store, key in store.integer(forKey: key).flatMap { Value(rawValue: $0) } },
             write: { $0.set($1.rawValue, forKey: $2) }
+        )
+    }
+}
+
+// MARK: - @SceneStorage (Per-Window / Per-Scene State Persistence)
+
+@propertyWrapper
+@MainActor
+public struct SceneStorage<Value>: StatePropertyInstallable, EnvironmentPropertyInstallable {
+    private let location: AppStorageLocation<Value>
+
+    public var wrappedValue: Value {
+        get { location.currentValue }
+        nonmutating set { location.setValue(newValue) }
+    }
+
+    public var projectedValue: Binding<Value> {
+        let loc = location
+        return Binding(
+            get: { loc.currentValue },
+            set: { loc.setValue($0) }
+        )
+    }
+
+    func installState(into node: ViewNode, slot: Int) {
+        _ = slot
+        location.ownerNode = node
+    }
+
+    func installEnvironment(_ values: EnvironmentValues) {
+        location.store = values.sceneStorageStore
+    }
+
+    public init(wrappedValue: Value, _ key: String) where Value == Bool {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: wrappedValue,
+            store: InMemoryPreferencesStore(),
+            read: { $0.bool(forKey: $1) },
+            write: { $0.set($1, forKey: $2) }
+        )
+    }
+
+    public init(wrappedValue: Value, _ key: String) where Value == Int {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: wrappedValue,
+            store: InMemoryPreferencesStore(),
+            read: { $0.integer(forKey: $1) },
+            write: { $0.set($1, forKey: $2) }
+        )
+    }
+
+    public init(wrappedValue: Value, _ key: String) where Value == Double {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: wrappedValue,
+            store: InMemoryPreferencesStore(),
+            read: { $0.double(forKey: $1) },
+            write: { $0.set($1, forKey: $2) }
+        )
+    }
+
+    public init(wrappedValue: Value, _ key: String) where Value == String {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: wrappedValue,
+            store: InMemoryPreferencesStore(),
+            read: { $0.string(forKey: $1) },
+            write: { $0.set($1, forKey: $2) }
+        )
+    }
+
+    public init(wrappedValue: Value, _ key: String) where Value == URL {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: wrappedValue,
+            store: InMemoryPreferencesStore(),
+            read: { $0.string(forKey: $1).flatMap { URL(string: $0) } },
+            write: { $0.set($1.absoluteString, forKey: $2) }
+        )
+    }
+
+    public init(wrappedValue: Value, _ key: String)
+    where Value: RawRepresentable, Value.RawValue == String {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: wrappedValue,
+            store: InMemoryPreferencesStore(),
+            read: { store, key in store.string(forKey: key).flatMap { Value(rawValue: $0) } },
+            write: { $0.set($1.rawValue, forKey: $2) }
+        )
+    }
+
+    public init(wrappedValue: Value, _ key: String)
+    where Value: RawRepresentable, Value.RawValue == Int {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: wrappedValue,
+            store: InMemoryPreferencesStore(),
+            read: { store, key in store.integer(forKey: key).flatMap { Value(rawValue: $0) } },
+            write: { $0.set($1.rawValue, forKey: $2) }
+        )
+    }
+
+    public init(_ key: String) where Value == String? {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: InMemoryPreferencesStore(),
+            read: { store, key in store.string(forKey: key) },
+            write: { store, value, key in
+                if let value { store.set(value, forKey: key) } else { store.removeValue(forKey: key) }
+            }
         )
     }
 }

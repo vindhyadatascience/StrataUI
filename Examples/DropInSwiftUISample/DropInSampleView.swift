@@ -21,6 +21,7 @@ public struct DropInSampleView: View {
     }
 
     @AppStorage("strata.sample.theme") private var savedTheme = "system"
+    @SceneStorage("strata.sample.draft") private var draftFilter = ""
     @FocusState private var focusedField: FocusField?
     @State private var navPath = NavigationPath()
     @State private var selectedEnv = "dev"
@@ -181,6 +182,9 @@ public struct DropInSampleView: View {
                 }
                 .task {
                     loadedCount = 1
+                }
+                .onDisappear {
+                    draftFilter = searchText
                 }
             }
         }

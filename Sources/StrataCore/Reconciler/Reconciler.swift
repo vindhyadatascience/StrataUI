@@ -21,7 +21,23 @@ public final class Reconciler {
 
     public init(backend: any DesktopBackend, environment: EnvironmentValues = EnvironmentValues()) {
         self.backend = backend
-        self.rootEnvironment = environment
+        var env = environment
+        if !env.hasCustomSceneStorageStore {
+            env.sceneStorageStore = InMemoryPreferencesStore()
+        }
+        self.rootEnvironment = env
+    }
+
+    /// Dynamically updates the active OS `ColorScheme` (light/dark) and re-reconciles the live tree
+    /// in place without destroying `@State` or recreating unchanged native widgets.
+    public func setColorScheme(_ scheme: ColorScheme) {
+        guard rootEnvironment.colorScheme != scheme else { return }
+        rootEnvironment.colorScheme = scheme
+        if let rootNode {
+            rootNode.environment = rootEnvironment
+            rootNode.markDirty()
+            flushIfNeeded()
+        }
     }
 
     /// Mounts a root SwiftUI view onto the backend, creating its live native widget tree.
@@ -236,12 +252,14 @@ public final class Reconciler {
         let mirror = Mirror(reflecting: view)
         var stateSlot = 0
         for child in mirror.children {
+            // Install environment first so wrappers like @EnvironmentObject and @AppStorage
+            // can resolve their environment-injected dependencies before subscribing state.
+            if let envProp = child.value as? any EnvironmentPropertyInstallable {
+                envProp.installEnvironment(environment)
+            }
             if let stateProp = child.value as? any StatePropertyInstallable {
                 stateProp.installState(into: node, slot: stateSlot)
                 stateSlot += 1
-            }
-            if let envProp = child.value as? any EnvironmentPropertyInstallable {
-                envProp.installEnvironment(environment)
             }
         }
     }
@@ -335,6 +353,15 @@ public final class Reconciler {
         node.lastTaskID = nil
         for child in node.children {
             unmountNode(child)
+        }
+        if let onDisappear = node.onDisappear {
+            node.onDisappear = nil
+            onDisappear()
+        }
+        let cleanups = node.cleanupActions
+        node.cleanupActions.removeAll()
+        for cleanup in cleanups {
+            cleanup()
         }
         node.children.removeAll()
         node.childrenByIdentity.removeAll()

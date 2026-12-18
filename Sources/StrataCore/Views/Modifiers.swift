@@ -119,6 +119,34 @@ public struct OnAppearView<Content: View>: _BuiltinView {
     }
 }
 
+public struct OnDisappearView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let action: (@MainActor () -> Void)?
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        node.onDisappear = action
+        let childIdentity = node.identity.appending(.slot(0))
+        let existing = node.childrenByIdentity[childIdentity]
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: existing,
+            identity: childIdentity,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
 public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -267,6 +295,18 @@ public extension View {
 
     func onAppear(perform action: @escaping @MainActor () -> Void) -> OnAppearView<Self> {
         OnAppearView(content: self, action: action)
+    }
+
+    func onDisappear(perform action: (@MainActor () -> Void)? = nil) -> OnDisappearView<Self> {
+        OnDisappearView(content: self, action: action)
+    }
+
+    func preferredColorScheme(_ colorScheme: ColorScheme?) -> EnvironmentModifierView<Self> {
+        EnvironmentModifierView(content: self) { env in
+            if let colorScheme {
+                env.colorScheme = colorScheme
+            }
+        }
     }
 
     func onChange<V: Equatable>(
