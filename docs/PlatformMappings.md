@@ -12,7 +12,7 @@ against is in [docs/conformance](conformance/README.md), and remaining WinUI gap
 | :--- | :--- | :--- | :--- | :--- |
 | `Text` | `SwiftUI.Text` | Compose `Text` | `TextBlock` | `GtkLabel` |
 | `Button` | `SwiftUI.Button` | Compose `Button` | `Button` (`AccentButtonStyle` for `.borderedProminent`; critical brush for `.destructive`) | `GtkButton` (`.suggested-action` / `.destructive-action`) |
-| `Toggle` | `SwiftUI.Toggle` | Compose `Switch` | `ToggleSwitch` (or `CheckBox` for `.checkbox`) | `GtkSwitch` / `AdwSwitchRow` / `GtkCheckButton` |
+| `Toggle` | `SwiftUI.Toggle` | Compose `Switch` | Row of label + trailing `ToggleSwitch` (or `CheckBox` for `.checkbox`) | `GtkSwitch` / `AdwSwitchRow` / `GtkCheckButton` |
 | `TextField` | `SwiftUI.TextField` | Compose `OutlinedTextField` | `TextBox` | `GtkEntry` / `AdwEntryRow` |
 | `SecureField` | `SwiftUI.SecureField` | Compose `OutlinedTextField` | `PasswordBox` | `GtkPasswordEntry` / `AdwPasswordEntryRow` |
 | `TextEditor` | `SwiftUI.TextEditor` | Compose `BasicTextField` | `TextBox` (`AcceptsReturn = true`) | `GtkTextView` (in `GtkScrolledWindow`) |
@@ -36,7 +36,7 @@ against is in [docs/conformance](conformance/README.md), and remaining WinUI gap
 | `List` | Vertical `StackPanel` of styled rows (selection highlight, stretched row buttons) | `GtkListBox` (`.boxed-list`) / `GtkListView` |
 | `Section` | `ItemsRepeater` header/footer / `Expander` | `AdwPreferencesGroup` |
 | `Form` | `ScrollViewer` + Fluent Settings cards | `AdwPreferencesPage` + `AdwPreferencesGroup` |
-| `DisclosureGroup` | `Expander` | `GtkExpander` / `AdwExpanderRow` |
+| `DisclosureGroup` | Full-width `Expander` | `GtkExpander` / `AdwExpanderRow` |
 | `GroupBox` | `Border` (`CardBackgroundFillColorDefaultBrush`) | `GtkFrame` / `.card` CSS class |
 | `Table` | Header + row `Grid`s with shared columns, selection and sorting (no virtualization yet) | `GtkColumnView` |
 | `Spacer` | Flexible child of `StrataStackLayoutPanel` | `hexpand` / `vexpand` + `StackLayoutEngine` |
@@ -51,7 +51,7 @@ against is in [docs/conformance](conformance/README.md), and remaining WinUI gap
 | `NavigationStack` | Stack with a title row (Back button + `.navigationTitle`); the top screen fills the column | `AdwNavigationView` + `AdwNavigationPage` |
 | `TabView` | `NavigationView`: left sidebar from 720px, top tab bar when narrower | `AdwViewStack` + `AdwViewSwitcher` / `AdwViewSwitcherBar` |
 | `.toolbar` | Command row above the view (leading / principal / trailing by placement) + bottom bar | `AdwHeaderBar` |
-| `.commands` / `CommandGroup` | `MenuBar` + `MenuBarItem` + `MenuFlyoutItem` | `GMenu` (`GtkPopoverMenuBar` / app menu) |
+| `.commands` / `CommandGroup` | `MenuBar` above the content: `MenuBarItem` per menu (groups in File/Edit/View/Window/Help), `MenuFlyoutItem` / `ToggleMenuFlyoutItem` / submenus, shortcuts as `KeyboardAccelerator` | `GMenu` (`GtkPopoverMenuBar` / app menu) |
 | `.keyboardShortcut` | `KeyboardAccelerator` | `GtkShortcutController` / `gtk_application_set_accels_for_action` |
 | `.sheet` | `ContentDialog` / modal `Window` | `AdwDialog` |
 | `.alert` / `.confirmationDialog` | `ContentDialog` | `AdwAlertDialog` |

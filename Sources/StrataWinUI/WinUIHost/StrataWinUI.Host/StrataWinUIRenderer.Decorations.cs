@@ -7,7 +7,13 @@ namespace StrataWinUI.Host;
 
 public sealed partial class StrataWinUIRenderer
 {
-    private sealed record Decoration(Border Wrapper, UIElement Content);
+    private sealed record Decoration(Border Wrapper, UIElement Content)
+    {
+        /// <summary>With .shadow: a Grid holding the shadow layer behind the wrapper (see Shadows.cs).</summary>
+        public Grid? ShadowHost { get; set; }
+        public Canvas? ShadowLayer { get; set; }
+        public Microsoft.UI.Composition.SpriteVisual? ShadowSprite { get; set; }
+    }
 
     // Views with .background / .border that can't paint one themselves (TextBlock, Image, icons,
     // and panels without Padding/CornerRadius such as the stack layout panel) are laid out through
@@ -46,7 +52,7 @@ public sealed partial class StrataWinUIRenderer
         var hasWrapper = _decorations.TryGetValue(node.Handle, out var decoration);
         var content = hasWrapper ? decoration!.Content : element;
 
-        if (!hasWrapper && WantsDecoration(node) && !CanDecorateNatively(content))
+        if (!hasWrapper && (WantsOverlay(node) || (WantsDecoration(node) && !CanDecorateNatively(content))))
         {
             var wrapper = new Border();
             decoration = new Decoration(wrapper, content);
@@ -57,7 +63,11 @@ public sealed partial class StrataWinUIRenderer
             hasWrapper = true;
         }
 
-        if (hasWrapper) ApplyWrapper(node, decoration!.Wrapper, decoration.Content);
+        if (hasWrapper)
+        {
+            ApplyWrapper(node, decoration!.Wrapper, decoration.Content);
+            SyncShadow(node, decoration, attached);
+        }
         else if (WantsDecoration(node) || node.CornerRadius is not null) ApplyNativeDecoration(node, content);
     }
 
@@ -118,7 +128,7 @@ public sealed partial class StrataWinUIRenderer
             MoveSize(fe, wrapper, FrameworkElement.MaxHeightProperty, node.MaxHeight);
             // A leaf centers in a frame larger than itself, as in SwiftUI; a container fills the
             // wrapper so its own alignment and greedy children keep working.
-            var fills = content is Panel;
+            var fills = content is Panel or Border; // shapes and colors fill their frame
             fe.HorizontalAlignment = node.FillMaxWidth || fills ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
             fe.VerticalAlignment = node.FillMaxHeight || fills ? VerticalAlignment.Stretch : VerticalAlignment.Center;
             if (node.FillMaxWidth) wrapper.HorizontalAlignment = HorizontalAlignment.Stretch;

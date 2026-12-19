@@ -68,6 +68,22 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let padding: WinUIInsetsPayload?
     public let paddingInsideBackground: Bool?
     public let toolbarPlacement: String?
+    /// "bar" for the stack hosting a window's `.commands`, "menu" for each of its menus.
+    public let commandMenuRole: String?
+    /// .pickerStyle / .textFieldStyle / .listStyle names (automatic, menu, segmented, inline, plain,
+    /// roundedBorder, inset, insetGrouped, grouped, sidebar).
+    public let pickerStyle: String?
+    public let textFieldStyle: String?
+    public let listStyle: String?
+    /// .tint: the accent color for this view's controls (and those inside it).
+    public let tintHex: String?
+    /// .badge(_:) text or count.
+    public let badgeText: String?
+    /// Image(_ name:) asset name; file and URL images use urlString.
+    public let imageName: String?
+    /// Image.resizable() and .aspectRatio(contentMode:) ("fit" / "fill").
+    public let imageResizable: Bool?
+    public let imageContentMode: String?
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
@@ -86,6 +102,16 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let foregroundHex: String?
     public let backgroundHex: String?
     public let fillHex: String?
+    /// LinearGradient start/end (RadialGradient: center in start) as unit points.
+    public let gradientStartX: Double?
+    public let gradientStartY: Double?
+    public let gradientEndX: Double?
+    public let gradientEndY: Double?
+    /// .shadow(color:radius:x:y:)
+    public let shadowHex: String?
+    public let shadowRadius: Double?
+    public let shadowX: Double?
+    public let shadowY: Double?
     public let borderHex: String?
     public let borderWidth: Double?
     public let shapeKind: String?
@@ -106,6 +132,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let automationName: String?
     public let accessibilityHint: String?
     public let accessibilityIdentifier: String?
+    public let accessibilityValue: String?
+    public let accessibilityHidden: Bool?
     public let columnTitles: [String]?
     public let gridColumnSpecs: [String]?
     public let gridHorizontalSpacing: Double?
@@ -156,6 +184,15 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.padding = p.padding.map(WinUIInsetsPayload.init)
         self.paddingInsideBackground = p.paddingInsideBackground
         self.toolbarPlacement = p.toolbarPlacement
+        self.pickerStyle = p.pickerStyleName
+        self.textFieldStyle = p.textFieldStyleName
+        self.listStyle = p.listStyleName
+        self.tintHex = p.tintColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.badgeText = p.badgeText
+        if case .named(let name)? = p.imageSource { self.imageName = name } else { self.imageName = nil }
+        self.imageResizable = p.imageSource == nil ? nil : (p.isOn ?? false)
+        self.imageContentMode = p.imageContentMode
+        self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
         self.minWidth = p.frame?.minWidth.flatMap { $0.isFinite ? $0 : nil }
@@ -191,6 +228,14 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         // Colors are `#AARRGGBB` or `theme:<FluentBrushKey>` (follows light/dark).
         self.backgroundHex = p.backgroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.fillHex = p.color.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.gradientStartX = p.gradientStart?.x
+        self.gradientStartY = p.gradientStart?.y
+        self.gradientEndX = p.gradientEnd?.x
+        self.gradientEndY = p.gradientEnd?.y
+        self.shadowHex = p.shadowRadius == nil ? nil : p.shadowColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.shadowRadius = p.shadowRadius
+        self.shadowX = p.shadowRadius == nil ? nil : p.shadowX
+        self.shadowY = p.shadowRadius == nil ? nil : p.shadowY
         self.borderHex = p.borderColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.borderWidth = p.borderWidth
         self.shapeKind = p.shapeKind
@@ -213,6 +258,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.automationName = p.accessibilityLabel
         self.accessibilityHint = p.accessibilityHint
         self.accessibilityIdentifier = p.accessibilityIdentifier
+        self.accessibilityValue = p.accessibilityValue
+        self.accessibilityHidden = p.accessibilityHidden
         self.columnTitles = p.columnTitles
         self.gridColumnSpecs = p.gridColumnSpecs
         self.gridHorizontalSpacing = p.gridHorizontalSpacing

@@ -162,7 +162,7 @@ Additionally, `StrataCore` can always be imported directly on macOS for fast hea
 ### Phase 2 — Live WinUI 3 Backend (`StrataWinUI`)
 - [x] Reproducible `swift-winrt` projection generator script targeting Windows App SDK (dry run in CI)
 - [x] Live widget mounting & patching for Phase 0 controls + `NavigationView` / `ContentDialog` / `Flyout`, through the `StrataWinUI.Host` C-ABI bridge (toolbars render as a command row rather than a `CommandBar`)
-- [ ] `MenuBar` for `.commands` / `CommandGroup`
+- [ ] `MenuBar` for `.commands` / `CommandGroup` (`strata-637.23`)
 - [x] Custom WinUI panels with SwiftUI stack semantics in `MeasureOverride`/`ArrangeOverride` (`StrataStackLayoutPanel`, `StrataLazyGridPanel`)
 - [x] Unpackaged self-contained Windows build + sample apps running natively on Windows 11, checked by the live-window harness (status: [Sources/StrataWinUI/README.md](../Sources/StrataWinUI/README.md#status-december-2026))
 

@@ -53,6 +53,15 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_toolbar_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_a11y_session();
+
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_commands_session();
+
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_styles_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
@@ -68,6 +77,9 @@ public static class Scenarios
         ["decor"] = new Scenario("decor", strata_demo_create_winui_decor_session, CheckDecorationsAsync),
         ["symbols"] = new Scenario("symbols", strata_demo_create_winui_symbols_session, CheckSymbolsAsync),
         ["toolbar"] = new Scenario("toolbar", strata_demo_create_winui_toolbar_session, CheckToolbarAsync),
+        ["a11y"] = new Scenario("a11y", strata_demo_create_winui_a11y_session, CheckAccessibilityAsync),
+        ["commands"] = new Scenario("commands", strata_demo_create_winui_commands_session, CheckCommandsAsync),
+        ["styles"] = new Scenario("styles", () => { WriteSampleImage(); return strata_demo_create_winui_styles_session(); }, CheckStylesAsync),
         ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -161,6 +173,33 @@ public static class Scenarios
             await Task.Delay(300);
             await ctx.CaptureAsync(tab.ToLowerInvariant());
             ExpectLaidOut(tab);
+            if (tab == "Controls") CheckControlsLayout();
+        }
+
+        // controls.toggle-row / controls.expander-width (strata-637.10): a switch Toggle is a row,
+        // label leading and switch trailing; a DisclosureGroup's Expander spans its container.
+        void CheckControlsLayout()
+        {
+            var toggle = ctx.Find<ToggleSwitch>(s => IsShown(s));
+            if (toggle is not null && ctx.BoundsOfText("Enable Feature") is { } label)
+            {
+                var sw = ctx.BoundsOf(toggle);
+                ctx.Expect(label.Right <= sw.Left && Math.Abs((label.Top + label.Bottom) / 2 - (sw.Top + sw.Bottom) / 2) <= 6,
+                    $"controls.toggle-row: the label should be left of the switch on the same row (label {label}, switch {sw})");
+                ctx.Expect(toggle.Header is null && toggle.OnContent is null && toggle.OffContent is null,
+                    "controls.toggle-row: no header above the switch and no On/Off text");
+                var expander = ctx.Find<Expander>(e => IsShown(e));
+                if (expander is not null)
+                {
+                    var ex = ctx.BoundsOf(expander);
+                    ctx.Expect(Math.Abs(sw.Right - ex.Right) <= 2,
+                        $"controls.toggle-row: the switch should end at the row's trailing edge, like the expander ({sw.Right:F0} vs {ex.Right:F0})");
+                    ctx.Expect(ex.Width >= ctx.BoundsOf(ctx.Root).Width - 80,
+                        $"controls.expander-width: the Expander should span the content ({ex.Width:F0} of {ctx.BoundsOf(ctx.Root).Width:F0})");
+                }
+                else ctx.Expect(false, "controls.expander-width: no Expander on the Controls tab");
+            }
+            else ctx.Expect(false, "controls.toggle-row: the 'Enable Feature' toggle is missing");
         }
         ctx.ExpectText("Shapes & Bitmap");
     }
@@ -456,6 +495,34 @@ public static class Scenarios
             }
         }
         await ctx.CaptureAsync("theme");
+
+        // theme.switch (strata-637.18): flipping the window between light and dark re-resolves
+        // every theme brush the host applied (text, fills, separator, Divider).
+        var host = (FrameworkElement)VisualTreeHelper.GetParent(ctx.Root);
+        Border? Divider() => ctx.StrataElements().OfType<Border>().FirstOrDefault(b => b.Height == 1);
+        double? LumaOf(Brush? b) => ColorOf(b) is { } c ? Luma(c) : null;
+        var before = (text: LumaOf(secondary?.Foreground), bg: fills.Count >= 4 ? LumaOf(fills[0].Background) : null,
+            sep: fills.Count >= 4 ? LumaOf(fills[3].Background) : null, divider: LumaOf(Divider()?.Background));
+        host.RequestedTheme = dark ? ElementTheme.Light : ElementTheme.Dark;
+        await Task.Delay(500);
+        var nowDark = !dark;
+        ctx.Expect(ctx.Root.ActualTheme == (nowDark ? ElementTheme.Dark : ElementTheme.Light), "theme.switch: the content should switch theme");
+        var flipped = ctx.StrataElements().OfType<Border>().Where(b => b.Width == 160).ToList();
+        var after = (text: LumaOf(ctx.TextBlockWith("Secondary text")?.Foreground),
+            bg: flipped.Count >= 4 ? LumaOf(flipped[0].Background) : null,
+            sep: flipped.Count >= 4 ? LumaOf(flipped[3].Background) : null, divider: LumaOf(Divider()?.Background));
+        void Flipped(string what, double? was, double? now, bool lighterWhenDark)
+        {
+            var ok = was is { } w && now is { } n && (nowDark == lighterWhenDark ? n > w + 0.2 : n < w - 0.2);
+            ctx.Expect(ok, $"theme.switch: {what} should follow the switch to {(nowDark ? "dark" : "light")} (luma {was:F2} -> {now:F2})");
+        }
+        Flipped("secondary text", before.text, after.text, lighterWhenDark: true);
+        Flipped(".background", before.bg, after.bg, lighterWhenDark: false);
+        ctx.Expect(after.sep is not null && after.sep != before.sep, $"theme.switch: .separator should change ({before.sep:F2} -> {after.sep:F2})");
+        ctx.Expect(after.divider is not null && after.divider != before.divider, $"theme.switch: Divider should change ({before.divider:F2} -> {after.divider:F2})");
+        await ctx.CaptureAsync("theme-switched");
+        host.ClearValue(FrameworkElement.RequestedThemeProperty);
+        await Task.Delay(300);
     }
 
     /// <summary>
@@ -538,6 +605,41 @@ public static class Scenarios
                 "decor.card: every child of the decorated stack ('Card body') should render inside the card");
         }
         else ctx.Expect(false, "decor.card: the card stack has no background");
+
+        // decor.gradient-direction: LinearGradient runs from startPoint to endPoint; RadialGradient's
+        // endRadius is in points.
+        var borders = ctx.StrataElements().OfType<Border>().ToList();
+        var linear = borders.Select(b => b.Background).OfType<LinearGradientBrush>().ToList();
+        static bool At(Windows.Foundation.Point p, double x, double y) => Math.Abs(p.X - x) < 0.01 && Math.Abs(p.Y - y) < 0.01;
+        ctx.Expect(linear.Any(g => At(g.StartPoint, 0, 0.5) && At(g.EndPoint, 1, 0.5)),
+            "decor.gradient-direction: a .leading → .trailing gradient should run left to right");
+        ctx.Expect(linear.Any(g => At(g.StartPoint, 0.5, 0) && At(g.EndPoint, 0.5, 1)),
+            "decor.gradient-direction: a .top → .bottom gradient should run top to bottom");
+        ctx.Expect(borders.Select(b => b.Background).OfType<RadialGradientBrush>().Any(r => Math.Abs(r.RadiusX - 0.5) < 0.01 && At(r.Center, 0.5, 0.5)),
+            "decor.gradient-direction: a 40pt RadialGradient with endRadius 20 should reach its edges");
+
+        // decor.shadow: .shadow casts a drop shadow with the given blur, offset and color, shaped
+        // like what the view draws.
+        var shadows = ctx.StrataElements().OfType<Canvas>()
+            .Select(c => (canvas: c, visual: Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(c) as Microsoft.UI.Composition.SpriteVisual))
+            .Where(s => s.visual is { IsVisible: true, Shadow: Microsoft.UI.Composition.DropShadow })
+            .Select(s => (s.canvas, s.visual, shadow: (Microsoft.UI.Composition.DropShadow)s.visual!.Shadow)).ToList();
+        ctx.Expect(shadows.Count == 3, $"decor.shadow: three views have .shadow (found {shadows.Count} shadows)");
+        if (ctx.TextBlockWith("Raised") is { } raised && FindAncestor<Border>(raised, b => b.Background is not null) is { } raisedCard)
+        {
+            var host = VisualTreeHelper.GetParent(raisedCard) as Grid;
+            var s = shadows.FirstOrDefault(x => ReferenceEquals(VisualTreeHelper.GetParent(x.canvas), host));
+            ctx.Expect(s.shadow is { } sh && sh.BlurRadius == 12 && sh.Offset.Y == 4 && sh.Color.A is > 90 and < 115 && sh.Mask is not null,
+                $"decor.shadow: the card's shadow should blur 12 (radius 6), drop 4pt, be 40% black and rounded (blur {s.shadow?.BlurRadius}, y {s.shadow?.Offset.Y}, alpha {s.shadow?.Color.A})");
+            ctx.Expect(s.visual is { } v && Math.Abs(v.Size.X - raisedCard.ActualWidth) < 1 && Math.Abs(v.Size.Y - raisedCard.ActualHeight) < 1,
+                "decor.shadow: the card's shadow should match the card's size");
+        }
+        else ctx.Expect(false, "decor.shadow: the 'Raised' card has no background");
+        if (ctx.TextBlockWith("Glow") is { } glow)
+        {
+            ctx.Expect(shadows.Any(x => x.shadow.Mask is Microsoft.UI.Composition.CompositionBrush && x.shadow.Offset.X == 2 && x.visual.Size.X == (float)glow.ActualWidth),
+                "decor.shadow: the text's shadow follows the text, offset 2pt");
+        }
         await ctx.CaptureAsync("decor");
     }
 
@@ -617,6 +719,224 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Add");
         await Task.Delay(300);
         ctx.ExpectText("Message 3");
+    }
+
+    /// <summary>
+    /// StrataAccessibilityDemoView: .accessibilityValue is read after the name, and
+    /// .accessibilityHidden removes a view and its contents from UI Automation's control and
+    /// content views (strata-637.8, docs/conformance/accessibility.md).
+    /// </summary>
+    private static async Task CheckAccessibilityAsync(HarnessContext ctx)
+    {
+        static Microsoft.UI.Xaml.Automation.Peers.AutomationPeer? Peer(UIElement? e) =>
+            e is null ? null : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(e);
+        static bool Exposed(UIElement? e) => Peer(e) is { } p && (p.IsControlElement() || p.IsContentElement());
+
+        // a11y.value: the value is exposed with the element and follows state.
+        ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "50 percent",
+            $"a11y.value: 'Volume' should report '50 percent', got '{Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus()}'");
+        await ctx.InvokeButtonAsync("Louder");
+        await Task.Delay(300);
+        ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "60 percent",
+            "a11y.value: the value should update with state (60 percent)");
+
+        // a11y.hidden: hidden views and everything inside them are not exposed; others are.
+        var star = ctx.StrataElements().OfType<FontIcon>().FirstOrDefault();
+        ctx.Expect(star is not null && !Exposed(star), "a11y.hidden: the hidden star image should not be exposed");
+        ctx.Expect(!Exposed(ctx.TextBlockWith("Decorative A")) && !Exposed(ctx.TextBlockWith("Decorative B")),
+            "a11y.hidden: text inside a hidden stack should not be exposed");
+        ctx.Expect(Exposed(ctx.TextBlockWith("Announced")) && Exposed(ctx.TextBlockWith("Volume")),
+            "a11y.hidden: views that aren't hidden stay exposed");
+        await ctx.CaptureAsync("a11y");
+    }
+
+    /// <summary>
+    /// StrataCommandsDemoApp: .commands render as a MenuBar above the window content, with
+    /// CommandGroups in their standard menus, and menu items run the Buttons' actions
+    /// (strata-637.23, docs/conformance/commands.md).
+    /// </summary>
+    private static async Task CheckCommandsAsync(HarnessContext ctx)
+    {
+        var bar = ctx.Find<MenuBar>(_ => true);
+        if (bar is null)
+        {
+            ctx.Expect(false, "commands.menubar: no MenuBar for the window's .commands");
+            return;
+        }
+        var titles = bar.Items.Select(i => i.Title).ToList();
+        ctx.Expect(titles.SequenceEqual(new[] { "File", "View", "Tools", "Help" }),
+            $"commands.menubar: menus should be File, View, Tools, Help (were {string.Join(", ", titles)})");
+        var content = ctx.BoundsOfText("Last command: None");
+        ctx.Expect(content is { } c && c.Top >= ctx.BoundsOf(bar).Bottom,
+            "commands.menubar: the window content sits below the menu bar");
+
+        MenuFlyoutItemBase? Item(string menu, string text) =>
+            bar.Items.FirstOrDefault(i => i.Title == menu)?.Items.FirstOrDefault(i => i switch
+            {
+                MenuFlyoutItem m => m.Text == text,
+                MenuFlyoutSubItem s => s.Text == text,
+                _ => false,
+            });
+        async Task InvokeAsync(MenuFlyoutItem? item, string what)
+        {
+            if (item is null) { ctx.Expect(false, $"commands: no menu item '{what}'"); return; }
+            var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(item);
+            if (peer?.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke) is Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider invoker) invoker.Invoke();
+            else if (peer?.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Toggle) is Microsoft.UI.Xaml.Automation.Provider.IToggleProvider toggler) toggler.Toggle();
+            else ctx.Expect(false, $"commands: '{what}' can't be invoked");
+            await Task.Delay(300);
+        }
+
+        // commands.invoke: choosing an item runs its Button's action.
+        await InvokeAsync(Item("Tools", "Run Tool") as MenuFlyoutItem, "Run Tool");
+        ctx.Expect(ctx.TextBlockWith("Last command: Run Tool") is not null, "commands.invoke: Tools ▸ Run Tool should run its action");
+        await InvokeAsync(Item("File", "New Item") as MenuFlyoutItem, "New Item");
+        ctx.Expect(ctx.TextBlockWith("Last command: New Item") is not null, "commands.invoke: File ▸ New Item (CommandGroup after .newItem) should run its action");
+        var more = Item("Tools", "More") as MenuFlyoutSubItem;
+        await InvokeAsync(more?.Items.OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == "Deep Tool"), "More ▸ Deep Tool");
+        ctx.Expect(ctx.TextBlockWith("Last command: Deep Tool") is not null, "commands.invoke: a nested Menu becomes a submenu whose items run");
+        await InvokeAsync(Item("Help", "Strata Help") as MenuFlyoutItem, "Strata Help");
+        ctx.Expect(ctx.TextBlockWith("Last command: Help") is not null, "commands.invoke: Help ▸ Strata Help should run its action");
+
+        // commands.toggle: a Toggle is a checkable item bound to its state.
+        var toggle = bar.Items.FirstOrDefault(i => i.Title == "View")?.Items.OfType<ToggleMenuFlyoutItem>().FirstOrDefault();
+        ctx.Expect(toggle is { Text: "Show Sidebar", IsChecked: true }, "commands.toggle: View ▸ Show Sidebar should be a checked item");
+        await InvokeAsync(toggle, "Show Sidebar");
+        ctx.Expect(ctx.TextBlockWith("Sidebar hidden") is not null, "commands.toggle: unchecking it should update the bound state");
+
+        // commands.shortcut: .keyboardShortcut becomes the item's accelerator (shown in the menu).
+        static string Accel(MenuFlyoutItemBase? i) => i?.KeyboardAccelerators.FirstOrDefault() is { } a ? $"{a.Modifiers}+{a.Key}" : "none";
+        ctx.Expect(Accel(Item("File", "New Item")) == "Control+N", $"commands.shortcut: New Item should be Ctrl+N (was {Accel(Item("File", "New Item"))})");
+        ctx.Expect(Accel(Item("Tools", "Run Tool")) == "Control, Shift+R", $"commands.shortcut: Run Tool should be Ctrl+Shift+R (was {Accel(Item("Tools", "Run Tool"))})");
+        ctx.Expect(bar.Items.FirstOrDefault(i => i.Title == "Tools")?.Items.OfType<MenuFlyoutSeparator>().Any() == true,
+            "commands.menubar: a Divider in a menu is a separator");
+        await ctx.CaptureAsync("commands");
+    }
+
+    /// <summary>Assets/strata-sample.png: 160×80, left half red, right half blue.</summary>
+    private static void WriteSampleImage()
+    {
+        const int w = 160, h = 80;
+        var raw = new byte[h * (1 + w * 4)];
+        for (var y = 0; y < h; y++)
+        {
+            var row = y * (1 + w * 4);
+            for (var x = 0; x < w; x++)
+            {
+                var p = row + 1 + x * 4;
+                (raw[p], raw[p + 1], raw[p + 2], raw[p + 3]) = x < w / 2 ? ((byte)220, (byte)40, (byte)40, (byte)255) : ((byte)40, (byte)80, (byte)220, (byte)255);
+            }
+        }
+        using var z = new MemoryStream();
+        using (var zs = new System.IO.Compression.ZLibStream(z, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true)) zs.Write(raw);
+        static uint Crc(ReadOnlySpan<byte> data)
+        {
+            var c = 0xFFFFFFFFu;
+            foreach (var b in data) { c ^= b; for (var k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1; }
+            return ~c;
+        }
+        static void Chunk(Stream s, string type, byte[] data)
+        {
+            var len = new byte[4]; System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(len, (uint)data.Length); s.Write(len);
+            var td = System.Text.Encoding.ASCII.GetBytes(type).Concat(data).ToArray(); s.Write(td);
+            var crc = new byte[4]; System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(crc, Crc(td)); s.Write(crc);
+        }
+        var ihdr = new byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(ihdr, w);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(ihdr.AsSpan(4), h);
+        ihdr[8] = 8; ihdr[9] = 6; // 8-bit RGBA
+        var dir = Path.Combine(AppContext.BaseDirectory, "Assets");
+        Directory.CreateDirectory(dir);
+        using var f = File.Create(Path.Combine(dir, "strata-sample.png"));
+        f.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
+        Chunk(f, "IHDR", ihdr);
+        Chunk(f, "IDAT", z.ToArray());
+        Chunk(f, "IEND", Array.Empty<byte>());
+    }
+
+    /// <summary>
+    /// StrataStylesDemoView: picker, text field and list styles, .tint, .badge and Image content
+    /// modes (strata-637.7, docs/conformance/styles.md).
+    /// </summary>
+    private static async Task CheckStylesAsync(HarnessContext ctx)
+    {
+        // styles.picker-segmented: a SelectorBar with the options, selecting one updates the binding.
+        var segmented = ctx.Find<SelectorBar>(_ => true);
+        ctx.Expect(segmented is not null && segmented.Items.Select(i => i.Text).SequenceEqual(new[] { "S", "M", "L" }) && segmented.SelectedItem == segmented.Items[1],
+            "styles.picker-segmented: .segmented should be a SelectorBar S/M/L with M selected");
+        if (segmented is not null)
+        {
+            segmented.SelectedItem = segmented.Items[2];
+            await Task.Delay(300);
+            ctx.Expect(ctx.TextBlockWith("Size: 2 Flavor: 0") is not null, "styles.picker-segmented: choosing L should update the selection");
+        }
+
+        // styles.picker-inline: radio buttons under the label.
+        var radios = ctx.Find<RadioButtons>(_ => true);
+        var shownRadios = radios is null ? new List<string>() : Descendants(radios).OfType<RadioButton>().Where(r => r.ActualHeight > 0).Select(r => r.Content?.ToString() ?? "").ToList();
+        ctx.Expect(radios is { Header: "Flavor", SelectedIndex: 0 } && shownRadios.SequenceEqual(new[] { "Vanilla", "Mint" }),
+            $"styles.picker-inline: .inline should be RadioButtons 'Flavor' showing Vanilla (selected) and Mint (header {radios?.Header}, index {radios?.SelectedIndex}, shown [{string.Join(", ", shownRadios)}])");
+        if (radios is not null)
+        {
+            radios.SelectedIndex = 1;
+            await Task.Delay(300);
+            ctx.Expect(ctx.TextBlockWith("Size: 2 Flavor: 1") is not null, "styles.picker-inline: choosing Mint should update the selection");
+        }
+
+        // styles.textfield: .plain has no box or border; .roundedBorder keeps the Fluent box.
+        var boxes = ctx.StrataElements().OfType<TextBox>().ToList();
+        var plainBox = boxes.FirstOrDefault(b => b.PlaceholderText == "Plain field");
+        var roundBox = boxes.FirstOrDefault(b => b.PlaceholderText == "Rounded field");
+        ctx.Expect(plainBox is { BorderThickness.Bottom: 0 } && plainBox.Resources.ContainsKey("TextControlBackground"),
+            "styles.textfield: .plain should have no border or background");
+        ctx.Expect(roundBox is not null && roundBox.BorderThickness.Bottom > 0, "styles.textfield: .roundedBorder should keep its border");
+
+        // styles.tint: the toggle's accent (on fill) is the tint.
+        var toggle = ctx.Find<ToggleSwitch>(_ => true);
+        // The switch's on track as drawn by its template (SwitchKnobBounds).
+        static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var c = VisualTreeHelper.GetChild(root, i);
+                yield return c;
+                foreach (var d in Descendants(c)) yield return d;
+            }
+        }
+        var knob = toggle is null ? null : Descendants(toggle).OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().FirstOrDefault(r => r.Name == "SwitchKnobBounds");
+        var tint = (knob?.Fill as SolidColorBrush)?.Color;
+        ctx.Expect(tint is { R: > 200, G: > 80 and < 200, B: < 80 },
+            $"styles.tint: .tint(.orange) should make the switch's on fill orange (was {tint?.ToString() ?? "unset"})");
+
+        // styles.list-inset: rows on a rounded card.
+        var drafts = ctx.TextBlockWith("Drafts");
+        var card = drafts is null ? null : FindAncestor<StackPanel>(drafts, p => p.CornerRadius.TopLeft == 8 && p.Background is not null);
+        ctx.Expect(card is not null && ctx.BoundsOfText("Drafts") is { Height: > 0 } d && ctx.BoundsOf(card).Bottom >= d.Bottom,
+            "styles.list-inset: .inset should draw the (visible) rows on a rounded card");
+
+        // styles.badge: a row's badge sits at its trailing edge; a tab's badge is on its tab.
+        var badge = ctx.StrataElements().OfType<InfoBadge>().FirstOrDefault(b => b.Value == 3);
+        var inbox = ctx.BoundsOfText("Inbox");
+        ctx.Expect(badge is not null && inbox is { } ib && ctx.BoundsOf(badge).Left > ib.Right && card is not null && ctx.BoundsOf(badge).Right <= ctx.BoundsOf(card).Right,
+            "styles.badge: Text(\"Inbox\").badge(3) should show a 3 at the row's trailing edge");
+        var tab = ctx.Find<NavigationViewItem>(i => i.Content as string == "Controls");
+        ctx.Expect(tab?.InfoBadge is { Value: 2 }, "styles.badge: the Controls tab should carry a badge of 2");
+
+        // styles.image-mode: named image, resizable, fit vs fill.
+        var images = ctx.StrataElements().OfType<Microsoft.UI.Xaml.Controls.Image>().ToList();
+        ctx.Expect(images.Count == 2 && images.All(i => i.Source is not null), $"styles.image-mode: both Image(\"strata-sample\") views should load (found {images.Count})");
+        ctx.Expect(images.Any(i => i.Stretch == Stretch.Uniform) && images.Any(i => i.Stretch == Stretch.UniformToFill),
+            "styles.image-mode: .fit should be Uniform and .fill UniformToFill");
+        foreach (var img in images)
+        {
+            // The frame is 80x60 in layout; .fit draws inside it, .fill covers it (and, unclipped, beyond).
+            var slot = Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetLayoutSlot(img);
+            var b = ctx.BoundsOf(img);
+            ctx.Expect(Math.Abs(slot.Width - 80) <= 1 && Math.Abs(slot.Height - 60) <= 1, $"styles.image-mode: each image should take an 80x60 frame ({slot.Width:F0}x{slot.Height:F0})");
+            ctx.Expect(img.Stretch == Stretch.Uniform ? b.Width <= 81 && b.Height <= 61 : b.Width >= 79 && b.Height >= 59,
+                $"styles.image-mode: {img.Stretch} drew {b.Width:F0}x{b.Height:F0}");
+        }
+        await ctx.CaptureAsync("styles");
     }
 
     private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject

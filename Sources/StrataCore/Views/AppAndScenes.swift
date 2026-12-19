@@ -59,10 +59,21 @@ public struct MenuCommandItem: Equatable, Sendable {
 public struct CommandMenuDescriptor: Equatable, Sendable {
     public let title: String
     public let items: [MenuCommandItem]
+    /// Where a `CommandGroup` goes (its menu is `CommandGroupPlacement.menuTitle`); nil for a `CommandMenu`.
+    public let placement: CommandGroupPlacement?
+    /// The menu's views (Buttons, Dividers, Toggles, nested Menus), rendered as the menu's items
+    /// so their actions and `.keyboardShortcut`s run as they do anywhere else.
+    nonisolated(unsafe) public let content: AnyView?
 
-    nonisolated public init(title: String, items: [MenuCommandItem]) {
+    nonisolated public init(title: String, items: [MenuCommandItem], placement: CommandGroupPlacement? = nil, content: AnyView? = nil) {
         self.title = title
         self.items = items
+        self.placement = placement
+        self.content = content
+    }
+
+    nonisolated public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.title == rhs.title && lhs.items == rhs.items && lhs.placement == rhs.placement
     }
 }
 
@@ -83,7 +94,7 @@ public struct CommandMenu<Content: View> {
             guard !entry.title.isEmpty else { return nil }
             return MenuCommandItem(title: entry.title)
         }
-        return CommandMenuDescriptor(title: title, items: items)
+        return CommandMenuDescriptor(title: title, items: items, content: AnyView(content))
     }
 }
 
@@ -288,6 +299,23 @@ public enum CommandGroupPlacement: String, Equatable, Hashable, Sendable {
     case windowSize
     case windowList
     case help
+
+    /// The standard menu a group's commands appear in.
+    nonisolated public var menuTitle: String {
+        switch self {
+        case .appInfo, .appSettings, .appVisibility, .appTermination,
+             .newItem, .saveItem, .importExport, .printItem:
+            return "File"
+        case .undoRedo, .pasteboard, .textEditing, .textFormatting:
+            return "Edit"
+        case .toolbar, .sidebar:
+            return "View"
+        case .windowSize, .windowList:
+            return "Window"
+        case .help:
+            return "Help"
+        }
+    }
 }
 
 @MainActor
@@ -311,7 +339,8 @@ public struct CommandGroup<Content: View> {
     }
 
     public func asDescriptor() -> CommandMenuDescriptor {
-        CommandMenu(placement.rawValue) { content }.asDescriptor()
+        let menu = CommandMenu(placement.menuTitle) { content }.asDescriptor()
+        return CommandMenuDescriptor(title: menu.title, items: menu.items, placement: placement, content: menu.content)
     }
 }
 
@@ -363,7 +392,109 @@ extension Never: _SceneContentProvider {
 
 extension WindowGroup: _SceneContentProvider {
     func _extractPrimarySceneView() -> AnyView? {
-        AnyView(content())
+        commandMenus.isEmpty ? AnyView(content()) : AnyView(_CommandMenuHost(menus: commandMenus, content: AnyView(content())))
+    }
+}
+
+/// A window's `.commands` above its content: a vertical stack marked `hostsCommandMenus` whose
+/// first children are the menus (`.menu` nodes marked `isCommandMenu`), then the content.
+/// Desktop hosts render the menus as a menu bar (WinUI `MenuBar`); others show menu buttons.
+/// Groups for the same standard menu merge; menus go File, Edit, View, custom menus in
+/// declaration order, Window, Help, as in SwiftUI.
+public struct _CommandMenuHost: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let menus: [CommandMenuDescriptor]
+    nonisolated(unsafe) public let content: AnyView
+
+    nonisolated static func merged(_ menus: [CommandMenuDescriptor]) -> [(title: String, contents: [AnyView])] {
+        var order: [String] = []
+        var contents: [String: [AnyView]] = [:]
+        for menu in menus {
+            if contents[menu.title] == nil { order.append(menu.title); contents[menu.title] = [] }
+            if let view = menu.content { contents[menu.title]!.append(view) }
+        }
+        let leading = ["File", "Edit", "View"], trailing = ["Window", "Help"]
+        let rank: (String) -> Int = { title in
+            if let i = leading.firstIndex(of: title) { return i }
+            if let i = trailing.firstIndex(of: title) { return 100 + i }
+            return 10
+        }
+        let sorted = order.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+        return sorted.map { (title: $0.element, contents: contents[$0.element] ?? []) }
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.spacing = 0
+        props.hostsCommandMenus = true
+        props.frame = FrameConstraints(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .vStack, properties: props))
+
+        var children: [ViewNode] = []
+        for (index, menu) in Self.merged(menus).enumerated() {
+            let id = node.identity.appending(.slot(index))
+            children.append(reconciler.reconcile(
+                view: _CommandMenuView(title: menu.title, contents: menu.contents),
+                existing: node.childrenByIdentity[id],
+                identity: id,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            ))
+        }
+        let contentID = node.identity.appending(.slot(1000))
+        children.append(reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[contentID],
+            identity: contentID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        ))
+        reconciler.attachChildren(children, to: node)
+    }
+}
+
+/// One menu of a window's menu bar.
+struct _CommandMenuView: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    let title: String
+    nonisolated(unsafe) let contents: [AnyView]
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.title = title
+        props.isCommandMenu = true
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .menu, properties: props))
+        var children: [ViewNode] = []
+        for (index, view) in contents.enumerated() {
+            let id = node.identity.appending(.slot(index))
+            children.append(reconciler.reconcile(
+                view: view,
+                existing: node.childrenByIdentity[id],
+                identity: id,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            ))
+        }
+        reconciler.attachChildren(children, to: node)
     }
 }
 

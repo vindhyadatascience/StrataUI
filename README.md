@@ -10,7 +10,7 @@ StrataUI unifies native UI across the mobile and desktop divide: **zero abstract
 | :--- | :--- | :--- | :--- |
 | **iOS / iPadOS / macOS** | Real Apple `SwiftUI` | Native Swift (zero wrapper) | Re-exported directly + Apple `StrataAdaptive` (CI-verified) |
 | **Android (API 28+)** | **Jetpack Compose** (Material 3) | Native Swift 6.4 (`StrataAndroid` → single-hop JNI → Compose M3) | Swift ARM64 cross-compile + Gradle/NDK/JUnit (CI-verified) |
-| **Windows 10/11** | **WinUI 3** (Windows App SDK) | Native Swift 6.4 (`StrataWinUI` → WinUI 3 Host + curated `swift-winrt` projections) | Windows App SDK 1.8 host; layout, navigation, toolbars, search, presentations, grids, theme and SF Symbols checked in live windows by a 14-scenario CI harness ([status & gaps](Sources/StrataWinUI/README.md#status-december-2026)) |
+| **Windows 10/11** | **WinUI 3** (Windows App SDK) | Native Swift 6.4 (`StrataWinUI` → WinUI 3 Host + curated `swift-winrt` projections) | Windows App SDK 1.8 host; layout, navigation, toolbars, search, presentations, grids, theme and SF Symbols checked in live windows by a 17-scenario CI harness ([status & gaps](Sources/StrataWinUI/README.md#status-december-2026)) |
 | **Linux** | **GTK4 + libadwaita** (GNOME HIG) | Pure Swift via direct C interop (`CGTK4Adwaita`) | Live GTK4/Adwaita widgets & GObject signals under Xvfb (CI-verified) |
 | **Headless / Tests** | `MockBackend` (in-memory widget graph) | Native Swift (macOS, Linux, Windows) | Implemented & CI-verified |
 

@@ -161,6 +161,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     /// Set on the views of a `.toolbar`: the `ToolbarItemPlacement` raw value of their item
     /// (`automatic` for views not wrapped in a ToolbarItem).
     public var toolbarPlacement: String?
+    /// A window's `.commands`: the stack holding the menus and content (`_CommandMenuHost`).
+    public var hostsCommandMenus: Bool?
+    /// A `.menu` that is one of the window's command menus (menu bar item), not a `Menu` view.
+    public var isCommandMenu: Bool?
     public var frame: FrameConstraints?
     public var font: Font?
     public var foregroundColor: ColorValue?

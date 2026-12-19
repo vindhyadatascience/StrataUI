@@ -109,6 +109,13 @@ public sealed partial class StrataWinUIRenderer
                 SetContentUnavailableChildren(unavailable, childElements);
                 break;
 
+            case Grid commandHost when parentNode.CommandMenuRole == "bar":
+                SetCommandMenuHostChildren(commandHost, childHandles);
+                break;
+
+            case MenuBarItem:
+                break; // its items are built from the child nodes in SyncCommandMenus
+
             case Grid toolbarHost when parentNode.Kind == "toolbar":
                 SetToolbarChildren(toolbarHost, childHandles);
                 break;
@@ -216,6 +223,9 @@ public sealed partial class StrataWinUIRenderer
         SyncNavigationTitles();
         SyncGridsAndTables();
         SyncPresentations();
+        SyncAccessibilityHidden();
+        SyncCommandMenus();
+        SyncBadges();
     }
 
     private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
@@ -267,6 +277,7 @@ public sealed partial class StrataWinUIRenderer
         "list", "table", "form", "contentUnavailable", "canvas", "navigationSplitView", "navigationStack", "tabView",
         "toolbar", // its bar spans the column, as the toolbar it stands in for spans the window
         "hSplitView", "vSplitView", "lazyVGrid", "color", "shape",
+        "toggle", "disclosureGroup", // a switch row and a Fluent expander span their container
         "linearGradient", "radialGradient", "spacer",
     };
 
@@ -416,6 +427,8 @@ public sealed partial class StrataWinUIRenderer
     private UIElement CreateNativeElement(StrataWinUIWidgetNode node)
     {
         var handle = node.Handle;
+        if (node.CommandMenuRole == "bar") return CreateCommandMenuHost();
+        if (node.CommandMenuRole == "menu") return new MenuBarItem();
         switch (node.Kind)
         {
             case "text":
@@ -434,12 +447,28 @@ public sealed partial class StrataWinUIRenderer
 
             case "toggle":
             {
-                var toggle = new ToggleSwitch();
+                // SwiftUI's switch Toggle (and a Fluent settings row): label leading, switch trailing,
+                // across the row; no header above the switch, no On/Off text (strata-637.10).
+                var toggle = new ToggleSwitch
+                {
+                    OnContent = null,
+                    OffContent = null,
+                    MinWidth = 0,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
                 toggle.Toggled += (_, _) =>
                 {
                     if (!_isApplyingProperties) _events.SendBoolChanged(handle, toggle.IsOn);
                 };
-                return toggle;
+                var row = new Grid { ColumnSpacing = 12 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+                row.Children.Add(label);
+                Grid.SetColumn(toggle, 1);
+                row.Children.Add(toggle);
+                return row;
             }
 
             case "textField":
@@ -516,7 +545,7 @@ public sealed partial class StrataWinUIRenderer
                 return new HyperlinkButton();
 
             case "image":
-                if (!string.IsNullOrEmpty(node.ImageDataBase64))
+                if (!string.IsNullOrEmpty(node.ImageDataBase64) || !string.IsNullOrEmpty(node.ImageName) || !string.IsNullOrEmpty(node.UrlString))
                 {
                     return new Microsoft.UI.Xaml.Controls.Image { Stretch = Stretch.Uniform };
                 }
@@ -524,6 +553,12 @@ public sealed partial class StrataWinUIRenderer
 
             case "menu":
                 return new DropDownButton();
+
+            case "picker" when node.PickerStyle == "segmented":
+                return CreateSegmentedPicker(handle);
+
+            case "picker" when node.PickerStyle == "inline":
+                return CreateInlinePicker(handle);
 
             case "picker":
             {
@@ -600,9 +635,7 @@ public sealed partial class StrataWinUIRenderer
                 {
                     Height = 1,
                     HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Background = Application.Current.Resources.TryGetValue("DividerStrokeColorDefaultBrush", out var stroke)
-                        ? stroke as Brush
-                        : new SolidColorBrush(Microsoft.UI.Colors.Gray),
+                    Background = DividerBrush(),
                 };
 
             case "spacer":
@@ -617,7 +650,12 @@ public sealed partial class StrataWinUIRenderer
 
             case "disclosureGroup":
             {
-                var exp = new Expander();
+                // Fluent expanders span their container; the content lines up with the header.
+                var exp = new Expander
+                {
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                };
                 exp.Expanding += (_, _) =>
                 {
                     if (!_isApplyingProperties) _events.SendBoolChanged(handle, true);
@@ -811,6 +849,11 @@ public sealed partial class StrataWinUIRenderer
                 {
                     AutomationProperties.SetAutomationId(fe, node.AccessibilityIdentifier);
                 }
+                // .accessibilityValue: read after the name (e.g. "Volume, 50 percent"). WinUI has no
+                // per-element Value outside controls with a value pattern; ItemStatus is what Narrator reads.
+                if (!string.IsNullOrEmpty(node.AccessibilityValue)) AutomationProperties.SetItemStatus(fe, node.AccessibilityValue);
+                else fe.ClearValue(AutomationProperties.ItemStatusProperty);
+                ApplyTint(fe, node.TintHex);
             }
 
             if (element is Control control)
@@ -852,6 +895,10 @@ public sealed partial class StrataWinUIRenderer
                     if (BrushFrom(node.ForegroundHex) is { } fg) tb.Foreground = fg;
                     break;
 
+                case MenuBarItem menuBarItem:
+                    menuBarItem.Title = node.Title ?? string.Empty;
+                    break;
+
                 case DropDownButton menuBtn:
                     if (!string.IsNullOrEmpty(node.Title) || node.SafeChildren.Count < 2)
                     {
@@ -879,7 +926,7 @@ public sealed partial class StrataWinUIRenderer
                     if (node.ButtonRole == "destructive")
                     {
                         // role: .destructive is red: the label, or the fill of a prominent button.
-                        var critical = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+                        var critical = ThemeBrush("SystemFillColorCriticalBrush")!;
                         if (node.FluentButtonStyle == "AccentButtonStyle")
                         {
                             btn.Background = critical;
@@ -904,12 +951,28 @@ public sealed partial class StrataWinUIRenderer
                     ApplyKeyboardAccelerator(btn, node.AcceleratorKey, node.AcceleratorModifiers);
                     break;
 
+                case Grid { Children: [TextBlock toggleLabel, ToggleSwitch toggle] } when node.Kind == "toggle":
+                    toggleLabel.Text = node.Title ?? string.Empty;
+                    toggleLabel.Visibility = string.IsNullOrEmpty(node.Title) ? Visibility.Collapsed : Visibility.Visible;
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, node.Title ?? string.Empty);
+                    toggle.IsOn = node.IsOn;
+                    break;
+
                 case ToggleSwitch toggle:
                     toggle.Header = node.Title ?? string.Empty;
                     toggle.IsOn = node.IsOn;
                     break;
 
+                case SelectorBar selectorBar:
+                    ApplySegmentedPicker(selectorBar, node);
+                    break;
+
+                case RadioButtons radios:
+                    ApplyInlinePicker(radios, node);
+                    break;
+
                 case TextBox textBox:
+                    ApplyTextFieldStyle(textBox, node.TextFieldStyle);
                     if (textBox.Text != (node.Text ?? string.Empty))
                     {
                         textBox.Text = node.Text ?? string.Empty;
@@ -953,6 +1016,7 @@ public sealed partial class StrataWinUIRenderer
                     break;
 
                 case Microsoft.UI.Xaml.Controls.Image img:
+                    ApplyImageSource(img, node);
                     if (!string.IsNullOrEmpty(node.ImageDataBase64) &&
                         !string.Equals(img.Tag as string, node.ImageDataBase64, StringComparison.Ordinal))
                     {
@@ -1105,28 +1169,38 @@ public sealed partial class StrataWinUIRenderer
                     {
                         if (node.Kind == "radialGradient")
                         {
-                            var radial = new RadialGradientBrush
-                            {
-                                Center = new Point(0.5, 0.5),
-                                GradientOrigin = new Point(0.5, 0.5),
-                                RadiusX = 0.5,
-                                RadiusY = 0.5,
-                            };
+                            // SwiftUI: center is a unit point; radii are in points, and the stops
+                            // run from startRadius to endRadius.
+                            var radial = new RadialGradientBrush();
+                            var start = node.RangeLower;
+                            var end = node.RangeUpper > start ? node.RangeUpper : start + 1;
                             foreach (var stop in stops)
                             {
                                 if (TryParseColor(stop.ColorHex, out var sc))
                                 {
-                                    radial.GradientStops.Add(new GradientStop { Color = sc, Offset = stop.Location });
+                                    radial.GradientStops.Add(new GradientStop { Color = sc, Offset = (start + stop.Location * (end - start)) / end });
                                 }
                             }
+                            void PlaceRadial()
+                            {
+                                var w = Math.Max(border.ActualWidth, 1);
+                                var h = Math.Max(border.ActualHeight, 1);
+                                var center = new Point((node.GradientStartX ?? 0.5), (node.GradientStartY ?? 0.5));
+                                radial.Center = center;
+                                radial.GradientOrigin = center;
+                                radial.RadiusX = end / w;
+                                radial.RadiusY = end / h;
+                            }
+                            PlaceRadial();
+                            border.SizeChanged += (_, _) => PlaceRadial();
                             border.Background = radial;
                         }
                         else
                         {
                             var brush = new LinearGradientBrush
                             {
-                                StartPoint = new Point(0, 0),
-                                EndPoint = new Point(1, 1),
+                                StartPoint = new Point(node.GradientStartX ?? 0.5, node.GradientStartY ?? 0),
+                                EndPoint = new Point(node.GradientEndX ?? 0.5, node.GradientEndY ?? 1),
                             };
                             foreach (var stop in stops)
                             {
@@ -1219,7 +1293,7 @@ public sealed partial class StrataWinUIRenderer
     {
         if (spec is not null && spec.StartsWith("theme:", StringComparison.Ordinal))
         {
-            return Application.Current.Resources.TryGetValue(spec[6..], out var res) ? res as Brush : null;
+            return ThemeBrush(spec[6..]);
         }
         return TryParseColor(spec, out var color) ? new SolidColorBrush(color) : null;
     }

@@ -19,7 +19,9 @@ public sealed partial class StrataWinUIRenderer
     {
         foreach (var node in _store.Nodes.Values)
         {
-            if (node.Kind == "list") StyleListRows(node, depth: 0);
+            if (node.Kind != "list") continue;
+            if (TryGetContentElement(node.Handle, out var list) && list is Panel panel) ApplyListStyle(node, panel);
+            StyleListRows(node, depth: 0);
         }
     }
 
@@ -37,6 +39,9 @@ public sealed partial class StrataWinUIRenderer
             }
             if (element is not FrameworkElement row) continue;
             row.HorizontalAlignment = HorizontalAlignment.Stretch;
+            // A wrapped row (background, badge) keeps its content leading, as rows do.
+            if (ContentElementOf(childHandle, row) is FrameworkElement inner && !ReferenceEquals(inner, row) && !child.FillMaxWidth)
+                inner.HorizontalAlignment = HorizontalAlignment.Left;
             if (row is Button button && child.Kind is "navigationLink" or "button")
             {
                 button.HorizontalContentAlignment = HorizontalAlignment.Left;
@@ -44,7 +49,7 @@ public sealed partial class StrataWinUIRenderer
                 button.BorderThickness = new Thickness(0);
                 button.CornerRadius = new CornerRadius(4);
                 button.Background = child.IsSelected
-                    ? (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"]
+                    ? ThemeBrush("SubtleFillColorSecondaryBrush")
                     : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, child.IsSelected ? "selected" : "");
             }

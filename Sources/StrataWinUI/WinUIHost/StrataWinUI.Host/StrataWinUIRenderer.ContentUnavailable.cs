@@ -53,7 +53,7 @@ public sealed partial class StrataWinUIRenderer
         // The label/description/actions initializer sends no title; its views are the children.
         if (!string.IsNullOrEmpty(node.Title))
         {
-            var secondary = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+            var secondary = ThemeBrush("TextFillColorSecondaryBrush")!;
             if (!string.IsNullOrEmpty(node.FluentGlyph) || !string.IsNullOrEmpty(node.FluentIcon))
             {
                 var symbol = SymbolIcon(node.FluentIcon, node.FluentGlyph);
