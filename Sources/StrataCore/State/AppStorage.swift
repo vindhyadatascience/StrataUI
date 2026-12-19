@@ -112,11 +112,13 @@ private struct SceneStorageStoreKey: EnvironmentKey {
 }
 
 public extension EnvironmentValues {
+    @MainActor
     var preferencesStore: any PreferencesStore {
         get { self[PreferencesStoreKey.self] ?? InMemoryPreferencesStore.shared }
         set { self[PreferencesStoreKey.self] = newValue }
     }
 
+    @MainActor
     var sceneStorageStore: any PreferencesStore {
         get { self[SceneStorageStoreKey.self] ?? InMemoryPreferencesStore.shared }
         set { self[SceneStorageStoreKey.self] = newValue }

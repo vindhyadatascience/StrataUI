@@ -32,11 +32,27 @@ char *strata_android_drain_batch(uint64_t session_id);
 /// Returns NULL on a decode failure or when called off the owning UI thread.
 char *strata_android_dispatch_event(uint64_t session_id, const char *event_json);
 
+/// Updates the session's live `@Environment(\.colorScheme)` (`is_dark != 0` for `.dark`,
+/// `0` for `.light`) and returns the minimal resulting diff batch JSON.
+/// Caller must free non-NULL return values with `strata_android_string_free`.
+/// Must be called on the Android Main Looper thread.
+char *strata_android_set_color_scheme(uint64_t session_id, int32_t is_dark);
+
 /// Tears down the Swift reconciler session and frees associated native resources.
 void strata_android_destroy_session(uint64_t session_id);
 
 /// Frees a UTF-8 string allocated by `strata_android_*` functions.
 void strata_android_string_free(char *ptr);
+
+/// Host wake-up callback fired from a background watcher thread whenever async Swift work
+/// (`Task { @MainActor }`, `.task`, `AsyncImage`, background `@Observable` mutations) arrives
+/// on libdispatch's main queue. The host should marshal a UI-thread call to
+/// `strata_android_drain_batch` (e.g. via `Handler(Looper.getMainLooper()).post`).
+typedef void (*strata_android_wakeup_callback_t)(void *userdata);
+
+/// Registers (or clears when `callback == NULL`) the host wake-up callback.
+/// May be called from any thread; passing `NULL` stops the watcher before returning.
+void strata_android_set_wakeup_callback(strata_android_wakeup_callback_t callback, void *userdata);
 
 #ifdef __cplusplus
 }

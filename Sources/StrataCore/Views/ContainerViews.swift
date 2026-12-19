@@ -6,11 +6,11 @@ public struct VStack<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let alignment: HorizontalAlignment
-    public let spacing: Double?
-    public let content: Content
+    nonisolated public let alignment: HorizontalAlignment
+    nonisolated public let spacing: Double?
+    nonisolated(unsafe) public let content: Content
 
-    public init(
+    nonisolated public init(
         alignment: HorizontalAlignment = .center,
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> Content
@@ -52,11 +52,11 @@ public struct HStack<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let alignment: VerticalAlignment
-    public let spacing: Double?
-    public let content: Content
+    nonisolated public let alignment: VerticalAlignment
+    nonisolated public let spacing: Double?
+    nonisolated(unsafe) public let content: Content
 
-    public init(
+    nonisolated public init(
         alignment: VerticalAlignment = .center,
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> Content
@@ -98,10 +98,10 @@ public struct ZStack<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let alignment: Alignment
-    public let content: Content
+    nonisolated public let alignment: Alignment
+    nonisolated(unsafe) public let content: Content
 
-    public init(
+    nonisolated public init(
         alignment: Alignment = .center,
         @ViewBuilder content: () -> Content
     ) {
@@ -142,11 +142,11 @@ public struct ScrollView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let axes: Axis.Set
-    public let showsIndicators: Bool
-    public let content: Content
+    nonisolated public let axes: Axis.Set
+    nonisolated public let showsIndicators: Bool
+    nonisolated(unsafe) public let content: Content
 
-    public init(
+    nonisolated public init(
         _ axes: Axis.Set = .vertical,
         showsIndicators: Bool = true,
         @ViewBuilder content: () -> Content
@@ -285,12 +285,38 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
     public let content: Content
     private let headerView: Parent?
     private let footerView: Footer?
+    private let isExpandedBinding: Binding<Bool>?
 
     public init(_ header: String? = nil, @ViewBuilder content: () -> Content) where Parent == EmptyView, Footer == EmptyView {
         self.header = header
         self.content = content()
         self.headerView = nil
         self.footerView = nil
+        self.isExpandedBinding = nil
+    }
+
+    public init(
+        _ header: String,
+        isExpanded: Binding<Bool>,
+        @ViewBuilder content: () -> Content
+    ) where Parent == EmptyView, Footer == EmptyView {
+        self.header = header
+        self.content = content()
+        self.headerView = nil
+        self.footerView = nil
+        self.isExpandedBinding = isExpanded
+    }
+
+    public init(
+        isExpanded: Binding<Bool>,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder header: () -> Parent
+    ) where Footer == EmptyView {
+        self.header = nil
+        self.content = content()
+        self.headerView = header()
+        self.footerView = nil
+        self.isExpandedBinding = isExpanded
     }
 
     public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Parent) where Footer == EmptyView {
@@ -298,6 +324,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.content = content()
         self.headerView = header()
         self.footerView = nil
+        self.isExpandedBinding = nil
     }
 
     public init(@ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) where Parent == EmptyView {
@@ -305,6 +332,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.content = content()
         self.headerView = nil
         self.footerView = footer()
+        self.isExpandedBinding = nil
     }
 
     public init(
@@ -316,6 +344,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.content = content()
         self.headerView = header()
         self.footerView = footer()
+        self.isExpandedBinding = nil
     }
 
     public init(header: Parent, @ViewBuilder content: () -> Content) where Footer == EmptyView {
@@ -323,6 +352,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.content = content()
         self.headerView = header
         self.footerView = nil
+        self.isExpandedBinding = nil
     }
 
     public init(header: Parent, footer: Footer, @ViewBuilder content: () -> Content) {
@@ -330,6 +360,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.content = content()
         self.headerView = header
         self.footerView = footer
+        self.isExpandedBinding = nil
     }
 
     func _reconcile(
@@ -338,12 +369,21 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let isExpanded = isExpandedBinding?.wrappedValue ?? true
         var props = WidgetProperties()
         props.title = header
+        props.isExpanded = isExpanded
         modifiers.applying(to: &props, environment: environment)
+        let binding = isExpandedBinding
+        let boolHandler: (@MainActor (Bool) -> Void)? = if let binding {
+            { @MainActor newValue in binding.wrappedValue = newValue }
+        } else {
+            nil
+        }
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .section, properties: props)
+            descriptor: WidgetDescriptor(kind: .section, properties: props),
+            boolChanged: boolHandler
         )
         var attached: [ViewNode] = []
         if let headerView {
@@ -358,17 +398,19 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
             )
             attached.append(headerNode)
         }
-        let childIdentity = node.identity.appending(.slot(0))
-        let existing = node.childrenByIdentity[childIdentity]
-        let childNode = reconciler.reconcile(
-            view: content,
-            existing: existing,
-            identity: childIdentity,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-        attached.append(childNode)
+        if isExpanded {
+            let childIdentity = node.identity.appending(.slot(0))
+            let existing = node.childrenByIdentity[childIdentity]
+            let childNode = reconciler.reconcile(
+                view: content,
+                existing: existing,
+                identity: childIdentity,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            attached.append(childNode)
+        }
         if let footerView {
             let footerID = node.identity.appending(.slot(2))
             let footerNode = reconciler.reconcile(
@@ -389,9 +431,9 @@ public struct Group<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(@ViewBuilder content: () -> Content) {
+    nonisolated public init(@ViewBuilder content: () -> Content) {
         self.content = content()
     }
 

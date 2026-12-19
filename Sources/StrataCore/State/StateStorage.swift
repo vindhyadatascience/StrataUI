@@ -12,48 +12,50 @@ public enum UserInterfaceSizeClass: String, Equatable, Hashable, Sendable {
     case regular
 }
 
-@MainActor
-public struct DismissAction {
+public struct DismissAction: @unchecked Sendable {
     private let action: @MainActor () -> Void
 
     public init(_ action: @escaping @MainActor () -> Void = {}) {
         self.action = action
     }
 
+    @MainActor
     public func callAsFunction() {
         action()
     }
 }
 
-@MainActor
-public struct OpenWindowAction {
+public struct OpenWindowAction: @unchecked Sendable {
     private let handler: @MainActor (_ id: String?, _ value: AnyHashable?) -> Void
 
     public init(_ handler: @escaping @MainActor (_ id: String?, _ value: AnyHashable?) -> Void = { _, _ in }) {
         self.handler = handler
     }
 
+    @MainActor
     public func callAsFunction(id: String) {
         handler(id, nil)
     }
 
+    @MainActor
     public func callAsFunction<D: Hashable>(value: D) {
         handler(nil, AnyHashable(value))
     }
 
+    @MainActor
     public func callAsFunction<D: Hashable>(id: String, value: D) {
         handler(id, AnyHashable(value))
     }
 }
 
-@MainActor
-public struct OpenURLAction {
+public struct OpenURLAction: @unchecked Sendable {
     private let handler: @MainActor (URL) -> Void
 
     public init(_ handler: @escaping @MainActor (URL) -> Void = { _ in }) {
         self.handler = handler
     }
 
+    @MainActor
     public func callAsFunction(_ url: URL) {
         handler(url)
     }
@@ -90,7 +92,6 @@ private struct ForegroundStyleKey: EnvironmentKey {
     static let defaultValue: ColorValue? = nil
 }
 
-@MainActor
 public struct EnvironmentValues {
     private var storage: [ObjectIdentifier: Any] = [:]
     private var typedObjects: [ObjectIdentifier: AnyObject] = [:]

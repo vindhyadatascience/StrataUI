@@ -123,6 +123,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var gradientEnd: UnitPoint?
     public var canvasCommands: [CanvasDrawCommand]?
     public var imageSource: ImageSource?
+    public var imageData: Data?
     public var imageContentMode: String?
     public var nativeViewType: String?
     /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".
@@ -260,7 +261,7 @@ public enum DefaultMetricEstimator {
             let count = Double((descriptor.properties.text ?? "").count)
             let idealW = count * (fontSize * 0.55)
             let idealH = fontSize * 1.35
-            let w = min(idealW, proposal.width ?? idealW)
+            let w = min(idealW, proposal.width.map(Double.init) ?? idealW)
             return LayoutSize(width: w, height: idealH)
         case .button:
             let count = Double((descriptor.properties.title ?? "").count)
@@ -269,15 +270,15 @@ public enum DefaultMetricEstimator {
             let count = Double((descriptor.properties.title ?? "").count)
             return LayoutSize(width: max(56, count * (fontSize * 0.55) + 52), height: 32)
         case .textField:
-            let w = proposal.width ?? 180
+            let w = proposal.width.map(Double.init) ?? 180
             return LayoutSize(width: w.isFinite ? w : 180, height: 34)
         case .divider:
-            let w = proposal.width ?? 100
+            let w = proposal.width.map(Double.init) ?? 100
             return LayoutSize(width: w.isFinite ? w : 100, height: 1)
         case .spacer:
             let minLen = descriptor.properties.minLength ?? 0
-            let w = proposal.width ?? minLen
-            let h = proposal.height ?? minLen
+            let w = proposal.width.map(Double.init) ?? minLen
+            let h = proposal.height.map(Double.init) ?? minLen
             return LayoutSize(
                 width: w.isFinite ? max(minLen, w) : minLen,
                 height: h.isFinite ? max(minLen, h) : minLen

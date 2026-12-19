@@ -1,5 +1,6 @@
 #ifndef STRATA_MOCK_JNI_H
 #define STRATA_MOCK_JNI_H
+#define STRATA_MOCK_JNI 1
 
 #include <stddef.h>
 #include <stdint.h>

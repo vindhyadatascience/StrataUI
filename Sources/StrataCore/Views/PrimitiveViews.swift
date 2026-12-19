@@ -6,6 +6,14 @@ public struct Text: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
+    public enum DateStyle: String, Equatable, Hashable, Sendable {
+        case time
+        case date
+        case relative
+        case offset
+        case timer
+    }
+
     nonisolated public let content: String
 
     nonisolated public init(_ content: String) {
@@ -18,6 +26,23 @@ public struct Text: _BuiltinView {
 
     nonisolated public init<S: StringProtocol>(_ content: S) {
         self.content = String(content)
+    }
+
+    nonisolated public init(_ date: Date, style: Text.DateStyle) {
+        let formatter = DateFormatter()
+        switch style {
+        case .time:
+            formatter.dateStyle = .none
+            formatter.timeStyle = .short
+            self.content = formatter.string(from: date)
+        case .date:
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .none
+            self.content = formatter.string(from: date)
+        case .relative, .offset, .timer:
+            let seconds = Int(date.timeIntervalSinceNow.rounded())
+            self.content = "\(seconds)s"
+        }
     }
 
     func _reconcile(
@@ -201,6 +226,11 @@ public struct TextField: _BuiltinView {
         self.text = text
     }
 
+    public init(_ title: String, text: Binding<String>, prompt: Text?) {
+        self.placeholder = prompt?.content ?? title
+        self.text = text
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
@@ -263,17 +293,34 @@ public struct ProgressView: _BuiltinView {
     public let title: String?
     public let value: Double?
     public let total: Double?
+    private let customLabel: AnyView?
 
     public init(_ title: String? = nil) {
         self.title = title
         self.value = nil
         self.total = nil
+        self.customLabel = nil
     }
 
     public init(_ title: String? = nil, value: Double?, total: Double = 1.0) {
         self.title = title
         self.value = value
         self.total = total
+        self.customLabel = nil
+    }
+
+    public init<L: View>(@ViewBuilder label: () -> L) {
+        self.title = nil
+        self.value = nil
+        self.total = nil
+        self.customLabel = AnyView(label())
+    }
+
+    public init<L: View>(value: Double?, total: Double = 1.0, @ViewBuilder label: () -> L) {
+        self.title = nil
+        self.value = value
+        self.total = total
+        self.customLabel = AnyView(label())
     }
 
     func _reconcile(
@@ -294,6 +341,18 @@ public struct ProgressView: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .progress, properties: props)
         )
+        if let customLabel {
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: customLabel,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+        }
     }
 }
 
@@ -360,6 +419,53 @@ public struct Color: _BuiltinView, Equatable, Hashable, Sendable {
 
     nonisolated public init(white: Double, opacity: Double = 1.0) {
         self.value = .rgba(red: white, green: white, blue: white, opacity: opacity)
+    }
+
+    public struct Resolved: Equatable, Hashable, Sendable {
+        public var red: Float
+        public var green: Float
+        public var blue: Float
+        public var opacity: Float
+
+        public var linearRed: Float { red }
+        public var linearGreen: Float { green }
+        public var linearBlue: Float { blue }
+
+        public init(red: Float, green: Float, blue: Float, opacity: Float = 1.0) {
+            self.red = red
+            self.green = green
+            self.blue = blue
+            self.opacity = opacity
+        }
+    }
+
+    nonisolated public func resolve(in environment: EnvironmentValues) -> Color.Resolved {
+        let r: Double
+        let g: Double
+        let b: Double
+        switch value.semantic {
+        case .primary:
+            let v: Double = environment.colorScheme == .dark ? 1.0 : 0.0
+            (r, g, b) = (v, v, v)
+        case .secondary:
+            let v: Double = environment.colorScheme == .dark ? 0.7 : 0.35
+            (r, g, b) = (v, v, v)
+        case .tertiary:
+            let v: Double = environment.colorScheme == .dark ? 0.5 : 0.55
+            (r, g, b) = (v, v, v)
+        default:
+            (r, g, b) = (value.red, value.green, value.blue)
+        }
+        return Color.Resolved(
+            red: Float(r),
+            green: Float(g),
+            blue: Float(b),
+            opacity: Float(value.opacity)
+        )
+    }
+
+    nonisolated public var gradient: AnyGradient {
+        AnyGradient(color: self)
     }
 
     /// Returns a copy of this `Color` with its opacity multiplied by `opacity`.

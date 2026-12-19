@@ -31,10 +31,62 @@ public struct UTType: Equatable, Hashable, Sendable {
 }
 #endif
 
+#if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
+/// Cross-platform `FileWrapper` compatibility type for non-Apple SwiftUI `FileDocument` implementations.
+public final class FileWrapper: @unchecked Sendable {
+    public let regularFileContents: Data?
+    public var preferredFilename: String?
+
+    public init(regularFileWithContents contents: Data) {
+        self.regularFileContents = contents
+    }
+}
+#endif
+
+public struct FileDocumentReadConfiguration: @unchecked Sendable {
+    public let contentType: UTType
+    public let file: FileWrapper
+
+    public init(contentType: UTType, file: FileWrapper) {
+        self.contentType = contentType
+        self.file = file
+    }
+}
+
+public struct FileDocumentWriteConfiguration: @unchecked Sendable {
+    public let contentType: UTType
+    public let existingFile: FileWrapper?
+
+    public init(contentType: UTType, existingFile: FileWrapper? = nil) {
+        self.contentType = contentType
+        self.existingFile = existingFile
+    }
+}
+
 /// SwiftUI-compatible document abstraction for `.fileExporter`.
 public protocol FileDocument: Sendable {
+    typealias ReadConfiguration = FileDocumentReadConfiguration
+    typealias WriteConfiguration = FileDocumentWriteConfiguration
+
     static var readableContentTypes: [UTType] { get }
+    static var writableContentTypes: [UTType] { get }
     func encodeData() throws -> Data
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper
+}
+
+public extension FileDocument {
+    static var writableContentTypes: [UTType] { readableContentTypes }
+
+    func encodeData() throws -> Data {
+        let type = Self.writableContentTypes.first ?? .data
+        let wrapper = try fileWrapper(configuration: WriteConfiguration(contentType: type))
+        return wrapper.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        _ = configuration
+        return FileWrapper(regularFileWithContents: try encodeData())
+    }
 }
 
 public struct FileDialogRequest: Equatable, Sendable {
@@ -130,9 +182,10 @@ public struct FileExporterModifierView<Content: View, Document: FileDocument>: _
     let content: Content
     let isPresented: Binding<Bool>
     let document: Document?
-    let contentType: UTType
+    let contentTypes: [UTType]
     let defaultFilename: String?
     let onCompletion: @MainActor (Result<URL, any Error>) -> Void
+    let onCancellation: (@MainActor () -> Void)?
 
     func _reconcile(
         into node: ViewNode,
@@ -158,10 +211,11 @@ public struct FileExporterModifierView<Content: View, Document: FileDocument>: _
         if !wasPresented && nowPresented {
             let request = FileDialogRequest(
                 mode: .save,
-                allowedContentTypes: [contentType],
+                allowedContentTypes: contentTypes,
                 defaultFilename: defaultFilename
             )
             let result: Result<URL, any Error>
+            var wasCancelled = false
             if let handler = environment.fileDialogHandler {
                 switch handler.present(request) {
                 case .success(let destinationURL):
@@ -177,6 +231,9 @@ public struct FileExporterModifierView<Content: View, Document: FileDocument>: _
                         result = .success(destinationURL)
                     }
                 case .failure(let error):
+                    if let dialogError = error as? FileDialogError, dialogError == .cancelled {
+                        wasCancelled = true
+                    }
                     result = .failure(error)
                 }
             } else {
@@ -184,7 +241,11 @@ public struct FileExporterModifierView<Content: View, Document: FileDocument>: _
             }
             isPresented.wrappedValue = false
             node.previousObservedValue = false
-            onCompletion(result)
+            if wasCancelled, let onCancellation {
+                onCancellation()
+            } else {
+                onCompletion(result)
+            }
         }
     }
 }
@@ -214,9 +275,29 @@ public extension View {
             content: self,
             isPresented: isPresented,
             document: document,
-            contentType: contentType,
+            contentTypes: [contentType],
             defaultFilename: defaultFilename,
-            onCompletion: onCompletion
+            onCompletion: onCompletion,
+            onCancellation: nil
+        )
+    }
+
+    func fileExporter<D: FileDocument>(
+        isPresented: Binding<Bool>,
+        document: D?,
+        contentTypes: [UTType] = [],
+        defaultFilename: String? = nil,
+        onCompletion: @escaping @MainActor (Result<URL, any Error>) -> Void,
+        onCancellation: @escaping @MainActor () -> Void = {}
+    ) -> FileExporterModifierView<Self, D> {
+        FileExporterModifierView(
+            content: self,
+            isPresented: isPresented,
+            document: document,
+            contentTypes: contentTypes.isEmpty ? D.writableContentTypes : contentTypes,
+            defaultFilename: defaultFilename,
+            onCompletion: onCompletion,
+            onCancellation: onCancellation
         )
     }
 }

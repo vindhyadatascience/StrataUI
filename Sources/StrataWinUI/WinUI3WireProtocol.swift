@@ -64,6 +64,14 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let padding: WinUIInsetsPayload?
     public let width: Double?
     public let height: Double?
+    public let minWidth: Double?
+    public let maxWidth: Double?
+    public let minHeight: Double?
+    public let maxHeight: Double?
+    public let fillMaxWidth: Bool?
+    public let fillMaxHeight: Bool?
+    public let textAlignment: String?
+    public let scrollAxes: String?
     public let fontSize: Double?
     public let fluentFontWeight: String?
     public let fluentFontFamily: String?
@@ -71,8 +79,12 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let lineLimit: Int?
     public let foregroundHex: String?
     public let backgroundHex: String?
+    public let fillHex: String?
     public let borderHex: String?
     public let borderWidth: Double?
+    public let shapeKind: String?
+    public let strokeHex: String?
+    public let strokeWidth: Double?
     public let cornerRadius: Double?
     public let opacity: Double?
     public let isDisabled: Bool?
@@ -97,6 +109,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let alertMessage: String?
     public let gradientStops: [WinUIGradientStopPayload]?
     public let canvasCommands: [CanvasDrawCommand]?
+    public let imageDataBase64: String?
 
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
@@ -126,8 +139,26 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.gestureKind = p.gestureKind
         self.nativeViewType = p.nativeViewType
         self.padding = p.padding.map(WinUIInsetsPayload.init)
-        self.width = p.frame?.width
-        self.height = p.frame?.height
+        self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
+        self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
+        self.minWidth = p.frame?.minWidth.flatMap { $0.isFinite ? $0 : nil }
+        self.maxWidth = p.frame?.maxWidth.flatMap { $0.isFinite ? $0 : nil }
+        self.minHeight = p.frame?.minHeight.flatMap { $0.isFinite ? $0 : nil }
+        self.maxHeight = p.frame?.maxHeight.flatMap { $0.isFinite ? $0 : nil }
+        self.fillMaxWidth = p.frame?.maxWidth == .infinity ? true : nil
+        self.fillMaxHeight = p.frame?.maxHeight == .infinity ? true : nil
+        self.textAlignment = p.textAlignment?.rawValue
+        if let axes = p.scrollAxes {
+            if axes.contains(.horizontal) && axes.contains(.vertical) {
+                self.scrollAxes = "both"
+            } else if axes.contains(.horizontal) {
+                self.scrollAxes = "horizontal"
+            } else {
+                self.scrollAxes = "vertical"
+            }
+        } else {
+            self.scrollAxes = nil
+        }
         self.fontSize = p.font?.pointSize
         if p.isBold == true {
             self.fluentFontWeight = "Bold"
@@ -141,8 +172,12 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
             $0.semantic == .primary ? nil : WinUI3StyleRenderer.fluentColorHex($0)
         }
         self.backgroundHex = p.backgroundColor.map { WinUI3StyleRenderer.fluentColorHex($0) }
+        self.fillHex = p.color.map { WinUI3StyleRenderer.fluentColorHex($0) }
         self.borderHex = p.borderColor.map { WinUI3StyleRenderer.fluentColorHex($0) }
         self.borderWidth = p.borderWidth
+        self.shapeKind = p.shapeKind
+        self.strokeHex = p.strokeColor.map { WinUI3StyleRenderer.fluentColorHex($0) }
+        self.strokeWidth = p.strokeWidth
         self.cornerRadius = p.cornerRadius
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
@@ -169,6 +204,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.alertMessage = p.alertMessage
         self.gradientStops = p.gradientStops?.map(WinUIGradientStopPayload.init)
         self.canvasCommands = p.canvasCommands
+        self.imageDataBase64 = p.imageData?.base64EncodedString()
     }
 
     static func wireAlignment(_ a: HorizontalAlignment) -> String {

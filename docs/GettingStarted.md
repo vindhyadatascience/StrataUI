@@ -204,19 +204,26 @@ xvfb-run -a swift test
        } ?? 0
    }
    ```
-2. On the WinUI UI thread, call `StrataWinUINativeBridge.Preload()` first (for example in your `App` constructor), then launch `StrataWinUIWindow` in `Sources/StrataWinUI/WinUIHost/StrataWinUI.Host` with a `StrataWinUINativeBridge` for the session ID.
+2. On the WinUI UI thread, call `StrataWinUINativeBridge.Preload()` first (for example in your `App` constructor), then launch `StrataWinUIWindow` in `Sources/StrataWinUI/WinUIHost/StrataWinUI.Host` with a `StrataWinUINativeBridge` for the session ID. `StrataWinUIWindow` automatically wires `RegisterWakeupCallback` to `DispatcherQueue.TryEnqueue(() => bridge.DrainPending())` so `.task`, `AsyncImage`, and `Task { @MainActor }` updates render with zero user input.
 3. Every UI interaction runs a single-hop C-ABI call (`strata_winui_dispatch_event`) that mutates Swift state, reconciles minimal diffs, and updates authentic `Microsoft.UI.Xaml` controls on WinUI's `DispatcherQueue`.
 
 Or, to bypass .NET entirely and build pure-Swift WinRT bindings, run [Tools/winui-projections/generate-winrt.ps1](../Tools/winui-projections/generate-winrt.ps1) against your installed Windows App SDK NuGet package.
 
 ### Android (Jetpack Compose Material 3)
 
-1. Expose a session initializer from Swift calling `StrataAndroidSessionRegistry.shared.createSession { MyRootView() }` inside `StrataUIThread.withUIThread { ... } ?? 0`, and load the library (`System.loadLibrary`) on the main thread (see [Threading contract for native hosts](#threading-contract-for-native-hosts)).
-2. Cross-compile with the official Swift 6.4 Android SDK:
+1. Expose a session initializer from Swift calling `StrataAndroidSessionRegistry.shared.createSession { MyRootView() }` inside `StrataUIThread.withUIThread { ... } ?? 0`.
+2. Cross-compile with the official Swift 6.4 Android SDK (or run [Examples/AndroidDemo/stage-swift-libs.sh](../Examples/AndroidDemo/stage-swift-libs.sh) to build and stage `libStrataApp.so` + Swift runtime `.so`s):
    ```bash
-   swift build --swift-sdk aarch64-unknown-linux-android28 -c release
+   swift build --swift-sdk aarch64-unknown-linux-android28 -Xlinker -z -Xlinker max-page-size=16384 -c release
    ```
-3. Mount `StrataComposeHost(store, bridge)` inside any Jetpack Compose `ComponentActivity`, `NavHost`, or existing Skip screen.
+3. In your `ComponentActivity.onCreate` (on the Main Looper thread), load the library and create the Swift session with zero custom C/C++ JNI glue:
+   ```kotlin
+   StrataJniBridge.loadNativeLibraries("StrataApp")
+   val sessionId = StrataJniBridge.createSession("strata_demo_create_android_session")
+   val bridge = StrataJniBridge(sessionId, store)
+   bridge.syncInitialTree()
+   ```
+   Then mount `StrataComposeHost(store, bridge)` inside any Jetpack Compose `ComponentActivity`, `NavHost`, or existing Skip screen. `StrataComposeHost` automatically wires `bridge.startAsyncWakeups()` / `stopAsyncWakeups()` to Android's Main `Looper` so Swift `.task` and `Task { @MainActor }` continuations flush to Compose automatically without user input. See [Examples/AndroidDemo](../Examples/AndroidDemo/app/src/main/kotlin/dev/strataui/demo/MainActivity.kt) for a complete runnable APK.
 
 ### Threading contract for native hosts
 

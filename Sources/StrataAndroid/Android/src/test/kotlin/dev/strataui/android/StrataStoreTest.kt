@@ -215,4 +215,86 @@ class StrataStoreTest {
         assertNotNull(store.nodes[14L]?.canvasCommandsJson)
         assertTrue(store.nodes[14L]?.canvasCommandsJson?.contains("fill") == true)
     }
+
+    @Test
+    fun parsesFramesAlignmentsShapesBitmapsScrollAxesAndAccessibility() {
+        val store = StrataStore()
+        val batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 20,
+              "widget": {
+                "kind": "scrollView",
+                "scrollAxes": "horizontal"
+              }
+            },
+            {
+              "op": "create",
+              "handle": 21,
+              "widget": {
+                "kind": "text",
+                "text": "Banner",
+                "minWidth": 40.0,
+                "fillMaxWidth": true,
+                "minHeight": 24.0,
+                "maxHeight": 120.0,
+                "horizontalAlignment": "leading",
+                "verticalAlignment": "bottom",
+                "textAlignment": "center",
+                "accessibilityLabel": "Hero Banner"
+              }
+            },
+            {
+              "op": "create",
+              "handle": 22,
+              "widget": {
+                "kind": "shape",
+                "shapeKind": "roundedRectangle",
+                "cornerRadius": 12.0,
+                "fillColor": { "r": 0.1, "g": 0.6, "b": 0.9, "a": 1.0 },
+                "strokeColor": { "r": 1.0, "g": 0.5, "b": 0.0, "a": 1.0 },
+                "strokeWidth": 2.0
+              }
+            },
+            {
+              "op": "create",
+              "handle": 23,
+              "widget": {
+                "kind": "image",
+                "imageDataBase64": "iVBORw0KGgo=",
+                "imageContentMode": "fill"
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+
+        store.applyMutationBatchJson(batch)
+
+        assertEquals("horizontal", store.nodes[20L]?.scrollAxes)
+
+        val text = store.nodes[21L]
+        assertEquals(40f, text?.minWidthDp)
+        assertTrue(text?.fillMaxWidth == true)
+        assertEquals(24f, text?.minHeightDp)
+        assertEquals(120f, text?.maxHeightDp)
+        assertEquals("leading", text?.horizontalAlignment)
+        assertEquals("bottom", text?.verticalAlignment)
+        assertEquals("center", text?.textAlignment)
+        assertEquals("Hero Banner", text?.accessibilityLabel)
+
+        val shape = store.nodes[22L]
+        assertEquals("roundedRectangle", shape?.shapeKind)
+        assertEquals(12f, shape?.cornerRadiusDp)
+        assertNotNull(shape?.fillColor)
+        assertNotNull(shape?.strokeColor)
+        assertEquals(2f, shape?.strokeWidthDp)
+
+        val image = store.nodes[23L]
+        assertEquals("iVBORw0KGgo=", image?.imageDataBase64)
+        assertEquals("fill", image?.imageContentMode)
+    }
 }

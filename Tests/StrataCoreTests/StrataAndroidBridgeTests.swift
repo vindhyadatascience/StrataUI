@@ -137,6 +137,132 @@ struct StrataAndroidBridgeTests {
         #expect(strata_android_drain_batch(sessionID) == nil)
     }
 
+    @Test("Wire protocol encodes finite/infinite frames, alignments, shapes, bitmaps, and scroll axes without throwing")
+    func wireFidelityFramesShapesBitmapsAndAlignments() throws {
+        let pngHeader = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+
+        struct FidelityScreen: View {
+            let pngData: Data
+
+            var body: some View {
+                ScrollView(.horizontal) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .bottom, spacing: 6) {
+                            Text("Centered")
+                                .multilineTextAlignment(.center)
+                                .accessibilityLabel("Centered Header")
+                                .frame(minWidth: 40, maxWidth: .infinity, minHeight: 24, maxHeight: 120)
+                            Spacer()
+                        }
+                        Color.blue
+                            .frame(width: 32, height: 16)
+                        Circle()
+                            .fill(.green)
+                            .frame(width: 24, height: 24)
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(.orange, lineWidth: 2)
+                            .frame(width: 60, height: 30)
+                        Image(data: pngData)
+                            .frame(width: 48, height: 48)
+                    }
+                }
+            }
+        }
+
+        let sessionID = StrataAndroidSessionRegistry.shared.createSession {
+            FidelityScreen(pngData: pngHeader)
+        }
+        defer { strata_android_destroy_session(sessionID) }
+
+        guard let ptr = strata_android_drain_batch(sessionID) else {
+            Issue.record("Expected non-nil JSON batch for FidelityScreen")
+            return
+        }
+        let json = String(cString: ptr)
+        strata_android_string_free(ptr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let scroll = try #require(widgets.first { $0.kind == "scrollView" })
+        #expect(scroll.scrollAxes == "horizontal")
+
+        let vStack = try #require(widgets.first { $0.kind == "vStack" })
+        #expect(vStack.horizontalAlignment == "leading")
+
+        let hStack = try #require(widgets.first { $0.kind == "hStack" })
+        #expect(hStack.verticalAlignment == "bottom")
+
+        let text = try #require(widgets.first { $0.kind == "text" })
+        #expect(text.textAlignment == "center")
+        #expect(text.accessibilityLabel == "Centered Header")
+        #expect(text.minWidth == 40)
+        #expect(text.maxWidth == nil)
+        #expect(text.fillMaxWidth == true)
+        #expect(text.minHeight == 24)
+        #expect(text.maxHeight == 120)
+
+        let colorWidget = try #require(widgets.first { $0.kind == "color" })
+        #expect(colorWidget.fillColor != nil)
+        #expect(colorWidget.width == 32)
+        #expect(colorWidget.height == 16)
+
+        let circle = try #require(widgets.first { $0.kind == "shape" && $0.shapeKind == "circle" })
+        #expect(circle.fillColor != nil)
+
+        let rounded = try #require(widgets.first { $0.kind == "shape" && $0.shapeKind == "roundedRectangle" })
+        #expect(rounded.strokeColor != nil)
+        #expect(rounded.strokeWidth == 2)
+        #expect(rounded.cornerRadius == 10)
+
+        let image = try #require(widgets.first { $0.kind == "image" })
+        #expect(image.imageDataBase64 == pngHeader.base64EncodedString())
+    }
+
+    @Test("strata_android_set_color_scheme updates @Environment(\\.colorScheme) live without losing @State")
+    func liveColorSchemeSyncViaCAbi() throws {
+        struct ThemeAwareView: View {
+            @Environment(\.colorScheme) private var colorScheme
+            @State private var taps = 0
+
+            var body: some View {
+                VStack {
+                    Text("Scheme: \(colorScheme == .dark ? "dark" : "light") | Taps: \(taps)")
+                    Button("Tap") { taps += 1 }
+                }
+            }
+        }
+
+        let sessionID = StrataAndroidSessionRegistry.shared.createSession {
+            ThemeAwareView()
+        }
+        defer { strata_android_destroy_session(sessionID) }
+
+        let initialPtr = try #require(strata_android_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        strata_android_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+        let buttonHandle = try #require(initialBatch.mutations.first { $0.widget?.kind == "button" }?.handle)
+        #expect(initialJSON.contains("Scheme: light | Taps: 0"))
+
+        // Bump @State first so we prove colorScheme switch preserves state
+        let clickEvent = try String(decoding: JSONEncoder().encode(WireInboundEvent(type: .click, handle: buttonHandle)), as: UTF8.self)
+        let clickPtr = try #require(clickEvent.withCString { strata_android_dispatch_event(sessionID, $0) })
+        strata_android_string_free(clickPtr)
+
+        // Switch to Dark Mode via C-ABI
+        let darkPtr = try #require(strata_android_set_color_scheme(sessionID, 1))
+        let darkJSON = String(cString: darkPtr)
+        strata_android_string_free(darkPtr)
+        #expect(darkJSON.contains("Scheme: dark | Taps: 1"))
+
+        // Switch back to Light Mode via C-ABI
+        let lightPtr = try #require(strata_android_set_color_scheme(sessionID, 0))
+        let lightJSON = String(cString: lightPtr)
+        strata_android_string_free(lightPtr)
+        #expect(lightJSON.contains("Scheme: light | Taps: 1"))
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through StrataAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {

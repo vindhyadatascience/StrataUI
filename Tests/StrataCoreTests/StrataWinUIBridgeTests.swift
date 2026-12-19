@@ -155,6 +155,125 @@ struct StrataWinUIBridgeTests {
         #expect(strata_winui_drain_batch(sessionID) == nil)
     }
 
+    @Test("WinUI wire protocol encodes finite/infinite frames, alignments, shapes, bitmaps, and scroll axes")
+    func winUIWireFidelityFramesShapesBitmapsAndAlignments() throws {
+        let pngHeader = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+
+        struct WinUIFidelityScreen: View {
+            let pngData: Data
+
+            var body: some View {
+                ScrollView(.horizontal) {
+                    VStack(alignment: .trailing, spacing: 8) {
+                        HStack(alignment: .top, spacing: 6) {
+                            Text("Aligned")
+                                .multilineTextAlignment(.trailing)
+                                .frame(minWidth: 50, maxWidth: .infinity, minHeight: 20, maxHeight: 100)
+                            Spacer()
+                        }
+                        Color.red
+                            .frame(width: 40, height: 20)
+                        Circle()
+                            .fill(.blue)
+                            .frame(width: 24, height: 24)
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(.green, lineWidth: 3)
+                            .frame(width: 80, height: 40)
+                        Image(data: pngData)
+                            .frame(width: 48, height: 48)
+                    }
+                }
+            }
+        }
+
+        let sessionID = StrataWinUISessionRegistry.shared.createSession {
+            WinUIFidelityScreen(pngData: pngHeader)
+        }
+        defer { strata_winui_destroy_session(sessionID) }
+
+        guard let ptr = strata_winui_drain_batch(sessionID) else {
+            Issue.record("Expected non-nil JSON batch for WinUIFidelityScreen")
+            return
+        }
+        let json = String(cString: ptr)
+        strata_winui_string_free(ptr)
+
+        let batch = try JSONDecoder().decode(WinUIMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let scroll = try #require(widgets.first { $0.kind == "scrollView" })
+        #expect(scroll.scrollAxes == "horizontal")
+
+        let vStack = try #require(widgets.first { $0.kind == "vStack" })
+        #expect(vStack.horizontalAlignment == "trailing")
+
+        let hStack = try #require(widgets.first { $0.kind == "hStack" })
+        #expect(hStack.verticalAlignment == "top")
+
+        let text = try #require(widgets.first { $0.kind == "text" })
+        #expect(text.textAlignment == "trailing")
+        #expect(text.minWidth == 50)
+        #expect(text.maxWidth == nil)
+        #expect(text.fillMaxWidth == true)
+        #expect(text.minHeight == 20)
+        #expect(text.maxHeight == 100)
+
+        let colorWidget = try #require(widgets.first { $0.kind == "color" })
+        #expect(colorWidget.fillHex != nil)
+
+        let circle = try #require(widgets.first { $0.kind == "shape" && $0.shapeKind == "circle" })
+        #expect(circle.fillHex != nil)
+
+        let rounded = try #require(widgets.first { $0.kind == "shape" && $0.shapeKind == "roundedRectangle" })
+        #expect(rounded.strokeHex != nil)
+        #expect(rounded.strokeWidth == 3)
+        #expect(rounded.cornerRadius == 12)
+
+        let image = try #require(widgets.first { $0.kind == "image" })
+        #expect(image.imageDataBase64 == pngHeader.base64EncodedString())
+    }
+
+    @Test("strata_winui_set_color_scheme updates @Environment(\\.colorScheme) live without losing @State")
+    func liveWinUIColorSchemeSyncViaCAbi() throws {
+        struct WinUIThemeView: View {
+            @Environment(\.colorScheme) private var colorScheme
+            @State private var count = 0
+
+            var body: some View {
+                VStack {
+                    Text("WinUI: \(colorScheme == .dark ? "dark" : "light") | \(count)")
+                    Button("Inc") { count += 1 }
+                }
+            }
+        }
+
+        let sessionID = StrataWinUISessionRegistry.shared.createSession {
+            WinUIThemeView()
+        }
+        defer { strata_winui_destroy_session(sessionID) }
+
+        let initialPtr = try #require(strata_winui_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        strata_winui_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WinUIMutationBatch.self, from: Data(initialJSON.utf8))
+        let buttonHandle = try #require(initialBatch.mutations.first { $0.widget?.kind == "button" }?.handle)
+        #expect(initialJSON.contains("WinUI: light | 0"))
+
+        let clickEvent = try String(decoding: JSONEncoder().encode(WinUIInboundEvent(type: .click, handle: buttonHandle)), as: UTF8.self)
+        let clickPtr = try #require(clickEvent.withCString { strata_winui_dispatch_event(sessionID, $0) })
+        strata_winui_string_free(clickPtr)
+
+        let darkPtr = try #require(strata_winui_set_color_scheme(sessionID, 1))
+        let darkJSON = String(cString: darkPtr)
+        strata_winui_string_free(darkPtr)
+        #expect(darkJSON.contains("WinUI: dark | 1"))
+
+        let lightPtr = try #require(strata_winui_set_color_scheme(sessionID, 0))
+        let lightJSON = String(cString: lightPtr)
+        strata_winui_string_free(lightPtr)
+        #expect(lightJSON.contains("WinUI: light | 1"))
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("WinUI payload carries stack alignment, ZStack alignment, and the gesture kind of .group wrappers")
     func layoutAndGestureFieldsReachWinUIPayload() {

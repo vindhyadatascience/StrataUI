@@ -16,6 +16,28 @@ public protocol ShapeStyle: Sendable {
     var resolvedColorValue: ColorValue? { get }
 }
 
+public struct OpacityShapeStyle<Base: ShapeStyle>: ShapeStyle, Sendable {
+    public let base: Base
+    public let opacityValue: Double
+
+    nonisolated public init(base: Base, opacity: Double) {
+        self.base = base
+        self.opacityValue = opacity
+    }
+
+    nonisolated public var resolvedColorValue: ColorValue? {
+        guard var resolved = base.resolvedColorValue else { return nil }
+        resolved.opacity *= opacityValue
+        return resolved
+    }
+}
+
+public extension ShapeStyle {
+    nonisolated func opacity(_ opacity: Double) -> OpacityShapeStyle<Self> {
+        OpacityShapeStyle(base: self, opacity: opacity)
+    }
+}
+
 extension Color: ShapeStyle {
     nonisolated public var resolvedColorValue: ColorValue? { value }
 }
@@ -26,6 +48,16 @@ extension LinearGradient: ShapeStyle {
 
 extension RadialGradient: ShapeStyle {
     nonisolated public var resolvedColorValue: ColorValue? { gradient.stops.first?.color }
+}
+
+public struct AnyGradient: ShapeStyle, Equatable, Hashable, Sendable {
+    public let color: Color
+
+    nonisolated public init(color: Color) {
+        self.color = color
+    }
+
+    nonisolated public var resolvedColorValue: ColorValue? { color.value }
 }
 
 public struct HierarchicalShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
@@ -303,18 +335,28 @@ public struct ViewSpacing: Equatable, Hashable, Sendable {
     }
 }
 
-public struct LayoutSubview: Sendable {
+public protocol LayoutValueKey {
+    associatedtype Value
+    static var defaultValue: Self.Value { get }
+}
+
+public struct LayoutSubview: @unchecked Sendable {
     public let id: Int
     public var priority: Double = 0
     public var spacing: ViewSpacing = ViewSpacing()
+    private var values: [ObjectIdentifier: Any] = [:]
 
     public init(id: Int = 0) {
         self.id = id
     }
 
+    public subscript<K: LayoutValueKey>(key: K.Type) -> K.Value {
+        get { (values[ObjectIdentifier(key)] as? K.Value) ?? K.defaultValue }
+        set { values[ObjectIdentifier(key)] = newValue }
+    }
+
     public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize {
-        let resolved = proposal.replacingUnspecifiedDimensions(by: LayoutSize(width: 44, height: 24))
-        return CGSize(width: resolved.width, height: resolved.height)
+        proposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
     }
 
     public func dimensions(in proposal: ProposedViewSize) -> ViewDimensions {
@@ -338,6 +380,22 @@ public struct ViewDimensions: Equatable, Sendable {
     public init(width: Double, height: Double) {
         self.width = CGFloat(width)
         self.height = CGFloat(height)
+    }
+
+    public subscript(guide: HorizontalAlignment) -> CGFloat {
+        switch guide {
+        case .leading, .listRowSeparatorLeading: return 0
+        case .center: return width / 2
+        case .trailing, .listRowSeparatorTrailing: return width
+        }
+    }
+
+    public subscript(guide: VerticalAlignment) -> CGFloat {
+        switch guide {
+        case .top: return 0
+        case .center: return height / 2
+        case .bottom, .firstTextBaseline, .lastTextBaseline: return height
+        }
     }
 }
 
@@ -557,6 +615,14 @@ public extension View {
         }
     }
 
+    @_disfavoredOverload
+    func background<V: View>(
+        _ background: V,
+        alignment: Alignment = .center
+    ) -> BackgroundModifierView<Self, V> {
+        BackgroundModifierView(content: self, alignment: alignment, backgroundContent: background)
+    }
+
     func overlay<Overlay: View>(
         _ overlay: Overlay,
         alignment: Alignment = .center
@@ -642,6 +708,11 @@ public extension View {
         return self
     }
 
+    func onMove(perform action: (@MainActor (IndexSet, Int) -> Void)?) -> Self {
+        _ = action
+        return self
+    }
+
     /// SwiftUI 0-argument `.onChange(of:initial:_:)` overload.
     func onChange<V: Equatable>(
         of value: V,
@@ -705,10 +776,35 @@ public extension View {
         return self
     }
 
-    func userActivity(_ activityType: String, isActive: Bool = true, _ update: @escaping (Any) -> Void) -> Self {
+    #if canImport(Darwin)
+    func userActivity(_ activityType: String, isActive: Bool = true, _ update: @escaping (NSUserActivity) -> Void) -> Self {
         _ = (activityType, isActive, update)
         return self
     }
+
+    func userActivity<P>(
+        _ activityType: String,
+        element: P?,
+        _ update: @escaping (P, NSUserActivity) -> Void
+    ) -> Self {
+        _ = (activityType, element, update)
+        return self
+    }
+    #else
+    func userActivity(_ activityType: String, isActive: Bool = true, _ update: @escaping (StrataUserActivity) -> Void) -> Self {
+        _ = (activityType, isActive, update)
+        return self
+    }
+
+    func userActivity<P>(
+        _ activityType: String,
+        element: P?,
+        _ update: @escaping (P, StrataUserActivity) -> Void
+    ) -> Self {
+        _ = (activityType, element, update)
+        return self
+    }
+    #endif
 
     func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> ModifierView<Self> {
         ModifierView(content: self) {
@@ -937,6 +1033,22 @@ public extension View {
 
 // MARK: - Additional SwiftUI Compatibility Types & Environment Keys
 
+#if !canImport(Darwin)
+/// Cross-platform `NSUserActivity` stand-in for `.userActivity` modifiers on Linux, Windows, and Android.
+public final class StrataUserActivity {
+    public let activityType: String
+    public var title: String?
+    public var userInfo: [AnyHashable: Any]?
+    public var webpageURL: URL?
+    public var isEligibleForHandoff: Bool = false
+    public var isEligibleForSearch: Bool = false
+
+    public init(activityType: String) {
+        self.activityType = activityType
+    }
+}
+#endif
+
 public protocol DynamicProperty {}
 
 public enum ImageOrientation: String, Equatable, Hashable, Sendable {
@@ -1017,6 +1129,10 @@ public extension TextField {
     init(_ titleKey: LocalizedStringKey, text: Binding<String>) {
         self.init(titleKey.stringValue, text: text)
     }
+
+    init(_ titleKey: LocalizedStringKey, text: Binding<String>, prompt: Text?) {
+        self.init(titleKey.stringValue, text: text, prompt: prompt)
+    }
 }
 
 public extension Label where Title == Text, Icon == Image {
@@ -1082,6 +1198,36 @@ public struct TapGesture: Gesture, Sendable {
     public typealias Value = Void
     public var count: Int
     public init(count: Int = 1) { self.count = count }
+}
+
+public struct MagnifyGesture: Gesture, Sendable {
+    public struct Value: Equatable, Sendable {
+        public var time: Date
+        public var magnification: CGFloat
+        public var velocity: CGFloat
+        public var startAnchor: UnitPoint
+        public var startLocation: CGPoint
+
+        public init(
+            time: Date = Date(),
+            magnification: CGFloat = 1.0,
+            velocity: CGFloat = 0.0,
+            startAnchor: UnitPoint = .center,
+            startLocation: CGPoint = .zero
+        ) {
+            self.time = time
+            self.magnification = magnification
+            self.velocity = velocity
+            self.startAnchor = startAnchor
+            self.startLocation = startLocation
+        }
+    }
+
+    public var minimumScaleDelta: CGFloat
+
+    public init(minimumScaleDelta: CGFloat = 0.01) {
+        self.minimumScaleDelta = minimumScaleDelta
+    }
 }
 
 public struct GestureCallbackWrapper<Base: Gesture>: Gesture {
@@ -1341,5 +1487,436 @@ public extension EnvironmentValues {
     var controlActiveState: ControlActiveState {
         get { self[ControlActiveStateKey.self] }
         set { self[ControlActiveStateKey.self] = newValue }
+    }
+
+    var requestReview: RequestReviewAction {
+        get { self[RequestReviewActionKey.self] }
+        set { self[RequestReviewActionKey.self] = newValue }
+    }
+}
+
+// MARK: - Pass 6 SwiftUI Compatibility (ButtonStyle, ScrollPosition, Presentations, Glass, Chart AX)
+
+public struct ButtonStyleConfiguration {
+    public struct Label: View {
+        let content: AnyView
+        public var body: some View { content }
+    }
+
+    public let role: ButtonRole?
+    public let label: Label
+    public let isPressed: Bool
+
+    public init(role: ButtonRole? = nil, label: Label, isPressed: Bool = false) {
+        self.role = role
+        self.label = label
+        self.isPressed = isPressed
+    }
+}
+
+@MainActor @preconcurrency
+public protocol ButtonStyle {
+    associatedtype Body: View
+    typealias Configuration = ButtonStyleConfiguration
+
+    @ViewBuilder
+    func makeBody(configuration: Self.Configuration) -> Self.Body
+}
+
+public struct ButtonBorderShape: Equatable, Hashable, Sendable {
+    public let name: String
+    public static let automatic = ButtonBorderShape(name: "automatic")
+    public static let capsule = ButtonBorderShape(name: "capsule")
+    public static let circle = ButtonBorderShape(name: "circle")
+    public static let roundedRectangle = ButtonBorderShape(name: "roundedRectangle")
+    public static func roundedRectangle(radius: CGFloat) -> ButtonBorderShape {
+        ButtonBorderShape(name: "roundedRectangle(\(radius))")
+    }
+}
+
+public struct MenuStyleDescriptor: Equatable, Hashable, Sendable {
+    public let name: String
+    public static let automatic = MenuStyleDescriptor(name: "automatic")
+    public static let button = MenuStyleDescriptor(name: "button")
+    public static let borderlessButton = MenuStyleDescriptor(name: "borderlessButton")
+}
+
+public struct PresentationDetent: Equatable, Hashable, Sendable {
+    public let description: String
+    public static let medium = PresentationDetent(description: "medium")
+    public static let large = PresentationDetent(description: "large")
+    public static func fraction(_ fraction: CGFloat) -> PresentationDetent {
+        PresentationDetent(description: "fraction(\(fraction))")
+    }
+    public static func height(_ height: CGFloat) -> PresentationDetent {
+        PresentationDetent(description: "height(\(height))")
+    }
+}
+
+public struct PresentationSizing: Equatable, Hashable, Sendable {
+    public let name: String
+    public static let automatic = PresentationSizing(name: "automatic")
+    public static let fitted = PresentationSizing(name: "fitted")
+    public static let form = PresentationSizing(name: "form")
+    public static let page = PresentationSizing(name: "page")
+}
+
+public enum SymbolRenderingMode: String, Equatable, Hashable, Sendable {
+    case monochrome, multicolor, hierarchical, palette
+}
+
+public struct ContentTransitionSymbolEffect: Equatable, Hashable, Sendable {
+    public let name: String
+    public static let replace = ContentTransitionSymbolEffect(name: "replace")
+    public static let automatic = ContentTransitionSymbolEffect(name: "automatic")
+}
+
+public struct ContentTransition: Equatable, Hashable, Sendable {
+    public let name: String
+    public static let identity = ContentTransition(name: "identity")
+    public static let interpolate = ContentTransition(name: "interpolate")
+    public static let opacity = ContentTransition(name: "opacity")
+    public static func numericText(countsDown: Bool = false) -> ContentTransition {
+        ContentTransition(name: "numericText(\(countsDown))")
+    }
+    public static func symbolEffect(_ effect: ContentTransitionSymbolEffect) -> ContentTransition {
+        ContentTransition(name: "symbolEffect(\(effect.name))")
+    }
+}
+
+public enum ContentMarginPlacement: String, Equatable, Hashable, Sendable {
+    case automatic, scrollContent, scrollIndicators
+}
+
+public struct FocusInteractions: OptionSet, Equatable, Hashable, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let automatic = FocusInteractions(rawValue: 1 << 0)
+    public static let activate = FocusInteractions(rawValue: 1 << 1)
+    public static let edit = FocusInteractions(rawValue: 1 << 2)
+}
+
+public struct TextContentType: Equatable, Hashable, Sendable {
+    public let name: String
+    public static let emailAddress = TextContentType(name: "emailAddress")
+    public static let username = TextContentType(name: "username")
+    public static let password = TextContentType(name: "password")
+    public static let newPassword = TextContentType(name: "newPassword")
+    public static let oneTimeCode = TextContentType(name: "oneTimeCode")
+    public static let name = TextContentType(name: "name")
+    public static let givenName = TextContentType(name: "givenName")
+    public static let familyName = TextContentType(name: "familyName")
+    public static let telephoneNumber = TextContentType(name: "telephoneNumber")
+    public static let URL = TextContentType(name: "URL")
+    public static let streetAddressLine1 = TextContentType(name: "streetAddressLine1")
+    public static let postalCode = TextContentType(name: "postalCode")
+}
+
+public struct ScrollPosition: Equatable, Sendable {
+    public var edge: Edge?
+    public var point: CGPoint?
+    public var isPositionedByUser: Bool
+
+    public init(idType: Any.Type = AnyHashable.self, x: CGFloat? = nil, y: CGFloat? = nil) {
+        _ = idType
+        self.edge = nil
+        if let x, let y {
+            self.point = CGPoint(x: x, y: y)
+        } else {
+            self.point = nil
+        }
+        self.isPositionedByUser = false
+    }
+
+    public init(edge: Edge) {
+        self.edge = edge
+        self.point = nil
+        self.isPositionedByUser = false
+    }
+
+    public init(point: CGPoint) {
+        self.edge = nil
+        self.point = point
+        self.isPositionedByUser = false
+    }
+
+    public mutating func scrollTo(edge: Edge) {
+        self.edge = edge
+        self.point = nil
+    }
+
+    public mutating func scrollTo(x: CGFloat? = nil, y: CGFloat? = nil) {
+        self.point = CGPoint(x: x ?? point?.x ?? 0, y: y ?? point?.y ?? 0)
+    }
+
+    public mutating func scrollTo(point: CGPoint) {
+        self.point = point
+    }
+
+    public mutating func scrollTo<ID: Hashable>(id: ID, anchor: UnitPoint? = nil) {
+        _ = (id, anchor)
+    }
+}
+
+public struct ScrollGeometry: Equatable, Sendable {
+    public var contentOffset: CGPoint
+    public var contentSize: CGSize
+    public var contentInsets: EdgeInsets
+    public var containerSize: CGSize
+    public var visibleRect: CGRect
+
+    public init(
+        contentOffset: CGPoint = .zero,
+        contentSize: CGSize = .zero,
+        contentInsets: EdgeInsets = .zero,
+        containerSize: CGSize = .zero
+    ) {
+        self.contentOffset = contentOffset
+        self.contentSize = contentSize
+        self.contentInsets = contentInsets
+        self.containerSize = containerSize
+        self.visibleRect = CGRect(origin: contentOffset, size: containerSize)
+    }
+}
+
+public struct GlassEffectContainer<Content: View>: View {
+    nonisolated public let spacing: CGFloat?
+    nonisolated(unsafe) public let content: Content
+
+    nonisolated public init(spacing: CGFloat? = nil, @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    public var body: some View {
+        Group { content }
+    }
+}
+
+public struct RequestReviewAction: Sendable {
+    private let handler: @MainActor @Sendable () -> Void
+
+    public init(_ handler: @escaping @MainActor @Sendable () -> Void = {}) {
+        self.handler = handler
+    }
+
+    @MainActor
+    public func callAsFunction() {
+        handler()
+    }
+}
+
+private struct RequestReviewActionKey: EnvironmentKey {
+    static let defaultValue = RequestReviewAction()
+}
+
+#if canImport(Accessibility)
+@_exported import Accessibility
+#else
+/// Cross-platform stub for `AXChartDescriptor` on non-Apple targets.
+public struct AXChartDescriptor: Sendable {
+    public let title: String?
+    public let summary: String?
+
+    public init(title: String? = nil, summary: String? = nil) {
+        self.title = title
+        self.summary = summary
+    }
+}
+#endif
+
+public protocol AXChartDescriptorRepresentable {
+    func makeChartDescriptor() -> AXChartDescriptor
+}
+
+public extension View {
+    @_disfavoredOverload
+    func buttonStyle<S: ButtonStyle>(_ style: S) -> ModifierView<Self> {
+        _ = style
+        return ModifierView(content: self) { $0.buttonStyleName = String(describing: S.self) }
+    }
+
+    func buttonBorderShape(_ shape: ButtonBorderShape) -> Self {
+        _ = shape
+        return self
+    }
+
+    func fontWeight(_ weight: Font.Weight?) -> ModifierView<Self> {
+        ModifierView(content: self) { ctx in
+            if let weight {
+                let current = ctx.font ?? .body
+                ctx.font = current.weight(weight)
+                if weight == .bold || weight == .heavy || weight == .black || weight == .semibold {
+                    ctx.isBold = true
+                }
+            }
+        }
+    }
+
+    func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> Self {
+        _ = (aspectRatio, contentMode)
+        return self
+    }
+
+    func aspectRatio(_ aspectRatio: CGSize, contentMode: ContentMode) -> Self {
+        _ = (aspectRatio, contentMode)
+        return self
+    }
+
+    func clipped(antialiased: Bool = false) -> Self {
+        _ = antialiased
+        return self
+    }
+
+    func hidden() -> ModifierView<Self> {
+        ModifierView(content: self) { $0.opacity = 0 }
+    }
+
+    func searchCompletion(_ completion: String) -> Self {
+        _ = completion
+        return self
+    }
+
+    func textContentType(_ textContentType: TextContentType?) -> Self {
+        _ = textContentType
+        return self
+    }
+
+    func menuStyle(_ style: MenuStyleDescriptor) -> Self {
+        _ = style
+        return self
+    }
+
+    func menuIndicator(_ visibility: Visibility) -> Self {
+        _ = visibility
+        return self
+    }
+
+    func presentationDetents(_ detents: Set<PresentationDetent>) -> Self {
+        _ = detents
+        return self
+    }
+
+    func presentationDetents(
+        _ detents: Set<PresentationDetent>,
+        selection: Binding<PresentationDetent>
+    ) -> Self {
+        _ = (detents, selection)
+        return self
+    }
+
+    func presentationDragIndicator(_ visibility: Visibility) -> Self {
+        _ = visibility
+        return self
+    }
+
+    func presentationSizing(_ sizing: PresentationSizing) -> Self {
+        _ = sizing
+        return self
+    }
+
+    func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Self {
+        _ = mode
+        return self
+    }
+
+    func contentTransition(_ transition: ContentTransition) -> Self {
+        _ = transition
+        return self
+    }
+
+    func scrollContentBackground(_ visibility: Visibility) -> Self {
+        _ = visibility
+        return self
+    }
+
+    func contentMargins(
+        _ edges: Edge.Set = .all,
+        _ length: CGFloat?,
+        for placement: ContentMarginPlacement = .automatic
+    ) -> Self {
+        _ = (edges, length, placement)
+        return self
+    }
+
+    func contentMargins(
+        _ edges: Edge.Set = .all,
+        _ insets: EdgeInsets,
+        for placement: ContentMarginPlacement = .automatic
+    ) -> Self {
+        _ = (edges, insets, placement)
+        return self
+    }
+
+    func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
+        _ = (visibility, edges)
+        return self
+    }
+
+    func focusable(_ isFocusable: Bool = true, interactions: FocusInteractions = .automatic) -> Self {
+        _ = (isFocusable, interactions)
+        return self
+    }
+
+    func safeAreaInset<V: View>(
+        edge: VerticalEdge,
+        alignment: HorizontalAlignment = .center,
+        spacing: CGFloat? = nil,
+        @ViewBuilder content: () -> V
+    ) -> VStack<TupleView<Self, V>> {
+        let insetContent = content()
+        return VStack(alignment: alignment, spacing: spacing ?? 0) {
+            self
+            insetContent
+        }
+    }
+
+    func safeAreaInset<V: View>(
+        edge: HorizontalEdge,
+        alignment: VerticalAlignment = .center,
+        spacing: CGFloat? = nil,
+        @ViewBuilder content: () -> V
+    ) -> HStack<TupleView<Self, V>> {
+        let insetContent = content()
+        return HStack(alignment: alignment, spacing: spacing ?? 0) {
+            self
+            insetContent
+        }
+    }
+
+    func safeAreaPadding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> ModifierView<Self> {
+        padding(edges, length)
+    }
+
+    func safeAreaPadding(_ length: CGFloat) -> ModifierView<Self> {
+        padding(.all, length)
+    }
+
+    func safeAreaPadding(_ insets: EdgeInsets) -> ModifierView<Self> {
+        padding(insets)
+    }
+
+    func layoutValue<K: LayoutValueKey>(key: K.Type, value: K.Value) -> Self {
+        _ = (key, value)
+        return self
+    }
+
+    func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> Self {
+        _ = (position, anchor)
+        return self
+    }
+
+    func onScrollGeometryChange<T: Equatable>(
+        for type: T.Type,
+        of transform: @escaping (ScrollGeometry) -> T,
+        action: @escaping @MainActor (_ oldValue: T, _ newValue: T) -> Void
+    ) -> Self {
+        _ = (type, transform, action)
+        return self
+    }
+
+    func accessibilityChartDescriptor<R: AXChartDescriptorRepresentable>(_ representable: R) -> Self {
+        _ = representable
+        return self
     }
 }

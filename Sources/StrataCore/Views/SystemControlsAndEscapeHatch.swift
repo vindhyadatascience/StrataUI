@@ -35,6 +35,7 @@ private struct ClipboardKey: EnvironmentKey {
 }
 
 public extension EnvironmentValues {
+    @MainActor
     var clipboard: any StrataClipboard {
         get { self[ClipboardKey.self] ?? InMemoryClipboard.shared }
         set { self[ClipboardKey.self] = newValue }

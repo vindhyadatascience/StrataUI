@@ -8,6 +8,7 @@
 #include <windows.h>
 #else
 #include <pthread.h>
+#include <time.h>
 #endif
 
 #include "jni.h"
@@ -31,6 +32,12 @@ extern JNIEXPORT jstring JNICALL Java_dev_strataui_android_StrataJniBridge_nativ
     jobject thiz,
     jlong session_id,
     jstring event_json
+);
+extern JNIEXPORT jstring JNICALL Java_dev_strataui_android_StrataJniBridge_nativeSetColorScheme(
+    JNIEnv *env,
+    jobject thiz,
+    jlong session_id,
+    jboolean is_dark
 );
 extern JNIEXPORT void JNICALL Java_dev_strataui_android_StrataJniBridge_nativeDestroySession(
     JNIEnv *env,
@@ -172,6 +179,78 @@ static void run_on_worker_thread(struct worker_probe *probe) {
 #endif
 }
 
+/* Async wake-up waiter for strata-0cf (.task updating @State with zero user input). */
+struct async_wakeup_waiter {
+#ifdef _WIN32
+    HANDLE event;
+#else
+    pthread_mutex_t mutex;
+    pthread_cond_t cond;
+    int signaled;
+#endif
+};
+
+static void async_waiter_init(struct async_wakeup_waiter *w) {
+#ifdef _WIN32
+    w->event = CreateEventA(NULL, FALSE, FALSE, NULL);
+    assert(w->event != NULL);
+#else
+    pthread_mutex_init(&w->mutex, NULL);
+    pthread_cond_init(&w->cond, NULL);
+    w->signaled = 0;
+#endif
+}
+
+static void async_waiter_destroy(struct async_wakeup_waiter *w) {
+#ifdef _WIN32
+    CloseHandle(w->event);
+#else
+    pthread_cond_destroy(&w->cond);
+    pthread_mutex_destroy(&w->mutex);
+#endif
+}
+
+static void on_async_wakeup(void *userdata) {
+    struct async_wakeup_waiter *w = (struct async_wakeup_waiter *)userdata;
+#ifdef _WIN32
+    SetEvent(w->event);
+#else
+    pthread_mutex_lock(&w->mutex);
+    w->signaled = 1;
+    pthread_cond_signal(&w->cond);
+    pthread_mutex_unlock(&w->mutex);
+#endif
+}
+
+static int async_waiter_wait_ms(struct async_wakeup_waiter *w, int timeout_ms) {
+#ifdef _WIN32
+    return WaitForSingleObject(w->event, (DWORD)timeout_ms) == WAIT_OBJECT_0 ? 1 : 0;
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_sec += timeout_ms / 1000;
+    ts.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
+    if (ts.tv_nsec >= 1000000000L) {
+        ts.tv_sec += 1;
+        ts.tv_nsec -= 1000000000L;
+    }
+    pthread_mutex_lock(&w->mutex);
+    int ok = 0;
+    while (!w->signaled) {
+        int rc = pthread_cond_timedwait(&w->cond, &w->mutex, &ts);
+        if (rc != 0) {
+            break;
+        }
+    }
+    if (w->signaled) {
+        w->signaled = 0;
+        ok = 1;
+    }
+    pthread_mutex_unlock(&w->mutex);
+    return ok;
+#endif
+}
+
 int main(void) {
     struct JNINativeInterface_ table = {
         .NewStringUTF = mock_NewStringUTF,
@@ -184,7 +263,11 @@ int main(void) {
     jint abi = Java_dev_strataui_android_StrataJniBridge_nativeAbiVersion(&env, NULL);
     assert(abi == 1);
 
-    /* 2. Mount live SwiftUI StrataIntegrationDemoView inside Swift StrataAndroidSessionRegistry. */
+    /* 2. Register host wake-up callback and mount live SwiftUI StrataIntegrationDemoView. */
+    struct async_wakeup_waiter waiter;
+    async_waiter_init(&waiter);
+    strata_android_set_wakeup_callback(on_async_wakeup, &waiter);
+
     uint64_t session_id = strata_demo_create_android_session();
     assert(session_id > 0);
 
@@ -194,6 +277,7 @@ int main(void) {
     );
     assert(initial_batch != NULL);
     assert(strstr(initial_batch, "Count: 0") != NULL);
+    assert(strstr(initial_batch, "Async: Loading...") != NULL);
     assert(strstr(initial_batch, "Increment") != NULL);
     assert(strstr(initial_batch, "Search") != NULL);
     assert(strstr(initial_batch, "Theme") != NULL);
@@ -202,6 +286,44 @@ int main(void) {
     uint64_t textfield_handle = find_handle_near(initial_batch, "\"Search\"");
     uint64_t picker_handle = find_handle_near(initial_batch, "\"Theme\"");
     free(initial_batch);
+
+    /* 3b. Async .task regression (strata-0cf): with ZERO user input, wait for the host wake-up
+     *     callback triggered when `.task { await Task.sleep(...); asyncStatus = "Ready" }`
+     *     resumes on libdispatch's main queue, then drain on the UI thread. */
+    int async_ready = 0;
+    int wakeup_count = 0;
+#ifdef _WIN32
+    ULONGLONG deadline_ms = GetTickCount64() + 5000ULL;
+    while (!async_ready && GetTickCount64() < deadline_ms) {
+#else
+    struct timespec now_ts;
+    clock_gettime(CLOCK_MONOTONIC, &now_ts);
+    int64_t deadline_ms = (int64_t)now_ts.tv_sec * 1000LL + (int64_t)(now_ts.tv_nsec / 1000000L) + 5000LL;
+    for (;;) {
+        clock_gettime(CLOCK_MONOTONIC, &now_ts);
+        int64_t cur_ms = (int64_t)now_ts.tv_sec * 1000LL + (int64_t)(now_ts.tv_nsec / 1000000L);
+        if (async_ready || cur_ms >= deadline_ms) {
+            break;
+        }
+#endif
+        if (!async_waiter_wait_ms(&waiter, 200)) {
+            continue;
+        }
+        wakeup_count += 1;
+        jstring async_diff = Java_dev_strataui_android_StrataJniBridge_nativeDrainBatch(
+            &env, NULL, (jlong)session_id
+        );
+        if (async_diff != NULL) {
+            if (strstr(async_diff, "Async: Ready") != NULL) {
+                async_ready = 1;
+            }
+            free(async_diff);
+        }
+    }
+    assert(async_ready == 1);
+    assert(wakeup_count >= 1 && wakeup_count <= 20);
+    strata_android_set_wakeup_callback(NULL, NULL);
+    async_waiter_destroy(&waiter);
 
     /* 4. Dispatch live button click via strata_jni.c and assert minimal diff updates Count -> 1. */
     char event_buf[256];
@@ -245,6 +367,18 @@ int main(void) {
     assert(picker_diff != NULL);
     assert(strstr(picker_diff, "\"selectedIndex\":2") != NULL);
     free(picker_diff);
+
+    /* 6a. Sync live system color scheme via strata_jni.c (dark -> light). */
+    jstring dark_diff = Java_dev_strataui_android_StrataJniBridge_nativeSetColorScheme(
+        &env, NULL, (jlong)session_id, 1
+    );
+    assert(dark_diff != NULL);
+    free(dark_diff);
+    jstring light_diff = Java_dev_strataui_android_StrataJniBridge_nativeSetColorScheme(
+        &env, NULL, (jlong)session_id, 0
+    );
+    assert(light_diff != NULL);
+    free(light_diff);
 
     /* 6b. Calls from a worker thread are rejected cleanly (NULL / 0), and the session survives. */
     snprintf(

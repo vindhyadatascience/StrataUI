@@ -1,4 +1,5 @@
 import CStrataRuntimeShims
+import Dispatch
 import Foundation
 
 /// Non-trapping main-actor gate for C-ABI entry points called by a foreign host
@@ -53,6 +54,26 @@ public enum StrataUIThread {
             return nil
         }
         return MainActor.assumeIsolated(body)
+    }
+
+    /// Drains any pending libdispatch main-queue jobs (`Task { @MainActor }`, `.task`,
+    /// `AsyncImage`, background `@Observable` invalidations) on the current UI thread without
+    /// blocking, and re-arms the host wake-up watcher.
+    @MainActor
+    public static func drainMainQueue() {
+        // Touch DispatchQueue.main once so libdispatch initializes its main queue handle.
+        _ = DispatchQueue.main
+        strata_runtime_drain_main_queue()
+    }
+
+    /// Registers (or clears when `callback == nil`) the C-ABI wake-up callback fired from a
+    /// background watcher thread whenever async work lands on Swift's main queue.
+    public static func setWakeupCallback(
+        _ callback: (@convention(c) (UnsafeMutableRawPointer?) -> Void)?,
+        userdata: UnsafeMutableRawPointer?
+    ) {
+        _ = DispatchQueue.main
+        strata_runtime_set_wakeup_callback(callback, userdata)
     }
 
     private static let diagnosticLock = NSLock()

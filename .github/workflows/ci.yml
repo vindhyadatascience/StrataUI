@@ -198,6 +198,8 @@ jobs:
         run: gradle -p Sources/StrataAndroid/Android testDebugUnitTest --stacktrace
       - name: Assemble Android library (Kotlin Compose Material 3 + NDK strata_jni.c)
         run: gradle -p Sources/StrataAndroid/Android assembleDebug --stacktrace
+      - name: Assemble Android Demo APK (Examples/AndroidDemo)
+        run: gradle -p Examples/AndroidDemo assembleDebug --stacktrace
 
   android-swift-cross:
     name: Android Swift Cross-Compile (Swift 6.4.4, aarch64-android28)
@@ -231,7 +233,7 @@ jobs:
           BIN_PATH=$(swift build --swift-sdk aarch64-unknown-linux-android28 --show-bin-path)
           test -f "$BIN_PATH/libStrataApp.so"
           SYMS=$(readelf --dyn-syms --wide "$BIN_PATH/libStrataApp.so")
-          for sym in strata_android_abi_version strata_android_drain_batch strata_android_dispatch_event strata_android_destroy_session strata_android_string_free strata_demo_create_android_session; do
+          for sym in strata_android_abi_version strata_android_drain_batch strata_android_dispatch_event strata_android_set_color_scheme strata_android_destroy_session strata_android_set_wakeup_callback strata_android_string_free strata_demo_create_android_session strata_demo_create_android_showcase_session; do
             echo "$SYMS" | grep -q " $sym$" || { echo "Missing exported Android symbol: $sym"; exit 1; }
           done
           echo "PASS: Verified ARM64 Android libStrataApp.so exports all strata_android_* C-ABI symbols."

@@ -7,10 +7,8 @@ target_include_directories(strata_jni PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../../../../include
 )
 
-# `strata_android_*` symbols are supplied at runtime by the host app's Swift-compiled
-# shared library (e.g. libStrataApp.so). Allow deferred symbol resolution so the
-# standalone `strata-android` library compiles cleanly with NDK clang in CI.
-target_link_options(strata_jni PRIVATE "-Wl,--allow-shlib-undefined" "-Wl,--unresolved-symbols=ignore-all")
+# Align ELF LOAD segments to 16 KB page boundaries (required on Android 15+ / API 35+ devices).
+target_link_options(strata_jni PRIVATE "-Wl,-z,max-page-size=16384")
 
 find_library(log-lib log)
-target_link_libraries(strata_jni ${log-lib})
+target_link_libraries(strata_jni ${log-lib} dl)

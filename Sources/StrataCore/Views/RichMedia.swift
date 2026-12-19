@@ -24,38 +24,38 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let source: ImageSource
-    public let rawData: Data?
-    public let isResizable: Bool
-    public let contentMode: ContentMode?
+    nonisolated public let source: ImageSource
+    nonisolated public let rawData: Data?
+    nonisolated public let isResizable: Bool
+    nonisolated public let contentMode: ContentMode?
 
-    public var systemName: String {
+    nonisolated public var systemName: String {
         if case .systemSymbol(let name) = source { return name }
         return ""
     }
 
-    public init(systemName: String) {
+    nonisolated public init(systemName: String) {
         self.source = .systemSymbol(systemName)
         self.rawData = nil
         self.isResizable = false
         self.contentMode = nil
     }
 
-    public init(_ name: String) {
+    nonisolated public init(_ name: String) {
         self.source = .named(name)
         self.rawData = nil
         self.isResizable = false
         self.contentMode = nil
     }
 
-    public init(filePath: String) {
+    nonisolated public init(filePath: String) {
         self.source = .filePath(filePath)
         self.rawData = nil
         self.isResizable = false
         self.contentMode = nil
     }
 
-    public init(data: Data) {
+    nonisolated public init(data: Data) {
         var hash: Int = 5381
         for byte in data.prefix(64) {
             hash = ((hash << 5) &+ hash) &+ Int(byte)
@@ -66,7 +66,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.contentMode = nil
     }
 
-    public init(decorative name: String) {
+    nonisolated public init(decorative name: String) {
         self.source = .named(name)
         self.rawData = nil
         self.isResizable = false
@@ -74,7 +74,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     }
 
     #if canImport(CoreGraphics)
-    public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
+    nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
         _ = (scale, orientation)
         self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))
         self.rawData = nil
@@ -82,7 +82,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.contentMode = nil
     }
 
-    public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
+    nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
         _ = (scale, orientation, label)
         self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))
         self.rawData = nil
@@ -91,19 +91,25 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     }
     #endif
 
-    private init(source: ImageSource, rawData: Data?, isResizable: Bool, contentMode: ContentMode?) {
+    nonisolated private init(source: ImageSource, rawData: Data?, isResizable: Bool, contentMode: ContentMode?) {
         self.source = source
         self.rawData = rawData
         self.isResizable = isResizable
         self.contentMode = contentMode
     }
 
-    public func resizable() -> Image {
+    nonisolated public func resizable() -> Image {
         Image(source: source, rawData: rawData, isResizable: true, contentMode: contentMode)
     }
 
-    public func aspectRatio(contentMode: ContentMode) -> Image {
-        Image(source: source, rawData: rawData, isResizable: isResizable, contentMode: contentMode)
+    nonisolated public func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> Image {
+        _ = aspectRatio
+        return Image(source: source, rawData: rawData, isResizable: isResizable, contentMode: contentMode)
+    }
+
+    nonisolated public func aspectRatio(_ aspectRatio: CGSize, contentMode: ContentMode) -> Image {
+        _ = aspectRatio
+        return Image(source: source, rawData: rawData, isResizable: isResizable, contentMode: contentMode)
     }
 
     func _extractLabel() -> _ExtractedLabel {
@@ -118,6 +124,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     ) {
         var props = WidgetProperties()
         props.imageSource = source
+        props.imageData = rawData
         props.imageContentMode = contentMode?.rawValue
         props.isOn = isResizable
         if case .systemSymbol(let name) = source {

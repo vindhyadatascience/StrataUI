@@ -5,8 +5,10 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
 using StrataWinUI.Core;
+using System.IO;
 using System.Text.Json;
 using Windows.Foundation;
 using Windows.System;
@@ -129,20 +131,6 @@ public sealed class StrataWinUIRenderer
                 }
                 break;
 
-            case DropDownButton menu when menu.Flyout is Flyout { Content: StackPanel items } flyout:
-                items.Children.Clear();
-                foreach (var child in childElements)
-                {
-                    items.Children.Add(child);
-                    // Choosing a menu item closes the menu, as in SwiftUI.
-                    foreach (var button in EnumerateButtons(child))
-                    {
-                        button.Click -= HideMenuOnClick;
-                        button.Click += HideMenuOnClick;
-                    }
-                }
-                break;
-
             case ScrollViewer scroller:
                 scroller.Content = childElements.FirstOrDefault();
                 break;
@@ -165,6 +153,32 @@ public sealed class StrataWinUIRenderer
                     navView.Content = childElements[1];
                 }
                 break;
+
+            case DropDownButton menuBtn:
+            {
+                var hasCustomLabel = string.IsNullOrEmpty(parentNode.Title) && childElements.Count >= 2;
+                var itemCount = hasCustomLabel ? childElements.Count - 1 : childElements.Count;
+                if (hasCustomLabel)
+                {
+                    menuBtn.Content = childElements[^1];
+                }
+                if (itemCount > 0)
+                {
+                    var itemsPanel = new StackPanel { Orientation = Orientation.Vertical, Spacing = 4 };
+                    for (var i = 0; i < itemCount; i++)
+                    {
+                        itemsPanel.Children.Add(childElements[i]);
+                        // Choosing a menu item closes the menu, as in SwiftUI.
+                        foreach (var button in EnumerateButtons(childElements[i]))
+                        {
+                            button.Click -= HideMenuOnClick;
+                            button.Click += HideMenuOnClick;
+                        }
+                    }
+                    menuBtn.Flyout = new Flyout { Content = itemsPanel };
+                }
+                break;
+            }
 
             case ContentControl contentControl when childElements.Count > 0:
                 contentControl.Content = childElements[0];
@@ -243,6 +257,7 @@ public sealed class StrataWinUIRenderer
     private bool ComputeGreedy(ulong handle, bool horizontal, int depth)
     {
         if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return false;
+        if (horizontal ? node.FillMaxWidth : node.FillMaxHeight) return true; // frame(max…: .infinity)
         if ((horizontal ? node.Width : node.Height) is not null) return false; // explicit frame
         if (node.Kind == "progress") return horizontal && node.HasDoubleValue; // linear bar vs spinner
         if ((horizontal ? GreedyWidthKinds : GreedyHeightKinds).Contains(node.Kind)) return true;
@@ -408,7 +423,14 @@ public sealed class StrataWinUIRenderer
                 return new HyperlinkButton();
 
             case "image":
+                if (!string.IsNullOrEmpty(node.ImageDataBase64))
+                {
+                    return new Microsoft.UI.Xaml.Controls.Image { Stretch = Stretch.Uniform };
+                }
                 return new FontIcon { FontFamily = new FontFamily("Segoe Fluent Icons") };
+
+            case "menu":
+                return new DropDownButton();
 
             case "picker":
             {
@@ -569,16 +591,6 @@ public sealed class StrataWinUIRenderer
                 return new Grid();
             }
 
-            case "menu":
-                return new DropDownButton
-                {
-                    Flyout = new Flyout
-                    {
-                        Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
-                        Content = new StackPanel { Orientation = Orientation.Vertical, Spacing = 2 },
-                    },
-                };
-
             case "nativeHost":
                 if (node.NativeViewType is { } type && NativeViewFactories.TryGetValue(type, out var factory))
                 {
@@ -622,6 +634,14 @@ public sealed class StrataWinUIRenderer
                 }
                 if (node.Width is double w) fe.Width = w;
                 if (node.Height is double h) fe.Height = h;
+                if (node.MinWidth is double minW) fe.MinWidth = minW;
+                if (node.MaxWidth is double maxW) fe.MaxWidth = maxW;
+                if (node.MinHeight is double minH) fe.MinHeight = minH;
+                if (node.MaxHeight is double maxH) fe.MaxHeight = maxH;
+                // A node's own HorizontalAlignment/VerticalAlignment describe how a stack aligns its
+                // children (ApplyChildAlignment), never the node itself.
+                if (node.FillMaxWidth) fe.HorizontalAlignment = HorizontalAlignment.Stretch;
+                if (node.FillMaxHeight) fe.VerticalAlignment = VerticalAlignment.Stretch;
                 if (!string.IsNullOrEmpty(node.TooltipText))
                 {
                     ToolTipService.SetToolTip(fe, node.TooltipText);
@@ -658,7 +678,35 @@ public sealed class StrataWinUIRenderer
                     if (node.FluentFontWeight is string fw) tb.FontWeight = ParseFontWeight(fw);
                     tb.FontStyle = node.IsItalic ? FontStyle.Italic : FontStyle.Normal;
                     if (node.LineLimit is int lines) tb.MaxLines = lines;
+                    if (node.TextAlignment is string ta)
+                    {
+                        tb.TextAlignment = ta switch
+                        {
+                            "center" => TextAlignment.Center,
+                            "trailing" => TextAlignment.Right,
+                            _ => TextAlignment.Left,
+                        };
+                    }
                     if (TryParseColor(node.ForegroundHex, out var fg)) tb.Foreground = new SolidColorBrush(fg);
+                    break;
+
+                case DropDownButton menuBtn:
+                    if (!string.IsNullOrEmpty(node.Title) || node.SafeChildren.Count < 2)
+                    {
+                        menuBtn.Content = node.Title ?? "Menu"; // else slot 1 is a custom label view
+                    }
+                    if (node.Options is { Count: > 0 } menuItems)
+                    {
+                        var flyout = new MenuFlyout();
+                        for (var i = 0; i < menuItems.Count; i++)
+                        {
+                            var idx = i;
+                            var item = new MenuFlyoutItem { Text = menuItems[i] };
+                            item.Click += (_, _) => _events.SendSelectionChanged(node.Handle, idx);
+                            flyout.Items.Add(item);
+                        }
+                        menuBtn.Flyout = flyout;
+                    }
                     break;
 
                 case Button btn:
@@ -723,6 +771,50 @@ public sealed class StrataWinUIRenderer
                     icon.Glyph = node.FluentGlyph ?? "\uE946";
                     break;
 
+                case Microsoft.UI.Xaml.Controls.Image img:
+                    if (!string.IsNullOrEmpty(node.ImageDataBase64) &&
+                        !string.Equals(img.Tag as string, node.ImageDataBase64, StringComparison.Ordinal))
+                    {
+                        try
+                        {
+                            var bytes = Convert.FromBase64String(node.ImageDataBase64);
+                            var bitmap = new BitmapImage();
+                            using var ms = new MemoryStream(bytes);
+                            bitmap.SetSource(ms.AsRandomAccessStream());
+                            img.Source = bitmap;
+                            img.Tag = node.ImageDataBase64;
+                        }
+                        catch
+                        {
+                            // Ignore malformed image payloads gracefully.
+                        }
+                    }
+                    break;
+
+                case ScrollViewer scroller:
+                    switch (node.ScrollAxes)
+                    {
+                        case "horizontal":
+                            scroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+                            scroller.HorizontalScrollMode = ScrollMode.Auto;
+                            scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                            scroller.VerticalScrollMode = ScrollMode.Disabled;
+                            break;
+                        case "both":
+                            scroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+                            scroller.HorizontalScrollMode = ScrollMode.Auto;
+                            scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                            scroller.VerticalScrollMode = ScrollMode.Auto;
+                            break;
+                        default:
+                            scroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                            scroller.HorizontalScrollMode = ScrollMode.Disabled;
+                            scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                            scroller.VerticalScrollMode = ScrollMode.Auto;
+                            break;
+                    }
+                    break;
+
                 case Expander expander:
                     expander.Header = node.Title ?? string.Empty;
                     expander.IsExpanded = node.IsExpanded;
@@ -767,31 +859,62 @@ public sealed class StrataWinUIRenderer
                     break;
 
                 case Border border:
-                    if (node.CornerRadius is double cr)
+                    if (node.ShapeKind is "circle" or "capsule")
+                    {
+                        border.CornerRadius = new CornerRadius(9999);
+                    }
+                    else if (node.CornerRadius is double cr)
                     {
                         border.CornerRadius = new CornerRadius(cr);
                     }
+                    else if (node.ShapeKind == "roundedRectangle")
+                    {
+                        border.CornerRadius = new CornerRadius(8);
+                    }
                     if (node.GradientStops is { Count: >= 2 } stops)
                     {
-                        var brush = new LinearGradientBrush
+                        if (node.Kind == "radialGradient")
                         {
-                            StartPoint = new Point(0, 0),
-                            EndPoint = new Point(1, 1),
-                        };
-                        foreach (var stop in stops)
-                        {
-                            if (TryParseColor(stop.ColorHex, out var sc))
+                            var radial = new RadialGradientBrush
                             {
-                                brush.GradientStops.Add(new GradientStop { Color = sc, Offset = stop.Location });
+                                Center = new Point(0.5, 0.5),
+                                GradientOrigin = new Point(0.5, 0.5),
+                                RadiusX = 0.5,
+                                RadiusY = 0.5,
+                            };
+                            foreach (var stop in stops)
+                            {
+                                if (TryParseColor(stop.ColorHex, out var sc))
+                                {
+                                    radial.GradientStops.Add(new GradientStop { Color = sc, Offset = stop.Location });
+                                }
                             }
+                            border.Background = radial;
                         }
-                        border.Background = brush;
+                        else
+                        {
+                            var brush = new LinearGradientBrush
+                            {
+                                StartPoint = new Point(0, 0),
+                                EndPoint = new Point(1, 1),
+                            };
+                            foreach (var stop in stops)
+                            {
+                                if (TryParseColor(stop.ColorHex, out var sc))
+                                {
+                                    brush.GradientStops.Add(new GradientStop { Color = sc, Offset = stop.Location });
+                                }
+                            }
+                            border.Background = brush;
+                        }
                     }
-                    else if (TryParseColor(node.BackgroundHex, out var bg))
+                    else if (TryParseColor(node.FillHex ?? node.BackgroundHex, out var bg))
                     {
                         border.Background = new SolidColorBrush(bg);
                     }
-                    if (TryParseColor(node.BorderHex, out var bc) && node.BorderWidth is double bw)
+                    var effectiveBorderHex = node.StrokeHex ?? node.BorderHex;
+                    var effectiveBorderWidth = node.StrokeWidth ?? node.BorderWidth;
+                    if (TryParseColor(effectiveBorderHex, out var bc) && effectiveBorderWidth is double bw)
                     {
                         border.BorderBrush = new SolidColorBrush(bc);
                         border.BorderThickness = new Thickness(bw);

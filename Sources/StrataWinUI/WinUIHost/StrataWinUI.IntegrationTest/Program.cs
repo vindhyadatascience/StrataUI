@@ -54,17 +54,21 @@ internal static class Program
 
         using (var bridge = new StrataWinUINativeBridge(sessionId, store))
         {
+            using var wakeupEvent = new ManualResetEventSlim(false);
+            bridge.RegisterWakeupCallback(() => wakeupEvent.Set());
             bridge.SyncInitialTree();
 
             Assert(store.RootHandle is not null, "Root handle should be set after SyncInitialTree()");
 
             var textNode = FindNode(store, n => n.Kind == "text" && n.Text == "Count: 0");
+            var asyncTextNode = FindNode(store, n => n.Kind == "text" && n.Text == "Async: Loading...");
             var buttonNode = FindNode(store, n => n.Kind == "button" && n.Title == "Increment");
             var textFieldNode = FindNode(store, n => n.Kind == "textField" && n.Placeholder == "Search");
             var pickerNode = FindNode(store, n => n.Kind == "picker" && n.Title == "Theme");
             var progressNode = FindNode(store, n => n.Kind == "progress");
 
             Assert(textNode is not null, "Initial Text('Count: 0') not found in live Swift tree");
+            Assert(asyncTextNode is not null, "Initial Text('Async: Loading...') not found in live Swift tree");
             Assert(buttonNode is not null, "Button('Increment') not found in live Swift tree");
             Assert(textFieldNode is not null, "TextField('Search') not found in live Swift tree");
             Assert(pickerNode is not null, "Picker('Theme') not found in live Swift tree");
@@ -75,6 +79,31 @@ internal static class Program
             Assert(
                 progressNode is not null && progressNode.HasDoubleValue && Math.Abs(progressNode.DoubleValue - 0.0) < 1e-6,
                 "Initial determinate ProgressView(value: 0, total: 10) mismatch"
+            );
+
+            // 0. Async .task regression (strata-0cf): with ZERO user input, wait for the host wake-up
+            //    callback fired when Swift's `.task { await Task.sleep(...); asyncStatus = "Ready" }`
+            //    resumes onto libdispatch's main queue, then call DrainPending() on the UI thread.
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            int wakeups = 0;
+            while (store.Nodes[asyncTextNode!.Handle].Text != "Async: Ready" && DateTime.UtcNow < deadline)
+            {
+                var remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero) break;
+                if (wakeupEvent.Wait(remaining))
+                {
+                    wakeupEvent.Reset();
+                    wakeups++;
+                    bridge.DrainPending();
+                }
+            }
+            Assert(
+                store.Nodes[asyncTextNode.Handle].Text == "Async: Ready",
+                $"Async .task did not update WinUI store without user input; got '{store.Nodes[asyncTextNode.Handle].Text}'"
+            );
+            Assert(
+                wakeups >= 1 && wakeups <= 20,
+                $"Expected event-driven wake-ups without spinning (1..20), observed {wakeups}"
             );
 
             // 1. Click Increment twice across live P/Invoke -> Swift Reconciler -> WinUI Store diff
@@ -111,6 +140,10 @@ internal static class Program
                 store.Nodes[pickerNode.Handle].SelectedIndex == 2,
                 $"Expected Picker selectedIndex 2, got {store.Nodes[pickerNode.Handle].SelectedIndex}"
             );
+
+            // 3b. Live ColorScheme sync across P/Invoke (dark -> light)
+            bridge.SetColorScheme(true);
+            bridge.SetColorScheme(false);
 
             // 4. Off-UI-thread calls must fail cleanly instead of crashing the process.
             var clickJson = $"{{\"type\":\"click\",\"handle\":{buttonNode.Handle}}}";

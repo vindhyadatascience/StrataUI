@@ -23,6 +23,8 @@ public sealed class StrataWinUIWindow : Window
     // and renders at full window size (e.g. for RenderTargetBitmap captures).
     public Grid RootHost { get; } = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
 
+    private readonly StrataWinUINativeBridge? _nativeBridge;
+
     public StrataWinUIWindow(string title, StrataWinUIStore store, IStrataWinUIEventSink eventSink)
     {
         Title = title;
@@ -32,11 +34,37 @@ public sealed class StrataWinUIWindow : Window
         Renderer = new StrataWinUIRenderer(store, eventSink);
         Renderer.RootElementChanged += OnRootElementChanged;
 
+        if (eventSink is StrataWinUINativeBridge nativeBridge)
+        {
+            _nativeBridge = nativeBridge;
+            nativeBridge.RegisterWakeupCallback(() =>
+            {
+                DispatcherQueue.TryEnqueue(() => nativeBridge.DrainPending());
+            });
+        }
+
+        // RootHost lives as long as the window, so one subscription follows the system theme
+        // across root swaps and reports it to Swift (@Environment(\.colorScheme)).
+        RootHost.ActualThemeChanged += (sender, _) => SyncTheme(sender.ActualTheme);
+        RootHost.Loaded += (_, _) => SyncTheme(RootHost.ActualTheme);
+
         Content = RootHost;
-        SetRoot(Renderer.CurrentRootElement);
+        AttachRootElement(Renderer.CurrentRootElement);
     }
 
-    private void SetRoot(UIElement? element)
+    private void OnRootElementChanged(UIElement? element)
+    {
+        if (DispatcherQueue.HasThreadAccess)
+        {
+            AttachRootElement(element);
+        }
+        else
+        {
+            DispatcherQueue.TryEnqueue(() => AttachRootElement(element));
+        }
+    }
+
+    private void AttachRootElement(UIElement? element)
     {
         RootHost.Children.Clear();
         if (element is not null)
@@ -45,15 +73,8 @@ public sealed class StrataWinUIWindow : Window
         }
     }
 
-    private void OnRootElementChanged(UIElement? element)
+    private void SyncTheme(ElementTheme theme)
     {
-        if (DispatcherQueue.HasThreadAccess)
-        {
-            SetRoot(element);
-        }
-        else
-        {
-            DispatcherQueue.TryEnqueue(() => SetRoot(element));
-        }
+        _nativeBridge?.SetColorScheme(theme == ElementTheme.Dark);
     }
 }

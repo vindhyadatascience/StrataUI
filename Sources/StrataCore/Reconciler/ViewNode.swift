@@ -47,8 +47,9 @@ public final class ViewNode {
     /// Structured concurrency task managed by `.task` / `.task(id:)`, auto-cancelled on unmount.
     var activeTask: Task<Void, Never>?
 
-    /// Last task identity value for `.task(id:)` restart detection.
-    var lastTaskID: AnyHashable?
+    /// Last task identity value for `.task(id:)` restart detection (supports any `Equatable`).
+    var lastTaskID: Any?
+    var lastTaskIDEquals: ((Any) -> Bool)?
 
     /// Whether this node is currently marked dirty for the next flush.
     var isDirty: Bool = false
