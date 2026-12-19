@@ -313,6 +313,27 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
         await Task.Delay(150);
     }
 
+    /// <summary>Sets a text input's value as typing would (UI Automation Value pattern when exposed).</summary>
+    public async Task SetTextAsync(UIElement element, string value, string description)
+    {
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(element);
+        if (peer?.GetPattern(PatternInterface.Value) is IValueProvider valueProvider)
+        {
+            valueProvider.SetValue(value);
+        }
+        else if (element is TextBox textBox)
+        {
+            // An AutoSuggestBox's template TextBox has no Value peer; editing it directly still
+            // reaches the box as user input (only setting AutoSuggestBox.Text is programmatic).
+            textBox.Text = value;
+        }
+        else
+        {
+            failures.Add($"{description} exposes no UI Automation Value pattern");
+        }
+        await Task.Delay(150);
+    }
+
     /// <summary>Opens a drop-down (Menu) through UI Automation ExpandCollapse.</summary>
     public async Task<bool> ExpandAsync(string label)
     {

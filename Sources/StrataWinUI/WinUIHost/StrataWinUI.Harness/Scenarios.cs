@@ -29,6 +29,9 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_grid_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_search_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
@@ -36,6 +39,7 @@ public static class Scenarios
         ["showcase"] = new Scenario("showcase", strata_demo_create_winui_showcase_session, CheckShowcaseAsync),
         ["spacer"] = new Scenario("spacer", strata_demo_create_winui_spacer_session, CheckSpacerAsync),
         ["grid"] = new Scenario("grid", strata_demo_create_winui_grid_session, CheckGridAsync),
+        ["search"] = new Scenario("search", strata_demo_create_winui_search_session, CheckSearchAsync),
         ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -190,6 +194,40 @@ public static class Scenarios
         ctx.Expect(TopOf("gamma.mov") < TopOf("beta.txt") && TopOf("beta.txt") < TopOf("alpha.png"),
             "table.sort: second click on Name should sort descending");
         await ctx.CaptureAsync("table-sorted");
+    }
+
+    /// <summary>
+    /// StrataSearchDemoView: .searchable keeps the view it modifies visible under the search box
+    /// (strata-637.13), and typing filters it (docs/conformance/search.md).
+    /// </summary>
+    private static async Task CheckSearchAsync(HarnessContext ctx)
+    {
+        var box = ctx.Find<AutoSuggestBox>(_ => true);
+        ctx.Expect(box is not null, "search.field: a search box should be shown");
+        ctx.Expect(box?.PlaceholderText == "Search fruit", $"search.field: prompt should be 'Search fruit' (was '{box?.PlaceholderText}')");
+
+        // search.content-visible: the modified view (count and rows) renders under the box.
+        ctx.ExpectText("Matches: 5");
+        ctx.ExpectText("Banana");
+        if (box is not null && ctx.BoundsOfText("Matches: 5") is { } count)
+        {
+            var b = ctx.BoundsOf(box);
+            ctx.Expect(b.Bottom <= count.Top + 1, $"search.content-visible: content should sit below the box ({b.Bottom:F0} vs {count.Top:F0})");
+            ctx.Expect(b.Width >= 200, $"search.field: the box should take the available width (was {b.Width:F0})");
+        }
+        await ctx.CaptureAsync("initial");
+
+        // search.filter: typing 'ap' leaves Apple, Apricot and Grape.
+        var input = box is null ? null : VisualTreeDump.Walk(box).OfType<TextBox>().FirstOrDefault();
+        if (input is not null)
+        {
+            await ctx.SetTextAsync(input, "ap", "search box");
+            await Task.Delay(500);
+            ctx.ExpectText("Matches: 3");
+            ctx.Expect(!ctx.HasText("Banana") && ctx.HasText("Apricot"), "search.filter: rows should be filtered to the query");
+            await ctx.CaptureAsync("filtered");
+        }
+        else ctx.Expect(false, "search.filter: the box has no text input");
     }
 
     private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject

@@ -587,3 +587,48 @@ public func strata_demo_create_android_grid_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// `.searchable` on a list in a NavigationStack, as in the corpus's MyToDos (strata-637.13):
+/// the modified view must stay visible under the search field, and typing filters it.
+/// Platform-neutral cases `search.*` in docs/conformance/search.md.
+public struct StrataSearchDemoView: View {
+    @State private var query = ""
+    private let fruits = ["Apple", "Apricot", "Banana", "Cherry", "Grape"]
+
+    public init() {}
+
+    private var matches: [String] {
+        query.isEmpty ? fruits : fruits.filter { $0.localizedCaseInsensitiveContains(query) }
+    }
+
+    public var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Matches: \(matches.count)")
+                List(matches, id: \.self) { Text($0) }
+            }
+            .navigationTitle("Fruit")
+            .searchable(text: $query, prompt: "Search fruit")
+        }
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataSearchDemoView`.
+@_cdecl("strata_demo_create_winui_search_session")
+public func strata_demo_create_winui_search_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataSearchDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataSearchDemoView`.
+@_cdecl("strata_demo_create_android_search_session")
+public func strata_demo_create_android_search_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataSearchDemoView()
+        }
+    } ?? 0
+}

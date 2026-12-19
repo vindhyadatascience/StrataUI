@@ -98,6 +98,18 @@ public sealed partial class StrataWinUIRenderer
                 SetPresentationChildren(parentHandle, presentationHost, childElements);
                 break;
 
+            case Grid searchHost when parentNode.Kind == "searchBar":
+                for (var i = searchHost.Children.Count - 1; i >= 0; i--)
+                {
+                    if (searchHost.Children[i] is not AutoSuggestBox) searchHost.Children.RemoveAt(i);
+                }
+                foreach (var child in childElements)
+                {
+                    Grid.SetRow((FrameworkElement)child, 1);
+                    searchHost.Children.Add(child);
+                }
+                break;
+
             case Panel panel:
                 panel.Children.Clear();
                 if (parentNode.Kind == "navigationStack" && parentNode.CanGoBack)
@@ -241,8 +253,8 @@ public sealed partial class StrataWinUIRenderer
     private static readonly HashSet<string> TransparentContainerKinds = new()
     {
         "vStack", "hStack", "zStack", "group", "section", "grid", "gridRow", "window",
-        // A presentation modifier wraps the view it is attached to and takes its size.
-        "alert", "confirmationDialog", "sheet", "popover",
+        // A presentation modifier (or .searchable) wraps the view it is attached to and takes its size.
+        "searchBar", "alert", "confirmationDialog", "sheet", "popover",
     };
 
     private bool IsGreedy(ulong handle, bool horizontal, int depth = 0)
@@ -307,7 +319,7 @@ public sealed partial class StrataWinUIRenderer
     /// </summary>
     private void ApplyChildAlignment(StrataWinUIWidgetNode parent, IReadOnlyList<ulong> childHandles)
     {
-        var wraps = parent.Kind == "group" || IsPresentationKind(parent.Kind); // child fills the wrapper
+        var wraps = parent.Kind is "group" or "searchBar" || IsPresentationKind(parent.Kind); // child fills the wrapper
         var alignX = parent.Kind is "vStack" or "zStack" or "window" || wraps;
         var alignY = parent.Kind is "hStack" or "zStack" || wraps;
         if (!alignX && !alignY) return;
@@ -484,6 +496,7 @@ public sealed partial class StrataWinUIRenderer
 
             case "searchBar":
             {
+                // .searchable wraps the view it modifies: the search box above, that view below.
                 var search = new AutoSuggestBox { QueryIcon = new SymbolIcon(Symbol.Find) };
                 search.TextChanged += (_, e) =>
                 {
@@ -492,7 +505,11 @@ public sealed partial class StrataWinUIRenderer
                         _events.SendTextChanged(handle, search.Text);
                     }
                 };
-                return search;
+                var host = new Grid { RowSpacing = 8 };
+                host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                host.Children.Add(search);
+                return host;
             }
 
             case "datePicker":
@@ -962,7 +979,7 @@ public sealed partial class StrataWinUIRenderer
                     }
                     break;
 
-                case AutoSuggestBox search:
+                case Grid { Children: [AutoSuggestBox search, ..] } when node.Kind == "searchBar":
                     if (search.Text != (node.Text ?? string.Empty))
                     {
                         search.Text = node.Text ?? string.Empty;
