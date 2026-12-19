@@ -41,6 +41,9 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_theme_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_unavailable_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
@@ -52,6 +55,7 @@ public static class Scenarios
         ["split"] = new Scenario("split", strata_demo_create_winui_split_session, CheckSplitAsync),
         ["navigation"] = new Scenario("navigation", strata_demo_create_winui_navigation_session, CheckNavigationAsync),
         ["theme"] = new Scenario("theme", strata_demo_create_winui_theme_session, CheckThemeAsync),
+        ["unavailable"] = new Scenario("unavailable", strata_demo_create_winui_unavailable_session, CheckContentUnavailableAsync),
         ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -408,6 +412,45 @@ public static class Scenarios
             }
         }
         await ctx.CaptureAsync("theme");
+    }
+
+    /// <summary>
+    /// StrataContentUnavailableDemoView: each ContentUnavailableView shows its symbol, title and
+    /// description (or custom views) centered in its share of the window (strata-637.14,
+    /// docs/conformance/content-unavailable.md).
+    /// </summary>
+    private static async Task CheckContentUnavailableAsync(HarnessContext ctx)
+    {
+        var root = ctx.BoundsOf(ctx.Root);
+        double CenterX(Windows.Foundation.Rect r) => (r.Left + r.Right) / 2;
+
+        // unavailable.standard: icon, title and description, centered, in that order.
+        if (ctx.BoundsOfText("No Mail") is { } title && ctx.BoundsOfText("New messages appear here.") is { } desc)
+        {
+            ctx.Expect(Math.Abs(CenterX(title) - CenterX(root)) <= 4 && Math.Abs(CenterX(desc) - CenterX(root)) <= 4,
+                $"unavailable.standard: title and description should be centered ({CenterX(title):F0}/{CenterX(desc):F0} vs {CenterX(root):F0})");
+            ctx.Expect(desc.Top >= title.Bottom, "unavailable.standard: the description should be below the title");
+            ctx.Expect(title.Top > 20, "unavailable.standard: content should be vertically centered in its area, not at the top");
+            var icon = ctx.Find<FontIcon>(i => i.FontSize >= 40); // "tray" is still a placeholder glyph (637.19)
+            ctx.Expect(icon is not null && ctx.BoundsOf(icon).Bottom <= title.Top + 1,
+                "unavailable.standard: the symbol should be drawn above the title");
+            ctx.Expect(ReferenceEquals(ctx.TextBlockWith("New messages appear here.")!.Foreground,
+                    Application.Current.Resources["TextFillColorSecondaryBrush"]),
+                "unavailable.standard: the description should use the secondary text color");
+        }
+        else ctx.Expect(false, "unavailable.standard: title or description missing");
+
+        // unavailable.custom: label, description and actions views; the action runs.
+        ctx.ExpectText("Offline");
+        ctx.ExpectText("Retries: 0");
+        await ctx.InvokeButtonAsync("Retry");
+        await Task.Delay(400);
+        ctx.ExpectText("Retries: 1");
+
+        // unavailable.search: the standard search view names the query.
+        ctx.ExpectText("No Results for \u201Czzz\u201D");
+        ctx.ExpectText("Check the spelling or try a new search.");
+        await ctx.CaptureAsync("unavailable");
     }
 
     private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject

@@ -783,3 +783,49 @@ public func strata_demo_create_android_theme_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// ContentUnavailableView in its three forms (strata-637.14): title/symbol/description, custom
+/// label/description/actions, and `.search(text:)`. Each takes an equal share of the window
+/// and centers its content. Cases `unavailable.*` in docs/conformance/content-unavailable.md.
+public struct StrataContentUnavailableDemoView: View {
+    @State private var retries = 0
+
+    public init() {}
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            ContentUnavailableView("No Mail", systemImage: "tray",
+                                   description: Text("New messages appear here."))
+            Divider()
+            ContentUnavailableView {
+                Label("Offline", systemImage: "wifi.slash")
+            } description: {
+                Text("Retries: \(retries)")
+            } actions: {
+                Button("Retry") { retries += 1 }
+            }
+            Divider()
+            ContentUnavailableView.search(text: "zzz")
+        }
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataContentUnavailableDemoView`.
+@_cdecl("strata_demo_create_winui_unavailable_session")
+public func strata_demo_create_winui_unavailable_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataContentUnavailableDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataContentUnavailableDemoView`.
+@_cdecl("strata_demo_create_android_unavailable_session")
+public func strata_demo_create_android_unavailable_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataContentUnavailableDemoView()
+        }
+    } ?? 0
+}

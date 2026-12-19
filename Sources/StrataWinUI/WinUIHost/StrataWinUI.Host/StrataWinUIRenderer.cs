@@ -98,6 +98,10 @@ public sealed partial class StrataWinUIRenderer
                 SetPresentationChildren(parentHandle, presentationHost, childElements);
                 break;
 
+            case Grid unavailable when parentNode.Kind == "contentUnavailable":
+                SetContentUnavailableChildren(unavailable, childElements);
+                break;
+
             case Grid searchHost when parentNode.Kind == "searchBar":
                 for (var i = searchHost.Children.Count - 1; i >= 0; i--)
                 {
@@ -232,14 +236,14 @@ public sealed partial class StrataWinUIRenderer
     private static readonly HashSet<string> GreedyWidthKinds = new()
     {
         "textField", "textEditor", "secureField", "searchBar", "slider", "divider", "scrollView",
-        "list", "table", "form", "canvas", "navigationSplitView", "navigationStack", "tabView",
+        "list", "table", "form", "contentUnavailable", "canvas", "navigationSplitView", "navigationStack", "tabView",
         "hSplitView", "vSplitView", "lazyVGrid", "color", "shape",
         "linearGradient", "radialGradient", "spacer",
     };
 
     private static readonly HashSet<string> GreedyHeightKinds = new()
     {
-        "textEditor", "scrollView", "list", "table", "form", "canvas", "navigationSplitView",
+        "textEditor", "scrollView", "list", "table", "form", "contentUnavailable", "canvas", "navigationSplitView",
         "navigationStack", "tabView", "hSplitView", "vSplitView", "lazyHGrid",
         "color", "shape", "linearGradient", "radialGradient", "spacer",
     };
@@ -620,7 +624,6 @@ public sealed partial class StrataWinUIRenderer
             case "section":
             case "list":
             case "table":
-            case "contentUnavailable":
             case "toolbar":
             case "contextMenu":
             case "swipeActions":
@@ -630,6 +633,9 @@ public sealed partial class StrataWinUIRenderer
             case "hSplitView":
             case "inspector":
                 return new StackPanel { Orientation = Orientation.Horizontal };
+
+            case "contentUnavailable":
+                return CreateContentUnavailable();
 
             case "scrollView":
                 return new ScrollViewer();
@@ -774,6 +780,11 @@ public sealed partial class StrataWinUIRenderer
                 {
                     control.Focus(FocusState.Programmatic);
                 }
+            }
+
+            if (node.Kind == "contentUnavailable" && element is Grid unavailableHost)
+            {
+                ApplyContentUnavailable(node, unavailableHost);
             }
 
             switch (element)

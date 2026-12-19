@@ -1028,6 +1028,20 @@ public struct ContentUnavailableView: _BuiltinView {
     }
 }
 
+public extension ContentUnavailableView {
+    /// The standard empty-search view (SwiftUI's `ContentUnavailableView.search`).
+    nonisolated static var search: ContentUnavailableView {
+        ContentUnavailableView("No Results", systemImage: "magnifyingglass",
+                               description: Text("Check the spelling or try a new search."))
+    }
+
+    /// The standard empty-search view naming the query.
+    nonisolated static func search(text: String) -> ContentUnavailableView {
+        ContentUnavailableView("No Results for \u{201C}\(text)\u{201D}", systemImage: "magnifyingglass",
+                               description: Text("Check the spelling or try a new search."))
+    }
+}
+
 public struct GeometryProxy: Equatable, Sendable {
     public let size: CGSize
 
