@@ -35,6 +35,9 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_split_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_navigation_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
@@ -44,6 +47,7 @@ public static class Scenarios
         ["grid"] = new Scenario("grid", strata_demo_create_winui_grid_session, CheckGridAsync),
         ["search"] = new Scenario("search", strata_demo_create_winui_search_session, CheckSearchAsync),
         ["split"] = new Scenario("split", strata_demo_create_winui_split_session, CheckSplitAsync),
+        ["navigation"] = new Scenario("navigation", strata_demo_create_winui_navigation_session, CheckNavigationAsync),
         ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -62,7 +66,7 @@ public static class Scenarios
         ctx.Expect(ctx.Find<ProgressBar>(_ => true) is { Value: 0 }, "expected a ProgressBar at value 0");
 
         // Every rendered control should have real size; a 0x0 control is a layout bug.
-        foreach (var control in ctx.StrataElements().OfType<Control>())
+        foreach (var control in ctx.StrataElements().OfType<Control>().Where(IsShown))
         {
             ctx.Expect(control.ActualWidth > 0 && control.ActualHeight > 0,
                 $"{control.GetType().Name} '{VisualTreeDump.TextOf(control)}' has zero size");
@@ -91,7 +95,7 @@ public static class Scenarios
     {
         void ExpectLaidOut(string tab)
         {
-            foreach (var control in ctx.StrataElements().OfType<Control>())
+            foreach (var control in ctx.StrataElements().OfType<Control>().Where(IsShown))
             {
                 ctx.Expect(control.ActualWidth > 0 && control.ActualHeight > 0,
                     $"[{tab}] {control.GetType().Name} '{VisualTreeDump.TextOf(control)}' has zero size");
@@ -245,6 +249,12 @@ public static class Scenarios
         foreach (var name in new[] { "Food", "Drinks", "Desserts" }) ctx.ExpectText(name);
         ctx.ExpectText("Pick a category");
         ctx.Expect(ctx.HasText("Cart (0)"), "split.toolbar: the sidebar's toolbar button should be visible");
+        // split.title (strata-637.6): the sidebar's .navigationTitle heads the sidebar.
+        if (ctx.BoundsOfText("Menu") is { } menuTitle && ctx.BoundsOfText("Food") is { } firstRow)
+        {
+            ctx.Expect(menuTitle.Bottom <= firstRow.Top + 1, "split.title: 'Menu' should sit above the sidebar rows");
+        }
+        else ctx.Expect(false, "split.title: the sidebar title 'Menu' is not shown");
         if (ctx.BoundsOfText("Food") is { } food && ctx.BoundsOfText("Pick a category") is { } detail)
         {
             ctx.Expect(food.Right <= detail.Left, $"split.columns: the sidebar should be left of the detail ({food.Right:F0} vs {detail.Left:F0})");
@@ -285,6 +295,62 @@ public static class Scenarios
             await ctx.CaptureAsync("selected");
         }
         else ctx.Expect(false, "split.select: no selectable row for 'Drinks'");
+    }
+
+    /// <summary>
+    /// StrataNavigationDemoView: a NavigationStack shows the shown screen's .navigationTitle,
+    /// a back button only after a push, and role: .destructive in the critical color
+    /// (strata-637.6, docs/conformance/navigation.md).
+    /// </summary>
+    private static async Task CheckNavigationAsync(HarnessContext ctx)
+    {
+        Button? Back() => ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Back");
+
+        // nav.title: the root's title heads the stack, with no back button at the root.
+        if (ctx.BoundsOfText("Inbox") is { } title && ctx.BoundsOfText("Inbox root") is { } body)
+        {
+            ctx.Expect(title.Bottom <= body.Top + 1, "nav.title: 'Inbox' should sit above the content");
+            ctx.Expect(Math.Abs(title.Left - body.Left) <= 2, $"nav.title: the root title should line up with the content ({title.Left:F0} vs {body.Left:F0})");
+            ctx.Expect(ctx.TextBlockWith("Inbox")!.FontSize > ctx.TextBlockWith("Inbox root")!.FontSize,
+                "nav.title: the title should be larger than body text");
+        }
+        else ctx.Expect(false, "nav.title: the title 'Inbox' is not shown");
+        ctx.Expect(Back() is not { Visibility: Visibility.Visible }, "nav.back: no back button at the root");
+
+        // nav.destructive: role: .destructive uses the critical (red) brush.
+        var delete = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Delete all");
+        var critical = (SolidColorBrush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+        ctx.Expect(delete?.Foreground is SolidColorBrush fg && fg.Color == critical.Color,
+            "nav.destructive: 'Delete all' should be drawn in the critical color");
+        ctx.Expect(delete?.Style != (Style)Application.Current.Resources["AccentButtonStyle"],
+            "nav.destructive: a plain destructive button should not use the accent style");
+        await ctx.CaptureAsync("root");
+
+        // nav.push: pushing shows the destination's title and a back button; back returns.
+        await ctx.InvokeButtonAsync("Open message");
+        await Task.Delay(400);
+        ctx.ExpectText("Message: Hello");
+        ctx.Expect(ctx.HasText("Message") && !ctx.HasText("Inbox"), "nav.push: the title should change to 'Message'");
+        var back = Back();
+        ctx.Expect(back is { Visibility: Visibility.Visible }, "nav.back: a back button should appear after a push");
+        await ctx.CaptureAsync("pushed");
+        if (back is not null)
+        {
+            await ctx.InvokeAsync(back, "back button");
+            await Task.Delay(400);
+            ctx.ExpectText("Inbox root");
+            ctx.ExpectText("Inbox");
+        }
+    }
+
+    /// <summary>False when the element or an ancestor is collapsed (deliberately not laid out).</summary>
+    private static bool IsShown(UIElement element)
+    {
+        for (DependencyObject? d = element; d is not null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is UIElement { Visibility: Visibility.Collapsed }) return false;
+        }
+        return true;
     }
 
     private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject

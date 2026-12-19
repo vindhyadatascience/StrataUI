@@ -19,7 +19,8 @@ struct StrataWinUIBridgeTests {
 
         #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: "borderedProminent", role: nil) == "AccentButtonStyle")
         #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: "bordered", role: nil) == "DefaultButtonStyle")
-        #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: nil, role: "destructive") == "AccentButtonStyle")
+        #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: nil, role: "destructive") == nil) // role only recolors
+        #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: "borderedProminent", role: "destructive") == "AccentButtonStyle")
 
         #expect(WinUI3StyleRenderer.fluentColorHex(.white) == "#FFFFFFFF")
         #expect(WinUI3StyleRenderer.fluentColorHex(.black) == "#FF000000")

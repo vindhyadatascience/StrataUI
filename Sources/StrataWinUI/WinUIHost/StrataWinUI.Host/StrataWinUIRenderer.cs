@@ -112,18 +112,10 @@ public sealed partial class StrataWinUIRenderer
 
             case Panel panel:
                 panel.Children.Clear();
-                if (parentNode.Kind == "navigationStack" && parentNode.CanGoBack)
+                if (parentNode.Kind == "navigationStack")
                 {
-                    var backBtn = new Button
-                    {
-                        Content = new FontIcon
-                        {
-                            FontFamily = new FontFamily("Segoe Fluent Icons"),
-                            Glyph = "\uE72B",
-                        },
-                    };
-                    backBtn.Click += (_, _) => _events.SendClick(parentHandle);
-                    panel.Children.Add(backBtn);
+                    // Title row (back button + navigation title), filled in by SyncNavigationTitles.
+                    panel.Children.Add(NavigationHeaderFor(parentHandle));
                 }
                 foreach (var child in childElements)
                 {
@@ -206,6 +198,7 @@ public sealed partial class StrataWinUIRenderer
         }
         ApplyRootAlignment();
         SyncListRows();
+        SyncNavigationTitles();
         SyncGridsAndTables();
         SyncPresentations();
     }
@@ -831,6 +824,25 @@ public sealed partial class StrataWinUIRenderer
                     if (node.Title is not null && node.SafeChildren.Count == 0)
                     {
                         btn.Content = node.Title;
+                    }
+                    if (node.ButtonRole == "destructive")
+                    {
+                        // role: .destructive is red: the label, or the fill of a prominent button.
+                        var critical = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+                        if (node.FluentButtonStyle == "AccentButtonStyle")
+                        {
+                            btn.Background = critical;
+                            btn.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
+                        }
+                        else
+                        {
+                            btn.Foreground = critical;
+                        }
+                    }
+                    else if (btn.ReadLocalValue(Control.ForegroundProperty) != DependencyProperty.UnsetValue &&
+                             node.ForegroundHex is null)
+                    {
+                        btn.ClearValue(Control.ForegroundProperty);
                     }
                     if (!string.IsNullOrEmpty(node.FluentButtonStyle) &&
                         Application.Current?.Resources.TryGetValue(node.FluentButtonStyle, out var styleObj) == true &&

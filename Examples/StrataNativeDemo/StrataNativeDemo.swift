@@ -699,3 +699,47 @@ public func strata_demo_create_android_split_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// NavigationStack chrome (strata-637.6): the title of the shown screen, a back button once
+/// something is pushed, and a destructive button. Cases `nav.*` in docs/conformance/navigation.md.
+public struct StrataNavigationDemoView: View {
+    @State private var deleted = 0
+
+    public init() {}
+
+    public var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Inbox root")
+                NavigationLink("Open message", value: "Hello")
+                Button("Delete all", role: .destructive) { deleted += 1 }
+                Text("Deleted: \(deleted)")
+            }
+            .navigationTitle("Inbox")
+            .navigationDestination(for: String.self) { subject in
+                Text("Message: \(subject)")
+                    .navigationTitle("Message")
+            }
+        }
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataNavigationDemoView`.
+@_cdecl("strata_demo_create_winui_navigation_session")
+public func strata_demo_create_winui_navigation_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataNavigationDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataNavigationDemoView`.
+@_cdecl("strata_demo_create_android_navigation_session")
+public func strata_demo_create_android_navigation_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataNavigationDemoView()
+        }
+    } ?? 0
+}
