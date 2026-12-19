@@ -6,8 +6,8 @@ struct SemanticSymbolTests {
     private let placeholder = "\u{E946}"
 
     @Test func coversCommonSymbols() {
-        #expect(SemanticSymbol.table.count >= 240)
-        for name in ["tray", "heart", "bell", "calendar", "person.2", "envelope", "play", "photo", "cart", "lock", "fork.knife", "cup.and.saucer", "birthday.cake", "wifi.slash", "terminal"] {
+        #expect(SemanticSymbol.table.count >= 350)
+        for name in ["tray", "heart", "bell", "calendar", "person.2", "envelope", "play", "photo", "cart", "lock", "fork.knife", "cup.and.saucer", "birthday.cake", "wifi.slash", "terminal", "flask", "atom", "touchid", "storefront", "server.rack", "puzzlepiece"] {
             let symbol = SemanticSymbol.lookup(name)
             #expect(symbol.fluentIconSpec != nil, "\(name) should have a Fluent UI System Icon")
             #expect(symbol.materialIconName != "help_outline", "\(name) should have a Material icon")

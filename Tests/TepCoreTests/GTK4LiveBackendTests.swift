@@ -109,6 +109,37 @@ struct GTK4LiveBackendTests {
         #expect(GTK4StyleRenderer.toolbarSlot(for: "keyboard") == "hidden")
     }
 
+    @Test("GTK4StyleRenderer partitions .commands host children into command menus and window content")
+    func partitionCommandMenuHostSplitsMenusAndContent() {
+        let fileMenuHandle = WidgetHandle(rawValue: 1)
+        let toolsMenuHandle = WidgetHandle(rawValue: 2)
+        let contentHandle = WidgetHandle(rawValue: 3)
+
+        var fileProps = WidgetProperties()
+        fileProps.title = "File"
+        fileProps.isCommandMenu = true
+
+        var toolsProps = WidgetProperties()
+        toolsProps.title = "Tools"
+        toolsProps.isCommandMenu = true
+
+        var contentProps = WidgetProperties()
+        contentProps.text = "Body"
+
+        let descriptors: [WidgetHandle: WidgetDescriptor] = [
+            fileMenuHandle: WidgetDescriptor(kind: .menu, properties: fileProps),
+            toolsMenuHandle: WidgetDescriptor(kind: .menu, properties: toolsProps),
+            contentHandle: WidgetDescriptor(kind: .text, properties: contentProps),
+        ]
+
+        let parts = GTK4StyleRenderer.partitionCommandMenuHost(
+            children: [fileMenuHandle, toolsMenuHandle, contentHandle],
+            descriptors: descriptors
+        )
+        #expect(parts.menus == [fileMenuHandle, toolsMenuHandle])
+        #expect(parts.content == [contentHandle])
+    }
+
     #if os(Linux)
     @Test("Live GTK4 + libadwaita widgets mount, emit GObject signals, and patch state end-to-end")
     func liveGTK4SignalRoundTrip() {
@@ -474,6 +505,36 @@ struct GTK4LiveBackendTests {
         #expect(children.count == 7)
         #expect(backend.liveLabelText(for: children[1]) == "Secondary")
         #expect(backend.liveLabelText(for: children[2]) == "Tertiary")
+    }
+
+    @Test("Live GTK4 mounts .commands scenes into a horizontal GtkBox menu bar above content")
+    func liveGTK4CommandsMenuBar() {
+        struct CommandsGTKApp: App {
+            @State private var enabled = true
+            var body: some Scene {
+                WindowGroup("Commands") {
+                    Text("Window Body")
+                }
+                .commands {
+                    CommandMenu("Tools") {
+                        Button("Run") {}
+                    }
+                    CommandGroup(after: .sidebar) {
+                        Toggle("Show Sidebar", isOn: $enabled)
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(AppSceneView(CommandsGTKApp()))
+
+        let root = backend.currentRoot!
+        #expect(backend.liveCommandMenuBarIsHorizontal(for: root) == true)
+        #expect(backend.liveCommandMenuBarCount(for: root) == 2)
     }
     #endif
 }

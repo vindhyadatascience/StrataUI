@@ -148,6 +148,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let canvasCommands: [CanvasDrawCommand]?
     public let imageDataBase64: String?
     public let imageContentMode: String?
+    public let commandMenuRole: String?
+    public let acceleratorKey: String?
+    public let acceleratorModifiers: [String]?
 
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
@@ -254,6 +257,25 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.canvasCommands = p.canvasCommands
         self.imageDataBase64 = p.imageData?.base64EncodedString()
         self.imageContentMode = p.imageContentMode
+        self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
+        self.acceleratorKey = p.keyboardShortcut?.key
+        self.acceleratorModifiers = p.keyboardShortcut.map {
+            Self.androidAcceleratorModifiers(from: $0.modifiers)
+        }
+    }
+
+    static func androidAcceleratorModifiers(from modifiers: EventModifiers) -> [String] {
+        var result: [String] = []
+        if modifiers.contains(.command) || modifiers.contains(.control) {
+            result.append("Ctrl")
+        }
+        if modifiers.contains(.shift) {
+            result.append("Shift")
+        }
+        if modifiers.contains(.option) {
+            result.append("Alt")
+        }
+        return result
     }
 }
 
