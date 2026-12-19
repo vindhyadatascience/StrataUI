@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using StrataWinUI.Core;
 
@@ -14,7 +15,15 @@ public sealed class StrataWinUIWindow : Window
     public StrataWinUIRenderer Renderer { get; }
 
     private readonly StrataWinUINativeBridge? _nativeBridge;
-    private FrameworkElement? _observedRoot;
+
+    /// <summary>
+    /// Fixed window content that hosts the Swift root view. Keeping it stable means the root
+    /// view's alignment and <c>.padding</c> (its Margin) lay out against the window, as a SwiftUI
+    /// window centers its content, and swapping the Swift root doesn't replace Window.Content.
+    /// </summary>
+    // Transparent (not null) background: Mica still shows through, and the host is hit-testable
+    // and renders at full window size (e.g. for RenderTargetBitmap captures).
+    public Grid RootHost { get; } = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
 
     public StrataWinUIWindow(string title, StrataWinUIStore store, IStrataWinUIEventSink eventSink)
     {
@@ -34,9 +43,19 @@ public sealed class StrataWinUIWindow : Window
             });
         }
 
-        if (Renderer.CurrentRootElement is { } initialRoot)
+        RootHost.Loaded += (_, _) => SyncTheme(RootHost.ActualTheme);
+        RootHost.ActualThemeChanged += (_, _) => SyncTheme(RootHost.ActualTheme);
+
+        Content = RootHost;
+        SetRoot(Renderer.CurrentRootElement);
+    }
+
+    private void SetRoot(UIElement? element)
+    {
+        RootHost.Children.Clear();
+        if (element is not null)
         {
-            AttachRootElement(initialRoot);
+            RootHost.Children.Add(element);
         }
     }
 
@@ -44,35 +63,12 @@ public sealed class StrataWinUIWindow : Window
     {
         if (DispatcherQueue.HasThreadAccess)
         {
-            AttachRootElement(element);
+            SetRoot(element);
         }
         else
         {
-            DispatcherQueue.TryEnqueue(() => AttachRootElement(element));
+            DispatcherQueue.TryEnqueue(() => SetRoot(element));
         }
-    }
-
-    private void AttachRootElement(UIElement? element)
-    {
-        if (_observedRoot is not null)
-        {
-            _observedRoot.ActualThemeChanged -= OnActualThemeChanged;
-            _observedRoot = null;
-        }
-
-        Content = element;
-
-        if (element is FrameworkElement fe)
-        {
-            _observedRoot = fe;
-            fe.ActualThemeChanged += OnActualThemeChanged;
-            SyncTheme(fe.ActualTheme);
-        }
-    }
-
-    private void OnActualThemeChanged(FrameworkElement sender, object args)
-    {
-        SyncTheme(sender.ActualTheme);
     }
 
     private void SyncTheme(ElementTheme theme)

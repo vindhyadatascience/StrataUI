@@ -303,3 +303,47 @@ public func strata_demo_create_winui_showcase_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// Layout and gesture coverage for the live WinUI 3 harness: stack alignment, ZStack overlay,
+/// onTapGesture, and Menu, which previously fell back to an empty Grid on Windows.
+public struct StrataLayoutDemoView: View {
+    @State private var taps = 0
+
+    public init() {}
+
+    public var body: some View {
+        VStack(spacing: 16) {
+            Text("Centered title")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Leading short")
+                Text("Leading aligned, noticeably longer line")
+            }
+            HStack(alignment: .top, spacing: 8) {
+                Text("Top")
+                Text("Two\nlines")
+            }
+            ZStack(alignment: .bottomTrailing) {
+                Text("Back layer text")
+                Text("Front")
+            }
+            Text("Taps: \(taps)")
+                .onTapGesture { taps += 1 }
+            Menu("Actions") {
+                Button("Add 10") { taps += 10 }
+                Button("Reset") { taps = 0 }
+            }
+        }
+        .padding(16)
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataLayoutDemoView` and returns its session ID.
+@_cdecl("strata_demo_create_winui_layout_session")
+public func strata_demo_create_winui_layout_session() -> UInt64 {
+    // Returns 0 if called off the thread that owns Strata's UI state.
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataLayoutDemoView()
+        }
+    } ?? 0
+}

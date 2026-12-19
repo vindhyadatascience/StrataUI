@@ -126,6 +126,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var imageData: Data?
     public var imageContentMode: String?
     public var nativeViewType: String?
+    /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".
+    /// Backends need it because all three share `.group` and an action.
+    public var gestureKind: String?
     public var dragPayload: String?
     public var acceptsDrop: Bool?
     public var selectedIndex: Int?
