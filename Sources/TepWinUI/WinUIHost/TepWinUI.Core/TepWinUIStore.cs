@@ -44,6 +44,10 @@ public sealed record TepWinUIWidgetNode(
     bool PaddingInsideBackground = false,
     string? ToolbarPlacement = null,
     string? CommandMenuRole = null,
+    string? AnimationName = null,
+    string? TransitionName = null,
+    string? DragPayload = null,
+    bool AcceptsDrop = false,
     string? PickerStyle = null,
     string? TextFieldStyle = null,
     string? ListStyle = null,
@@ -134,6 +138,13 @@ public sealed class TepWinUIStore
     /// <summary>Raised once after every mutation in a batch has been applied.</summary>
     public event Action? BatchApplied;
 
+    /// The `withAnimation` animation of the batch being applied (null outside one); set before
+    /// its first mutation, cleared after BatchApplied.
+    public string? BatchAnimationName { get; private set; }
+
+    /// <summary>Raised before a batch's first mutation (BatchAnimationName is already set).</summary>
+    public event Action? BatchStarting;
+
     public void ApplyMutationBatchJson(string json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -147,6 +158,10 @@ public sealed class TepWinUIStore
         {
             return;
         }
+        BatchAnimationName = doc.RootElement.TryGetProperty("animationName", out var anim) && anim.ValueKind == JsonValueKind.String
+            ? anim.GetString()
+            : null;
+        BatchStarting?.Invoke();
 
         foreach (var item in mutations.EnumerateArray())
         {
@@ -213,6 +228,7 @@ public sealed class TepWinUIStore
         }
 
         BatchApplied?.Invoke();
+        BatchAnimationName = null;
     }
 
     private static TepWinUIWidgetNode ParseWidget(ulong handle, JsonElement el, IReadOnlyList<ulong> existingChildren)
@@ -286,6 +302,10 @@ public sealed class TepWinUIStore
             PaddingInsideBackground: GetBool(el, "paddingInsideBackground") ?? false,
             ToolbarPlacement: GetString(el, "toolbarPlacement"),
             CommandMenuRole: GetString(el, "commandMenuRole"),
+            AnimationName: GetString(el, "animationName"),
+            TransitionName: GetString(el, "transitionName"),
+            DragPayload: GetString(el, "dragPayload"),
+            AcceptsDrop: GetBool(el, "acceptsDrop") ?? false,
             PickerStyle: GetString(el, "pickerStyle"),
             TextFieldStyle: GetString(el, "textFieldStyle"),
             ListStyle: GetString(el, "listStyle"),

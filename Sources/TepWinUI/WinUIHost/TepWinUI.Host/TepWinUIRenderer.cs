@@ -50,6 +50,7 @@ public sealed partial class TepWinUIRenderer
         _store.ChildrenChanged += OnChildrenChanged;
         _store.RootChanged += OnRootChanged;
         _store.BatchApplied += OnBatchApplied;
+        _store.BatchStarting += OnBatchStarting;
     }
 
     public UIElement? CurrentRootElement =>
@@ -61,6 +62,7 @@ public sealed partial class TepWinUIRenderer
         _elements[node.Handle] = element;
         ApplyProperties(node, element);
         SyncDecoration(node, attached: false);
+        PrepareInsertionTransition(node);
     }
 
     private void OnNodeUpdated(TepWinUIWidgetNode node)
@@ -133,17 +135,17 @@ public sealed partial class TepWinUIRenderer
                 break;
 
             case Panel panel:
-                panel.Children.Clear();
+            {
+                var desired = new List<UIElement>(childElements.Count + 1);
                 if (parentNode.Kind == "navigationStack")
                 {
                     // Title row (back button + navigation title), filled in by SyncNavigationTitles.
-                    panel.Children.Add(NavigationHeaderFor(parentHandle));
+                    desired.Add(NavigationHeaderFor(parentHandle));
                 }
-                foreach (var child in childElements)
-                {
-                    panel.Children.Add(child);
-                }
+                desired.AddRange(childElements);
+                SyncPanelChildren(panel, desired);
                 break;
+            }
 
             case ScrollViewer scroller:
                 scroller.Content = childElements.FirstOrDefault();
@@ -226,6 +228,7 @@ public sealed partial class TepWinUIRenderer
         SyncAccessibilityHidden();
         SyncCommandMenus();
         SyncBadges();
+        FinishAnimatedBatch();
     }
 
     private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
@@ -814,6 +817,7 @@ public sealed partial class TepWinUIRenderer
         _isApplyingProperties = true;
         try
         {
+            PrepareAnimatedChange(node, element);
             element.Opacity = node.Opacity;
 
             if (element is FrameworkElement fe)
@@ -854,6 +858,7 @@ public sealed partial class TepWinUIRenderer
                 if (!string.IsNullOrEmpty(node.AccessibilityValue)) AutomationProperties.SetItemStatus(fe, node.AccessibilityValue);
                 else fe.ClearValue(AutomationProperties.ItemStatusProperty);
                 ApplyTint(fe, node.TintHex);
+                SyncDragAndDrop(node, fe);
             }
 
             if (element is Control control)

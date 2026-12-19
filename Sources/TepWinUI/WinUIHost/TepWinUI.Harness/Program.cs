@@ -141,7 +141,7 @@ public sealed class HarnessApp : TepWinUIApplication
             await Task.Delay(500);
             Directory.CreateDirectory(_options.OutDir);
 
-            var ctx = new HarnessContext(root, failures, stage => CaptureAsync(root, stage));
+            var ctx = new HarnessContext(root, failures, stage => CaptureAsync(root, stage), _window?.Renderer);
             foreach (var u in _unsupported) failures.Add(u);
             await CaptureAsync(root, "initial");
             await scenario.Check(ctx);
@@ -237,9 +237,10 @@ public sealed class HarnessApp : TepWinUIApplication
 }
 
 /// <summary>Helpers that scenario checks use to find, drive, and assert on live WinUI elements.</summary>
-public sealed class HarnessContext(FrameworkElement root, List<string> failures, Func<string, Task>? capture = null)
+public sealed class HarnessContext(FrameworkElement root, List<string> failures, Func<string, Task>? capture = null, TepWinUI.Host.TepWinUIRenderer? renderer = null)
 {
     public FrameworkElement Root { get; } = root;
+    public TepWinUI.Host.TepWinUIRenderer? Renderer { get; } = renderer;
 
     public IEnumerable<DependencyObject> All() => VisualTreeDump.Walk(Root);
 

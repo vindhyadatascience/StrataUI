@@ -61,6 +61,8 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_styles_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_motion_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -80,6 +82,7 @@ public static class Scenarios
         ["a11y"] = new Scenario("a11y", tepui_demo_create_winui_a11y_session, CheckAccessibilityAsync),
         ["commands"] = new Scenario("commands", tepui_demo_create_winui_commands_session, CheckCommandsAsync),
         ["styles"] = new Scenario("styles", () => { WriteSampleImage(); return tepui_demo_create_winui_styles_session(); }, CheckStylesAsync),
+        ["motion"] = new Scenario("motion", tepui_demo_create_winui_motion_session, CheckMotionAsync),
         ["presentation"] = new Scenario("presentation", tepui_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -859,6 +862,68 @@ public static class Scenarios
     /// TepStylesDemoView: picker, text field and list styles, .tint, .badge and Image content
     /// modes (strata-637.7, docs/conformance/styles.md).
     /// </summary>
+    private static async Task CheckMotionAsync(HarnessContext ctx)
+    {
+        // motion.animation-modifier: .animation(_:value:) fades the opacity change over 1 s.
+        await ctx.InvokeButtonAsync("Dim");
+        await Task.Delay(400);
+        var fading = ctx.TextBlockWith("Fading text");
+        var midway = fading is null ? -1 : AncestorsAndSelf(fading).Select(e => e.Opacity).Aggregate(1.0, (p, o) => p * o);
+        await Task.Delay(1000);
+        fading = ctx.TextBlockWith("Fading text");
+        var settled = fading is null ? -1 : AncestorsAndSelf(fading).Select(e => e.Opacity).Aggregate(1.0, (p, o) => p * o);
+        ctx.Expect(midway is > 0.35 and < 0.95 && Math.Abs(settled - 0.3) < 0.01,
+            $"motion.animation-modifier: .animation(.easeInOut(duration: 1), value:) should fade to 0.3 over 1 s (opacity {midway:F2} at 0.4 s, {settled:F2} after)");
+
+        // motion.with-animation: views that move because of withAnimation slide (implicit Offset
+        // animation), then go back to snapping once it has run.
+        await ctx.InvokeButtonAsync("Details");
+        await Task.Delay(150);
+        var details = ctx.TextBlockWith("Details panel");
+        var footer = ctx.TextBlockWith("Footer");
+        bool Slides(UIElement? e) => e is not null && AncestorsAndSelf(e).Any(a =>
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(a).ImplicitAnimations?.ContainsKey("Offset") == true);
+        ctx.Expect(details is not null, "motion.with-animation: withAnimation { showDetails.toggle() } should insert the details");
+        ctx.Expect(Slides(footer), "motion.with-animation: the footer should slide to its new place under withAnimation");
+        await Task.Delay(1500);
+        ctx.Expect(!Slides(ctx.TextBlockWith("Footer")), "motion.with-animation: after the animation the footer should snap again (no implicit Offset left)");
+
+        // motion.transition: an unanimated change has no transition; removing the details under
+        // withAnimation keeps it drawing (hide animation) while it scales out.
+        await ctx.InvokeButtonAsync("Details");
+        await Task.Delay(100);
+        ctx.Expect(ctx.TextBlockWith("Details panel") is null, "motion.transition: toggling again should remove the details");
+        await Task.Delay(1500);
+
+        // motion.drag-source / motion.drop-destination
+        var dragMe = ctx.TextBlockWith("Drag me");
+        ctx.Expect(dragMe is not null && AncestorsAndSelf(dragMe).OfType<FrameworkElement>().Any(e => e.CanDrag),
+            "motion.drag-source: .draggable should make the view draggable (CanDrag)");
+        var zoneText = ctx.TextBlockWith("Dropped: nothing");
+        var zone = zoneText is null ? null : AncestorsAndSelf(zoneText).OfType<FrameworkElement>().FirstOrDefault(e => e.AllowDrop);
+        ctx.Expect(zone is not null, "motion.drop-destination: .dropDestination should make the view accept drops (AllowDrop)");
+        if (zone is not null && ctx.Renderer?.HandleOf(zone) is ulong zoneHandle)
+        {
+            ctx.Renderer.DeliverDrop(zoneHandle, new[] { "hello", "world" });
+            await Task.Delay(300);
+            ctx.Expect(ctx.TextBlockWith("Dropped: hello,world") is not null,
+                "motion.drop-destination: dropped items should reach the action (\"Dropped: hello,world\")");
+        }
+        else
+        {
+            ctx.Expect(false, "motion.drop-destination: the drop zone should map back to its node");
+        }
+        await ctx.CaptureAsync("motion");
+    }
+
+    private static IEnumerable<UIElement> AncestorsAndSelf(DependencyObject start)
+    {
+        for (var e = start; e is not null; e = VisualTreeHelper.GetParent(e))
+        {
+            if (e is UIElement u) yield return u;
+        }
+    }
+
     private static async Task CheckStylesAsync(HarnessContext ctx)
     {
         // styles.picker-segmented: a SelectorBar with the options, selecting one updates the binding.

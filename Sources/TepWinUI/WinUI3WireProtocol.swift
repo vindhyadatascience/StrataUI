@@ -70,6 +70,12 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let toolbarPlacement: String?
     /// "bar" for the stack hosting a window's `.commands`, "menu" for each of its menus.
     public let commandMenuRole: String?
+    /// .animation(_:value:) on this view, and its .transition (opacity, scale, slide, identity).
+    public let animationName: String?
+    public let transitionName: String?
+    /// .draggable(payload) text, and .dropDestination (the view accepts drops).
+    public let dragPayload: String?
+    public let acceptsDrop: Bool?
     /// .pickerStyle / .textFieldStyle / .listStyle names (automatic, menu, segmented, inline, plain,
     /// roundedBorder, inset, insetGrouped, grouped, sidebar).
     public let pickerStyle: String?
@@ -192,6 +198,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         if case .named(let name)? = p.imageSource { self.imageName = name } else { self.imageName = nil }
         self.imageResizable = p.imageSource == nil ? nil : (p.isOn ?? false)
         self.imageContentMode = p.imageContentMode
+        self.animationName = p.animationName
+        self.transitionName = p.transitionName
+        self.dragPayload = p.dragPayload
+        self.acceptsDrop = p.acceptsDrop
         self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
@@ -335,10 +345,13 @@ public struct WinUIMutationOp: Codable, Equatable, Sendable {
 public struct WinUIMutationBatch: Codable, Equatable, Sendable {
     public let abiVersion: UInt32
     public let mutations: [WinUIMutationOp]
+    /// The `withAnimation` animation these mutations came from, if any (Animation.name).
+    public let animationName: String?
 
-    public init(abiVersion: UInt32 = 1, mutations: [WinUIMutationOp]) {
+    public init(abiVersion: UInt32 = 1, mutations: [WinUIMutationOp], animationName: String? = nil) {
         self.abiVersion = abiVersion
         self.mutations = mutations
+        self.animationName = animationName
     }
 }
 
@@ -350,6 +363,10 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case doubleChanged
         case selectionChanged
         case focusChanged
+        /// Items dropped on a .dropDestination view (textValues).
+        case drop
+        /// A drag entered (true) or left (false) a .dropDestination view (isTargeted).
+        case hoverChanged
     }
 
     public let type: EventType
@@ -358,6 +375,7 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let textValue: String?
     public let doubleValue: Double?
     public let intValue: Int?
+    public let textValues: [String]?
 
     public init(
         type: EventType,
@@ -365,8 +383,10 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         boolValue: Bool? = nil,
         textValue: String? = nil,
         doubleValue: Double? = nil,
-        intValue: Int? = nil
+        intValue: Int? = nil,
+        textValues: [String]? = nil
     ) {
+        self.textValues = textValues
         self.type = type
         self.handle = handle
         self.boolValue = boolValue

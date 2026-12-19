@@ -19,7 +19,7 @@
 ## Status (December 2026)
 
 The host renders the SwiftUI surface below. Each item is checked in a real WinUI 3 window by
-`TepWinUI.Harness` (17 scenarios, run in CI), against the platform-neutral cases in
+`TepWinUI.Harness` (18 scenarios, run in CI), against the platform-neutral cases in
 [docs/conformance](../../docs/conformance/README.md).
 
 | SwiftUI | WinUI 3 | Cases |
@@ -35,6 +35,7 @@ The host renders the SwiftUI surface below. Each item is checked in a real WinUI
 | Semantic colors and materials (`.primary`, `.secondary`, `.background`, `Material`, separators) | Fluent theme brushes (`theme:<BrushKey>`), re-resolved when the window switches between light and dark | [theme](../../docs/conformance/theme.md) |
 | Menu commands (`.commands`, `CommandMenu`, `CommandGroup`) | `MenuBar` above the window content; items, toggles, submenus, shortcuts | [commands](../../docs/conformance/commands.md) |
 | Styles (`.pickerStyle`, `.textFieldStyle`, `.listStyle`), `.tint`, `.badge`, `Image` sources and content modes | `SelectorBar` / `RadioButtons`, plain `TextBox`, inset list card, lightweight accent resources, `InfoBadge`, `Stretch` | [styles](../../docs/conformance/styles.md) |
+| `withAnimation`, `.animation(_:value:)`, `.transition`, `.draggable`, `.dropDestination` | Storyboard opacity fades, implicit composition `Offset` animations, show and hide animations, `CanDrag` / `AllowDrop` with `DataPackage` | [animation](../../docs/conformance/animation.md) |
 | `ContentUnavailableView` (incl. `.search`) | Centered symbol, title, description and actions | [content unavailable](../../docs/conformance/content-unavailable.md) |
 | `.background`, `.cornerRadius`, `.border` on any view; padding order | Native `Background`/`CornerRadius`/`Padding`, or a wrapper `Border` for text, images and icons | [decorations](../../docs/conformance/decorations.md) |
 | `Image(systemName:)`, `Label`, tab icons | `FontIcon` from bundled **Fluent UI System Icons** (185 SF Symbols, regular and filled; Segoe fallback) | [symbols](../../docs/conformance/symbols.md) |
@@ -44,11 +45,11 @@ The host renders the SwiftUI surface below. Each item is checked in a real WinUI
 
 Tracked in beads under `strata-637` (WinUI 3 element & design coverage):
 
-- `strata-637.9`: animations, transitions and drag & drop are not sent.
 - `strata-637.17`: `Table` has no virtualized row window, column visibility or keyboard selection.
 
 Also by design for now: toolbar items get their own row rather than joining the navigation
-title row; only one padding and one background per view are modeled; SF Symbols without a
+title row; only one padding and one background per view are modeled; only opacity and
+position changes animate (size and color changes jump); SF Symbols without a
 table entry fall back to their base name (`trash.fill` → `trash`) or a placeholder. The
 Windows 10 icon fallback (Segoe MDL2 Assets) has not been run on Windows 10.
 

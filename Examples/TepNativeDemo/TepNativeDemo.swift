@@ -1166,6 +1166,57 @@ public func tepui_demo_create_winui_styles_session() -> UInt64 {
     } ?? 0
 }
 
+/// Animation, transitions and drag and drop (strata-637.9). Cases `motion.*` in
+/// docs/conformance/animation.md.
+public struct TepMotionDemoView: View {
+    @State private var dimmed = false
+    @State private var showDetails = false
+    @State private var dropped = "nothing"
+    @State private var targeted = false
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button("Dim") { dimmed.toggle() }
+            Text("Fading text")
+                .opacity(dimmed ? 0.3 : 1)
+                .animation(.easeInOut(duration: 1), value: dimmed)
+            Button("Details") {
+                withAnimation(.easeInOut(duration: 1)) { showDetails.toggle() }
+            }
+            if showDetails {
+                Text("Details panel")
+                    .transition(.scale)
+            }
+            Text("Footer")
+            HStack(spacing: 24) {
+                Text("Drag me")
+                    .padding(8)
+                    .draggable("tepui payload")
+                Text(targeted ? "Release to drop" : "Dropped: \(dropped)")
+                    .padding(8)
+                    .frame(width: 220, height: 60)
+                    .dropDestination(for: String.self) { items, _ in
+                        dropped = items.joined(separator: ",")
+                        return true
+                    } isTargeted: { targeted = $0 }
+            }
+        }
+        .padding(16)
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `TepMotionDemoView`.
+@_cdecl("tepui_demo_create_winui_motion_session")
+public func tepui_demo_create_winui_motion_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepMotionDemoView()
+        }
+    } ?? 0
+}
+
 /// Creates a live Android Compose session hosting `TepStylesDemoView`.
 @_cdecl("tepui_demo_create_android_styles_session")
 public func tepui_demo_create_android_styles_session() -> UInt64 {
