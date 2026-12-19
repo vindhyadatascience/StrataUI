@@ -199,6 +199,7 @@ public sealed partial class StrataWinUIRenderer
             if (node.Children is { Count: > 0 } children) ApplyChildAlignment(node, children);
         }
         ApplyRootAlignment();
+        SyncGridsAndTables();
         SyncPresentations();
     }
 
@@ -232,20 +233,20 @@ public sealed partial class StrataWinUIRenderer
     {
         "textField", "textEditor", "secureField", "searchBar", "slider", "divider", "scrollView",
         "list", "table", "form", "canvas", "navigationSplitView", "navigationStack", "tabView",
-        "hSplitView", "vSplitView", "lazyVGrid", "lazyHGrid", "grid", "color", "shape",
+        "hSplitView", "vSplitView", "lazyVGrid", "color", "shape",
         "linearGradient", "radialGradient", "spacer",
     };
 
     private static readonly HashSet<string> GreedyHeightKinds = new()
     {
         "textEditor", "scrollView", "list", "table", "form", "canvas", "navigationSplitView",
-        "navigationStack", "tabView", "hSplitView", "vSplitView", "lazyVGrid", "lazyHGrid",
+        "navigationStack", "tabView", "hSplitView", "vSplitView", "lazyHGrid",
         "color", "shape", "linearGradient", "radialGradient", "spacer",
     };
 
     private static readonly HashSet<string> TransparentContainerKinds = new()
     {
-        "vStack", "hStack", "zStack", "group", "section", "gridRow", "window",
+        "vStack", "hStack", "zStack", "group", "section", "grid", "gridRow", "window",
         // A presentation modifier wraps the view it is attached to and takes its size.
         "alert", "confirmationDialog", "sheet", "popover",
     };
@@ -275,6 +276,11 @@ public sealed partial class StrataWinUIRenderer
     /// </summary>
     private bool ChildMakesContainerGreedy(StrataWinUIWidgetNode container, ulong child, bool horizontal, int depth)
     {
+        if (container.Kind == "grid" &&
+            _store.Nodes.TryGetValue(child, out var gridChild) && gridChild.Kind != "gridRow")
+        {
+            return false; // a full-width view outside any GridRow (e.g. Divider) spans, not widens
+        }
         if (_store.Nodes.TryGetValue(child, out var childNode) && childNode.Kind == "spacer")
         {
             return container.Kind switch
@@ -532,7 +538,14 @@ public sealed partial class StrataWinUIRenderer
                 return new Canvas();
 
             case "divider":
-                return new Border { Height = 1, HorizontalAlignment = HorizontalAlignment.Stretch };
+                return new Border
+                {
+                    Height = 1,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Background = Application.Current.Resources.TryGetValue("DividerStrokeColorDefaultBrush", out var stroke)
+                        ? stroke as Brush
+                        : new SolidColorBrush(Microsoft.UI.Colors.Gray),
+                };
 
             case "spacer":
                 return new Grid();
@@ -573,7 +586,18 @@ public sealed partial class StrataWinUIRenderer
                 return new StrataStackLayoutPanel { Orientation = Orientation.Horizontal };
 
             case "grid":
+                // Cells of every GridRow are placed here directly (StrataWinUIRenderer.Grids.cs).
+                return new Grid();
+
             case "lazyVGrid":
+                return new StrataLazyGridPanel { Orientation = Orientation.Vertical };
+
+            case "lazyHGrid":
+                return new StrataLazyGridPanel { Orientation = Orientation.Horizontal };
+
+            case "tableRow":
+                return CreateTableRow(handle);
+
             case "vSplitView":
             case "form":
             case "section":
@@ -586,10 +610,8 @@ public sealed partial class StrataWinUIRenderer
                 return new StackPanel { Orientation = Orientation.Vertical };
 
             case "gridRow":
-            case "lazyHGrid":
             case "hSplitView":
             case "inspector":
-            case "tableRow":
                 return new StackPanel { Orientation = Orientation.Horizontal };
 
             case "scrollView":
@@ -988,6 +1010,11 @@ public sealed partial class StrataWinUIRenderer
 
                 case StrataStackLayoutPanel stackLayout:
                     stackLayout.Spacing = node.Spacing;
+                    break;
+
+                case StrataLazyGridPanel lazyGrid:
+                    lazyGrid.Spacing = node.Spacing;
+                    if (node.GridColumnSpecs is { Count: > 0 } specs) lazyGrid.Specs = specs;
                     break;
             }
         }

@@ -504,3 +504,86 @@ public func strata_demo_create_android_presentation_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// Grid and Table cases shared by the WinUI harness and the platform-neutral evaluation cases in
+/// docs/conformance/grids.md (`grid.*`).
+public struct StrataGridDemoView: View {
+    struct FileRow: Identifiable {
+        let id: String
+        let name: String
+        let kind: String
+    }
+
+    @State private var selection: String?
+    @State private var sortOrder: [TableSortDescriptor<FileRow>] = []
+
+    private let files = [
+        FileRow(id: "b", name: "beta.txt", kind: "Text"),
+        FileRow(id: "a", name: "alpha.png", kind: "Image"),
+        FileRow(id: "c", name: "gamma.mov", kind: "Movie"),
+    ]
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // grid.columns-align: columns line up across rows; a Divider spans them.
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                GridRow {
+                    Text("Key")
+                    Text("Value")
+                }
+                Divider()
+                GridRow {
+                    Text("A much longer key")
+                    Text("1")
+                }
+            }
+
+            // grid.lazy.flexible-3: three flexible columns in a 300-wide grid.
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                ForEach(1...7, id: \.self) { i in
+                    Text("Cell \(i)")
+                }
+            }
+            .frame(width: 300)
+
+            // grid.lazy.adaptive: as many 80-wide columns as fit in 300 (three).
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80))], spacing: 8) {
+                ForEach(1...5, id: \.self) { i in
+                    Text("Tile \(i)")
+                }
+            }
+            .frame(width: 300)
+
+            // grid.table.columns / grid.table.select / grid.table.sort
+            Text("Selected: \(selection ?? "none")")
+            Table(files, selection: $selection, sortOrder: $sortOrder) {
+                TableColumn("Name", value: \.name)
+                TableColumn("Kind", value: \.kind)
+            }
+            .frame(height: 160)
+        }
+        .padding(16)
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataGridDemoView`.
+@_cdecl("strata_demo_create_winui_grid_session")
+public func strata_demo_create_winui_grid_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataGridDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataGridDemoView`.
+@_cdecl("strata_demo_create_android_grid_session")
+public func strata_demo_create_android_grid_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataGridDemoView()
+        }
+    } ?? 0
+}

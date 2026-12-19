@@ -297,6 +297,10 @@ struct StrataWinUIBridgeTests {
         #expect(payload(.nativeHost) { $0.nativeViewType = "MapView" }.nativeViewType == "MapView")
         #expect(payload(.spacer) { $0.minLength = 40 }.minLength == 40)
         #expect(payload(.spacer) { $0.minLength = .infinity }.minLength == nil)
+        #expect(payload(.lazyVGrid) { $0.gridColumnSpecs = ["fixed:80.0", "adaptive:60.0:inf"] }.gridColumnSpecs == ["fixed:80.0", "adaptive:60.0:inf"])
+        #expect(payload(.grid) { $0.gridHorizontalSpacing = 12 }.gridHorizontalSpacing == 12)
+        let sorted = payload(.table) { $0.sortColumnIndex = 1; $0.sortAscending = false }
+        #expect(sorted.sortColumnIndex == 1 && sorted.sortAscending == false)
     }
 
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)

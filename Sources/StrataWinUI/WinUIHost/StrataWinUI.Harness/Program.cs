@@ -400,6 +400,7 @@ public static class VisualTreeDump
         ComboBox c => c.Header as string,
         ContentControl c when c.Content is string s => s,
         ContentControl c when c.Content is TextBlock tb => tb.Text,
+        FrameworkElement f when Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(f) is { Length: > 0 } name => name,
         _ => null,
     };
 

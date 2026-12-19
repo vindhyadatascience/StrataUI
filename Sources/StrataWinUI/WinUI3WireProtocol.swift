@@ -103,6 +103,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityHint: String?
     public let accessibilityIdentifier: String?
     public let columnTitles: [String]?
+    public let gridColumnSpecs: [String]?
+    public let gridHorizontalSpacing: Double?
+    /// For `table`: the sorted column and direction.
+    public let sortColumnIndex: Int?
+    public let sortAscending: Bool?
     public let options: [String]?
     public let tabGlyphs: [String]?
     public let selectedIndex: Int?
@@ -199,6 +204,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityHint = p.accessibilityHint
         self.accessibilityIdentifier = p.accessibilityIdentifier
         self.columnTitles = p.columnTitles
+        self.gridColumnSpecs = p.gridColumnSpecs
+        self.gridHorizontalSpacing = p.gridHorizontalSpacing
+        self.sortColumnIndex = p.sortColumnIndex
+        self.sortAscending = p.sortAscending
         self.options = p.options
         self.tabGlyphs = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentGlyph }
         self.selectedIndex = p.selectedIndex

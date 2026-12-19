@@ -120,6 +120,18 @@ public struct ColorPicker: _BuiltinView {
 
 // MARK: - GridItem, LazyVGrid & LazyHGrid
 
+extension GridItem {
+    /// How a backend sizes this column (row): "fixed:80", "flexible:10:inf", "adaptive:80:inf".
+    var wireSpec: String {
+        func n(_ v: Double) -> String { v.isFinite ? String(v) : "inf" }
+        switch size {
+        case .fixed(let v): return "fixed:\(n(v))"
+        case .flexible(let lo, let hi): return "flexible:\(n(lo)):\(n(hi))"
+        case .adaptive(let lo, let hi): return "adaptive:\(n(lo)):\(n(hi))"
+        }
+    }
+}
+
 public struct GridItem: Equatable, Hashable, Sendable {
     public enum Size: Equatable, Hashable, Sendable {
         case fixed(Double)
@@ -173,6 +185,7 @@ public struct LazyVGrid<Content: View>: _BuiltinView {
         props.horizontalAlignment = alignment
         props.spacing = spacing ?? 8
         props.gridColumnCount = max(1, columns.count)
+        props.gridColumnSpecs = columns.map(\.wireSpec)
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -222,6 +235,7 @@ public struct LazyHGrid<Content: View>: _BuiltinView {
         props.verticalAlignment = alignment
         props.spacing = spacing ?? 8
         props.gridColumnCount = max(1, rows.count)
+        props.gridColumnSpecs = rows.map(\.wireSpec)
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,

@@ -635,6 +635,7 @@ public struct Grid<Content: View>: _BuiltinView {
         var props = WidgetProperties()
         props.alignment = alignment
         props.spacing = verticalSpacing ?? horizontalSpacing ?? 8
+        props.gridHorizontalSpacing = horizontalSpacing ?? verticalSpacing ?? 8
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,

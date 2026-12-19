@@ -26,12 +26,16 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_presentation_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_grid_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
         ["layout"] = new Scenario("layout", strata_demo_create_winui_layout_session, CheckLayoutAsync),
         ["showcase"] = new Scenario("showcase", strata_demo_create_winui_showcase_session, CheckShowcaseAsync),
         ["spacer"] = new Scenario("spacer", strata_demo_create_winui_spacer_session, CheckSpacerAsync),
+        ["grid"] = new Scenario("grid", strata_demo_create_winui_grid_session, CheckGridAsync),
         ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -97,6 +101,98 @@ public static class Scenarios
             ExpectLaidOut(tab);
         }
         ctx.ExpectText("Shapes & Bitmap");
+    }
+
+    /// <summary>
+    /// StrataGridDemoView: Grid columns line up, LazyVGrid flexible/adaptive tracks, Table header,
+    /// columns, row selection and sorting (docs/conformance/grids.md), checked by position.
+    /// </summary>
+    private static async Task CheckGridAsync(HarnessContext ctx)
+    {
+        const double tolerance = 2;
+        Windows.Foundation.Rect? At(string text) => ctx.BoundsOfText(text);
+
+        // grid.columns-align: 'Value' and '1' share a column that starts after the longest key.
+        if (At("Key") is { } key && At("Value") is { } value && At("A much longer key") is { } longKey && At("1") is { } one)
+        {
+            ctx.Expect(Math.Abs(value.Left - one.Left) <= tolerance,
+                $"columns-align: 'Value' and '1' should start at the same x ({value.Left:F0} vs {one.Left:F0})");
+            ctx.Expect(value.Left >= longKey.Right + 12 - tolerance,
+                $"columns-align: column 2 should start after the longest key plus spacing ({value.Left:F0} vs {longKey.Right:F0}+12)");
+            ctx.Expect(Math.Abs(key.Left - longKey.Left) <= tolerance, "columns-align: column 1 should be leading-aligned");
+            ctx.Expect(one.Top > value.Bottom, "columns-align: the second row should be below the first");
+            var divider = (ctx.TextBlockWith("Key")?.Parent as Grid)?.Children.OfType<Border>().FirstOrDefault();
+            ctx.Expect(divider is { Background: not null } && divider.ActualWidth >= longKey.Right - key.Left - tolerance,
+                "columns-align: the Divider should be painted and span the grid's columns");
+        }
+        else ctx.Expect(false, "columns-align: texts missing");
+
+        // grid.lazy.flexible-3: 7 cells in 3 columns of a 300-wide grid -> 3 rows, cell 4 under cell 1.
+        if (At("Cell 1") is { } c1 && At("Cell 2") is { } c2 && At("Cell 3") is { } c3 && At("Cell 4") is { } c4 && At("Cell 7") is { } c7)
+        {
+            ctx.Expect(Math.Abs(c1.Top - c3.Top) <= tolerance && c2.Left > c1.Right && c3.Left > c2.Right,
+                "flexible-3: cells 1-3 should share the first row, left to right");
+            ctx.Expect(c4.Top > c1.Bottom && Math.Abs((c4.Left + c4.Right) / 2 - (c1.Left + c1.Right) / 2) <= tolerance,
+                "flexible-3: cell 4 should start the second row under cell 1");
+            ctx.Expect(c7.Top > c4.Bottom, "flexible-3: cell 7 should be on a third row");
+            // Cells are centered in their column (GridItem's default alignment): (300-16)/3 = 94.7 wide.
+            ctx.Expect(c1.Left > 20, $"flexible-3: 'Cell 1' should be centered in its 95-wide column, not leading (x={c1.Left:F0})");
+            // Equal tracks: centers 100 apart ((300 - 2*8) / 3 + 8 = 102.7).
+            var pitch = (c2.Left + c2.Right) / 2 - (c1.Left + c1.Right) / 2;
+            ctx.Expect(Math.Abs(pitch - (284.0 / 3 + 8)) <= tolerance, $"flexible-3: column pitch should be ~102.7 (was {pitch:F1})");
+        }
+        else ctx.Expect(false, "flexible-3: cells missing");
+
+        // grid.lazy.adaptive: minimum 80 in 300 -> 3 columns; tile 4 wraps under tile 1.
+        if (At("Tile 1") is { } t1 && At("Tile 3") is { } t3 && At("Tile 4") is { } t4)
+        {
+            ctx.Expect(Math.Abs(t1.Top - t3.Top) <= tolerance, "adaptive: tiles 1-3 should share the first row");
+            ctx.Expect(t4.Top > t1.Bottom, "adaptive: tile 4 should wrap to the second row");
+        }
+        else ctx.Expect(false, "adaptive: tiles missing");
+
+        // grid.table.columns: a header row, and each cell under its column's header.
+        if (At("Name") is { } nameHeader && At("Kind") is { } kindHeader && At("beta.txt") is { } beta && At("Text") is { } text)
+        {
+            ctx.Expect(Math.Abs(beta.Left - nameHeader.Left) <= tolerance && Math.Abs(text.Left - kindHeader.Left) <= tolerance,
+                $"table.columns: cells should line up under their headers (Name {nameHeader.Left:F0}/{beta.Left:F0}, Kind {kindHeader.Left:F0}/{text.Left:F0})");
+            ctx.Expect(beta.Top > nameHeader.Bottom, "table.columns: rows should be below the header");
+        }
+        else ctx.Expect(false, "table.columns: header or cells missing");
+        await ctx.CaptureAsync("table");
+
+        // grid.table.select: clicking a row selects it.
+        var gammaRow = ctx.TextBlockWith("gamma.mov") is { } gamma
+            ? FindAncestor<StrataWinUI.Host.StrataTapGestureHost>(gamma, _ => true)
+            : null;
+        if (gammaRow is not null)
+        {
+            await ctx.InvokeAsync(gammaRow, "table row gamma.mov");
+            await Task.Delay(400);
+            ctx.ExpectText("Selected: c");
+        }
+        else ctx.Expect(false, "table.select: row for gamma.mov missing");
+
+        // grid.table.sort: clicking 'Name' sorts ascending (alpha first), again descending (gamma first).
+        double TopOf(string t) => At(t)?.Top ?? double.NaN;
+        await ctx.InvokeButtonAsync("Name");
+        await Task.Delay(400);
+        ctx.Expect(TopOf("alpha.png") < TopOf("beta.txt") && TopOf("beta.txt") < TopOf("gamma.mov"),
+            "table.sort: first click on Name should sort ascending");
+        await ctx.InvokeButtonAsync("Name");
+        await Task.Delay(400);
+        ctx.Expect(TopOf("gamma.mov") < TopOf("beta.txt") && TopOf("beta.txt") < TopOf("alpha.png"),
+            "table.sort: second click on Name should sort descending");
+        await ctx.CaptureAsync("table-sorted");
+    }
+
+    private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject
+    {
+        for (var d = VisualTreeHelper.GetParent(start); d is not null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is T t && predicate(t)) return t;
+        }
+        return null;
     }
 
     /// <summary>
