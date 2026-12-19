@@ -31,6 +31,7 @@ var testDependencies: [Target.Dependency] = [
     "StrataWinUI",
     "StrataGTK",
     "StrataUI",
+    "StrataCLICore",
     "DropInSwiftUISample",
 ]
 
@@ -106,6 +107,16 @@ var packageTargets: [Target] = [
         dependencies: ["StrataCore", "StrataAdaptive"],
         path: "Examples/CounterDemo"
     ),
+    // Cross-platform toolchain manager & build CLI (`strata doctor`, `strata sdk`, `strata build`).
+    .target(
+        name: "StrataCLICore",
+        path: "Sources/StrataCLICore"
+    ),
+    .executableTarget(
+        name: "strata",
+        dependencies: ["StrataCLICore"],
+        path: "Sources/StrataCLI"
+    ),
     // Live dynamic-library demo exporting C-ABI symbols (`strata_winui_*`, `strata_android_*`,
     // and `strata_demo_create_*`) for end-to-end P/Invoke (Windows) and JNI (Linux/Android) tests.
     .target(
@@ -159,6 +170,7 @@ var packageProducts: [Product] = [
     .library(name: "StrataGTK", targets: ["StrataGTK"]),
     .library(name: "StrataAndroid", targets: ["StrataAndroid"]),
     .library(name: "StrataApp", type: .dynamic, targets: ["StrataApp", "StrataWinUI", "StrataAndroid"]),
+    .executable(name: "strata", targets: ["strata"]),
 ]
 
 if includeSwiftUIShim {

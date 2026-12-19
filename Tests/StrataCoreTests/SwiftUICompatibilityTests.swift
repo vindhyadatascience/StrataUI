@@ -869,4 +869,39 @@ struct SwiftUICompatibilityTests {
         LaunchableSampleApp.main()
         #expect(StrataAppLauncher.registeredAppTitle == "LaunchableSampleApp")
     }
+
+    @Test("UIKit compatibility shims on non-UIKit targets: UIDevice, UIColor semantic colors, Color(.label), UIScreen, UIApplication (strata-7f4.5)")
+    func uikitCompatibilityShims() {
+        #if !canImport(UIKit)
+        #expect(UIDevice.current.userInterfaceIdiom == .mac)
+        #expect(UIScreen.main.scale > 0)
+
+        let labelColor = Color(.label)
+        let bgColor = Color(.systemBackground)
+        let secondaryBg = Color(.secondarySystemBackground)
+        let blueColor = Color(uiColor: .systemBlue)
+        let faded = Color(UIColor.systemRed.withAlphaComponent(0.4))
+
+        #expect(labelColor.value == .primary)
+        #expect(bgColor.value.red == 1.0)
+        #expect(secondaryBg.value.blue > 0.9)
+        #expect(blueColor.value == .blue)
+        #expect(abs(faded.value.opacity - 0.4) < 0.001)
+
+        var openedURL: URL?
+        UIApplication.shared.urlOpener = { url in
+            openedURL = url
+            return true
+        }
+        defer { UIApplication.shared.urlOpener = nil }
+
+        var callbackResult = false
+        let sampleURL = URL(string: "https://strataui.dev")!
+        UIApplication.shared.open(sampleURL) { ok in
+            callbackResult = ok
+        }
+        #expect(openedURL == sampleURL)
+        #expect(callbackResult == true)
+        #endif
+    }
 }

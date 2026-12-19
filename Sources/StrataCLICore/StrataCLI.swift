@@ -1,0 +1,242 @@
+import Foundation
+
+/// Top-level command-line entrypoint for the `strata` cross-platform toolchain & build CLI.
+public struct StrataCLI {
+    public static let version = "0.2.0"
+
+    private let host: StrataHostPlatform
+    private let runner: any StrataCommandRunner
+    private let writeOut: (String) -> Void
+    private let writeErr: (String) -> Void
+
+    public init(
+        host: StrataHostPlatform = .current,
+        runner: any StrataCommandRunner = FoundationCommandRunner(),
+        writeOut: @escaping (String) -> Void = { print($0) },
+        writeErr: @escaping (String) -> Void = { fputs($0 + "\n", stderr) }
+    ) {
+        self.host = host
+        self.runner = runner
+        self.writeOut = writeOut
+        self.writeErr = writeErr
+    }
+
+    @discardableResult
+    public func run(arguments: [String]) -> Int32 {
+        guard let subcommand = arguments.first else {
+            writeOut(Self.helpText)
+            return 0
+        }
+        let rest = Array(arguments.dropFirst())
+
+        switch subcommand {
+        case "-h", "--help", "help":
+            writeOut(Self.helpText)
+            return 0
+        case "-V", "--version", "version":
+            writeOut("strata \(Self.version)")
+            return 0
+        case "targets":
+            return runTargets()
+        case "doctor":
+            return runDoctor(arguments: rest)
+        case "sdk":
+            return runSDK(arguments: rest)
+        case "build":
+            return runBuild(arguments: rest)
+        default:
+            writeErr("error: unknown subcommand '\(subcommand)'\nRun `strata --help` for usage.")
+            return 2
+        }
+    }
+
+    private func runTargets() -> Int32 {
+        var lines: [String] = [
+            "StrataUI Cross-Platform Target Matrix (\(StrataTargetSpec.fullMatrix.count) triples, host: \(host.os.rawValue)/\(host.arch.rawValue)):",
+            "",
+        ]
+        for spec in StrataTargetSpec.fullMatrix {
+            let mode = spec.isNative(on: host) ? "native" : "cross"
+            let sdk = spec.swiftSDKID ?? "Xcode/Apple SDK"
+            lines.append("  \(spec.abiName.padding(toLength: 14, withPad: " ", startingAt: 0)) \(spec.swiftTriple.padding(toLength: 32, withPad: " ", startingAt: 0)) [\(mode.padding(toLength: 6, withPad: " ", startingAt: 0))] pkg=\(spec.packageFormat)  sdk=\(sdk)")
+        }
+        writeOut(lines.joined(separator: "\n"))
+        return 0
+    }
+
+    private func runDoctor(arguments: [String]) -> Int32 {
+        let jsonOutput = arguments.contains("--json")
+        let report = StrataDoctor.run(host: host, runner: runner)
+        if jsonOutput {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            if let data = try? encoder.encode(report),
+               let text = String(data: data, encoding: .utf8) {
+                writeOut(text)
+            }
+        } else {
+            writeOut(report.formattedText())
+        }
+        let hasSwiftMissing = report.checks.contains { $0.id == "swift" && $0.status == .missing }
+        return hasSwiftMissing ? 1 : 0
+    }
+
+    private func runSDK(arguments: [String]) -> Int32 {
+        guard let action = arguments.first else {
+            writeErr("usage: strata sdk <list|install> [target] [--dry-run] [--url <url>] [--checksum <sha256>]")
+            return 2
+        }
+        let rest = Array(arguments.dropFirst())
+        switch action {
+        case "list":
+            let installed = StrataDoctor.run(host: host, runner: runner).installedSwiftSDKs
+            var lines = ["Available StrataUI Swift SDK targets:"]
+            for art in StrataSDKCatalog.artifacts {
+                let triples = art.supportedTriples.joined(separator: ", ")
+                lines.append("  - \(art.id.padding(toLength: 8, withPad: " ", startingAt: 0)) (\(art.version)): \(triples)")
+                lines.append("    \(art.notes)")
+            }
+            lines.append("")
+            lines.append("Installed Swift SDKs: \(installed.isEmpty ? "none" : installed.joined(separator: ", "))")
+            writeOut(lines.joined(separator: "\n"))
+            return 0
+
+        case "install":
+            guard let targetID = rest.first, !targetID.hasPrefix("-") else {
+                writeErr("error: specify an SDK target: android, linux, windows, or all")
+                return 2
+            }
+            let flags = Array(rest.dropFirst())
+            let dryRun = flags.contains("--dry-run")
+            let urlOverride = value(forFlag: "--url", in: flags)
+            let checksumOverride = value(forFlag: "--checksum", in: flags)
+
+            let targetIDs: [String] = targetID.lowercased() == "all"
+                ? StrataSDKCatalog.artifacts.map(\.id)
+                : [targetID]
+
+            var allCommands: [StrataPlannedCommand] = []
+            for id in targetIDs {
+                guard let cmds = StrataSDKCatalog.planInstall(
+                    targetID: id,
+                    urlOverride: urlOverride,
+                    checksumOverride: checksumOverride
+                ) else {
+                    writeErr("error: unknown SDK target '\(id)' (expected android, linux, windows, or all)")
+                    return 2
+                }
+                allCommands.append(contentsOf: cmds)
+            }
+
+            for cmd in allCommands {
+                if dryRun {
+                    writeOut("[dry-run] \(cmd.description)\n  \(cmd.displayString)")
+                } else {
+                    writeOut("==> \(cmd.description)")
+                    let result = runner.run(executable: cmd.executable, arguments: cmd.arguments, environment: cmd.environment)
+                    if !result.stdout.isEmpty { writeOut(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                    if !result.succeeded {
+                        writeErr(result.stderr.isEmpty ? "command failed with exit code \(result.exitCode)" : result.stderr)
+                        return result.exitCode
+                    }
+                }
+            }
+            return 0
+
+        default:
+            writeErr("error: unknown sdk action '\(action)' (expected list or install)")
+            return 2
+        }
+    }
+
+    private func runBuild(arguments: [String]) -> Int32 {
+        guard let targetRaw = value(forFlag: "--target", in: arguments) else {
+            writeErr("error: missing --target <windows|linux|macos|ios|ios-simulator|android>")
+            return 2
+        }
+        guard let targetOS = StrataTargetOS.parse(targetRaw) else {
+            writeErr("error: unknown target OS '\(targetRaw)'")
+            return 2
+        }
+        let arch: StrataArch
+        if let archRaw = value(forFlag: "--arch", in: arguments) {
+            guard let parsed = StrataArch.parse(archRaw) else {
+                writeErr("error: unknown architecture '\(archRaw)' (expected arm64, x86_64, or universal)")
+                return 2
+            }
+            arch = parsed
+        } else {
+            arch = targetOS.defaultArch
+        }
+
+        let options = StrataBuildOptions(
+            targetOS: targetOS,
+            arch: arch,
+            configuration: value(forFlag: "--configuration", in: arguments) ?? value(forFlag: "-c", in: arguments) ?? "debug",
+            product: value(forFlag: "--product", in: arguments),
+            targetName: value(forFlag: "--target-name", in: arguments),
+            scratchPath: value(forFlag: "--scratch-path", in: arguments),
+            swiftSDKOverride: value(forFlag: "--swift-sdk", in: arguments),
+            enableSwiftUIShim: arguments.contains("--swiftui-shim"),
+            moduleAliasSwiftUI: arguments.contains("--module-alias-swiftui"),
+            dryRun: arguments.contains("--dry-run")
+        )
+
+        let commands: [StrataPlannedCommand]
+        do {
+            commands = try StrataBuildPlanner.plan(options: options, host: host)
+        } catch {
+            writeErr("error: \(error)")
+            return 2
+        }
+
+        for cmd in commands {
+            if options.dryRun {
+                writeOut("[dry-run] \(cmd.description)\n  \(cmd.displayString)")
+            } else {
+                writeOut("==> \(cmd.description)")
+                let result = runner.run(executable: cmd.executable, arguments: cmd.arguments, environment: cmd.environment)
+                if !result.stdout.isEmpty { writeOut(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                if !result.succeeded {
+                    writeErr(result.stderr.isEmpty ? "build failed with exit code \(result.exitCode)" : result.stderr)
+                    return result.exitCode
+                }
+            }
+        }
+        return 0
+    }
+
+    private func value(forFlag flag: String, in arguments: [String]) -> String? {
+        for index in arguments.indices {
+            if arguments[index] == flag, index + 1 < arguments.count {
+                return arguments[index + 1]
+            }
+            let prefix = "\(flag)="
+            if arguments[index].hasPrefix(prefix) {
+                return String(arguments[index].dropFirst(prefix.count))
+            }
+        }
+        return nil
+    }
+
+    public static let helpText = """
+    strata \(version) — StrataUI cross-platform SwiftUI toolchain & build CLI
+
+    USAGE:
+      strata <subcommand> [options]
+
+    SUBCOMMANDS:
+      targets                  List all 11 supported target triples (x86_64 + arm64)
+      doctor [--json]          Check Swift toolchain, SE-0387 SDKs, NDK, NSIS, Xcode, GTK4
+      sdk list                 Show available and installed Swift cross-compilation SDKs
+      sdk install <target>     Install Swift SDK (android | linux | windows | all)
+                               Flags: --dry-run, --url <override>, --checksum <sha256>
+      build --target <os>      Build or cross-compile for windows, linux, macos, ios,
+                               ios-simulator, or android
+                               Flags: --arch <arm64|x86_64|universal>
+                                      --product <name> | --target-name <name>
+                                      -c, --configuration <debug|release>
+                                      --swift-sdk <id> --scratch-path <dir>
+                                      --module-alias-swiftui --swiftui-shim --dry-run
+    """
+}
