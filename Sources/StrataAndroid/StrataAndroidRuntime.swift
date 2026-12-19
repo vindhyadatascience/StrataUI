@@ -90,9 +90,9 @@ public func strata_android_abi_version() -> UInt32 {
 
 @_cdecl("strata_android_drain_batch")
 public func strata_android_drain_batch(_ sessionID: UInt64) -> UnsafeMutablePointer<CChar>? {
-    let json: String? = MainActor.assumeIsolated {
+    let json: String? = StrataUIThread.withUIThread {
         StrataAndroidSessionRegistry.shared.drainBatchJSON(sessionID: sessionID)
-    }
+    } ?? nil
     return json.map(allocateCString)
 }
 
@@ -103,18 +103,18 @@ public func strata_android_dispatch_event(
 ) -> UnsafeMutablePointer<CChar>? {
     guard let eventJSON else { return nil }
     let jsonStr = String(cString: eventJSON)
-    let diff: String? = MainActor.assumeIsolated {
+    let diff: String? = StrataUIThread.withUIThread {
         StrataAndroidSessionRegistry.shared.dispatchEventJSON(
             sessionID: sessionID,
             eventJSON: jsonStr
         )
-    }
+    } ?? nil
     return diff.map(allocateCString)
 }
 
 @_cdecl("strata_android_destroy_session")
 public func strata_android_destroy_session(_ sessionID: UInt64) {
-    MainActor.assumeIsolated {
+    _ = StrataUIThread.withUIThread {
         StrataAndroidSessionRegistry.shared.destroySession(id: sessionID)
     }
 }

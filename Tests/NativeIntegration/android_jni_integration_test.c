@@ -4,6 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <pthread.h>
+#endif
+
 #include "jni.h"
 #include "strata_android.h"
 
@@ -115,6 +121,57 @@ static uint64_t find_handle_near(const char *json, const char *marker) {
     abort();
 }
 
+/* Off-UI-thread probe: the Swift side must reject these calls with NULL instead of trapping. */
+struct worker_probe {
+    JNIEnv *env;
+    uint64_t session_id;
+    const char *event_json;
+    jstring drain_result;
+    jstring dispatch_result;
+    uint64_t created_session;
+};
+
+static void run_worker_probe(struct worker_probe *probe) {
+    probe->drain_result = Java_dev_strataui_android_StrataJniBridge_nativeDrainBatch(
+        probe->env, NULL, (jlong)probe->session_id
+    );
+    probe->dispatch_result = Java_dev_strataui_android_StrataJniBridge_nativeDispatchEvent(
+        probe->env, NULL, (jlong)probe->session_id, (jstring)probe->event_json
+    );
+    /* Must be a no-op off the UI thread; the session is still used afterwards. */
+    Java_dev_strataui_android_StrataJniBridge_nativeDestroySession(
+        probe->env, NULL, (jlong)probe->session_id
+    );
+    probe->created_session = strata_demo_create_android_session();
+}
+
+#ifdef _WIN32
+static DWORD WINAPI worker_probe_entry(LPVOID arg) {
+    run_worker_probe((struct worker_probe *)arg);
+    return 0;
+}
+#else
+static void *worker_probe_entry(void *arg) {
+    run_worker_probe((struct worker_probe *)arg);
+    return NULL;
+}
+#endif
+
+static void run_on_worker_thread(struct worker_probe *probe) {
+#ifdef _WIN32
+    HANDLE thread = CreateThread(NULL, 0, worker_probe_entry, probe, 0, NULL);
+    assert(thread != NULL);
+    WaitForSingleObject(thread, INFINITE);
+    CloseHandle(thread);
+#else
+    pthread_t thread;
+    int rc = pthread_create(&thread, NULL, worker_probe_entry, probe);
+    assert(rc == 0);
+    (void)rc;
+    pthread_join(thread, NULL);
+#endif
+}
+
 int main(void) {
     struct JNINativeInterface_ table = {
         .NewStringUTF = mock_NewStringUTF,
@@ -188,6 +245,33 @@ int main(void) {
     assert(picker_diff != NULL);
     assert(strstr(picker_diff, "\"selectedIndex\":2") != NULL);
     free(picker_diff);
+
+    /* 6b. Calls from a worker thread are rejected cleanly (NULL / 0), and the session survives. */
+    snprintf(
+        event_buf,
+        sizeof(event_buf),
+        "{\"type\":\"click\",\"handle\":%llu}",
+        (unsigned long long)button_handle
+    );
+    struct worker_probe probe = {
+        .env = &env,
+        .session_id = session_id,
+        .event_json = event_buf,
+        .drain_result = (jstring)"sentinel",
+        .dispatch_result = (jstring)"sentinel",
+        .created_session = UINT64_MAX,
+    };
+    run_on_worker_thread(&probe);
+    assert(probe.drain_result == NULL);
+    assert(probe.dispatch_result == NULL);
+    assert(probe.created_session == 0);
+
+    jstring after_worker = Java_dev_strataui_android_StrataJniBridge_nativeDispatchEvent(
+        &env, NULL, (jlong)session_id, event_buf
+    );
+    assert(after_worker != NULL);
+    assert(strstr(after_worker, "Count: 2") != NULL);
+    free(after_worker);
 
     /* 7. Destroy session and confirm subsequent drain returns NULL and zero JNI string borrows leaked. */
     Java_dev_strataui_android_StrataJniBridge_nativeDestroySession(&env, NULL, (jlong)session_id);

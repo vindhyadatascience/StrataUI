@@ -35,19 +35,21 @@ public struct StrataIntegrationDemoView: View {
 /// Creates a live WinUI 3 session hosting `StrataIntegrationDemoView` and returns its session ID.
 @_cdecl("strata_demo_create_winui_session")
 public func strata_demo_create_winui_session() -> UInt64 {
-    MainActor.assumeIsolated {
+    // Returns 0 if called off the thread that owns Strata's UI state.
+    StrataUIThread.withUIThread {
         StrataWinUISessionRegistry.shared.createSession {
             StrataIntegrationDemoView()
         }
-    }
+    } ?? 0
 }
 
 /// Creates a live Android Compose session hosting `StrataIntegrationDemoView` and returns its session ID.
 @_cdecl("strata_demo_create_android_session")
 public func strata_demo_create_android_session() -> UInt64 {
-    MainActor.assumeIsolated {
+    // Returns 0 if called off the thread that owns Strata's UI state.
+    StrataUIThread.withUIThread {
         StrataAndroidSessionRegistry.shared.createSession {
             StrataIntegrationDemoView()
         }
-    }
+    } ?? 0
 }

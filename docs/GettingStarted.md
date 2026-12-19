@@ -10,7 +10,7 @@ StrataUI lets you write standard SwiftUI once and ship genuinely native apps acr
 | :--- | :--- |
 | **macOS / iOS** | Xcode 16+ / Swift 6.2+ (tested on Swift 6.4). Zero third-party runtime dependencies. |
 | **Linux (Ubuntu 24.04 / Fedora)** | Swift 6.2+ (tested on 6.4.2), `pkg-config`, GTK4 & libadwaita dev headers:<br>`sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev` (Ubuntu/Debian)<br>`sudo dnf install -y pkgconfig gtk4-devel libadwaita-devel` (Fedora) |
-| **Windows 10 / 11** | Official Swift 6.2+ Windows toolchain (tested on 6.4.2), Visual Studio 2022 Build Tools (C++ & Windows 10/11 SDK), and .NET 8 SDK for the `StrataWinUI.Host` WinUI 3 host. |
+| **Windows 10 / 11** | Official Swift 6.2+ Windows toolchain (tested on 6.4.2 and 6.4.3), Visual Studio 2022 Build Tools (C++ & Windows 10/11 SDK), and .NET 8 SDK for the `StrataWinUI.Host` WinUI 3 host. See [Windows build tips](#windows-build-tips). |
 | **Android (API 28+)** | Swift 6.4.4 Linux/macOS toolchain + official Swift SDK for Android (`aarch64-unknown-linux-android28`), Android NDK r27+, JDK 17+, and Gradle 8.10+. |
 
 ---
@@ -195,20 +195,43 @@ xvfb-run -a swift test
 
 ### Windows (WinUI 3)
 
-1. Compile your Swift target as a dynamic library linking `StrataWinUI` and expose a session initializer calling `StrataWinUIRuntime.shared.createSession { MyRootView() }`.
-2. Launch `StrataWinUIWindow` in `Sources/StrataWinUI/WinUIHost/StrataWinUI.Host` passing the session ID and your Swift DLL name to `StrataWinUIBridge`.
+1. Compile your Swift target as a dynamic library linking `StrataWinUI` and expose a session initializer. Wrap it in `StrataUIThread.withUIThread`, not `MainActor.assumeIsolated` (see [Threading contract for native hosts](#threading-contract-for-native-hosts)):
+   ```swift
+   @_cdecl("my_app_create_session")
+   public func my_app_create_session() -> UInt64 {
+       StrataUIThread.withUIThread {
+           StrataWinUISessionRegistry.shared.createSession { MyRootView() }
+       } ?? 0
+   }
+   ```
+2. On the WinUI UI thread, call `StrataWinUINativeBridge.Preload()` first (for example in your `App` constructor), then launch `StrataWinUIWindow` in `Sources/StrataWinUI/WinUIHost/StrataWinUI.Host` with a `StrataWinUINativeBridge` for the session ID.
 3. Every UI interaction runs a single-hop C-ABI call (`strata_winui_dispatch_event`) that mutates Swift state, reconciles minimal diffs, and updates authentic `Microsoft.UI.Xaml` controls on WinUI's `DispatcherQueue`.
 
 Or, to bypass .NET entirely and build pure-Swift WinRT bindings, run [Tools/winui-projections/generate-winrt.ps1](../Tools/winui-projections/generate-winrt.ps1) against your installed Windows App SDK NuGet package.
 
 ### Android (Jetpack Compose Material 3)
 
-1. Expose a session initializer from Swift calling `StrataAndroidRuntime.shared.createSession { MyRootView() }`.
+1. Expose a session initializer from Swift calling `StrataAndroidSessionRegistry.shared.createSession { MyRootView() }` inside `StrataUIThread.withUIThread { ... } ?? 0`, and load the library (`System.loadLibrary`) on the main thread (see [Threading contract for native hosts](#threading-contract-for-native-hosts)).
 2. Cross-compile with the official Swift 6.4 Android SDK:
    ```bash
    swift build --swift-sdk aarch64-unknown-linux-android28 -c release
    ```
 3. Mount `StrataComposeHost(store, bridge)` inside any Jetpack Compose `ComponentActivity`, `NavHost`, or existing Skip screen.
+
+### Threading contract for native hosts
+
+Strata's UI state is `@MainActor`-isolated. When a Swift library is loaded into a .NET (WinUI 3) or ART (Android) process, the Swift runtime decides which thread is "main" itself. On Windows, that is **whichever thread first loads the Swift runtime DLLs**, not necessarily the WinUI UI thread. Two rules follow:
+
+1. **Load the library on the UI thread first.** On Windows, call `StrataWinUINativeBridge.Preload()` on the UI thread before any background work (thread-pool tasks, async initialization) can P/Invoke into it. On Android, call `System.loadLibrary` from the main thread.
+2. **Call `strata_*` functions only from the UI thread.** Marshal other calls with `DispatcherQueue.TryEnqueue` (Windows) or `Handler(Looper.getMainLooper())` (Android).
+
+If either rule is broken, the C-ABI entry points return NULL (or 0 for session creation) and write a one-time diagnostic to stderr. Before this guard, the process crashed with `0xC000001D` (Illegal Instruction). `StrataWinUINativeBridge` also throws `InvalidOperationException` when it is used from a thread other than the one that created it. When you write your own `@_cdecl` entry points, use `StrataUIThread.withUIThread` instead of `MainActor.assumeIsolated` so they follow the same rules.
+
+### Windows build tips
+
+- **Short scratch path.** CI builds with `swift build --scratch-path C:\strata\build`. Building in a long or space-containing path (for example under `C:\Users\<First Last>\Documents`) works, but keeping `.build` short avoids `MAX_PATH` trouble in dependencies.
+- **Transient "permission denied" on first build.** A clean build can fail once with `failed file status check: could not access path ...\.build\out\v5\units\...: permission denied`. This is a file-locking race in the index store between parallel compile jobs, sometimes made worse by antivirus scanning. Re-run the build. If it recurs, exclude the scratch path from real-time scanning.
+- **`wchar_t` warning noise.** Swift 6.4.x on Windows prints `reference to type 'wchar_t' broken by a context change` warnings for `WinSDK`. They come from the toolchain and can be ignored.
 
 ---
 
