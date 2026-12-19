@@ -12,11 +12,11 @@ public struct VStack<Content: View>: _BuiltinView {
 
     public init(
         alignment: HorizontalAlignment = .center,
-        spacing: Double? = nil,
+        spacing: CGFloat? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.alignment = alignment
-        self.spacing = spacing
+        self.spacing = spacing.map(Double.init)
         self.content = content()
     }
 
@@ -58,11 +58,11 @@ public struct HStack<Content: View>: _BuiltinView {
 
     public init(
         alignment: VerticalAlignment = .center,
-        spacing: Double? = nil,
+        spacing: CGFloat? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.alignment = alignment
-        self.spacing = spacing
+        self.spacing = spacing.map(Double.init)
         self.content = content()
     }
 
@@ -143,10 +143,16 @@ public struct ScrollView<Content: View>: _BuiltinView {
     public var body: Never { fatalError() }
 
     public let axes: Axis.Set
+    public let showsIndicators: Bool
     public let content: Content
 
-    public init(_ axes: Axis.Set = .vertical, @ViewBuilder content: () -> Content) {
+    public init(
+        _ axes: Axis.Set = .vertical,
+        showsIndicators: Bool = true,
+        @ViewBuilder content: () -> Content
+    ) {
         self.axes = axes
+        self.showsIndicators = showsIndicators
         self.content = content()
     }
 
@@ -271,16 +277,59 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
     }
 }
 
-public struct Section<Content: View>: _BuiltinView {
+public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
     public let header: String?
     public let content: Content
+    private let headerView: Parent?
+    private let footerView: Footer?
 
-    public init(_ header: String? = nil, @ViewBuilder content: () -> Content) {
+    public init(_ header: String? = nil, @ViewBuilder content: () -> Content) where Parent == EmptyView, Footer == EmptyView {
         self.header = header
         self.content = content()
+        self.headerView = nil
+        self.footerView = nil
+    }
+
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Parent) where Footer == EmptyView {
+        self.header = nil
+        self.content = content()
+        self.headerView = header()
+        self.footerView = nil
+    }
+
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) where Parent == EmptyView {
+        self.header = nil
+        self.content = content()
+        self.headerView = nil
+        self.footerView = footer()
+    }
+
+    public init(
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder header: () -> Parent,
+        @ViewBuilder footer: () -> Footer
+    ) {
+        self.header = nil
+        self.content = content()
+        self.headerView = header()
+        self.footerView = footer()
+    }
+
+    public init(header: Parent, @ViewBuilder content: () -> Content) where Footer == EmptyView {
+        self.header = nil
+        self.content = content()
+        self.headerView = header
+        self.footerView = nil
+    }
+
+    public init(header: Parent, footer: Footer, @ViewBuilder content: () -> Content) {
+        self.header = nil
+        self.content = content()
+        self.headerView = header
+        self.footerView = footer
     }
 
     func _reconcile(
@@ -296,6 +345,19 @@ public struct Section<Content: View>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .section, properties: props)
         )
+        var attached: [ViewNode] = []
+        if let headerView {
+            let headerID = node.identity.appending(.slot(1))
+            let headerNode = reconciler.reconcile(
+                view: headerView,
+                existing: node.childrenByIdentity[headerID],
+                identity: headerID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            attached.append(headerNode)
+        }
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -306,7 +368,20 @@ public struct Section<Content: View>: _BuiltinView {
             modifiers: ModifierContext(),
             parent: node
         )
-        reconciler.attachChildren([childNode], to: node)
+        attached.append(childNode)
+        if let footerView {
+            let footerID = node.identity.appending(.slot(2))
+            let footerNode = reconciler.reconcile(
+                view: footerView,
+                existing: node.childrenByIdentity[footerID],
+                identity: footerID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            attached.append(footerNode)
+        }
+        reconciler.attachChildren(attached, to: node)
     }
 }
 

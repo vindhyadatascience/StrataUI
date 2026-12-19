@@ -110,9 +110,9 @@ public enum StackLayoutEngine {
             let size = sizes[idx]
             let y: Double
             switch alignment {
-            case .top: y = 0
+            case .top, .firstTextBaseline: y = 0
             case .center: y = (totalHeight - size.height) / 2.0
-            case .bottom: y = totalHeight - size.height
+            case .bottom, .lastTextBaseline: y = totalHeight - size.height
             }
             child.place(at: LayoutPoint(x: cursorX, y: y), size: size)
             cursorX += size.width + spacing
@@ -330,9 +330,9 @@ public enum StackLayoutEngine {
         }
         let y: Double
         switch alignment.vertical {
-        case .top: y = 0
+        case .top, .firstTextBaseline: y = 0
         case .center: y = (containerSize.height - childSize.height) / 2.0
-        case .bottom: y = containerSize.height - childSize.height
+        case .bottom, .lastTextBaseline: y = containerSize.height - childSize.height
         }
         return LayoutPoint(x: x, y: y)
     }

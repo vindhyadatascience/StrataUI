@@ -195,7 +195,7 @@ final class StateLocation<Value> {
 }
 
 @propertyWrapper
-@MainActor
+@MainActor @preconcurrency
 public struct State<Value>: StatePropertyInstallable {
     private let location: StateLocation<Value>
 
@@ -235,8 +235,9 @@ public struct State<Value>: StatePropertyInstallable {
 
 // MARK: - @Binding
 
+@dynamicMemberLookup
 @propertyWrapper
-@MainActor
+@MainActor @preconcurrency
 public struct Binding<Value> {
     private let getter: @MainActor () -> Value
     private let setter: @MainActor (Value) -> Void
@@ -261,13 +262,26 @@ public struct Binding<Value> {
     public var projectedValue: Binding<Value> {
         self
     }
+
+    public subscript<Subject>(dynamicMember keyPath: WritableKeyPath<Value, Subject>) -> Binding<Subject> {
+        let getParent = getter
+        let setParent = setter
+        return Binding<Subject>(
+            get: { getParent()[keyPath: keyPath] },
+            set: { newValue in
+                var copy = getParent()
+                copy[keyPath: keyPath] = newValue
+                setParent(copy)
+            }
+        )
+    }
 }
 
 // MARK: - @Bindable (SwiftUI iOS 17+ / @Observable Two-Way Bindings)
 
 @dynamicMemberLookup
 @propertyWrapper
-@MainActor
+@MainActor @preconcurrency
 public struct Bindable<Value> {
     public var wrappedValue: Value
 
@@ -302,7 +316,7 @@ final class EnvironmentLocation {
 }
 
 @propertyWrapper
-@MainActor
+@MainActor @preconcurrency
 public struct Environment<Value>: EnvironmentPropertyInstallable {
     private let resolver: @MainActor (EnvironmentValues) -> Value
     private let location = EnvironmentLocation()

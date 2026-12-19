@@ -185,16 +185,24 @@ public struct Stepper: _BuiltinView {
 
 // MARK: - Link & Menu
 
-public struct Link: _BuiltinView {
+public struct Link<LabelView: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
     public let title: String
     public let destination: URL
+    private let customLabel: LabelView?
 
-    public init(_ title: String, destination: URL) {
+    public init(_ title: String, destination: URL) where LabelView == Text {
         self.title = title
         self.destination = destination
+        self.customLabel = nil
+    }
+
+    public init(destination: URL, @ViewBuilder label: () -> LabelView) {
+        self.title = ""
+        self.destination = destination
+        self.customLabel = label()
     }
 
     func _reconcile(
@@ -211,27 +219,49 @@ public struct Link: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .link, properties: props)
         )
+        if let customLabel {
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: customLabel,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+        }
     }
 }
 
-public struct Menu<Content: View>: _BuiltinView {
+public struct Menu<LabelView: View, Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
     public let title: String
     public let systemImage: String?
     public let content: Content
+    private let customLabel: LabelView?
 
-    public init(_ title: String, @ViewBuilder content: () -> Content) {
+    public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.systemImage = nil
         self.content = content()
+        self.customLabel = nil
     }
 
-    public init(_ title: String, systemImage: String, @ViewBuilder content: () -> Content) {
+    public init(_ title: String, systemImage: String, @ViewBuilder content: () -> Content) where LabelView == StrataCore.Label<Text, Image> {
         self.title = title
         self.systemImage = systemImage
         self.content = content()
+        self.customLabel = nil
+    }
+
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> LabelView) {
+        self.title = ""
+        self.systemImage = nil
+        self.content = content()
+        self.customLabel = label()
     }
 
     func _reconcile(
@@ -257,7 +287,20 @@ public struct Menu<Content: View>: _BuiltinView {
             modifiers: ModifierContext(),
             parent: node
         )
-        reconciler.attachChildren([childNode], to: node)
+        var attached = [childNode]
+        if let customLabel {
+            let labelID = node.identity.appending(.slot(1))
+            let labelNode = reconciler.reconcile(
+                view: customLabel,
+                existing: node.childrenByIdentity[labelID],
+                identity: labelID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            attached.append(labelNode)
+        }
+        reconciler.attachChildren(attached, to: node)
     }
 }
 
@@ -298,24 +341,48 @@ public struct Form<Content: View>: _BuiltinView {
     }
 }
 
-public struct DisclosureGroup<Content: View>: _BuiltinView {
+public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
     public let title: String
     private let isExpandedBinding: Binding<Bool>?
     public let content: Content
+    private let customLabel: LabelView?
 
-    public init(_ title: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
+    public init(_ title: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.isExpandedBinding = isExpanded
         self.content = content()
+        self.customLabel = nil
     }
 
-    public init(_ title: String, @ViewBuilder content: () -> Content) {
+    public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.isExpandedBinding = nil
         self.content = content()
+        self.customLabel = nil
+    }
+
+    public init(
+        isExpanded: Binding<Bool>,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        self.title = ""
+        self.isExpandedBinding = isExpanded
+        self.content = content()
+        self.customLabel = label()
+    }
+
+    public init(
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        self.title = ""
+        self.isExpandedBinding = nil
+        self.content = content()
+        self.customLabel = label()
     }
 
     func _reconcile(
@@ -341,6 +408,19 @@ public struct DisclosureGroup<Content: View>: _BuiltinView {
             boolChanged: boolHandler
         )
 
+        var attached: [ViewNode] = []
+        if let customLabel {
+            let labelID = node.identity.appending(.slot(1))
+            let labelNode = reconciler.reconcile(
+                view: customLabel,
+                existing: node.childrenByIdentity[labelID],
+                identity: labelID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            attached.append(labelNode)
+        }
         if expanded {
             let childID = node.identity.appending(.slot(0))
             let childNode = reconciler.reconcile(
@@ -351,23 +431,30 @@ public struct DisclosureGroup<Content: View>: _BuiltinView {
                 modifiers: ModifierContext(),
                 parent: node
             )
-            reconciler.attachChildren([childNode], to: node)
-        } else {
-            reconciler.attachChildren([], to: node)
+            attached.append(childNode)
         }
+        reconciler.attachChildren(attached, to: node)
     }
 }
 
-public struct GroupBox<Content: View>: _BuiltinView {
+public struct GroupBox<LabelView: View, Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
     public let title: String?
     public let content: Content
+    private let customLabel: LabelView?
 
-    public init(_ title: String? = nil, @ViewBuilder content: () -> Content) {
+    public init(_ title: String? = nil, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.content = content()
+        self.customLabel = nil
+    }
+
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> LabelView) {
+        self.title = nil
+        self.content = content()
+        self.customLabel = label()
     }
 
     func _reconcile(
@@ -392,7 +479,20 @@ public struct GroupBox<Content: View>: _BuiltinView {
             modifiers: ModifierContext(),
             parent: node
         )
-        reconciler.attachChildren([childNode], to: node)
+        var attached = [childNode]
+        if let customLabel {
+            let labelID = node.identity.appending(.slot(1))
+            let labelNode = reconciler.reconcile(
+                view: customLabel,
+                existing: node.childrenByIdentity[labelID],
+                identity: labelID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            attached.append(labelNode)
+        }
+        reconciler.attachChildren(attached, to: node)
     }
 }
 
@@ -405,16 +505,16 @@ public struct LazyVStack<Content: View>: View {
 
     public init(
         alignment: HorizontalAlignment = .center,
-        spacing: Double? = nil,
+        spacing: CGFloat? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.alignment = alignment
-        self.spacing = spacing
+        self.spacing = spacing.map(Double.init)
         self.content = content()
     }
 
     public var body: some View {
-        VStack(alignment: alignment, spacing: spacing) { content }
+        VStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
     }
 }
 
@@ -425,16 +525,16 @@ public struct LazyHStack<Content: View>: View {
 
     public init(
         alignment: VerticalAlignment = .center,
-        spacing: Double? = nil,
+        spacing: CGFloat? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.alignment = alignment
-        self.spacing = spacing
+        self.spacing = spacing.map(Double.init)
         self.content = content()
     }
 
     public var body: some View {
-        HStack(alignment: alignment, spacing: spacing) { content }
+        HStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
     }
 }
 
@@ -590,11 +690,13 @@ public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
     public let cornerRadius: Double
+    public let style: RoundedCornerStyle
     public var shapeKind: String { "roundedRectangle" }
     public var shapeCornerRadius: Double? { cornerRadius }
 
-    public init(cornerRadius: Double) {
-        self.cornerRadius = cornerRadius
+    public init(cornerRadius: CGFloat, style: RoundedCornerStyle = .circular) {
+        self.cornerRadius = Double(cornerRadius)
+        self.style = style
     }
 
     func _reconcile(

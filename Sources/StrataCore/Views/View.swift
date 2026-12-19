@@ -1,7 +1,15 @@
+@_exported import Foundation
+#if canImport(CoreGraphics)
+@_exported import CoreGraphics
+#endif
+#if canImport(Observation)
+@_exported import Observation
+#endif
+
 // Core SwiftUI-compatible `View` protocol, `@ViewBuilder`, structural combinators,
 // and `ForEach` keyed collection view.
 
-@MainActor
+@MainActor @preconcurrency
 public protocol View {
     associatedtype Body: View
     @ViewBuilder var body: Self.Body { get }
@@ -28,7 +36,7 @@ extension Never: View {
 // MARK: - @ViewBuilder
 
 @resultBuilder
-@MainActor
+@MainActor @preconcurrency
 public enum ViewBuilder {
     public static func buildBlock() -> EmptyView {
         EmptyView()

@@ -18,6 +18,10 @@ public struct KeyEquivalent: Equatable, Hashable, Sendable, ExpressibleByExtende
     public static let tab = KeyEquivalent("\t")
     public static let space = KeyEquivalent(" ")
     public static let delete = KeyEquivalent("\u{7F}")
+    public static let upArrow = KeyEquivalent("\u{F700}")
+    public static let downArrow = KeyEquivalent("\u{F701}")
+    public static let leftArrow = KeyEquivalent("\u{F702}")
+    public static let rightArrow = KeyEquivalent("\u{F703}")
 }
 
 public struct KeyboardShortcut: Equatable, Hashable, Sendable {
@@ -158,6 +162,72 @@ public struct Settings<Content: View>: Scene {
 
     public init(@ViewBuilder content: @escaping @MainActor () -> Content) {
         self.content = content
+    }
+}
+
+public struct Window<Content: View>: Scene {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let title: String
+    public let id: String
+    public let content: @MainActor () -> Content
+
+    public init(_ title: String, id: String, @ViewBuilder content: @escaping @MainActor () -> Content) {
+        self.title = title
+        self.id = id
+        self.content = content
+    }
+}
+
+public enum CommandGroupPlacement: String, Equatable, Hashable, Sendable {
+    case appInfo
+    case appSettings
+    case appVisibility
+    case appTermination
+    case newItem
+    case saveItem
+    case importExport
+    case printItem
+    case undoRedo
+    case pasteboard
+    case textEditing
+    case textFormatting
+    case toolbar
+    case sidebar
+    case windowSize
+    case windowList
+    case help
+}
+
+@MainActor
+public struct CommandGroup<Content: View> {
+    public let placement: CommandGroupPlacement
+    public let content: Content
+
+    public init(replacing placement: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
+        self.placement = placement
+        self.content = addition()
+    }
+
+    public init(after placement: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
+        self.placement = placement
+        self.content = addition()
+    }
+
+    public init(before placement: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
+        self.placement = placement
+        self.content = addition()
+    }
+
+    public func asDescriptor() -> CommandMenuDescriptor {
+        CommandMenu(placement.rawValue) { content }.asDescriptor()
+    }
+}
+
+public extension CommandsBuilder {
+    static func buildExpression<Content: View>(_ group: CommandGroup<Content>) -> CommandMenuDescriptor {
+        group.asDescriptor()
     }
 }
 

@@ -165,6 +165,8 @@ public enum VerticalAlignment: String, Equatable, Hashable, Sendable {
     case top
     case center
     case bottom
+    case firstTextBaseline
+    case lastTextBaseline
 }
 
 public struct Alignment: Equatable, Hashable, Sendable {
@@ -222,7 +224,7 @@ public struct FrameConstraints: Equatable, Hashable, Sendable {
 }
 
 public struct Font: Equatable, Hashable, Sendable {
-    public enum TextStyle: String, Equatable, Hashable, Sendable {
+    public enum TextStyle: String, Equatable, Hashable, Sendable, CaseIterable {
         case largeTitle
         case title
         case title2
@@ -233,6 +235,7 @@ public struct Font: Equatable, Hashable, Sendable {
         case callout
         case footnote
         case caption
+        case caption2
     }
 
     public enum Weight: String, Equatable, Hashable, Sendable {
@@ -243,16 +246,28 @@ public struct Font: Equatable, Hashable, Sendable {
         case `default`, serif, rounded, monospaced
     }
 
+    public enum Leading: String, Equatable, Hashable, Sendable {
+        case standard, tight, loose
+    }
+
     public var style: TextStyle?
     public var pointSize: Double
-    public var weight: Weight
+    public var fontWeight: Weight
     public var design: Design
+    public var isItalic: Bool
 
-    public init(style: TextStyle? = nil, pointSize: Double, weight: Weight = .regular, design: Design = .default) {
+    public init(
+        style: TextStyle? = nil,
+        pointSize: Double,
+        weight: Weight = .regular,
+        design: Design = .default,
+        isItalic: Bool = false
+    ) {
         self.style = style
         self.pointSize = pointSize
-        self.weight = weight
+        self.fontWeight = weight
         self.design = design
+        self.isItalic = isItalic
     }
 
     public static let largeTitle = Font(style: .largeTitle, pointSize: 34, weight: .bold)
@@ -265,14 +280,60 @@ public struct Font: Equatable, Hashable, Sendable {
     public static let callout = Font(style: .callout, pointSize: 13, weight: .regular)
     public static let footnote = Font(style: .footnote, pointSize: 12, weight: .regular)
     public static let caption = Font(style: .caption, pointSize: 11, weight: .regular)
+    public static let caption2 = Font(style: .caption2, pointSize: 10, weight: .regular)
 
-    public static func system(size: Double, weight: Weight = .regular, design: Design = .default) -> Font {
-        Font(style: nil, pointSize: size, weight: weight, design: design)
+    public static func system(size: CGFloat, weight: Weight = .regular, design: Design = .default) -> Font {
+        Font(style: nil, pointSize: Double(size), weight: weight, design: design)
+    }
+
+    public static func system(_ style: TextStyle, design: Design = .default, weight: Weight? = nil) -> Font {
+        let base: Font
+        switch style {
+        case .largeTitle: base = .largeTitle
+        case .title: base = .title
+        case .title2: base = .title2
+        case .title3: base = .title3
+        case .headline: base = .headline
+        case .subheadline: base = .subheadline
+        case .body: base = .body
+        case .callout: base = .callout
+        case .footnote: base = .footnote
+        case .caption: base = .caption
+        case .caption2: base = .caption2
+        }
+        return Font(
+            style: style,
+            pointSize: base.pointSize,
+            weight: weight ?? base.fontWeight,
+            design: design
+        )
+    }
+
+    public static func custom(_ name: String, size: CGFloat) -> Font {
+        _ = name
+        return Font(style: nil, pointSize: Double(size), weight: .regular, design: .default)
+    }
+
+    public static func custom(_ name: String, size: CGFloat, relativeTo textStyle: TextStyle) -> Font {
+        _ = name
+        return Font(style: textStyle, pointSize: Double(size), weight: .regular, design: .default)
+    }
+
+    public func weight(_ weight: Weight) -> Font {
+        var copy = self
+        copy.fontWeight = weight
+        return copy
     }
 
     public func bold() -> Font {
         var copy = self
-        copy.weight = .bold
+        copy.fontWeight = .bold
+        return copy
+    }
+
+    public func italic() -> Font {
+        var copy = self
+        copy.isItalic = true
         return copy
     }
 
@@ -281,12 +342,24 @@ public struct Font: Equatable, Hashable, Sendable {
         copy.design = .monospaced
         return copy
     }
+
+    public func monospacedDigit() -> Font {
+        var copy = self
+        copy.design = .monospaced
+        return copy
+    }
+
+    public func leading(_ leading: Leading) -> Font {
+        _ = leading
+        return self
+    }
 }
 
 public struct ColorValue: Equatable, Hashable, Sendable, Codable {
     public enum Semantic: String, Equatable, Hashable, Sendable, Codable {
         case primary
         case secondary
+        case tertiary
         case accent
         case clear
         case red
@@ -295,6 +368,12 @@ public struct ColorValue: Equatable, Hashable, Sendable, Codable {
         case orange
         case yellow
         case purple
+        case teal
+        case indigo
+        case mint
+        case cyan
+        case pink
+        case brown
         case gray
         case white
         case black
@@ -317,6 +396,7 @@ public struct ColorValue: Equatable, Hashable, Sendable, Codable {
 
     public static let primary = ColorValue(semantic: .primary)
     public static let secondary = ColorValue(semantic: .secondary, opacity: 0.7)
+    public static let tertiary = ColorValue(semantic: .tertiary, opacity: 0.45)
     public static let accentColor = ColorValue(semantic: .accent, red: 0.0, green: 0.478, blue: 1.0)
     public static let clear = ColorValue(semantic: .clear, opacity: 0)
     public static let red = ColorValue(semantic: .red, red: 0.9, green: 0.2, blue: 0.2)
@@ -325,6 +405,12 @@ public struct ColorValue: Equatable, Hashable, Sendable, Codable {
     public static let orange = ColorValue(semantic: .orange, red: 0.95, green: 0.55, blue: 0.1)
     public static let yellow = ColorValue(semantic: .yellow, red: 0.95, green: 0.8, blue: 0.1)
     public static let purple = ColorValue(semantic: .purple, red: 0.6, green: 0.3, blue: 0.85)
+    public static let teal = ColorValue(semantic: .teal, red: 0.19, green: 0.69, blue: 0.78)
+    public static let indigo = ColorValue(semantic: .indigo, red: 0.35, green: 0.34, blue: 0.84)
+    public static let mint = ColorValue(semantic: .mint, red: 0.0, green: 0.78, blue: 0.75)
+    public static let cyan = ColorValue(semantic: .cyan, red: 0.2, green: 0.68, blue: 0.9)
+    public static let pink = ColorValue(semantic: .pink, red: 1.0, green: 0.18, blue: 0.33)
+    public static let brown = ColorValue(semantic: .brown, red: 0.64, green: 0.52, blue: 0.37)
     public static let gray = ColorValue(semantic: .gray, red: 0.55, green: 0.55, blue: 0.58)
     public static let white = ColorValue(semantic: .white, red: 1, green: 1, blue: 1)
     public static let black = ColorValue(semantic: .black, red: 0, green: 0, blue: 0)

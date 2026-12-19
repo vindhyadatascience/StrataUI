@@ -13,6 +13,7 @@ public final class Reconciler {
     private var nodesByID: [UInt64: ViewNode] = [:]
     private var dirtyNodes: [UInt64: ViewNode] = [:]
     private var flushScheduled: Bool = false
+    private var isFlushing: Bool = false
     private var lastRootHandle: WidgetHandle?
     private let observationQueue = ObservationDirtyQueue()
 
@@ -91,8 +92,12 @@ public final class Reconciler {
 
     /// Flushes any dirty nodes invalidated by `@State` mutations or `@Observable` property changes.
     public func flushIfNeeded() {
+        guard !isFlushing else { return }
         drainObservationQueue()
         guard !dirtyNodes.isEmpty else { return }
+
+        isFlushing = true
+        defer { isFlushing = false }
 
         renderPassCount += 1
         // Drain in creation/top-down order so parent updates run before child updates.
@@ -113,7 +118,9 @@ public final class Reconciler {
 
     func scheduleDirtyNode(_ node: ViewNode) {
         dirtyNodes[node.nodeID] = node
-        scheduleFlushIfNeeded()
+        if !isFlushing {
+            scheduleFlushIfNeeded()
+        }
     }
 
     /// Thread-safe invalidation entry point used by `@Observable` and `ObservableObjectPublisher`.

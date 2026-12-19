@@ -12,6 +12,10 @@ public struct Text: _BuiltinView {
         self.content = content
     }
 
+    public init(verbatim content: String) {
+        self.content = content
+    }
+
     public init<S: StringProtocol>(_ content: S) {
         self.content = String(content)
     }
@@ -78,7 +82,7 @@ public struct Button<LabelView: View>: _BuiltinView {
         systemImage: String,
         role: ButtonRole? = nil,
         action: @escaping @MainActor () -> Void
-    ) where LabelView == StrataCore.Label {
+    ) where LabelView == StrataCore.Label<Text, Image> {
         self.title = title
         self.systemImage = systemImage
         self.role = role
@@ -130,16 +134,24 @@ public struct Button<LabelView: View>: _BuiltinView {
 
 // MARK: - Toggle
 
-public struct Toggle: _BuiltinView {
+public struct Toggle<LabelView: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
     public let title: String
     private let isOn: Binding<Bool>
+    private let customLabel: LabelView?
 
-    public init(_ title: String, isOn: Binding<Bool>) {
+    public init(_ title: String, isOn: Binding<Bool>) where LabelView == Text {
         self.title = title
         self.isOn = isOn
+        self.customLabel = nil
+    }
+
+    public init(isOn: Binding<Bool>, @ViewBuilder label: () -> LabelView) {
+        self.title = ""
+        self.isOn = isOn
+        self.customLabel = label()
     }
 
     func _reconcile(
@@ -160,6 +172,18 @@ public struct Toggle: _BuiltinView {
                 binding.wrappedValue = newValue
             }
         )
+        if let customLabel {
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: customLabel,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+        }
     }
 }
 
@@ -202,19 +226,30 @@ public struct TextField: _BuiltinView {
 
 // MARK: - Label
 
-public struct Label: View {
+public struct Label<Title: View, Icon: View>: View {
     public let title: String
     public let systemImage: String
+    private let titleView: Title
+    private let iconView: Icon
 
-    public init(_ title: String, systemImage: String) {
+    public init(_ title: String, systemImage: String) where Title == Text, Icon == Image {
         self.title = title
         self.systemImage = systemImage
+        self.titleView = Text(title)
+        self.iconView = Image(systemName: systemImage)
+    }
+
+    public init(@ViewBuilder title: () -> Title, @ViewBuilder icon: () -> Icon) {
+        self.title = ""
+        self.systemImage = ""
+        self.titleView = title()
+        self.iconView = icon()
     }
 
     public var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: systemImage)
-            Text(title)
+            iconView
+            titleView
         }
     }
 }
@@ -289,8 +324,8 @@ public struct Spacer: _BuiltinView {
 
     public let minLength: Double?
 
-    public init(minLength: Double? = nil) {
-        self.minLength = minLength
+    public init(minLength: CGFloat? = nil) {
+        self.minLength = minLength.map(Double.init)
     }
 
     func _reconcile(
@@ -313,29 +348,48 @@ public struct Color: _BuiltinView, Equatable, Hashable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let value: ColorValue
+    nonisolated public let value: ColorValue
 
-    public init(_ value: ColorValue) {
+    nonisolated public init(_ value: ColorValue) {
         self.value = value
     }
 
-    public init(red: Double, green: Double, blue: Double, opacity: Double = 1.0) {
+    nonisolated public init(red: Double, green: Double, blue: Double, opacity: Double = 1.0) {
         self.value = .rgba(red: red, green: green, blue: blue, opacity: opacity)
     }
 
-    public static let primary = Color(.primary)
-    public static let secondary = Color(.secondary)
-    public static let accentColor = Color(.accentColor)
-    public static let clear = Color(.clear)
-    public static let red = Color(.red)
-    public static let green = Color(.green)
-    public static let blue = Color(.blue)
-    public static let orange = Color(.orange)
-    public static let yellow = Color(.yellow)
-    public static let purple = Color(.purple)
-    public static let gray = Color(.gray)
-    public static let white = Color(.white)
-    public static let black = Color(.black)
+    nonisolated public init(white: Double, opacity: Double = 1.0) {
+        self.value = .rgba(red: white, green: white, blue: white, opacity: opacity)
+    }
+
+    /// Returns a copy of this `Color` with its opacity multiplied by `opacity`.
+    /// Declared directly on `Color` so `Color.black.opacity(0.2)` returns `Color`, not `ModifierView<Color>`.
+    nonisolated public func opacity(_ opacity: Double) -> Color {
+        var next = value
+        next.opacity = value.opacity * opacity
+        return Color(next)
+    }
+
+    nonisolated public static let primary = Color(.primary)
+    nonisolated public static let secondary = Color(.secondary)
+    nonisolated public static let tertiary = Color(.tertiary)
+    nonisolated public static let accentColor = Color(.accentColor)
+    nonisolated public static let clear = Color(.clear)
+    nonisolated public static let red = Color(.red)
+    nonisolated public static let green = Color(.green)
+    nonisolated public static let blue = Color(.blue)
+    nonisolated public static let orange = Color(.orange)
+    nonisolated public static let yellow = Color(.yellow)
+    nonisolated public static let purple = Color(.purple)
+    nonisolated public static let teal = Color(.teal)
+    nonisolated public static let indigo = Color(.indigo)
+    nonisolated public static let mint = Color(.mint)
+    nonisolated public static let cyan = Color(.cyan)
+    nonisolated public static let pink = Color(.pink)
+    nonisolated public static let brown = Color(.brown)
+    nonisolated public static let gray = Color(.gray)
+    nonisolated public static let white = Color(.white)
+    nonisolated public static let black = Color(.black)
 
     func _reconcile(
         into node: ViewNode,

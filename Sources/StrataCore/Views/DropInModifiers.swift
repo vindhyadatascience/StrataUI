@@ -45,6 +45,26 @@ public struct Animation: Equatable, Hashable, Sendable {
     public static let easeOut = Animation(name: "easeOut")
     public static let linear = Animation(name: "linear")
     public static let spring = Animation(name: "spring")
+    public static let snappy = Animation(name: "snappy")
+    public static let smooth = Animation(name: "smooth")
+    public static let bouncy = Animation(name: "bouncy")
+
+    public static func easeInOut(duration: Double) -> Animation { Animation(name: "easeInOut(\(duration))") }
+    public static func easeIn(duration: Double) -> Animation { Animation(name: "easeIn(\(duration))") }
+    public static func easeOut(duration: Double) -> Animation { Animation(name: "easeOut(\(duration))") }
+    public static func linear(duration: Double) -> Animation { Animation(name: "linear(\(duration))") }
+    public static func spring(response: Double = 0.5, dampingFraction: Double = 0.825, blendDuration: Double = 0) -> Animation {
+        Animation(name: "spring(\(response),\(dampingFraction),\(blendDuration))")
+    }
+    public static func spring(duration: Double, bounce: Double = 0) -> Animation {
+        Animation(name: "spring(\(duration),\(bounce))")
+    }
+    public static func snappy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {
+        Animation(name: "snappy(\(duration),\(extraBounce))")
+    }
+    public static func smooth(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {
+        Animation(name: "smooth(\(duration),\(extraBounce))")
+    }
 }
 
 public struct AnyTransition: Equatable, Hashable, Sendable {
@@ -195,10 +215,6 @@ public extension View {
         ModifierView(content: self) { $0.listStyleName = style.name }
     }
 
-    func tint(_ color: Color?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.tintColor = color?.value }
-    }
-
     func bold(_ isActive: Bool = true) -> ModifierView<Self> {
         ModifierView(content: self) { $0.isBold = isActive }
     }
@@ -219,8 +235,8 @@ public extension View {
         ModifierView(content: self) { $0.textAlignment = alignment }
     }
 
-    func cornerRadius(_ radius: Double) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.cornerRadius = radius }
+    func cornerRadius(_ radius: CGFloat) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.cornerRadius = Double(radius) }
     }
 
     func clipShape<S: Shape>(_ shape: S) -> ModifierView<Self> {

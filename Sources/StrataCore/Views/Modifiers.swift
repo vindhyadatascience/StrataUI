@@ -191,41 +191,45 @@ public extension View {
         ModifierView(content: self) { $0.padding = insets }
     }
 
-    func padding(_ edges: Edge.Set = .all, _ length: Double = 16) -> ModifierView<Self> {
-        padding(EdgeInsets(edges: edges, length: length))
+    func padding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> ModifierView<Self> {
+        padding(EdgeInsets(edges: edges, length: Double(length ?? 16)))
     }
 
-    func padding(_ length: Double) -> ModifierView<Self> {
+    func padding(_ length: CGFloat) -> ModifierView<Self> {
         padding(.all, length)
     }
 
     func frame(
-        width: Double? = nil,
-        height: Double? = nil,
-        alignment: Alignment = .center
-    ) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            $0.frame = FrameConstraints(width: width, height: height, alignment: alignment)
-        }
-    }
-
-    func frame(
-        minWidth: Double? = nil,
-        idealWidth: Double? = nil,
-        maxWidth: Double? = nil,
-        minHeight: Double? = nil,
-        idealHeight: Double? = nil,
-        maxHeight: Double? = nil,
+        width: CGFloat? = nil,
+        height: CGFloat? = nil,
         alignment: Alignment = .center
     ) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.frame = FrameConstraints(
-                minWidth: minWidth,
-                idealWidth: idealWidth,
-                maxWidth: maxWidth,
-                minHeight: minHeight,
-                idealHeight: idealHeight,
-                maxHeight: maxHeight,
+                width: width.map(Double.init),
+                height: height.map(Double.init),
+                alignment: alignment
+            )
+        }
+    }
+
+    func frame(
+        minWidth: CGFloat? = nil,
+        idealWidth: CGFloat? = nil,
+        maxWidth: CGFloat? = nil,
+        minHeight: CGFloat? = nil,
+        idealHeight: CGFloat? = nil,
+        maxHeight: CGFloat? = nil,
+        alignment: Alignment = .center
+    ) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.frame = FrameConstraints(
+                minWidth: minWidth.map(Double.init),
+                idealWidth: idealWidth.map(Double.init),
+                maxWidth: maxWidth.map(Double.init),
+                minHeight: minHeight.map(Double.init),
+                idealHeight: idealHeight.map(Double.init),
+                maxHeight: maxHeight.map(Double.init),
                 alignment: alignment
             )
         }
@@ -235,16 +239,8 @@ public extension View {
         ModifierView(content: self) { $0.font = font }
     }
 
-    func foregroundStyle(_ color: Color) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.foregroundColor = color.value }
-    }
-
     func foregroundColor(_ color: Color?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.foregroundColor = color?.value }
-    }
-
-    func background(_ color: Color) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.backgroundColor = color.value }
     }
 
     func opacity(_ opacity: Double) -> ModifierView<Self> {

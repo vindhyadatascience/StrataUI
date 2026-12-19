@@ -22,7 +22,7 @@ extension Text: _LabelDescriptorProvider {
 
 extension Label: _LabelDescriptorProvider {
     func _extractLabel() -> _ExtractedLabel {
-        _ExtractedLabel(title: title, systemImage: systemImage)
+        _ExtractedLabel(title: title, systemImage: systemImage.isEmpty ? nil : systemImage)
     }
 }
 

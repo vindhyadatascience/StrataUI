@@ -16,7 +16,7 @@ public enum GTK4StyleRenderer {
 
         if let font = properties.font {
             declarations.append("font-size: \(Int(font.pointSize))pt;")
-            declarations.append("font-weight: \(cssFontWeight(font.weight));")
+            declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             if font.design == .monospaced {
                 declarations.append("font-family: monospace;")
             } else if font.design == .serif {

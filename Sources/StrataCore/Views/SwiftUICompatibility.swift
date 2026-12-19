@@ -1,0 +1,957 @@
+import Foundation
+
+// SwiftUI drop-in compatibility layer:
+// - ShapeStyle, HierarchicalShapeStyle, Material
+// - ViewModifier protocol & View.modifier(_:)
+// - Layout protocol & LayoutSubviews
+// - @ScaledMetric
+// - SubmitLabel, AccessibilityTraits, ContentShapeKinds, TextSelection, RoundedCornerStyle
+// - Common View modifiers (.fixedSize, .autocorrectionDisabled, .contentShape, .allowsHitTesting,
+//   .labelsHidden, .offset, .onDelete, .textSelection, .accessibilityAddTraits, 0/1/2-arg .onChange,
+//   legacy .overlay(_:alignment:), .background(alignment:), .navigationDestination(item:))
+
+// MARK: - ShapeStyle, HierarchicalShapeStyle & Material
+
+public protocol ShapeStyle: Sendable {
+    var resolvedColorValue: ColorValue? { get }
+}
+
+extension Color: ShapeStyle {
+    nonisolated public var resolvedColorValue: ColorValue? { value }
+}
+
+extension LinearGradient: ShapeStyle {
+    nonisolated public var resolvedColorValue: ColorValue? { gradient.stops.first?.color }
+}
+
+extension RadialGradient: ShapeStyle {
+    nonisolated public var resolvedColorValue: ColorValue? { gradient.stops.first?.color }
+}
+
+public struct HierarchicalShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
+    public let level: Int
+
+    public static let primary = HierarchicalShapeStyle(level: 1)
+    public static let secondary = HierarchicalShapeStyle(level: 2)
+    public static let tertiary = HierarchicalShapeStyle(level: 3)
+    public static let quaternary = HierarchicalShapeStyle(level: 4)
+
+    public var resolvedColorValue: ColorValue? {
+        switch level {
+        case 1: return .primary
+        case 2: return .secondary
+        case 3: return .tertiary
+        default: return ColorValue(semantic: .tertiary, opacity: 0.28)
+        }
+    }
+}
+
+public struct Material: ShapeStyle, Equatable, Hashable, Sendable {
+    public let name: String
+
+    public static let ultraThinMaterial = Material(name: "ultraThinMaterial")
+    public static let thinMaterial = Material(name: "thinMaterial")
+    public static let regularMaterial = Material(name: "regularMaterial")
+    public static let thickMaterial = Material(name: "thickMaterial")
+    public static let ultraThickMaterial = Material(name: "ultraThickMaterial")
+    public static let bar = Material(name: "bar")
+
+    public var resolvedColorValue: ColorValue? {
+        ColorValue.rgba(red: 0.94, green: 0.94, blue: 0.96, opacity: 0.85)
+    }
+}
+
+public extension ShapeStyle where Self == Color {
+    static var primary: Color { .primary }
+    static var secondary: Color { .secondary }
+    static var tertiary: Color { .tertiary }
+    static var accentColor: Color { .accentColor }
+    static var clear: Color { .clear }
+    static var red: Color { .red }
+    static var green: Color { .green }
+    static var blue: Color { .blue }
+    static var orange: Color { .orange }
+    static var yellow: Color { .yellow }
+    static var purple: Color { .purple }
+    static var teal: Color { .teal }
+    static var indigo: Color { .indigo }
+    static var mint: Color { .mint }
+    static var cyan: Color { .cyan }
+    static var pink: Color { .pink }
+    static var brown: Color { .brown }
+    static var gray: Color { .gray }
+    static var white: Color { .white }
+    static var black: Color { .black }
+}
+
+public extension ShapeStyle where Self == Material {
+    static var ultraThinMaterial: Material { .ultraThinMaterial }
+    static var thinMaterial: Material { .thinMaterial }
+    static var regularMaterial: Material { .regularMaterial }
+    static var thickMaterial: Material { .thickMaterial }
+    static var ultraThickMaterial: Material { .ultraThickMaterial }
+    static var bar: Material { .bar }
+}
+
+public extension ShapeStyle where Self == HierarchicalShapeStyle {
+    static var quaternary: HierarchicalShapeStyle { .quaternary }
+}
+
+public struct TintShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
+    public init() {}
+    public var resolvedColorValue: ColorValue? { .accentColor }
+}
+
+public struct BackgroundStyle: ShapeStyle, Equatable, Hashable, Sendable {
+    public init() {}
+    public var resolvedColorValue: ColorValue? { ColorValue.rgba(red: 0.98, green: 0.98, blue: 0.99, opacity: 1.0) }
+}
+
+public extension ShapeStyle where Self == TintShapeStyle {
+    static var tint: TintShapeStyle { TintShapeStyle() }
+}
+
+public extension ShapeStyle where Self == BackgroundStyle {
+    static var background: BackgroundStyle { BackgroundStyle() }
+}
+
+// MARK: - ViewModifier Protocol & ModifiedContent
+
+@MainActor @preconcurrency
+public protocol ViewModifier {
+    associatedtype Body: View
+    typealias Content = _ViewModifier_Content<Self>
+
+    @ViewBuilder
+    func body(content: Self.Content) -> Self.Body
+}
+
+public struct _ViewModifier_Content<Modifier: ViewModifier>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let reconcileWrapped: @MainActor (ViewNode, Reconciler, EnvironmentValues, ModifierContext) -> ViewNode
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let childNode = reconcileWrapped(node, reconciler, environment, modifiers)
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+public struct ModifiedContent<Content: View, Modifier: ViewModifier>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let content: Content
+    public let modifier: Modifier
+
+    public init(content: Content, modifier: Modifier) {
+        self.content = content
+        self.modifier = modifier
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let wrapped = content
+        let placeholder = _ViewModifier_Content<Modifier> { holderNode, rec, env, mods in
+            let innerID = holderNode.identity.appending(.slot(0))
+            return rec.reconcile(
+                view: wrapped,
+                existing: holderNode.childrenByIdentity[innerID],
+                identity: innerID,
+                environment: env,
+                modifiers: mods,
+                parent: holderNode
+            )
+        }
+        let bodyView = modifier.body(content: placeholder)
+        let bodyID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: bodyView,
+            existing: node.childrenByIdentity[bodyID],
+            identity: bodyID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+// MARK: - @ScaledMetric
+
+@propertyWrapper
+public struct ScaledMetric<Value: BinaryFloatingPoint>: Sendable where Value: Sendable {
+    public var wrappedValue: Value
+    public let relativeTo: Font.TextStyle
+
+    public init(wrappedValue: Value, relativeTo: Font.TextStyle = .body) {
+        self.wrappedValue = wrappedValue
+        self.relativeTo = relativeTo
+    }
+}
+
+// MARK: - RoundedCornerStyle
+
+public enum RoundedCornerStyle: String, Equatable, Hashable, Sendable {
+    case circular
+    case continuous
+}
+
+// MARK: - SubmitLabel, AccessibilityTraits, ContentShapeKinds & TextSelection
+
+public enum SubmitLabel: String, Equatable, Hashable, Sendable {
+    case done
+    case go
+    case send
+    case join
+    case route
+    case search
+    case `return`
+    case next
+    case `continue`
+}
+
+public struct AccessibilityTraits: OptionSet, Equatable, Hashable, Sendable {
+    public let rawValue: UInt64
+    public init(rawValue: UInt64) { self.rawValue = rawValue }
+
+    public static let isButton = AccessibilityTraits(rawValue: 1 << 0)
+    public static let isHeader = AccessibilityTraits(rawValue: 1 << 1)
+    public static let isSelected = AccessibilityTraits(rawValue: 1 << 2)
+    public static let isLink = AccessibilityTraits(rawValue: 1 << 3)
+    public static let isSearchField = AccessibilityTraits(rawValue: 1 << 4)
+    public static let isImage = AccessibilityTraits(rawValue: 1 << 5)
+    public static let playsSound = AccessibilityTraits(rawValue: 1 << 6)
+    public static let isKeyboardKey = AccessibilityTraits(rawValue: 1 << 7)
+    public static let isStaticText = AccessibilityTraits(rawValue: 1 << 8)
+    public static let isSummaryElement = AccessibilityTraits(rawValue: 1 << 9)
+    public static let updatesFrequently = AccessibilityTraits(rawValue: 1 << 10)
+    public static let startsMediaSession = AccessibilityTraits(rawValue: 1 << 11)
+    public static let allowsDirectInteraction = AccessibilityTraits(rawValue: 1 << 12)
+    public static let causesPageTurn = AccessibilityTraits(rawValue: 1 << 13)
+    public static let isModal = AccessibilityTraits(rawValue: 1 << 14)
+    public static let isToggle = AccessibilityTraits(rawValue: 1 << 15)
+    public static let isTabBar = AccessibilityTraits(rawValue: 1 << 16)
+}
+
+public enum AccessibilityChildBehavior: String, Equatable, Hashable, Sendable {
+    case ignore
+    case contain
+    case combine
+}
+
+public struct ContentShapeKinds: OptionSet, Equatable, Hashable, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+
+    public static let interaction = ContentShapeKinds(rawValue: 1 << 0)
+    public static let dragPreview = ContentShapeKinds(rawValue: 1 << 1)
+    public static let contextMenuPreview = ContentShapeKinds(rawValue: 1 << 2)
+    public static let hoverEffect = ContentShapeKinds(rawValue: 1 << 3)
+    public static let focusEffect = ContentShapeKinds(rawValue: 1 << 4)
+    public static let accessibility = ContentShapeKinds(rawValue: 1 << 5)
+}
+
+public enum TextSelection: Equatable, Hashable, Sendable {
+    case enabled
+    case disabled
+}
+
+// MARK: - Custom Layout Protocol & LayoutSubviews
+
+public struct LayoutSubview: Sendable {
+    public let id: Int
+    public var priority: Double = 0
+
+    public init(id: Int = 0) {
+        self.id = id
+    }
+
+    public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize {
+        let resolved = proposal.replacingUnspecifiedDimensions(by: LayoutSize(width: 44, height: 24))
+        return CGSize(width: resolved.width, height: resolved.height)
+    }
+
+    public func dimensions(in proposal: ProposedViewSize) -> ViewDimensions {
+        let size = sizeThatFits(proposal)
+        return ViewDimensions(width: Double(size.width), height: Double(size.height))
+    }
+
+    public func place(
+        at position: CGPoint,
+        anchor: UnitPoint = .topLeading,
+        proposal: ProposedViewSize
+    ) {
+        _ = (position, anchor, proposal)
+    }
+}
+
+public struct ViewDimensions: Equatable, Sendable {
+    public let width: CGFloat
+    public let height: CGFloat
+
+    public init(width: Double, height: Double) {
+        self.width = CGFloat(width)
+        self.height = CGFloat(height)
+    }
+}
+
+public struct LayoutSubviews: RandomAccessCollection, Sendable {
+    public typealias Element = LayoutSubview
+    public typealias Index = Int
+
+    private let items: [LayoutSubview]
+
+    public init(_ items: [LayoutSubview] = []) {
+        self.items = items
+    }
+
+    public var startIndex: Int { items.startIndex }
+    public var endIndex: Int { items.endIndex }
+    public subscript(index: Int) -> LayoutSubview { items[index] }
+}
+
+public protocol Layout {
+    typealias Subviews = LayoutSubviews
+    associatedtype Cache = Void
+
+    func makeCache(subviews: Self.Subviews) -> Self.Cache
+    func updateCache(_ cache: inout Self.Cache, subviews: Self.Subviews)
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Self.Subviews, cache: inout Self.Cache) -> CGSize
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Self.Subviews, cache: inout Self.Cache)
+}
+
+public extension Layout where Cache == Void {
+    func makeCache(subviews: Self.Subviews) -> Void { () }
+}
+
+public extension Layout {
+    func updateCache(_ cache: inout Self.Cache, subviews: Self.Subviews) {}
+
+    @MainActor
+    func callAsFunction<V: View>(@ViewBuilder content: () -> V) -> AnyLayoutContainer<V> {
+        AnyLayoutContainer(content: content())
+    }
+}
+
+public struct AnyLayoutContainer<Content: View>: View {
+    public let content: Content
+
+    public init(content: Content) {
+        self.content = content
+    }
+
+    public var body: some View {
+        HStack(spacing: 8) {
+            content
+        }
+    }
+}
+
+// MARK: - Additional SwiftUI View Modifiers
+
+public struct NavigationDestinationItemModifierView<
+    Content: View,
+    Item: Identifiable & Hashable,
+    Destination: View
+>: View {
+    let content: Content
+    let item: Binding<Item?>
+    let destination: @MainActor (Item) -> Destination
+
+    public var body: some View {
+        let isPresented = Binding<Bool>(
+            get: { item.wrappedValue != nil },
+            set: { newVal in
+                if !newVal { item.wrappedValue = nil }
+            }
+        )
+        content.navigationDestination(isPresented: isPresented) {
+            if let current = item.wrappedValue {
+                destination(current)
+            }
+        }
+    }
+}
+
+public extension View {
+    func modifier<T: ViewModifier>(_ modifier: T) -> ModifiedContent<Self, T> {
+        ModifiedContent(content: self, modifier: modifier)
+    }
+
+    func foregroundStyle<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.foregroundColor = style.resolvedColorValue }
+    }
+
+    func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle>(_ primary: S1, _ secondary: S2) -> ModifierView<Self> {
+        _ = secondary
+        return ModifierView(content: self) { $0.foregroundColor = primary.resolvedColorValue }
+    }
+
+    func tint(_ color: Color?) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.tintColor = color?.value }
+    }
+
+    func tint<S: ShapeStyle>(_ style: S?) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.tintColor = style?.resolvedColorValue }
+    }
+
+    func background<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.backgroundColor = style.resolvedColorValue }
+    }
+
+    func background<S: ShapeStyle, T: Shape>(
+        _ style: S,
+        in shape: T,
+        fillStyle: Bool = false
+    ) -> ModifierView<Self> {
+        _ = fillStyle
+        return ModifierView(content: self) {
+            $0.backgroundColor = style.resolvedColorValue
+            if let radius = shape.shapeCornerRadius {
+                $0.cornerRadius = radius
+            }
+        }
+    }
+
+    func overlay<Overlay: View>(
+        _ overlay: Overlay,
+        alignment: Alignment = .center
+    ) -> OverlayModifierView<Self, Overlay> {
+        OverlayModifierView(content: self, alignment: alignment, overlayContent: overlay)
+    }
+
+    func fixedSize() -> Self {
+        self
+    }
+
+    func fixedSize(horizontal: Bool, vertical: Bool) -> Self {
+        _ = (horizontal, vertical)
+        return self
+    }
+
+    func autocorrectionDisabled(_ disable: Bool = true) -> Self {
+        _ = disable
+        return self
+    }
+
+    func contentShape<S: Shape>(_ shape: S, eoFill: Bool = false) -> Self {
+        _ = (shape, eoFill)
+        return self
+    }
+
+    func contentShape<S: Shape>(_ kind: ContentShapeKinds, _ shape: S, eoFill: Bool = false) -> Self {
+        _ = (kind, shape, eoFill)
+        return self
+    }
+
+    func submitLabel(_ submitLabel: SubmitLabel) -> Self {
+        _ = submitLabel
+        return self
+    }
+
+    func allowsHitTesting(_ enabled: Bool) -> Self {
+        _ = enabled
+        return self
+    }
+
+    func labelsHidden() -> Self {
+        self
+    }
+
+    func offset(x: CGFloat = 0, y: CGFloat = 0) -> Self {
+        _ = (x, y)
+        return self
+    }
+
+    func offset(_ offset: CGSize) -> Self {
+        _ = offset
+        return self
+    }
+
+    func textSelection(_ selection: TextSelection) -> Self {
+        _ = selection
+        return self
+    }
+
+    func accessibilityAddTraits(_ traits: AccessibilityTraits) -> Self {
+        _ = traits
+        return self
+    }
+
+    func accessibilityRemoveTraits(_ traits: AccessibilityTraits) -> Self {
+        _ = traits
+        return self
+    }
+
+    func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> Self {
+        _ = children
+        return self
+    }
+
+    func accessibilitySortPriority(_ priority: Double) -> Self {
+        _ = priority
+        return self
+    }
+
+    func onDelete(perform action: (@MainActor (IndexSet) -> Void)?) -> Self {
+        _ = action
+        return self
+    }
+
+    /// SwiftUI 0-argument `.onChange(of:initial:_:)` overload.
+    func onChange<V: Equatable>(
+        of value: V,
+        initial: Bool = false,
+        _ action: @escaping @MainActor () -> Void
+    ) -> OnChangeView<Self, V> {
+        _ = initial
+        return OnChangeView(content: self, value: value) { _, _ in action() }
+    }
+
+    /// SwiftUI 2-argument `.onChange(of:initial:_:)` overload with `initial` parameter.
+    func onChange<V: Equatable>(
+        of value: V,
+        initial: Bool,
+        _ action: @escaping @MainActor (_ oldValue: V, _ newValue: V) -> Void
+    ) -> OnChangeView<Self, V> {
+        _ = initial
+        return OnChangeView(content: self, value: value, action: action)
+    }
+
+    /// Legacy SwiftUI 1-argument `.onChange(of:perform:)` overload.
+    func onChange<V: Equatable>(
+        of value: V,
+        perform action: @escaping @MainActor (_ newValue: V) -> Void
+    ) -> OnChangeView<Self, V> {
+        OnChangeView(content: self, value: value) { _, newValue in action(newValue) }
+    }
+
+    func navigationDestination<Item: Identifiable & Hashable, Destination: View>(
+        item: Binding<Item?>,
+        @ViewBuilder destination: @escaping @MainActor (Item) -> Destination
+    ) -> NavigationDestinationItemModifierView<Self, Item, Destination> {
+        NavigationDestinationItemModifierView(content: self, item: item, destination: destination)
+    }
+
+    func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            if let shortcut {
+                $0.keyboardShortcut = KeyboardShortcutDescriptor(
+                    key: String(shortcut.key.character),
+                    modifiers: shortcut.modifiers
+                )
+            } else {
+                $0.keyboardShortcut = nil
+            }
+        }
+    }
+
+    func minimumScaleFactor(_ factor: CGFloat) -> Self {
+        _ = factor
+        return self
+    }
+
+    func truncationMode(_ mode: Text.TruncationMode) -> Self {
+        _ = mode
+        return self
+    }
+
+    func textCase(_ textCase: Text.Case?) -> Self {
+        _ = textCase
+        return self
+    }
+
+    func labelStyle(_ style: LabelStyleDescriptor) -> Self {
+        _ = style
+        return self
+    }
+
+    func progressViewStyle(_ style: ProgressViewStyleDescriptor) -> Self {
+        _ = style
+        return self
+    }
+
+    func formStyle(_ style: FormStyleDescriptor) -> Self {
+        _ = style
+        return self
+    }
+
+    func zIndex(_ value: Double) -> Self {
+        _ = value
+        return self
+    }
+
+    func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> Self {
+        _ = (s, anchor)
+        return self
+    }
+
+    func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> Self {
+        _ = (x, y, anchor)
+        return self
+    }
+
+    func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> Self {
+        _ = mode
+        return self
+    }
+
+    func scrollIndicators(_ visibility: ScrollIndicatorVisibility, axes: Axis.Set = [.vertical, .horizontal]) -> Self {
+        _ = (visibility, axes)
+        return self
+    }
+
+    func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> Self {
+        _ = (regions, edges)
+        return self
+    }
+
+    func navigationSplitViewColumnWidth(_ width: CGFloat) -> Self {
+        _ = width
+        return self
+    }
+
+    func navigationSplitViewColumnWidth(
+        min: CGFloat? = nil,
+        ideal: CGFloat,
+        max: CGFloat? = nil
+    ) -> Self {
+        _ = (min, ideal, max)
+        return self
+    }
+
+    func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
+        _ = (visibility, edges)
+        return self
+    }
+
+    func listRowInsets(_ insets: EdgeInsets?) -> Self {
+        _ = insets
+        return self
+    }
+
+    func listRowBackground<V: View>(_ view: V?) -> Self {
+        _ = view
+        return self
+    }
+
+    func accessibilityAction(named name: String, _ handler: @escaping @MainActor () -> Void) -> Self {
+        _ = (name, handler)
+        return self
+    }
+
+    func accessibilityAction(_ handler: @escaping @MainActor () -> Void) -> Self {
+        _ = handler
+        return self
+    }
+
+    func onGeometryChange<T: Equatable>(
+        for type: T.Type,
+        of transform: @escaping (GeometryProxy) -> T,
+        action: @escaping @MainActor (_ newValue: T) -> Void
+    ) -> Self {
+        _ = (type, transform, action)
+        return self
+    }
+
+    func onGeometryChange<T: Equatable>(
+        for type: T.Type,
+        of transform: @escaping (GeometryProxy) -> T,
+        action: @escaping @MainActor (_ oldValue: T, _ newValue: T) -> Void
+    ) -> Self {
+        _ = (type, transform, action)
+        return self
+    }
+
+    func alignmentGuide(
+        _ g: HorizontalAlignment,
+        computeValue: @escaping (ViewDimensions) -> CGFloat
+    ) -> Self {
+        _ = (g, computeValue)
+        return self
+    }
+
+    func alignmentGuide(
+        _ g: VerticalAlignment,
+        computeValue: @escaping (ViewDimensions) -> CGFloat
+    ) -> Self {
+        _ = (g, computeValue)
+        return self
+    }
+
+    func focusedSceneValue<T>(_ keyPath: WritableKeyPath<FocusedValues, T?>, _ value: T?) -> Self {
+        _ = (keyPath, value)
+        return self
+    }
+
+    func focusedValue<T>(_ keyPath: WritableKeyPath<FocusedValues, T?>, _ value: T?) -> Self {
+        _ = (keyPath, value)
+        return self
+    }
+}
+
+// MARK: - Additional SwiftUI Compatibility Types & Environment Keys
+
+public protocol DynamicProperty {}
+
+public enum ImageOrientation: String, Equatable, Hashable, Sendable {
+    case up, upMirrored, down, downMirrored, left, leftMirrored, right, rightMirrored
+}
+
+public extension Text {
+    enum TruncationMode: String, Equatable, Hashable, Sendable {
+        case head, tail, middle
+    }
+
+    enum Case: String, Equatable, Hashable, Sendable {
+        case uppercase, lowercase
+    }
+
+    init(_ key: LocalizedStringKey) {
+        self.init(key.stringValue)
+    }
+}
+
+public struct LocalizedStringKey: Equatable, Hashable, Sendable, ExpressibleByStringLiteral, ExpressibleByStringInterpolation {
+    public let stringValue: String
+
+    public init(_ value: String) {
+        self.stringValue = value
+    }
+
+    public init(stringLiteral value: String) {
+        self.stringValue = value
+    }
+
+    public struct StringInterpolation: StringInterpolationProtocol {
+        var output = ""
+        public init(literalCapacity: Int, interpolationCount: Int) {
+            output.reserveCapacity(literalCapacity)
+        }
+        public mutating func appendLiteral(_ literal: String) {
+            output.append(literal)
+        }
+        public mutating func appendInterpolation<T>(_ value: T) {
+            output.append(String(describing: value))
+        }
+    }
+
+    public init(stringInterpolation: StringInterpolation) {
+        self.stringValue = stringInterpolation.output
+    }
+}
+
+public struct LabelStyleDescriptor: Equatable, Hashable, Sendable {
+    public let name: String
+    public static let automatic = LabelStyleDescriptor(name: "automatic")
+    public static let titleOnly = LabelStyleDescriptor(name: "titleOnly")
+    public static let iconOnly = LabelStyleDescriptor(name: "iconOnly")
+    public static let titleAndIcon = LabelStyleDescriptor(name: "titleAndIcon")
+}
+
+public struct ProgressViewStyleDescriptor: Equatable, Hashable, Sendable {
+    public let name: String
+    public static let automatic = ProgressViewStyleDescriptor(name: "automatic")
+    public static let linear = ProgressViewStyleDescriptor(name: "linear")
+    public static let circular = ProgressViewStyleDescriptor(name: "circular")
+}
+
+public struct FormStyleDescriptor: Equatable, Hashable, Sendable {
+    public let name: String
+    public static let automatic = FormStyleDescriptor(name: "automatic")
+    public static let grouped = FormStyleDescriptor(name: "grouped")
+    public static let columns = FormStyleDescriptor(name: "columns")
+}
+
+public enum ScrollDismissesKeyboardMode: String, Equatable, Hashable, Sendable {
+    case automatic, immediately, interactively, never
+}
+
+public enum ScrollIndicatorVisibility: String, Equatable, Hashable, Sendable {
+    case automatic, visible, hidden, never
+}
+
+public struct SafeAreaRegions: OptionSet, Equatable, Hashable, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let container = SafeAreaRegions(rawValue: 1 << 0)
+    public static let keyboard = SafeAreaRegions(rawValue: 1 << 1)
+    public static let all: SafeAreaRegions = [.container, .keyboard]
+}
+
+public enum VerticalEdge: Int8, Equatable, Hashable, Sendable {
+    case top, bottom
+    public struct Set: OptionSet, Equatable, Hashable, Sendable {
+        public let rawValue: Int8
+        public init(rawValue: Int8) { self.rawValue = rawValue }
+        public static let top = VerticalEdge.Set(rawValue: 1 << 0)
+        public static let bottom = VerticalEdge.Set(rawValue: 1 << 1)
+        public static let all: VerticalEdge.Set = [.top, .bottom]
+    }
+}
+
+public struct LabeledContent<LabelView: View, Content: View>: View {
+    public let label: LabelView
+    public let content: Content
+
+    public init(_ title: String, value: String) where LabelView == Text, Content == Text {
+        self.label = Text(title)
+        self.content = Text(value)
+    }
+
+    public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
+        self.label = Text(title)
+        self.content = content()
+    }
+
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> LabelView) {
+        self.label = label()
+        self.content = content()
+    }
+
+    public var body: some View {
+        HStack(spacing: 8) {
+            label
+            Spacer()
+            content
+        }
+    }
+}
+
+// MARK: - ToolbarContent Protocol
+
+@MainActor @preconcurrency
+public protocol ToolbarContent: View {}
+
+public typealias ToolbarContentBuilder = ViewBuilder
+
+extension Never: ToolbarContent {}
+
+extension ToolbarItem: ToolbarContent {}
+
+extension ToolbarItemGroup: ToolbarContent {}
+
+public struct ToolbarItemGroup<Content: View>: View {
+    public let placement: ToolbarItemPlacement
+    public let content: Content
+
+    public init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> Content) {
+        self.placement = placement
+        self.content = content()
+    }
+
+    public var body: some View {
+        content
+    }
+}
+
+// MARK: - FocusedValues & Additional Environment Keys
+
+public protocol FocusedValueKey {
+    associatedtype Value
+}
+
+public struct FocusedValues {
+    private var storage: [ObjectIdentifier: Any] = [:]
+    public init() {}
+    public subscript<Key: FocusedValueKey>(key: Key.Type) -> Key.Value? {
+        get { storage[ObjectIdentifier(key)] as? Key.Value }
+        set { storage[ObjectIdentifier(key)] = newValue }
+    }
+}
+
+@propertyWrapper
+@MainActor @preconcurrency
+public struct FocusedValue<Value> {
+    private let keyPath: KeyPath<FocusedValues, Value?>
+    public init(_ keyPath: KeyPath<FocusedValues, Value?>) {
+        self.keyPath = keyPath
+    }
+    public var wrappedValue: Value? { nil }
+}
+
+@propertyWrapper
+@MainActor @preconcurrency
+public struct FocusedBinding<Value> {
+    private let keyPath: KeyPath<FocusedValues, Binding<Value>?>
+    public init(_ keyPath: KeyPath<FocusedValues, Binding<Value>?>) {
+        self.keyPath = keyPath
+    }
+    public var wrappedValue: Value? {
+        get { nil }
+        nonmutating set {}
+    }
+}
+
+public enum ScenePhase: String, Equatable, Hashable, Sendable {
+    case active, inactive, background
+}
+
+public enum DynamicTypeSize: Int, Comparable, Equatable, Hashable, Sendable, CaseIterable {
+    case xSmall, small, medium, large, xLarge, xxLarge, xxxLarge
+    case accessibility1, accessibility2, accessibility3, accessibility4, accessibility5
+    public static func < (lhs: DynamicTypeSize, rhs: DynamicTypeSize) -> Bool { lhs.rawValue < rhs.rawValue }
+    public var isAccessibilitySize: Bool { rawValue >= DynamicTypeSize.accessibility1.rawValue }
+}
+
+public enum ControlActiveState: String, Equatable, Hashable, Sendable {
+    case key, active, inactive
+}
+
+private struct ScenePhaseKey: EnvironmentKey {
+    static let defaultValue: ScenePhase = .active
+}
+
+private struct AccessibilityReduceMotionKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct DisplayScaleKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 2.0
+}
+
+private struct DynamicTypeSizeKey: EnvironmentKey {
+    static let defaultValue: DynamicTypeSize = .large
+}
+
+private struct ControlActiveStateKey: EnvironmentKey {
+    static let defaultValue: ControlActiveState = .key
+}
+
+public extension EnvironmentValues {
+    var scenePhase: ScenePhase {
+        get { self[ScenePhaseKey.self] }
+        set { self[ScenePhaseKey.self] = newValue }
+    }
+
+    var accessibilityReduceMotion: Bool {
+        get { self[AccessibilityReduceMotionKey.self] }
+        set { self[AccessibilityReduceMotionKey.self] = newValue }
+    }
+
+    var displayScale: CGFloat {
+        get { self[DisplayScaleKey.self] }
+        set { self[DisplayScaleKey.self] = newValue }
+    }
+
+    var dynamicTypeSize: DynamicTypeSize {
+        get { self[DynamicTypeSizeKey.self] }
+        set { self[DynamicTypeSizeKey.self] = newValue }
+    }
+
+    var controlActiveState: ControlActiveState {
+        get { self[ControlActiveStateKey.self] }
+        set { self[ControlActiveStateKey.self] = newValue }
+    }
+}

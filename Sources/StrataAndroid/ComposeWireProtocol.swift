@@ -116,7 +116,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.spacing = p.spacing
         self.padding = p.padding.map(WireInsets.init)
         self.fontSize = p.font?.pointSize
-        self.fontWeight = p.font?.weight.rawValue
+        self.fontWeight = p.font?.fontWeight.rawValue
         self.isMonospaced = p.font.map { $0.design == .monospaced }
         self.isBold = p.isBold
         self.isItalic = p.isItalic

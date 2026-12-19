@@ -66,6 +66,31 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.contentMode = nil
     }
 
+    public init(decorative name: String) {
+        self.source = .named(name)
+        self.rawData = nil
+        self.isResizable = false
+        self.contentMode = nil
+    }
+
+    #if canImport(CoreGraphics)
+    public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
+        _ = (scale, orientation)
+        self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))
+        self.rawData = nil
+        self.isResizable = false
+        self.contentMode = nil
+    }
+
+    public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
+        _ = (scale, orientation, label)
+        self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))
+        self.rawData = nil
+        self.isResizable = false
+        self.contentMode = nil
+    }
+    #endif
+
     private init(source: ImageSource, rawData: Data?, isResizable: Bool, contentMode: ContentMode?) {
         self.source = source
         self.rawData = rawData

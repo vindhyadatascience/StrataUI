@@ -41,17 +41,17 @@ public struct LinearGradient: _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let gradient: Gradient
-    public let startPoint: UnitPoint
-    public let endPoint: UnitPoint
+    nonisolated public let gradient: Gradient
+    nonisolated public let startPoint: UnitPoint
+    nonisolated public let endPoint: UnitPoint
 
-    public init(gradient: Gradient, startPoint: UnitPoint, endPoint: UnitPoint) {
+    nonisolated public init(gradient: Gradient, startPoint: UnitPoint, endPoint: UnitPoint) {
         self.gradient = gradient
         self.startPoint = startPoint
         self.endPoint = endPoint
     }
 
-    public init(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) {
+    nonisolated public init(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) {
         self.gradient = Gradient(colors: colors)
         self.startPoint = startPoint
         self.endPoint = endPoint
@@ -79,19 +79,19 @@ public struct RadialGradient: _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let gradient: Gradient
-    public let center: UnitPoint
-    public let startRadius: Double
-    public let endRadius: Double
+    nonisolated public let gradient: Gradient
+    nonisolated public let center: UnitPoint
+    nonisolated public let startRadius: Double
+    nonisolated public let endRadius: Double
 
-    public init(gradient: Gradient, center: UnitPoint, startRadius: Double, endRadius: Double) {
+    nonisolated public init(gradient: Gradient, center: UnitPoint, startRadius: Double, endRadius: Double) {
         self.gradient = gradient
         self.center = center
         self.startRadius = startRadius
         self.endRadius = endRadius
     }
 
-    public init(colors: [Color], center: UnitPoint, startRadius: Double, endRadius: Double) {
+    nonisolated public init(colors: [Color], center: UnitPoint, startRadius: Double, endRadius: Double) {
         self.gradient = Gradient(colors: colors)
         self.center = center
         self.startRadius = startRadius

@@ -1,9 +1,8 @@
 import Foundation
-
-// Cross-platform Uniform Type Identifiers & native file open/save dialog modifiers
-// (`.fileImporter` and `.fileExporter`) mapping to WinUI `FileOpenPicker`/`FileSavePicker`,
-// GTK4 `GtkFileDialog`, and Apple SwiftUI's native file dialogs.
-
+#if canImport(UniformTypeIdentifiers)
+@_exported import UniformTypeIdentifiers
+#else
+/// Cross-platform Uniform Type Identifier for non-Apple hosts (Windows, Linux, Android).
 public struct UTType: Equatable, Hashable, Sendable {
     public let identifier: String
     public let preferredFilenameExtension: String?
@@ -26,8 +25,11 @@ public struct UTType: Equatable, Hashable, Sendable {
     public static let commaSeparatedText = UTType(identifier: "public.comma-separated-values-text", preferredFilenameExtension: "csv")
     public static let png = UTType(identifier: "public.png", preferredFilenameExtension: "png")
     public static let pdf = UTType(identifier: "com.adobe.pdf", preferredFilenameExtension: "pdf")
+    public static let html = UTType(identifier: "public.html", preferredFilenameExtension: "html")
+    public static let svg = UTType(identifier: "public.svg-image", preferredFilenameExtension: "svg")
     public static let folder = UTType(identifier: "public.folder")
 }
+#endif
 
 /// SwiftUI-compatible document abstraction for `.fileExporter`.
 public protocol FileDocument: Sendable {

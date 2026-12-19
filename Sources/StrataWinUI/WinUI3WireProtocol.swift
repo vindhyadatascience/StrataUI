@@ -120,7 +120,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         if p.isBold == true {
             self.fluentFontWeight = "Bold"
         } else {
-            self.fluentFontWeight = p.font.map { WinUI3StyleRenderer.fluentFontWeight(for: $0.weight) }
+            self.fluentFontWeight = p.font.map { WinUI3StyleRenderer.fluentFontWeight(for: $0.fontWeight) }
         }
         self.fluentFontFamily = p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design) }
         self.isItalic = p.isItalic
