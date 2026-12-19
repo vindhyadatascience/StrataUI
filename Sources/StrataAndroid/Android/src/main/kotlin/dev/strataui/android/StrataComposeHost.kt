@@ -790,24 +790,65 @@ private fun StrataRenderNode(
 
         "tabView" -> {
             if (node.options.isNotEmpty()) {
-                Scaffold(
-                    modifier = baseModifier,
-                    bottomBar = {
-                        NavigationBar {
+                val selectedIdx = node.selectedIndex.coerceIn(0, node.options.lastIndex)
+                val style = node.tabViewStyle ?: "automatic"
+                if (style == "page") {
+                    Column(modifier = baseModifier.fillMaxSize()) {
+                        PrimaryTabRow(selectedTabIndex = selectedIdx) {
                             node.options.forEachIndexed { idx, tabTitle ->
-                                val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
-                                NavigationBarItem(
-                                    selected = idx == node.selectedIndex,
+                                Tab(
+                                    selected = idx == selectedIdx,
                                     onClick = { bridge.onSelectionChanged(handle, idx) },
-                                    icon = { Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle) },
-                                    label = { Text(tabTitle) },
+                                    text = { Text(tabTitle) },
                                 )
                             }
                         }
-                    },
-                ) { innerPadding ->
-                    Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-                        node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+                        }
+                    }
+                } else {
+                    BoxWithConstraints(modifier = baseModifier.fillMaxSize()) {
+                        val useRail = style != "tabBarOnly" && maxWidth >= 600.dp
+                        if (useRail) {
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                NavigationRail {
+                                    node.options.forEachIndexed { idx, tabTitle ->
+                                        val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
+                                        NavigationRailItem(
+                                            selected = idx == selectedIdx,
+                                            onClick = { bridge.onSelectionChanged(handle, idx) },
+                                            icon = { Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle) },
+                                            label = { Text(tabTitle) },
+                                        )
+                                    }
+                                }
+                                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                    node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+                                }
+                            }
+                        } else {
+                            Scaffold(
+                                modifier = Modifier.fillMaxSize(),
+                                bottomBar = {
+                                    NavigationBar {
+                                        node.options.forEachIndexed { idx, tabTitle ->
+                                            val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
+                                            NavigationBarItem(
+                                                selected = idx == selectedIdx,
+                                                onClick = { bridge.onSelectionChanged(handle, idx) },
+                                                icon = { Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle) },
+                                                label = { Text(tabTitle) },
+                                            )
+                                        }
+                                    }
+                                },
+                            ) { innerPadding ->
+                                Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+                                    node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+                                }
+                            }
+                        }
                     }
                 }
             } else {
@@ -855,6 +896,17 @@ private fun StrataRenderNode(
                         },
                     )
                 }
+            }
+        }
+
+        "group" -> {
+            val tapMod = if (node.gestureKind == "tap" && !node.isDisabled) {
+                baseModifier.clickable { bridge.onClick(handle) }
+            } else {
+                baseModifier
+            }
+            Box(modifier = tapMod) {
+                node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
             }
         }
 

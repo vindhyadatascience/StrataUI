@@ -319,6 +319,11 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         guard usesTabbedSelection, !entries.isEmpty else {
             var props = WidgetProperties()
             modifiers.applying(to: &props, environment: environment)
+            if props.tabViewStyleName == nil || props.tabViewStyleName == "automatic" {
+                if let envDefault = environment.defaultTabViewStyle, envDefault != "automatic" {
+                    props.tabViewStyleName = envDefault
+                }
+            }
             _ = reconciler.upsertWidget(
                 on: node,
                 descriptor: WidgetDescriptor(kind: .tabView, properties: props)
@@ -364,6 +369,11 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         props.tabIcons = entries.map { $0.systemImage ?? "" }
         props.selectedIndex = activeIndex
         modifiers.applying(to: &props, environment: environment)
+        if props.tabViewStyleName == nil || props.tabViewStyleName == "automatic" {
+            if let envDefault = environment.defaultTabViewStyle, envDefault != "automatic" {
+                props.tabViewStyleName = envDefault
+            }
+        }
 
         let selectionBinding = selection
         _ = reconciler.upsertWidget(

@@ -263,6 +263,53 @@ struct StrataAndroidBridgeTests {
         #expect(lightJSON.contains("Scheme: light | Taps: 1"))
     }
 
+    @Test("TabViewStyle (.sidebarAdaptable, .tabBarOnly, .page, environment default) and gestureKind serialize to Android wire payload")
+    func tabViewStyleAndGestureKindWirePayload() throws {
+        struct TabStyleScreen: View {
+            @State private var tab = 0
+            @State private var taps = 0
+
+            var body: some View {
+                VStack {
+                    TabView(selection: $tab) {
+                        Text("One").tabItem { Label("One", systemImage: "house") }.tag(0)
+                        Text("Two").tabItem { Label("Two", systemImage: "gear") }.tag(1)
+                    }
+                    .tabViewStyle(.tabBarOnly)
+
+                    TabView {
+                        Text("A").tabItem { Label("A", systemImage: "star") }.tag(0)
+                    }
+                    .tabViewStyle(.sidebarAdaptable)
+
+                    TabView {
+                        Text("Env").tabItem { Label("Env", systemImage: "doc") }.tag(0)
+                    }
+                    .strataDefaultTabViewStyle(.page)
+
+                    Text("Tap me")
+                        .onTapGesture { taps += 1 }
+                }
+            }
+        }
+
+        let sessionID = StrataAndroidSessionRegistry.shared.createSession {
+            TabStyleScreen()
+        }
+        defer { strata_android_destroy_session(sessionID) }
+
+        let ptr = try #require(strata_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        strata_android_string_free(ptr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let tabViews = batch.mutations.compactMap(\.widget).filter { $0.kind == "tabView" }
+        #expect(tabViews.map(\.tabViewStyle) == ["tabBarOnly", "sidebarAdaptable", "page"])
+
+        let tapGroup = try #require(batch.mutations.compactMap(\.widget).first { $0.kind == "group" && $0.gestureKind == "tap" })
+        #expect(tapGroup.gestureKind == "tap")
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through StrataAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {

@@ -296,5 +296,34 @@ class StrataStoreTest {
         val image = store.nodes[23L]
         assertEquals("iVBORw0KGgo=", image?.imageDataBase64)
         assertEquals("fill", image?.imageContentMode)
+
+        val tabAndGestureBatch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 24,
+              "widget": {
+                "kind": "tabView",
+                "tabViewStyle": "tabBarOnly",
+                "options": ["One", "Two"],
+                "selectedIndex": 0
+              }
+            },
+            {
+              "op": "create",
+              "handle": 25,
+              "widget": {
+                "kind": "group",
+                "gestureKind": "tap"
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+        store.applyMutationBatchJson(tabAndGestureBatch)
+        assertEquals("tabBarOnly", store.nodes[24L]?.tabViewStyle)
+        assertEquals("tap", store.nodes[25L]?.gestureKind)
     }
 }

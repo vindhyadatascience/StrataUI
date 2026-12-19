@@ -295,6 +295,8 @@ struct StrataWinUIBridgeTests {
 
         #expect(payload(.group) { $0.gestureKind = "tap" }.gestureKind == "tap")
         #expect(payload(.nativeHost) { $0.nativeViewType = "MapView" }.nativeViewType == "MapView")
+        #expect(payload(.tabView) { $0.tabViewStyleName = "tabBarOnly" }.tabViewStyle == "tabBarOnly")
+        #expect(payload(.tabView) { $0.tabViewStyleName = "sidebarAdaptable" }.tabViewStyle == "sidebarAdaptable")
     }
 
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)

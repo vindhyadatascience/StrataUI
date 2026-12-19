@@ -159,6 +159,7 @@ public sealed class StrataWinUIStoreTests
                 "nativeControl": "Microsoft.UI.Xaml.Controls.TabView",
                 "options": ["Home", "Settings"],
                 "tabGlyphs": ["\uE80F", "\uE713"],
+                "tabViewStyle": "sidebarAdaptable",
                 "selectedIndex": 1
               }
             },
@@ -200,6 +201,7 @@ public sealed class StrataWinUIStoreTests
 
         Assert.Equal(new[] { "Home", "Settings" }, store.Nodes[11].Options);
         Assert.Equal(2, store.Nodes[11].TabGlyphs?.Count);
+        Assert.Equal("sidebarAdaptable", store.Nodes[11].TabViewStyle);
         Assert.Equal(1, store.Nodes[11].SelectedIndex);
 
         Assert.Equal("#FFFF8C1A", store.Nodes[12].BorderHex);

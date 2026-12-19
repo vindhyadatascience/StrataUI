@@ -109,22 +109,6 @@ public sealed class StrataWinUIRenderer
                     backBtn.Click += (_, _) => _events.SendClick(parentHandle);
                     panel.Children.Add(backBtn);
                 }
-                else if (parentNode.Kind == "tabView" && parentNode.Options is { Count: > 0 } tabTitles)
-                {
-                    var tabBar = new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal,
-                        Spacing = 6,
-                    };
-                    for (var i = 0; i < tabTitles.Count; i++)
-                    {
-                        var idx = i;
-                        var tabBtn = new Button { Content = tabTitles[i] };
-                        tabBtn.Click += (_, _) => _events.SendSelectionChanged(parentHandle, idx);
-                        tabBar.Children.Add(tabBtn);
-                    }
-                    panel.Children.Add(tabBar);
-                }
                 foreach (var child in childElements)
                 {
                     panel.Children.Add(child);
@@ -144,13 +128,20 @@ public sealed class StrataWinUIRenderer
                 break;
 
             case NavigationView navView:
-                if (childElements.Count > 0)
+                if (parentNode.Kind == "tabView")
                 {
-                    navView.PaneCustomContent = childElements[0];
+                    navView.Content = childElements.FirstOrDefault();
                 }
-                if (childElements.Count > 1)
+                else
                 {
-                    navView.Content = childElements[1];
+                    if (childElements.Count > 0)
+                    {
+                        navView.PaneCustomContent = childElements[0];
+                    }
+                    if (childElements.Count > 1)
+                    {
+                        navView.Content = childElements[1];
+                    }
                 }
                 break;
 
@@ -565,6 +556,26 @@ public sealed class StrataWinUIRenderer
                 return new StackPanel { Orientation = Orientation.Vertical };
 
             case "tabView":
+            {
+                var nav = new NavigationView
+                {
+                    IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
+                    IsSettingsVisible = false,
+                    ExpandedModeThresholdWidth = 720,
+                    OpenPaneLength = 200,
+                };
+                nav.SelectionChanged += (_, args) =>
+                {
+                    if (!_isApplyingProperties &&
+                        args.SelectedItem is NavigationViewItem selectedItem &&
+                        selectedItem.Tag is int idx)
+                    {
+                        _events.SendSelectionChanged(handle, idx);
+                    }
+                };
+                return nav;
+            }
+
             case "window":
                 return new StackPanel { Orientation = Orientation.Vertical };
 
@@ -814,6 +825,50 @@ public sealed class StrataWinUIRenderer
                             break;
                     }
                     break;
+
+                case NavigationView navView when node.Kind == "tabView":
+                {
+                    var style = node.TabViewStyle ?? "automatic";
+                    navView.PaneDisplayMode = style switch
+                    {
+                        "tabBarOnly" or "page" => NavigationViewPaneDisplayMode.Top,
+                        _ => NavigationViewPaneDisplayMode.Auto,
+                    };
+                    navView.IsPaneToggleButtonVisible = navView.PaneDisplayMode != NavigationViewPaneDisplayMode.Top;
+                    if (node.Options is { Count: > 0 } options)
+                    {
+                        var glyphs = node.TabGlyphs;
+                        var sig = string.Join("\u001F", options) + "|" + (glyphs is null ? "" : string.Join("\u001F", glyphs));
+                        if (!string.Equals(navView.Tag as string, sig, StringComparison.Ordinal))
+                        {
+                            navView.MenuItems.Clear();
+                            for (var i = 0; i < options.Count; i++)
+                            {
+                                var item = new NavigationViewItem
+                                {
+                                    Content = options[i],
+                                    Tag = i,
+                                };
+                                if (glyphs is not null && i < glyphs.Count && !string.IsNullOrEmpty(glyphs[i]))
+                                {
+                                    item.Icon = new FontIcon
+                                    {
+                                        FontFamily = new FontFamily("Segoe Fluent Icons"),
+                                        Glyph = glyphs[i],
+                                    };
+                                }
+                                navView.MenuItems.Add(item);
+                            }
+                            navView.Tag = sig;
+                        }
+                        if (node.SelectedIndex >= 0 && node.SelectedIndex < navView.MenuItems.Count &&
+                            !ReferenceEquals(navView.SelectedItem, navView.MenuItems[node.SelectedIndex]))
+                        {
+                            navView.SelectedItem = navView.MenuItems[node.SelectedIndex];
+                        }
+                    }
+                    break;
+                }
 
                 case Expander expander:
                     expander.Header = node.Title ?? string.Empty;

@@ -59,6 +59,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let buttonRole: String?
     public let buttonStyle: String?
     public let pickerStyle: String?
+    public let tabViewStyle: String?
+    public let gestureKind: String?
+    public let nativeViewType: String?
     public let spacing: Double?
     public let padding: WireInsets?
     public let width: Double?
@@ -133,6 +136,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.buttonRole = p.buttonRole
         self.buttonStyle = p.buttonStyleName
         self.pickerStyle = p.pickerStyleName
+        self.tabViewStyle = p.tabViewStyleName
+        self.gestureKind = p.gestureKind
+        self.nativeViewType = p.nativeViewType
         self.spacing = p.spacing
         self.padding = p.padding.map(WireInsets.init)
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }

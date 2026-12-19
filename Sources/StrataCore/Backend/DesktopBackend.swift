@@ -179,6 +179,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var textFieldStyleName: String?
     public var pickerStyleName: String?
     public var listStyleName: String?
+    public var tabViewStyleName: String?
     public var searchText: String?
     public var searchPrompt: String?
     public var badgeText: String?

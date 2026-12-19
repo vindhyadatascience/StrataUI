@@ -260,5 +260,57 @@ struct GTK4LiveBackendTests {
 
         #expect(backend.liveLabelText(for: labelHandle) == "Async: Ready")
     }
+
+    @Test("Live GTK4 TabView honors .tabViewStyle (sidebar default vs .tabBarOnly) and switches tabs on click")
+    func liveGTK4AdaptiveTabViewStyle() {
+        struct AdaptiveGTKTabView: View {
+            @State private var selected = 0
+            @State private var topOnly = false
+
+            var body: some View {
+                VStack {
+                    Button("Toggle Style") { topOnly.toggle() }
+                    if topOnly {
+                        TabView(selection: $selected) {
+                            Text("Tab Zero").tabItem { Label("Home", systemImage: "house") }.tag(0)
+                            Text("Tab One").tabItem { Label("Settings", systemImage: "gear") }.tag(1)
+                        }
+                        .tabViewStyle(.tabBarOnly)
+                    } else {
+                        TabView(selection: $selected) {
+                            Text("Tab Zero").tabItem { Label("Home", systemImage: "house") }.tag(0)
+                            Text("Tab One").tabItem { Label("Settings", systemImage: "gear") }.tag(1)
+                        }
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(AdaptiveGTKTabView())
+
+        let root = backend.currentRoot!
+        let children = backend.children(of: root)
+        let toggleBtn = children[0]
+        let defaultTabView = children[1]
+
+        // Default on Linux desktop: sidebar (horizontal outer box)
+        #expect(backend.liveTabViewIsSidebar(for: defaultTabView) == true)
+        let firstLabel = backend.children(of: defaultTabView)[0]
+        #expect(backend.liveLabelText(for: firstLabel) == "Tab Zero")
+
+        // Click second native GTK tab button -> switches content to "Tab One"
+        backend.emitNativeTabSelect(for: defaultTabView, index: 1)
+        let secondLabel = backend.children(of: defaultTabView)[0]
+        #expect(backend.liveLabelText(for: secondLabel) == "Tab One")
+
+        // Flip to .tabViewStyle(.tabBarOnly) -> top tab bar (vertical outer box)
+        backend.emitNativeClick(for: toggleBtn)
+        let topBarTabView = backend.children(of: root)[1]
+        #expect(backend.liveTabViewIsSidebar(for: topBarTabView) == false)
+    }
     #endif
 }

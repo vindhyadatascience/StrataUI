@@ -204,6 +204,8 @@ public final class GTK4AdwaitaBackend: StrataBackend {
     private var doubleSignalIDs: [WidgetHandle: gulong] = [:]
     private var selectionSignalIDs: [WidgetHandle: gulong] = [:]
     private var lastDropdownOptions: [WidgetHandle: [String]] = [:]
+    private var tabSwitcherBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var tabContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     var onRootChanged: ((UnsafeMutablePointer<GtkWidget>?) -> Void)?
     #endif
 
@@ -272,6 +274,8 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             strata_unref_widget(ptr)
         }
         lastDropdownOptions.removeValue(forKey: handle)
+        tabSwitcherBoxes.removeValue(forKey: handle)
+        tabContentBoxes.removeValue(forKey: handle)
         callbackContexts.removeValue(forKey: handle)
         #endif
     }
@@ -286,9 +290,19 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         }
         let childPtrs: [UnsafeMutablePointer<GtkWidget>?] = children.map { nativePointers[$0] }
         switch descriptor.kind {
-        case .vStack, .hStack, .grid, .gridRow, .lazyVGrid, .lazyHGrid, .table, .tableRow, .form, .group, .section, .tabView, .navigationStack, .toolbar, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions, .inspector:
+        case .vStack, .hStack, .grid, .gridRow, .lazyVGrid, .lazyHGrid, .table, .tableRow, .form, .group, .section, .navigationStack, .toolbar, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions, .inspector:
             childPtrs.withUnsafeBufferPointer { buf in
                 strata_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
+            }
+        case .tabView:
+            if let contentBox = tabContentBoxes[parent] {
+                childPtrs.withUnsafeBufferPointer { buf in
+                    strata_box_clear_and_append(contentBox, buf.baseAddress, Int32(buf.count))
+                }
+            } else {
+                childPtrs.withUnsafeBufferPointer { buf in
+                    strata_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
+                }
             }
         case .hSplitView, .vSplitView:
             let startChild = childPtrs.count > 0 ? childPtrs[0] : nil
@@ -565,6 +579,19 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .gauge else { return nil }
         return strata_level_bar_get_value(ptr)
     }
+
+    /// Returns `true` when the live GTK4 `TabView` is presenting a left sidebar, `false` for a top tab bar.
+    public func liveTabViewIsSidebar(for handle: WidgetHandle) -> Bool? {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .tabView else { return nil }
+        return strata_box_is_horizontal(ptr) != 0
+    }
+
+    /// Emits a real GTK4 `"clicked"` signal on the `index`-th tab button of a live `TabView`.
+    public func emitNativeTabSelect(for handle: WidgetHandle, index: Int) {
+        guard let switcher = tabSwitcherBoxes[handle],
+              let btn = strata_box_nth_child(switcher, Int32(index)) else { return }
+        strata_simulate_button_click(btn)
+    }
     #endif
 
     // MARK: - Signal Handlers
@@ -663,9 +690,13 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4)
         case .contentUnavailable:
             return adw_status_page_new()
-        case .vStack, .grid, .lazyVGrid, .table, .form, .section, .group, .tabView, .navigationStack, .toolbar, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions:
+        case .vStack, .grid, .lazyVGrid, .table, .form, .section, .group, .navigationStack, .toolbar, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
             return gtk_box_new(GTK_ORIENTATION_VERTICAL, spacing)
+        case .tabView:
+            // Adaptive container: outer box orientation flips between horizontal (sidebar + content)
+            // and vertical (top tab bar + content) according to tabViewStyleName.
+            return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8)
         case .hStack, .gridRow, .lazyHGrid, .inspector, .tableRow:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, spacing)
@@ -780,6 +811,63 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         case .vStack, .hStack:
             if let spacing = props.spacing {
                 strata_box_set_spacing(ptr, Int32(spacing))
+            }
+        case .tabView:
+            let useTopBar = props.tabViewStyleName == "tabBarOnly" || props.tabViewStyleName == "page"
+            strata_box_set_orientation(ptr, useTopBar ? 0 : 1)
+            let switcher: UnsafeMutablePointer<GtkWidget>
+            let contentBox: UnsafeMutablePointer<GtkWidget>
+            if let existingSwitcher = tabSwitcherBoxes[handle], let existingContent = tabContentBoxes[handle] {
+                switcher = existingSwitcher
+                contentBox = existingContent
+            } else {
+                guard let newSwitcher = gtk_box_new(useTopBar ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL, 4),
+                      let newContent = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0) else {
+                    break
+                }
+                gtk_widget_set_hexpand(newContent, 1)
+                gtk_widget_set_vexpand(newContent, 1)
+                var pair: [UnsafeMutablePointer<GtkWidget>?] = [newSwitcher, newContent]
+                pair.withUnsafeBufferPointer { buf in
+                    strata_box_clear_and_append(ptr, buf.baseAddress, Int32(buf.count))
+                }
+                tabSwitcherBoxes[handle] = newSwitcher
+                tabContentBoxes[handle] = newContent
+                switcher = newSwitcher
+                contentBox = newContent
+            }
+            _ = contentBox
+            strata_box_set_orientation(switcher, useTopBar ? 1 : 0)
+            let options = props.options ?? []
+            let icons = props.tabIcons ?? []
+            let selectedIndex = props.selectedIndex ?? 0
+            let rawCtx = callbackContexts[handle].map { Unmanaged.passUnretained($0).toOpaque() }
+            var buttons: [UnsafeMutablePointer<GtkWidget>?] = []
+            for (idx, title) in options.enumerated() {
+                let rawIcon = idx < icons.count ? icons[idx] : ""
+                let iconName = rawIcon.isEmpty ? "" : Self.freedesktopIconName(for: rawIcon)
+                let btn = title.withCString { titlePtr in
+                    iconName.withCString { iconPtr in
+                        strata_tab_button_new(
+                            titlePtr,
+                            iconPtr,
+                            idx == selectedIndex ? 1 : 0,
+                            { raw, tabIdx in
+                                guard let raw else { return }
+                                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                                MainActor.assumeIsolated {
+                                    box.backend?.handleNativeSelectionChange(box.handle, index: Int(tabIdx))
+                                }
+                            },
+                            rawCtx,
+                            Int32(idx)
+                        )
+                    }
+                }
+                buttons.append(btn)
+            }
+            buttons.withUnsafeBufferPointer { buf in
+                strata_box_clear_and_append(switcher, buf.baseAddress, Int32(buf.count))
             }
         default:
             break

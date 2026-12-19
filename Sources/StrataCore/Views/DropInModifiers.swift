@@ -37,6 +37,61 @@ public struct ListStyleDescriptor: Equatable, Hashable, Sendable {
     public static let sidebar = ListStyleDescriptor(name: "sidebar")
 }
 
+// MARK: - TabViewStyle (SwiftUI Drop-In + Adaptive Presentation)
+
+public protocol TabViewStyle: Sendable {
+    nonisolated var tabViewStyleName: String { get }
+}
+
+public struct DefaultTabViewStyle: TabViewStyle, Equatable, Hashable, Sendable {
+    nonisolated public var tabViewStyleName: String { "automatic" }
+    nonisolated public init() {}
+}
+
+public struct SidebarAdaptableTabViewStyle: TabViewStyle, Equatable, Hashable, Sendable {
+    nonisolated public var tabViewStyleName: String { "sidebarAdaptable" }
+    nonisolated public init() {}
+}
+
+public struct TabBarOnlyTabViewStyle: TabViewStyle, Equatable, Hashable, Sendable {
+    nonisolated public var tabViewStyleName: String { "tabBarOnly" }
+    nonisolated public init() {}
+}
+
+public struct PageTabViewStyle: TabViewStyle, Equatable, Hashable, Sendable {
+    public enum IndexDisplayMode: String, Equatable, Hashable, Sendable {
+        case automatic
+        case always
+        case never
+    }
+
+    nonisolated public let indexDisplayMode: IndexDisplayMode
+    nonisolated public var tabViewStyleName: String { "page" }
+
+    nonisolated public init(indexDisplayMode: IndexDisplayMode = .automatic) {
+        self.indexDisplayMode = indexDisplayMode
+    }
+}
+
+public extension TabViewStyle where Self == DefaultTabViewStyle {
+    nonisolated static var automatic: DefaultTabViewStyle { DefaultTabViewStyle() }
+}
+
+public extension TabViewStyle where Self == SidebarAdaptableTabViewStyle {
+    nonisolated static var sidebarAdaptable: SidebarAdaptableTabViewStyle { SidebarAdaptableTabViewStyle() }
+}
+
+public extension TabViewStyle where Self == TabBarOnlyTabViewStyle {
+    nonisolated static var tabBarOnly: TabBarOnlyTabViewStyle { TabBarOnlyTabViewStyle() }
+}
+
+public extension TabViewStyle where Self == PageTabViewStyle {
+    nonisolated static var page: PageTabViewStyle { PageTabViewStyle() }
+    nonisolated static func page(indexDisplayMode: PageTabViewStyle.IndexDisplayMode) -> PageTabViewStyle {
+        PageTabViewStyle(indexDisplayMode: indexDisplayMode)
+    }
+}
+
 // MARK: - Animation & Transition Descriptors
 
 public struct Animation: Equatable, Hashable, Sendable {
@@ -221,6 +276,15 @@ public extension View {
 
     func listStyle(_ style: ListStyleDescriptor) -> ModifierView<Self> {
         ModifierView(content: self) { $0.listStyleName = style.name }
+    }
+
+    func tabViewStyle<S: TabViewStyle>(_ style: S) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.tabViewStyleName = style.tabViewStyleName }
+    }
+
+    /// Sets the default `TabViewStyle` used by descendant `TabView`s whose style is `.automatic`.
+    func strataDefaultTabViewStyle<S: TabViewStyle>(_ style: S) -> EnvironmentModifierView<Self> {
+        environment(\.defaultTabViewStyle, style.tabViewStyleName)
     }
 
     func bold(_ isActive: Bool = true) -> ModifierView<Self> {
