@@ -28,9 +28,36 @@ class StrataJniBridge(
     companion object {
         const val EXPECTED_ABI_VERSION = 1
 
+        @JvmStatic
+        private external fun nativeBindAppLibrary(libraryName: String): Boolean
+
+        @JvmStatic
+        private external fun nativeCreateSession(factorySymbol: String): Long
+
+        /**
+         * Loads the Swift-compiled app library and `libstrata_jni.so`, then binds the
+         * `strata_android_*` symbols across Android's Bionic `RTLD_LOCAL` linker namespace.
+         * Must be called on the Android Main Looper thread before any background thread touches Swift.
+         */
         fun loadNativeLibraries(appLibraryName: String = "StrataApp") {
             System.loadLibrary(appLibraryName)
             System.loadLibrary("strata_jni")
+            check(nativeBindAppLibrary(appLibraryName)) {
+                "Failed to bind strata_android_* exports from lib$appLibraryName.so"
+            }
+        }
+
+        /**
+         * Invokes an exported Swift `@_cdecl` session factory function (for example
+         * `"strata_demo_create_android_session"`) inside the loaded app library without requiring
+         * any app-specific C/C++ JNI glue.
+         */
+        fun createSession(factorySymbol: String): Long {
+            val sessionId = nativeCreateSession(factorySymbol)
+            check(sessionId > 0L) {
+                "Swift session factory '$factorySymbol' returned invalid session ID $sessionId"
+            }
+            return sessionId
         }
     }
 

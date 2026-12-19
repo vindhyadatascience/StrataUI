@@ -24,3 +24,14 @@ DerivedData/
 # .NET (WinUI 3 host) build outputs
 **/WinUIHost/**/bin/
 **/WinUIHost/**/obj/
+
+# Android Gradle build outputs & staged native Swift .so libraries
+Sources/StrataAndroid/Android/.gradle/
+Sources/StrataAndroid/Android/build/
+Sources/StrataAndroid/Android/.cxx/
+Sources/StrataAndroid/Android/local.properties
+Examples/AndroidDemo/.gradle/
+Examples/AndroidDemo/**/build/
+Examples/AndroidDemo/.cxx/
+Examples/AndroidDemo/local.properties
+Examples/AndroidDemo/app/src/main/jniLibs/

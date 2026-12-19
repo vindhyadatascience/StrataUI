@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.1.0"
 }
 
+group = "dev.strataui"
+version = "0.1.0"
+
 android {
     namespace = "dev.strataui.android"
     compileSdk = 35

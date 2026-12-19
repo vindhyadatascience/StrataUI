@@ -169,6 +169,8 @@ jobs:
         run: gradle -p Sources/StrataAndroid/Android testDebugUnitTest --stacktrace
       - name: Assemble Android library (Kotlin Compose Material 3 + NDK strata_jni.c)
         run: gradle -p Sources/StrataAndroid/Android assembleDebug --stacktrace
+      - name: Assemble Android Demo APK (Examples/AndroidDemo)
+        run: gradle -p Examples/AndroidDemo assembleDebug --stacktrace
 
   android-swift-cross:
     name: Android Swift Cross-Compile (Swift 6.4.4, aarch64-android28)
