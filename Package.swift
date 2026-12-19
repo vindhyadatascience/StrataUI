@@ -1,12 +1,29 @@
 // swift-tools-version: 6.2
+import Foundation
 import PackageDescription
+
+let includeSwiftUIShim: Bool = {
+    #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+    return true
+    #else
+    return ProcessInfo.processInfo.environment["STRATA_SWIFTUI_SHIM"] == "1"
+    #endif
+}()
 
 var strataGTKDependencies: [Target.Dependency] = ["StrataCore"]
 #if os(Linux)
-strataGTKDependencies.append("CGTK4Adwaita")
+strataGTKDependencies.append(.target(name: "CGTK4Adwaita", condition: .when(platforms: [.linux])))
 #endif
 
-var dropInSampleDependencies: [Target.Dependency] = []
+var dropInSampleDependencies: [Target.Dependency] = [
+    .target(name: "StrataUI", condition: .when(platforms: [.android, .windows, .linux])),
+]
+var dropInSampleSwiftSettings: [SwiftSetting] = [
+    .unsafeFlags(
+        ["-module-alias", "SwiftUI=StrataUI"],
+        .when(platforms: [.android, .windows, .linux])
+    ),
+]
 var testDependencies: [Target.Dependency] = [
     "StrataCore",
     "StrataAdaptive",
@@ -14,14 +31,11 @@ var testDependencies: [Target.Dependency] = [
     "StrataWinUI",
     "StrataGTK",
     "StrataUI",
+    "StrataCLICore",
     "DropInSwiftUISample",
 ]
 #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
 testDependencies.append("Combine") // the Combine shim; Apple hosts use real Combine
-#endif
-
-#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
-dropInSampleDependencies.append("SwiftUI")
 #endif
 
 var packageTargets: [Target] = [
@@ -83,16 +97,28 @@ var packageTargets: [Target] = [
     ),
     // Unmodified `import SwiftUI` sample target:
     // - Compiles against real Apple SwiftUI on macOS/iOS
-    // - Compiles against the StrataUI `SwiftUI` shim on Linux, Windows, and Android
+    // - Compiles against StrataUI (via -module-alias SwiftUI=StrataUI) on Linux, Windows, and Android,
+    //   including when cross-compiled from macOS with `--swift-sdk`.
     .target(
         name: "DropInSwiftUISample",
         dependencies: dropInSampleDependencies,
-        path: "Examples/DropInSwiftUISample"
+        path: "Examples/DropInSwiftUISample",
+        swiftSettings: dropInSampleSwiftSettings
     ),
     .executableTarget(
         name: "CounterDemo",
         dependencies: ["StrataCore", "StrataAdaptive"],
         path: "Examples/CounterDemo"
+    ),
+    // Cross-platform toolchain manager & build CLI (`strata doctor`, `strata sdk`, `strata build`).
+    .target(
+        name: "StrataCLICore",
+        path: "Sources/StrataCLICore"
+    ),
+    .executableTarget(
+        name: "strata",
+        dependencies: ["StrataCLICore"],
+        path: "Sources/StrataCLI"
     ),
     // Live dynamic-library demo exporting C-ABI symbols (`strata_winui_*`, `strata_android_*`,
     // and `strata_demo_create_*`) for end-to-end P/Invoke (Windows) and JNI (Linux/Android) tests.
@@ -108,23 +134,23 @@ var packageTargets: [Target] = [
     ),
 ]
 
-#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
-packageTargets.append(
-    .target(
-        name: "SwiftUI",
-        dependencies: ["StrataUI"],
-        path: "Sources/SwiftUIShim"
+if includeSwiftUIShim {
+    packageTargets.append(
+        .target(
+            name: "SwiftUI",
+            dependencies: ["StrataUI"],
+            path: "Sources/SwiftUIShim"
+        )
     )
-)
-// Combine drop-in: ObservableObject / @Published for files that `import Combine` (strata-7f4.2).
-packageTargets.append(
-    .target(
-        name: "Combine",
-        dependencies: ["StrataCore"],
-        path: "Sources/CombineShim"
+    // Combine drop-in: ObservableObject / @Published for files that `import Combine` (strata-7f4.2).
+    packageTargets.append(
+        .target(
+            name: "Combine",
+            dependencies: ["StrataCore"],
+            path: "Sources/CombineShim"
+        )
     )
-)
-#endif
+}
 
 #if os(Linux)
 packageTargets.append(
@@ -155,11 +181,13 @@ var packageProducts: [Product] = [
     .library(name: "StrataGTK", targets: ["StrataGTK"]),
     .library(name: "StrataAndroid", targets: ["StrataAndroid"]),
     .library(name: "StrataApp", type: .dynamic, targets: ["StrataApp", "StrataWinUI", "StrataAndroid"]),
+    .executable(name: "strata", targets: ["strata"]),
 ]
 
-#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
-packageProducts.append(.library(name: "SwiftUI", targets: ["SwiftUI"]))
-#endif
+if includeSwiftUIShim {
+    packageProducts.append(.library(name: "SwiftUI", targets: ["SwiftUI"]))
+    packageProducts.append(.library(name: "Combine", targets: ["Combine"]))
+}
 
 let package = Package(
     name: "StrataUI",

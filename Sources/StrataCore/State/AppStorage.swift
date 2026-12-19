@@ -131,6 +131,58 @@ public extension EnvironmentValues {
 
 // MARK: - @AppStorage
 
+@MainActor
+private final class PreferencesChangeHub {
+    static let shared = PreferencesChangeHub()
+
+    private struct Subscription {
+        let token: UUID
+        weak var node: ViewNode?
+    }
+
+    private struct Key: Hashable {
+        let storeID: ObjectIdentifier
+        let prefKey: String
+    }
+
+    private var subscribers: [Key: [Subscription]] = [:]
+
+    func subscribe(store: any PreferencesStore, key: String, node: ViewNode) -> UUID {
+        let mapKey = Key(storeID: ObjectIdentifier(store), prefKey: key)
+        let token = UUID()
+        var list = subscribers[mapKey] ?? []
+        list.removeAll { $0.node == nil }
+        list.append(Subscription(token: token, node: node))
+        subscribers[mapKey] = list
+        return token
+    }
+
+    func unsubscribe(store: any PreferencesStore, key: String, token: UUID) {
+        let mapKey = Key(storeID: ObjectIdentifier(store), prefKey: key)
+        guard var list = subscribers[mapKey] else { return }
+        list.removeAll { $0.token == token || $0.node == nil }
+        if list.isEmpty {
+            subscribers.removeValue(forKey: mapKey)
+        } else {
+            subscribers[mapKey] = list
+        }
+    }
+
+    func notify(store: any PreferencesStore, key: String) {
+        let mapKey = Key(storeID: ObjectIdentifier(store), prefKey: key)
+        guard var list = subscribers[mapKey] else { return }
+        list.removeAll { $0.node == nil }
+        if list.isEmpty {
+            subscribers.removeValue(forKey: mapKey)
+            return
+        }
+        subscribers[mapKey] = list
+        for sub in list {
+            sub.node?.markDirty()
+        }
+    }
+}
+
 private final class AppStorageLocation<Value> {
     let key: String
     let defaultValue: Value
@@ -139,6 +191,8 @@ private final class AppStorageLocation<Value> {
 
     private var _store: (any PreferencesStore)?
     private weak var _ownerNode: ViewNode?
+    private var _subscriptionToken: UUID?
+    private var _subscribedStore: (any PreferencesStore)?
 
     init(
         key: String,
@@ -171,18 +225,40 @@ private final class AppStorageLocation<Value> {
 
     @MainActor
     func setValue(_ newValue: Value) {
-        writeToStore(resolvedStore, newValue, key)
+        let activeStore = resolvedStore
+        writeToStore(activeStore, newValue, key)
         _ownerNode?.markDirty()
+        PreferencesChangeHub.shared.notify(store: activeStore, key: key)
     }
 
     @MainActor
     func setStore(_ store: any PreferencesStore) {
         _store = store
+        refreshSubscription()
     }
 
     @MainActor
     func setOwnerNode(_ node: ViewNode) {
         _ownerNode = node
+        refreshSubscription()
+    }
+
+    @MainActor
+    private func refreshSubscription() {
+        if let prevToken = _subscriptionToken, let prevStore = _subscribedStore {
+            PreferencesChangeHub.shared.unsubscribe(store: prevStore, key: key, token: prevToken)
+            _subscriptionToken = nil
+            _subscribedStore = nil
+        }
+        guard let node = _ownerNode else { return }
+        let activeStore = resolvedStore
+        let token = PreferencesChangeHub.shared.subscribe(store: activeStore, key: key, node: node)
+        _subscriptionToken = token
+        _subscribedStore = activeStore
+        let prefKey = key
+        node.cleanupActions.append {
+            PreferencesChangeHub.shared.unsubscribe(store: activeStore, key: prefKey, token: token)
+        }
     }
 }
 

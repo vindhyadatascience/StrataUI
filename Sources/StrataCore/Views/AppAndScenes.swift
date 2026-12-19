@@ -339,3 +339,173 @@ public protocol App {
     @SceneBuilder var body: Self.Body { get }
     nonisolated init()
 }
+
+// MARK: - Reactive App & Scene Hosting
+
+@MainActor
+protocol _SceneContentProvider {
+    func _extractPrimarySceneView() -> AnyView?
+}
+
+extension Scene {
+    @MainActor
+    func _resolvePrimarySceneView() -> AnyView? {
+        if let provider = self as? any _SceneContentProvider {
+            return provider._extractPrimarySceneView()
+        }
+        return body._resolvePrimarySceneView()
+    }
+}
+
+extension Never: _SceneContentProvider {
+    func _extractPrimarySceneView() -> AnyView? { nil }
+}
+
+extension WindowGroup: _SceneContentProvider {
+    func _extractPrimarySceneView() -> AnyView? {
+        AnyView(content())
+    }
+}
+
+extension Window: _SceneContentProvider {
+    func _extractPrimarySceneView() -> AnyView? {
+        AnyView(content())
+    }
+}
+
+extension Settings: _SceneContentProvider {
+    func _extractPrimarySceneView() -> AnyView? {
+        AnyView(content())
+    }
+}
+
+extension TupleScene: _SceneContentProvider {
+    func _extractPrimarySceneView() -> AnyView? {
+        var fallback: AnyView?
+        for scene in repeat each scenes {
+            if let view = scene._resolvePrimarySceneView() {
+                if scene is any _PrimaryWindowScene {
+                    return view
+                }
+                if fallback == nil {
+                    fallback = view
+                }
+            }
+        }
+        return fallback
+    }
+}
+
+@MainActor
+private protocol _PrimaryWindowScene {}
+
+extension WindowGroup: _PrimaryWindowScene {}
+
+/// Reconcilable root view that hosts a SwiftUI `App` struct so `@State`, `@StateObject`,
+/// `@ObservedObject`, `@AppStorage`, `@SceneStorage`, and `@Observable` properties declared on
+/// the `App` persist across renders and re-evaluate `app.body` whenever mutated.
+public struct AppSceneView<A: App>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let app: A
+
+    public init(_ app: A = A()) {
+        self.app = app
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        reconciler.installDynamicProperties(of: app, into: node, environment: environment)
+
+        let nodeID = node.nodeID
+        let rootView: AnyView = ObservationBridge.track {
+            app.body._resolvePrimarySceneView() ?? AnyView(EmptyView())
+        } onChange: { [weak reconciler] in
+            reconciler?.enqueueDirtyNodeFromAnyThread(nodeID)
+        }
+
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: rootView,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(
+                into: node,
+                reconciler: reconciler,
+                environment: node.environment,
+                modifiers: modifiers
+            )
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
+    }
+}
+
+public extension App {
+    /// Wraps this `App` in a reactive `AppSceneView` suitable for mounting in a `Reconciler`
+    /// or platform host session.
+    func makeRootView() -> AppSceneView<Self> {
+        AppSceneView(self)
+    }
+
+    /// Standard SwiftUI `@main` entry point.
+    ///
+    /// Registers `Self` with `StrataAppLauncher` and invokes the installed platform runner
+    /// (for example `GTK4AppHost` on Linux), or performs a single headless mount on `MockBackend`
+    /// when no interactive runner is installed.
+    static func main() {
+        StrataAppLauncher.register(Self.self)
+        let title = StrataAppLauncher.registeredAppTitle ?? String(describing: Self.self)
+        let factory: @MainActor () -> AnyView = {
+            AnyView(AppSceneView(Self()))
+        }
+        if let runner = StrataAppLauncher.runner {
+            runner(factory, title)
+        } else {
+            let backend = MockBackend(autoFlush: true)
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(app: Self())
+        }
+    }
+}
+
+/// Pluggable launcher & active-app registry backing `App.main()` and generic C-ABI hosts.
+@MainActor
+public enum StrataAppLauncher {
+    public static var runner: (@MainActor (_ rootFactory: @escaping @MainActor () -> AnyView, _ title: String) -> Void)?
+    public private(set) static var registeredAppFactory: (@MainActor () -> AnyView)?
+    public private(set) static var registeredAppTitle: String?
+
+    public static func register<A: App>(_ appType: A.Type, title: String? = nil) {
+        registeredAppTitle = title ?? String(describing: appType)
+        registeredAppFactory = {
+            AnyView(AppSceneView(appType.init()))
+        }
+    }
+
+    public static func reset() {
+        runner = nil
+        registeredAppFactory = nil
+        registeredAppTitle = nil
+    }
+}
+
+public extension Reconciler {
+    /// Mounts a SwiftUI `App` reactively so `@State`, `@StateObject`, `@AppStorage`, and
+    /// `@Observable` properties on the `App` struct drive live scene re-renders.
+    func mount<A: App>(app: A) {
+        mount(AppSceneView(app))
+    }
+}

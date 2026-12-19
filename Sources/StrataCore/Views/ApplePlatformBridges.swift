@@ -296,6 +296,11 @@ public extension Color {
             self.init(.primary)
         }
     }
+
+    @_disfavoredOverload
+    nonisolated init(_ nsColor: NSColor) {
+        self.init(nsColor: nsColor)
+    }
 }
 
 public extension NSColor {
@@ -543,6 +548,11 @@ public extension Color {
         } else {
             self.init(.primary)
         }
+    }
+
+    @_disfavoredOverload
+    nonisolated init(_ uiColor: UIColor) {
+        self.init(uiColor: uiColor)
     }
 }
 

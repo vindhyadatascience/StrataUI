@@ -36,6 +36,26 @@ public final class StrataAndroidSessionRegistry {
         return id
     }
 
+    /// Creates and mounts a reactive SwiftUI `App` into a new Android Compose session.
+    public func createAppSession<A: App>(
+        _ app: A = A(),
+        environment: EnvironmentValues = EnvironmentValues()
+    ) -> UInt64 {
+        createSession(environment: environment) {
+            AppSceneView(app)
+        }
+    }
+
+    /// Creates an Android Compose session for the `App` registered via `StrataAppLauncher.register(_:)`.
+    public func createRegisteredAppSession(
+        environment: EnvironmentValues = EnvironmentValues()
+    ) -> UInt64 {
+        guard let factory = StrataAppLauncher.registeredAppFactory else { return 0 }
+        return createSession(environment: environment) {
+            factory()
+        }
+    }
+
     public func session(id: UInt64) -> Session? {
         sessions[id]
     }
@@ -157,4 +177,11 @@ public func strata_android_set_wakeup_callback(
     _ userdata: UnsafeMutableRawPointer?
 ) {
     StrataUIThread.setWakeupCallback(callback, userdata: userdata)
+}
+
+@_cdecl("strata_android_create_registered_app_session")
+public func strata_android_create_registered_app_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createRegisteredAppSession()
+    } ?? 0
 }

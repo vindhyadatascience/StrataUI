@@ -217,5 +217,21 @@ public final class GTK4AppHost {
         Unmanaged<GTKActivationBox>.fromOpaque(rawBox).release()
         return exitCode
     }
+
+    /// Runs a SwiftUI `App` reactively inside a live GTK4 + libadwaita window.
+    @discardableResult
+    public func run<A: App>(app: A = A()) -> Int32 {
+        run {
+            AppSceneView(app)
+        }
+    }
+
+    /// Installs `GTK4AppHost` as the default `StrataAppLauncher` runner for `App.main()`.
+    public static func installAsDefaultLauncher(applicationID: String = "dev.strataui.app") {
+        StrataAppLauncher.runner = { rootFactory, title in
+            let host = GTK4AppHost(applicationID: applicationID, title: title)
+            _ = host.run { rootFactory() }
+        }
+    }
     #endif
 }

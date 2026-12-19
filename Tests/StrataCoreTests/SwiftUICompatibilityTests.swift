@@ -760,4 +760,148 @@ struct SwiftUICompatibilityTests {
         #expect(corpusBackend.widgets.values.contains { $0.descriptor.properties.placeholder == "Find items" })
         _ = CorpusPreview.previews
     }
+
+    @Test("Reactive App hosting (strata-637.16): @State, @StateObject, and cross-view @AppStorage on App re-render the mounted scene")
+    func reactiveAppSceneHosting() {
+        enum LayoutMode: String { case twoColumn, threeColumn }
+
+        final class AppSessionModel: StrataCore.ObservableObject {
+            @StrataCore.Published var banner = "Initial"
+        }
+
+        struct SettingsChildView: View {
+            @AppStorage("app.layout.mode") var mode: LayoutMode?
+            @Binding var counter: Int
+            let onBumpBanner: @MainActor () -> Void
+
+            var body: some View {
+                VStack {
+                    Button("Use Three Columns") { mode = .threeColumn }
+                    Button("Increment Counter") { counter += 1 }
+                    Button("Update Banner") { onBumpBanner() }
+                }
+            }
+        }
+
+        struct ReactiveSampleApp: App {
+            @AppStorage("app.layout.mode") var mode: LayoutMode?
+            @State var counter = 0
+            @StateObject var session = AppSessionModel()
+
+            var body: some Scene {
+                WindowGroup {
+                    VStack {
+                        Text(mode == .threeColumn ? "ThreeColumnView" : "TwoColumnView")
+                        Text("Count: \(counter)")
+                        Text("Banner: \(session.banner)")
+                        SettingsChildView(counter: $counter) {
+                            session.banner = "Updated"
+                        }
+                    }
+                }
+            }
+        }
+
+        let store = InMemoryPreferencesStore()
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.rootEnvironment.preferencesStore = store
+        reconciler.mount(app: ReactiveSampleApp())
+
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "TwoColumnView" })
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "Count: 0" })
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "Banner: Initial" })
+
+        // 1. Child writes shared @AppStorage key -> App re-evaluates body and swaps layout view
+        if let btn = backend.widgets.values.first(where: { $0.descriptor.properties.title == "Use Three Columns" }) {
+            backend.tap(btn.handle)
+        }
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "ThreeColumnView" })
+
+        // 2. Child mutates @Binding to App's @State -> App persists & re-renders
+        if let btn = backend.widgets.values.first(where: { $0.descriptor.properties.title == "Increment Counter" }) {
+            backend.tap(btn.handle)
+        }
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "Count: 1" })
+
+        // 3. @StateObject @Published update on App -> App persists same instance & re-renders
+        if let btn = backend.widgets.values.first(where: { $0.descriptor.properties.title == "Update Banner" }) {
+            backend.tap(btn.handle)
+        }
+        reconciler.flushIfNeeded()
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "Banner: Updated" })
+        // Layout & counter state remained intact across all three App-level mutations
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "ThreeColumnView" })
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "Count: 1" })
+    }
+
+    @Test("App.main() and StrataAppLauncher register and boot SwiftUI App entry points (strata-7f4.1)")
+    func appMainAndLauncherBoot() {
+        defer { StrataAppLauncher.reset() }
+
+        struct LaunchableSampleApp: App {
+            @State var title = "Booted App"
+            var body: some Scene {
+                WindowGroup {
+                    Text(title)
+                }
+            }
+        }
+
+        // 1. Custom platform runner receives factory & title when App.main() is called
+        var launchedTitle: String?
+        var renderedTexts: [String] = []
+        StrataAppLauncher.runner = { factory, title in
+            launchedTitle = title
+            let backend = MockBackend(autoFlush: true)
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(factory())
+            renderedTexts = backend.widgets.values.compactMap { $0.descriptor.properties.text }
+        }
+
+        LaunchableSampleApp.main()
+        #expect(launchedTitle == "LaunchableSampleApp")
+        #expect(renderedTexts.contains("Booted App"))
+        #expect(StrataAppLauncher.registeredAppFactory != nil)
+
+        // 2. Headless default fallback (runner == nil) still mounts cleanly without crashing
+        StrataAppLauncher.reset()
+        LaunchableSampleApp.main()
+        #expect(StrataAppLauncher.registeredAppTitle == "LaunchableSampleApp")
+    }
+
+    @Test("UIKit compatibility shims on non-UIKit targets: UIDevice, UIColor semantic colors, Color(.label), UIScreen, UIApplication (strata-7f4.5)")
+    func uikitCompatibilityShims() {
+        #if !canImport(UIKit)
+        #expect(UIDevice.current.userInterfaceIdiom == .mac)
+        #expect(UIScreen.main.scale > 0)
+
+        let labelColor = Color(.label)
+        let bgColor = Color(.systemBackground)
+        let secondaryBg = Color(.secondarySystemBackground)
+        let blueColor = Color(uiColor: .systemBlue)
+        let faded = Color(UIColor.systemRed.withAlphaComponent(0.4))
+
+        #expect(labelColor.value == .primary)
+        #expect(bgColor.value.red == 1.0)
+        #expect(secondaryBg.value.blue > 0.9)
+        #expect(blueColor.value == .blue)
+        #expect(abs(faded.value.opacity - 0.4) < 0.001)
+
+        var openedURL: URL?
+        UIApplication.shared.urlOpener = { url in
+            openedURL = url
+            return true
+        }
+        defer { UIApplication.shared.urlOpener = nil }
+
+        var callbackResult = false
+        let sampleURL = URL(string: "https://strataui.dev")!
+        UIApplication.shared.open(sampleURL) { ok in
+            callbackResult = ok
+        }
+        #expect(openedURL == sampleURL)
+        #expect(callbackResult == true)
+        #endif
+    }
 }
