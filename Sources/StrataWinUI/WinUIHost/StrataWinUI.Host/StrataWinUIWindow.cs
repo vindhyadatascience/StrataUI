@@ -14,8 +14,6 @@ public sealed class StrataWinUIWindow : Window
     public StrataWinUIStore Store { get; }
     public StrataWinUIRenderer Renderer { get; }
 
-    private readonly StrataWinUINativeBridge? _nativeBridge;
-
     /// <summary>
     /// Fixed window content that hosts the Swift root view. Keeping it stable means the root
     /// view's alignment and <c>.padding</c> (its Margin) lay out against the window, as a SwiftUI
@@ -24,6 +22,8 @@ public sealed class StrataWinUIWindow : Window
     // Transparent (not null) background: Mica still shows through, and the host is hit-testable
     // and renders at full window size (e.g. for RenderTargetBitmap captures).
     public Grid RootHost { get; } = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+
+    private readonly StrataWinUINativeBridge? _nativeBridge;
 
     public StrataWinUIWindow(string title, StrataWinUIStore store, IStrataWinUIEventSink eventSink)
     {
@@ -43,31 +43,33 @@ public sealed class StrataWinUIWindow : Window
             });
         }
 
+        // RootHost lives as long as the window, so one subscription follows the system theme
+        // across root swaps and reports it to Swift (@Environment(\.colorScheme)).
+        RootHost.ActualThemeChanged += (sender, _) => SyncTheme(sender.ActualTheme);
         RootHost.Loaded += (_, _) => SyncTheme(RootHost.ActualTheme);
-        RootHost.ActualThemeChanged += (_, _) => SyncTheme(RootHost.ActualTheme);
 
         Content = RootHost;
-        SetRoot(Renderer.CurrentRootElement);
-    }
-
-    private void SetRoot(UIElement? element)
-    {
-        RootHost.Children.Clear();
-        if (element is not null)
-        {
-            RootHost.Children.Add(element);
-        }
+        AttachRootElement(Renderer.CurrentRootElement);
     }
 
     private void OnRootElementChanged(UIElement? element)
     {
         if (DispatcherQueue.HasThreadAccess)
         {
-            SetRoot(element);
+            AttachRootElement(element);
         }
         else
         {
-            DispatcherQueue.TryEnqueue(() => SetRoot(element));
+            DispatcherQueue.TryEnqueue(() => AttachRootElement(element));
+        }
+    }
+
+    private void AttachRootElement(UIElement? element)
+    {
+        RootHost.Children.Clear();
+        if (element is not null)
+        {
+            RootHost.Children.Add(element);
         }
     }
 

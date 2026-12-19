@@ -17,10 +17,14 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_layout_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_showcase_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
         ["layout"] = new Scenario("layout", strata_demo_create_winui_layout_session, CheckLayoutAsync),
+        ["showcase"] = new Scenario("showcase", strata_demo_create_winui_showcase_session, CheckShowcaseAsync),
     };
 
     public static Scenario Get(string name) =>
@@ -57,6 +61,34 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Increment");
         ctx.ExpectText("Count: 1");
         ctx.Expect(ctx.Find<ProgressBar>(_ => true) is { Value: 1 }, "expected ProgressBar to advance to 1 after Increment");
+    }
+
+    /// <summary>
+    /// StrataShowcaseView (shared with the Android demo app): it must mount with every kind mapped
+    /// (unmapped kinds fail the run via UnsupportedNodeRendered) and every control laid out.
+    /// </summary>
+    private static async Task CheckShowcaseAsync(HarnessContext ctx)
+    {
+        void ExpectLaidOut(string tab)
+        {
+            foreach (var control in ctx.StrataElements().OfType<Control>())
+            {
+                ctx.Expect(control.ActualWidth > 0 && control.ActualHeight > 0,
+                    $"[{tab}] {control.GetType().Name} '{VisualTreeDump.TextOf(control)}' has zero size");
+            }
+        }
+
+        ExpectLaidOut("Overview");
+        ctx.ExpectText("Async: Ready"); // .task ran and its @State write re-rendered
+
+        foreach (var tab in new[] { "Controls", "Graphics" })
+        {
+            await ctx.InvokeButtonAsync(tab);
+            await Task.Delay(300);
+            await ctx.CaptureAsync(tab.ToLowerInvariant());
+            ExpectLaidOut(tab);
+        }
+        ctx.ExpectText("Shapes & Bitmap");
     }
 
     /// <summary>StrataLayoutDemoView: stack alignment, ZStack, onTapGesture, Menu.</summary>

@@ -77,21 +77,12 @@ public sealed record HarnessOptions(string Scenario, string OutDir, bool Interac
     }
 }
 
-/// <summary>
-/// Code-only WinUI 3 application. Without App.xaml, nothing generates the XAML type metadata
-/// provider, so the app must forward WinUI's own control metadata itself or the framework fails
-/// during startup.
-/// </summary>
-public sealed class HarnessApp : Application, IXamlMetadataProvider
+/// <summary>Harness app: opens one scenario's Swift session, checks it, and exits.</summary>
+public sealed class HarnessApp : StrataWinUIApplication
 {
-    // Lazy, as XAML-generated apps do: a field initializer would run before the Application base
-    // constructor and create a WinUI object before the Application exists.
-    private XamlControlsXamlMetaDataProvider? _xamlMetadataStorage;
-    private XamlControlsXamlMetaDataProvider _xamlMetadata => _xamlMetadataStorage ??= new();
     private readonly HarnessOptions _options;
     private readonly Action<int> _setExitCode;
     private StrataWinUIWindow? _window;
-    private StrataWinUINativeBridge? _bridge;
     private readonly List<string> _unsupported = new();
 
     public HarnessApp(HarnessOptions options, Action<int> setExitCode)
@@ -107,22 +98,9 @@ public sealed class HarnessApp : Application, IXamlMetadataProvider
         };
     }
 
-    public IXamlType GetXamlType(Type type) => _xamlMetadata.GetXamlType(type);
-    public IXamlType GetXamlType(string fullName) => _xamlMetadata.GetXamlType(fullName);
-    public XmlnsDefinition[] GetXmlnsDefinitions() => _xamlMetadata.GetXmlnsDefinitions();
-
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override void OnStrataLaunched(LaunchActivatedEventArgs args)
     {
-        // Without App.xaml nothing loads the Fluent control styles, so add them explicitly
-        // (the renderer looks up resources such as AccentButtonStyle in Application.Resources).
-        Log("OnLaunched");
-        Resources.MergedDictionaries.Add(new XamlControlsResources());
-        Log("XamlControlsResources merged");
-
-        // Documented host contract: first load of the Swift DLL happens on the UI thread.
-        StrataWinUINativeBridge.Preload();
-        Log("StrataApp.dll preloaded on the UI thread");
-
+        Log("launched: Fluent resources merged, StrataApp.dll preloaded on the UI thread");
         var scenario = Scenarios.Get(_options.Scenario);
         var sessionId = scenario.CreateSession();
         Log($"Swift session {sessionId} created");
@@ -134,15 +112,10 @@ public sealed class HarnessApp : Application, IXamlMetadataProvider
             return;
         }
 
-        var store = new StrataWinUIStore();
-        _bridge = new StrataWinUINativeBridge(sessionId, store);
-        // The renderer subscribes to store events, so the window must exist before the first sync.
-        _window = new StrataWinUIWindow($"Strata harness: {scenario.Name}", store, _bridge);
-        Log("window created");
-        _window.Renderer.UnsupportedNodeRendered += node =>
-            _unsupported.Add($"Swift sent '{node.Kind}' (handle {node.Handle}{(node.NativeViewType is { } t ? $", {t}" : "")}) with no WinUI mapping");
-        _bridge.SyncInitialTree();
-        Log($"initial tree synced: {store.Nodes.Count} nodes");
+        _window = OpenSessionWindow($"Strata harness: {scenario.Name}", sessionId, window =>
+            window.Renderer.UnsupportedNodeRendered += node =>
+                _unsupported.Add($"Swift sent '{node.Kind}' (handle {node.Handle}{(node.NativeViewType is { } t ? $", {t}" : "")}) with no WinUI mapping"));
+        Log($"initial tree synced: {_window.Store.Nodes.Count} nodes");
         _window.AppWindow.Resize(new Windows.Graphics.SizeInt32(900, 700));
         _window.Activate();
         Log("window activated");
@@ -168,7 +141,7 @@ public sealed class HarnessApp : Application, IXamlMetadataProvider
             await Task.Delay(500);
             Directory.CreateDirectory(_options.OutDir);
 
-            var ctx = new HarnessContext(root, failures);
+            var ctx = new HarnessContext(root, failures, stage => CaptureAsync(root, stage));
             foreach (var u in _unsupported) failures.Add(u);
             await CaptureAsync(root, "initial");
             await scenario.Check(ctx);
@@ -187,7 +160,7 @@ public sealed class HarnessApp : Application, IXamlMetadataProvider
 
         if (!_options.Interactive)
         {
-            _bridge?.Dispose();
+            _window?.Close(); // disposes the bridge and destroys the Swift session
             Exit();
         }
     }
@@ -252,7 +225,7 @@ public sealed class HarnessApp : Application, IXamlMetadataProvider
 }
 
 /// <summary>Helpers that scenario checks use to find, drive, and assert on live WinUI elements.</summary>
-public sealed class HarnessContext(FrameworkElement root, List<string> failures)
+public sealed class HarnessContext(FrameworkElement root, List<string> failures, Func<string, Task>? capture = null)
 {
     public FrameworkElement Root { get; } = root;
 
@@ -263,6 +236,9 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures)
 
     public T? Find<T>(Func<T, bool> predicate) where T : DependencyObject =>
         All().OfType<T>().FirstOrDefault(predicate);
+
+    /// <summary>Writes &lt;scenario&gt;.&lt;stage&gt;.png and .tree.txt at this point of a check.</summary>
+    public Task CaptureAsync(string stage) => capture?.Invoke(stage) ?? Task.CompletedTask;
 
     /// <summary>All elements including open popups (flyouts and menus live outside the window tree).</summary>
     public IEnumerable<DependencyObject> AllIncludingPopups() =>

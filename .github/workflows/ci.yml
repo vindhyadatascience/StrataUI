@@ -153,13 +153,18 @@ jobs:
           $exe = Get-ChildItem "$harness/bin" -Recurse -Filter StrataWinUI.Harness.exe | Select-Object -First 1
           $out = Join-Path $env:RUNNER_TEMP "winui-harness"
           $failed = @()
-          foreach ($scenario in "demo", "layout") {
+          foreach ($scenario in "demo", "layout", "showcase") {
             $p = Start-Process $exe.FullName -ArgumentList "--scenario", $scenario, "--out", $out -PassThru -NoNewWindow
             if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; $failed += "$scenario (timeout)" }
             elseif ($p.ExitCode -ne 0) { $failed += "$scenario (exit $($p.ExitCode))" }
             Get-Content (Join-Path $out "$scenario.log") -ErrorAction SilentlyContinue
           }
           if ($failed) { throw "WinUI harness failed: $($failed -join ', ')" }
+      - name: Build WinUI 3 showcase app (Examples/WinUIDemo) with staged Swift libraries
+        run: |
+          ./Examples/WinUIDemo/stage-swift-libs.ps1 -ScratchPath C:\strata\build
+          dotnet build Examples/WinUIDemo/StrataWinUIDemo.csproj -p:Platform=x64 -p:Configuration=Debug
+          if ($LASTEXITCODE -ne 0) { throw "WinUIDemo build failed" }
       - name: Upload WinUI harness screenshots and visual trees
         if: always()
         uses: actions/upload-artifact@v4

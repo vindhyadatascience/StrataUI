@@ -35,3 +35,6 @@ Examples/AndroidDemo/**/build/
 Examples/AndroidDemo/.cxx/
 Examples/AndroidDemo/local.properties
 Examples/AndroidDemo/app/src/main/jniLibs/
+Examples/WinUIDemo/bin/
+Examples/WinUIDemo/obj/
+Examples/WinUIDemo/native/

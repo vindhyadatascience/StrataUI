@@ -131,29 +131,6 @@ public sealed class StrataWinUIRenderer
                 }
                 break;
 
-            case DropDownButton menu when menu.Flyout is Flyout { Content: StackPanel items }:
-            {
-                items.Children.Clear();
-                var hasCustomLabel = string.IsNullOrEmpty(parentNode.Title) && childElements.Count >= 2;
-                var itemCount = hasCustomLabel ? childElements.Count - 1 : childElements.Count;
-                if (hasCustomLabel)
-                {
-                    menu.Content = childElements[^1];
-                }
-                for (var i = 0; i < itemCount; i++)
-                {
-                    var child = childElements[i];
-                    items.Children.Add(child);
-                    // Choosing a menu item closes the menu, as in SwiftUI.
-                    foreach (var button in EnumerateButtons(child))
-                    {
-                        button.Click -= HideMenuOnClick;
-                        button.Click += HideMenuOnClick;
-                    }
-                }
-                break;
-            }
-
             case ScrollViewer scroller:
                 scroller.Content = childElements.FirstOrDefault();
                 break;
@@ -176,6 +153,32 @@ public sealed class StrataWinUIRenderer
                     navView.Content = childElements[1];
                 }
                 break;
+
+            case DropDownButton menuBtn:
+            {
+                var hasCustomLabel = string.IsNullOrEmpty(parentNode.Title) && childElements.Count >= 2;
+                var itemCount = hasCustomLabel ? childElements.Count - 1 : childElements.Count;
+                if (hasCustomLabel)
+                {
+                    menuBtn.Content = childElements[^1];
+                }
+                if (itemCount > 0)
+                {
+                    var itemsPanel = new StackPanel { Orientation = Orientation.Vertical, Spacing = 4 };
+                    for (var i = 0; i < itemCount; i++)
+                    {
+                        itemsPanel.Children.Add(childElements[i]);
+                        // Choosing a menu item closes the menu, as in SwiftUI.
+                        foreach (var button in EnumerateButtons(childElements[i]))
+                        {
+                            button.Click -= HideMenuOnClick;
+                            button.Click += HideMenuOnClick;
+                        }
+                    }
+                    menuBtn.Flyout = new Flyout { Content = itemsPanel };
+                }
+                break;
+            }
 
             case ContentControl contentControl when childElements.Count > 0:
                 contentControl.Content = childElements[0];
@@ -254,8 +257,8 @@ public sealed class StrataWinUIRenderer
     private bool ComputeGreedy(ulong handle, bool horizontal, int depth)
     {
         if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return false;
+        if (horizontal ? node.FillMaxWidth : node.FillMaxHeight) return true; // frame(max…: .infinity)
         if ((horizontal ? node.Width : node.Height) is not null) return false; // explicit frame
-        if (horizontal ? node.FillMaxWidth : node.FillMaxHeight) return true; // .frame(maxWidth/Height: .infinity)
         if (node.Kind == "progress") return horizontal && node.HasDoubleValue; // linear bar vs spinner
         if ((horizontal ? GreedyWidthKinds : GreedyHeightKinds).Contains(node.Kind)) return true;
         return TransparentContainerKinds.Contains(node.Kind) &&
@@ -426,6 +429,9 @@ public sealed class StrataWinUIRenderer
                 }
                 return new FontIcon { FontFamily = new FontFamily("Segoe Fluent Icons") };
 
+            case "menu":
+                return new DropDownButton();
+
             case "picker":
             {
                 var combo = new ComboBox();
@@ -585,16 +591,6 @@ public sealed class StrataWinUIRenderer
                 return new Grid();
             }
 
-            case "menu":
-                return new DropDownButton
-                {
-                    Flyout = new Flyout
-                    {
-                        Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
-                        Content = new StackPanel { Orientation = Orientation.Vertical, Spacing = 2 },
-                    },
-                };
-
             case "nativeHost":
                 if (node.NativeViewType is { } type && NativeViewFactories.TryGetValue(type, out var factory))
                 {
@@ -642,6 +638,10 @@ public sealed class StrataWinUIRenderer
                 if (node.MaxWidth is double maxW) fe.MaxWidth = maxW;
                 if (node.MinHeight is double minH) fe.MinHeight = minH;
                 if (node.MaxHeight is double maxH) fe.MaxHeight = maxH;
+                // A node's own HorizontalAlignment/VerticalAlignment describe how a stack aligns its
+                // children (ApplyChildAlignment), never the node itself.
+                if (node.FillMaxWidth) fe.HorizontalAlignment = HorizontalAlignment.Stretch;
+                if (node.FillMaxHeight) fe.VerticalAlignment = VerticalAlignment.Stretch;
                 if (!string.IsNullOrEmpty(node.TooltipText))
                 {
                     ToolTipService.SetToolTip(fe, node.TooltipText);
@@ -691,13 +691,9 @@ public sealed class StrataWinUIRenderer
                     break;
 
                 case DropDownButton menuBtn:
-                    if (!string.IsNullOrEmpty(node.Title))
+                    if (!string.IsNullOrEmpty(node.Title) || node.SafeChildren.Count < 2)
                     {
-                        menuBtn.Content = node.Title;
-                    }
-                    else if (menuBtn.Content is null)
-                    {
-                        menuBtn.Content = "Menu";
+                        menuBtn.Content = node.Title ?? "Menu"; // else slot 1 is a custom label view
                     }
                     if (node.Options is { Count: > 0 } menuItems)
                     {
