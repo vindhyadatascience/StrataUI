@@ -8,12 +8,27 @@ public struct WireRGBA: Codable, Equatable, Sendable {
     public let g: Double
     public let b: Double
     public let a: Double
+    public let semantic: String?
+
+    /// Returns the wire semantic token for theme-dependent colors that should follow the
+    /// host's Light/Dark `MaterialTheme.colorScheme` instead of the light-theme RGB fallback.
+    public static func themeSemanticName(_ semantic: ColorValue.Semantic) -> String? {
+        switch semantic {
+        case .primary, .secondary, .tertiary, .accent,
+             .background, .secondaryBackground, .tertiaryBackground,
+             .material, .separator:
+            return semantic.rawValue
+        default:
+            return nil
+        }
+    }
 
     public init(_ color: ColorValue) {
         self.r = color.red
         self.g = color.green
         self.b = color.blue
         self.a = color.opacity
+        self.semantic = Self.themeSemanticName(color.semantic)
     }
 }
 
@@ -180,7 +195,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isBold = p.isBold
         self.isItalic = p.isItalic
         self.lineLimit = p.lineLimit
-        self.foreground = p.foregroundColor.flatMap { $0.semantic == .primary ? nil : WireRGBA($0) }
+        self.foreground = p.foregroundColor.flatMap {
+            ($0.semantic == .primary && $0.opacity >= 0.999) ? nil : WireRGBA($0)
+        }
         self.background = p.backgroundColor.map(WireRGBA.init)
         self.fillColor = p.color.map(WireRGBA.init)
         self.tint = p.tintColor.map(WireRGBA.init)

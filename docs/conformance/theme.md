@@ -5,15 +5,18 @@ right in both Light and Dark Mode; run it in each.
 
 | Case | Expectation (SwiftUI) | WinUI 3 | Android |
 | --- | --- | --- | --- |
-| `theme.secondary-text` | `.foregroundStyle(.secondary)` / `.tertiary` text is a dimmer shade of the theme's text color, legible on its background. | harness `theme` (TextFillColorSecondary/Tertiary) | not run |
-| `theme.backgrounds` | `.background` and `.background.secondary` fills match the theme's window and grouped-content backgrounds (dark in Dark Mode). | harness `theme` (SolidBackgroundFillColorBase/Secondary) | not run |
-| `theme.material` | `.thinMaterial` (any material) is a translucent fill of the theme, not light grey in Dark Mode. | harness `theme` (AcrylicInAppFillColorDefault) | not run |
-| `theme.separator` | `.separator` is the theme's divider color. | harness `theme` (DividerStrokeColorDefault) | not run |
+| `theme.secondary-text` | `.foregroundStyle(.secondary)` / `.tertiary` text is a dimmer shade of the theme's text color, legible on its background. | harness `theme` (TextFillColorSecondary/Tertiary) | verified on device (onSurfaceVariant / 65% alpha) |
+| `theme.backgrounds` | `.background` and `.background.secondary` fills match the theme's window and grouped-content backgrounds (dark in Dark Mode). | harness `theme` (SolidBackgroundFillColorBase/Secondary) | verified on device (surface / surfaceVariant) |
+| `theme.material` | `.thinMaterial` (any material) is a translucent fill of the theme, not light grey in Dark Mode. | harness `theme` (AcrylicInAppFillColorDefault) | verified on device (surfaceContainer translucent) |
+| `theme.separator` | `.separator` is the theme's divider color. | harness `theme` (DividerStrokeColorDefault) | verified on device (outlineVariant) |
 
 Entry points: `strata_demo_create_winui_theme_session`, `strata_demo_create_android_theme_session`.
 
 StrataCore tags these colors with semantic cases (`ColorValue.Semantic` `.secondary`,
 `.background`, `.secondaryBackground`, `.tertiaryBackground`, `.material`, `.separator`); their RGB
-is only a light-theme fallback. On WinUI they travel as `theme:<FluentBrushKey>`. Other backends
-still use the light RGB. Brushes follow a live theme switch only after the next update
-(strata-637.18). Material thickness levels share one brush.
+is only a light-theme fallback. On WinUI they travel as `theme:<FluentBrushKey>`; on Android
+`WireRGBA.semantic` resolves live against `MaterialTheme.colorScheme`; on GTK4 `GTK4StyleRenderer`
+emits libadwaita named CSS colors (`@window_fg_color`, `alpha(@window_fg_color, 0.55)`,
+`@window_bg_color`, `@view_bg_color`, `@card_bg_color`, `alpha(@headerbar_bg_color, …)`, `@borders`).
+On WinUI, brushes follow a live theme switch only after the next update (strata-637.18). Material
+thickness levels share one brush.

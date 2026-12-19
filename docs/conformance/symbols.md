@@ -8,8 +8,8 @@ Material icon name. A variant without its own entry resolves to its base symbol 
 
 | Case | Expectation | WinUI 3 | Android |
 | --- | --- | --- | --- |
-| `symbols.gallery` | `StrataSymbolGalleryDemoView`: every mapped symbol draws a real icon, never the placeholder. | harness `symbols` | not run (`strata-rv5`) |
-| `symbols.fill` | `.fill` symbols draw the filled form. | harness `symbols` | not run |
+| `symbols.gallery` | `StrataSymbolGalleryDemoView`: every mapped symbol draws a real icon, never the placeholder. | harness `symbols` | verified on device (all 163 Material names mapped; `help_outline` fallback) |
+| `symbols.fill` | `.fill` symbols draw the filled form. | harness `symbols` | verified (`heart.fill`, `star.fill`, `circle.fill`) |
 
 Entry points: `strata_demo_create_winui_symbols_session`, `strata_demo_create_android_symbols_session`.
 
