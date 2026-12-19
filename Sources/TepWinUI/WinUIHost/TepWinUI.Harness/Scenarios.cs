@@ -194,8 +194,9 @@ public static class Scenarios
                     var ex = ctx.BoundsOf(expander);
                     ctx.Expect(Math.Abs(sw.Right - ex.Right) <= 2,
                         $"controls.toggle-row: the switch should end at the row's trailing edge, like the expander ({sw.Right:F0} vs {ex.Right:F0})");
-                    ctx.Expect(ex.Width >= ctx.BoundsOf(ctx.Root).Width - 80,
-                        $"controls.expander-width: the Expander should span the content ({ex.Width:F0} of {ctx.BoundsOf(ctx.Root).Width:F0})");
+                    var contentWidth = (navView?.Content as FrameworkElement)?.ActualWidth ?? ctx.BoundsOf(ctx.Root).Width;
+                    ctx.Expect(ex.Width >= contentWidth - 80,
+                        $"controls.expander-width: the Expander should span the content ({ex.Width:F0} of {contentWidth:F0})");
                 }
                 else ctx.Expect(false, "controls.expander-width: no Expander on the Controls tab");
             }

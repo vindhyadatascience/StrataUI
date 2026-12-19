@@ -116,7 +116,7 @@ var packageTargets: [Target] = [
         path: "Sources/TepCLICore"
     ),
     .executableTarget(
-        name: "tepui",
+        name: "TepCLI",
         dependencies: ["TepCLICore"],
         path: "Sources/TepCLI"
     ),
@@ -181,7 +181,7 @@ var packageProducts: [Product] = [
     .library(name: "TepGTK", targets: ["TepGTK"]),
     .library(name: "TepAndroid", targets: ["TepAndroid"]),
     .library(name: "TepApp", type: .dynamic, targets: ["TepApp", "TepWinUI", "TepAndroid"]),
-    .executable(name: "tepui", targets: ["tepui"]),
+    .executable(name: "tepui", targets: ["TepCLI"]),
 ]
 
 if includeSwiftUIShim {
