@@ -22,6 +22,7 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <EnableMsixTooling>true</EnableMsixTooling>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\..\..\Assets\TepUI.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
