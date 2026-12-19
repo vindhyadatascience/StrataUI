@@ -6,7 +6,7 @@ struct SemanticSymbolTests {
     private let placeholder = "\u{E946}"
 
     @Test func coversCommonSymbols() {
-        #expect(SemanticSymbol.table.count >= 150)
+        #expect(SemanticSymbol.table.count >= 180)
         for name in ["tray", "heart", "bell", "calendar", "person.2", "envelope", "play", "photo", "cart", "lock"] {
             let symbol = SemanticSymbol.lookup(name)
             #expect(symbol.fluentGlyph != placeholder, "\(name) should have a Fluent glyph")
@@ -15,8 +15,20 @@ struct SemanticSymbolTests {
     }
 
     @Test func onlyInfoUsesThePlaceholderGlyph() {
-        let users = SemanticSymbol.table.filter { $0.value.fluentGlyph == placeholder }.map(\.key)
-        #expect(users == ["info.circle"])
+        // bookmark and map have no Segoe glyph; they draw from Fluent UI System Icons instead.
+        let users = SemanticSymbol.table.filter { $0.value.fluentGlyph == placeholder }.map(\.key).sorted()
+        #expect(users == ["bookmark", "info.circle", "map"])
+    }
+
+    @Test func everySymbolHasAFluentSystemIcon() {
+        let missing = SemanticSymbol.table.filter { $0.value.fluentIconSpec == nil }.map(\.key)
+        #expect(missing.isEmpty, "no Fluent UI System Icons glyph: \(missing)")
+        #expect(SemanticSymbol.lookup("heart").fluentIconSpec?.hasPrefix("r:") == true)
+        #expect(SemanticSymbol.lookup("heart.fill").fluentIconSpec?.hasPrefix("f:") == true)
+        // A .fill variant without its own entry uses the base symbol's filled form.
+        #expect(SemanticSymbol.lookup("bell.fill").fluentIconSpec?.hasPrefix("f:") == true)
+        #expect(SemanticSymbol.lookup("bell.fill").fluentIconFilled == SemanticSymbol.lookup("bell").fluentIconFilled)
+        #expect(SemanticSymbol.lookup("definitely.not.a.symbol").fluentIconSpec == nil)
     }
 
     @Test func variantsResolveToTheirBase() {

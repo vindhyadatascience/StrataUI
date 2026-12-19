@@ -153,7 +153,7 @@ jobs:
           $exe = Get-ChildItem "$harness/bin" -Recurse -Filter StrataWinUI.Harness.exe | Select-Object -First 1
           $out = Join-Path $env:RUNNER_TEMP "winui-harness"
           $failed = @()
-          foreach ($scenario in "demo", "layout", "showcase", "spacer", "presentation", "grid", "search", "split", "navigation", "theme", "unavailable", "decor") {
+          foreach ($scenario in "demo", "layout", "showcase", "spacer", "presentation", "grid", "search", "split", "navigation", "theme", "unavailable", "decor", "symbols") {
             $p = Start-Process $exe.FullName -ArgumentList "--scenario", $scenario, "--out", $out -PassThru -NoNewWindow
             if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; $failed += "$scenario (timeout)" }
             elseif ($p.ExitCode -ne 0) { $failed += "$scenario (exit $($p.ExitCode))" }

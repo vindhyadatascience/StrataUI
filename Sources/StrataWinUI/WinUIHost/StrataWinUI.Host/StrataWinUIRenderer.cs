@@ -507,7 +507,7 @@ public sealed partial class StrataWinUIRenderer
                 {
                     return new Microsoft.UI.Xaml.Controls.Image { Stretch = Stretch.Uniform };
                 }
-                return new FontIcon { FontFamily = new FontFamily("Segoe Fluent Icons") };
+                return new FontIcon { FontFamily = SegoeIcons };
 
             case "menu":
                 return new DropDownButton();
@@ -933,7 +933,7 @@ public sealed partial class StrataWinUIRenderer
                     break;
 
                 case FontIcon icon:
-                    icon.Glyph = node.FluentGlyph ?? "\uE946";
+                    SetSymbol(icon, node.FluentIcon, node.FluentGlyph);
                     break;
 
                 case Microsoft.UI.Xaml.Controls.Image img:
@@ -997,7 +997,9 @@ public sealed partial class StrataWinUIRenderer
                     if (node.Options is { Count: > 0 } options)
                     {
                         var glyphs = node.TabGlyphs;
-                        var sig = string.Join("\u001F", options) + "|" + (glyphs is null ? "" : string.Join("\u001F", glyphs));
+                        var fluentIcons = node.TabFluentIcons;
+                        var sig = string.Join("\u001F", options) + "|" + (glyphs is null ? "" : string.Join("\u001F", glyphs))
+                            + "|" + (fluentIcons is null ? "" : string.Join("\u001F", fluentIcons));
                         if (!string.Equals(navView.Tag as string, sig, StringComparison.Ordinal))
                         {
                             navView.MenuItems.Clear();
@@ -1008,13 +1010,11 @@ public sealed partial class StrataWinUIRenderer
                                     Content = options[i],
                                     Tag = i,
                                 };
-                                if (glyphs is not null && i < glyphs.Count && !string.IsNullOrEmpty(glyphs[i]))
+                                var glyph = glyphs is not null && i < glyphs.Count ? glyphs[i] : null;
+                                var fluentIcon = fluentIcons is not null && i < fluentIcons.Count ? fluentIcons[i] : null;
+                                if (!string.IsNullOrEmpty(glyph) || !string.IsNullOrEmpty(fluentIcon))
                                 {
-                                    item.Icon = new FontIcon
-                                    {
-                                        FontFamily = new FontFamily("Segoe Fluent Icons"),
-                                        Glyph = glyphs[i],
-                                    };
+                                    item.Icon = SymbolIcon(fluentIcon, glyph);
                                 }
                                 navView.MenuItems.Add(item);
                             }

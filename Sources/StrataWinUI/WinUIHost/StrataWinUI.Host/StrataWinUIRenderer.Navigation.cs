@@ -21,7 +21,7 @@ public sealed partial class StrataWinUIRenderer
         }
         var back = new Button
         {
-            Content = new FontIcon { FontFamily = new FontFamily("Segoe Fluent Icons"), Glyph = "\uE72B" },
+            Content = new FontIcon { FontFamily = SegoeIcons, Glyph = "\uE72B" },
             VerticalAlignment = VerticalAlignment.Center,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(back, "Back");

@@ -875,3 +875,41 @@ public func strata_demo_create_android_decor_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// Every mapped SF Symbol as a Label, to check the icon fonts (strata-637.19 / 637.22).
+public struct StrataSymbolGalleryDemoView: View {
+    public init() {}
+
+    private let names = SemanticSymbol.table.keys.sorted()
+
+    public var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), alignment: .leading)], alignment: .leading, spacing: 8) {
+                ForEach(names, id: \.self) { name in
+                    Label(name, systemImage: name)
+                }
+            }
+            .padding(12)
+        }
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataSymbolGalleryDemoView`.
+@_cdecl("strata_demo_create_winui_symbols_session")
+public func strata_demo_create_winui_symbols_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataSymbolGalleryDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataSymbolGalleryDemoView`.
+@_cdecl("strata_demo_create_android_symbols_session")
+public func strata_demo_create_android_symbols_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataSymbolGalleryDemoView()
+        }
+    } ?? 0
+}

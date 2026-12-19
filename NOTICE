@@ -29,3 +29,11 @@ to interoperate with the broader cross-platform Swift UI ecosystem:
 Any code directly adapted from third-party repositories in future milestones
 must retain its original copyright headers and license terms in the respective
 source files and be listed here.
+
+Bundled Third-Party Assets
+--------------------------
+- Fluent UI System Icons (`microsoft/fluentui-system-icons`, revision b9d852d),
+  MIT License, Copyright (c) 2020 Microsoft Corporation.
+  Fonts in Sources/StrataWinUI/WinUIHost/StrataWinUI.Host/Assets/Fonts (license:
+  FluentSystemIcons-LICENSE.txt there) and icon maps in tools/symbols.
+  SF Symbols are not bundled: StrataUI maps SF Symbol names only.

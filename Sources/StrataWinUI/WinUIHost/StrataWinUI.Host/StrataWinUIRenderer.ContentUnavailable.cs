@@ -54,16 +54,13 @@ public sealed partial class StrataWinUIRenderer
         if (!string.IsNullOrEmpty(node.Title))
         {
             var secondary = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-            if (!string.IsNullOrEmpty(node.FluentGlyph))
+            if (!string.IsNullOrEmpty(node.FluentGlyph) || !string.IsNullOrEmpty(node.FluentIcon))
             {
-                header.Children.Add(new FontIcon
-                {
-                    FontFamily = new FontFamily("Segoe Fluent Icons"),
-                    Glyph = node.FluentGlyph,
-                    FontSize = 48,
-                    Foreground = secondary,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                });
+                var symbol = SymbolIcon(node.FluentIcon, node.FluentGlyph);
+                symbol.FontSize = 48;
+                symbol.Foreground = secondary;
+                symbol.HorizontalAlignment = HorizontalAlignment.Center;
+                header.Children.Add(symbol);
             }
             header.Children.Add(new TextBlock
             {

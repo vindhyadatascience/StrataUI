@@ -133,7 +133,7 @@ public sealed partial class StrataWinUIRenderer
             {
                 label.Children.Add(new FontIcon
                 {
-                    FontFamily = new FontFamily("Segoe Fluent Icons"),
+                    FontFamily = SegoeIcons,
                     Glyph = node.SortAscending == false ? "\uE70D" : "\uE70E", // ChevronDown / ChevronUp
                     FontSize = 10,
                 });

@@ -47,6 +47,9 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_decor_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_symbols_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
@@ -60,6 +63,7 @@ public static class Scenarios
         ["theme"] = new Scenario("theme", strata_demo_create_winui_theme_session, CheckThemeAsync),
         ["unavailable"] = new Scenario("unavailable", strata_demo_create_winui_unavailable_session, CheckContentUnavailableAsync),
         ["decor"] = new Scenario("decor", strata_demo_create_winui_decor_session, CheckDecorationsAsync),
+        ["symbols"] = new Scenario("symbols", strata_demo_create_winui_symbols_session, CheckSymbolsAsync),
         ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -460,7 +464,8 @@ public static class Scenarios
             ctx.Expect(desc.Top >= title.Bottom, "unavailable.standard: the description should be below the title");
             ctx.Expect(title.Top > 20, "unavailable.standard: content should be vertically centered in its area, not at the top");
             var icon = ctx.Find<FontIcon>(i => i.FontSize >= 40);
-            ctx.Expect(icon?.Glyph == "\uE7B8", $"unavailable.standard: 'tray' should map to its Fluent glyph E7B8, got U+{(icon?.Glyph is { Length: > 0 } g ? ((int)g[0]).ToString("X4") : "none")}");
+            ctx.Expect(icon?.FontFamily.Source.Contains("FluentSystemIcons-Regular") == true && icon.Glyph != "\uE946",
+                $"unavailable.standard: 'tray' should draw from Fluent UI System Icons, got {icon?.FontFamily.Source} U+{(icon?.Glyph is { Length: > 0 } g ? ((int)g[0]).ToString("X4") : "none")}");
             ctx.Expect(icon is not null && ctx.BoundsOf(icon).Bottom <= title.Top + 1,
                 "unavailable.standard: the symbol should be drawn above the title");
             ctx.Expect(ReferenceEquals(ctx.TextBlockWith("New messages appear here.")!.Foreground,
@@ -522,6 +527,35 @@ public static class Scenarios
         }
         else ctx.Expect(false, "decor.card: the card stack has no background");
         await ctx.CaptureAsync("decor");
+    }
+
+    /// <summary>
+    /// StrataSymbolGalleryDemoView: every mapped SF Symbol draws from the bundled Fluent UI System
+    /// Icons fonts, never the placeholder; .fill symbols use the filled font (strata-637.22).
+    /// </summary>
+    private static async Task CheckSymbolsAsync(HarnessContext ctx)
+    {
+        var icons = ctx.StrataElements().OfType<FontIcon>().Where(IsShown).ToList();
+        ctx.Expect(icons.Count >= 20, $"symbols: expected a screenful of icons, found {icons.Count}");
+        foreach (var icon in icons)
+        {
+            var family = icon.FontFamily.Source;
+            ctx.Expect(family.Contains("FluentSystemIcons-") && icon.Glyph != "\uE946" && icon.ActualWidth > 0,
+                $"symbols: an icon drew from '{family}' U+{(icon.Glyph is { Length: > 0 } g ? ((int)g[0]).ToString("X4") : "none")}");
+        }
+        await ctx.CaptureAsync("symbols");
+
+        // Scroll to the end: the last realized icons (and .fill ones like star.fill) must also resolve.
+        if (ctx.Find<ScrollViewer>(_ => true) is { } scroller)
+        {
+            scroller.ChangeView(null, scroller.ScrollableHeight, null, disableAnimation: true);
+            await Task.Delay(500);
+            var filled = ctx.StrataElements().OfType<FontIcon>().Where(IsShown)
+                .Count(i => i.FontFamily.Source.Contains("FluentSystemIcons-Filled"));
+            ctx.Expect(ctx.TextBlockWith("xmark.circle") is not null, "symbols: scrolling should reach the last symbols");
+            ctx.Expect(filled > 0, "symbols: .fill symbols near the end (star.fill) should draw from the filled font");
+            await ctx.CaptureAsync("symbols-end");
+        }
     }
 
     private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject

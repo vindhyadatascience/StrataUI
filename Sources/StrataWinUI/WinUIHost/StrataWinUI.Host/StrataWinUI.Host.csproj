@@ -18,6 +18,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Fluent UI System Icons (MIT, microsoft/fluentui-system-icons @ b9d852d): SF Symbol glyphs. -->
+    <Content Include="Assets\Fonts\FluentSystemIcons-*.*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\StrataWinUI.Core\StrataWinUI.Core.csproj" />
   </ItemGroup>
 </Project>

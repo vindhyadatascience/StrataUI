@@ -42,6 +42,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let placeholder: String?
     public let subtitle: String?
     public let fluentGlyph: String?
+    /// Fluent UI System Icons glyph (`r:`/`f:` + glyph), preferred over `fluentGlyph` when present.
+    public let fluentIcon: String?
     public let isOn: Bool?
     public let hasDoubleValue: Bool?
     public let doubleValue: Double?
@@ -111,6 +113,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let sortAscending: Bool?
     public let options: [String]?
     public let tabGlyphs: [String]?
+    public let tabFluentIcons: [String]?
     public let tabViewStyle: String?
     public let selectedIndex: Int?
     public let isPresented: Bool?
@@ -129,6 +132,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.placeholder = p.placeholder
         self.subtitle = p.subtitle
         self.fluentGlyph = p.systemImage.map { SemanticSymbol.lookup($0).fluentGlyph }
+        self.fluentIcon = p.systemImage.flatMap { SemanticSymbol.lookup($0).fluentIconSpec }
         self.isOn = p.isOn
         self.hasDoubleValue = p.doubleValue != nil ? true : nil
         self.doubleValue = p.doubleValue
@@ -214,6 +218,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.sortAscending = p.sortAscending
         self.options = p.options
         self.tabGlyphs = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentGlyph }
+        self.tabFluentIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentIconSpec ?? "" }
         self.tabViewStyle = p.tabViewStyleName
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
