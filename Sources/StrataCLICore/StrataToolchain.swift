@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Dispatch)
+import Dispatch
+#endif
 
 // MARK: - Process Execution Abstraction (Testable & Cross-Platform)
 
@@ -94,18 +97,35 @@ public struct FoundationCommandRunner: StrataCommandRunner {
 
         let outPipe = Pipe()
         let errPipe = Pipe()
+        process.standardInput = FileHandle.nullDevice
         process.standardOutput = outPipe
         process.standardError = errPipe
 
         do {
             try process.run()
-            let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-            let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+            // Drain stdout and stderr concurrently to avoid pipe-buffer deadlocks.
+            final class DataBox: @unchecked Sendable {
+                var data = Data()
+            }
+            let outBox = DataBox()
+            let errBox = DataBox()
+            let group = DispatchGroup()
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                outBox.data = outPipe.fileHandleForReading.readDataToEndOfFile()
+                group.leave()
+            }
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                errBox.data = errPipe.fileHandleForReading.readDataToEndOfFile()
+                group.leave()
+            }
             process.waitUntilExit()
+            group.wait()
             return StrataCommandResult(
                 exitCode: process.terminationStatus,
-                stdout: String(data: outData, encoding: .utf8) ?? "",
-                stderr: String(data: errData, encoding: .utf8) ?? ""
+                stdout: String(data: outBox.data, encoding: .utf8) ?? "",
+                stderr: String(data: errBox.data, encoding: .utf8) ?? ""
             )
         } catch {
             return StrataCommandResult(exitCode: 127, stdout: "", stderr: error.localizedDescription)

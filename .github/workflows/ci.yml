@@ -28,6 +28,15 @@ jobs:
         run: swift test
       - name: Run CounterDemo
         run: swift run CounterDemo
+      - name: Verify strata CLI doctor & 11-triple target matrix
+        run: |
+          swift run strata doctor
+          swift run strata targets
+      - name: Verify macOS x86_64, iOS arm64, and iOS Simulator (arm64 + x86_64) builds
+        run: |
+          swift build --arch x86_64 --target DropInSwiftUISample
+          xcodebuild build -scheme StrataUI -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet
+          xcodebuild build -scheme StrataUI -destination 'generic/platform=iOS Simulator' ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO -quiet
       - name: Live Swift dylib <-> strata_jni.c end-to-end integration test
         run: |
           swift build --product StrataApp
