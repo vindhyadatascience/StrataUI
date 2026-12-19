@@ -310,6 +310,58 @@ struct StrataAndroidBridgeTests {
         #expect(tapGroup.gestureKind == "tap")
     }
 
+    @Test("Android wire protocol encodes gradient direction, shadows, and full accessibility semantics")
+    func gradientDirectionShadowAndAccessibilityWirePayload() throws {
+        struct VisualAuditScreen: View {
+            var body: some View {
+                VStack {
+                    LinearGradient(
+                        colors: [.blue, .purple],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .shadow(color: .black, radius: 6)
+                    Text("Metric")
+                        .accessibilityLabel("CPU Load")
+                        .accessibilityValue("42%")
+                        .accessibilityHint("Current utilization")
+                        .accessibilityIdentifier("metric.cpu")
+                    Text("Decorative")
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+
+        let sessionID = StrataAndroidSessionRegistry.shared.createSession {
+            VisualAuditScreen()
+        }
+        defer { strata_android_destroy_session(sessionID) }
+
+        let ptr = try #require(strata_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        strata_android_string_free(ptr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let grad = try #require(widgets.first { $0.kind == "linearGradient" })
+        #expect(grad.gradientStartX == 0.5)
+        #expect(grad.gradientStartY == 0.0)
+        #expect(grad.gradientEndX == 0.5)
+        #expect(grad.gradientEndY == 1.0)
+        #expect(grad.shadowRadius == 6)
+        #expect(grad.shadowColor != nil)
+
+        let metric = try #require(widgets.first { $0.text == "Metric" })
+        #expect(metric.accessibilityLabel == "CPU Load")
+        #expect(metric.accessibilityValue == "42%")
+        #expect(metric.accessibilityHint == "Current utilization")
+        #expect(metric.accessibilityIdentifier == "metric.cpu")
+
+        let hidden = try #require(widgets.first { $0.text == "Decorative" })
+        #expect(hidden.accessibilityHidden == true)
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through StrataAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {

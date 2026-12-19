@@ -93,11 +93,17 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let strokeColor: WireRGBA?
     public let strokeWidth: Double?
     public let cornerRadius: Double?
+    public let shadowColor: WireRGBA?
+    public let shadowRadius: Double?
     public let opacity: Double?
     public let isDisabled: Bool?
     public let isFocused: Bool?
     public let isSelected: Bool?
     public let accessibilityLabel: String?
+    public let accessibilityHint: String?
+    public let accessibilityValue: String?
+    public let accessibilityHidden: Bool?
+    public let accessibilityIdentifier: String?
     public let navigationTitle: String?
     public let canGoBack: Bool?
     public let navigationDepth: Int?
@@ -113,6 +119,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let searchPrompt: String?
     public let badgeText: String?
     public let gradientStops: [WireGradientStop]?
+    public let gradientStartX: Double?
+    public let gradientStartY: Double?
+    public let gradientEndX: Double?
+    public let gradientEndY: Double?
     public let canvasCommands: [CanvasDrawCommand]?
     public let imageDataBase64: String?
     public let imageContentMode: String?
@@ -180,11 +190,17 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.strokeColor = p.strokeColor.map(WireRGBA.init)
         self.strokeWidth = p.strokeWidth
         self.cornerRadius = p.cornerRadius
+        self.shadowColor = p.shadowColor.map(WireRGBA.init)
+        self.shadowRadius = p.shadowRadius
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
         self.isFocused = p.isFocused
         self.isSelected = p.isSelected
         self.accessibilityLabel = p.accessibilityLabel
+        self.accessibilityHint = p.accessibilityHint
+        self.accessibilityValue = p.accessibilityValue
+        self.accessibilityHidden = p.accessibilityHidden
+        self.accessibilityIdentifier = p.accessibilityIdentifier
         self.navigationTitle = p.navigationTitle
         self.canGoBack = p.canGoBack
         self.navigationDepth = p.navigationDepth
@@ -200,6 +216,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.searchPrompt = p.searchPrompt
         self.badgeText = p.badgeText
         self.gradientStops = p.gradientStops?.map(WireGradientStop.init)
+        self.gradientStartX = p.gradientStart?.x
+        self.gradientStartY = p.gradientStart?.y
+        self.gradientEndX = p.gradientEnd?.x
+        self.gradientEndY = p.gradientEnd?.y
         self.canvasCommands = p.canvasCommands
         self.imageDataBase64 = p.imageData?.base64EncodedString()
         self.imageContentMode = p.imageContentMode

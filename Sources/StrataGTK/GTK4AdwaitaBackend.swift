@@ -879,7 +879,7 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             if let rawData = props.imageData, !rawData.isEmpty {
                 rawData.withUnsafeBytes { rawBuf in
                     if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
-                        _ = strata_image_set_from_bytes(ptr, base, rawBuf.count)
+                        _ = strata_image_set_from_bytes(ptr, base, gsize(rawBuf.count))
                     }
                 }
             } else {
@@ -995,19 +995,18 @@ public final class GTK4AdwaitaBackend: StrataBackend {
                     frame.maxHeight == .infinity ? 1 : 0
                 )
             }
-            if let align = frame.alignment {
-                let hCode: Int32 = switch align.horizontal {
-                case .leading, .listRowSeparatorLeading: 1
-                case .center: 2
-                case .trailing, .listRowSeparatorTrailing: 3
-                }
-                let vCode: Int32 = switch align.vertical {
-                case .top, .firstTextBaseline: 1
-                case .center: 2
-                case .bottom, .lastTextBaseline: 3
-                }
-                strata_widget_set_align(ptr, hCode, vCode)
+            let align = frame.alignment
+            let hCode: Int32 = switch align.horizontal {
+            case .leading, .listRowSeparatorLeading: 1
+            case .center: 2
+            case .trailing, .listRowSeparatorTrailing: 3
             }
+            let vCode: Int32 = switch align.vertical {
+            case .top, .firstTextBaseline: 1
+            case .center: 2
+            case .bottom, .lastTextBaseline: 3
+            }
+            strata_widget_set_align(ptr, hCode, vCode)
         }
 
         let cssClass = GTK4StyleRenderer.cssClass(for: handle)
