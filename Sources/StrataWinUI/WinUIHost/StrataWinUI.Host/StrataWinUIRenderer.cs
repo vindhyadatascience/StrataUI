@@ -828,8 +828,8 @@ public sealed class StrataWinUIRenderer
 
                 case NavigationView navView when node.Kind == "tabView":
                 {
-                    var style = node.TabViewStyle ?? "automatic";
-                    navView.PaneDisplayMode = style switch
+                    var tabStyle = node.TabViewStyle ?? "automatic";
+                    navView.PaneDisplayMode = tabStyle switch
                     {
                         "tabBarOnly" or "page" => NavigationViewPaneDisplayMode.Top,
                         _ => NavigationViewPaneDisplayMode.Auto,

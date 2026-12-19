@@ -236,58 +236,6 @@ static inline gboolean strata_box_is_horizontal(GtkWidget *box) {
     return gtk_orientable_get_orientation(GTK_ORIENTABLE(box)) == GTK_ORIENTATION_HORIZONTAL ? TRUE : FALSE;
 }
 
-typedef struct {
-    strata_int_fn fn;
-    void *ctx;
-    int index;
-} strata_indexed_click_closure;
-
-static inline void strata_on_indexed_button_clicked(GtkButton *button, gpointer user_data) {
-    (void)button;
-    strata_indexed_click_closure *c = (strata_indexed_click_closure *)user_data;
-    if (c && c->fn) {
-        c->fn(c->ctx, c->index);
-    }
-}
-
-static inline GtkWidget *strata_tab_button_new(
-    const char *label,
-    const char *icon_name,
-    gboolean selected,
-    strata_int_fn fn,
-    void *ctx,
-    int index
-) {
-    GtkWidget *btn = gtk_button_new();
-    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-    if (icon_name && icon_name[0] != '\0') {
-        GtkWidget *img = gtk_image_new_from_icon_name(icon_name);
-        gtk_box_append(GTK_BOX(row), img);
-    }
-    GtkWidget *lbl = gtk_label_new(label ? label : "");
-    gtk_box_append(GTK_BOX(row), lbl);
-    gtk_button_set_child(GTK_BUTTON(btn), row);
-    gtk_widget_add_css_class(btn, selected ? "suggested-action" : "flat");
-
-    if (fn) {
-        strata_indexed_click_closure *c = (strata_indexed_click_closure *)malloc(sizeof(strata_indexed_click_closure));
-        if (c) {
-            c->fn = fn;
-            c->ctx = ctx;
-            c->index = index;
-            g_signal_connect_data(
-                G_OBJECT(btn),
-                "clicked",
-                G_CALLBACK(strata_on_indexed_button_clicked),
-                c,
-                strata_free_closure,
-                (GConnectFlags)0
-            );
-        }
-    }
-    return btn;
-}
-
 static inline GtkWidget *strata_box_nth_child(GtkWidget *box, int index) {
     GtkWidget *child = gtk_widget_get_first_child(box);
     int i = 0;
@@ -468,6 +416,58 @@ typedef struct {
 static inline void strata_free_closure(gpointer data, GClosure *closure) {
     (void)closure;
     free(data);
+}
+
+typedef struct {
+    strata_int_fn fn;
+    void *ctx;
+    int index;
+} strata_indexed_click_closure;
+
+static inline void strata_on_indexed_button_clicked(GtkButton *button, gpointer user_data) {
+    (void)button;
+    strata_indexed_click_closure *c = (strata_indexed_click_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx, c->index);
+    }
+}
+
+static inline GtkWidget *strata_tab_button_new(
+    const char *label,
+    const char *icon_name,
+    gboolean selected,
+    strata_int_fn fn,
+    void *ctx,
+    int index
+) {
+    GtkWidget *btn = gtk_button_new();
+    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    if (icon_name && icon_name[0] != '\0') {
+        GtkWidget *img = gtk_image_new_from_icon_name(icon_name);
+        gtk_box_append(GTK_BOX(row), img);
+    }
+    GtkWidget *lbl = gtk_label_new(label ? label : "");
+    gtk_box_append(GTK_BOX(row), lbl);
+    gtk_button_set_child(GTK_BUTTON(btn), row);
+    gtk_widget_add_css_class(btn, selected ? "suggested-action" : "flat");
+
+    if (fn) {
+        strata_indexed_click_closure *c = (strata_indexed_click_closure *)malloc(sizeof(strata_indexed_click_closure));
+        if (c) {
+            c->fn = fn;
+            c->ctx = ctx;
+            c->index = index;
+            g_signal_connect_data(
+                G_OBJECT(btn),
+                "clicked",
+                G_CALLBACK(strata_on_indexed_button_clicked),
+                c,
+                strata_free_closure,
+                (GConnectFlags)0
+            );
+        }
+    }
+    return btn;
 }
 
 static inline void strata_on_button_clicked(GtkButton *button, gpointer user_data) {
