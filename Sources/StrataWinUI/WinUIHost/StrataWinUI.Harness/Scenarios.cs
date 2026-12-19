@@ -459,7 +459,8 @@ public static class Scenarios
                 $"unavailable.standard: title and description should be centered ({CenterX(title):F0}/{CenterX(desc):F0} vs {CenterX(root):F0})");
             ctx.Expect(desc.Top >= title.Bottom, "unavailable.standard: the description should be below the title");
             ctx.Expect(title.Top > 20, "unavailable.standard: content should be vertically centered in its area, not at the top");
-            var icon = ctx.Find<FontIcon>(i => i.FontSize >= 40); // "tray" is still a placeholder glyph (637.19)
+            var icon = ctx.Find<FontIcon>(i => i.FontSize >= 40);
+            ctx.Expect(icon?.Glyph == "\uE7B8", $"unavailable.standard: 'tray' should map to its Fluent glyph E7B8, got U+{(icon?.Glyph is { Length: > 0 } g ? ((int)g[0]).ToString("X4") : "none")}");
             ctx.Expect(icon is not null && ctx.BoundsOf(icon).Bottom <= title.Top + 1,
                 "unavailable.standard: the symbol should be drawn above the title");
             ctx.Expect(ReferenceEquals(ctx.TextBlockWith("New messages appear here.")!.Foreground,
