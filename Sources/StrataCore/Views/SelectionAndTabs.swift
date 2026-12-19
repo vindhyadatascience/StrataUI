@@ -11,29 +11,29 @@ struct _ExtractedLabel {
 
 @MainActor
 protocol _LabelDescriptorProvider {
-    func _extractLabel() -> _ExtractedLabel
+    nonisolated func _extractLabel() -> _ExtractedLabel
 }
 
 extension Text: _LabelDescriptorProvider {
-    func _extractLabel() -> _ExtractedLabel {
+    nonisolated func _extractLabel() -> _ExtractedLabel {
         _ExtractedLabel(title: content, systemImage: nil)
     }
 }
 
 extension Label: _LabelDescriptorProvider {
-    func _extractLabel() -> _ExtractedLabel {
+    nonisolated func _extractLabel() -> _ExtractedLabel {
         _ExtractedLabel(title: title, systemImage: systemImage.isEmpty ? nil : systemImage)
     }
 }
 
 extension Button: _LabelDescriptorProvider {
-    func _extractLabel() -> _ExtractedLabel {
+    nonisolated func _extractLabel() -> _ExtractedLabel {
         _ExtractedLabel(title: title ?? "", systemImage: systemImage)
     }
 }
 
 extension TupleView: _LabelDescriptorProvider {
-    func _extractLabel() -> _ExtractedLabel {
+    nonisolated func _extractLabel() -> _ExtractedLabel {
         var title = ""
         var systemImage: String?
         for child in repeat each value {
@@ -52,7 +52,7 @@ extension TupleView: _LabelDescriptorProvider {
 }
 
 extension ModifierView: _LabelDescriptorProvider {
-    func _extractLabel() -> _ExtractedLabel {
+    nonisolated func _extractLabel() -> _ExtractedLabel {
         if let provider = content as? any _LabelDescriptorProvider {
             return provider._extractLabel()
         }
@@ -61,7 +61,7 @@ extension ModifierView: _LabelDescriptorProvider {
 }
 
 extension EnvironmentModifierView: _LabelDescriptorProvider {
-    func _extractLabel() -> _ExtractedLabel {
+    nonisolated func _extractLabel() -> _ExtractedLabel {
         if let provider = content as? any _LabelDescriptorProvider {
             return provider._extractLabel()
         }
@@ -110,10 +110,10 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let content: Content
-    public let tagValue: TagValue
+    nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) public let tagValue: TagValue
 
-    func _extractLabel() -> _ExtractedLabel {
+    nonisolated func _extractLabel() -> _ExtractedLabel {
         if let provider = content as? any _LabelDescriptorProvider {
             return provider._extractLabel()
         }
@@ -292,9 +292,9 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
     public var body: Never { fatalError() }
 
     private let selection: Binding<SelectionValue>?
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(
+    nonisolated public init(
         selection: Binding<SelectionValue>?,
         @ViewBuilder content: () -> Content
     ) {
@@ -302,7 +302,7 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = content()
     }
 
-    public init(@ViewBuilder content: () -> Content) where SelectionValue == Int {
+    nonisolated public init(@ViewBuilder content: () -> Content) where SelectionValue == Int {
         self.selection = nil
         self.content = content()
     }
@@ -407,11 +407,11 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
     public var body: Never { fatalError() }
 
     public let title: String
-    private let explicitOptions: [(label: String, value: SelectionValue)]?
-    private let content: Content?
+    nonisolated(unsafe) private let explicitOptions: [(label: String, value: SelectionValue)]?
+    nonisolated(unsafe) private let content: Content?
     private let selection: Binding<SelectionValue>
 
-    public init(
+    nonisolated public init(
         _ title: String,
         selection: Binding<SelectionValue>,
         @ViewBuilder content: () -> Content
@@ -422,7 +422,7 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.selection = selection
     }
 
-    public init<LabelView: View>(
+    nonisolated public init<LabelView: View>(
         selection: Binding<SelectionValue>,
         @ViewBuilder content: () -> Content,
         @ViewBuilder label: () -> LabelView
@@ -438,7 +438,7 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.selection = selection
     }
 
-    public init(
+    nonisolated public init(
         _ title: String,
         selection: Binding<SelectionValue>,
         options: [(label: String, value: SelectionValue)]

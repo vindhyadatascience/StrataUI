@@ -29,11 +29,11 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
 
     private let columnVisibility: Binding<NavigationSplitViewVisibility>?
     private let hasMiddleColumn: Bool
-    public let sidebar: Sidebar
-    public let content: Content
-    public let detail: Detail
+    nonisolated(unsafe) public let sidebar: Sidebar
+    nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) public let detail: Detail
 
-    public init(
+    nonisolated public init(
         @ViewBuilder sidebar: () -> Sidebar,
         @ViewBuilder detail: () -> Detail
     ) where Content == EmptyView {
@@ -44,7 +44,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         self.detail = detail()
     }
 
-    public init(
+    nonisolated public init(
         columnVisibility: Binding<NavigationSplitViewVisibility>,
         @ViewBuilder sidebar: () -> Sidebar,
         @ViewBuilder detail: () -> Detail
@@ -56,7 +56,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         self.detail = detail()
     }
 
-    public init(
+    nonisolated public init(
         @ViewBuilder sidebar: () -> Sidebar,
         @ViewBuilder content: () -> Content,
         @ViewBuilder detail: () -> Detail
@@ -68,7 +68,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         self.detail = detail()
     }
 
-    public init(
+    nonisolated public init(
         columnVisibility: Binding<NavigationSplitViewVisibility>,
         @ViewBuilder sidebar: () -> Sidebar,
         @ViewBuilder content: () -> Content,
@@ -81,7 +81,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         self.detail = detail()
     }
 
-    public init(
+    nonisolated public init(
         columnVisibility: Binding<NavigationSplitViewVisibility>,
         preferredCompactColumn: Binding<NavigationSplitViewColumn>,
         @ViewBuilder sidebar: () -> Sidebar,
@@ -95,7 +95,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         self.detail = detail()
     }
 
-    public init(
+    nonisolated public init(
         columnVisibility: Binding<NavigationSplitViewVisibility>,
         preferredCompactColumn: Binding<NavigationSplitViewColumn>,
         @ViewBuilder sidebar: () -> Sidebar,
@@ -110,7 +110,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         self.detail = detail()
     }
 
-    public init(
+    nonisolated public init(
         preferredCompactColumn: Binding<NavigationSplitViewColumn>,
         @ViewBuilder sidebar: () -> Sidebar,
         @ViewBuilder detail: () -> Detail
@@ -123,7 +123,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         self.detail = detail()
     }
 
-    public init(
+    nonisolated public init(
         preferredCompactColumn: Binding<NavigationSplitViewColumn>,
         @ViewBuilder sidebar: () -> Sidebar,
         @ViewBuilder content: () -> Content,
@@ -215,9 +215,9 @@ public struct HSplitView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(@ViewBuilder content: () -> Content) {
+    nonisolated public init(@ViewBuilder content: () -> Content) {
         self.content = content()
     }
 
@@ -250,9 +250,9 @@ public struct VSplitView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(@ViewBuilder content: () -> Content) {
+    nonisolated public init(@ViewBuilder content: () -> Content) {
         self.content = content()
     }
 
@@ -287,7 +287,7 @@ public struct InspectorPresentationView<Content: View, InspectorContent: View>: 
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    let content: Content
+    nonisolated(unsafe) let content: Content
     let isPresented: Binding<Bool>
     let inspectorContent: @MainActor () -> InspectorContent
 
@@ -346,7 +346,7 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    let content: Content
+    nonisolated(unsafe) let content: Content
     let text: Binding<String>
     let prompt: String
 
@@ -400,7 +400,7 @@ public struct RefreshableModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    let content: Content
+    nonisolated(unsafe) let content: Content
     let action: @MainActor () async -> Void
 
     func _reconcile(

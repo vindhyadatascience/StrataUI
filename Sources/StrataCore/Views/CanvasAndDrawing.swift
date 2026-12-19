@@ -14,11 +14,11 @@ public struct Angle: Equatable, Hashable, Sendable, Codable {
         set { radians = newValue * .pi / 180.0 }
     }
 
-    public init(radians: Double) {
+    nonisolated public init(radians: Double) {
         self.radians = radians
     }
 
-    public init(degrees: Double) {
+    nonisolated public init(degrees: Double) {
         self.radians = degrees * .pi / 180.0
     }
 
@@ -47,7 +47,7 @@ public struct StrokeStyle: Equatable, Hashable, Sendable, Codable {
     public var lineJoin: LineJoin
     public var dash: [Double]
 
-    public init(
+    nonisolated public init(
         lineWidth: Double = 1,
         lineCap: LineCap = .butt,
         lineJoin: LineJoin = .miter,
@@ -91,21 +91,21 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
 
     public var isEmpty: Bool { elements.isEmpty }
 
-    public init() {}
+    nonisolated public init() {}
 
-    public init(_ callback: (inout Path) -> Void) {
+    nonisolated public init(_ callback: (inout Path) -> Void) {
         callback(&self)
     }
 
-    public init(_ rect: LayoutRect) {
+    nonisolated public init(_ rect: LayoutRect) {
         self.elements = [.rect(rect)]
     }
 
-    public init(roundedRect rect: LayoutRect, cornerRadius: Double) {
+    nonisolated public init(roundedRect rect: LayoutRect, cornerRadius: Double) {
         self.elements = [.roundedRect(rect, cornerRadius: cornerRadius)]
     }
 
-    public init(ellipseIn rect: LayoutRect) {
+    nonisolated public init(ellipseIn rect: LayoutRect) {
         self.elements = [.ellipse(rect)]
     }
 
@@ -167,15 +167,15 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
 
     // MARK: - CoreGraphics Geometry Overloads
 
-    public init(_ rect: CGRect) {
+    nonisolated public init(_ rect: CGRect) {
         self.init(LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)))
     }
 
-    public init(roundedRect rect: CGRect, cornerRadius: CGFloat) {
+    nonisolated public init(roundedRect rect: CGRect, cornerRadius: CGFloat) {
         self.init(roundedRect: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)), cornerRadius: Double(cornerRadius))
     }
 
-    public init(ellipseIn rect: CGRect) {
+    nonisolated public init(ellipseIn rect: CGRect) {
         self.init(ellipseIn: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)))
     }
 
@@ -277,7 +277,7 @@ public struct GraphicsContext: Sendable {
     public private(set) var commands: [CanvasDrawCommand] = []
     public var opacity: Double = 1.0
 
-    public init() {}
+    nonisolated public init() {}
 
     public mutating func fill(_ path: Path, with shading: Shading) {
         var color = shading.color
@@ -320,7 +320,7 @@ public struct Canvas: _BuiltinView {
     public let opaque: Bool
     private let renderer: @MainActor (inout GraphicsContext, LayoutSize) -> Void
 
-    public init(
+    nonisolated public init(
         opaque: Bool = false,
         renderer: @escaping @MainActor (inout GraphicsContext, LayoutSize) -> Void
     ) {

@@ -206,11 +206,13 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let data: Data
-    let idProvider: (Data.Element) -> ID
+    // Immutable and set only by the (nonisolated, as in SwiftUI) initializers; read only while
+    // reconciling on the main actor. Not Sendable, hence nonisolated(unsafe).
+    nonisolated(unsafe) public let data: Data
+    nonisolated(unsafe) let idProvider: (Data.Element) -> ID
     let content: @MainActor (Data.Element) -> Content
 
-    public init(
+    nonisolated public init(
         _ data: Data,
         id: KeyPath<Data.Element, ID>,
         @ViewBuilder content: @escaping @MainActor (Data.Element) -> Content
@@ -220,7 +222,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         self.content = content
     }
 
-    public init(
+    nonisolated public init(
         _ data: Data,
         @ViewBuilder content: @escaping @MainActor (Data.Element) -> Content
     ) where Data.Element: Identifiable, Data.Element.ID == ID {

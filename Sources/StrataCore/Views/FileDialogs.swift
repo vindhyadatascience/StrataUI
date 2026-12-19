@@ -7,12 +7,12 @@ public struct UTType: Equatable, Hashable, Sendable {
     public let identifier: String
     public let preferredFilenameExtension: String?
 
-    public init(identifier: String, preferredFilenameExtension: String? = nil) {
+    nonisolated public init(identifier: String, preferredFilenameExtension: String? = nil) {
         self.identifier = identifier
         self.preferredFilenameExtension = preferredFilenameExtension
     }
 
-    public init(filenameExtension: String) {
+    nonisolated public init(filenameExtension: String) {
         let ext = filenameExtension.lowercased()
         self.identifier = "dyn.ext.\(ext)"
         self.preferredFilenameExtension = ext
@@ -37,7 +37,7 @@ public final class FileWrapper: @unchecked Sendable {
     public let regularFileContents: Data?
     public var preferredFilename: String?
 
-    public init(regularFileWithContents contents: Data) {
+    nonisolated public init(regularFileWithContents contents: Data) {
         self.regularFileContents = contents
     }
 }
@@ -47,7 +47,7 @@ public struct FileDocumentReadConfiguration: @unchecked Sendable {
     public let contentType: UTType
     public let file: FileWrapper
 
-    public init(contentType: UTType, file: FileWrapper) {
+    nonisolated public init(contentType: UTType, file: FileWrapper) {
         self.contentType = contentType
         self.file = file
     }
@@ -57,7 +57,7 @@ public struct FileDocumentWriteConfiguration: @unchecked Sendable {
     public let contentType: UTType
     public let existingFile: FileWrapper?
 
-    public init(contentType: UTType, existingFile: FileWrapper? = nil) {
+    nonisolated public init(contentType: UTType, existingFile: FileWrapper? = nil) {
         self.contentType = contentType
         self.existingFile = existingFile
     }
@@ -99,7 +99,7 @@ public struct FileDialogRequest: Equatable, Sendable {
     public let allowedContentTypes: [UTType]
     public let defaultFilename: String?
 
-    public init(mode: Mode, allowedContentTypes: [UTType], defaultFilename: String? = nil) {
+    nonisolated public init(mode: Mode, allowedContentTypes: [UTType], defaultFilename: String? = nil) {
         self.mode = mode
         self.allowedContentTypes = allowedContentTypes
         self.defaultFilename = defaultFilename

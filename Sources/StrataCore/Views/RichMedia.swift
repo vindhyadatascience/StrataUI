@@ -112,7 +112,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         return Image(source: source, rawData: rawData, isResizable: isResizable, contentMode: contentMode)
     }
 
-    func _extractLabel() -> _ExtractedLabel {
+    nonisolated func _extractLabel() -> _ExtractedLabel {
         _ExtractedLabel(title: "", systemImage: systemName.isEmpty ? nil : systemName)
     }
 
@@ -156,7 +156,7 @@ public protocol ImageLoader: Sendable {
 }
 
 public struct DefaultURLImageLoader: ImageLoader {
-    public init() {}
+    nonisolated public init() {}
 
     public func loadData(from url: URL) async throws -> Data {
         if url.isFileURL {
@@ -213,7 +213,7 @@ public struct AsyncImage<Content: View>: _BuiltinView {
     public let url: URL?
     private let content: @MainActor (AsyncImagePhase) -> Content
 
-    public init(
+    nonisolated public init(
         url: URL?,
         @ViewBuilder content: @escaping @MainActor (AsyncImagePhase) -> Content
     ) {
@@ -221,7 +221,7 @@ public struct AsyncImage<Content: View>: _BuiltinView {
         self.content = content
     }
 
-    public init<I: View, P: View>(
+    nonisolated public init<I: View, P: View>(
         url: URL?,
         @ViewBuilder content: @escaping @MainActor (Image) -> I,
         @ViewBuilder placeholder: @escaping @MainActor () -> P

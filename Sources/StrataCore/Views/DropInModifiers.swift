@@ -92,9 +92,9 @@ public enum ToolbarItemPlacement: String, Equatable, Hashable, Sendable {
 
 public struct ToolbarItem<Content: View>: View {
     public let placement: ToolbarItemPlacement
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> Content) {
+    nonisolated public init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> Content) {
         self.placement = placement
         self.content = content()
     }

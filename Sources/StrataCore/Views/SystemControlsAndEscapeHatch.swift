@@ -17,7 +17,7 @@ public final class InMemoryClipboard: StrataClipboard {
     public static let shared = InMemoryClipboard()
     private var content: String?
 
-    public init(initial: String? = nil) {
+    nonisolated public init(initial: String? = nil) {
         self.content = initial
     }
 
@@ -48,7 +48,7 @@ public struct PasteButton: _BuiltinView {
 
     private let onPaste: @MainActor ([String]) -> Void
 
-    public init(
+    nonisolated public init(
         payloadType: String.Type,
         onPaste: @escaping @MainActor ([String]) -> Void
     ) {
@@ -90,9 +90,9 @@ public struct Gauge<LabelView: View>: _BuiltinView {
     public let value: Double
     public let bounds: ClosedRange<Double>
     public let title: String
-    private let labelView: LabelView?
+    nonisolated(unsafe) private let labelView: LabelView?
 
-    public init(
+    nonisolated public init(
         value: Double,
         in bounds: ClosedRange<Double> = 0...1,
         @ViewBuilder label: () -> LabelView
@@ -151,33 +151,33 @@ public struct ShareLink<LabelView: View>: _BuiltinView {
 
     public let title: String
     public let itemDescription: String
-    private let customLabel: LabelView?
+    nonisolated(unsafe) private let customLabel: LabelView?
 
-    public init(item: URL) where LabelView == Text {
+    nonisolated public init(item: URL) where LabelView == Text {
         self.title = "Share"
         self.itemDescription = item.absoluteString
         self.customLabel = nil
     }
 
-    public init(_ title: String, item: URL) where LabelView == Text {
+    nonisolated public init(_ title: String, item: URL) where LabelView == Text {
         self.title = title
         self.itemDescription = item.absoluteString
         self.customLabel = nil
     }
 
-    public init(_ title: String, item: String) where LabelView == Text {
+    nonisolated public init(_ title: String, item: String) where LabelView == Text {
         self.title = title
         self.itemDescription = item
         self.customLabel = nil
     }
 
-    public init(item: URL, @ViewBuilder label: () -> LabelView) {
+    nonisolated public init(item: URL, @ViewBuilder label: () -> LabelView) {
         self.title = "Share"
         self.itemDescription = item.absoluteString
         self.customLabel = label()
     }
 
-    public init(item: String, @ViewBuilder label: () -> LabelView) {
+    nonisolated public init(item: String, @ViewBuilder label: () -> LabelView) {
         self.title = "Share"
         self.itemDescription = item
         self.customLabel = label()
@@ -223,11 +223,11 @@ public struct ShareLink<LabelView: View>: _BuiltinView {
 
 @MainActor
 public struct StrataNativeViewContext<Coordinator> {
-    public let coordinator: Coordinator
-    public let environment: EnvironmentValues
+    nonisolated(unsafe) public let coordinator: Coordinator
+    nonisolated(unsafe) public let environment: EnvironmentValues
     public let backendName: String
 
-    public init(coordinator: Coordinator, environment: EnvironmentValues, backendName: String) {
+    nonisolated public init(coordinator: Coordinator, environment: EnvironmentValues, backendName: String) {
         self.coordinator = coordinator
         self.environment = environment
         self.backendName = backendName
