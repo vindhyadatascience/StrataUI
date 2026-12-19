@@ -36,7 +36,7 @@ The host renders the SwiftUI surface below. Each item is checked in a real WinUI
 | `ContentUnavailableView` (incl. `.search`) | Centered symbol, title, description and actions | [content unavailable](../../docs/conformance/content-unavailable.md) |
 | `.background`, `.cornerRadius`, `.border` on any view; padding order | Native `Background`/`CornerRadius`/`Padding`, or a wrapper `Border` for text, images and icons | [decorations](../../docs/conformance/decorations.md) |
 | `Image(systemName:)`, `Label`, tab icons | `FontIcon` from bundled **Fluent UI System Icons** (185 SF Symbols, regular and filled; Segoe fallback) | [symbols](../../docs/conformance/symbols.md) |
-| `Button` roles and styles, `Toggle`, `TextField`, `SecureField`, `Slider`, `Stepper`, `Picker`, `Menu`, `DisclosureGroup`, `Link`, `ProgressView` | `Button` (`AccentButtonStyle`, critical brush for `.destructive`), `ToggleSwitch`, `TextBox`, `PasswordBox`, `Slider`, `NumberBox`, `ComboBox`, `DropDownButton` + `MenuFlyout`, `Expander`, `HyperlinkButton`, `ProgressRing`/`ProgressBar` | Showcase |
+| `Button` roles and styles, `Toggle`, `TextField`, `SecureField`, `Slider`, `Stepper`, `Picker`, `Menu`, `DisclosureGroup`, `Link`, `ProgressView` | `Button` (`AccentButtonStyle`, critical brush for `.destructive`), `ToggleSwitch` (label-leading row), `TextBox`, `PasswordBox`, `Slider`, `NumberBox`, `ComboBox`, `DropDownButton` + `MenuFlyout`, full-width `Expander`, `HyperlinkButton`, `ProgressRing`/`ProgressBar` | Showcase |
 
 ### Known gaps
 
@@ -46,7 +46,6 @@ Tracked in beads under `strata-637` (WinUI 3 element & design coverage):
 - `strata-637.7`: picker, text field and list styles, `.tint`, `.badge`, and image rendering modes are not sent.
 - `strata-637.8`: `.accessibilityValue` and `.accessibilityHidden` are not sent.
 - `strata-637.9`: animations, transitions and drag & drop are not sent.
-- `strata-637.10`: polish for Expander width and Toggle label layout.
 - `strata-637.17`: `Table` has no virtualized row window, column visibility or keyboard selection.
 - `strata-637.23`: `.commands` / `CommandGroup` have no `MenuBar`.
 

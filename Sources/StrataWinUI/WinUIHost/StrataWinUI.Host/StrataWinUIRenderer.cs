@@ -267,6 +267,7 @@ public sealed partial class StrataWinUIRenderer
         "list", "table", "form", "contentUnavailable", "canvas", "navigationSplitView", "navigationStack", "tabView",
         "toolbar", // its bar spans the column, as the toolbar it stands in for spans the window
         "hSplitView", "vSplitView", "lazyVGrid", "color", "shape",
+        "toggle", "disclosureGroup", // a switch row and a Fluent expander span their container
         "linearGradient", "radialGradient", "spacer",
     };
 
@@ -434,12 +435,28 @@ public sealed partial class StrataWinUIRenderer
 
             case "toggle":
             {
-                var toggle = new ToggleSwitch();
+                // SwiftUI's switch Toggle (and a Fluent settings row): label leading, switch trailing,
+                // across the row; no header above the switch, no On/Off text (strata-637.10).
+                var toggle = new ToggleSwitch
+                {
+                    OnContent = null,
+                    OffContent = null,
+                    MinWidth = 0,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
                 toggle.Toggled += (_, _) =>
                 {
                     if (!_isApplyingProperties) _events.SendBoolChanged(handle, toggle.IsOn);
                 };
-                return toggle;
+                var row = new Grid { ColumnSpacing = 12 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+                row.Children.Add(label);
+                Grid.SetColumn(toggle, 1);
+                row.Children.Add(toggle);
+                return row;
             }
 
             case "textField":
@@ -615,7 +632,12 @@ public sealed partial class StrataWinUIRenderer
 
             case "disclosureGroup":
             {
-                var exp = new Expander();
+                // Fluent expanders span their container; the content lines up with the header.
+                var exp = new Expander
+                {
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                };
                 exp.Expanding += (_, _) =>
                 {
                     if (!_isApplyingProperties) _events.SendBoolChanged(handle, true);
@@ -900,6 +922,13 @@ public sealed partial class StrataWinUIRenderer
                         btn.Style = style;
                     }
                     ApplyKeyboardAccelerator(btn, node.AcceleratorKey, node.AcceleratorModifiers);
+                    break;
+
+                case Grid { Children: [TextBlock toggleLabel, ToggleSwitch toggle] } when node.Kind == "toggle":
+                    toggleLabel.Text = node.Title ?? string.Empty;
+                    toggleLabel.Visibility = string.IsNullOrEmpty(node.Title) ? Visibility.Collapsed : Visibility.Visible;
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, node.Title ?? string.Empty);
+                    toggle.IsOn = node.IsOn;
                     break;
 
                 case ToggleSwitch toggle:

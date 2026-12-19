@@ -455,7 +455,7 @@ public static class VisualTreeDump
     {
         TextBlock t => t.Text,
         TextBox b => string.IsNullOrEmpty(b.Text) ? b.PlaceholderText : b.Text,
-        ToggleSwitch s => s.Header as string,
+        ToggleSwitch s => s.Header as string ?? Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(s),
         ComboBox c => c.Header as string,
         ContentControl c when c.Content is string s => s,
         ContentControl c when c.Content is TextBlock tb => tb.Text,

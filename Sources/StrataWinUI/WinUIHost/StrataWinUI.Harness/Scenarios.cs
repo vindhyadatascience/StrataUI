@@ -161,6 +161,33 @@ public static class Scenarios
             await Task.Delay(300);
             await ctx.CaptureAsync(tab.ToLowerInvariant());
             ExpectLaidOut(tab);
+            if (tab == "Controls") CheckControlsLayout();
+        }
+
+        // controls.toggle-row / controls.expander-width (strata-637.10): a switch Toggle is a row,
+        // label leading and switch trailing; a DisclosureGroup's Expander spans its container.
+        void CheckControlsLayout()
+        {
+            var toggle = ctx.Find<ToggleSwitch>(s => IsShown(s));
+            if (toggle is not null && ctx.BoundsOfText("Enable Feature") is { } label)
+            {
+                var sw = ctx.BoundsOf(toggle);
+                ctx.Expect(label.Right <= sw.Left && Math.Abs((label.Top + label.Bottom) / 2 - (sw.Top + sw.Bottom) / 2) <= 6,
+                    $"controls.toggle-row: the label should be left of the switch on the same row (label {label}, switch {sw})");
+                ctx.Expect(toggle.Header is null && toggle.OnContent is null && toggle.OffContent is null,
+                    "controls.toggle-row: no header above the switch and no On/Off text");
+                var expander = ctx.Find<Expander>(e => IsShown(e));
+                if (expander is not null)
+                {
+                    var ex = ctx.BoundsOf(expander);
+                    ctx.Expect(Math.Abs(sw.Right - ex.Right) <= 2,
+                        $"controls.toggle-row: the switch should end at the row's trailing edge, like the expander ({sw.Right:F0} vs {ex.Right:F0})");
+                    ctx.Expect(ex.Width >= ctx.BoundsOf(ctx.Root).Width - 80,
+                        $"controls.expander-width: the Expander should span the content ({ex.Width:F0} of {ctx.BoundsOf(ctx.Root).Width:F0})");
+                }
+                else ctx.Expect(false, "controls.expander-width: no Expander on the Controls tab");
+            }
+            else ctx.Expect(false, "controls.toggle-row: the 'Enable Feature' toggle is missing");
         }
         ctx.ExpectText("Shapes & Bitmap");
     }

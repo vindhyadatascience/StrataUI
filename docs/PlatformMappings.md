@@ -12,7 +12,7 @@ against is in [docs/conformance](conformance/README.md), and remaining WinUI gap
 | :--- | :--- | :--- | :--- | :--- |
 | `Text` | `SwiftUI.Text` | Compose `Text` | `TextBlock` | `GtkLabel` |
 | `Button` | `SwiftUI.Button` | Compose `Button` | `Button` (`AccentButtonStyle` for `.borderedProminent`; critical brush for `.destructive`) | `GtkButton` (`.suggested-action` / `.destructive-action`) |
-| `Toggle` | `SwiftUI.Toggle` | Compose `Switch` | `ToggleSwitch` (or `CheckBox` for `.checkbox`) | `GtkSwitch` / `AdwSwitchRow` / `GtkCheckButton` |
+| `Toggle` | `SwiftUI.Toggle` | Compose `Switch` | Row of label + trailing `ToggleSwitch` (or `CheckBox` for `.checkbox`) | `GtkSwitch` / `AdwSwitchRow` / `GtkCheckButton` |
 | `TextField` | `SwiftUI.TextField` | Compose `OutlinedTextField` | `TextBox` | `GtkEntry` / `AdwEntryRow` |
 | `SecureField` | `SwiftUI.SecureField` | Compose `OutlinedTextField` | `PasswordBox` | `GtkPasswordEntry` / `AdwPasswordEntryRow` |
 | `TextEditor` | `SwiftUI.TextEditor` | Compose `BasicTextField` | `TextBox` (`AcceptsReturn = true`) | `GtkTextView` (in `GtkScrolledWindow`) |
@@ -36,7 +36,7 @@ against is in [docs/conformance](conformance/README.md), and remaining WinUI gap
 | `List` | Vertical `StackPanel` of styled rows (selection highlight, stretched row buttons) | `GtkListBox` (`.boxed-list`) / `GtkListView` |
 | `Section` | `ItemsRepeater` header/footer / `Expander` | `AdwPreferencesGroup` |
 | `Form` | `ScrollViewer` + Fluent Settings cards | `AdwPreferencesPage` + `AdwPreferencesGroup` |
-| `DisclosureGroup` | `Expander` | `GtkExpander` / `AdwExpanderRow` |
+| `DisclosureGroup` | Full-width `Expander` | `GtkExpander` / `AdwExpanderRow` |
 | `GroupBox` | `Border` (`CardBackgroundFillColorDefaultBrush`) | `GtkFrame` / `.card` CSS class |
 | `Table` | Header + row `Grid`s with shared columns, selection and sorting (no virtualization yet) | `GtkColumnView` |
 | `Spacer` | Flexible child of `StrataStackLayoutPanel` | `hexpand` / `vexpand` + `StackLayoutEngine` |
