@@ -192,7 +192,7 @@ public extension View {
     }
 
     func padding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> ModifierView<Self> {
-        padding(EdgeInsets(edges: edges, length: Double(length ?? 16)))
+        padding(EdgeInsets(edges: edges, length: length ?? 16))
     }
 
     func padding(_ length: CGFloat) -> ModifierView<Self> {

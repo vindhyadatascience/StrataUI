@@ -24,10 +24,10 @@ public struct WireInsets: Codable, Equatable, Sendable {
     public let trailing: Double
 
     public init(_ insets: EdgeInsets) {
-        self.top = insets.top
-        self.leading = insets.leading
-        self.bottom = insets.bottom
-        self.trailing = insets.trailing
+        self.top = Double(insets.top)
+        self.leading = Double(insets.leading)
+        self.bottom = Double(insets.bottom)
+        self.trailing = Double(insets.trailing)
     }
 }
 

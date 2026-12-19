@@ -403,21 +403,18 @@ public struct Spacer: _BuiltinView {
     }
 }
 
-public struct Color: _BuiltinView, Equatable, Hashable, Sendable {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
+public struct Color: Equatable, Hashable, Sendable {
+    public let value: ColorValue
 
-    nonisolated public let value: ColorValue
-
-    nonisolated public init(_ value: ColorValue) {
+    public init(_ value: ColorValue) {
         self.value = value
     }
 
-    nonisolated public init(red: Double, green: Double, blue: Double, opacity: Double = 1.0) {
+    public init(red: Double, green: Double, blue: Double, opacity: Double = 1.0) {
         self.value = .rgba(red: red, green: green, blue: blue, opacity: opacity)
     }
 
-    nonisolated public init(white: Double, opacity: Double = 1.0) {
+    public init(white: Double, opacity: Double = 1.0) {
         self.value = .rgba(red: white, green: white, blue: white, opacity: opacity)
     }
 
@@ -476,26 +473,31 @@ public struct Color: _BuiltinView, Equatable, Hashable, Sendable {
         return Color(next)
     }
 
-    nonisolated public static let primary = Color(.primary)
-    nonisolated public static let secondary = Color(.secondary)
-    nonisolated public static let tertiary = Color(.tertiary)
-    nonisolated public static let accentColor = Color(.accentColor)
-    nonisolated public static let clear = Color(.clear)
-    nonisolated public static let red = Color(.red)
-    nonisolated public static let green = Color(.green)
-    nonisolated public static let blue = Color(.blue)
-    nonisolated public static let orange = Color(.orange)
-    nonisolated public static let yellow = Color(.yellow)
-    nonisolated public static let purple = Color(.purple)
-    nonisolated public static let teal = Color(.teal)
-    nonisolated public static let indigo = Color(.indigo)
-    nonisolated public static let mint = Color(.mint)
-    nonisolated public static let cyan = Color(.cyan)
-    nonisolated public static let pink = Color(.pink)
-    nonisolated public static let brown = Color(.brown)
-    nonisolated public static let gray = Color(.gray)
-    nonisolated public static let white = Color(.white)
-    nonisolated public static let black = Color(.black)
+    public static let primary = Color(.primary)
+    public static let secondary = Color(.secondary)
+    public static let tertiary = Color(.tertiary)
+    public static let accentColor = Color(.accentColor)
+    public static let clear = Color(.clear)
+    public static let red = Color(.red)
+    public static let green = Color(.green)
+    public static let blue = Color(.blue)
+    public static let orange = Color(.orange)
+    public static let yellow = Color(.yellow)
+    public static let purple = Color(.purple)
+    public static let teal = Color(.teal)
+    public static let indigo = Color(.indigo)
+    public static let mint = Color(.mint)
+    public static let cyan = Color(.cyan)
+    public static let pink = Color(.pink)
+    public static let brown = Color(.brown)
+    public static let gray = Color(.gray)
+    public static let white = Color(.white)
+    public static let black = Color(.black)
+}
+
+extension Color: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
 
     func _reconcile(
         into node: ViewNode,

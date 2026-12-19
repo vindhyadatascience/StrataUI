@@ -1406,22 +1406,22 @@ public struct FocusedValues {
 }
 
 @propertyWrapper
-@MainActor @preconcurrency
 public struct FocusedValue<Value> {
     private let keyPath: KeyPath<FocusedValues, Value?>
     public init(_ keyPath: KeyPath<FocusedValues, Value?>) {
         self.keyPath = keyPath
     }
+    @MainActor
     public var wrappedValue: Value? { nil }
 }
 
 @propertyWrapper
-@MainActor @preconcurrency
 public struct FocusedBinding<Value> {
     private let keyPath: KeyPath<FocusedValues, Binding<Value>?>
     public init(_ keyPath: KeyPath<FocusedValues, Binding<Value>?>) {
         self.keyPath = keyPath
     }
+    @MainActor
     public var wrappedValue: Value? {
         get { nil }
         nonmutating set {}
@@ -1679,6 +1679,65 @@ public struct ScrollGeometry: Equatable, Sendable {
     }
 }
 
+@propertyWrapper
+public struct Namespace: Sendable {
+    public struct ID: Equatable, Hashable, Sendable {
+        private let rawID: UUID
+        public init() { self.rawID = UUID() }
+    }
+
+    public let wrappedValue: ID
+
+    public init() {
+        self.wrappedValue = ID()
+    }
+}
+
+public struct MatchedGeometryProperties: OptionSet, Equatable, Hashable, Sendable {
+    public let rawValue: UInt32
+    public init(rawValue: UInt32) { self.rawValue = rawValue }
+    public static let position = MatchedGeometryProperties(rawValue: 1 << 0)
+    public static let size = MatchedGeometryProperties(rawValue: 1 << 1)
+    public static let frame: MatchedGeometryProperties = [.position, .size]
+}
+
+public struct Glass: Equatable, Hashable, Sendable {
+    public enum Variant: String, Equatable, Hashable, Sendable {
+        case regular
+        case clear
+        case identity
+    }
+
+    public let variant: Variant
+    public let tintColor: Color?
+    public let isInteractive: Bool
+
+    public init(variant: Variant = .regular, tintColor: Color? = nil, isInteractive: Bool = false) {
+        self.variant = variant
+        self.tintColor = tintColor
+        self.isInteractive = isInteractive
+    }
+
+    public static var regular: Glass { Glass(variant: .regular) }
+    public static var clear: Glass { Glass(variant: .clear) }
+    public static var identity: Glass { Glass(variant: .identity) }
+
+    public func tint(_ color: Color?) -> Glass {
+        Glass(variant: variant, tintColor: color, isInteractive: isInteractive)
+    }
+
+    public func interactive(_ isEnabled: Bool = true) -> Glass {
+        Glass(variant: variant, tintColor: tintColor, isInteractive: isEnabled)
+    }
+}
+
+public struct GlassEffectTransition: Equatable, Hashable, Sendable {
+    public let name: String
+    public static let matchedGeometry = GlassEffectTransition(name: "matchedGeometry")
+    public static let materialize = GlassEffectTransition(name: "materialize")
+    public static let identity = GlassEffectTransition(name: "identity")
+}
+
 public struct GlassEffectContainer<Content: View>: View {
     nonisolated public let spacing: CGFloat?
     nonisolated(unsafe) public let content: Content
@@ -1917,6 +1976,70 @@ public extension View {
 
     func accessibilityChartDescriptor<R: AXChartDescriptorRepresentable>(_ representable: R) -> Self {
         _ = representable
+        return self
+    }
+
+    func glassEffect(
+        _ glass: Glass = .regular,
+        in shape: some Shape = DefaultGlassEffectShape()
+    ) -> ModifierView<Self> {
+        ModifierView(content: self) { props in
+            guard glass.variant != .identity else { return }
+            if let tint = glass.tintColor {
+                props.backgroundColor = tint.value
+            } else if glass.variant == .regular, props.backgroundColor == nil {
+                props.backgroundColor = Material.ultraThinMaterial.resolvedColorValue
+            }
+            if let radius = shape.shapeCornerRadius {
+                props.cornerRadius = radius
+            }
+        }
+    }
+
+    func glassEffectID<ID: Hashable & Sendable>(
+        _ id: ID?,
+        in namespace: Namespace.ID
+    ) -> Self {
+        _ = (id, namespace)
+        return self
+    }
+
+    func glassEffectUnion<ID: Hashable & Sendable>(
+        id: ID?,
+        namespace: Namespace.ID
+    ) -> Self {
+        _ = (id, namespace)
+        return self
+    }
+
+    func glassEffectTransition(_ transition: GlassEffectTransition) -> Self {
+        _ = transition
+        return self
+    }
+
+    func deleteDisabled(_ isDisabled: Bool) -> Self {
+        _ = isDisabled
+        return self
+    }
+
+    func moveDisabled(_ isDisabled: Bool) -> Self {
+        _ = isDisabled
+        return self
+    }
+
+    func matchedGeometryEffect<ID: Hashable>(
+        id: ID,
+        in namespace: Namespace.ID,
+        properties: MatchedGeometryProperties = .frame,
+        anchor: UnitPoint = .center,
+        isSource: Bool = true
+    ) -> Self {
+        _ = (id, namespace, properties, anchor, isSource)
+        return self
+    }
+
+    func transaction(_ transform: @escaping (inout Transaction) -> Void) -> Self {
+        _ = transform
         return self
     }
 }

@@ -132,6 +132,24 @@ public struct AnyTransition: Equatable, Hashable, Sendable {
     public static let identity = AnyTransition(name: "identity")
 }
 
+public struct Transaction: Equatable, Hashable, Sendable {
+    public var animation: Animation?
+    public var disablesAnimations: Bool
+
+    public init(animation: Animation? = nil) {
+        self.animation = animation
+        self.disablesAnimations = false
+    }
+}
+
+public func withTransaction<Result>(
+    _ transaction: Transaction,
+    _ body: () throws -> Result
+) rethrows -> Result {
+    _ = transaction
+    return try body()
+}
+
 // MARK: - ToolbarItem & ToolbarPlacement
 
 public enum ToolbarItemPlacement: String, Equatable, Hashable, Sendable {

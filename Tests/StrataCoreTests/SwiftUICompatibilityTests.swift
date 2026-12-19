@@ -1,5 +1,34 @@
+import Foundation
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+import AppKit
+#endif
 import Testing
 import StrataCore
+
+private extension Color {
+    /// Verifies `Color` extensions remain `nonisolated` in Swift 6 (matching Apple SwiftUICore.Color).
+    static func strataTestNonisolatedTint() -> Color {
+        Color(red: 0.1, green: 0.5, blue: 0.9, opacity: 0.8)
+    }
+}
+
+/// Verifies `@AppStorage`, `@SceneStorage`, and `@FocusedValue` structs can be constructed from `nonisolated` contexts.
+private struct NonisolatedStorageHolder {
+    @AppStorage("pass7.nonisolated.flag") var flag: Bool = true
+    @SceneStorage("pass7.nonisolated.note") var note: String = "draft"
+    @FocusedValue(\.pass7SampleFocus) var focused: String?
+}
+
+private struct Pass7SampleFocusKey: FocusedValueKey {
+    typealias Value = String
+}
+
+private extension FocusedValues {
+    var pass7SampleFocus: String? {
+        get { self[Pass7SampleFocusKey.self] }
+        set { self[Pass7SampleFocusKey.self] = newValue }
+    }
+}
 
 @Suite("SwiftUI Drop-In Compatibility: ViewModifier, ShapeStyle, Font/Color, Controls & Layout")
 @MainActor
@@ -408,5 +437,140 @@ struct SwiftUICompatibilityTests {
         #expect(!backend.widgets.values.contains { $0.descriptor.properties.text == "Hidden While Collapsed" })
         #expect(backend.widgets.values.contains { $0.descriptor.kind == .contentUnavailable })
         #expect(backend.widgets.values.contains { $0.descriptor.kind == .progress })
+    }
+
+    nonisolated private static func constructPass7NonisolatedValues() -> (Color, NonisolatedStorageHolder, Double) {
+        let tint = Color.strataTestNonisolatedTint()
+        let holder = NonisolatedStorageHolder()
+        let geom = ScrollGeometry(contentInsets: EdgeInsets(top: 12, leading: 8, bottom: 4, trailing: 8))
+        return (tint, holder, geom.contentInsets.top.native)
+    }
+
+    @Test("Pass 7 SwiftUI compatibility: nonisolated Color/AppStorage/SceneStorage, EdgeInsets CGFloat, Glass, Namespace, Shape dot-syntax, deleteDisabled, and AppKit bridges")
+    func pass7CompatibilitySurface() {
+        let (tint, holder, topInsetNative) = Self.constructPass7NonisolatedValues()
+        #expect(abs(tint.value.green - 0.5) < 0.001)
+        #expect(holder.flag == true)
+        #expect(holder.note == "draft")
+        #expect(holder.focused == nil)
+        #expect(abs(topInsetNative - 12.0) < 0.001)
+
+        // Verify Glass value semantics & Transaction helper
+        let interactiveGlass = Glass.regular.tint(.blue).interactive()
+        #expect(interactiveGlass.variant == .regular)
+        #expect(interactiveGlass.tintColor == .blue)
+        #expect(interactiveGlass.isInteractive == true)
+        let txResult = withTransaction(Transaction(animation: .easeInOut)) { 42 }
+        #expect(txResult == 42)
+
+        struct Pass7View: View {
+            @Namespace private var glassNS
+            var body: some View {
+                VStack(spacing: 8) {
+                    Text("Glass Pill")
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .glassEffectID("pill", in: glassNS)
+                        .glassEffectUnion(id: "bar", namespace: glassNS)
+                        .glassEffectTransition(.matchedGeometry)
+                        .matchedGeometryEffect(id: "pill", in: glassNS)
+                        .transaction { $0.disablesAnimations = true }
+
+                    Text("Row")
+                        .deleteDisabled(true)
+                        .moveDisabled(false)
+                        .background(.thinMaterial, in: .rect(cornerRadius: 12))
+
+                    Capsule.capsule.fill(.blue)
+                    Circle.circle.fill(.green)
+                    Ellipse.ellipse.fill(.orange)
+                    Rectangle.rect.fill(.red)
+                    ContainerRelativeShape.containerRelative.fill(.purple)
+                }
+            }
+        }
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Pass7View())
+
+        let pillWidget = backend.widgets.values.first { $0.descriptor.properties.text == "Glass Pill" }
+        #expect(pillWidget != nil)
+        #expect(pillWidget?.descriptor.properties.cornerRadius == 9999)
+        #expect(pillWidget?.descriptor.properties.backgroundColor != nil)
+
+        #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+        final class RepresentableTracker {
+            var coordinatorCreated = 0
+            var made = 0
+            var updated = 0
+            var dismantled = 0
+        }
+
+        struct TrackedNSViewRep: NSViewRepresentable {
+            final class Coordinator {
+                let tracker: RepresentableTracker
+                init(tracker: RepresentableTracker) { self.tracker = tracker }
+            }
+
+            let tracker: RepresentableTracker
+            let label: String
+
+            func makeCoordinator() -> Coordinator {
+                tracker.coordinatorCreated += 1
+                return Coordinator(tracker: tracker)
+            }
+
+            func makeNSView(context: Context) -> NSView {
+                _ = context.coordinator
+                tracker.made += 1
+                return NSView()
+            }
+
+            func updateNSView(_ nsView: NSView, context: Context) {
+                _ = (nsView, context.environment)
+                tracker.updated += 1
+            }
+
+            static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
+                _ = nsView
+                coordinator.tracker.dismantled += 1
+            }
+        }
+
+        let tracker = RepresentableTracker()
+        let repBackend = MockBackend(autoFlush: true)
+        let repReconciler = Reconciler(backend: repBackend)
+        repReconciler.mount(
+            VStack {
+                TrackedNSViewRep(tracker: tracker, label: "first")
+                    .frame(width: 100, height: 40)
+            }
+        )
+        #expect(tracker.coordinatorCreated == 1)
+        #expect(tracker.made == 1)
+        #expect(tracker.updated == 1)
+        #expect(tracker.dismantled == 0)
+
+        repReconciler.unmount()
+        #expect(tracker.dismantled == 1)
+
+        // Verify Image(nsImage:), Color(nsColor:), and NSColor(_ color: Color) bridges
+        let nsColor = NSColor(srgbRed: 0.25, green: 0.5, blue: 0.75, alpha: 0.9)
+        let bridgedColor = Color(nsColor: nsColor)
+        #expect(abs(bridgedColor.value.red - 0.25) < 0.01)
+        #expect(abs(bridgedColor.value.green - 0.5) < 0.01)
+        let roundTripped = NSColor(bridgedColor).usingColorSpace(.sRGB)
+        #expect(abs(Double(roundTripped?.blueComponent ?? 0) - 0.75) < 0.01)
+
+        let nsImage = NSImage(size: NSSize(width: 4, height: 4))
+        let bridgedImage = Image(nsImage: nsImage)
+        if case .data = bridgedImage.source {
+            // Expected bitmap data source
+        } else {
+            Issue.record("Expected Image(nsImage:) to produce .data source")
+        }
+        #endif
     }
 }

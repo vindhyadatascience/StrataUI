@@ -239,14 +239,14 @@ public enum StackLayoutEngine {
         insets: EdgeInsets,
         in proposal: ProposedViewSize
     ) -> LayoutSize {
-        let hInset = insets.leading + insets.trailing
-        let vInset = insets.top + insets.bottom
+        let hInset = Double(insets.leading + insets.trailing)
+        let vInset = Double(insets.top + insets.bottom)
         let childProposal = ProposedViewSize(
             width: proposal.width.map { $0.isFinite ? CGFloat(max(0, Double($0) - hInset)) : $0 },
             height: proposal.height.map { $0.isFinite ? CGFloat(max(0, Double($0) - vInset)) : $0 }
         )
         let childSize = child.sizeThatFits(childProposal)
-        child.place(at: LayoutPoint(x: insets.leading, y: insets.top), size: childSize)
+        child.place(at: LayoutPoint(x: Double(insets.leading), y: Double(insets.top)), size: childSize)
         return LayoutSize(width: childSize.width + hInset, height: childSize.height + vInset)
     }
 

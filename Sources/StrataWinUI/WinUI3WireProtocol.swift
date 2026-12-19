@@ -17,10 +17,10 @@ public struct WinUIInsetsPayload: Codable, Equatable, Sendable {
     public let bottom: Double
 
     public init(_ insets: EdgeInsets) {
-        self.left = insets.leading
-        self.top = insets.top
-        self.right = insets.trailing
-        self.bottom = insets.bottom
+        self.left = Double(insets.leading)
+        self.top = Double(insets.top)
+        self.right = Double(insets.trailing)
+        self.bottom = Double(insets.bottom)
     }
 }
 

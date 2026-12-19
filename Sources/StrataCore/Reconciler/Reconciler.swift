@@ -204,6 +204,22 @@ public final class Reconciler {
                 )
                 self.propagateChildAttachmentUpward(from: node)
             }
+        } else if reconcilePlatformRepresentableIfApplicable(
+            view: view,
+            into: node,
+            environment: environment,
+            modifiers: modifiers
+        ) {
+            node.reevaluateSelf = { [weak self, weak node] in
+                guard let self, let node else { return }
+                _ = self.reconcilePlatformRepresentableIfApplicable(
+                    view: view,
+                    into: node,
+                    environment: node.environment,
+                    modifiers: modifiers
+                )
+                self.propagateChildAttachmentUpward(from: node)
+            }
         } else {
             reconcileComposite(
                 view: view,
