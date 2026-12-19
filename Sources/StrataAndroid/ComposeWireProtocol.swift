@@ -78,7 +78,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let gestureKind: String?
     public let nativeViewType: String?
     public let spacing: Double?
+    public let minLength: Double?
     public let padding: WireInsets?
+    public let paddingInsideBackground: Bool?
+    public let toolbarPlacement: String?
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
@@ -123,7 +126,11 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let canGoBack: Bool?
     public let navigationDepth: Int?
     public let gridColumnCount: Int?
+    public let gridColumnSpecs: [String]?
+    public let gridHorizontalSpacing: Double?
     public let columnTitles: [String]?
+    public let sortColumnIndex: Int?
+    public let sortAscending: Bool?
     public let options: [String]?
     public let tabIcons: [String]?
     public let selectedIndex: Int?
@@ -165,7 +172,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.gestureKind = p.gestureKind
         self.nativeViewType = p.nativeViewType
         self.spacing = p.spacing
+        self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
         self.padding = p.padding.map(WireInsets.init)
+        self.paddingInsideBackground = p.paddingInsideBackground
+        self.toolbarPlacement = p.toolbarPlacement
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
         self.minWidth = p.frame?.minWidth.flatMap { $0.isFinite ? $0 : nil }
@@ -222,7 +232,11 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.canGoBack = p.canGoBack
         self.navigationDepth = p.navigationDepth
         self.gridColumnCount = p.gridColumnCount
+        self.gridColumnSpecs = p.gridColumnSpecs
+        self.gridHorizontalSpacing = p.gridHorizontalSpacing
         self.columnTitles = p.columnTitles
+        self.sortColumnIndex = p.sortColumnIndex
+        self.sortAscending = p.sortAscending
         self.options = p.options
         self.tabIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).materialIconName }
         self.selectedIndex = p.selectedIndex

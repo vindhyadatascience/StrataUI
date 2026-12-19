@@ -7,11 +7,11 @@ and a `.toolbar` button; the detail column shows "Pick a category" or "Showing <
 
 | Case | Expectation (SwiftUI) | WinUI 3 | Android |
 | --- | --- | --- | --- |
-| `split.sidebar-items` | Food, Drinks and Desserts are visible in a sidebar beside the detail, at any desktop window width. | harness `split` | not run |
-| `split.toolbar` | The sidebar's toolbar button ("Cart (0)") is visible. | harness `split` (shown under the list, not in a title bar) | not run |
-| `split.columns` | A non-greedy detail view is centered in the detail column. | harness `split` | not run |
-| `split.select` | Choosing Drinks sets the `selection` binding: the detail shows "Showing Drinks". A `NavigationLink(value:)` in a `List(selection:)` selects its value instead of pushing it. | harness `split`; StrataCore test `ListSelectionLinkTests` | not run |
-| `split.rows` | Rows span the sidebar with leading content and no button chrome; only the selected row is highlighted. | harness `split` | not run |
+| `split.sidebar-items` | Food, Drinks and Desserts are visible in a sidebar beside the detail, at any desktop window width. | harness `split` | verified on device (`ModalNavigationDrawer` on compact phone; permanent sidebar >= 600dp) |
+| `split.toolbar` | The sidebar's toolbar button ("Cart (0)") is visible. | harness `split` (shown under the list, not in a title bar) | verified on device (trailing sidebar toolbar row) |
+| `split.columns` | A non-greedy detail view is centered in the detail column. | harness `split` | verified on device |
+| `split.select` | Choosing Drinks sets the `selection` binding: the detail shows "Showing Drinks". A `NavigationLink(value:)` in a `List(selection:)` selects its value instead of pushing it. | harness `split`; StrataCore test `ListSelectionLinkTests` | verified (StrataCore `ListSelectionLinkTests` + Compose list click) |
+| `split.rows` | Rows span the sidebar with leading content and no button chrome; only the selected row is highlighted. | harness `split` | verified on device (flat leading rows + `secondaryContainer` highlight) |
 
 Entry points: `strata_demo_create_winui_split_session`, `strata_demo_create_android_split_session`.
 
