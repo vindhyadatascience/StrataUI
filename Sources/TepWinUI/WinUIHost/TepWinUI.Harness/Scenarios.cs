@@ -900,8 +900,17 @@ public static class Scenarios
         ctx.Expect(dragMe is not null && AncestorsAndSelf(dragMe).OfType<FrameworkElement>().Any(e => e.CanDrag),
             "motion.drag-source: .draggable should make the view draggable (CanDrag)");
         var zoneText = ctx.TextBlockWith("Dropped: nothing");
-        var zone = zoneText is null ? null : AncestorsAndSelf(zoneText).OfType<FrameworkElement>().FirstOrDefault(e => e.AllowDrop);
-        ctx.Expect(zone is not null, "motion.drop-destination: .dropDestination should make the view accept drops (AllowDrop)");
+        // AllowDrop is inherited, so the zone is the element that sets it; the label inherits it.
+        var zone = zoneText is null ? null : AncestorsAndSelf(zoneText).OfType<FrameworkElement>()
+            .FirstOrDefault(e => e.ReadLocalValue(UIElement.AllowDropProperty) is bool allow && allow);
+        ctx.Expect(zone is not null && zoneText!.AllowDrop, "motion.drop-destination: .dropDestination should make the view, label included, accept drops (AllowDrop)");
+        if (zone is not null && zoneText is not null)
+        {
+            var zb = ctx.BoundsOf(VisualTreeHelper.GetParent(zoneText) as FrameworkElement ?? zoneText);
+            var tb = ctx.BoundsOf(zoneText);
+            ctx.Expect(Math.Abs((zb.Top + zb.Bottom) / 2 - (tb.Top + tb.Bottom) / 2) < 2 && Math.Abs((zb.Left + zb.Right) / 2 - (tb.Left + tb.Right) / 2) < 2 && Math.Abs(zb.Width - 220) < 1,
+                $"motion.drop-destination: the zone text should be centered in its 220x60 frame (frame {zb}, text {tb})");
+        }
         if (zone is not null && ctx.Renderer?.HandleOf(zone) is ulong zoneHandle)
         {
             ctx.Renderer.DeliverDrop(zoneHandle, new[] { "hello", "world" });
@@ -1164,6 +1173,26 @@ public static class Scenarios
                 $"push-footer: 'Footer' should end 160 below 'Top' starts (was {footer.Bottom - top.Top:F0})");
         }
         else ctx.Expect(false, "push-footer: texts missing");
+
+        // layout.frame.center / layout.frame.alignment: a Text in a fixed frame sits at the
+        // frame's alignment, and padding before the frame is inside its size.
+        FrameworkElement? FrameOf(string text) => VisualTreeHelper.GetParent(ctx.TextBlockWith(text)) as Border;
+        if (FrameOf("Framed center") is { } centerBox && ctx.BoundsOfText("Framed center") is { } ct)
+        {
+            var b = ctx.BoundsOf(centerBox);
+            ctx.Expect(Math.Abs(b.Width - 220) <= 1 && Math.Abs(b.Height - 60) <= 1,
+                $"frame.center: .padding(8).frame(width: 220, height: 60) should be 220x60 with the padding inside (was {b.Width:F0}x{b.Height:F0})");
+            ctx.Expect(Math.Abs((b.Left + b.Right) / 2 - (ct.Left + ct.Right) / 2) <= 1 && Math.Abs((b.Top + b.Bottom) / 2 - (ct.Top + ct.Bottom) / 2) <= 1,
+                $"frame.center: the text should be centered in its frame (frame {b}, text {ct})");
+        }
+        else ctx.Expect(false, "frame.center: the framed text should be laid out in a frame box");
+        if (FrameOf("Framed leading") is { } leadBox && ctx.BoundsOfText("Framed leading") is { } lt)
+        {
+            var b = ctx.BoundsOf(leadBox);
+            ctx.Expect(Math.Abs(lt.Left - b.Left) <= 1 && Math.Abs((b.Top + b.Bottom) / 2 - (lt.Top + lt.Bottom) / 2) <= 1 && Math.Abs(b.Width - 220) <= 1,
+                $"frame.alignment: alignment: .leading should put the text at the frame's leading edge, vertically centered (frame {b}, text {lt})");
+        }
+        else ctx.Expect(false, "frame.alignment: the framed text should be laid out in a frame box");
 
         return Task.CompletedTask;
     }

@@ -67,6 +67,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let nativeViewType: String?
     public let padding: WinUIInsetsPayload?
     public let paddingInsideBackground: Bool?
+    /// The padding is inside the fixed-size frame (`.padding(8).frame(width: 220)`).
+    public let paddingInsideFrame: Bool?
+    /// Where the view sits inside a frame larger than itself: `.frame(…, alignment:)`.
+    public let frameHorizontalAlignment: String?
+    public let frameVerticalAlignment: String?
     public let toolbarPlacement: String?
     /// "bar" for the stack hosting a window's `.commands`, "menu" for each of its menus.
     public let commandMenuRole: String?
@@ -189,6 +194,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.nativeViewType = p.nativeViewType
         self.padding = p.padding.map(WinUIInsetsPayload.init)
         self.paddingInsideBackground = p.paddingInsideBackground
+        self.paddingInsideFrame = p.paddingInsideFrame
+        self.frameHorizontalAlignment = p.frame.map { Self.wireAlignment($0.alignment.horizontal) }
+        self.frameVerticalAlignment = p.frame.map { Self.wireAlignment($0.alignment.vertical) }
         self.toolbarPlacement = p.toolbarPlacement
         self.pickerStyle = p.pickerStyleName
         self.textFieldStyle = p.textFieldStyleName

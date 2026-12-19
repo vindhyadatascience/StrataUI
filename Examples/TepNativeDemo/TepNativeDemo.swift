@@ -395,6 +395,13 @@ public struct TepSpacerDemoView: View {
                 Text("Footer")
             }
             .frame(height: 160)
+            // layout.frame.center: padding before the frame is inside it; the text is centered.
+            Text("Framed center")
+                .padding(8)
+                .frame(width: 220, height: 60)
+            // layout.frame.alignment
+            Text("Framed leading")
+                .frame(width: 220, height: 40, alignment: .leading)
         }
         .padding(16)
     }

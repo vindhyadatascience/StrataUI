@@ -38,6 +38,15 @@ public sealed partial class TepWinUIRenderer
 
     private static bool CanDecorateNatively(UIElement element) => element is StackPanel or Grid or Control or Border;
 
+    /// <summary>
+    /// A text, image or icon in a fixed .frame is laid out through a wrapper Border the frame's
+    /// size, so it sits at the frame's alignment (center by default) with any padding that came
+    /// before the frame inside it, as in SwiftUI. Sized directly, it would draw top-left.
+    /// </summary>
+    private static bool WantsFrameWrapper(TepWinUIWidgetNode node, UIElement content) =>
+        (node.Width is not null || node.Height is not null) &&
+        content is TextBlock or RichTextBlock or Image or IconElement;
+
     private static bool WantsDecoration(TepWinUIWidgetNode node) =>
         node.BackgroundHex is not null || (node.BorderHex is not null && node.BorderWidth is > 0);
 
@@ -52,7 +61,7 @@ public sealed partial class TepWinUIRenderer
         var hasWrapper = _decorations.TryGetValue(node.Handle, out var decoration);
         var content = hasWrapper ? decoration!.Content : element;
 
-        if (!hasWrapper && (WantsOverlay(node) || (WantsDecoration(node) && !CanDecorateNatively(content))))
+        if (!hasWrapper && (WantsOverlay(node) || WantsFrameWrapper(node, content) || (WantsDecoration(node) && !CanDecorateNatively(content))))
         {
             var wrapper = new Border();
             decoration = new Decoration(wrapper, content);
@@ -99,10 +108,12 @@ public sealed partial class TepWinUIRenderer
 
     private static void ApplyWrapper(TepWinUIWidgetNode node, Border wrapper, UIElement content)
     {
-        // Padding before .background is inside it (Border.Padding), after it is outside (Margin).
+        // Padding before .background or a fixed .frame is inside it (Border.Padding), after them
+        // outside (Margin).
         var pad = ToThickness(node.Padding);
-        wrapper.Padding = node.PaddingInsideBackground ? pad : new Thickness(0);
-        wrapper.Margin = node.PaddingInsideBackground ? new Thickness(0) : pad;
+        var inside = node.PaddingInsideBackground || node.PaddingInsideFrame;
+        wrapper.Padding = inside ? pad : new Thickness(0);
+        wrapper.Margin = inside ? new Thickness(0) : pad;
         wrapper.Background = BrushFrom(node.BackgroundHex);
         wrapper.CornerRadius = new CornerRadius(node.CornerRadius ?? 0);
         if (BrushFrom(node.BorderHex) is { } borderBrush && node.BorderWidth is double bw)
@@ -129,8 +140,9 @@ public sealed partial class TepWinUIRenderer
             // A leaf centers in a frame larger than itself, as in SwiftUI; a container fills the
             // wrapper so its own alignment and greedy children keep working.
             var fills = content is Panel or Border; // shapes and colors fill their frame
-            fe.HorizontalAlignment = node.FillMaxWidth || fills ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
-            fe.VerticalAlignment = node.FillMaxHeight || fills ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+            // It sits at the frame's alignment (.frame(…, alignment:)).
+            fe.HorizontalAlignment = node.FillMaxWidth || fills ? HorizontalAlignment.Stretch : ToHorizontal(node.FrameHorizontalAlignment);
+            fe.VerticalAlignment = node.FillMaxHeight || fills ? VerticalAlignment.Stretch : ToVertical(node.FrameVerticalAlignment);
             if (node.FillMaxWidth) wrapper.HorizontalAlignment = HorizontalAlignment.Stretch;
             if (node.FillMaxHeight) wrapper.VerticalAlignment = VerticalAlignment.Stretch;
         }

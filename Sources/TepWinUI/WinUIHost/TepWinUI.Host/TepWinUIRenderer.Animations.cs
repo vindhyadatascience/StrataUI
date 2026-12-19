@@ -227,7 +227,11 @@ public sealed partial class TepWinUIRenderer
             };
         }
 
-        element.AllowDrop = node.AcceptsDrop;
+        // AllowDrop is inherited: views inside a drop destination (its label) take drops for it,
+        // so only drop destinations set it.
+        if (node.AcceptsDrop) element.AllowDrop = true;
+        else if (_dropTargets.Remove(element) || element.ReadLocalValue(UIElement.AllowDropProperty) != DependencyProperty.UnsetValue)
+            element.ClearValue(UIElement.AllowDropProperty);
         if (!node.AcceptsDrop || !_dropTargets.Add(element)) return;
         // Hit testing needs a background; a transparent one changes nothing visible.
         switch (element)
