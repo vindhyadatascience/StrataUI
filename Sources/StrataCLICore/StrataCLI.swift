@@ -44,6 +44,8 @@ public struct StrataCLI {
             return runSDK(arguments: rest)
         case "build":
             return runBuild(arguments: rest)
+        case "package":
+            return runPackage(arguments: rest)
         default:
             writeErr("error: unknown subcommand '\(subcommand)'\nRun `strata --help` for usage.")
             return 2
@@ -206,6 +208,85 @@ public struct StrataCLI {
         return 0
     }
 
+    private func runPackage(arguments: [String]) -> Int32 {
+        guard let targetRaw = value(forFlag: "--target", in: arguments) else {
+            writeErr("error: missing --target <macos|ios|ios-simulator|android|linux|windows>")
+            return 2
+        }
+        guard let targetOS = StrataTargetOS.parse(targetRaw) else {
+            writeErr("error: unknown target OS '\(targetRaw)'")
+            return 2
+        }
+        let arch: StrataArch
+        if let archRaw = value(forFlag: "--arch", in: arguments) {
+            guard let parsed = StrataArch.parse(archRaw) else {
+                writeErr("error: unknown architecture '\(archRaw)' (expected arm64, x86_64, or universal)")
+                return 2
+            }
+            arch = parsed
+        } else {
+            arch = targetOS.defaultArch
+        }
+        let format: StrataPackageFormat
+        if let fmtRaw = value(forFlag: "--format", in: arguments) {
+            guard let parsed = StrataPackageFormat.parse(fmtRaw) else {
+                writeErr("error: unknown package format '\(fmtRaw)'")
+                return 2
+            }
+            format = parsed
+        } else {
+            format = StrataPackageFormat.defaultFormat(for: targetOS)
+        }
+
+        let product = value(forFlag: "--product", in: arguments) ?? value(forFlag: "--scheme", in: arguments) ?? "StrataApp"
+        let appName = value(forFlag: "--app-name", in: arguments) ?? product
+        let options = StrataPackageOptions(
+            targetOS: targetOS,
+            arch: arch,
+            format: format,
+            configuration: value(forFlag: "--configuration", in: arguments) ?? value(forFlag: "-c", in: arguments) ?? "release",
+            product: product,
+            appName: appName,
+            bundleID: value(forFlag: "--bundle-id", in: arguments) ?? "dev.strataui.\(appName.lowercased())",
+            version: value(forFlag: "--version", in: arguments) ?? "0.2.0",
+            outputDir: value(forFlag: "--out", in: arguments) ?? "dist",
+            projectDir: value(forFlag: "--project", in: arguments),
+            packagePath: value(forFlag: "--package-path", in: arguments) ?? ".",
+            swiftToolchain: value(forFlag: "--swift-toolchain", in: arguments),
+            signingIdentity: value(forFlag: "--sign", in: arguments),
+            containerImage: value(forFlag: "--container", in: arguments),
+            dryRun: arguments.contains("--dry-run")
+        )
+
+        let plan: StrataPackagePlan
+        do {
+            plan = try StrataPackagePlanner.plan(options: options, host: host)
+        } catch {
+            writeErr("error: \(error)")
+            return 2
+        }
+
+        if options.dryRun {
+            writeOut("[dry-run] Package target: \(plan.targetOS.rawValue)/\(plan.arch.rawValue) (\(plan.format.rawValue)) -> \(plan.outputArtifactPath)")
+            for file in plan.generatedFiles {
+                writeOut("  [write] \(file.path)")
+            }
+            for cmd in plan.commands {
+                writeOut("  [run] \(cmd.description)\n        \(cmd.displayString)")
+            }
+            return 0
+        }
+
+        do {
+            try StrataPackager.execute(plan: plan, options: options, runner: runner, log: writeOut)
+            writeOut("Packaged artifact: \(plan.outputArtifactPath)")
+            return 0
+        } catch {
+            writeErr("error: \(error)")
+            return 1
+        }
+    }
+
     private func value(forFlag flag: String, in arguments: [String]) -> String? {
         for index in arguments.indices {
             if arguments[index] == flag, index + 1 < arguments.count {
@@ -238,5 +319,14 @@ public struct StrataCLI {
                                       -c, --configuration <debug|release>
                                       --swift-sdk <id> --scratch-path <dir>
                                       --module-alias-swiftui --swiftui-shim --dry-run
+      package --target <os>    Package standalone app artifact (macOS .app/.dmg universal,
+                               iOS/Simulator via xcodebuild, Android arm64-v8a/x86_64 APK/AAB,
+                               Linux .deb/AppImage)
+                               Flags: --arch <arm64|x86_64|universal>
+                                      --format <app|dmg|ipa|apk|aab|deb|appimage>
+                                      --product <name> --app-name <Name> --bundle-id <id>
+                                      --project <android-gradle-dir> --out <dir>
+                                      -c <debug|release> --swift-toolchain <6.4.4>
+                                      --container <docker-image> --dry-run
     """
 }

@@ -16,7 +16,10 @@ android {
         versionName = "0.1.0"
 
         ndk {
-            abiFilters += "arm64-v8a"
+            val abisProp = providers.gradleProperty("strataAbis").orNull
+            val abis = abisProp?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+                ?: listOf("arm64-v8a", "x86_64")
+            abiFilters.addAll(abis)
         }
     }
 
