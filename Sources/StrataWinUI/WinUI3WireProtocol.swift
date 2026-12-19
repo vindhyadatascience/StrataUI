@@ -53,6 +53,14 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let buttonRole: String?
     public let fluentButtonStyle: String?
     public let spacing: Double?
+    /// Stack child alignment: "leading" | "center" | "trailing" (VStack, ZStack).
+    public let horizontalAlignment: String?
+    /// Stack child alignment: "top" | "center" | "bottom" (HStack, ZStack).
+    public let verticalAlignment: String?
+    /// For `group`: "tap" | "longPress" | "refresh".
+    public let gestureKind: String?
+    /// For `nativeHost`: the Swift type name of the `StrataNativeViewRepresentable`.
+    public let nativeViewType: String?
     public let padding: WinUIInsetsPayload?
     public let width: Double?
     public let height: Double?
@@ -113,6 +121,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
             role: p.buttonRole
         )
         self.spacing = p.spacing
+        self.horizontalAlignment = (p.horizontalAlignment ?? p.alignment?.horizontal).map(Self.wireAlignment)
+        self.verticalAlignment = (p.verticalAlignment ?? p.alignment?.vertical).map(Self.wireAlignment)
+        self.gestureKind = p.gestureKind
+        self.nativeViewType = p.nativeViewType
         self.padding = p.padding.map(WinUIInsetsPayload.init)
         self.width = p.frame?.width
         self.height = p.frame?.height
@@ -157,6 +169,22 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.alertMessage = p.alertMessage
         self.gradientStops = p.gradientStops?.map(WinUIGradientStopPayload.init)
         self.canvasCommands = p.canvasCommands
+    }
+
+    static func wireAlignment(_ a: HorizontalAlignment) -> String {
+        switch a {
+        case .leading, .listRowSeparatorLeading: "leading"
+        case .center: "center"
+        case .trailing, .listRowSeparatorTrailing: "trailing"
+        }
+    }
+
+    static func wireAlignment(_ a: VerticalAlignment) -> String {
+        switch a {
+        case .top, .firstTextBaseline: "top"
+        case .center: "center"
+        case .bottom, .lastTextBaseline: "bottom"
+        }
     }
 }
 

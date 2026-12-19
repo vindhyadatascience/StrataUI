@@ -138,6 +138,35 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "JNI integration test failed with exit code $LASTEXITCODE" }
       - name: Build WinUI 3 Host against Windows App SDK (Microsoft.UI.Xaml)
         run: dotnet build Sources/StrataWinUI/WinUIHost/StrataWinUI.Host/StrataWinUI.Host.csproj -p:Platform=x64 -p:Configuration=Debug
+      - name: Live WinUI 3 window harness (real controls, layout, UI Automation round-trips)
+        # Opens a real WinUI 3 window per scenario, checks the rendered tree and layout, drives
+        # controls through UI Automation, and captures screenshots. Self-contained Windows App SDK,
+        # so the runner needs no Windows App Runtime install.
+        timeout-minutes: 15
+        run: |
+          swift build --scratch-path C:\strata\build --product StrataApp
+          $binDir = (swift build --scratch-path C:\strata\build --show-bin-path).Trim()
+          $env:PATH = "$binDir;$env:PATH"
+          $harness = "Sources/StrataWinUI/WinUIHost/StrataWinUI.Harness"
+          dotnet build "$harness/StrataWinUI.Harness.csproj" -p:Platform=x64 -p:Configuration=Debug
+          if ($LASTEXITCODE -ne 0) { throw "harness build failed" }
+          $exe = Get-ChildItem "$harness/bin" -Recurse -Filter StrataWinUI.Harness.exe | Select-Object -First 1
+          $out = Join-Path $env:RUNNER_TEMP "winui-harness"
+          $failed = @()
+          foreach ($scenario in "demo", "layout") {
+            $p = Start-Process $exe.FullName -ArgumentList "--scenario", $scenario, "--out", $out -PassThru -NoNewWindow
+            if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; $failed += "$scenario (timeout)" }
+            elseif ($p.ExitCode -ne 0) { $failed += "$scenario (exit $($p.ExitCode))" }
+            Get-Content (Join-Path $out "$scenario.log") -ErrorAction SilentlyContinue
+          }
+          if ($failed) { throw "WinUI harness failed: $($failed -join ', ')" }
+      - name: Upload WinUI harness screenshots and visual trees
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: winui-harness
+          path: ${{ runner.temp }}/winui-harness
+          if-no-files-found: ignore
       - name: Validate swift-winrt projection pipeline against Microsoft.WindowsAppSDK .winmd metadata
         run: |
           # Use the exact version the Host pins. Picking the "newest" cached folder breaks on machines

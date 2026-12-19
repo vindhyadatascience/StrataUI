@@ -1,0 +1,422 @@
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
+using System.Text;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.XamlTypeInfo;
+using StrataWinUI.Core;
+using StrataWinUI.Host;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
+
+namespace StrataWinUI.Harness;
+
+/// <summary>
+/// Usage: StrataWinUI.Harness.exe [--scenario demo] [--out DIR] [--interactive]
+///   --scenario     which Swift session to mount (see <see cref="Scenarios"/>)
+///   --out          directory for &lt;scenario&gt;.png and &lt;scenario&gt;.tree.txt (default: ./harness-out)
+///   --interactive  keep the window open after the checks instead of exiting
+/// Exit code 0 when every check passes, 1 when any fails, 2 on a harness error.
+/// </summary>
+public static class Program
+{
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint mode);
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        // Fail fast instead of blocking on a crash dialog if the native side traps.
+        SetErrorMode(0x0001 | 0x0002);
+
+        var options = HarnessOptions.Parse(args);
+        Directory.CreateDirectory(options.OutDir);
+        HarnessApp.LogPath = Path.Combine(options.OutDir, $"{options.Scenario}.log");
+        File.WriteAllText(HarnessApp.LogPath, "");
+        HarnessApp.Log($"harness start (pid {Environment.ProcessId}, {RuntimeInformation.ProcessArchitecture})");
+        var exitCode = 2;
+        WinRT.ComWrappersSupport.InitializeComWrappers();
+        Log0("Application.Start");
+        Application.Start(_ignored =>
+        {
+            var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
+            SynchronizationContext.SetSynchronizationContext(context);
+            Log0("constructing HarnessApp");
+            _ = new HarnessApp(options, code => exitCode = code);
+        });
+        return exitCode;
+    }
+
+    private static void Log0(string message) => HarnessApp.Log(message);
+}
+
+public sealed record HarnessOptions(string Scenario, string OutDir, bool Interactive)
+{
+    public static HarnessOptions Parse(string[] args)
+    {
+        string scenario = "demo", outDir = Path.Combine(Environment.CurrentDirectory, "harness-out");
+        var interactive = false;
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--scenario": scenario = args[++i]; break;
+                case "--out": outDir = Path.GetFullPath(args[++i]); break;
+                case "--interactive": interactive = true; break;
+                default: throw new ArgumentException($"Unknown argument '{args[i]}'");
+            }
+        }
+        return new HarnessOptions(scenario, outDir, interactive);
+    }
+}
+
+/// <summary>
+/// Code-only WinUI 3 application. Without App.xaml, nothing generates the XAML type metadata
+/// provider, so the app must forward WinUI's own control metadata itself or the framework fails
+/// during startup.
+/// </summary>
+public sealed class HarnessApp : Application, IXamlMetadataProvider
+{
+    // Lazy, as XAML-generated apps do: a field initializer would run before the Application base
+    // constructor and create a WinUI object before the Application exists.
+    private XamlControlsXamlMetaDataProvider? _xamlMetadataStorage;
+    private XamlControlsXamlMetaDataProvider _xamlMetadata => _xamlMetadataStorage ??= new();
+    private readonly HarnessOptions _options;
+    private readonly Action<int> _setExitCode;
+    private StrataWinUIWindow? _window;
+    private StrataWinUINativeBridge? _bridge;
+    private readonly List<string> _unsupported = new();
+
+    public HarnessApp(HarnessOptions options, Action<int> setExitCode)
+    {
+        _options = options;
+        _setExitCode = setExitCode;
+        UnhandledException += (_, e) =>
+        {
+            Log($"UNHANDLED: {e.Exception}");
+            _setExitCode(2);
+            e.Handled = true;
+            Exit();
+        };
+    }
+
+    public IXamlType GetXamlType(Type type) => _xamlMetadata.GetXamlType(type);
+    public IXamlType GetXamlType(string fullName) => _xamlMetadata.GetXamlType(fullName);
+    public XmlnsDefinition[] GetXmlnsDefinitions() => _xamlMetadata.GetXmlnsDefinitions();
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        // Without App.xaml nothing loads the Fluent control styles, so add them explicitly
+        // (the renderer looks up resources such as AccentButtonStyle in Application.Resources).
+        Log("OnLaunched");
+        Resources.MergedDictionaries.Add(new XamlControlsResources());
+        Log("XamlControlsResources merged");
+
+        // Documented host contract: first load of the Swift DLL happens on the UI thread.
+        StrataWinUINativeBridge.Preload();
+        Log("StrataApp.dll preloaded on the UI thread");
+
+        var scenario = Scenarios.Get(_options.Scenario);
+        var sessionId = scenario.CreateSession();
+        Log($"Swift session {sessionId} created");
+        if (sessionId == 0)
+        {
+            Log("FAIL: Swift session creation returned 0 (see stderr for the StrataUI diagnostic)");
+            _setExitCode(1);
+            Exit();
+            return;
+        }
+
+        var store = new StrataWinUIStore();
+        _bridge = new StrataWinUINativeBridge(sessionId, store);
+        // The renderer subscribes to store events, so the window must exist before the first sync.
+        _window = new StrataWinUIWindow($"Strata harness: {scenario.Name}", store, _bridge);
+        Log("window created");
+        _window.Renderer.UnsupportedNodeRendered += node =>
+            _unsupported.Add($"Swift sent '{node.Kind}' (handle {node.Handle}{(node.NativeViewType is { } t ? $", {t}" : "")}) with no WinUI mapping");
+        _bridge.SyncInitialTree();
+        Log($"initial tree synced: {store.Nodes.Count} nodes");
+        _window.AppWindow.Resize(new Windows.Graphics.SizeInt32(900, 700));
+        _window.Activate();
+        Log("window activated");
+
+        if (_window.RootHost.Children.FirstOrDefault() is FrameworkElement root)
+        {
+            root.Loaded += async (_, _) => await RunChecksAsync(scenario, root);
+        }
+        else
+        {
+            Log("FAIL: window has no content after SyncInitialTree()");
+            _setExitCode(1);
+            Exit();
+        }
+    }
+
+    private async Task RunChecksAsync(Scenario scenario, FrameworkElement root)
+    {
+        var failures = new List<string>();
+        try
+        {
+            // Let layout and the first composition frame settle before capturing.
+            await Task.Delay(500);
+            Directory.CreateDirectory(_options.OutDir);
+
+            var ctx = new HarnessContext(root, failures);
+            foreach (var u in _unsupported) failures.Add(u);
+            await CaptureAsync(root, "initial");
+            await scenario.Check(ctx);
+            await CaptureAsync(root, "after-interaction");
+        }
+        catch (Exception ex)
+        {
+            failures.Add($"harness exception: {ex}");
+        }
+
+        foreach (var failure in failures) Log($"FAIL: {failure}");
+        Log(failures.Count == 0
+            ? $"PASS: scenario '{scenario.Name}' rendered and behaved as expected"
+            : $"{failures.Count} check(s) failed in scenario '{scenario.Name}'");
+        _setExitCode(failures.Count == 0 ? 0 : 1);
+
+        if (!_options.Interactive)
+        {
+            _bridge?.Dispose();
+            Exit();
+        }
+    }
+
+    private async Task CaptureAsync(FrameworkElement root, string stage)
+    {
+        var stem = Path.Combine(_options.OutDir, $"{_options.Scenario}.{stage}");
+        File.WriteAllText(stem + ".tree.txt", VisualTreeDump.Describe(root));
+
+        // Render the window's host, not the Swift root: RenderTargetBitmap excludes an element's
+        // own Margin (where SwiftUI .padding lands) and the root's alignment within the window.
+        UIElement target = _window?.RootHost ?? (UIElement)root;
+        var bitmap = new RenderTargetBitmap();
+        await bitmap.RenderAsync(target);
+        // The window draws on a transparent Mica backdrop, so flatten onto the theme's window
+        // background; otherwise light-on-transparent text is invisible in the PNG.
+        var pixels = FlattenOnto((await bitmap.GetPixelsAsync()).ToArray(), root.ActualTheme);
+        using var stream = new InMemoryRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
+        var dpi = (_window?.Content?.XamlRoot?.RasterizationScale ?? 1.0) * 96;
+        encoder.SetPixelData(
+            BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
+            (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, dpi, dpi, pixels);
+        await encoder.FlushAsync();
+        stream.Seek(0);
+        var bytes = new byte[stream.Size];
+        using (var reader = new DataReader(stream))
+        {
+            await reader.LoadAsync((uint)stream.Size);
+            reader.ReadBytes(bytes);
+        }
+        File.WriteAllBytes(stem + ".png", bytes);
+        Log($"captured {stem}.png ({bitmap.PixelWidth}x{bitmap.PixelHeight}, {root.ActualTheme} theme) and .tree.txt");
+    }
+
+    /// <summary>Composites premultiplied BGRA pixels over the Fluent window background color.</summary>
+    private static byte[] FlattenOnto(byte[] bgra, ElementTheme theme)
+    {
+        // Fluent "SolidBackgroundFillColorBase": #202020 (dark) / #F3F3F3 (light).
+        var bg = theme == ElementTheme.Dark ? (byte)0x20 : (byte)0xF3;
+        for (var i = 0; i < bgra.Length; i += 4)
+        {
+            var inverseAlpha = 255 - bgra[i + 3];
+            for (var c = 0; c < 3; c++)
+            {
+                bgra[i + c] = (byte)Math.Min(255, bgra[i + c] + bg * inverseAlpha / 255);
+            }
+            bgra[i + 3] = 255;
+        }
+        return bgra;
+    }
+
+    /// <summary>Flushed on every line, so the last line survives a native crash.</summary>
+    internal static string? LogPath;
+
+    internal static void Log(string message)
+    {
+        Console.WriteLine(message);
+        System.Diagnostics.Debug.WriteLine(message);
+        if (LogPath is not null) File.AppendAllText(LogPath, message + Environment.NewLine);
+    }
+}
+
+/// <summary>Helpers that scenario checks use to find, drive, and assert on live WinUI elements.</summary>
+public sealed class HarnessContext(FrameworkElement root, List<string> failures)
+{
+    public FrameworkElement Root { get; } = root;
+
+    public IEnumerable<DependencyObject> All() => VisualTreeDump.Walk(Root);
+
+    /// <summary>Elements Strata created, excluding the internals of WinUI control templates.</summary>
+    public IEnumerable<DependencyObject> StrataElements() => VisualTreeDump.WalkOutsideTemplates(Root);
+
+    public T? Find<T>(Func<T, bool> predicate) where T : DependencyObject =>
+        All().OfType<T>().FirstOrDefault(predicate);
+
+    /// <summary>All elements including open popups (flyouts and menus live outside the window tree).</summary>
+    public IEnumerable<DependencyObject> AllIncludingPopups() =>
+        All().Concat(VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)
+            .Where(p => p.Child is not null)
+            .SelectMany(p => VisualTreeDump.Walk(p.Child)));
+
+    public bool HasText(string text) =>
+        All().Any(e => VisualTreeDump.TextOf(e) is { } t && t.Contains(text, StringComparison.Ordinal));
+
+    public TextBlock? TextBlockWith(string text) => Find<TextBlock>(t => t.Text == text);
+
+    /// <summary>Walks up from an element to the Strata-created element directly inside its stack.</summary>
+    public FrameworkElement? StackChildOf(FrameworkElement? element)
+    {
+        for (var e = element; e is not null; e = VisualTreeHelper.GetParent(e) as FrameworkElement)
+        {
+            if (VisualTreeHelper.GetParent(e) is Panel) return e;
+        }
+        return null;
+    }
+
+    /// <summary>Invokes any element that exposes the UI Automation Invoke pattern.</summary>
+    public async Task InvokeAsync(UIElement element, string description)
+    {
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(element);
+        if (peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoker)
+        {
+            invoker.Invoke();
+        }
+        else
+        {
+            failures.Add($"{description} exposes no UI Automation Invoke pattern");
+        }
+        await Task.Delay(150);
+    }
+
+    /// <summary>Opens a drop-down (Menu) through UI Automation ExpandCollapse.</summary>
+    public async Task<bool> ExpandAsync(string label)
+    {
+        var button = Find<ButtonBase>(b => VisualTreeDump.TextOf(b) == label);
+        var peer = button is null ? null : FrameworkElementAutomationPeer.CreatePeerForElement(button);
+        if (peer?.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider expander)
+        {
+            expander.Expand();
+            await Task.Delay(400);
+            return true;
+        }
+        failures.Add($"'{label}' is not an expandable menu button");
+        return false;
+    }
+
+    public async Task InvokePopupButtonAsync(string label)
+    {
+        var button = AllIncludingPopups().OfType<ButtonBase>().FirstOrDefault(b => VisualTreeDump.TextOf(b) == label);
+        if (button is null)
+        {
+            failures.Add($"menu item '{label}' not found in any open popup");
+            return;
+        }
+        await InvokeAsync(button, $"menu item '{label}'");
+        await Task.Delay(250);
+    }
+
+    public void Expect(bool condition, string message)
+    {
+        if (!condition) failures.Add(message);
+    }
+
+    public void ExpectText(string text) => Expect(HasText(text), $"expected visible text '{text}'");
+
+    /// <summary>Clicks a button the way an assistive technology would (UI Automation Invoke).</summary>
+    public async Task InvokeButtonAsync(string label)
+    {
+        var button = Find<ButtonBase>(b => VisualTreeDump.TextOf(b) == label);
+        if (button is null)
+        {
+            failures.Add($"button '{label}' not found");
+            return;
+        }
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
+        if (peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoker)
+        {
+            invoker.Invoke();
+        }
+        else
+        {
+            failures.Add($"button '{label}' exposes no UI Automation Invoke pattern");
+        }
+        await Task.Delay(150);
+    }
+}
+
+public static class VisualTreeDump
+{
+    public static IEnumerable<DependencyObject> Walk(DependencyObject node)
+    {
+        yield return node;
+        var count = VisualTreeHelper.GetChildrenCount(node);
+        for (var i = 0; i < count; i++)
+        {
+            foreach (var d in Walk(VisualTreeHelper.GetChild(node, i))) yield return d;
+        }
+    }
+
+    public static IEnumerable<DependencyObject> WalkOutsideTemplates(DependencyObject node)
+    {
+        yield return node;
+        if (node is Control) yield break; // a Control's visual children come from its template
+        var count = VisualTreeHelper.GetChildrenCount(node);
+        for (var i = 0; i < count; i++)
+        {
+            foreach (var d in WalkOutsideTemplates(VisualTreeHelper.GetChild(node, i))) yield return d;
+        }
+    }
+
+    public static string? TextOf(DependencyObject element) => element switch
+    {
+        TextBlock t => t.Text,
+        TextBox b => string.IsNullOrEmpty(b.Text) ? b.PlaceholderText : b.Text,
+        ToggleSwitch s => s.Header as string,
+        ComboBox c => c.Header as string,
+        ContentControl c when c.Content is string s => s,
+        ContentControl c when c.Content is TextBlock tb => tb.Text,
+        _ => null,
+    };
+
+    /// <summary>Logical outline of the Strata-created elements (skips control template internals).</summary>
+    public static string Describe(FrameworkElement root)
+    {
+        var sb = new StringBuilder();
+        Append(root, 0, sb);
+        return sb.ToString();
+    }
+
+    private static void Append(DependencyObject node, int depth, StringBuilder sb)
+    {
+        var text = TextOf(node);
+        var extra = node switch
+        {
+            RangeBase r => $" value={r.Value}",
+            ToggleSwitch s => $" isOn={s.IsOn}",
+            ComboBox c => $" selected={c.SelectedIndex} items={c.Items.Count}",
+            _ => "",
+        };
+        var size = node is FrameworkElement fe ? $" [{fe.ActualWidth:0}x{fe.ActualHeight:0}]" : "";
+        sb.Append(' ', depth * 2).Append(node.GetType().Name).Append(size).Append(extra);
+        if (text is not null) sb.Append(" \"").Append(text).Append('"');
+        sb.AppendLine();
+
+        // Don't descend into the internals of leaf controls; their templates are WinUI's, not ours.
+        if (node is Control and not ContentControl and not ItemsControl) return;
+        if (node is ButtonBase or ToggleSwitch) return;
+        var count = VisualTreeHelper.GetChildrenCount(node);
+        for (var i = 0; i < count; i++) Append(VisualTreeHelper.GetChild(node, i), depth + 1, sb);
+    }
+}

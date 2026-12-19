@@ -44,6 +44,7 @@ public struct TapGestureModifierView<Content: View>: _BuiltinView {
     ) {
         var props = WidgetProperties()
         props.doubleValue = Double(count)
+        props.gestureKind = "tap"
         modifiers.applying(to: &props, environment: environment)
 
         let tapAction = action
@@ -81,6 +82,7 @@ public struct LongPressGestureModifierView<Content: View>: _BuiltinView {
     ) {
         var props = WidgetProperties()
         props.doubleValue = minimumDuration
+        props.gestureKind = "longPress"
         modifiers.applying(to: &props, environment: environment)
 
         let pressAction = action

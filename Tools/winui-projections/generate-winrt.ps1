@@ -38,14 +38,41 @@ foreach ($typeName in $manifest.include) {
     $seen[$typeName] = $true
 }
 
-$winmdFiles = @(Get-ChildItem -Path $WindowsAppSDKPath -Recurse -Filter "*.winmd" | Select-Object -ExpandProperty FullName | Sort-Object -Unique)
+# Windows App SDK 1.6 and earlier ship every .winmd inside the Microsoft.WindowsAppSDK package.
+# From 1.8 it is a meta-package: the metadata lives in component packages it pins in its
+# nuspec (Microsoft.WindowsAppSDK.WinUI, .Foundation, ...), restored next to it in the NuGet
+# cache. Follow those pins so -WindowsAppSDKPath can stay the meta-package folder.
+$metadataRoots = @($WindowsAppSDKPath)
+$winmdFiles = @(Get-ChildItem -Path $WindowsAppSDKPath -Recurse -Filter "*.winmd" | Select-Object -ExpandProperty FullName)
 if ($winmdFiles.Count -eq 0) {
-    throw "No .winmd files found under '$WindowsAppSDKPath'. Pass the unpacked Microsoft.WindowsAppSDK NuGet folder."
+    $nuspec = Get-ChildItem -Path $WindowsAppSDKPath -Filter "*.nuspec" | Select-Object -First 1
+    if (-not $nuspec) {
+        throw "No .winmd files or .nuspec found under '$WindowsAppSDKPath'. Pass the unpacked Microsoft.WindowsAppSDK NuGet folder."
+    }
+    $packagesRoot = Split-Path (Split-Path (Resolve-Path $WindowsAppSDKPath).Path -Parent) -Parent
+    $spec = [xml](Get-Content -Raw $nuspec.FullName)
+    $metadataRoots = @()
+    foreach ($dep in @($spec.GetElementsByTagName("dependency"))) {
+        $depVersion = $dep.version.Trim('[', ']', '(', ')').Split(',')[0].Trim()
+        $depPath = Join-Path $packagesRoot (Join-Path $dep.id.ToLowerInvariant() $depVersion)
+        if (-not (Test-Path $depPath)) {
+            throw "Microsoft.WindowsAppSDK depends on $($dep.id) $depVersion, but it is not restored at '$depPath'."
+        }
+        $metadataRoots += $depPath
+        # Public metadata only: runtimes*/ holds per-architecture internal .winmd files.
+        $winmdFiles += @(Get-ChildItem -Path $depPath -Recurse -Filter "*.winmd" |
+            Where-Object { $_.FullName.Substring($depPath.Length) -notmatch '[\\/]runtimes' } |
+            Select-Object -ExpandProperty FullName)
+    }
+}
+$winmdFiles = @($winmdFiles | Sort-Object -Unique)
+if ($winmdFiles.Count -eq 0) {
+    throw "No .winmd files found under '$($metadataRoots -join "', '")'. Pass the unpacked Microsoft.WindowsAppSDK NuGet folder."
 }
 
 $hasXamlMetadata = ($winmdFiles | Where-Object { $_ -match 'Microsoft\.UI\.Xaml\.winmd$' }).Count -gt 0
 if (-not $hasXamlMetadata) {
-    throw "Expected Microsoft.UI.Xaml.winmd under '$WindowsAppSDKPath', found: $($winmdFiles -join ', ')"
+    throw "Expected Microsoft.UI.Xaml.winmd under '$($metadataRoots -join "', '")', found: $($winmdFiles -join ', ')"
 }
 
 $argsList = @()

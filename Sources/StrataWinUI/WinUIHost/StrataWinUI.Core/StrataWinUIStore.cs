@@ -26,6 +26,10 @@ public sealed record StrataWinUIWidgetNode(
     string? ButtonRole = null,
     string? FluentButtonStyle = null,
     double Spacing = 8.0,
+    string? HorizontalAlignment = null,
+    string? VerticalAlignment = null,
+    string? GestureKind = null,
+    string? NativeViewType = null,
     StrataWinUIInsets? Padding = null,
     double? Width = null,
     double? Height = null,
@@ -84,6 +88,9 @@ public sealed class StrataWinUIStore
     public event Action<ulong>? NodeDestroyed;
     public event Action<ulong, IReadOnlyList<ulong>>? ChildrenChanged;
     public event Action<ulong?>? RootChanged;
+
+    /// <summary>Raised once after every mutation in a batch has been applied.</summary>
+    public event Action? BatchApplied;
 
     public void ApplyMutationBatchJson(string json)
     {
@@ -162,6 +169,8 @@ public sealed class StrataWinUIStore
                 }
             }
         }
+
+        BatchApplied?.Invoke();
     }
 
     private static StrataWinUIWidgetNode ParseWidget(ulong handle, JsonElement el, IReadOnlyList<ulong> existingChildren)
@@ -217,6 +226,10 @@ public sealed class StrataWinUIStore
             ButtonRole: GetString(el, "buttonRole"),
             FluentButtonStyle: GetString(el, "fluentButtonStyle"),
             Spacing: GetDouble(el, "spacing") ?? 8.0,
+            HorizontalAlignment: GetString(el, "horizontalAlignment"),
+            VerticalAlignment: GetString(el, "verticalAlignment"),
+            GestureKind: GetString(el, "gestureKind"),
+            NativeViewType: GetString(el, "nativeViewType"),
             Padding: padding,
             Width: GetDouble(el, "width"),
             Height: GetDouble(el, "height"),

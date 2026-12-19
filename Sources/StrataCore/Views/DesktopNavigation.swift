@@ -411,6 +411,7 @@ public struct RefreshableModifierView<Content: View>: _BuiltinView {
     ) {
         var props = WidgetProperties()
         props.title = "Refresh"
+        props.gestureKind = "refresh"
         modifiers.applying(to: &props, environment: environment)
 
         let refreshAction = action

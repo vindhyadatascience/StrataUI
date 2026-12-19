@@ -11,7 +11,7 @@
    - Generate targeted Swift 6 WinRT projections for the ~47 Windows App SDK types in [Tools/winui-projections/namespaces.json](../../Tools/winui-projections/namespaces.json):
      ```powershell
      ./Tools/winui-projections/generate-winrt.ps1 `
-         -WindowsAppSDKPath "$env:USERPROFILE\.nuget\packages\microsoft.windowsappsdk\1.6.250108002" `
+         -WindowsAppSDKPath "$env:USERPROFILE\.nuget\packages\microsoft.windowsappsdk\1.8.260921001" `
          -OutputDir "./Generated/StrataWinUIProjections"
      ```
    - `WinUI3Backend.swift` routes directly to the generated `WinUI` module under `#if os(Windows) && canImport(WinUI)`.

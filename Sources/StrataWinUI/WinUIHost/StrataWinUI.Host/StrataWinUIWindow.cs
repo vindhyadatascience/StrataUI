@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using StrataWinUI.Core;
 
@@ -13,6 +14,15 @@ public sealed class StrataWinUIWindow : Window
     public StrataWinUIStore Store { get; }
     public StrataWinUIRenderer Renderer { get; }
 
+    /// <summary>
+    /// Fixed window content that hosts the Swift root view. Keeping it stable means the root
+    /// view's alignment and <c>.padding</c> (its Margin) lay out against the window, as a SwiftUI
+    /// window centers its content, and swapping the Swift root doesn't replace Window.Content.
+    /// </summary>
+    // Transparent (not null) background: Mica still shows through, and the host is hit-testable
+    // and renders at full window size (e.g. for RenderTargetBitmap captures).
+    public Grid RootHost { get; } = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+
     public StrataWinUIWindow(string title, StrataWinUIStore store, IStrataWinUIEventSink eventSink)
     {
         Title = title;
@@ -22,9 +32,16 @@ public sealed class StrataWinUIWindow : Window
         Renderer = new StrataWinUIRenderer(store, eventSink);
         Renderer.RootElementChanged += OnRootElementChanged;
 
-        if (Renderer.CurrentRootElement is { } initialRoot)
+        Content = RootHost;
+        SetRoot(Renderer.CurrentRootElement);
+    }
+
+    private void SetRoot(UIElement? element)
+    {
+        RootHost.Children.Clear();
+        if (element is not null)
         {
-            Content = initialRoot;
+            RootHost.Children.Add(element);
         }
     }
 
@@ -32,11 +49,11 @@ public sealed class StrataWinUIWindow : Window
     {
         if (DispatcherQueue.HasThreadAccess)
         {
-            Content = element;
+            SetRoot(element);
         }
         else
         {
-            DispatcherQueue.TryEnqueue(() => Content = element);
+            DispatcherQueue.TryEnqueue(() => SetRoot(element));
         }
     }
 }

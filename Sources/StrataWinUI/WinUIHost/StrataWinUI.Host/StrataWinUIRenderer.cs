@@ -2,6 +2,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
@@ -27,6 +28,15 @@ public sealed class StrataWinUIRenderer
 
     public event Action<UIElement?>? RootElementChanged;
 
+    /// <summary>Raised when Swift sends a widget kind this renderer has no WinUI mapping for.</summary>
+    public event Action<StrataWinUIWidgetNode>? UnsupportedNodeRendered;
+
+    /// <summary>
+    /// Factories for <c>StrataNativeViewRepresentable</c> types, keyed by the Swift type name sent
+    /// as <c>nativeViewType</c>. Register before the first sync to host your own WinUI controls.
+    /// </summary>
+    public Dictionary<string, Func<StrataWinUIWidgetNode, UIElement>> NativeViewFactories { get; } = new();
+
     public StrataWinUIRenderer(StrataWinUIStore store, IStrataWinUIEventSink events)
     {
         _store = store;
@@ -37,6 +47,7 @@ public sealed class StrataWinUIRenderer
         _store.NodeDestroyed += OnNodeDestroyed;
         _store.ChildrenChanged += OnChildrenChanged;
         _store.RootChanged += OnRootChanged;
+        _store.BatchApplied += OnBatchApplied;
     }
 
     public UIElement? CurrentRootElement =>
@@ -118,6 +129,20 @@ public sealed class StrataWinUIRenderer
                 }
                 break;
 
+            case DropDownButton menu when menu.Flyout is Flyout { Content: StackPanel items } flyout:
+                items.Children.Clear();
+                foreach (var child in childElements)
+                {
+                    items.Children.Add(child);
+                    // Choosing a menu item closes the menu, as in SwiftUI.
+                    foreach (var button in EnumerateButtons(child))
+                    {
+                        button.Click -= HideMenuOnClick;
+                        button.Click += HideMenuOnClick;
+                    }
+                }
+                break;
+
             case ScrollViewer scroller:
                 scroller.Content = childElements.FirstOrDefault();
                 break;
@@ -145,6 +170,134 @@ public sealed class StrataWinUIRenderer
                 contentControl.Content = childElements[0];
                 break;
         }
+    }
+
+    /// <summary>
+    /// Alignment depends on whole subtrees (is a stack greedy because a grandchild is?), so it is
+    /// recomputed once per batch, after every create/update/setChildren has landed.
+    /// </summary>
+    private void OnBatchApplied()
+    {
+        _greedyMemo.Clear();
+        foreach (var node in _store.Nodes.Values)
+        {
+            if (node.Children is { Count: > 0 } children) ApplyChildAlignment(node, children);
+        }
+        ApplyRootAlignment();
+    }
+
+    private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
+
+    private static void HideMenuOnClick(object sender, RoutedEventArgs e)
+    {
+        for (var d = sender as DependencyObject; d is not null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is FlyoutPresenter { Parent: Popup popup })
+            {
+                popup.IsOpen = false;
+                return;
+            }
+        }
+    }
+
+    private static IEnumerable<ButtonBase> EnumerateButtons(UIElement element)
+    {
+        if (element is ButtonBase b) { yield return b; yield break; }
+        if (element is Panel p)
+        {
+            foreach (var c in p.Children) foreach (var inner in EnumerateButtons(c)) yield return inner;
+        }
+    }
+
+    // MARK: - SwiftUI stack alignment
+
+    // Views that take all offered width / height in SwiftUI, so they stretch instead of aligning.
+    private static readonly HashSet<string> GreedyWidthKinds = new()
+    {
+        "textField", "textEditor", "secureField", "searchBar", "slider", "divider", "scrollView",
+        "list", "table", "form", "canvas", "navigationSplitView", "navigationStack", "tabView",
+        "hSplitView", "vSplitView", "lazyVGrid", "lazyHGrid", "grid", "color", "shape",
+        "linearGradient", "radialGradient", "spacer",
+    };
+
+    private static readonly HashSet<string> GreedyHeightKinds = new()
+    {
+        "textEditor", "scrollView", "list", "table", "form", "canvas", "navigationSplitView",
+        "navigationStack", "tabView", "hSplitView", "vSplitView", "lazyVGrid", "lazyHGrid",
+        "color", "shape", "linearGradient", "radialGradient", "spacer",
+    };
+
+    private static readonly HashSet<string> TransparentContainerKinds = new()
+    {
+        "vStack", "hStack", "zStack", "group", "section", "gridRow", "window",
+    };
+
+    private bool IsGreedy(ulong handle, bool horizontal, int depth = 0)
+    {
+        if (_greedyMemo.TryGetValue((handle, horizontal), out var known)) return known;
+        var result = ComputeGreedy(handle, horizontal, depth);
+        _greedyMemo[(handle, horizontal)] = result;
+        return result;
+    }
+
+    private bool ComputeGreedy(ulong handle, bool horizontal, int depth)
+    {
+        if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return false;
+        if ((horizontal ? node.Width : node.Height) is not null) return false; // explicit frame
+        if (node.Kind == "progress") return horizontal && node.HasDoubleValue; // linear bar vs spinner
+        if ((horizontal ? GreedyWidthKinds : GreedyHeightKinds).Contains(node.Kind)) return true;
+        return TransparentContainerKinds.Contains(node.Kind) &&
+               node.SafeChildren.Any(c => IsGreedy(c, horizontal, depth + 1));
+    }
+
+    private static HorizontalAlignment ToHorizontal(string? a) => a switch
+    {
+        "leading" => HorizontalAlignment.Left,
+        "trailing" => HorizontalAlignment.Right,
+        _ => HorizontalAlignment.Center, // SwiftUI's default stack alignment is center
+    };
+
+    private static VerticalAlignment ToVertical(string? a) => a switch
+    {
+        "top" => VerticalAlignment.Top,
+        "bottom" => VerticalAlignment.Bottom,
+        _ => VerticalAlignment.Center,
+    };
+
+    /// <summary>
+    /// Mirrors SwiftUI stack layout: children sit at the stack's alignment on the cross axis
+    /// (default center), except views that take all offered space, which stretch.
+    /// </summary>
+    private void ApplyChildAlignment(StrataWinUIWidgetNode parent, IReadOnlyList<ulong> childHandles)
+    {
+        var alignX = parent.Kind is "vStack" or "zStack" or "window" or "group";
+        var alignY = parent.Kind is "hStack" or "zStack" or "group";
+        if (!alignX && !alignY) return;
+
+        foreach (var childHandle in childHandles)
+        {
+            if (!_elements.TryGetValue(childHandle, out var childEl) || childEl is not FrameworkElement fe) continue;
+            if (alignX)
+            {
+                fe.HorizontalAlignment = IsGreedy(childHandle, horizontal: true)
+                    ? HorizontalAlignment.Stretch
+                    : parent.Kind == "group" ? HorizontalAlignment.Stretch : ToHorizontal(parent.HorizontalAlignment);
+            }
+            if (alignY)
+            {
+                fe.VerticalAlignment = IsGreedy(childHandle, horizontal: false)
+                    ? VerticalAlignment.Stretch
+                    : parent.Kind == "group" ? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment);
+            }
+        }
+    }
+
+    /// <summary>A SwiftUI window centers its content unless the content takes all the space.</summary>
+    private void ApplyRootAlignment()
+    {
+        if (_store.RootHandle is not ulong root || !_elements.TryGetValue(root, out var el) || el is not FrameworkElement fe) return;
+        fe.HorizontalAlignment = IsGreedy(root, horizontal: true) ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+        fe.VerticalAlignment = IsGreedy(root, horizontal: false) ? VerticalAlignment.Stretch : VerticalAlignment.Center;
     }
 
     private void OnRootChanged(ulong? rootHandle)
@@ -390,11 +543,68 @@ public sealed class StrataWinUIRenderer
                 return new StackPanel { Orientation = Orientation.Vertical };
 
             case "tabView":
+            case "window":
                 return new StackPanel { Orientation = Orientation.Vertical };
 
-            default:
+            case "zStack":
+                // Grid children share one cell, so they overlay back-to-front like a ZStack.
                 return new Grid();
+
+            case "group":
+            {
+                // Transparent wrapper: onTapGesture / onLongPressGesture / refreshable.
+                if (node.GestureKind == "tap")
+                {
+                    var tapHost = new StrataTapGestureHost(() =>
+                    {
+                        if (!_isApplyingProperties) _events.SendClick(handle);
+                    });
+                    tapHost.Tapped += (_, e) =>
+                    {
+                        if (e.OriginalSource is ButtonBase) return; // let nested buttons handle their own taps
+                        tapHost.Activate();
+                    };
+                    return tapHost;
+                }
+                return new Grid();
+            }
+
+            case "menu":
+                return new DropDownButton
+                {
+                    Flyout = new Flyout
+                    {
+                        Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
+                        Content = new StackPanel { Orientation = Orientation.Vertical, Spacing = 2 },
+                    },
+                };
+
+            case "nativeHost":
+                if (node.NativeViewType is { } type && NativeViewFactories.TryGetValue(type, out var factory))
+                {
+                    return factory(node);
+                }
+                return UnsupportedPlaceholder(node, $"Native view '{node.NativeViewType ?? "?"}' has no registered WinUI factory");
+
+            default:
+                return UnsupportedPlaceholder(node, $"No WinUI mapping for Strata view kind '{node.Kind}'");
         }
+    }
+
+    /// <summary>A visible, logged stand-in, so unmapped views can't disappear silently.</summary>
+    private UIElement UnsupportedPlaceholder(StrataWinUIWidgetNode node, string message)
+    {
+        System.Diagnostics.Debug.WriteLine($"StrataWinUI: {message} (handle {node.Handle})");
+        UnsupportedNodeRendered?.Invoke(node);
+        var panel = new Grid(); // still a Panel, so any children remain visible
+        panel.Children.Add(new Border
+        {
+            BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.OrangeRed),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(4),
+            Child = new TextBlock { Text = message, FontSize = 11, Opacity = 0.8 },
+        });
+        return panel;
     }
 
     private void ApplyProperties(StrataWinUIWidgetNode node, UIElement element)
