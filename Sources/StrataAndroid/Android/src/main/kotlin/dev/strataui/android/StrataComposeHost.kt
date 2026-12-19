@@ -894,7 +894,7 @@ private fun StrataRenderNode(
 
         "alert", "confirmationDialog" -> {
             val baseChild = node.children.getOrNull(0)
-            val actionChildren = node.children.drop(1)
+            val actionChildren = filterAlertActionChildren(node, store)
             Box(modifier = baseModifier) {
                 if (baseChild != null) {
                     StrataRenderNode(baseChild, store, bridge)
@@ -1074,4 +1074,12 @@ private fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "tune" -> Icons.Rounded.Tune
     "home" -> Icons.Rounded.Home
     else -> Icons.Rounded.Info
+}
+
+internal fun filterAlertActionChildren(node: StrataWidgetNode, store: StrataStore): List<Long> {
+    val msg = node.alertMessage
+    return node.children.drop(1).filter { childHandle ->
+        val childNode = store.nodes[childHandle]
+        !(msg != null && childNode?.kind == "text" && childNode.text == msg)
+    }
 }

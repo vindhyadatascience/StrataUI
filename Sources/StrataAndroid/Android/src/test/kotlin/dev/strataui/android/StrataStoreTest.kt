@@ -362,5 +362,24 @@ class StrataStoreTest {
         assertEquals("Utilization", g?.accessibilityHint)
         assertEquals("cpu.card", g?.accessibilityIdentifier)
         assertTrue(g?.accessibilityHidden == true)
+
+        // strata-cw7: alert action filtering excludes the message Text child matching alertMessage
+        val alertBatch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            { "op": "create", "handle": 30, "widget": { "kind": "alert", "isPresented": true, "alertTitle": "Delete?", "alertMessage": "Cannot be undone." } },
+            { "op": "create", "handle": 31, "widget": { "kind": "vstack" } },
+            { "op": "create", "handle": 32, "widget": { "kind": "button", "title": "Cancel" } },
+            { "op": "create", "handle": 33, "widget": { "kind": "button", "title": "Delete" } },
+            { "op": "create", "handle": 34, "widget": { "kind": "text", "text": "Cannot be undone." } },
+            { "op": "setChildren", "handle": 30, "children": [31, 32, 33, 34] }
+          ]
+        }
+        """.trimIndent()
+        store.applyMutationBatchJson(alertBatch)
+        val alertNode = store.nodes[30L]
+        assertNotNull(alertNode)
+        assertEquals(listOf(32L, 33L), filterAlertActionChildren(alertNode!!, store))
     }
 }

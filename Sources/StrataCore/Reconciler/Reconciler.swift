@@ -281,7 +281,7 @@ public final class Reconciler {
         }
     }
 
-    private func installDynamicProperties<V>(of view: V, into node: ViewNode, environment: EnvironmentValues) {
+    func installDynamicProperties<V>(of view: V, into node: ViewNode, environment: EnvironmentValues) {
         let mirror = Mirror(reflecting: view)
         var stateSlot = 0
         for child in mirror.children {

@@ -760,4 +760,78 @@ struct SwiftUICompatibilityTests {
         #expect(corpusBackend.widgets.values.contains { $0.descriptor.properties.placeholder == "Find items" })
         _ = CorpusPreview.previews
     }
+
+    @Test("Reactive App hosting (strata-637.16): @State, @StateObject, and cross-view @AppStorage on App re-render the mounted scene")
+    func reactiveAppSceneHosting() {
+        enum LayoutMode: String { case twoColumn, threeColumn }
+
+        final class AppSessionModel: StrataCore.ObservableObject {
+            @StrataCore.Published var banner = "Initial"
+        }
+
+        struct SettingsChildView: View {
+            @AppStorage("app.layout.mode") var mode: LayoutMode?
+            @Binding var counter: Int
+            let onBumpBanner: @MainActor () -> Void
+
+            var body: some View {
+                VStack {
+                    Button("Use Three Columns") { mode = .threeColumn }
+                    Button("Increment Counter") { counter += 1 }
+                    Button("Update Banner") { onBumpBanner() }
+                }
+            }
+        }
+
+        struct ReactiveSampleApp: App {
+            @AppStorage("app.layout.mode") var mode: LayoutMode?
+            @State var counter = 0
+            @StateObject var session = AppSessionModel()
+
+            var body: some Scene {
+                WindowGroup {
+                    VStack {
+                        Text(mode == .threeColumn ? "ThreeColumnView" : "TwoColumnView")
+                        Text("Count: \(counter)")
+                        Text("Banner: \(session.banner)")
+                        SettingsChildView(counter: $counter) {
+                            session.banner = "Updated"
+                        }
+                    }
+                }
+            }
+        }
+
+        let store = InMemoryPreferencesStore()
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.rootEnvironment.preferencesStore = store
+        reconciler.mount(app: ReactiveSampleApp())
+
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "TwoColumnView" })
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "Count: 0" })
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "Banner: Initial" })
+
+        // 1. Child writes shared @AppStorage key -> App re-evaluates body and swaps layout view
+        if let btn = backend.widgets.values.first(where: { $0.descriptor.properties.title == "Use Three Columns" }) {
+            backend.tap(btn.handle)
+        }
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "ThreeColumnView" })
+
+        // 2. Child mutates @Binding to App's @State -> App persists & re-renders
+        if let btn = backend.widgets.values.first(where: { $0.descriptor.properties.title == "Increment Counter" }) {
+            backend.tap(btn.handle)
+        }
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "Count: 1" })
+
+        // 3. @StateObject @Published update on App -> App persists same instance & re-renders
+        if let btn = backend.widgets.values.first(where: { $0.descriptor.properties.title == "Update Banner" }) {
+            backend.tap(btn.handle)
+        }
+        reconciler.flushIfNeeded()
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "Banner: Updated" })
+        // Layout & counter state remained intact across all three App-level mutations
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "ThreeColumnView" })
+        #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "Count: 1" })
+    }
 }
