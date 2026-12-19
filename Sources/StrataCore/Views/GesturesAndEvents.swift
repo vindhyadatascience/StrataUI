@@ -26,6 +26,20 @@ public enum KeyPressResult: Equatable, Hashable, Sendable {
     case ignored
 }
 
+public struct KeyPressPhases: OptionSet, Equatable, Hashable, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let down = KeyPressPhases(rawValue: 1 << 0)
+    public static let `repeat` = KeyPressPhases(rawValue: 1 << 1)
+    public static let up = KeyPressPhases(rawValue: 1 << 2)
+    public static let all: KeyPressPhases = [.down, .repeat, .up]
+}
+
+public enum HoverPhase: Equatable, Sendable {
+    case active(CGPoint)
+    case ended
+}
+
 // MARK: - Gesture & Interaction Wrapper Views
 
 public struct TapGestureModifierView<Content: View>: _BuiltinView {
@@ -223,6 +237,17 @@ public extension View {
         TapGestureModifierView(content: self, count: max(1, count), action: action)
     }
 
+    func onTapGesture(
+        count: Int = 1,
+        coordinateSpace: CoordinateSpace = .local,
+        perform action: @escaping @MainActor (CGPoint) -> Void
+    ) -> TapGestureModifierView<Self> {
+        _ = coordinateSpace
+        return TapGestureModifierView(content: self, count: max(1, count)) {
+            action(.zero)
+        }
+    }
+
     func onLongPressGesture(
         minimumDuration: Double = 0.5,
         perform action: @escaping @MainActor () -> Void
@@ -234,6 +259,16 @@ public extension View {
         perform action: @escaping @MainActor (Bool) -> Void
     ) -> HoverModifierView<Self> {
         HoverModifierView(content: self, action: action)
+    }
+
+    func onContinuousHover(
+        coordinateSpace: CoordinateSpace = .local,
+        perform action: @escaping @MainActor (HoverPhase) -> Void
+    ) -> HoverModifierView<Self> {
+        _ = coordinateSpace
+        return HoverModifierView(content: self) { hovering in
+            action(hovering ? .active(.zero) : .ended)
+        }
     }
 
     func onKeyPress(
@@ -248,6 +283,17 @@ public extension View {
     ) -> KeyPressModifierView<Self> {
         KeyPressModifierView(content: self) { event in
             event.key == key ? action() : .ignored
+        }
+    }
+
+    func onKeyPress(
+        keys: Set<KeyEquivalent>,
+        phases: KeyPressPhases = .down,
+        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
+    ) -> KeyPressModifierView<Self> {
+        _ = phases
+        return KeyPressModifierView(content: self) { event in
+            keys.contains(event.key) ? action(event) : .ignored
         }
     }
 

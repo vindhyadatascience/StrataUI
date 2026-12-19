@@ -179,10 +179,29 @@ public protocol Scene {
 
 extension Never: Scene {}
 
+public struct TupleScene<each S: Scene>: Scene {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let scenes: (repeat each S)
+
+    public init(_ scenes: repeat each S) {
+        self.scenes = (repeat each scenes)
+    }
+}
+
 @resultBuilder
 @MainActor
 public enum SceneBuilder {
     public static func buildBlock<S: Scene>(_ scene: S) -> S {
+        scene
+    }
+
+    public static func buildBlock<each S: Scene>(_ scene: repeat each S) -> TupleScene<repeat each S> {
+        TupleScene(repeat each scene)
+    }
+
+    public static func buildLimitedAvailability<S: Scene>(_ scene: S) -> S {
         scene
     }
 }
@@ -300,6 +319,18 @@ extension CommandGroup: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     public func asCommandDescriptors() -> [CommandMenuDescriptor] { [asDescriptor()] }
+}
+
+public extension Scene {
+    func defaultSize(width: CGFloat, height: CGFloat) -> Self {
+        _ = (width, height)
+        return self
+    }
+
+    func defaultSize(_ size: CGSize) -> Self {
+        _ = size
+        return self
+    }
 }
 
 @MainActor

@@ -36,7 +36,6 @@ extension Never: View {
 // MARK: - @ViewBuilder
 
 @resultBuilder
-@MainActor @preconcurrency
 public enum ViewBuilder {
     public static func buildBlock() -> EmptyView {
         EmptyView()
@@ -77,7 +76,7 @@ public struct EmptyView: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public init() {}
+    nonisolated public init() {}
 
     func _reconcile(
         into node: ViewNode,
@@ -93,9 +92,9 @@ public struct TupleView<each Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let value: (repeat each Content)
+    nonisolated(unsafe) public let value: (repeat each Content)
 
-    public init(_ value: repeat each Content) {
+    nonisolated public init(_ value: repeat each Content) {
         self.value = (repeat each value)
     }
 
@@ -129,9 +128,9 @@ public struct OptionalView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let content: Content?
+    nonisolated(unsafe) public let content: Content?
 
-    public init(_ content: Content?) {
+    nonisolated public init(_ content: Content?) {
         self.content = content
     }
 
@@ -266,13 +265,14 @@ public struct AnyView: _BuiltinView {
     private let wrappedTypeID: ObjectIdentifier
     private let reconcileBody: @MainActor (ViewNode, Reconciler, EnvironmentValues, ModifierContext) -> ViewNode
 
-    public init<V: View>(_ view: V) {
+    nonisolated public init<V: View>(_ view: V) {
         self.wrappedTypeID = ObjectIdentifier(V.self)
+        nonisolated(unsafe) let capturedView = view
         self.reconcileBody = { parentNode, reconciler, environment, modifiers in
             let childIdentity = parentNode.identity.appending(.slot(0))
             let existing = parentNode.childrenByIdentity[childIdentity]
             return reconciler.reconcile(
-                view: view,
+                view: capturedView,
                 existing: existing,
                 identity: childIdentity,
                 environment: environment,

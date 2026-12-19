@@ -17,6 +17,16 @@ public struct SecureField: _BuiltinView {
         self.text = text
     }
 
+    public init(_ title: String, text: Binding<String>, prompt: Text?) {
+        self.placeholder = prompt?.content ?? title
+        self.text = text
+    }
+
+    public init(_ titleKey: LocalizedStringKey, text: Binding<String>, prompt: Text? = nil) {
+        self.placeholder = prompt?.content ?? titleKey.stringValue
+        self.text = text
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
@@ -722,10 +732,10 @@ public extension Shape {
 public struct Rectangle: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    public var shapeKind: String { "rectangle" }
-    public var shapeCornerRadius: Double? { nil }
+    nonisolated public var shapeKind: String { "rectangle" }
+    nonisolated public var shapeCornerRadius: Double? { nil }
 
-    public init() {}
+    nonisolated public init() {}
 
     func _reconcile(
         into node: ViewNode,
@@ -746,12 +756,12 @@ public struct Rectangle: Shape, _BuiltinView, Equatable, Sendable {
 public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    public let cornerRadius: Double
-    public let style: RoundedCornerStyle
-    public var shapeKind: String { "roundedRectangle" }
-    public var shapeCornerRadius: Double? { cornerRadius }
+    nonisolated public let cornerRadius: Double
+    nonisolated public let style: RoundedCornerStyle
+    nonisolated public var shapeKind: String { "roundedRectangle" }
+    nonisolated public var shapeCornerRadius: Double? { cornerRadius }
 
-    public init(cornerRadius: CGFloat, style: RoundedCornerStyle = .circular) {
+    nonisolated public init(cornerRadius: CGFloat, style: RoundedCornerStyle = .circular) {
         self.cornerRadius = Double(cornerRadius)
         self.style = style
     }
@@ -776,10 +786,10 @@ public struct RoundedRectangle: Shape, _BuiltinView, Equatable, Sendable {
 public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    public var shapeKind: String { "circle" }
-    public var shapeCornerRadius: Double? { 9999 }
+    nonisolated public var shapeKind: String { "circle" }
+    nonisolated public var shapeCornerRadius: Double? { 9999 }
 
-    public init() {}
+    nonisolated public init() {}
 
     func _reconcile(
         into node: ViewNode,
@@ -801,10 +811,10 @@ public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
 public struct Capsule: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    public var shapeKind: String { "capsule" }
-    public var shapeCornerRadius: Double? { 9999 }
+    nonisolated public var shapeKind: String { "capsule" }
+    nonisolated public var shapeCornerRadius: Double? { 9999 }
 
-    public init() {}
+    nonisolated public init() {}
 
     func _reconcile(
         into node: ViewNode,
@@ -832,11 +842,30 @@ public struct ContentUnavailableView: _BuiltinView {
     public let title: String
     public let systemImage: String
     public let descriptionText: String?
+    private let customLabel: AnyView?
+    private let customDescription: AnyView?
+    private let customActions: AnyView?
 
     public init(_ title: String, systemImage: String, description: Text? = nil) {
         self.title = title
         self.systemImage = systemImage
         self.descriptionText = description?.content
+        self.customLabel = nil
+        self.customDescription = nil
+        self.customActions = nil
+    }
+
+    public init<L: View, D: View, A: View>(
+        @ViewBuilder label: () -> L,
+        @ViewBuilder description: () -> D = { EmptyView() },
+        @ViewBuilder actions: () -> A = { EmptyView() }
+    ) {
+        self.title = ""
+        self.systemImage = ""
+        self.descriptionText = nil
+        self.customLabel = AnyView(label())
+        self.customDescription = D.self == EmptyView.self ? nil : AnyView(description())
+        self.customActions = A.self == EmptyView.self ? nil : AnyView(actions())
     }
 
     func _reconcile(
@@ -854,6 +883,43 @@ public struct ContentUnavailableView: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .contentUnavailable, properties: props)
         )
+        var attached: [ViewNode] = []
+        if let customLabel {
+            let id = node.identity.appending(.slot(0))
+            attached.append(reconciler.reconcile(
+                view: customLabel,
+                existing: node.childrenByIdentity[id],
+                identity: id,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            ))
+        }
+        if let customDescription {
+            let id = node.identity.appending(.slot(1))
+            attached.append(reconciler.reconcile(
+                view: customDescription,
+                existing: node.childrenByIdentity[id],
+                identity: id,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            ))
+        }
+        if let customActions {
+            let id = node.identity.appending(.slot(2))
+            attached.append(reconciler.reconcile(
+                view: customActions,
+                existing: node.childrenByIdentity[id],
+                identity: id,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            ))
+        }
+        if !attached.isEmpty {
+            reconciler.attachChildren(attached, to: node)
+        }
     }
 }
 

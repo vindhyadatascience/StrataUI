@@ -82,6 +82,7 @@ public struct AnyTransition: Equatable, Hashable, Sendable {
 public enum ToolbarItemPlacement: String, Equatable, Hashable, Sendable {
     case automatic
     case primaryAction
+    case secondaryAction
     case cancellationAction
     case confirmationAction
     case navigation
@@ -146,7 +147,7 @@ public struct ToolbarModifierView<Content: View, ToolbarContent: View>: _Builtin
 
 // MARK: - Structured Concurrency .task Modifier
 
-public struct TaskModifierView<Content: View, ID: Equatable & Hashable>: _BuiltinView {
+public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -171,10 +172,15 @@ public struct TaskModifierView<Content: View, ID: Equatable & Hashable>: _Builti
         )
         reconciler.replaceChildren(of: node, with: [childNode])
 
-        let boxedID = AnyHashable(taskID)
-        if node.lastTaskID != boxedID {
+        let sameAsPrevious = node.lastTaskIDEquals?(taskID) ?? false
+        if !sameAsPrevious {
             node.activeTask?.cancel()
-            node.lastTaskID = boxedID
+            let capturedID = taskID
+            node.lastTaskID = capturedID
+            node.lastTaskIDEquals = { other in
+                guard let typed = other as? ID else { return false }
+                return typed == capturedID
+            }
             let taskAction = action
             node.activeTask = Task { @MainActor in
                 await taskAction()
@@ -233,6 +239,11 @@ public extension View {
         ModifierView(content: self) { $0.lineLimit = number }
     }
 
+    func lineLimit(_ number: Int, reservesSpace: Bool) -> ModifierView<Self> {
+        _ = reservesSpace
+        return ModifierView(content: self) { $0.lineLimit = number }
+    }
+
     func multilineTextAlignment(_ alignment: TextAlignment) -> ModifierView<Self> {
         ModifierView(content: self) { $0.textAlignment = alignment }
     }
@@ -262,7 +273,7 @@ public extension View {
         TaskModifierView(content: self, taskID: 0, action: action)
     }
 
-    func task<ID: Equatable & Hashable>(
+    func task<ID: Equatable>(
         id value: ID,
         _ action: @escaping @MainActor () async -> Void
     ) -> TaskModifierView<Self, ID> {

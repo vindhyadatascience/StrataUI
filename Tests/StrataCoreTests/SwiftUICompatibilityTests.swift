@@ -213,4 +213,200 @@ struct SwiftUICompatibilityTests {
         #expect(backend.widgets.values.contains { $0.descriptor.kind == .stepper })
         #expect(backend.widgets.values.contains { $0.descriptor.kind == .shape })
     }
+
+    private struct EquatableOnlyKey: Equatable {
+        let generation: Int
+    }
+
+    private struct TrailingColumnLayoutKey: LayoutValueKey {
+        static let defaultValue: Bool = false
+    }
+
+    private struct CustomPlainButtonStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .opacity(configuration.isPressed ? 0.6 : 1.0)
+        }
+    }
+
+    private struct SampleWrapperDocument: FileDocument {
+        static let readableContentTypes: [UTType] = [.plainText]
+        let payload: Data
+
+        init(payload: Data) {
+            self.payload = payload
+        }
+
+        init(configuration: ReadConfiguration) throws {
+            self.payload = configuration.file.regularFileContents ?? Data()
+        }
+
+        func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+            _ = configuration
+            return FileWrapper(regularFileWithContents: payload)
+        }
+    }
+
+    private struct SampleChartDescriptor: AXChartDescriptorRepresentable {
+        func makeChartDescriptor() -> AXChartDescriptor {
+            #if canImport(Accessibility)
+            return AXChartDescriptor(title: "Sample", summary: nil, xAxis: AXNumericDataAxisDescriptor(title: "X", range: 0...1, gridlinePositions: []) { "\($0)" }, yAxis: nil, series: [])
+            #else
+            return AXChartDescriptor(title: "Sample", summary: nil)
+            #endif
+        }
+    }
+
+    nonisolated private static func buildNonisolatedPreviewViews() -> (AnyView, Image, VStack<TupleView<Text, EmptyView>>, Color.Resolved) {
+        let wrapped = AnyView(EmptyView())
+        let icon = Image(systemName: "star.fill").resizable().aspectRatio(1.5, contentMode: .fit)
+        let stack = VStack(spacing: 4) {
+            Text("Nonisolated")
+            EmptyView()
+        }
+        let resolved = Color(red: 0.2, green: 0.4, blue: 0.8, opacity: 0.5).resolve(in: EnvironmentValues())
+        return (wrapped, icon, stack, resolved)
+    }
+
+    @Test("Pass 6 SwiftUI compatibility: nonisolated value inits, Equatable .task(id:), ButtonStyle, LayoutValueKey, ScrollPosition, FileDocument, and standard modifiers")
+    func pass6CompatibilitySurface() throws {
+        // 1. Verify nonisolated view value construction & Color.resolve(in:)
+        let (wrapped, icon, stack, resolved) = Self.buildNonisolatedPreviewViews()
+        #expect(icon.isResizable == true)
+        #expect(icon.contentMode == .fit)
+        #expect(stack.spacing == 4)
+
+        // 2. Verify Color.resolve(in:), Color.gradient, and ShapeStyle.opacity
+        #expect(abs(resolved.red - 0.2) < 0.001)
+        #expect(abs(resolved.opacity - 0.5) < 0.001)
+        let grad = Color.blue.gradient
+        #expect(grad.resolvedColorValue == Color.blue.value)
+        let fadedTint = TintShapeStyle().opacity(0.25)
+        #expect(abs((fadedTint.resolvedColorValue?.opacity ?? 0) - 0.25) < 0.001)
+
+        // 3. Verify LayoutValueKey, LayoutSubview subscript, ProposedViewSize(CGSize), and ViewDimensions subscripts
+        var subview = LayoutSubview(id: 1)
+        #expect(subview[TrailingColumnLayoutKey.self] == false)
+        subview[TrailingColumnLayoutKey.self] = true
+        #expect(subview[TrailingColumnLayoutKey.self] == true)
+        let sizedProposal = ProposedViewSize(CGSize(width: 120, height: 40))
+        #expect(sizedProposal.width == 120)
+        #expect(sizedProposal.height == 40)
+        let dims = ViewDimensions(width: 100, height: 50)
+        #expect(dims[.leading] == 0)
+        #expect(dims[HorizontalAlignment.center] == 50)
+        #expect(dims[VerticalAlignment.center] == 25)
+        #expect(dims[.trailing] == 100)
+        #expect(dims[.bottom] == 50)
+
+        // 4. Verify FileDocument ReadConfiguration / WriteConfiguration round-trip
+        let doc = SampleWrapperDocument(payload: Data("hello".utf8))
+        let encoded = try doc.encodeData()
+        #expect(String(data: encoded, encoding: .utf8) == "hello")
+        let readDoc = try SampleWrapperDocument(
+            configuration: FileDocumentReadConfiguration(
+                contentType: .plainText,
+                file: FileWrapper(regularFileWithContents: encoded)
+            )
+        )
+        #expect(readDoc.payload == encoded)
+
+        // 5. Mount full Pass 6 view tree exercising modifiers, collapsible Section, Equatable .task(id:),
+        //    custom ButtonStyle, ContentUnavailableView closures, ScrollPosition, MagnifyGesture, etc.
+        struct Pass6View: View {
+            let prebuilt: AnyView
+            @State private var query = ""
+            @State private var expanded = false
+            @State private var showExport = false
+            @State private var scrollPos = ScrollPosition(edge: .top)
+            @Environment(\.requestReview) private var requestReview
+
+            var body: some View {
+                VStack(spacing: 8) {
+                    prebuilt
+                    Text(Date(), style: .date)
+                        .fontWeight(.medium)
+                        .lineLimit(2, reservesSpace: true)
+                        .searchCompletion("query")
+                        .hidden()
+
+                    TextField("", text: $query, prompt: Text("Type here"))
+                        .textContentType(.emailAddress)
+
+                    ProgressView(value: 0.4) {
+                        Text("40%")
+                    }
+
+                    Section(isExpanded: $expanded) {
+                        Text("Hidden While Collapsed")
+                    } header: {
+                        Text("Collapsible Header")
+                    }
+
+                    ContentUnavailableView {
+                        Label("Nothing Here", systemImage: "tray")
+                    } description: {
+                        Text("Try adjusting filters.")
+                    } actions: {
+                        Button("Retry") { requestReview() }
+                            .buttonStyle(CustomPlainButtonStyle())
+                            .buttonBorderShape(.circle)
+                    }
+
+                    GlassEffectContainer(spacing: 8) {
+                        Image(systemName: "sparkles")
+                            .foregroundStyle(Color.blue.gradient)
+                            .symbolRenderingMode(.hierarchical)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .aspectRatio(1, contentMode: .fit)
+                    .clipped()
+                    .background(GeometryReader { _ in Color.clear })
+                    .safeAreaInset(edge: .bottom, spacing: 0) { Text("Footer") }
+                    .safeAreaPadding(.leading, 8)
+                    .layoutValue(key: TrailingColumnLayoutKey.self, value: true)
+                    .focusable()
+                    .onKeyPress(keys: [.upArrow, .downArrow]) { _ in .handled }
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.tint.opacity(0.25), lineWidth: 1))
+                    .onTapGesture { (_: CGPoint) in }
+                    .onContinuousHover { _ in }
+                    .gesture(MagnifyGesture().onChanged { _ in })
+                    .userActivity("dev.strataui.test", element: "item-1") { _, _ in }
+                    .accessibilityChartDescriptor(SampleChartDescriptor())
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                    .presentationSizing(.fitted)
+                    .scrollContentBackground(.hidden)
+                    .contentMargins(.horizontal, 0, for: .scrollContent)
+                    .listSectionSeparator(.hidden)
+                    .scrollPosition($scrollPos)
+                    .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, _ in }
+                    .fileExporter(
+                        isPresented: $showExport,
+                        document: SampleWrapperDocument(payload: Data()),
+                        contentTypes: [.plainText],
+                        onCompletion: { _ in },
+                        onCancellation: {}
+                    )
+                }
+                .toolbar {
+                    ToolbarItem(placement: .secondaryAction) {
+                        Button("More") {}
+                    }
+                }
+                .task(id: EquatableOnlyKey(generation: 1)) {}
+            }
+        }
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Pass6View(prebuilt: wrapped))
+
+        // Collapsible Section starts collapsed, so "Hidden While Collapsed" is not mounted yet.
+        #expect(!backend.widgets.values.contains { $0.descriptor.properties.text == "Hidden While Collapsed" })
+        #expect(backend.widgets.values.contains { $0.descriptor.kind == .contentUnavailable })
+        #expect(backend.widgets.values.contains { $0.descriptor.kind == .progress })
+    }
 }

@@ -44,7 +44,7 @@ public enum StackLayoutEngine {
         let totalSpacing = spacing * Double(max(0, children.count - 1))
 
         // Unspecified width → measure every child at its ideal width.
-        guard let proposedWidth = proposal.width, proposedWidth.isFinite else {
+        guard let proposedWidthCG = proposal.width, proposedWidthCG.isFinite else {
             let sizes = children.map { child in
                 child.sizeThatFits(ProposedViewSize(width: nil, height: proposal.height))
             }
@@ -53,6 +53,7 @@ public enum StackLayoutEngine {
             placeHorizontally(children: children, sizes: sizes, totalHeight: maxH, spacing: spacing, alignment: alignment)
             return LayoutSize(width: totalW, height: maxH)
         }
+        let proposedWidth = Double(proposedWidthCG)
 
         // Measure min & max widths for flexibility sorting.
         struct ChildMetric {
@@ -85,7 +86,7 @@ public enum StackLayoutEngine {
         for item in order {
             let share = remainingCount > 0 ? remainingWidth / Double(remainingCount) : 0
             let fitted = children[item.index].sizeThatFits(
-                ProposedViewSize(width: max(0, share), height: proposal.height)
+                ProposedViewSize(width: CGFloat(max(0, share)), height: proposal.height)
             )
             sizes[item.index] = fitted
             remainingWidth = max(0, remainingWidth - fitted.width)
@@ -133,7 +134,7 @@ public enum StackLayoutEngine {
 
         let totalSpacing = spacing * Double(max(0, children.count - 1))
 
-        guard let proposedHeight = proposal.height, proposedHeight.isFinite else {
+        guard let proposedHeightCG = proposal.height, proposedHeightCG.isFinite else {
             let sizes = children.map { child in
                 child.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
             }
@@ -142,6 +143,7 @@ public enum StackLayoutEngine {
             placeVertically(children: children, sizes: sizes, totalWidth: maxW, spacing: spacing, alignment: alignment)
             return LayoutSize(width: maxW, height: totalH)
         }
+        let proposedHeight = Double(proposedHeightCG)
 
         struct ChildMetric {
             let index: Int
@@ -173,7 +175,7 @@ public enum StackLayoutEngine {
         for item in order {
             let share = remainingCount > 0 ? remainingHeight / Double(remainingCount) : 0
             let fitted = children[item.index].sizeThatFits(
-                ProposedViewSize(width: proposal.width, height: max(0, share))
+                ProposedViewSize(width: proposal.width, height: CGFloat(max(0, share)))
             )
             sizes[item.index] = fitted
             remainingHeight = max(0, remainingHeight - fitted.height)
@@ -240,8 +242,8 @@ public enum StackLayoutEngine {
         let hInset = insets.leading + insets.trailing
         let vInset = insets.top + insets.bottom
         let childProposal = ProposedViewSize(
-            width: proposal.width.map { $0.isFinite ? max(0, $0 - hInset) : $0 },
-            height: proposal.height.map { $0.isFinite ? max(0, $0 - vInset) : $0 }
+            width: proposal.width.map { $0.isFinite ? CGFloat(max(0, Double($0) - hInset)) : $0 },
+            height: proposal.height.map { $0.isFinite ? CGFloat(max(0, Double($0) - vInset)) : $0 }
         )
         let childSize = child.sizeThatFits(childProposal)
         child.place(at: LayoutPoint(x: insets.leading, y: insets.top), size: childSize)
@@ -254,34 +256,42 @@ public enum StackLayoutEngine {
         constraints: FrameConstraints,
         in proposal: ProposedViewSize
     ) -> LayoutSize {
+        let proposedWidthDouble = proposal.width.map(Double.init)
+        let proposedHeightDouble = proposal.height.map(Double.init)
+
         let proposedW: Double?
         if let fixedW = constraints.width {
             proposedW = fixedW
         } else {
-            proposedW = clampProposal(proposal.width, minVal: constraints.minWidth, idealVal: constraints.idealWidth, maxVal: constraints.maxWidth)
+            proposedW = clampProposal(proposedWidthDouble, minVal: constraints.minWidth, idealVal: constraints.idealWidth, maxVal: constraints.maxWidth)
         }
 
         let proposedH: Double?
         if let fixedH = constraints.height {
             proposedH = fixedH
         } else {
-            proposedH = clampProposal(proposal.height, minVal: constraints.minHeight, idealVal: constraints.idealHeight, maxVal: constraints.maxHeight)
+            proposedH = clampProposal(proposedHeightDouble, minVal: constraints.minHeight, idealVal: constraints.idealHeight, maxVal: constraints.maxHeight)
         }
 
-        let childSize = child.sizeThatFits(ProposedViewSize(width: proposedW, height: proposedH))
+        let childSize = child.sizeThatFits(
+            ProposedViewSize(
+                width: proposedW.map { CGFloat($0) },
+                height: proposedH.map { CGFloat($0) }
+            )
+        )
 
         let finalW = resolveDimension(
             fixed: constraints.width,
             minVal: constraints.minWidth,
             maxVal: constraints.maxWidth,
-            proposed: proposal.width,
+            proposed: proposedWidthDouble,
             child: childSize.width
         )
         let finalH = resolveDimension(
             fixed: constraints.height,
             minVal: constraints.minHeight,
             maxVal: constraints.maxHeight,
-            proposed: proposal.height,
+            proposed: proposedHeightDouble,
             child: childSize.height
         )
 

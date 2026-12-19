@@ -1,27 +1,39 @@
 // Core SwiftUI-compatible geometry, alignment, typography, and color value types.
 
 public struct ProposedViewSize: Equatable, Hashable, Sendable {
-    public var width: Double?
-    public var height: Double?
+    public var width: CGFloat?
+    public var height: CGFloat?
 
     public static let zero = ProposedViewSize(width: 0, height: 0)
     public static let unspecified = ProposedViewSize(width: nil, height: nil)
     public static let infinity = ProposedViewSize(width: .infinity, height: .infinity)
 
-    public init(width: Double? = nil, height: Double? = nil) {
+    public init(width: CGFloat? = nil, height: CGFloat? = nil) {
         self.width = width
         self.height = height
     }
 
-    public init(_ size: LayoutSize) {
+    public init(_ size: CGSize) {
         self.width = size.width
         self.height = size.height
     }
 
-    public func replacingUnspecifiedDimensions(by defaultSize: LayoutSize = LayoutSize(width: 10, height: 10)) -> LayoutSize {
-        LayoutSize(
+    public init(_ size: LayoutSize) {
+        self.width = CGFloat(size.width)
+        self.height = CGFloat(size.height)
+    }
+
+    public func replacingUnspecifiedDimensions(by defaultSize: CGSize = CGSize(width: 10, height: 10)) -> CGSize {
+        CGSize(
             width: width ?? defaultSize.width,
             height: height ?? defaultSize.height
+        )
+    }
+
+    public func replacingUnspecifiedDimensions(by defaultSize: LayoutSize) -> LayoutSize {
+        LayoutSize(
+            width: width.map(Double.init) ?? defaultSize.width,
+            height: height.map(Double.init) ?? defaultSize.height
         )
     }
 }
