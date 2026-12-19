@@ -49,6 +49,7 @@ Tracked in beads under `strata-637` (WinUI 3 element & design coverage):
 - `strata-637.10`: polish for Expander width and Toggle label layout.
 - `strata-637.17`: `Table` has no virtualized row window, column visibility or keyboard selection.
 - `strata-637.18`: theme brushes are looked up once, so a light/dark switch while running doesn't update them.
+- `strata-637.23`: `.commands` / `CommandGroup` have no `MenuBar`.
 
 Also by design for now: toolbar items get their own row rather than joining the navigation
 title row; only one padding and one background per view are modeled; SF Symbols without a
