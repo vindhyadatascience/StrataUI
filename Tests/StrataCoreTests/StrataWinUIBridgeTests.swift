@@ -274,7 +274,6 @@ struct StrataWinUIBridgeTests {
         #expect(lightJSON.contains("WinUI: light | 1"))
     }
 
-    #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("WinUI payload carries stack alignment, ZStack alignment, and the gesture kind of .group wrappers")
     func layoutAndGestureFieldsReachWinUIPayload() {
         func payload(_ kind: WidgetKind, _ configure: (inout WidgetProperties) -> Void) -> WinUIWidgetPayload {
@@ -298,6 +297,7 @@ struct StrataWinUIBridgeTests {
         #expect(payload(.nativeHost) { $0.nativeViewType = "MapView" }.nativeViewType == "MapView")
     }
 
+    #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through StrataWinUI wire protocol")
     func dropInSampleSerializesForWinUI3() throws {
         let sessionID = StrataWinUISessionRegistry.shared.createSession {
