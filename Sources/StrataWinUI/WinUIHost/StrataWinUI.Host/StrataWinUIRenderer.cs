@@ -21,7 +21,7 @@ namespace StrataWinUI.Host;
 /// Imperative WinUI 3 (`Microsoft.UI.Xaml.Controls`) renderer subscribed to a [StrataWinUIStore].
 /// Patches only mutated live UIElements while preserving focus, scroll position, and native Fluent animations.
 /// </summary>
-public sealed class StrataWinUIRenderer
+public sealed partial class StrataWinUIRenderer
 {
     private readonly StrataWinUIStore _store;
     private readonly IStrataWinUIEventSink _events;
@@ -94,6 +94,10 @@ public sealed class StrataWinUIRenderer
 
         switch (parentEl)
         {
+            case Panel presentationHost when IsPresentationKind(parentNode.Kind):
+                SetPresentationChildren(parentHandle, presentationHost, childElements);
+                break;
+
             case Panel panel:
                 panel.Children.Clear();
                 if (parentNode.Kind == "navigationStack" && parentNode.CanGoBack)
@@ -195,6 +199,7 @@ public sealed class StrataWinUIRenderer
             if (node.Children is { Count: > 0 } children) ApplyChildAlignment(node, children);
         }
         ApplyRootAlignment();
+        SyncPresentations();
     }
 
     private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
@@ -241,6 +246,8 @@ public sealed class StrataWinUIRenderer
     private static readonly HashSet<string> TransparentContainerKinds = new()
     {
         "vStack", "hStack", "zStack", "group", "section", "gridRow", "window",
+        // A presentation modifier wraps the view it is attached to and takes its size.
+        "alert", "confirmationDialog", "sheet", "popover",
     };
 
     private bool IsGreedy(ulong handle, bool horizontal, int depth = 0)
@@ -300,8 +307,9 @@ public sealed class StrataWinUIRenderer
     /// </summary>
     private void ApplyChildAlignment(StrataWinUIWidgetNode parent, IReadOnlyList<ulong> childHandles)
     {
-        var alignX = parent.Kind is "vStack" or "zStack" or "window" or "group";
-        var alignY = parent.Kind is "hStack" or "zStack" or "group";
+        var wraps = parent.Kind == "group" || IsPresentationKind(parent.Kind); // child fills the wrapper
+        var alignX = parent.Kind is "vStack" or "zStack" or "window" || wraps;
+        var alignY = parent.Kind is "hStack" or "zStack" || wraps;
         if (!alignX && !alignY) return;
 
         if (parent.Kind is "vStack" or "hStack")
@@ -325,13 +333,13 @@ public sealed class StrataWinUIRenderer
             {
                 fe.HorizontalAlignment = IsGreedy(childHandle, horizontal: true)
                     ? HorizontalAlignment.Stretch
-                    : parent.Kind == "group" ? HorizontalAlignment.Stretch : ToHorizontal(parent.HorizontalAlignment);
+                    : wraps ? HorizontalAlignment.Stretch : ToHorizontal(parent.HorizontalAlignment);
             }
             if (alignY)
             {
                 fe.VerticalAlignment = IsGreedy(childHandle, horizontal: false)
                     ? VerticalAlignment.Stretch
-                    : parent.Kind == "group" ? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment);
+                    : wraps ? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment);
             }
         }
     }
@@ -550,6 +558,14 @@ public sealed class StrataWinUIRenderer
                 return exp;
             }
 
+            case "sheet":
+            case "popover":
+            case "alert":
+            case "confirmationDialog":
+                // Holds the view the modifier is attached to; the presented content goes into a
+                // dialog or flyout (StrataWinUIRenderer.Presentations.cs).
+                return new Grid();
+
             case "vStack":
                 return new StrataStackLayoutPanel { Orientation = Orientation.Vertical };
 
@@ -565,10 +581,6 @@ public sealed class StrataWinUIRenderer
             case "table":
             case "contentUnavailable":
             case "toolbar":
-            case "sheet":
-            case "popover":
-            case "alert":
-            case "confirmationDialog":
             case "contextMenu":
             case "swipeActions":
                 return new StackPanel { Orientation = Orientation.Vertical };

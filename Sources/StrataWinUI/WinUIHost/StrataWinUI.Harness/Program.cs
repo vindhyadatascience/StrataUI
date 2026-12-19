@@ -173,8 +173,20 @@ public sealed class HarnessApp : StrataWinUIApplication
         // Render the window's host, not the Swift root: RenderTargetBitmap excludes an element's
         // own Margin (where SwiftUI .padding lands) and the root's alignment within the window.
         UIElement target = _window?.RootHost ?? (UIElement)root;
+        // While a dialog or flyout is open, capture it instead: popups render outside RootHost.
+        // A ContentDialog's popup also holds a full-window smoke layer; capture the dialog box.
+        var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot).Where(p => p.Child is not null).ToList();
+        var dialogBox = popups.SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<FrameworkElement>()
+            .FirstOrDefault(e => e.Name == "BackgroundElement" && e.ActualWidth > 0);
+        var flyout = popups.Select(p => p.Child).OfType<FlyoutPresenter>().FirstOrDefault();
+        if (dialogBox is not null) target = dialogBox;
+        else if (flyout is not null) target = flyout;
         var bitmap = new RenderTargetBitmap();
         await bitmap.RenderAsync(target);
+        if (bitmap.PixelWidth == 0 && target != _window?.RootHost && _window?.RootHost is { } host)
+        {
+            await bitmap.RenderAsync(host); // some popups (flyouts) don't render on their own
+        }
         // The window draws on a transparent Mica backdrop, so flatten onto the theme's window
         // background; otherwise light-on-transparent text is invisible in the PNG.
         var pixels = FlattenOnto((await bitmap.GetPixelsAsync()).ToArray(), root.ActualTheme);
@@ -245,6 +257,23 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
         All().Concat(VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)
             .Where(p => p.Child is not null)
             .SelectMany(p => VisualTreeDump.Walk(p.Child)));
+
+    /// <summary>The open ContentDialog, if any (it lives in the popup layer, not the Strata tree).</summary>
+    public ContentDialog? OpenDialog() =>
+        AllIncludingPopups().OfType<ContentDialog>().FirstOrDefault();
+
+    public bool PopupHasText(string text) =>
+        VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)
+            .Where(p => p.Child is not null)
+            .SelectMany(p => VisualTreeDump.Walk(p.Child))
+            .Any(d => VisualTreeDump.TextOf(d) == text || d is TextBlock { Text: var t } && t == text);
+
+    /// <summary>Closes open popups the way light dismiss (a click outside) does.</summary>
+    public async Task LightDismissAsync()
+    {
+        foreach (var p in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) p.IsOpen = false;
+        await Task.Delay(400);
+    }
 
     public bool HasText(string text) =>
         All().Any(e => VisualTreeDump.TextOf(e) is { } t && t.Contains(text, StringComparison.Ordinal));

@@ -419,3 +419,88 @@ public func strata_demo_create_android_spacer_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// Presentation cases (alert, confirmationDialog, sheet, popover) shared by the WinUI harness and
+/// the platform-neutral evaluation cases in docs/conformance/presentations.md (`present.*`).
+public struct StrataPresentationDemoView: View {
+    @State private var status = "Status: idle"
+    @State private var showAlert = false
+    @State private var showDialog = false
+    @State private var showSheet = false
+    @State private var showPopover = false
+    @State private var sheetDismissals = 0
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(status)
+            Text("Sheet dismissals: \(sheetDismissals)")
+            Text("Popover: \(showPopover ? "open" : "closed")")
+
+            // present.alert.actions
+            Button("Show Alert") { showAlert = true }
+                .alert("Delete item?", isPresented: $showAlert) {
+                    Button("Delete", role: .destructive) { status = "Status: deleted" }
+                    Button("Cancel", role: .cancel) { status = "Status: kept" }
+                } message: {
+                    Text("This cannot be undone.")
+                }
+
+            // present.confirmation.many-choices
+            Button("Pick Color") { showDialog = true }
+                .confirmationDialog("Choose a color", isPresented: $showDialog) {
+                    Button("Red") { status = "Status: Red" }
+                    Button("Green") { status = "Status: Green" }
+                    Button("Blue") { status = "Status: Blue" }
+                    Button("Cancel", role: .cancel) {}
+                }
+
+            // present.sheet.dismiss
+            Button("Show Sheet") { showSheet = true }
+                .sheet(isPresented: $showSheet, onDismiss: { sheetDismissals += 1 }) {
+                    StrataPresentationSheet()
+                }
+
+            // present.popover.anchor
+            Button("Show Popover") { showPopover = true }
+                .popover(isPresented: $showPopover) {
+                    Text("Popover body")
+                        .padding(12)
+                }
+        }
+        .padding(16)
+    }
+}
+
+private struct StrataPresentationSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Sheet body")
+            Button("Done") { dismiss() }
+        }
+        .padding(16)
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataPresentationDemoView`.
+@_cdecl("strata_demo_create_winui_presentation_session")
+public func strata_demo_create_winui_presentation_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataPresentationDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataPresentationDemoView`.
+@_cdecl("strata_demo_create_android_presentation_session")
+public func strata_demo_create_android_presentation_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataPresentationDemoView()
+        }
+    } ?? 0
+}

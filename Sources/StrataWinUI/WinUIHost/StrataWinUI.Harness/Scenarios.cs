@@ -23,12 +23,16 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_spacer_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_presentation_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
         ["layout"] = new Scenario("layout", strata_demo_create_winui_layout_session, CheckLayoutAsync),
         ["showcase"] = new Scenario("showcase", strata_demo_create_winui_showcase_session, CheckShowcaseAsync),
         ["spacer"] = new Scenario("spacer", strata_demo_create_winui_spacer_session, CheckSpacerAsync),
+        ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
     public static Scenario Get(string name) =>
@@ -93,6 +97,88 @@ public static class Scenarios
             ExpectLaidOut(tab);
         }
         ctx.ExpectText("Shapes & Bitmap");
+    }
+
+    /// <summary>
+    /// StrataPresentationDemoView: alert, confirmationDialog, sheet and popover show as a
+    /// ContentDialog / Flyout (not inline), their buttons run Swift actions, and native dismissal
+    /// (Escape, light dismiss) flips the Swift binding back (docs/conformance/presentations.md).
+    /// </summary>
+    private static async Task CheckPresentationAsync(HarnessContext ctx)
+    {
+        // present.*: nothing presented is rendered inline in the window.
+        foreach (var text in new[] { "Delete item?", "Sheet body", "Popover body", "Choose a color" })
+        {
+            ctx.Expect(!ctx.HasText(text), $"'{text}' should not be in the window before it is presented");
+        }
+
+        // present.alert.actions: title, message, role-mapped buttons; the action runs and dismisses.
+        await ctx.InvokeButtonAsync("Show Alert");
+        await Task.Delay(500);
+        var alert = ctx.OpenDialog();
+        ctx.Expect(alert is not null, "alert: a ContentDialog should open");
+        if (alert is not null)
+        {
+            ctx.Expect(alert.Title as string == "Delete item?", $"alert: title should be 'Delete item?' (was '{alert.Title}')");
+            ctx.Expect(ctx.PopupHasText("This cannot be undone."), "alert: message should show");
+            ctx.Expect(alert.PrimaryButtonText == "Delete" && alert.CloseButtonText == "Cancel",
+                $"alert: buttons should be Delete / Cancel (were '{alert.PrimaryButtonText}' / '{alert.CloseButtonText}')");
+            ctx.Expect(alert.DefaultButton == ContentDialogButton.None, "alert: a destructive action should not be the default button");
+            await ctx.CaptureAsync("alert");
+            await ctx.InvokePopupButtonAsync("Delete");
+            await Task.Delay(500);
+            ctx.ExpectText("Status: deleted");
+            ctx.Expect(ctx.OpenDialog() is null, "alert: should close after its action");
+        }
+
+        // present.alert.escape: Escape closes the alert without running an action, and it can reopen.
+        await ctx.InvokeButtonAsync("Show Alert");
+        await Task.Delay(500);
+        ctx.OpenDialog()?.Hide();
+        await Task.Delay(500);
+        ctx.ExpectText("Status: deleted");
+        await ctx.InvokeButtonAsync("Show Alert");
+        await Task.Delay(500);
+        ctx.Expect(ctx.OpenDialog() is not null, "alert: should reopen after an Escape dismissal (binding was reset)");
+        await ctx.InvokePopupButtonAsync("Cancel");
+        await Task.Delay(500);
+        ctx.ExpectText("Status: kept");
+
+        // present.confirmation.many-choices: more than two actions become a column of buttons.
+        await ctx.InvokeButtonAsync("Pick Color");
+        await Task.Delay(500);
+        var dialog = ctx.OpenDialog();
+        ctx.Expect(dialog?.Title as string == "Choose a color", "confirmationDialog: should open titled 'Choose a color'");
+        ctx.Expect(dialog?.CloseButtonText == "Cancel", "confirmationDialog: Cancel should be the close button");
+        await ctx.CaptureAsync("confirmation");
+        await ctx.InvokePopupButtonAsync("Green");
+        await Task.Delay(500);
+        ctx.ExpectText("Status: Green");
+        ctx.Expect(ctx.OpenDialog() is null, "confirmationDialog: should close after a choice");
+
+        // present.sheet.dismiss: content shows; dismiss() and Escape both close it and run onDismiss.
+        await ctx.InvokeButtonAsync("Show Sheet");
+        await Task.Delay(500);
+        ctx.Expect(ctx.OpenDialog() is not null && ctx.PopupHasText("Sheet body"), "sheet: should open showing 'Sheet body'");
+        await ctx.CaptureAsync("sheet");
+        await ctx.InvokePopupButtonAsync("Done");
+        await Task.Delay(500);
+        ctx.Expect(ctx.OpenDialog() is null, "sheet: dismiss() should close it");
+        ctx.ExpectText("Sheet dismissals: 1");
+        await ctx.InvokeButtonAsync("Show Sheet");
+        await Task.Delay(500);
+        ctx.OpenDialog()?.Hide(); // as Escape does
+        await Task.Delay(500);
+        ctx.ExpectText("Sheet dismissals: 2");
+
+        // present.popover.anchor: a flyout next to its button; light dismiss resets the binding.
+        await ctx.InvokeButtonAsync("Show Popover");
+        await Task.Delay(500);
+        ctx.ExpectText("Popover: open");
+        ctx.Expect(ctx.PopupHasText("Popover body") && !ctx.HasText("Popover body"), "popover: body should show in a flyout");
+        await ctx.CaptureAsync("popover");
+        await ctx.LightDismissAsync();
+        ctx.ExpectText("Popover: closed");
     }
 
     /// <summary>
