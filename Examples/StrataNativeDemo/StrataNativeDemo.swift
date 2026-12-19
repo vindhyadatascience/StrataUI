@@ -1091,3 +1091,87 @@ public func strata_demo_create_android_commands_session() -> UInt64 {
         StrataAndroidSessionRegistry.shared.createAppSession(StrataCommandsDemoApp())
     } ?? 0
 }
+
+/// Control styles, tint, badges and image modes (strata-637.7). Cases `styles.*` in
+/// docs/conformance/styles.md. `Image("strata-sample")` loads Assets/strata-sample.png when the
+/// host provides one (the WinUI harness generates it).
+public struct StrataStylesDemoView: View {
+    @State private var size = 1
+    @State private var flavor = 0
+    @State private var plain = ""
+    @State private var rounded = ""
+    @State private var tinted = true
+
+    public init() {}
+
+    public var body: some View {
+        TabView {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 24) {
+                    Picker("Size", selection: $size) {
+                        Text("S").tag(0)
+                        Text("M").tag(1)
+                        Text("L").tag(2)
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("Flavor", selection: $flavor) {
+                        Text("Vanilla").tag(0)
+                        Text("Mint").tag(1)
+                    }
+                    .pickerStyle(.inline)
+                    Text("Size: \(size) Flavor: \(flavor)")
+                }
+                HStack(spacing: 12) {
+                    TextField("Plain field", text: $plain)
+                        .textFieldStyle(.plain)
+                    TextField("Rounded field", text: $rounded)
+                        .textFieldStyle(.roundedBorder)
+                }
+                List {
+                    Text("Inbox").badge(3)
+                    Text("Drafts")
+                }
+                .listStyle(.inset)
+                .frame(height: 90)
+                HStack(spacing: 12) {
+                    Toggle("Tinted", isOn: $tinted)
+                        .tint(.orange)
+                        .frame(width: 160)
+                    Image("strata-sample")
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 80, height: 60)
+                    Image("strata-sample")
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 80, height: 60)
+                }
+            }
+            .padding(16)
+            .tabItem { Label("Controls", systemImage: "slider.horizontal.3") }
+            .badge(2)
+            Text("Other tab")
+                .tabItem { Label("Other", systemImage: "star") }
+        }
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataStylesDemoView`.
+@_cdecl("strata_demo_create_winui_styles_session")
+public func strata_demo_create_winui_styles_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataStylesDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataStylesDemoView`.
+@_cdecl("strata_demo_create_android_styles_session")
+public func strata_demo_create_android_styles_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataStylesDemoView()
+        }
+    } ?? 0
+}

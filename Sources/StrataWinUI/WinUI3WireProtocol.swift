@@ -70,6 +70,20 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let toolbarPlacement: String?
     /// "bar" for the stack hosting a window's `.commands`, "menu" for each of its menus.
     public let commandMenuRole: String?
+    /// .pickerStyle / .textFieldStyle / .listStyle names (automatic, menu, segmented, inline, plain,
+    /// roundedBorder, inset, insetGrouped, grouped, sidebar).
+    public let pickerStyle: String?
+    public let textFieldStyle: String?
+    public let listStyle: String?
+    /// .tint: the accent color for this view's controls (and those inside it).
+    public let tintHex: String?
+    /// .badge(_:) text or count.
+    public let badgeText: String?
+    /// Image(_ name:) asset name; file and URL images use urlString.
+    public let imageName: String?
+    /// Image.resizable() and .aspectRatio(contentMode:) ("fit" / "fill").
+    public let imageResizable: Bool?
+    public let imageContentMode: String?
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
@@ -170,6 +184,14 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.padding = p.padding.map(WinUIInsetsPayload.init)
         self.paddingInsideBackground = p.paddingInsideBackground
         self.toolbarPlacement = p.toolbarPlacement
+        self.pickerStyle = p.pickerStyleName
+        self.textFieldStyle = p.textFieldStyleName
+        self.listStyle = p.listStyleName
+        self.tintHex = p.tintColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.badgeText = p.badgeText
+        if case .named(let name)? = p.imageSource { self.imageName = name } else { self.imageName = nil }
+        self.imageResizable = p.imageSource == nil ? nil : (p.isOn ?? false)
+        self.imageContentMode = p.imageContentMode
         self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }

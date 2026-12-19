@@ -59,6 +59,9 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_commands_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_styles_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
@@ -76,6 +79,7 @@ public static class Scenarios
         ["toolbar"] = new Scenario("toolbar", strata_demo_create_winui_toolbar_session, CheckToolbarAsync),
         ["a11y"] = new Scenario("a11y", strata_demo_create_winui_a11y_session, CheckAccessibilityAsync),
         ["commands"] = new Scenario("commands", strata_demo_create_winui_commands_session, CheckCommandsAsync),
+        ["styles"] = new Scenario("styles", () => { WriteSampleImage(); return strata_demo_create_winui_styles_session(); }, CheckStylesAsync),
         ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -807,6 +811,132 @@ public static class Scenarios
         ctx.Expect(bar.Items.FirstOrDefault(i => i.Title == "Tools")?.Items.OfType<MenuFlyoutSeparator>().Any() == true,
             "commands.menubar: a Divider in a menu is a separator");
         await ctx.CaptureAsync("commands");
+    }
+
+    /// <summary>Assets/strata-sample.png: 160×80, left half red, right half blue.</summary>
+    private static void WriteSampleImage()
+    {
+        const int w = 160, h = 80;
+        var raw = new byte[h * (1 + w * 4)];
+        for (var y = 0; y < h; y++)
+        {
+            var row = y * (1 + w * 4);
+            for (var x = 0; x < w; x++)
+            {
+                var p = row + 1 + x * 4;
+                (raw[p], raw[p + 1], raw[p + 2], raw[p + 3]) = x < w / 2 ? ((byte)220, (byte)40, (byte)40, (byte)255) : ((byte)40, (byte)80, (byte)220, (byte)255);
+            }
+        }
+        using var z = new MemoryStream();
+        using (var zs = new System.IO.Compression.ZLibStream(z, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true)) zs.Write(raw);
+        static uint Crc(ReadOnlySpan<byte> data)
+        {
+            var c = 0xFFFFFFFFu;
+            foreach (var b in data) { c ^= b; for (var k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1; }
+            return ~c;
+        }
+        static void Chunk(Stream s, string type, byte[] data)
+        {
+            var len = new byte[4]; System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(len, (uint)data.Length); s.Write(len);
+            var td = System.Text.Encoding.ASCII.GetBytes(type).Concat(data).ToArray(); s.Write(td);
+            var crc = new byte[4]; System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(crc, Crc(td)); s.Write(crc);
+        }
+        var ihdr = new byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(ihdr, w);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(ihdr.AsSpan(4), h);
+        ihdr[8] = 8; ihdr[9] = 6; // 8-bit RGBA
+        var dir = Path.Combine(AppContext.BaseDirectory, "Assets");
+        Directory.CreateDirectory(dir);
+        using var f = File.Create(Path.Combine(dir, "strata-sample.png"));
+        f.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
+        Chunk(f, "IHDR", ihdr);
+        Chunk(f, "IDAT", z.ToArray());
+        Chunk(f, "IEND", Array.Empty<byte>());
+    }
+
+    /// <summary>
+    /// StrataStylesDemoView: picker, text field and list styles, .tint, .badge and Image content
+    /// modes (strata-637.7, docs/conformance/styles.md).
+    /// </summary>
+    private static async Task CheckStylesAsync(HarnessContext ctx)
+    {
+        // styles.picker-segmented: a SelectorBar with the options, selecting one updates the binding.
+        var segmented = ctx.Find<SelectorBar>(_ => true);
+        ctx.Expect(segmented is not null && segmented.Items.Select(i => i.Text).SequenceEqual(new[] { "S", "M", "L" }) && segmented.SelectedItem == segmented.Items[1],
+            "styles.picker-segmented: .segmented should be a SelectorBar S/M/L with M selected");
+        if (segmented is not null)
+        {
+            segmented.SelectedItem = segmented.Items[2];
+            await Task.Delay(300);
+            ctx.Expect(ctx.TextBlockWith("Size: 2 Flavor: 0") is not null, "styles.picker-segmented: choosing L should update the selection");
+        }
+
+        // styles.picker-inline: radio buttons under the label.
+        var radios = ctx.Find<RadioButtons>(_ => true);
+        var shownRadios = radios is null ? new List<string>() : Descendants(radios).OfType<RadioButton>().Where(r => r.ActualHeight > 0).Select(r => r.Content?.ToString() ?? "").ToList();
+        ctx.Expect(radios is { Header: "Flavor", SelectedIndex: 0 } && shownRadios.SequenceEqual(new[] { "Vanilla", "Mint" }),
+            $"styles.picker-inline: .inline should be RadioButtons 'Flavor' showing Vanilla (selected) and Mint (header {radios?.Header}, index {radios?.SelectedIndex}, shown [{string.Join(", ", shownRadios)}])");
+        if (radios is not null)
+        {
+            radios.SelectedIndex = 1;
+            await Task.Delay(300);
+            ctx.Expect(ctx.TextBlockWith("Size: 2 Flavor: 1") is not null, "styles.picker-inline: choosing Mint should update the selection");
+        }
+
+        // styles.textfield: .plain has no box or border; .roundedBorder keeps the Fluent box.
+        var boxes = ctx.StrataElements().OfType<TextBox>().ToList();
+        var plainBox = boxes.FirstOrDefault(b => b.PlaceholderText == "Plain field");
+        var roundBox = boxes.FirstOrDefault(b => b.PlaceholderText == "Rounded field");
+        ctx.Expect(plainBox is { BorderThickness.Bottom: 0 } && plainBox.Resources.ContainsKey("TextControlBackground"),
+            "styles.textfield: .plain should have no border or background");
+        ctx.Expect(roundBox is not null && roundBox.BorderThickness.Bottom > 0, "styles.textfield: .roundedBorder should keep its border");
+
+        // styles.tint: the toggle's accent (on fill) is the tint.
+        var toggle = ctx.Find<ToggleSwitch>(_ => true);
+        // The switch's on track as drawn by its template (SwitchKnobBounds).
+        static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var c = VisualTreeHelper.GetChild(root, i);
+                yield return c;
+                foreach (var d in Descendants(c)) yield return d;
+            }
+        }
+        var knob = toggle is null ? null : Descendants(toggle).OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().FirstOrDefault(r => r.Name == "SwitchKnobBounds");
+        var tint = (knob?.Fill as SolidColorBrush)?.Color;
+        ctx.Expect(tint is { R: > 200, G: > 80 and < 200, B: < 80 },
+            $"styles.tint: .tint(.orange) should make the switch's on fill orange (was {tint?.ToString() ?? "unset"})");
+
+        // styles.list-inset: rows on a rounded card.
+        var drafts = ctx.TextBlockWith("Drafts");
+        var card = drafts is null ? null : FindAncestor<StackPanel>(drafts, p => p.CornerRadius.TopLeft == 8 && p.Background is not null);
+        ctx.Expect(card is not null && ctx.BoundsOfText("Drafts") is { Height: > 0 } d && ctx.BoundsOf(card).Bottom >= d.Bottom,
+            "styles.list-inset: .inset should draw the (visible) rows on a rounded card");
+
+        // styles.badge: a row's badge sits at its trailing edge; a tab's badge is on its tab.
+        var badge = ctx.StrataElements().OfType<InfoBadge>().FirstOrDefault(b => b.Value == 3);
+        var inbox = ctx.BoundsOfText("Inbox");
+        ctx.Expect(badge is not null && inbox is { } ib && ctx.BoundsOf(badge).Left > ib.Right && card is not null && ctx.BoundsOf(badge).Right <= ctx.BoundsOf(card).Right,
+            "styles.badge: Text(\"Inbox\").badge(3) should show a 3 at the row's trailing edge");
+        var tab = ctx.Find<NavigationViewItem>(i => i.Content as string == "Controls");
+        ctx.Expect(tab?.InfoBadge is { Value: 2 }, "styles.badge: the Controls tab should carry a badge of 2");
+
+        // styles.image-mode: named image, resizable, fit vs fill.
+        var images = ctx.StrataElements().OfType<Microsoft.UI.Xaml.Controls.Image>().ToList();
+        ctx.Expect(images.Count == 2 && images.All(i => i.Source is not null), $"styles.image-mode: both Image(\"strata-sample\") views should load (found {images.Count})");
+        ctx.Expect(images.Any(i => i.Stretch == Stretch.Uniform) && images.Any(i => i.Stretch == Stretch.UniformToFill),
+            "styles.image-mode: .fit should be Uniform and .fill UniformToFill");
+        foreach (var img in images)
+        {
+            // The frame is 80x60 in layout; .fit draws inside it, .fill covers it (and, unclipped, beyond).
+            var slot = Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetLayoutSlot(img);
+            var b = ctx.BoundsOf(img);
+            ctx.Expect(Math.Abs(slot.Width - 80) <= 1 && Math.Abs(slot.Height - 60) <= 1, $"styles.image-mode: each image should take an 80x60 frame ({slot.Width:F0}x{slot.Height:F0})");
+            ctx.Expect(img.Stretch == Stretch.Uniform ? b.Width <= 81 && b.Height <= 61 : b.Width >= 79 && b.Height >= 59,
+                $"styles.image-mode: {img.Stretch} drew {b.Width:F0}x{b.Height:F0}");
+        }
+        await ctx.CaptureAsync("styles");
     }
 
     private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject

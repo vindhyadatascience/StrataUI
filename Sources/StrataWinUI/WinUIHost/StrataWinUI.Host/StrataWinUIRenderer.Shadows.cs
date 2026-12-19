@@ -13,6 +13,10 @@ public sealed partial class StrataWinUIRenderer
 {
     private static bool WantsShadow(StrataWinUIWidgetNode node) => node.ShadowRadius is not null;
 
+    /// <summary>A view needing the overlay host: a shadow under it, or a badge on it (not a tab's content).</summary>
+    private bool WantsOverlay(StrataWinUIWidgetNode node) =>
+        WantsShadow(node) || (node.BadgeText is not null && !IsTabContent(_store.Nodes.Values.FirstOrDefault(n => n.SafeChildren.Contains(node.Handle))));
+
     /// <summary>
     /// .shadow(color:radius:x:y:) (strata-637.5): a composition DropShadow on a layer behind the
     /// view. The view's decoration wrapper goes into a Grid with that layer under it; the shadow
@@ -23,7 +27,7 @@ public sealed partial class StrataWinUIRenderer
     {
         if (decoration.ShadowHost is null)
         {
-            if (!WantsShadow(node)) return;
+            if (!WantsOverlay(node)) return;
             var host = new Grid();
             var layer = new Canvas { IsHitTestVisible = false };
             host.Children.Add(layer);
@@ -46,6 +50,27 @@ public sealed partial class StrataWinUIRenderer
         if (node.FillMaxWidth) decoration.ShadowHost.HorizontalAlignment = HorizontalAlignment.Stretch;
         if (node.FillMaxHeight) decoration.ShadowHost.VerticalAlignment = VerticalAlignment.Stretch;
         UpdateShadow(node, decoration);
+        SyncOverlayBadge(node, decoration.ShadowHost);
+    }
+
+    /// <summary>.badge on a view (e.g. a List row): an InfoBadge at its trailing edge.</summary>
+    private void SyncOverlayBadge(StrataWinUIWidgetNode node, Grid host)
+    {
+        var existing = host.Children.OfType<InfoBadge>().FirstOrDefault();
+        var text = IsTabContent(_store.Nodes.Values.FirstOrDefault(n => n.SafeChildren.Contains(node.Handle))) ? null : node.BadgeText;
+        if (text is null)
+        {
+            if (existing is not null) host.Children.Remove(existing);
+            return;
+        }
+        var badge = MakeBadge(text);
+        if (existing is not null && existing.Value == badge.Value) return;
+        if (existing is not null) host.Children.Remove(existing);
+        badge.HorizontalAlignment = HorizontalAlignment.Right;
+        badge.VerticalAlignment = VerticalAlignment.Center;
+        badge.Margin = new Thickness(0, 0, 12, 0);
+        badge.IsHitTestVisible = false;
+        host.Children.Add(badge);
     }
 
     private void UpdateShadow(StrataWinUIWidgetNode node, Decoration d)

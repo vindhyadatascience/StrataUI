@@ -52,7 +52,7 @@ public sealed partial class StrataWinUIRenderer
         var hasWrapper = _decorations.TryGetValue(node.Handle, out var decoration);
         var content = hasWrapper ? decoration!.Content : element;
 
-        if (!hasWrapper && (WantsShadow(node) || (WantsDecoration(node) && !CanDecorateNatively(content))))
+        if (!hasWrapper && (WantsOverlay(node) || (WantsDecoration(node) && !CanDecorateNatively(content))))
         {
             var wrapper = new Border();
             decoration = new Decoration(wrapper, content);

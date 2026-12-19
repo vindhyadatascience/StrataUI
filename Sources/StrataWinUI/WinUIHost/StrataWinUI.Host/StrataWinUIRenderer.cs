@@ -225,6 +225,7 @@ public sealed partial class StrataWinUIRenderer
         SyncPresentations();
         SyncAccessibilityHidden();
         SyncCommandMenus();
+        SyncBadges();
     }
 
     private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
@@ -544,7 +545,7 @@ public sealed partial class StrataWinUIRenderer
                 return new HyperlinkButton();
 
             case "image":
-                if (!string.IsNullOrEmpty(node.ImageDataBase64))
+                if (!string.IsNullOrEmpty(node.ImageDataBase64) || !string.IsNullOrEmpty(node.ImageName) || !string.IsNullOrEmpty(node.UrlString))
                 {
                     return new Microsoft.UI.Xaml.Controls.Image { Stretch = Stretch.Uniform };
                 }
@@ -552,6 +553,12 @@ public sealed partial class StrataWinUIRenderer
 
             case "menu":
                 return new DropDownButton();
+
+            case "picker" when node.PickerStyle == "segmented":
+                return CreateSegmentedPicker(handle);
+
+            case "picker" when node.PickerStyle == "inline":
+                return CreateInlinePicker(handle);
 
             case "picker":
             {
@@ -846,6 +853,7 @@ public sealed partial class StrataWinUIRenderer
                 // per-element Value outside controls with a value pattern; ItemStatus is what Narrator reads.
                 if (!string.IsNullOrEmpty(node.AccessibilityValue)) AutomationProperties.SetItemStatus(fe, node.AccessibilityValue);
                 else fe.ClearValue(AutomationProperties.ItemStatusProperty);
+                ApplyTint(fe, node.TintHex);
             }
 
             if (element is Control control)
@@ -955,7 +963,16 @@ public sealed partial class StrataWinUIRenderer
                     toggle.IsOn = node.IsOn;
                     break;
 
+                case SelectorBar selectorBar:
+                    ApplySegmentedPicker(selectorBar, node);
+                    break;
+
+                case RadioButtons radios:
+                    ApplyInlinePicker(radios, node);
+                    break;
+
                 case TextBox textBox:
+                    ApplyTextFieldStyle(textBox, node.TextFieldStyle);
                     if (textBox.Text != (node.Text ?? string.Empty))
                     {
                         textBox.Text = node.Text ?? string.Empty;
@@ -999,6 +1016,7 @@ public sealed partial class StrataWinUIRenderer
                     break;
 
                 case Microsoft.UI.Xaml.Controls.Image img:
+                    ApplyImageSource(img, node);
                     if (!string.IsNullOrEmpty(node.ImageDataBase64) &&
                         !string.Equals(img.Tag as string, node.ImageDataBase64, StringComparison.Ordinal))
                     {
