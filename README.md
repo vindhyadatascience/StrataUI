@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Assets/TepUI-Banner.png" alt="TepUI — Write SwiftUI once. Ship native everywhere." width="100%" />
+</p>
+
 # TepUI
 
 *Named after the Tepui Swift (`Streptoprocne phelpsi`).*
