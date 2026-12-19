@@ -38,6 +38,14 @@ public enum GTK4StyleRenderer {
             declarations.append("background-color: \(cssColor(bg));")
         }
 
+        if properties.paddingInsideBackground == true, let padding = properties.padding {
+            let t = Int(padding.top.rounded())
+            let r = Int(padding.trailing.rounded())
+            let b = Int(padding.bottom.rounded())
+            let l = Int(padding.leading.rounded())
+            declarations.append("padding: \(t)px \(r)px \(b)px \(l)px;")
+        }
+
         if let stops = properties.gradientStops, stops.count >= 2 {
             let stopCSS = stops.map { "\(cssColor($0.color)) \(Int(($0.location * 100).rounded()))%" }.joined(separator: ", ")
             let direction = cssGradientDirection(
@@ -69,6 +77,22 @@ public enum GTK4StyleRenderer {
         guard !declarations.isEmpty else { return "" }
         let body = declarations.joined(separator: " ")
         return ".\(cssClass(for: handle)) { \(body) }"
+    }
+
+    /// Classifies a SwiftUI `ToolbarItemPlacement` raw value into its GTK4 toolbar slot.
+    public static func toolbarSlot(for placement: String) -> String {
+        switch placement {
+        case "navigation", "navigationBarLeading", "cancellationAction":
+            return "leading"
+        case "principal":
+            return "principal"
+        case "bottomBar", "status":
+            return "bottom"
+        case "keyboard":
+            return "hidden"
+        default:
+            return "trailing"
+        }
     }
 
     private static func cssFontWeight(_ weight: Font.Weight) -> Int {
@@ -335,8 +359,32 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         }
         let childPtrs: [UnsafeMutablePointer<GtkWidget>?] = children.map { nativePointers[$0] }
         switch descriptor.kind {
-        case .vStack, .hStack, .grid, .gridRow, .lazyVGrid, .lazyHGrid, .table, .tableRow, .form, .group, .section, .navigationStack, .toolbar, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions, .inspector:
+        case .vStack, .hStack, .grid, .gridRow, .lazyVGrid, .lazyHGrid, .table, .tableRow, .form, .group, .section, .navigationStack, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions, .inspector:
             childPtrs.withUnsafeBufferPointer { buf in
+                strata_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
+            }
+        case .toolbar:
+            var leading: [UnsafeMutablePointer<GtkWidget>?] = []
+            var principal: [UnsafeMutablePointer<GtkWidget>?] = []
+            var trailing: [UnsafeMutablePointer<GtkWidget>?] = []
+            var content: [UnsafeMutablePointer<GtkWidget>?] = []
+            var bottom: [UnsafeMutablePointer<GtkWidget>?] = []
+            for handle in children {
+                guard let ptr = nativePointers[handle] else { continue }
+                if let placement = liveWidgets[handle]?.properties.toolbarPlacement {
+                    switch GTK4StyleRenderer.toolbarSlot(for: placement) {
+                    case "leading": leading.append(ptr)
+                    case "principal": principal.append(ptr)
+                    case "trailing": trailing.append(ptr)
+                    case "bottom": bottom.append(ptr)
+                    default: break // hidden (e.g. .keyboard on desktop)
+                    }
+                } else {
+                    content.append(ptr)
+                }
+            }
+            let ordered = leading + principal + trailing + content + bottom
+            ordered.withUnsafeBufferPointer { buf in
                 strata_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
         case .tabView:
@@ -999,7 +1047,7 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         if let help = props.helpText, !help.isEmpty {
             gtk_widget_set_tooltip_text(ptr, help)
         }
-        if let padding = props.padding {
+        if let padding = props.padding, props.paddingInsideBackground != true {
             strata_apply_margins(
                 ptr,
                 Int32(padding.top),

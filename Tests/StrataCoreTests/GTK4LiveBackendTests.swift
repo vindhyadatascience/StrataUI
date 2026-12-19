@@ -86,6 +86,27 @@ struct GTK4LiveBackendTests {
         #expect(css.contains("color: alpha(@window_fg_color, 0.55);"))
         #expect(css.contains("background-color: @view_bg_color;"))
         #expect(css.contains("border: 1px solid @borders;"))
+
+        // paddingInsideBackground emits CSS padding inside the background; outer padding uses margins instead
+        var chipProps = WidgetProperties()
+        chipProps.padding = EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+        chipProps.paddingInsideBackground = true
+        chipProps.backgroundColor = .blue
+        let chipCSS = GTK4StyleRenderer.cssRules(for: chipProps, handle: WidgetHandle(rawValue: 100))
+        #expect(chipCSS.contains("padding: 8px 12px 8px 12px;"))
+
+        var outerProps = WidgetProperties()
+        outerProps.padding = EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+        outerProps.paddingInsideBackground = false
+        outerProps.backgroundColor = .blue
+        let outerCSS = GTK4StyleRenderer.cssRules(for: outerProps, handle: WidgetHandle(rawValue: 101))
+        #expect(!outerCSS.contains("padding:"))
+
+        #expect(GTK4StyleRenderer.toolbarSlot(for: "navigation") == "leading")
+        #expect(GTK4StyleRenderer.toolbarSlot(for: "principal") == "principal")
+        #expect(GTK4StyleRenderer.toolbarSlot(for: "primaryAction") == "trailing")
+        #expect(GTK4StyleRenderer.toolbarSlot(for: "bottomBar") == "bottom")
+        #expect(GTK4StyleRenderer.toolbarSlot(for: "keyboard") == "hidden")
     }
 
     #if os(Linux)

@@ -6,18 +6,21 @@ struct SemanticSymbolTests {
     private let placeholder = "\u{E946}"
 
     @Test func coversCommonSymbols() {
-        #expect(SemanticSymbol.table.count >= 180)
-        for name in ["tray", "heart", "bell", "calendar", "person.2", "envelope", "play", "photo", "cart", "lock"] {
+        #expect(SemanticSymbol.table.count >= 240)
+        for name in ["tray", "heart", "bell", "calendar", "person.2", "envelope", "play", "photo", "cart", "lock", "fork.knife", "cup.and.saucer", "birthday.cake", "wifi.slash", "terminal"] {
             let symbol = SemanticSymbol.lookup(name)
-            #expect(symbol.fluentGlyph != placeholder, "\(name) should have a Fluent glyph")
+            #expect(symbol.fluentIconSpec != nil, "\(name) should have a Fluent UI System Icon")
             #expect(symbol.materialIconName != "help_outline", "\(name) should have a Material icon")
         }
     }
 
-    @Test func onlyInfoUsesThePlaceholderGlyph() {
-        // bookmark and map have no Segoe glyph; they draw from Fluent UI System Icons instead.
-        let users = SemanticSymbol.table.filter { $0.value.fluentGlyph == placeholder }.map(\.key).sorted()
-        #expect(users == ["bookmark", "info.circle", "map"])
+    @Test func everyPlaceholderSegoeEntryHasAFluentSystemIcon() {
+        // Entries with no faithful Segoe Fluent Icons glyph draw from the bundled Fluent UI System Icons font instead.
+        let placeholderUsers = SemanticSymbol.table.filter { $0.value.fluentGlyph == placeholder }
+        for (name, symbol) in placeholderUsers {
+            #expect(symbol.fluentIconSpec != nil, "\(name) uses Segoe placeholder without a Fluent UI System Icon")
+        }
+        #expect(SemanticSymbol.lookup("info.circle").fluentGlyph == placeholder)
     }
 
     @Test func everySymbolHasAFluentSystemIcon() {

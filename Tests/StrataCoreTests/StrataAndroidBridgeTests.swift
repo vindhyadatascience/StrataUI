@@ -412,6 +412,75 @@ struct StrataAndroidBridgeTests {
         #expect(shapes[5].fillColor?.semantic == nil)
     }
 
+    @Test("Android wire protocol encodes paddingInsideBackground, toolbarPlacement, spacer minLength, grid specs, and table sort")
+    func conformancePass2WireFields() throws {
+        struct Row: Identifiable {
+            let id: String
+            let name: String
+        }
+        struct ConformanceWireView: View {
+            @State private var sortOrder: [TableSortDescriptor<Row>] = [
+                TableSortDescriptor(columnTitle: "Name", order: .reverse) { $0.name < $1.name }
+            ]
+            let rows = [Row(id: "a", name: "Alpha"), Row(id: "b", name: "Beta")]
+
+            var body: some View {
+                VStack {
+                    Text("Chip")
+                        .padding(10)
+                        .background(Color.blue.opacity(0.3))
+                        .cornerRadius(8)
+                    Spacer(minLength: 40)
+                    Grid(horizontalSpacing: 12, verticalSpacing: 6) {
+                        GridRow {
+                            Text("K")
+                            Text("V")
+                        }
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 80))], spacing: 8) {
+                        Text("Tile 1")
+                    }
+                    Table(rows, sortOrder: $sortOrder) {
+                        TableColumn("Name", value: \.name)
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .navigation) { Button("Lead") {} }
+                    ToolbarItem(placement: .bottomBar) { Button("Bottom") {} }
+                }
+            }
+        }
+
+        let sessionID = StrataAndroidSessionRegistry.shared.createSession { ConformanceWireView() }
+        defer { strata_android_destroy_session(sessionID) }
+
+        let ptr = try #require(strata_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        strata_android_string_free(ptr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let chip = try #require(widgets.first { $0.text == "Chip" })
+        #expect(chip.paddingInsideBackground == true)
+
+        let spacer = try #require(widgets.first { $0.kind == "spacer" })
+        #expect(spacer.minLength == 40)
+
+        let grid = try #require(widgets.first { $0.kind == "grid" })
+        #expect(grid.gridHorizontalSpacing == 12)
+
+        let lazyGrid = try #require(widgets.first { $0.kind == "lazyVGrid" })
+        #expect(lazyGrid.gridColumnSpecs?.first?.hasPrefix("adaptive:80") == true)
+
+        let table = try #require(widgets.first { $0.kind == "table" })
+        #expect(table.sortColumnIndex == 0)
+        #expect(table.sortAscending == false)
+
+        #expect(widgets.contains { $0.toolbarPlacement == "navigation" })
+        #expect(widgets.contains { $0.toolbarPlacement == "bottomBar" })
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through StrataAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {

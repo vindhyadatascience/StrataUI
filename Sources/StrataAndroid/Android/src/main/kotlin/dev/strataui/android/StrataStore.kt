@@ -69,7 +69,10 @@ data class StrataWidgetNode(
     val gestureKind: String? = null,
     val nativeViewType: String? = null,
     val spacingDp: Float = 8f,
+    val minLengthDp: Float? = null,
     val padding: StrataInsets? = null,
+    val paddingInsideBackground: Boolean = false,
+    val toolbarPlacement: String? = null,
     val widthDp: Float? = null,
     val heightDp: Float? = null,
     val minWidthDp: Float? = null,
@@ -113,7 +116,11 @@ data class StrataWidgetNode(
     val canGoBack: Boolean = false,
     val navigationDepth: Int = 0,
     val gridColumnCount: Int? = null,
+    val gridColumnSpecs: List<String> = emptyList(),
+    val gridHorizontalSpacingDp: Float? = null,
     val columnTitles: List<String> = emptyList(),
+    val sortColumnIndex: Int? = null,
+    val sortAscending: Boolean = true,
     val options: List<String> = emptyList(),
     val tabIcons: List<String> = emptyList(),
     val selectedIndex: Int = 0,
@@ -201,6 +208,11 @@ class StrataStore {
                 for (i in 0 until arr.length()) add(arr.getString(i))
             }
         }
+        val gridSpecs = buildList {
+            obj.optJSONArray("gridColumnSpecs")?.let { arr ->
+                for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }
         val opts = buildList {
             obj.optJSONArray("options")?.let { arr ->
                 for (i in 0 until arr.length()) add(arr.getString(i))
@@ -247,7 +259,10 @@ class StrataStore {
             gestureKind = obj.optStringOrNull("gestureKind"),
             nativeViewType = obj.optStringOrNull("nativeViewType"),
             spacingDp = obj.optDouble("spacing", 8.0).toFloat(),
+            minLengthDp = if (obj.has("minLength")) obj.optDouble("minLength").toFloat() else null,
             padding = padding,
+            paddingInsideBackground = obj.optBoolean("paddingInsideBackground", false),
+            toolbarPlacement = obj.optStringOrNull("toolbarPlacement"),
             widthDp = if (obj.has("width")) obj.optDouble("width").toFloat() else null,
             heightDp = if (obj.has("height")) obj.optDouble("height").toFloat() else null,
             minWidthDp = if (obj.has("minWidth")) obj.optDouble("minWidth").toFloat() else null,
@@ -291,7 +306,11 @@ class StrataStore {
             canGoBack = obj.optBoolean("canGoBack", false),
             navigationDepth = obj.optInt("navigationDepth", 0),
             gridColumnCount = if (obj.has("gridColumnCount")) obj.optInt("gridColumnCount") else null,
+            gridColumnSpecs = gridSpecs,
+            gridHorizontalSpacingDp = if (obj.has("gridHorizontalSpacing")) obj.optDouble("gridHorizontalSpacing").toFloat() else null,
             columnTitles = cols,
+            sortColumnIndex = if (obj.has("sortColumnIndex")) obj.optInt("sortColumnIndex") else null,
+            sortAscending = obj.optBoolean("sortAscending", true),
             options = opts,
             tabIcons = tabIcons,
             selectedIndex = obj.optInt("selectedIndex", 0),

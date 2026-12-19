@@ -27,12 +27,12 @@ Per-form-factor notes:
 
 | Case | WinUI 3 | Android phone | Android tablet | Android desktop |
 | --- | --- | --- | --- | --- |
-| `grid.columns-align` | pass | not run | not run | not run |
-| `grid.lazy.flexible-3` | pass | not run | not run | not run |
-| `grid.lazy.adaptive` | pass | not run | not run | not run |
-| `grid.table.columns` | pass | not run | not run | not run |
-| `grid.table.select` | pass | not run | not run | not run |
-| `grid.table.sort` | pass | not run | not run | not run |
+| `grid.columns-align` | pass | pass | not run | not run |
+| `grid.lazy.flexible-3` | pass | pass | not run | not run |
+| `grid.lazy.adaptive` | pass | pass | not run | not run |
+| `grid.table.columns` | pass | pass | not run | not run |
+| `grid.table.select` | pass | pass (tableRow click) | not run | not run |
+| `grid.table.sort` | pass | pass (clickable headers + indicator) | not run | not run |
 
 For backends: `LazyVGrid`/`LazyHGrid` now send `gridColumnSpecs` (one entry per `GridItem`:
 `fixed:<n>`, `flexible:<min>:<max>`, `adaptive:<min>:<max>`, where `inf` means unbounded). `Grid`

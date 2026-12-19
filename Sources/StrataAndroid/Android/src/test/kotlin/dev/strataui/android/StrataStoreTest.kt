@@ -392,39 +392,50 @@ class StrataStoreTest {
     @Test
     fun resolvesEverySemanticSymbolMaterialIconAndFallsBackToHelpOutline() {
         val allSymbolMaterialNames = listOf(
-            "account_balance", "account_circle", "add", "alarm", "archive",
-            "arrow_back", "arrow_downward", "arrow_forward", "arrow_upward", "assignment",
-            "attach_file", "auto_awesome", "backspace", "bar_chart", "battery_full",
+            "ac_unit", "account_balance", "account_circle", "add", "alarm",
+            "apartment", "archive", "arrow_back", "arrow_downward", "arrow_forward",
+            "arrow_upward", "assignment", "attach_file", "auto_awesome", "auto_fix_high",
+            "backspace", "badge", "bar_chart", "battery_full", "bed",
             "bolt", "bookmark", "bookmark_border", "brush", "build",
-            "calendar_today", "call", "cancel", "chat_bubble_outline", "check",
-            "check_box", "check_box_outline_blank", "check_circle", "checklist", "chevron_left",
-            "chevron_right", "circle", "close", "cloud", "content_copy",
-            "content_cut", "content_paste", "create_new_folder", "credit_card", "crop",
-            "dark_mode", "delete", "description", "desktop_windows", "directions_car",
-            "download", "drafts", "edit", "error_outline", "expand_less",
-            "expand_more", "favorite", "favorite_border", "filter_list", "flag",
-            "flight", "folder", "format_align_left", "format_bold", "format_italic",
-            "format_list_bulleted", "format_size", "format_underlined", "forum", "fullscreen",
-            "fullscreen_exit", "grid_view", "group", "headphones", "help_outline",
-            "history", "home", "image", "inbox", "info",
-            "inventory_2", "key", "keyboard", "lan", "language",
-            "laptop", "layers", "library_books", "light_mode", "lightbulb",
-            "link", "local_fire_department", "lock", "lock_open", "mail",
-            "map", "menu", "menu_book", "mic", "mic_off",
-            "more_horiz", "movie", "music_note", "near_me", "notifications",
-            "notifications_off", "open_in_new", "palette", "pause", "person",
-            "person_add", "photo_camera", "photo_library", "pie_chart", "place",
-            "play_arrow", "podcasts", "power_settings_new", "print", "push_pin",
-            "qr_code", "radio_button_unchecked", "redo", "refresh", "remove",
-            "repeat", "rotate_right", "save", "schedule", "search",
+            "cake", "calendar_today", "call", "call_end", "campaign",
+            "cancel", "card_giftcard", "chat_bubble_outline", "check", "check_box",
+            "check_box_outline_blank", "check_circle", "checklist", "chevron_left", "chevron_right",
+            "circle", "close", "cloud", "cloud_download", "cloud_upload",
+            "code", "colorize", "content_copy", "content_cut", "content_paste",
+            "create_new_folder", "credit_card", "crop", "dark_mode", "delete",
+            "description", "desktop_windows", "directions_bike", "directions_boat", "directions_bus",
+            "directions_car", "directions_run", "directions_transit", "directions_walk", "download",
+            "drafts", "draw", "eco", "edit", "emoji_events",
+            "error_outline", "expand_less", "expand_more", "favorite", "favorite_border",
+            "file_download", "file_upload", "filter_list", "flag", "flight",
+            "folder", "format_align_left", "format_bold", "format_italic", "format_list_bulleted",
+            "format_list_numbered", "format_quote", "format_size", "format_underlined", "forum",
+            "front_hand", "fullscreen", "fullscreen_exit", "grid_view", "group",
+            "headphones", "help_outline", "history", "home", "hourglass_empty",
+            "image", "inbox", "info", "inventory_2", "key",
+            "keyboard", "lan", "language", "laptop", "layers",
+            "library_books", "light_mode", "lightbulb", "link", "local_cafe",
+            "local_fire_department", "local_gas_station", "lock", "lock_open", "mail",
+            "map", "medical_services", "medication", "memory", "menu",
+            "menu_book", "mic", "mic_off", "monitor_heart", "more_horiz",
+            "movie", "music_note", "near_me", "note_add", "notifications",
+            "notifications_off", "open_in_new", "palette", "pause", "payments",
+            "person", "person_add", "pets", "photo_camera", "photo_library",
+            "pie_chart", "place", "play_arrow", "podcasts", "power_settings_new",
+            "print", "push_pin", "qr_code", "qr_code_scanner", "radio_button_unchecked",
+            "redo", "refresh", "remove", "repeat", "restaurant",
+            "rotate_right", "save", "schedule", "school", "search",
             "sell", "send", "settings", "share", "shield",
             "shopping_bag", "shopping_cart", "show_chart", "shuffle", "skip_next",
             "skip_previous", "smartphone", "speaker", "sports_esports", "star",
-            "star_border", "sticky_note_2", "stop", "storage", "swap_vert",
-            "sync", "text_fields", "thumb_down", "thumb_up", "timer",
-            "tune", "tv", "undo", "upload", "videocam",
-            "view_in_ar", "visibility", "visibility_off", "volume_off", "volume_up",
-            "warning", "wifi", "zoom_in", "zoom_out",
+            "star_border", "sticky_note_2", "stop", "storage", "straighten",
+            "swap_vert", "sync", "table_chart", "terminal", "text_fields",
+            "thermostat", "thumb_down", "thumb_up", "timer", "tune",
+            "tv", "umbrella", "undo", "upload", "verified_user",
+            "videocam", "videocam_off", "view_column", "view_in_ar", "view_sidebar",
+            "visibility", "visibility_off", "volume_off", "volume_up", "warning",
+            "water_drop", "wb_cloudy", "web_asset", "wifi", "wifi_off",
+            "work", "zoom_in", "zoom_out",
         )
 
         val fallbackIcon = Icons.AutoMirrored.Rounded.HelpOutline
@@ -550,5 +561,50 @@ class StrataStoreTest {
         val fixed = store.nodes[46L]!!.fillColor!!
         assertNull(fixed.semantic)
         assertEquals(fixed.resolve(light), fixed.resolve(dark))
+    }
+
+    @Test
+    fun parsesAndComputesToolbarPartitionsAdaptiveGridAndNestedNavTitle() {
+        val store = StrataStore()
+        val batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            { "op": "create", "handle": 50, "widget": { "kind": "navigationStack" } },
+            { "op": "create", "handle": 51, "widget": { "kind": "toolbar" } },
+            { "op": "create", "handle": 52, "widget": { "kind": "list", "navigationTitle": "Inbox" } },
+            { "op": "create", "handle": 53, "widget": { "kind": "button", "title": "Lead", "toolbarPlacement": "navigation" } },
+            { "op": "create", "handle": 54, "widget": { "kind": "text", "text": "Principal", "toolbarPlacement": "principal" } },
+            { "op": "create", "handle": 55, "widget": { "kind": "button", "title": "Add", "toolbarPlacement": "primaryAction" } },
+            { "op": "create", "handle": 56, "widget": { "kind": "button", "title": "Archive", "toolbarPlacement": "bottomBar" } },
+            { "op": "create", "handle": 57, "widget": { "kind": "button", "title": "Keyboard", "toolbarPlacement": "keyboard" } },
+            { "op": "create", "handle": 58, "widget": { "kind": "text", "text": "Chip", "paddingInsideBackground": true } },
+            { "op": "create", "handle": 59, "widget": { "kind": "spacer", "minLength": 40.0 } },
+            { "op": "create", "handle": 60, "widget": { "kind": "table", "columnTitles": ["Name", "Kind"], "sortColumnIndex": 0, "sortAscending": false } },
+            { "op": "create", "handle": 61, "widget": { "kind": "lazyVGrid", "gridColumnSpecs": ["adaptive:80:inf"], "spacing": 8.0 } },
+            { "op": "setChildren", "handle": 51, "children": [52, 53, 54, 55, 56, 57] },
+            { "op": "setChildren", "handle": 50, "children": [51] }
+          ]
+        }
+        """.trimIndent()
+
+        store.applyMutationBatchJson(batch)
+
+        val parts = partitionToolbarChildren(store.nodes[51L]!!.children, store)
+        assertEquals(listOf(53L), parts.leading)
+        assertEquals(listOf(54L), parts.principal)
+        assertEquals(listOf(55L), parts.trailing)
+        assertEquals(listOf(56L), parts.bottom)
+        assertEquals(listOf(52L), parts.content)
+
+        assertEquals("Inbox", resolveNavigationTitle(store.nodes[50L]!!, store))
+        assertTrue(store.nodes[58L]!!.paddingInsideBackground)
+        assertEquals(40f, store.nodes[59L]!!.minLengthDp)
+        assertEquals(0, store.nodes[60L]!!.sortColumnIndex)
+        assertFalse(store.nodes[60L]!!.sortAscending)
+
+        assertEquals(3, computeLazyGridColumnCount(listOf("adaptive:80:inf"), null, 300f, 8f))
+        assertEquals(3, computeLazyGridColumnCount(listOf("flexible:10:inf", "flexible:10:inf", "flexible:10:inf"), null, 300f, 8f))
+        assertEquals(2, computeLazyGridColumnCount(emptyList(), 2, 300f, 8f))
     }
 }

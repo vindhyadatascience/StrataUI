@@ -2,6 +2,7 @@ package dev.strataui.android
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.DateFormat
@@ -120,10 +122,20 @@ private fun StrataRenderNode(
 
         "button", "navigationLink" -> {
             val isDestructive = node.buttonRole == "destructive"
-            val colors = if (isDestructive) {
+            val filledColors = if (isDestructive) {
                 ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
             } else {
                 ButtonDefaults.buttonColors()
+            }
+            val outlinedColors = if (isDestructive) {
+                ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            } else {
+                ButtonDefaults.outlinedButtonColors()
+            }
+            val textColors = if (isDestructive) {
+                ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            } else {
+                ButtonDefaults.textButtonColors()
             }
             val content: @Composable RowScope.() -> Unit = {
                 if (node.children.isNotEmpty()) {
@@ -140,19 +152,22 @@ private fun StrataRenderNode(
                 "bordered" -> OutlinedButton(
                     onClick = { bridge.onClick(handle) },
                     enabled = !node.isDisabled,
+                    colors = outlinedColors,
+                    border = if (isDestructive) BorderStroke(1.dp, MaterialTheme.colorScheme.error) else ButtonDefaults.outlinedButtonBorder(enabled = !node.isDisabled),
                     modifier = baseModifier,
                     content = content,
                 )
                 "plain", "borderless" -> TextButton(
                     onClick = { bridge.onClick(handle) },
                     enabled = !node.isDisabled,
+                    colors = textColors,
                     modifier = baseModifier,
                     content = content,
                 )
                 else -> Button(
                     onClick = { bridge.onClick(handle) },
                     enabled = !node.isDisabled,
-                    colors = colors,
+                    colors = filledColors,
                     modifier = baseModifier,
                     content = content,
                 )
@@ -430,11 +445,16 @@ private fun StrataRenderNode(
             }
         }
 
-        "lazyVGrid" -> {
-            val cols = (node.gridColumnCount ?: 2).coerceAtLeast(1)
+        "lazyVGrid" -> BoxWithConstraints(modifier = baseModifier.fillMaxWidth()) {
+            val cols = computeLazyGridColumnCount(
+                specs = node.gridColumnSpecs,
+                fallbackCount = node.gridColumnCount,
+                availableWidthDp = maxWidth.value,
+                spacingDp = node.spacingDp,
+            )
             val rows = node.children.chunked(cols)
             Column(
-                modifier = baseModifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
                 rows.forEach { rowChildren ->
@@ -447,6 +467,43 @@ private fun StrataRenderNode(
                                 StrataRenderNode(child, store, bridge)
                             }
                         }
+                        repeat(cols - rowChildren.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+        "grid" -> {
+            val hSpacing = node.gridHorizontalSpacingDp ?: node.spacingDp
+            val maxCols = node.children
+                .mapNotNull { store.nodes[it] }
+                .filter { it.kind == "gridRow" }
+                .maxOfOrNull { it.children.size }
+                ?.coerceAtLeast(1) ?: 1
+            Column(
+                modifier = baseModifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
+            ) {
+                node.children.forEach { childHandle ->
+                    val childNode = store.nodes[childHandle]
+                    if (childNode?.kind == "gridRow") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(hSpacing.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            childNode.children.forEach { cell ->
+                                Box(modifier = Modifier.weight(1f)) {
+                                    StrataRenderNode(cell, store, bridge)
+                                }
+                            }
+                            repeat((maxCols - childNode.children.size).coerceAtLeast(0)) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    } else {
+                        StrataRenderNode(childHandle, store, bridge)
                     }
                 }
             }
@@ -602,32 +659,135 @@ private fun StrataRenderNode(
             Text(node.title ?: node.urlString.orEmpty())
         }
 
-        "contentUnavailable" -> Column(
+        "contentUnavailable" -> Box(
             modifier = baseModifier.fillMaxWidth().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(resolveMaterialIcon(node.materialIcon ?: "info"), contentDescription = null)
-            Text(node.title.orEmpty(), style = MaterialTheme.typography.titleMedium)
-            node.subtitle?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (!node.title.isNullOrEmpty()) {
+                    node.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
+                        Icon(
+                            imageVector = resolveMaterialIcon(iconName),
+                            contentDescription = null,
+                            modifier = Modifier.size(48.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        text = node.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    node.subtitle?.takeIf { it.isNotEmpty() }?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+                node.children.forEach { child ->
+                    StrataRenderNode(child, store, bridge)
+                }
             }
         }
 
-        "vStack", "grid", "form", "group", "vSplitView", "toolbar", "swipeActions" -> Column(
-            modifier = baseModifier,
-            horizontalAlignment = when (node.horizontalAlignment) {
-                "center" -> Alignment.CenterHorizontally
-                "trailing" -> Alignment.End
-                else -> Alignment.Start
-            },
-            verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
-        ) {
-            node.children.forEach { child ->
-                if (store.nodes[child]?.kind == "spacer") {
-                    Spacer(modifier = Modifier.weight(1f))
-                } else {
-                    StrataRenderNode(child, store, bridge)
+        "toolbar" -> {
+            val parts = partitionToolbarChildren(node.children, store)
+            val hasTopBar = parts.leading.isNotEmpty() || parts.principal.isNotEmpty() || parts.trailing.isNotEmpty()
+            Column(modifier = baseModifier.fillMaxSize()) {
+                if (hasTopBar) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            parts.leading.forEach { StrataRenderNode(it, store, bridge) }
+                        }
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                parts.principal.forEach { StrataRenderNode(it, store, bridge) }
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            parts.trailing.forEach { StrataRenderNode(it, store, bridge) }
+                        }
+                    }
+                    HorizontalDivider()
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    if (parts.content.size == 1) {
+                        StrataRenderNode(parts.content[0], store, bridge)
+                    } else if (parts.content.isNotEmpty()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            parts.content.forEach { StrataRenderNode(it, store, bridge) }
+                        }
+                    }
+                }
+                if (parts.bottom.isNotEmpty()) {
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        parts.bottom.forEach { StrataRenderNode(it, store, bridge) }
+                    }
+                }
+            }
+        }
+
+        "vStack", "form", "vSplitView", "swipeActions" -> {
+            val hasWeightedUnavailable = node.children.count { store.nodes[it]?.kind == "contentUnavailable" } > 1
+            Column(
+                modifier = if (hasWeightedUnavailable) baseModifier.fillMaxSize() else baseModifier,
+                horizontalAlignment = when (node.horizontalAlignment) {
+                    "center" -> Alignment.CenterHorizontally
+                    "trailing" -> Alignment.End
+                    else -> Alignment.Start
+                },
+                verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
+            ) {
+                node.children.forEach { child ->
+                    val childNode = store.nodes[child]
+                    when {
+                        childNode?.kind == "spacer" -> {
+                            val minLen = childNode.minLengthDp
+                            val spacerMod = if (minLen != null && minLen > 0f) {
+                                Modifier.weight(1f).heightIn(min = minLen.dp)
+                            } else {
+                                Modifier.weight(1f)
+                            }
+                            Spacer(modifier = spacerMod)
+                        }
+                        hasWeightedUnavailable && childNode?.kind == "contentUnavailable" -> {
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                StrataRenderNode(child, store, bridge)
+                            }
+                        }
+                        else -> StrataRenderNode(child, store, bridge)
+                    }
                 }
             }
         }
@@ -642,8 +802,15 @@ private fun StrataRenderNode(
             horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
         ) {
             node.children.forEach { child ->
-                if (store.nodes[child]?.kind == "spacer") {
-                    Spacer(modifier = Modifier.weight(1f))
+                val childNode = store.nodes[child]
+                if (childNode?.kind == "spacer") {
+                    val minLen = childNode.minLengthDp
+                    val spacerMod = if (minLen != null && minLen > 0f) {
+                        Modifier.weight(1f).widthIn(min = minLen.dp)
+                    } else {
+                        Modifier.weight(1f)
+                    }
+                    Spacer(modifier = spacerMod)
                 } else {
                     StrataRenderNode(child, store, bridge)
                 }
@@ -682,7 +849,43 @@ private fun StrataRenderNode(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             itemsIndexed(node.children, key = { _, id -> id }) { _, child ->
-                StrataRenderNode(child, store, bridge)
+                val childNode = store.nodes[child]
+                if (childNode?.kind == "navigationLink") {
+                    val rowBg = if (childNode.isSelected) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        Color.Transparent
+                    }
+                    val rowContentColor = if (childNode.isSelected) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+                    CompositionLocalProvider(LocalContentColor provides rowContentColor) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(rowBg)
+                                .clickable(enabled = !childNode.isDisabled) { bridge.onClick(child) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (childNode.children.isNotEmpty()) {
+                                childNode.children.forEach { grandChild -> StrataRenderNode(grandChild, store, bridge) }
+                            } else {
+                                childNode.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
+                                    Icon(resolveMaterialIcon(iconName), contentDescription = childNode.title)
+                                }
+                                Text(childNode.title.orEmpty(), modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                } else {
+                    StrataRenderNode(child, store, bridge)
+                }
             }
         }
 
@@ -726,8 +929,19 @@ private fun StrataRenderNode(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    node.columnTitles.forEach { col ->
-                        Text(col, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    node.columnTitles.forEachIndexed { colIdx, col ->
+                        val indicator = if (node.sortColumnIndex == colIdx) {
+                            if (node.sortAscending) " ▲" else " ▼"
+                        } else {
+                            ""
+                        }
+                        Text(
+                            text = col + indicator,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { bridge.onDoubleChanged(handle, colIdx.toDouble()) },
+                        )
                     }
                 }
                 HorizontalDivider()
@@ -744,7 +958,13 @@ private fun StrataRenderNode(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(bg)
-                            .clickable { bridge.onSelectionChanged(handle, idx) }
+                            .clickable {
+                                if (rowNode?.kind == "tableRow") {
+                                    bridge.onClick(rowHandle)
+                                } else {
+                                    bridge.onSelectionChanged(handle, idx)
+                                }
+                            }
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -762,6 +982,7 @@ private fun StrataRenderNode(
             val isExpandedWidth = maxWidth >= 600.dp
             val sidebar = node.children.getOrNull(0)
             val detail = node.children.getOrNull(1)
+            val sidebarTitle = sidebar?.let { store.nodes[it]?.let { n -> resolveNavigationTitle(n, store) } }
             if (isExpandedWidth) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (sidebar != null) {
@@ -769,21 +990,68 @@ private fun StrataRenderNode(
                             tonalElevation = 2.dp,
                             modifier = Modifier.width(260.dp).fillMaxHeight(),
                         ) {
-                            StrataRenderNode(sidebar, store, bridge)
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                sidebarTitle?.let { title ->
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    )
+                                }
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    StrataRenderNode(sidebar, store, bridge)
+                                }
+                            }
                         }
                     }
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                         if (detail != null) {
                             StrataRenderNode(detail, store, bridge)
                         }
                     }
                 }
             } else {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    if (detail != null) {
-                        StrataRenderNode(detail, store, bridge)
-                    } else if (sidebar != null) {
-                        StrataRenderNode(sidebar, store, bridge)
+                val drawerState = rememberDrawerState(initialValue = DrawerValue.Open)
+                val scope = rememberCoroutineScope()
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    drawerContent = {
+                        ModalDrawerSheet(modifier = Modifier.width(280.dp)) {
+                            sidebarTitle?.let { title ->
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                )
+                            }
+                            if (sidebar != null) {
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    StrataRenderNode(sidebar, store, bridge)
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    Scaffold(
+                        topBar = {
+                            TopAppBar(
+                                title = { Text(sidebarTitle.orEmpty()) },
+                                navigationIcon = {
+                                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                        Icon(Icons.Rounded.Menu, contentDescription = "Open sidebar")
+                                    }
+                                },
+                            )
+                        },
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier.padding(innerPadding).fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (detail != null) {
+                                StrataRenderNode(detail, store, bridge)
+                            }
+                        }
                     }
                 }
             }
@@ -792,8 +1060,7 @@ private fun StrataRenderNode(
         "navigationStack" -> Scaffold(
             modifier = baseModifier,
             topBar = {
-                val title = node.navigationTitle
-                    ?: node.children.firstOrNull()?.let { store.nodes[it]?.navigationTitle }
+                val title = resolveNavigationTitle(node, store)
                 if (title != null || node.canGoBack) {
                     TopAppBar(
                         title = { Text(title.orEmpty()) },
@@ -898,9 +1165,11 @@ private fun StrataRenderNode(
             }
         }
 
-        "alert", "confirmationDialog" -> {
+        "alert" -> {
             val baseChild = node.children.getOrNull(0)
             val actionChildren = filterAlertActionChildren(node, store)
+            val cancelActions = actionChildren.filter { store.nodes[it]?.buttonRole == "cancel" }
+            val primaryActions = actionChildren.filter { store.nodes[it]?.buttonRole != "cancel" }
             Box(modifier = baseModifier) {
                 if (baseChild != null) {
                     StrataRenderNode(baseChild, store, bridge)
@@ -911,15 +1180,76 @@ private fun StrataRenderNode(
                         title = { Text(node.alertTitle.orEmpty()) },
                         text = node.alertMessage?.let { { Text(it) } },
                         confirmButton = {
-                            if (actionChildren.isNotEmpty()) {
+                            if (primaryActions.isNotEmpty()) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    actionChildren.forEach { child -> StrataRenderNode(child, store, bridge) }
+                                    primaryActions.forEach { child -> StrataRenderNode(child, store, bridge) }
                                 }
-                            } else {
+                            } else if (cancelActions.isEmpty()) {
                                 TextButton(onClick = { bridge.onClick(handle) }) { Text("OK") }
                             }
                         },
+                        dismissButton = if (cancelActions.isNotEmpty()) {
+                            {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    cancelActions.forEach { child -> StrataRenderNode(child, store, bridge) }
+                                }
+                            }
+                        } else {
+                            null
+                        },
                     )
+                }
+            }
+        }
+
+        "confirmationDialog" -> {
+            val baseChild = node.children.getOrNull(0)
+            val actionChildren = filterAlertActionChildren(node, store)
+            val cancelActions = actionChildren.filter { store.nodes[it]?.buttonRole == "cancel" }
+            val choiceActions = actionChildren.filter { store.nodes[it]?.buttonRole != "cancel" }
+            Box(modifier = baseModifier) {
+                if (baseChild != null) {
+                    StrataRenderNode(baseChild, store, bridge)
+                }
+                if (node.isPresented) {
+                    ModalBottomSheet(onDismissRequest = { bridge.onClick(handle) }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            node.alertTitle?.takeIf { it.isNotEmpty() }?.let { title ->
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                )
+                            }
+                            node.alertMessage?.takeIf { it.isNotEmpty() }?.let { msg ->
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                )
+                            }
+                            choiceActions.forEach { child ->
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    StrataRenderNode(child, store, bridge)
+                                }
+                            }
+                            if (cancelActions.isNotEmpty()) {
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                cancelActions.forEach { child ->
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        StrataRenderNode(child, store, bridge)
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+                    }
                 }
             }
         }
@@ -965,8 +1295,14 @@ private fun StrataRenderNode(
                 )
                 else -> baseModifier
             }
-            Box(modifier = gestureMod) {
-                node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+            if (node.children.size <= 1) {
+                Box(modifier = gestureMod) {
+                    node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+                }
+            } else {
+                Column(modifier = gestureMod, verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
+                    node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+                }
             }
         }
 
@@ -1002,33 +1338,43 @@ private fun StrataWidgetNode.toComposeModifier(colorScheme: ColorScheme): Modifi
             max = maxHeightDp?.dp ?: androidx.compose.ui.unit.Dp.Unspecified,
         )
     }
-    padding?.let { p ->
-        mod = mod.padding(
+    fun applyDecorations(m: Modifier): Modifier {
+        var decorated = m
+        if (shadowRadiusDp != null && shadowRadiusDp > 0f) {
+            val shape = RoundedCornerShape((cornerRadiusDp ?: 0f).dp)
+            val resolvedShadow = shadowColor?.resolve(colorScheme) ?: Color.Black
+            decorated = decorated.shadow(
+                elevation = shadowRadiusDp.dp,
+                shape = shape,
+                ambientColor = resolvedShadow,
+                spotColor = resolvedShadow,
+            )
+        }
+        cornerRadiusDp?.let { r ->
+            decorated = decorated.clip(RoundedCornerShape(r.dp))
+        }
+        backgroundColor?.let { bg ->
+            decorated = decorated.background(bg.resolve(colorScheme))
+        }
+        if (borderColor != null && borderWidthDp != null && borderWidthDp > 0f) {
+            val shape = RoundedCornerShape((cornerRadiusDp ?: 0f).dp)
+            decorated = decorated.border(borderWidthDp.dp, borderColor.resolve(colorScheme), shape)
+        }
+        return decorated
+    }
+    fun applyPadding(m: Modifier): Modifier {
+        val p = padding ?: return m
+        return m.padding(
             start = p.leading.dp,
             top = p.top.dp,
             end = p.trailing.dp,
             bottom = p.bottom.dp,
         )
     }
-    if (shadowRadiusDp != null && shadowRadiusDp > 0f) {
-        val shape = RoundedCornerShape((cornerRadiusDp ?: 0f).dp)
-        val resolvedShadow = shadowColor?.resolve(colorScheme) ?: Color.Black
-        mod = mod.shadow(
-            elevation = shadowRadiusDp.dp,
-            shape = shape,
-            ambientColor = resolvedShadow,
-            spotColor = resolvedShadow,
-        )
-    }
-    cornerRadiusDp?.let { r ->
-        mod = mod.clip(RoundedCornerShape(r.dp))
-    }
-    backgroundColor?.let { bg ->
-        mod = mod.background(bg.resolve(colorScheme))
-    }
-    if (borderColor != null && borderWidthDp != null && borderWidthDp > 0f) {
-        val shape = RoundedCornerShape((cornerRadiusDp ?: 0f).dp)
-        mod = mod.border(borderWidthDp.dp, borderColor.resolve(colorScheme), shape)
+    mod = if (paddingInsideBackground) {
+        applyPadding(applyDecorations(mod))
+    } else {
+        applyDecorations(applyPadding(mod))
     }
     if (opacity < 1f) {
         mod = mod.alpha(opacity)
@@ -1063,4 +1409,65 @@ internal fun filterAlertActionChildren(node: StrataWidgetNode, store: StrataStor
         val childNode = store.nodes[childHandle]
         !(msg != null && childNode?.kind == "text" && childNode.text == msg)
     }
+}
+
+internal data class ToolbarPartitions(
+    val leading: List<Long>,
+    val principal: List<Long>,
+    val trailing: List<Long>,
+    val bottom: List<Long>,
+    val content: List<Long>,
+)
+
+internal fun partitionToolbarChildren(children: List<Long>, store: StrataStore): ToolbarPartitions {
+    val leading = mutableListOf<Long>()
+    val principal = mutableListOf<Long>()
+    val trailing = mutableListOf<Long>()
+    val bottom = mutableListOf<Long>()
+    val content = mutableListOf<Long>()
+    for (handle in children) {
+        val placement = store.nodes[handle]?.toolbarPlacement
+        if (placement == null) {
+            content.add(handle)
+        } else {
+            when (placement) {
+                "navigation", "navigationBarLeading", "cancellationAction" -> leading.add(handle)
+                "principal" -> principal.add(handle)
+                "bottomBar", "status" -> bottom.add(handle)
+                "keyboard" -> Unit // Hidden unless an on-screen keyboard toolbar is active
+                else -> trailing.add(handle)
+            }
+        }
+    }
+    return ToolbarPartitions(leading, principal, trailing, bottom, content)
+}
+
+internal fun computeLazyGridColumnCount(
+    specs: List<String>,
+    fallbackCount: Int?,
+    availableWidthDp: Float,
+    spacingDp: Float,
+): Int {
+    if (specs.isEmpty()) return (fallbackCount ?: 2).coerceAtLeast(1)
+    if (specs.size == 1 && specs[0].startsWith("adaptive:")) {
+        val minWidth = specs[0].split(":").getOrNull(1)?.toFloatOrNull() ?: 80f
+        if (availableWidthDp.isFinite() && availableWidthDp > 0f && minWidth > 0f) {
+            return ((availableWidthDp + spacingDp) / (minWidth + spacingDp)).toInt().coerceAtLeast(1)
+        }
+    }
+    return specs.size.coerceAtLeast(1)
+}
+
+internal fun resolveNavigationTitle(node: StrataWidgetNode, store: StrataStore, maxDepth: Int = 4): String? {
+    if (!node.navigationTitle.isNullOrEmpty()) return node.navigationTitle
+    if (maxDepth <= 0) return null
+    for (childHandle in node.children) {
+        val child = store.nodes[childHandle] ?: continue
+        if (!child.navigationTitle.isNullOrEmpty()) return child.navigationTitle
+        if (child.kind in setOf("toolbar", "searchBar", "group", "vStack")) {
+            val nested = resolveNavigationTitle(child, store, maxDepth - 1)
+            if (!nested.isNullOrEmpty()) return nested
+        }
+    }
+    return null
 }
