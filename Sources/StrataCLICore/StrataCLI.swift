@@ -13,7 +13,7 @@ public struct StrataCLI {
         host: StrataHostPlatform = .current,
         runner: any StrataCommandRunner = FoundationCommandRunner(),
         writeOut: @escaping (String) -> Void = { print($0) },
-        writeErr: @escaping (String) -> Void = { fputs($0 + "\n", stderr) }
+        writeErr: @escaping (String) -> Void = { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
     ) {
         self.host = host
         self.runner = runner
