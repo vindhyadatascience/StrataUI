@@ -1,6 +1,6 @@
 # Menu commands (`commands.*`)
 
-Platform-neutral cases using `StrataCommandsDemoApp` (`Examples/StrataNativeDemo`): a
+Platform-neutral cases using `TepCommandsDemoApp` (`Examples/TepNativeDemo`): a
 `WindowGroup` with `.commands { CommandMenu("Tools") { … }; CommandGroup(replacing: .help) { … };
 CommandGroup(after: .newItem) { … }; CommandGroup(after: .sidebar) { Toggle … } }`.
 
@@ -11,9 +11,9 @@ CommandGroup(after: .newItem) { … }; CommandGroup(after: .sidebar) { Toggle �
 | `commands.toggle` | A `Toggle` is a checkable item bound to its state. | harness `commands` (`ToggleMenuFlyoutItem`) | not run |
 | `commands.shortcut` | `.keyboardShortcut` is the item's shortcut and appears in the menu (⌘ maps to Ctrl). | harness `commands` (`KeyboardAccelerator`) | not run |
 
-Entry points: `strata_demo_create_winui_commands_session`, `strata_demo_create_android_commands_session`.
+Entry points: `tepui_demo_create_winui_commands_session`, `tepui_demo_create_android_commands_session`.
 
-StrataCore renders `.commands` as views: a `vStack` marked `hostsCommandMenus` whose first
+TepCore renders `.commands` as views: a `vStack` marked `hostsCommandMenus` whose first
 children are `.menu` nodes marked `isCommandMenu`, followed by the window content. On WinUI the
 stack becomes a `MenuBar` over the content, and each menu's views become `MenuFlyoutItem`s,
 `ToggleMenuFlyoutItem`s, `MenuFlyoutSeparator`s and `MenuFlyoutSubItem`s. Backends without a

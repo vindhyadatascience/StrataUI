@@ -1,0 +1,1135 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Controls.Primitives;
+
+namespace TepWinUI.Harness;
+
+public sealed record Scenario(string Name, Func<ulong> CreateSession, Func<HarnessContext, Task> Check);
+
+/// <summary>Swift sessions the harness can mount, each with the live checks it must pass.</summary>
+public static class Scenarios
+{
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_layout_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_showcase_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_spacer_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_presentation_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_grid_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_search_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_split_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_navigation_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_theme_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_unavailable_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_decor_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_symbols_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_toolbar_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_a11y_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_commands_session();
+
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_styles_session();
+
+    private static readonly Dictionary<string, Scenario> All = new()
+    {
+        ["demo"] = new Scenario("demo", tepui_demo_create_winui_session, CheckDemoAsync),
+        ["layout"] = new Scenario("layout", tepui_demo_create_winui_layout_session, CheckLayoutAsync),
+        ["showcase"] = new Scenario("showcase", tepui_demo_create_winui_showcase_session, CheckShowcaseAsync),
+        ["spacer"] = new Scenario("spacer", tepui_demo_create_winui_spacer_session, CheckSpacerAsync),
+        ["grid"] = new Scenario("grid", tepui_demo_create_winui_grid_session, CheckGridAsync),
+        ["search"] = new Scenario("search", tepui_demo_create_winui_search_session, CheckSearchAsync),
+        ["split"] = new Scenario("split", tepui_demo_create_winui_split_session, CheckSplitAsync),
+        ["navigation"] = new Scenario("navigation", tepui_demo_create_winui_navigation_session, CheckNavigationAsync),
+        ["theme"] = new Scenario("theme", tepui_demo_create_winui_theme_session, CheckThemeAsync),
+        ["unavailable"] = new Scenario("unavailable", tepui_demo_create_winui_unavailable_session, CheckContentUnavailableAsync),
+        ["decor"] = new Scenario("decor", tepui_demo_create_winui_decor_session, CheckDecorationsAsync),
+        ["symbols"] = new Scenario("symbols", tepui_demo_create_winui_symbols_session, CheckSymbolsAsync),
+        ["toolbar"] = new Scenario("toolbar", tepui_demo_create_winui_toolbar_session, CheckToolbarAsync),
+        ["a11y"] = new Scenario("a11y", tepui_demo_create_winui_a11y_session, CheckAccessibilityAsync),
+        ["commands"] = new Scenario("commands", tepui_demo_create_winui_commands_session, CheckCommandsAsync),
+        ["styles"] = new Scenario("styles", () => { WriteSampleImage(); return tepui_demo_create_winui_styles_session(); }, CheckStylesAsync),
+        ["presentation"] = new Scenario("presentation", tepui_demo_create_winui_presentation_session, CheckPresentationAsync),
+    };
+
+    public static Scenario Get(string name) =>
+        All.TryGetValue(name, out var s)
+            ? s
+            : throw new ArgumentException($"Unknown scenario '{name}'. Known: {string.Join(", ", All.Keys)}");
+
+    /// <summary>TepIntegrationDemoView (Examples/TepNativeDemo).</summary>
+    private static async Task CheckDemoAsync(HarnessContext ctx)
+    {
+        ctx.ExpectText("Count: 0");
+        ctx.ExpectText("Increment");
+        ctx.ExpectText("Search");
+        ctx.Expect(ctx.Find<ComboBox>(_ => true) is { Items.Count: 3 }, "expected a ComboBox with 3 theme options");
+        ctx.Expect(ctx.Find<ProgressBar>(_ => true) is { Value: 0 }, "expected a ProgressBar at value 0");
+
+        // Every rendered control should have real size; a 0x0 control is a layout bug.
+        foreach (var control in ctx.TepElements().OfType<Control>().Where(IsShown))
+        {
+            ctx.Expect(control.ActualWidth > 0 && control.ActualHeight > 0,
+                $"{control.GetType().Name} '{VisualTreeDump.TextOf(control)}' has zero size");
+        }
+
+        // SwiftUI VStack default alignment is center; TextField and linear ProgressView stretch.
+        ctx.Expect(ctx.TextBlockWith("Count: 0")?.HorizontalAlignment == HorizontalAlignment.Center,
+            "Text in a default VStack should be centered");
+        ctx.Expect(ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Increment")?.HorizontalAlignment == HorizontalAlignment.Center,
+            "Button in a default VStack should be centered");
+        ctx.Expect(ctx.Find<TextBox>(_ => true)?.HorizontalAlignment == HorizontalAlignment.Stretch,
+            "TextField should stretch to the VStack width");
+        ctx.Expect(ctx.Root.Margin.Left == 16 && ctx.Root.Margin.Top == 16, ".padding(16) should reach the root element");
+
+        // Click Increment exactly as an assistive technology would; the Swift @State must round-trip.
+        await ctx.InvokeButtonAsync("Increment");
+        ctx.ExpectText("Count: 1");
+        ctx.Expect(ctx.Find<ProgressBar>(_ => true) is { Value: 1 }, "expected ProgressBar to advance to 1 after Increment");
+    }
+
+    /// <summary>
+    /// TepShowcaseView (shared with the Android demo app): it must mount with every kind mapped
+    /// (unmapped kinds fail the run via UnsupportedNodeRendered) and every control laid out.
+    /// </summary>
+    private static async Task CheckShowcaseAsync(HarnessContext ctx)
+    {
+        void ExpectLaidOut(string tab)
+        {
+            foreach (var control in ctx.TepElements().OfType<Control>().Where(IsShown))
+            {
+                ctx.Expect(control.ActualWidth > 0 && control.ActualHeight > 0,
+                    $"[{tab}] {control.GetType().Name} '{VisualTreeDump.TextOf(control)}' has zero size");
+            }
+        }
+
+        ExpectLaidOut("Overview");
+        ctx.ExpectText("Async: Ready"); // .task ran and its @State write re-rendered
+
+        var navView = ctx.Find<NavigationView>(_ => true);
+        ctx.Expect(navView is not null, "TabView should render as a Fluent NavigationView");
+        ctx.Expect(navView?.MenuItems.Count == 3, $"Expected 3 showcase tabs, got {navView?.MenuItems.Count}");
+        // tabs.adaptive (strata-637.21): the default (sidebar-adaptable) TabView is a sidebar when
+        // the window is wide and a tab bar when narrow; it never collapses behind a hamburger.
+        if (navView is not null)
+        {
+            var wide = navView.ActualWidth >= 720;
+            var expected = wide ? NavigationViewPaneDisplayMode.Left : NavigationViewPaneDisplayMode.Top;
+            ctx.Expect(navView.PaneDisplayMode == expected,
+                $"tabs.adaptive: a {navView.ActualWidth:F0}px-wide TabView should use {expected}, got {navView.PaneDisplayMode}");
+            var items = navView.MenuItems.OfType<NavigationViewItem>().ToList();
+            ctx.Expect(items.All(i => i.ActualWidth > 0 && IsShown(i)), "tabs.adaptive: every tab should be visible");
+            if (ctx.BoundsOfText("Async: Ready") is { } firstLine && items.FirstOrDefault() is { } firstTab)
+            {
+                var tab = ctx.BoundsOf(firstTab);
+                ctx.Expect(wide ? firstLine.Left >= tab.Right : firstLine.Top >= tab.Bottom,
+                    "tabs.adaptive: tab content should not overlap the tabs");
+            }
+
+            // The other width class: widened past 720px, the same TabView becomes a sidebar.
+            navView.Width = wide ? 600 : 900;
+            await Task.Delay(400);
+            var widened = wide ? NavigationViewPaneDisplayMode.Top : NavigationViewPaneDisplayMode.Left;
+            ctx.Expect(navView.PaneDisplayMode == widened,
+                $"tabs.adaptive: resized to {navView.Width}px the TabView should switch to {widened}, got {navView.PaneDisplayMode}");
+            navView.ClearValue(FrameworkElement.WidthProperty);
+            await Task.Delay(400);
+        }
+
+        foreach (var tab in new[] { "Controls", "Graphics" })
+        {
+            await ctx.SelectNavigationItemAsync(tab);
+            await Task.Delay(300);
+            await ctx.CaptureAsync(tab.ToLowerInvariant());
+            ExpectLaidOut(tab);
+            if (tab == "Controls") CheckControlsLayout();
+        }
+
+        // controls.toggle-row / controls.expander-width (strata-637.10): a switch Toggle is a row,
+        // label leading and switch trailing; a DisclosureGroup's Expander spans its container.
+        void CheckControlsLayout()
+        {
+            var toggle = ctx.Find<ToggleSwitch>(s => IsShown(s));
+            if (toggle is not null && ctx.BoundsOfText("Enable Feature") is { } label)
+            {
+                var sw = ctx.BoundsOf(toggle);
+                ctx.Expect(label.Right <= sw.Left && Math.Abs((label.Top + label.Bottom) / 2 - (sw.Top + sw.Bottom) / 2) <= 6,
+                    $"controls.toggle-row: the label should be left of the switch on the same row (label {label}, switch {sw})");
+                ctx.Expect(toggle.Header is null && toggle.OnContent is null && toggle.OffContent is null,
+                    "controls.toggle-row: no header above the switch and no On/Off text");
+                var expander = ctx.Find<Expander>(e => IsShown(e));
+                if (expander is not null)
+                {
+                    var ex = ctx.BoundsOf(expander);
+                    ctx.Expect(Math.Abs(sw.Right - ex.Right) <= 2,
+                        $"controls.toggle-row: the switch should end at the row's trailing edge, like the expander ({sw.Right:F0} vs {ex.Right:F0})");
+                    ctx.Expect(ex.Width >= ctx.BoundsOf(ctx.Root).Width - 80,
+                        $"controls.expander-width: the Expander should span the content ({ex.Width:F0} of {ctx.BoundsOf(ctx.Root).Width:F0})");
+                }
+                else ctx.Expect(false, "controls.expander-width: no Expander on the Controls tab");
+            }
+            else ctx.Expect(false, "controls.toggle-row: the 'Enable Feature' toggle is missing");
+        }
+        ctx.ExpectText("Shapes & Bitmap");
+    }
+
+    /// <summary>
+    /// TepGridDemoView: Grid columns line up, LazyVGrid flexible/adaptive tracks, Table header,
+    /// columns, row selection and sorting (docs/conformance/grids.md), checked by position.
+    /// </summary>
+    private static async Task CheckGridAsync(HarnessContext ctx)
+    {
+        const double tolerance = 2;
+        Windows.Foundation.Rect? At(string text) => ctx.BoundsOfText(text);
+
+        // grid.columns-align: 'Value' and '1' share a column that starts after the longest key.
+        if (At("Key") is { } key && At("Value") is { } value && At("A much longer key") is { } longKey && At("1") is { } one)
+        {
+            ctx.Expect(Math.Abs(value.Left - one.Left) <= tolerance,
+                $"columns-align: 'Value' and '1' should start at the same x ({value.Left:F0} vs {one.Left:F0})");
+            ctx.Expect(value.Left >= longKey.Right + 12 - tolerance,
+                $"columns-align: column 2 should start after the longest key plus spacing ({value.Left:F0} vs {longKey.Right:F0}+12)");
+            ctx.Expect(Math.Abs(key.Left - longKey.Left) <= tolerance, "columns-align: column 1 should be leading-aligned");
+            ctx.Expect(one.Top > value.Bottom, "columns-align: the second row should be below the first");
+            var divider = (ctx.TextBlockWith("Key")?.Parent as Grid)?.Children.OfType<Border>().FirstOrDefault();
+            ctx.Expect(divider is { Background: not null } && divider.ActualWidth >= longKey.Right - key.Left - tolerance,
+                "columns-align: the Divider should be painted and span the grid's columns");
+        }
+        else ctx.Expect(false, "columns-align: texts missing");
+
+        // grid.lazy.flexible-3: 7 cells in 3 columns of a 300-wide grid -> 3 rows, cell 4 under cell 1.
+        if (At("Cell 1") is { } c1 && At("Cell 2") is { } c2 && At("Cell 3") is { } c3 && At("Cell 4") is { } c4 && At("Cell 7") is { } c7)
+        {
+            ctx.Expect(Math.Abs(c1.Top - c3.Top) <= tolerance && c2.Left > c1.Right && c3.Left > c2.Right,
+                "flexible-3: cells 1-3 should share the first row, left to right");
+            ctx.Expect(c4.Top > c1.Bottom && Math.Abs((c4.Left + c4.Right) / 2 - (c1.Left + c1.Right) / 2) <= tolerance,
+                "flexible-3: cell 4 should start the second row under cell 1");
+            ctx.Expect(c7.Top > c4.Bottom, "flexible-3: cell 7 should be on a third row");
+            // Cells are centered in their column (GridItem's default alignment): (300-16)/3 = 94.7 wide.
+            ctx.Expect(c1.Left > 20, $"flexible-3: 'Cell 1' should be centered in its 95-wide column, not leading (x={c1.Left:F0})");
+            // Equal tracks: centers 100 apart ((300 - 2*8) / 3 + 8 = 102.7).
+            var pitch = (c2.Left + c2.Right) / 2 - (c1.Left + c1.Right) / 2;
+            ctx.Expect(Math.Abs(pitch - (284.0 / 3 + 8)) <= tolerance, $"flexible-3: column pitch should be ~102.7 (was {pitch:F1})");
+        }
+        else ctx.Expect(false, "flexible-3: cells missing");
+
+        // grid.lazy.adaptive: minimum 80 in 300 -> 3 columns; tile 4 wraps under tile 1.
+        if (At("Tile 1") is { } t1 && At("Tile 3") is { } t3 && At("Tile 4") is { } t4)
+        {
+            ctx.Expect(Math.Abs(t1.Top - t3.Top) <= tolerance, "adaptive: tiles 1-3 should share the first row");
+            ctx.Expect(t4.Top > t1.Bottom, "adaptive: tile 4 should wrap to the second row");
+        }
+        else ctx.Expect(false, "adaptive: tiles missing");
+
+        // grid.table.columns: a header row, and each cell under its column's header.
+        if (At("Name") is { } nameHeader && At("Kind") is { } kindHeader && At("beta.txt") is { } beta && At("Text") is { } text)
+        {
+            ctx.Expect(Math.Abs(beta.Left - nameHeader.Left) <= tolerance && Math.Abs(text.Left - kindHeader.Left) <= tolerance,
+                $"table.columns: cells should line up under their headers (Name {nameHeader.Left:F0}/{beta.Left:F0}, Kind {kindHeader.Left:F0}/{text.Left:F0})");
+            ctx.Expect(beta.Top > nameHeader.Bottom, "table.columns: rows should be below the header");
+        }
+        else ctx.Expect(false, "table.columns: header or cells missing");
+        await ctx.CaptureAsync("table");
+
+        // grid.table.select: clicking a row selects it.
+        var gammaRow = ctx.TextBlockWith("gamma.mov") is { } gamma
+            ? FindAncestor<TepWinUI.Host.TepTapGestureHost>(gamma, _ => true)
+            : null;
+        if (gammaRow is not null)
+        {
+            await ctx.InvokeAsync(gammaRow, "table row gamma.mov");
+            await Task.Delay(400);
+            ctx.ExpectText("Selected: c");
+        }
+        else ctx.Expect(false, "table.select: row for gamma.mov missing");
+
+        // grid.table.sort: clicking 'Name' sorts ascending (alpha first), again descending (gamma first).
+        double TopOf(string t) => At(t)?.Top ?? double.NaN;
+        await ctx.InvokeButtonAsync("Name");
+        await Task.Delay(400);
+        ctx.Expect(TopOf("alpha.png") < TopOf("beta.txt") && TopOf("beta.txt") < TopOf("gamma.mov"),
+            "table.sort: first click on Name should sort ascending");
+        await ctx.InvokeButtonAsync("Name");
+        await Task.Delay(400);
+        ctx.Expect(TopOf("gamma.mov") < TopOf("beta.txt") && TopOf("beta.txt") < TopOf("alpha.png"),
+            "table.sort: second click on Name should sort descending");
+        await ctx.CaptureAsync("table-sorted");
+    }
+
+    /// <summary>
+    /// TepSearchDemoView: .searchable keeps the view it modifies visible under the search box
+    /// (strata-637.13), and typing filters it (docs/conformance/search.md).
+    /// </summary>
+    private static async Task CheckSearchAsync(HarnessContext ctx)
+    {
+        var box = ctx.Find<AutoSuggestBox>(_ => true);
+        ctx.Expect(box is not null, "search.field: a search box should be shown");
+        ctx.Expect(box?.PlaceholderText == "Search fruit", $"search.field: prompt should be 'Search fruit' (was '{box?.PlaceholderText}')");
+
+        // search.content-visible: the modified view (count and rows) renders under the box.
+        ctx.ExpectText("Matches: 5");
+        ctx.ExpectText("Banana");
+        if (box is not null && ctx.BoundsOfText("Matches: 5") is { } count)
+        {
+            var b = ctx.BoundsOf(box);
+            ctx.Expect(b.Bottom <= count.Top + 1, $"search.content-visible: content should sit below the box ({b.Bottom:F0} vs {count.Top:F0})");
+            ctx.Expect(b.Width >= 200, $"search.field: the box should take the available width (was {b.Width:F0})");
+        }
+        await ctx.CaptureAsync("initial");
+
+        // search.filter: typing 'ap' leaves Apple, Apricot and Grape.
+        var input = box is null ? null : VisualTreeDump.Walk(box).OfType<TextBox>().FirstOrDefault();
+        if (input is not null)
+        {
+            await ctx.SetTextAsync(input, "ap", "search box");
+            await Task.Delay(500);
+            ctx.ExpectText("Matches: 3");
+            ctx.Expect(!ctx.HasText("Banana") && ctx.HasText("Apricot"), "search.filter: rows should be filtered to the query");
+            await ctx.CaptureAsync("filtered");
+        }
+        else ctx.Expect(false, "search.filter: the box has no text input");
+    }
+
+    /// <summary>
+    /// TepSplitViewDemoView: a NavigationSplitView sidebar List wrapped in a Group with
+    /// .navigationTitle/.toolbar shows its rows, and choosing one drives the detail column
+    /// (strata-637.12, docs/conformance/split-view.md).
+    /// </summary>
+    private static async Task CheckSplitAsync(HarnessContext ctx)
+    {
+        // split.sidebar-items: all three categories are visible in the sidebar.
+        foreach (var name in new[] { "Food", "Drinks", "Desserts" }) ctx.ExpectText(name);
+        ctx.ExpectText("Pick a category");
+        ctx.Expect(ctx.HasText("Cart (0)"), "split.toolbar: the sidebar's toolbar button should be visible");
+        // split.toolbar (strata-637.20): the .primaryAction button sits above the rows, at the sidebar's trailing edge.
+        if (ctx.BoundsOfText("Cart (0)") is { } cart && ctx.BoundsOfText("Food") is { } sidebarRow &&
+            ctx.BoundsOfText("Pick a category") is { } detailText)
+        {
+            ctx.Expect(cart.Bottom <= sidebarRow.Top, "split.toolbar: the Cart button should be above the sidebar rows");
+            ctx.Expect(cart.Left > sidebarRow.Right && cart.Right <= detailText.Left,
+                $"split.toolbar: the Cart button should be at the sidebar's trailing edge ({cart.Left:F0}-{cart.Right:F0})");
+        }
+        // split.title (strata-637.6): the sidebar's .navigationTitle heads the sidebar.
+        if (ctx.BoundsOfText("Menu") is { } menuTitle && ctx.BoundsOfText("Food") is { } firstRow)
+        {
+            ctx.Expect(menuTitle.Bottom <= firstRow.Top + 1, "split.title: 'Menu' should sit above the sidebar rows");
+        }
+        else ctx.Expect(false, "split.title: the sidebar title 'Menu' is not shown");
+        if (ctx.BoundsOfText("Food") is { } food && ctx.BoundsOfText("Pick a category") is { } detail)
+        {
+            ctx.Expect(food.Right <= detail.Left, $"split.columns: the sidebar should be left of the detail ({food.Right:F0} vs {detail.Left:F0})");
+            var rootBounds = ctx.BoundsOf(ctx.Root);
+            ctx.Expect(detail.Top > rootBounds.Height / 4 && detail.Left > food.Right + 40,
+                $"split.columns: a non-greedy detail view should be centered in its column (at {detail.Left:F0},{detail.Top:F0})");
+        }
+        await ctx.CaptureAsync("initial");
+
+        // split.select: choosing 'Drinks' updates the selection binding and the detail column.
+        var drinks = ctx.TextBlockWith("Drinks");
+        var row = drinks is null ? null
+            : (UIElement?)FindAncestor<ListViewItem>(drinks, _ => true) ?? FindAncestor<ButtonBase>(drinks, _ => true);
+        if (row is not null)
+        {
+            if (row is ListViewItem lvi && ItemsControl.ItemsControlFromItemContainer(lvi) is ListViewBase list)
+            {
+                list.SelectedItem = list.ItemFromContainer(lvi);
+                await Task.Delay(150);
+            }
+            else await ctx.InvokeAsync(row, "sidebar row Drinks");
+            await Task.Delay(400);
+            ctx.ExpectText("Showing Drinks");
+
+            // split.rows: rows span the sidebar with leading labels; only the selected one is filled.
+            Button? RowOf(string label) => ctx.TextBlockWith(label) is { } t ? FindAncestor<Button>(t, _ => true) : null;
+            if (RowOf("Food") is { } foodRow && RowOf("Drinks") is { } drinksRow && RowOf("Desserts") is { } dessertsRow)
+            {
+                var f = ctx.BoundsOf(foodRow); var d = ctx.BoundsOf(dessertsRow);
+                ctx.Expect(Math.Abs(f.Width - d.Width) <= 1 && f.Width >= 150,
+                    $"split.rows: rows should share the sidebar's width (Food {f.Width:F0}, Desserts {d.Width:F0})");
+                ctx.Expect(foodRow.HorizontalContentAlignment == HorizontalAlignment.Left, "split.rows: row labels should be leading-aligned");
+                bool Filled(Button b) => b.Background is not SolidColorBrush { Color.A: 0 };
+                ctx.Expect(Filled(drinksRow) && !Filled(foodRow) && !Filled(dessertsRow),
+                    "split.rows: only the selected row (Drinks) should be highlighted");
+            }
+            else ctx.Expect(false, "split.rows: sidebar rows are not buttons");
+            await ctx.CaptureAsync("selected");
+        }
+        else ctx.Expect(false, "split.select: no selectable row for 'Drinks'");
+    }
+
+    /// <summary>
+    /// TepNavigationDemoView: a NavigationStack shows the shown screen's .navigationTitle,
+    /// a back button only after a push, and role: .destructive in the critical color
+    /// (strata-637.6, docs/conformance/navigation.md).
+    /// </summary>
+    private static async Task CheckNavigationAsync(HarnessContext ctx)
+    {
+        Button? Back() => ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Back");
+
+        // nav.title: the root's title heads the stack, with no back button at the root.
+        if (ctx.BoundsOfText("Inbox") is { } title && ctx.BoundsOfText("Inbox root") is { } body)
+        {
+            ctx.Expect(title.Bottom <= body.Top + 1, "nav.title: 'Inbox' should sit above the content");
+            ctx.Expect(Math.Abs(title.Left - body.Left) <= 2, $"nav.title: the root title should line up with the content ({title.Left:F0} vs {body.Left:F0})");
+            ctx.Expect(ctx.TextBlockWith("Inbox")!.FontSize > ctx.TextBlockWith("Inbox root")!.FontSize,
+                "nav.title: the title should be larger than body text");
+        }
+        else ctx.Expect(false, "nav.title: the title 'Inbox' is not shown");
+        ctx.Expect(Back() is not { Visibility: Visibility.Visible }, "nav.back: no back button at the root");
+
+        // nav.destructive: role: .destructive uses the critical (red) brush.
+        var delete = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Delete all");
+        var critical = (SolidColorBrush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+        ctx.Expect(delete?.Foreground is SolidColorBrush fg && fg.Color == critical.Color,
+            "nav.destructive: 'Delete all' should be drawn in the critical color");
+        ctx.Expect(delete?.Style != (Style)Application.Current.Resources["AccentButtonStyle"],
+            "nav.destructive: a plain destructive button should not use the accent style");
+        await ctx.CaptureAsync("root");
+
+        // nav.push: pushing shows the destination's title and a back button; back returns.
+        await ctx.InvokeButtonAsync("Open message");
+        await Task.Delay(400);
+        ctx.ExpectText("Message: Hello");
+        ctx.Expect(ctx.HasText("Message") && !ctx.HasText("Inbox"), "nav.push: the title should change to 'Message'");
+        var back = Back();
+        ctx.Expect(back is { Visibility: Visibility.Visible }, "nav.back: a back button should appear after a push");
+        await ctx.CaptureAsync("pushed");
+        if (back is not null)
+        {
+            await ctx.InvokeAsync(back, "back button");
+            await Task.Delay(400);
+            ctx.ExpectText("Inbox root");
+            ctx.ExpectText("Inbox");
+        }
+    }
+
+    /// <summary>False when the element or an ancestor is collapsed (deliberately not laid out).</summary>
+    private static bool IsShown(UIElement element)
+    {
+        for (DependencyObject? d = element; d is not null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is UIElement { Visibility: Visibility.Collapsed }) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// TepThemeDemoView: hierarchical text, background levels, materials and the separator use
+    /// the theme's own brushes, so they stay legible in Dark Mode (strata-637.15,
+    /// docs/conformance/theme.md). Checks are relative to the window's actual theme.
+    /// </summary>
+    private static async Task CheckThemeAsync(HarnessContext ctx)
+    {
+        var dark = ctx.Root.ActualTheme == ElementTheme.Dark;
+        static double Luma(Windows.UI.Color c) => (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255.0;
+        Windows.UI.Color? ColorOf(Brush? b) => b switch
+        {
+            SolidColorBrush s => s.Color,
+            Microsoft.UI.Xaml.Media.AcrylicBrush a => a.TintColor,
+            _ => null,
+        };
+        var resources = Application.Current.Resources;
+        Brush Theme(string key) => (Brush)resources[key];
+
+        // theme.secondary-text: .secondary/.tertiary text use the theme's text brushes.
+        var secondary = ctx.TextBlockWith("Secondary text");
+        var tertiary = ctx.TextBlockWith("Tertiary text");
+        ctx.Expect(ReferenceEquals(secondary?.Foreground, Theme("TextFillColorSecondaryBrush")),
+            "theme.secondary-text: .secondary should use TextFillColorSecondaryBrush");
+        ctx.Expect(ReferenceEquals(tertiary?.Foreground, Theme("TextFillColorTertiaryBrush")),
+            "theme.secondary-text: .tertiary should use TextFillColorTertiaryBrush");
+        if (ColorOf(secondary?.Foreground) is { } sc)
+        {
+            ctx.Expect(dark ? Luma(sc) > 0.5 : Luma(sc) < 0.5,
+                $"theme.secondary-text: secondary text should contrast with the {(dark ? "dark" : "light")} background (luma {Luma(sc):F2})");
+        }
+
+        // theme.backgrounds / material / separator: fills come from theme brushes.
+        var fills = ctx.TepElements().OfType<Border>().Where(b => b.Width == 160).ToList();
+        ctx.Expect(fills.Count >= 4, $"theme.backgrounds: expected the four 160-wide swatches (found {fills.Count})");
+        if (fills.Count >= 4)
+        {
+            ctx.Expect(ReferenceEquals(fills[0].Background, Theme("SolidBackgroundFillColorBaseBrush")),
+                "theme.backgrounds: .background should use SolidBackgroundFillColorBaseBrush");
+            ctx.Expect(ReferenceEquals(fills[1].Background, Theme("SolidBackgroundFillColorSecondaryBrush")),
+                "theme.backgrounds: .background.secondary should use SolidBackgroundFillColorSecondaryBrush");
+            ctx.Expect(ReferenceEquals(fills[2].Background, Theme("AcrylicInAppFillColorDefaultBrush")),
+                "theme.material: .thinMaterial should use the in-app acrylic brush");
+            ctx.Expect(ReferenceEquals(fills[3].Background, Theme("DividerStrokeColorDefaultBrush")),
+                "theme.separator: .separator should use DividerStrokeColorDefaultBrush");
+            if (ColorOf(fills[0].Background) is { } bg)
+            {
+                ctx.Expect(dark ? Luma(bg) < 0.3 : Luma(bg) > 0.7,
+                    $"theme.backgrounds: .background should be {(dark ? "dark" : "light")} (luma {Luma(bg):F2})");
+            }
+        }
+        await ctx.CaptureAsync("theme");
+
+        // theme.switch (strata-637.18): flipping the window between light and dark re-resolves
+        // every theme brush the host applied (text, fills, separator, Divider).
+        var host = (FrameworkElement)VisualTreeHelper.GetParent(ctx.Root);
+        Border? Divider() => ctx.TepElements().OfType<Border>().FirstOrDefault(b => b.Height == 1);
+        double? LumaOf(Brush? b) => ColorOf(b) is { } c ? Luma(c) : null;
+        var before = (text: LumaOf(secondary?.Foreground), bg: fills.Count >= 4 ? LumaOf(fills[0].Background) : null,
+            sep: fills.Count >= 4 ? LumaOf(fills[3].Background) : null, divider: LumaOf(Divider()?.Background));
+        host.RequestedTheme = dark ? ElementTheme.Light : ElementTheme.Dark;
+        await Task.Delay(500);
+        var nowDark = !dark;
+        ctx.Expect(ctx.Root.ActualTheme == (nowDark ? ElementTheme.Dark : ElementTheme.Light), "theme.switch: the content should switch theme");
+        var flipped = ctx.TepElements().OfType<Border>().Where(b => b.Width == 160).ToList();
+        var after = (text: LumaOf(ctx.TextBlockWith("Secondary text")?.Foreground),
+            bg: flipped.Count >= 4 ? LumaOf(flipped[0].Background) : null,
+            sep: flipped.Count >= 4 ? LumaOf(flipped[3].Background) : null, divider: LumaOf(Divider()?.Background));
+        void Flipped(string what, double? was, double? now, bool lighterWhenDark)
+        {
+            var ok = was is { } w && now is { } n && (nowDark == lighterWhenDark ? n > w + 0.2 : n < w - 0.2);
+            ctx.Expect(ok, $"theme.switch: {what} should follow the switch to {(nowDark ? "dark" : "light")} (luma {was:F2} -> {now:F2})");
+        }
+        Flipped("secondary text", before.text, after.text, lighterWhenDark: true);
+        Flipped(".background", before.bg, after.bg, lighterWhenDark: false);
+        ctx.Expect(after.sep is not null && after.sep != before.sep, $"theme.switch: .separator should change ({before.sep:F2} -> {after.sep:F2})");
+        ctx.Expect(after.divider is not null && after.divider != before.divider, $"theme.switch: Divider should change ({before.divider:F2} -> {after.divider:F2})");
+        await ctx.CaptureAsync("theme-switched");
+        host.ClearValue(FrameworkElement.RequestedThemeProperty);
+        await Task.Delay(300);
+    }
+
+    /// <summary>
+    /// TepContentUnavailableDemoView: each ContentUnavailableView shows its symbol, title and
+    /// description (or custom views) centered in its share of the window (strata-637.14,
+    /// docs/conformance/content-unavailable.md).
+    /// </summary>
+    private static async Task CheckContentUnavailableAsync(HarnessContext ctx)
+    {
+        var root = ctx.BoundsOf(ctx.Root);
+        double CenterX(Windows.Foundation.Rect r) => (r.Left + r.Right) / 2;
+
+        // unavailable.standard: icon, title and description, centered, in that order.
+        if (ctx.BoundsOfText("No Mail") is { } title && ctx.BoundsOfText("New messages appear here.") is { } desc)
+        {
+            ctx.Expect(Math.Abs(CenterX(title) - CenterX(root)) <= 4 && Math.Abs(CenterX(desc) - CenterX(root)) <= 4,
+                $"unavailable.standard: title and description should be centered ({CenterX(title):F0}/{CenterX(desc):F0} vs {CenterX(root):F0})");
+            ctx.Expect(desc.Top >= title.Bottom, "unavailable.standard: the description should be below the title");
+            ctx.Expect(title.Top > 20, "unavailable.standard: content should be vertically centered in its area, not at the top");
+            var icon = ctx.Find<FontIcon>(i => i.FontSize >= 40);
+            ctx.Expect(icon?.FontFamily.Source.Contains("FluentSystemIcons-Regular") == true && icon.Glyph != "\uE946",
+                $"unavailable.standard: 'tray' should draw from Fluent UI System Icons, got {icon?.FontFamily.Source} U+{(icon?.Glyph is { Length: > 0 } g ? ((int)g[0]).ToString("X4") : "none")}");
+            ctx.Expect(icon is not null && ctx.BoundsOf(icon).Bottom <= title.Top + 1,
+                "unavailable.standard: the symbol should be drawn above the title");
+            ctx.Expect(ReferenceEquals(ctx.TextBlockWith("New messages appear here.")!.Foreground,
+                    Application.Current.Resources["TextFillColorSecondaryBrush"]),
+                "unavailable.standard: the description should use the secondary text color");
+        }
+        else ctx.Expect(false, "unavailable.standard: title or description missing");
+
+        // unavailable.custom: label, description and actions views; the action runs.
+        ctx.ExpectText("Offline");
+        ctx.ExpectText("Retries: 0");
+        await ctx.InvokeButtonAsync("Retry");
+        await Task.Delay(400);
+        ctx.ExpectText("Retries: 1");
+
+        // unavailable.search: the standard search view names the query.
+        ctx.ExpectText("No Results for \u201Czzz\u201D");
+        ctx.ExpectText("Check the spelling or try a new search.");
+        await ctx.CaptureAsync("unavailable");
+    }
+
+    /// <summary>
+    /// TepDecorationDemoView: .background/.cornerRadius paint behind text and stacks, and padding
+    /// before .background is inside it, after it outside (strata-637.4, docs/conformance/decorations.md).
+    /// </summary>
+    private static async Task CheckDecorationsAsync(HarnessContext ctx)
+    {
+        const double tol = 1.5;
+        Border? Behind(string text) => ctx.TextBlockWith(text) is { } t ? FindAncestor<Border>(t, b => b.Background is not null) : null;
+
+        // decor.chip: Text.padding(10).background(...).cornerRadius(8): a rounded fill 10px beyond the text.
+        if (Behind("Chip") is { } chip && ctx.BoundsOfText("Chip") is { } chipText)
+        {
+            var b = ctx.BoundsOf(chip);
+            ctx.Expect(Math.Abs(chipText.Left - b.Left - 10) <= tol && Math.Abs(b.Bottom - chipText.Bottom - 10) <= tol,
+                $"decor.chip: the fill should extend 10px around the text (left {chipText.Left - b.Left:F1}, bottom {b.Bottom - chipText.Bottom:F1})");
+            ctx.Expect(chip.CornerRadius.TopLeft == 8, $"decor.chip: corners should be rounded 8 (were {chip.CornerRadius.TopLeft})");
+        }
+        else ctx.Expect(false, "decor.chip: no background behind 'Chip'");
+
+        // decor.tight: Text.background(...).padding(10): the fill hugs the text; the padding is outside.
+        if (Behind("Tight") is { } tight && ctx.BoundsOfText("Tight") is { } tightText)
+        {
+            var b = ctx.BoundsOf(tight);
+            ctx.Expect(Math.Abs(tightText.Left - b.Left) <= tol && Math.Abs(b.Width - tightText.Width) <= tol + 1,
+                $"decor.tight: the fill should hug the text ({b.Width:F1} vs {tightText.Width:F1})");
+        }
+        else ctx.Expect(false, "decor.tight: no background behind 'Tight'");
+
+        // decor.card: a padded VStack with a background and rounded corners.
+        if (ctx.TextBlockWith("Card title") is { } title && FindAncestor<Border>(title, p => p.Background is not null) is { } card)
+        {
+            var b = ctx.BoundsOf(card); var t = ctx.BoundsOfText("Card title")!.Value;
+            ctx.Expect(Math.Abs(t.Left - b.Left - 12) <= tol && Math.Abs(t.Top - b.Top - 12) <= tol,
+                $"decor.card: content should be inset 12px inside the fill ({t.Left - b.Left:F1}, {t.Top - b.Top:F1})");
+            ctx.Expect(card.CornerRadius.TopLeft == 12, "decor.card: corners should be rounded 12");
+            ctx.Expect(ctx.BoundsOfText("Card body") is { } body && body.Top > t.Bottom && body.Bottom <= b.Bottom,
+                "decor.card: every child of the decorated stack ('Card body') should render inside the card");
+        }
+        else ctx.Expect(false, "decor.card: the card stack has no background");
+
+        // decor.gradient-direction: LinearGradient runs from startPoint to endPoint; RadialGradient's
+        // endRadius is in points.
+        var borders = ctx.TepElements().OfType<Border>().ToList();
+        var linear = borders.Select(b => b.Background).OfType<LinearGradientBrush>().ToList();
+        static bool At(Windows.Foundation.Point p, double x, double y) => Math.Abs(p.X - x) < 0.01 && Math.Abs(p.Y - y) < 0.01;
+        ctx.Expect(linear.Any(g => At(g.StartPoint, 0, 0.5) && At(g.EndPoint, 1, 0.5)),
+            "decor.gradient-direction: a .leading → .trailing gradient should run left to right");
+        ctx.Expect(linear.Any(g => At(g.StartPoint, 0.5, 0) && At(g.EndPoint, 0.5, 1)),
+            "decor.gradient-direction: a .top → .bottom gradient should run top to bottom");
+        ctx.Expect(borders.Select(b => b.Background).OfType<RadialGradientBrush>().Any(r => Math.Abs(r.RadiusX - 0.5) < 0.01 && At(r.Center, 0.5, 0.5)),
+            "decor.gradient-direction: a 40pt RadialGradient with endRadius 20 should reach its edges");
+
+        // decor.shadow: .shadow casts a drop shadow with the given blur, offset and color, shaped
+        // like what the view draws.
+        var shadows = ctx.TepElements().OfType<Canvas>()
+            .Select(c => (canvas: c, visual: Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(c) as Microsoft.UI.Composition.SpriteVisual))
+            .Where(s => s.visual is { IsVisible: true, Shadow: Microsoft.UI.Composition.DropShadow })
+            .Select(s => (s.canvas, s.visual, shadow: (Microsoft.UI.Composition.DropShadow)s.visual!.Shadow)).ToList();
+        ctx.Expect(shadows.Count == 3, $"decor.shadow: three views have .shadow (found {shadows.Count} shadows)");
+        if (ctx.TextBlockWith("Raised") is { } raised && FindAncestor<Border>(raised, b => b.Background is not null) is { } raisedCard)
+        {
+            var host = VisualTreeHelper.GetParent(raisedCard) as Grid;
+            var s = shadows.FirstOrDefault(x => ReferenceEquals(VisualTreeHelper.GetParent(x.canvas), host));
+            ctx.Expect(s.shadow is { } sh && sh.BlurRadius == 12 && sh.Offset.Y == 4 && sh.Color.A is > 90 and < 115 && sh.Mask is not null,
+                $"decor.shadow: the card's shadow should blur 12 (radius 6), drop 4pt, be 40% black and rounded (blur {s.shadow?.BlurRadius}, y {s.shadow?.Offset.Y}, alpha {s.shadow?.Color.A})");
+            ctx.Expect(s.visual is { } v && Math.Abs(v.Size.X - raisedCard.ActualWidth) < 1 && Math.Abs(v.Size.Y - raisedCard.ActualHeight) < 1,
+                "decor.shadow: the card's shadow should match the card's size");
+        }
+        else ctx.Expect(false, "decor.shadow: the 'Raised' card has no background");
+        if (ctx.TextBlockWith("Glow") is { } glow)
+        {
+            ctx.Expect(shadows.Any(x => x.shadow.Mask is Microsoft.UI.Composition.CompositionBrush && x.shadow.Offset.X == 2 && x.visual.Size.X == (float)glow.ActualWidth),
+                "decor.shadow: the text's shadow follows the text, offset 2pt");
+        }
+        await ctx.CaptureAsync("decor");
+    }
+
+    /// <summary>
+    /// TepSymbolGalleryDemoView: every mapped SF Symbol draws from the bundled Fluent UI System
+    /// Icons fonts, never the placeholder; .fill symbols use the filled font (strata-637.22).
+    /// </summary>
+    private static async Task CheckSymbolsAsync(HarnessContext ctx)
+    {
+        var icons = ctx.TepElements().OfType<FontIcon>().Where(IsShown).ToList();
+        ctx.Expect(icons.Count >= 20, $"symbols: expected a screenful of icons, found {icons.Count}");
+        foreach (var icon in icons)
+        {
+            var family = icon.FontFamily.Source;
+            ctx.Expect(family.Contains("FluentSystemIcons-") && icon.Glyph != "\uE946" && icon.ActualWidth > 0,
+                $"symbols: an icon drew from '{family}' U+{(icon.Glyph is { Length: > 0 } g ? ((int)g[0]).ToString("X4") : "none")}");
+        }
+        await ctx.CaptureAsync("symbols");
+
+        // Scroll to the end: the last realized icons (and .fill ones like star.fill) must also resolve.
+        if (ctx.Find<ScrollViewer>(_ => true) is { } scroller)
+        {
+            scroller.ChangeView(null, scroller.ScrollableHeight, null, disableAnimation: true);
+            await Task.Delay(500);
+            var filled = ctx.TepElements().OfType<FontIcon>().Where(IsShown)
+                .Count(i => i.FontFamily.Source.Contains("FluentSystemIcons-Filled"));
+            ctx.Expect(ctx.TextBlockWith("xmark.circle") is not null, "symbols: scrolling should reach the last symbols");
+            ctx.Expect(filled > 0, "symbols: .fill symbols near the end (star.fill) should draw from the filled font");
+            await ctx.CaptureAsync("symbols-end");
+        }
+    }
+
+    /// <summary>
+    /// TepToolbarDemoView: .toolbar items in a bar above the content, placed by
+    /// ToolbarItemPlacement; .bottomBar below it; .keyboard hidden (strata-637.20, docs/conformance/toolbar.md).
+    /// </summary>
+    private static async Task CheckToolbarAsync(HarnessContext ctx)
+    {
+        const double tol = 2;
+        Windows.Foundation.Rect? At(string text) => ctx.BoundsOfText(text);
+        if (At("Lead") is { } lead && At("Principal") is { } principal && At("Add") is { } add && At("Bare") is { } bare &&
+            At("Message 0") is { } first && At("Inbox") is { } title)
+        {
+            // toolbar.bar: every top item is in one row, below the title and above the content.
+            foreach (var (name, r) in new[] { ("Lead", lead), ("Principal", principal), ("Add", add), ("Bare", bare) })
+            {
+                ctx.Expect(r.Top >= title.Bottom - tol && r.Bottom <= first.Top + tol,
+                    $"toolbar.bar: '{name}' should be between the title and the content");
+            }
+            // toolbar.placement: navigation leading, principal centered, actions trailing.
+            ctx.Expect(lead.Left < principal.Left && principal.Right < add.Left && principal.Right < bare.Left,
+                "toolbar.placement: order should be Lead | Principal | Add, Bare");
+            var width = ctx.BoundsOf(ctx.TextBlockWith("Inbox")!.XamlRoot.Content as FrameworkElement ?? ctx.TextBlockWith("Inbox")!).Width;
+            ctx.Expect(Math.Abs((principal.Left + principal.Right) / 2 - width / 2) <= 40,
+                $"toolbar.placement: the principal item should be centered ({(principal.Left + principal.Right) / 2:F0} of {width:F0})");
+            ctx.Expect(Math.Max(add.Right, bare.Right) >= width - 60, "toolbar.placement: actions should be at the trailing edge");
+        }
+        else ctx.Expect(false, "toolbar.bar: an item, the title or the content is missing");
+
+        // toolbar.bottom: the bottom bar group is below the content; toolbar.keyboard: not shown.
+        if (At("Archive") is { } archive && At("Delete") is { } delete && At("Message 2") is { } last)
+        {
+            ctx.Expect(archive.Top >= last.Bottom && Math.Abs(archive.Top - delete.Top) <= tol,
+                "toolbar.bottom: .bottomBar items should be in a row below the content");
+        }
+        else ctx.Expect(false, "toolbar.bottom: the bottom bar items are missing");
+        ctx.Expect(!ctx.HasText("Done typing"), "toolbar.keyboard: a .keyboard item has no place on desktop");
+
+        // toolbar.content: the screen fills the column, so the bottom bar sits at the window's foot.
+        var windowHeight = ctx.TextBlockWith("Inbox")!.XamlRoot.Size.Height;
+        if (At("Archive") is { } bottomItem)
+        {
+            ctx.Expect(bottomItem.Bottom >= windowHeight - 40,
+                $"toolbar.content: the bottom bar should be at the bottom of the window ({bottomItem.Bottom:F0} of {windowHeight:F0})");
+        }
+        await ctx.CaptureAsync("toolbar");
+        await ctx.InvokeButtonAsync("Add");
+        await Task.Delay(300);
+        ctx.ExpectText("Message 3");
+    }
+
+    /// <summary>
+    /// TepAccessibilityDemoView: .accessibilityValue is read after the name, and
+    /// .accessibilityHidden removes a view and its contents from UI Automation's control and
+    /// content views (strata-637.8, docs/conformance/accessibility.md).
+    /// </summary>
+    private static async Task CheckAccessibilityAsync(HarnessContext ctx)
+    {
+        static Microsoft.UI.Xaml.Automation.Peers.AutomationPeer? Peer(UIElement? e) =>
+            e is null ? null : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(e);
+        static bool Exposed(UIElement? e) => Peer(e) is { } p && (p.IsControlElement() || p.IsContentElement());
+
+        // a11y.value: the value is exposed with the element and follows state.
+        ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "50 percent",
+            $"a11y.value: 'Volume' should report '50 percent', got '{Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus()}'");
+        await ctx.InvokeButtonAsync("Louder");
+        await Task.Delay(300);
+        ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "60 percent",
+            "a11y.value: the value should update with state (60 percent)");
+
+        // a11y.hidden: hidden views and everything inside them are not exposed; others are.
+        var star = ctx.TepElements().OfType<FontIcon>().FirstOrDefault();
+        ctx.Expect(star is not null && !Exposed(star), "a11y.hidden: the hidden star image should not be exposed");
+        ctx.Expect(!Exposed(ctx.TextBlockWith("Decorative A")) && !Exposed(ctx.TextBlockWith("Decorative B")),
+            "a11y.hidden: text inside a hidden stack should not be exposed");
+        ctx.Expect(Exposed(ctx.TextBlockWith("Announced")) && Exposed(ctx.TextBlockWith("Volume")),
+            "a11y.hidden: views that aren't hidden stay exposed");
+        await ctx.CaptureAsync("a11y");
+    }
+
+    /// <summary>
+    /// TepCommandsDemoApp: .commands render as a MenuBar above the window content, with
+    /// CommandGroups in their standard menus, and menu items run the Buttons' actions
+    /// (strata-637.23, docs/conformance/commands.md).
+    /// </summary>
+    private static async Task CheckCommandsAsync(HarnessContext ctx)
+    {
+        var bar = ctx.Find<MenuBar>(_ => true);
+        if (bar is null)
+        {
+            ctx.Expect(false, "commands.menubar: no MenuBar for the window's .commands");
+            return;
+        }
+        var titles = bar.Items.Select(i => i.Title).ToList();
+        ctx.Expect(titles.SequenceEqual(new[] { "File", "View", "Tools", "Help" }),
+            $"commands.menubar: menus should be File, View, Tools, Help (were {string.Join(", ", titles)})");
+        var content = ctx.BoundsOfText("Last command: None");
+        ctx.Expect(content is { } c && c.Top >= ctx.BoundsOf(bar).Bottom,
+            "commands.menubar: the window content sits below the menu bar");
+
+        MenuFlyoutItemBase? Item(string menu, string text) =>
+            bar.Items.FirstOrDefault(i => i.Title == menu)?.Items.FirstOrDefault(i => i switch
+            {
+                MenuFlyoutItem m => m.Text == text,
+                MenuFlyoutSubItem s => s.Text == text,
+                _ => false,
+            });
+        async Task InvokeAsync(MenuFlyoutItem? item, string what)
+        {
+            if (item is null) { ctx.Expect(false, $"commands: no menu item '{what}'"); return; }
+            var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(item);
+            if (peer?.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke) is Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider invoker) invoker.Invoke();
+            else if (peer?.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Toggle) is Microsoft.UI.Xaml.Automation.Provider.IToggleProvider toggler) toggler.Toggle();
+            else ctx.Expect(false, $"commands: '{what}' can't be invoked");
+            await Task.Delay(300);
+        }
+
+        // commands.invoke: choosing an item runs its Button's action.
+        await InvokeAsync(Item("Tools", "Run Tool") as MenuFlyoutItem, "Run Tool");
+        ctx.Expect(ctx.TextBlockWith("Last command: Run Tool") is not null, "commands.invoke: Tools ▸ Run Tool should run its action");
+        await InvokeAsync(Item("File", "New Item") as MenuFlyoutItem, "New Item");
+        ctx.Expect(ctx.TextBlockWith("Last command: New Item") is not null, "commands.invoke: File ▸ New Item (CommandGroup after .newItem) should run its action");
+        var more = Item("Tools", "More") as MenuFlyoutSubItem;
+        await InvokeAsync(more?.Items.OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == "Deep Tool"), "More ▸ Deep Tool");
+        ctx.Expect(ctx.TextBlockWith("Last command: Deep Tool") is not null, "commands.invoke: a nested Menu becomes a submenu whose items run");
+        await InvokeAsync(Item("Help", "Tep Help") as MenuFlyoutItem, "Tep Help");
+        ctx.Expect(ctx.TextBlockWith("Last command: Help") is not null, "commands.invoke: Help ▸ Tep Help should run its action");
+
+        // commands.toggle: a Toggle is a checkable item bound to its state.
+        var toggle = bar.Items.FirstOrDefault(i => i.Title == "View")?.Items.OfType<ToggleMenuFlyoutItem>().FirstOrDefault();
+        ctx.Expect(toggle is { Text: "Show Sidebar", IsChecked: true }, "commands.toggle: View ▸ Show Sidebar should be a checked item");
+        await InvokeAsync(toggle, "Show Sidebar");
+        ctx.Expect(ctx.TextBlockWith("Sidebar hidden") is not null, "commands.toggle: unchecking it should update the bound state");
+
+        // commands.shortcut: .keyboardShortcut becomes the item's accelerator (shown in the menu).
+        static string Accel(MenuFlyoutItemBase? i) => i?.KeyboardAccelerators.FirstOrDefault() is { } a ? $"{a.Modifiers}+{a.Key}" : "none";
+        ctx.Expect(Accel(Item("File", "New Item")) == "Control+N", $"commands.shortcut: New Item should be Ctrl+N (was {Accel(Item("File", "New Item"))})");
+        ctx.Expect(Accel(Item("Tools", "Run Tool")) == "Control, Shift+R", $"commands.shortcut: Run Tool should be Ctrl+Shift+R (was {Accel(Item("Tools", "Run Tool"))})");
+        ctx.Expect(bar.Items.FirstOrDefault(i => i.Title == "Tools")?.Items.OfType<MenuFlyoutSeparator>().Any() == true,
+            "commands.menubar: a Divider in a menu is a separator");
+        await ctx.CaptureAsync("commands");
+    }
+
+    /// <summary>Assets/tepui-sample.png: 160×80, left half red, right half blue.</summary>
+    private static void WriteSampleImage()
+    {
+        const int w = 160, h = 80;
+        var raw = new byte[h * (1 + w * 4)];
+        for (var y = 0; y < h; y++)
+        {
+            var row = y * (1 + w * 4);
+            for (var x = 0; x < w; x++)
+            {
+                var p = row + 1 + x * 4;
+                (raw[p], raw[p + 1], raw[p + 2], raw[p + 3]) = x < w / 2 ? ((byte)220, (byte)40, (byte)40, (byte)255) : ((byte)40, (byte)80, (byte)220, (byte)255);
+            }
+        }
+        using var z = new MemoryStream();
+        using (var zs = new System.IO.Compression.ZLibStream(z, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true)) zs.Write(raw);
+        static uint Crc(ReadOnlySpan<byte> data)
+        {
+            var c = 0xFFFFFFFFu;
+            foreach (var b in data) { c ^= b; for (var k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1; }
+            return ~c;
+        }
+        static void Chunk(Stream s, string type, byte[] data)
+        {
+            var len = new byte[4]; System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(len, (uint)data.Length); s.Write(len);
+            var td = System.Text.Encoding.ASCII.GetBytes(type).Concat(data).ToArray(); s.Write(td);
+            var crc = new byte[4]; System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(crc, Crc(td)); s.Write(crc);
+        }
+        var ihdr = new byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(ihdr, w);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(ihdr.AsSpan(4), h);
+        ihdr[8] = 8; ihdr[9] = 6; // 8-bit RGBA
+        var dir = Path.Combine(AppContext.BaseDirectory, "Assets");
+        Directory.CreateDirectory(dir);
+        using var f = File.Create(Path.Combine(dir, "tepui-sample.png"));
+        f.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
+        Chunk(f, "IHDR", ihdr);
+        Chunk(f, "IDAT", z.ToArray());
+        Chunk(f, "IEND", Array.Empty<byte>());
+    }
+
+    /// <summary>
+    /// TepStylesDemoView: picker, text field and list styles, .tint, .badge and Image content
+    /// modes (strata-637.7, docs/conformance/styles.md).
+    /// </summary>
+    private static async Task CheckStylesAsync(HarnessContext ctx)
+    {
+        // styles.picker-segmented: a SelectorBar with the options, selecting one updates the binding.
+        var segmented = ctx.Find<SelectorBar>(_ => true);
+        ctx.Expect(segmented is not null && segmented.Items.Select(i => i.Text).SequenceEqual(new[] { "S", "M", "L" }) && segmented.SelectedItem == segmented.Items[1],
+            "styles.picker-segmented: .segmented should be a SelectorBar S/M/L with M selected");
+        if (segmented is not null)
+        {
+            segmented.SelectedItem = segmented.Items[2];
+            await Task.Delay(300);
+            ctx.Expect(ctx.TextBlockWith("Size: 2 Flavor: 0") is not null, "styles.picker-segmented: choosing L should update the selection");
+        }
+
+        // styles.picker-inline: radio buttons under the label.
+        var radios = ctx.Find<RadioButtons>(_ => true);
+        var shownRadios = radios is null ? new List<string>() : Descendants(radios).OfType<RadioButton>().Where(r => r.ActualHeight > 0).Select(r => r.Content?.ToString() ?? "").ToList();
+        ctx.Expect(radios is { Header: "Flavor", SelectedIndex: 0 } && shownRadios.SequenceEqual(new[] { "Vanilla", "Mint" }),
+            $"styles.picker-inline: .inline should be RadioButtons 'Flavor' showing Vanilla (selected) and Mint (header {radios?.Header}, index {radios?.SelectedIndex}, shown [{string.Join(", ", shownRadios)}])");
+        if (radios is not null)
+        {
+            radios.SelectedIndex = 1;
+            await Task.Delay(300);
+            ctx.Expect(ctx.TextBlockWith("Size: 2 Flavor: 1") is not null, "styles.picker-inline: choosing Mint should update the selection");
+        }
+
+        // styles.textfield: .plain has no box or border; .roundedBorder keeps the Fluent box.
+        var boxes = ctx.TepElements().OfType<TextBox>().ToList();
+        var plainBox = boxes.FirstOrDefault(b => b.PlaceholderText == "Plain field");
+        var roundBox = boxes.FirstOrDefault(b => b.PlaceholderText == "Rounded field");
+        ctx.Expect(plainBox is { BorderThickness.Bottom: 0 } && plainBox.Resources.ContainsKey("TextControlBackground"),
+            "styles.textfield: .plain should have no border or background");
+        ctx.Expect(roundBox is not null && roundBox.BorderThickness.Bottom > 0, "styles.textfield: .roundedBorder should keep its border");
+
+        // styles.tint: the toggle's accent (on fill) is the tint.
+        var toggle = ctx.Find<ToggleSwitch>(_ => true);
+        // The switch's on track as drawn by its template (SwitchKnobBounds).
+        static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var c = VisualTreeHelper.GetChild(root, i);
+                yield return c;
+                foreach (var d in Descendants(c)) yield return d;
+            }
+        }
+        var knob = toggle is null ? null : Descendants(toggle).OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().FirstOrDefault(r => r.Name == "SwitchKnobBounds");
+        var tint = (knob?.Fill as SolidColorBrush)?.Color;
+        ctx.Expect(tint is { R: > 200, G: > 80 and < 200, B: < 80 },
+            $"styles.tint: .tint(.orange) should make the switch's on fill orange (was {tint?.ToString() ?? "unset"})");
+
+        // styles.list-inset: rows on a rounded card.
+        var drafts = ctx.TextBlockWith("Drafts");
+        var card = drafts is null ? null : FindAncestor<StackPanel>(drafts, p => p.CornerRadius.TopLeft == 8 && p.Background is not null);
+        ctx.Expect(card is not null && ctx.BoundsOfText("Drafts") is { Height: > 0 } d && ctx.BoundsOf(card).Bottom >= d.Bottom,
+            "styles.list-inset: .inset should draw the (visible) rows on a rounded card");
+
+        // styles.badge: a row's badge sits at its trailing edge; a tab's badge is on its tab.
+        var badge = ctx.TepElements().OfType<InfoBadge>().FirstOrDefault(b => b.Value == 3);
+        var inbox = ctx.BoundsOfText("Inbox");
+        ctx.Expect(badge is not null && inbox is { } ib && ctx.BoundsOf(badge).Left > ib.Right && card is not null && ctx.BoundsOf(badge).Right <= ctx.BoundsOf(card).Right,
+            "styles.badge: Text(\"Inbox\").badge(3) should show a 3 at the row's trailing edge");
+        var tab = ctx.Find<NavigationViewItem>(i => i.Content as string == "Controls");
+        ctx.Expect(tab?.InfoBadge is { Value: 2 }, "styles.badge: the Controls tab should carry a badge of 2");
+
+        // styles.image-mode: named image, resizable, fit vs fill.
+        var images = ctx.TepElements().OfType<Microsoft.UI.Xaml.Controls.Image>().ToList();
+        ctx.Expect(images.Count == 2 && images.All(i => i.Source is not null), $"styles.image-mode: both Image(\"tepui-sample\") views should load (found {images.Count})");
+        ctx.Expect(images.Any(i => i.Stretch == Stretch.Uniform) && images.Any(i => i.Stretch == Stretch.UniformToFill),
+            "styles.image-mode: .fit should be Uniform and .fill UniformToFill");
+        foreach (var img in images)
+        {
+            // The frame is 80x60 in layout; .fit draws inside it, .fill covers it (and, unclipped, beyond).
+            var slot = Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetLayoutSlot(img);
+            var b = ctx.BoundsOf(img);
+            ctx.Expect(Math.Abs(slot.Width - 80) <= 1 && Math.Abs(slot.Height - 60) <= 1, $"styles.image-mode: each image should take an 80x60 frame ({slot.Width:F0}x{slot.Height:F0})");
+            ctx.Expect(img.Stretch == Stretch.Uniform ? b.Width <= 81 && b.Height <= 61 : b.Width >= 79 && b.Height >= 59,
+                $"styles.image-mode: {img.Stretch} drew {b.Width:F0}x{b.Height:F0}");
+        }
+        await ctx.CaptureAsync("styles");
+    }
+
+    private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject
+    {
+        for (var d = VisualTreeHelper.GetParent(start); d is not null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is T t && predicate(t)) return t;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// TepPresentationDemoView: alert, confirmationDialog, sheet and popover show as a
+    /// ContentDialog / Flyout (not inline), their buttons run Swift actions, and native dismissal
+    /// (Escape, light dismiss) flips the Swift binding back (docs/conformance/presentations.md).
+    /// </summary>
+    private static async Task CheckPresentationAsync(HarnessContext ctx)
+    {
+        // present.*: nothing presented is rendered inline in the window.
+        foreach (var text in new[] { "Delete item?", "Sheet body", "Popover body", "Choose a color" })
+        {
+            ctx.Expect(!ctx.HasText(text), $"'{text}' should not be in the window before it is presented");
+        }
+
+        // present.alert.actions: title, message, role-mapped buttons; the action runs and dismisses.
+        await ctx.InvokeButtonAsync("Show Alert");
+        await Task.Delay(500);
+        var alert = ctx.OpenDialog();
+        ctx.Expect(alert is not null, "alert: a ContentDialog should open");
+        if (alert is not null)
+        {
+            ctx.Expect(alert.Title as string == "Delete item?", $"alert: title should be 'Delete item?' (was '{alert.Title}')");
+            ctx.Expect(ctx.PopupHasText("This cannot be undone."), "alert: message should show");
+            ctx.Expect(alert.PrimaryButtonText == "Delete" && alert.CloseButtonText == "Cancel",
+                $"alert: buttons should be Delete / Cancel (were '{alert.PrimaryButtonText}' / '{alert.CloseButtonText}')");
+            ctx.Expect(alert.DefaultButton == ContentDialogButton.None, "alert: a destructive action should not be the default button");
+            await ctx.CaptureAsync("alert");
+            await ctx.InvokePopupButtonAsync("Delete");
+            await Task.Delay(500);
+            ctx.ExpectText("Status: deleted");
+            ctx.Expect(ctx.OpenDialog() is null, "alert: should close after its action");
+        }
+
+        // present.alert.escape: Escape closes the alert without running an action, and it can reopen.
+        await ctx.InvokeButtonAsync("Show Alert");
+        await Task.Delay(500);
+        ctx.OpenDialog()?.Hide();
+        await Task.Delay(500);
+        ctx.ExpectText("Status: deleted");
+        await ctx.InvokeButtonAsync("Show Alert");
+        await Task.Delay(500);
+        ctx.Expect(ctx.OpenDialog() is not null, "alert: should reopen after an Escape dismissal (binding was reset)");
+        await ctx.InvokePopupButtonAsync("Cancel");
+        await Task.Delay(500);
+        ctx.ExpectText("Status: kept");
+
+        // present.confirmation.many-choices: more than two actions become a column of buttons.
+        await ctx.InvokeButtonAsync("Pick Color");
+        await Task.Delay(500);
+        var dialog = ctx.OpenDialog();
+        ctx.Expect(dialog?.Title as string == "Choose a color", "confirmationDialog: should open titled 'Choose a color'");
+        ctx.Expect(dialog?.CloseButtonText == "Cancel", "confirmationDialog: Cancel should be the close button");
+        await ctx.CaptureAsync("confirmation");
+        await ctx.InvokePopupButtonAsync("Green");
+        await Task.Delay(500);
+        ctx.ExpectText("Status: Green");
+        ctx.Expect(ctx.OpenDialog() is null, "confirmationDialog: should close after a choice");
+
+        // present.sheet.dismiss: content shows; dismiss() and Escape both close it and run onDismiss.
+        await ctx.InvokeButtonAsync("Show Sheet");
+        await Task.Delay(500);
+        ctx.Expect(ctx.OpenDialog() is not null && ctx.PopupHasText("Sheet body"), "sheet: should open showing 'Sheet body'");
+        await ctx.CaptureAsync("sheet");
+        await ctx.InvokePopupButtonAsync("Done");
+        await Task.Delay(500);
+        ctx.Expect(ctx.OpenDialog() is null, "sheet: dismiss() should close it");
+        ctx.ExpectText("Sheet dismissals: 1");
+        await ctx.InvokeButtonAsync("Show Sheet");
+        await Task.Delay(500);
+        ctx.OpenDialog()?.Hide(); // as Escape does
+        await Task.Delay(500);
+        ctx.ExpectText("Sheet dismissals: 2");
+
+        // present.popover.anchor: a flyout next to its button; light dismiss resets the binding.
+        await ctx.InvokeButtonAsync("Show Popover");
+        await Task.Delay(500);
+        ctx.ExpectText("Popover: open");
+        ctx.Expect(ctx.PopupHasText("Popover body") && !ctx.HasText("Popover body"), "popover: body should show in a flyout");
+        await ctx.CaptureAsync("popover");
+        await ctx.LightDismissAsync();
+        ctx.ExpectText("Popover: closed");
+    }
+
+    /// <summary>
+    /// TepSpacerDemoView: main-axis layout cases (docs/Conformance.md, layout.*), checked by
+    /// measuring where elements actually land in the window.
+    /// </summary>
+    private static Task CheckSpacerAsync(HarnessContext ctx)
+    {
+        const double tolerance = 2;
+        var root = ctx.Root;
+        // .padding(16) is the root's Margin; ActualWidth and these bounds are already inside it.
+        var contentRight = root.ActualWidth;
+
+        // layout.spacer.push-trailing: Spacer pushes the trailing text to the row's end.
+        if (ctx.BoundsOfText("Leading") is { } leading && ctx.BoundsOfText("Trailing") is { } trailing)
+        {
+            ctx.Expect(leading.Left < tolerance, $"push-trailing: 'Leading' should start at the row start (x={leading.Left:F0})");
+            ctx.Expect(Math.Abs(trailing.Right - contentRight) <= tolerance,
+                $"push-trailing: 'Trailing' should end at the row end {contentRight:F0} (right={trailing.Right:F0})");
+        }
+        else ctx.Expect(false, "push-trailing: texts missing");
+
+        // layout.spacer.center-between: two Spacers center the text.
+        if (ctx.BoundsOfText("Centered by spacers") is { } centered)
+        {
+            var mid = (centered.Left + centered.Right) / 2;
+            ctx.Expect(Math.Abs(mid - contentRight / 2) <= tolerance,
+                $"center-between: text center {mid:F0} should be the row center {contentRight / 2:F0}");
+        }
+        else ctx.Expect(false, "center-between: text missing");
+
+        // layout.flexible.textfield-fills-row: the TextField takes the rest of the row.
+        if (ctx.Find<TextBox>(_ => true) is { } field && ctx.BoundsOfText("Name") is { } label)
+        {
+            var b = ctx.BoundsOf(field);
+            ctx.Expect(b.Left > label.Right && Math.Abs(b.Right - contentRight) <= tolerance,
+                $"textfield-fills-row: field should span from after 'Name' to the row end (x {b.Left:F0}..{b.Right:F0})");
+        }
+        else ctx.Expect(false, "textfield-fills-row: field missing");
+
+        // layout.flexible.equal-max-width: two maxWidth: .infinity buttons split the row equally.
+        var halves = ctx.All().OfType<Button>().Where(x => VisualTreeDump.TextOf(x) is "Half A" or "Half B").ToList();
+        if (halves.Count == 2)
+        {
+            var (a, b) = (ctx.BoundsOf(halves[0]), ctx.BoundsOf(halves[1]));
+            ctx.Expect(Math.Abs(a.Width - b.Width) <= tolerance && a.Width + b.Width > contentRight * 0.9,
+                $"equal-max-width: buttons should split the row equally (widths {a.Width:F0}, {b.Width:F0} of {contentRight:F0})");
+        }
+        else ctx.Expect(false, "equal-max-width: buttons missing");
+
+        // layout.spacer.min-length: a cramped 160-wide row keeps the Spacer's 40pt minimum gap,
+        // keeps 'B' inside the row, and wraps the long label instead of overflowing.
+        if (ctx.BoundsOfText("Cramped label that is wide") is { } cramped && ctx.BoundsOfText("B") is { } bText)
+        {
+            ctx.Expect(bText.Left - cramped.Right >= 40 - tolerance,
+                $"min-length: gap before 'B' should be at least 40 (was {bText.Left - cramped.Right:F0})");
+            ctx.Expect(bText.Right - cramped.Left <= 160 + tolerance,
+                $"min-length: the row should fit its 160 frame (spans {bText.Right - cramped.Left:F0})");
+            ctx.Expect(cramped.Height > bText.Height * 1.5,
+                $"min-length: the cramped label should wrap (height {cramped.Height:F0} vs one line {bText.Height:F0})");
+        }
+        else ctx.Expect(false, "min-length: texts missing");
+
+        // layout.spacer.push-footer: in a 160-tall VStack, the Spacer pushes 'Footer' to the bottom.
+        if (ctx.BoundsOfText("Top") is { } top && ctx.BoundsOfText("Footer") is { } footer)
+        {
+            ctx.Expect(Math.Abs(footer.Bottom - top.Top - 160) <= tolerance,
+                $"push-footer: 'Footer' should end 160 below 'Top' starts (was {footer.Bottom - top.Top:F0})");
+        }
+        else ctx.Expect(false, "push-footer: texts missing");
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>TepLayoutDemoView: stack alignment, ZStack, onTapGesture, Menu.</summary>
+    private static async Task CheckLayoutAsync(HarnessContext ctx)
+    {
+        HorizontalAlignment? H(string text) => ctx.StackChildOf(ctx.TextBlockWith(text))?.HorizontalAlignment;
+        VerticalAlignment? V(string text) => ctx.StackChildOf(ctx.TextBlockWith(text))?.VerticalAlignment;
+
+        ctx.Expect(H("Centered title") == HorizontalAlignment.Center, "default VStack child should be centered");
+        ctx.Expect(H("Leading short") == HorizontalAlignment.Left, "VStack(alignment: .leading) child should be left-aligned");
+        ctx.Expect(V("Top") == VerticalAlignment.Top, "HStack(alignment: .top) child should be top-aligned");
+        ctx.Expect(H("Front") == HorizontalAlignment.Right && V("Front") == VerticalAlignment.Bottom,
+            "ZStack(alignment: .bottomTrailing) child should sit bottom-right");
+        ctx.Expect(ctx.TextBlockWith("Back layer text") is not null && ctx.TextBlockWith("Front") is not null,
+            "both ZStack layers should be in the tree");
+
+        // onTapGesture through UI Automation (as Narrator would activate it).
+        var tapHost = ctx.Find<TepWinUI.Host.TepTapGestureHost>(_ => true);
+        ctx.Expect(tapHost is not null, "onTapGesture should render a TepTapGestureHost");
+        if (tapHost is not null) await ctx.InvokeAsync(tapHost, "onTapGesture host");
+        ctx.ExpectText("Taps: 1");
+
+        // Menu: opens as a drop-down, items run their actions, the menu closes afterwards.
+        ctx.Expect(ctx.Find<DropDownButton>(_ => true) is not null, "Menu should render as a DropDownButton");
+        if (await ctx.ExpandAsync("Actions"))
+        {
+            await ctx.InvokePopupButtonAsync("Add 10");
+            ctx.ExpectText("Taps: 11");
+            ctx.Expect(!VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Any(p => p.IsOpen && p.Child is FlyoutPresenter),
+                "menu flyout should close after choosing an item");
+        }
+    }
+}

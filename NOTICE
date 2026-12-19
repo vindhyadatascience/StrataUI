@@ -1,18 +1,18 @@
-StrataUI
-Copyright 2026 StrataUI Contributors
+TepUI
+Copyright 2026 TepUI Contributors
 
 This product is licensed under the Apache License, Version 2.0.
 
 Acknowledgments and Ecosystem Attributions
 ------------------------------------------
-StrataUI is an independent open-source project inspired by and designed
+TepUI is an independent open-source project inspired by and designed
 to interoperate with the broader cross-platform Swift UI ecosystem:
 
 - Skip (`skiptools/skip-fuse-ui`, `skiptools/skip-ui`), Apache-2.0 License
   Skip pioneered zero-abstraction-tax SwiftUI on Apple paired with native
-  platform UI on Android (Jetpack Compose). StrataUI aligns its SwiftUI
+  platform UI on Android (Jetpack Compose). TepUI aligns its SwiftUI
   API compatibility surface with Apple SwiftUI and SkipFuseUI.
-  StrataUI is not affiliated with or endorsed by Skip Tools, Inc.
+  TepUI is not affiliated with or endorsed by Skip Tools, Inc.
 
 - SwiftCrossUI (`moreSwift/swift-cross-ui`), MIT License
   Architectural inspiration for pure-Swift declarative-to-imperative desktop
@@ -34,6 +34,6 @@ Bundled Third-Party Assets
 --------------------------
 - Fluent UI System Icons (`microsoft/fluentui-system-icons`, revision b9d852d),
   MIT License, Copyright (c) 2020 Microsoft Corporation.
-  Fonts in Sources/StrataWinUI/WinUIHost/StrataWinUI.Host/Assets/Fonts (license:
+  Fonts in Sources/TepWinUI/WinUIHost/TepWinUI.Host/Assets/Fonts (license:
   FluentSystemIcons-LICENSE.txt there) and icon maps in Tools/symbols.
-  SF Symbols are not bundled: StrataUI maps SF Symbol names only.
+  SF Symbols are not bundled: TepUI maps SF Symbol names only.

@@ -1,0 +1,93 @@
+import TepCore
+
+/// Maps `TepCore` styling, typography, and shortcuts onto Windows 11 Fluent Design / WinUI 3 conventions.
+public enum WinUI3StyleRenderer {
+
+    /// Maps SwiftUI `Font.Design` to canonical Windows 11 typography families.
+    public static func fluentFontFamily(for design: Font.Design) -> String {
+        switch design {
+        case .default, .rounded: return "Segoe UI Variable"
+        case .monospaced: return "Cascadia Mono"
+        case .serif: return "Georgia"
+        }
+    }
+
+    /// Maps SwiftUI `Font.Weight` to WinUI `Windows.UI.Text.FontWeights` names.
+    public static func fluentFontWeight(for weight: Font.Weight) -> String {
+        switch weight {
+        case .ultraLight, .thin: return "Thin"
+        case .light: return "Light"
+        case .regular: return "Normal"
+        case .medium: return "Medium"
+        case .semibold: return "SemiBold"
+        case .bold: return "Bold"
+        case .heavy: return "ExtraBold"
+        case .black: return "Black"
+        }
+    }
+
+    /// Maps a SwiftUI button style to a WinUI 3 `ThemeResource` style key. A role only recolors
+    /// the button (the host draws `.destructive` in the critical color), as in SwiftUI.
+    public static func fluentButtonStyleResource(styleName: String?, role: String?) -> String? {
+        switch styleName {
+        case "borderedProminent": return "AccentButtonStyle"
+        case "bordered": return "DefaultButtonStyle"
+        default: return nil
+        }
+    }
+
+    /// A color for the wire: `theme:<ResourceKey>` for styles that follow the light/dark theme
+    /// (the host resolves the Fluent brush), otherwise `#AARRGGBB`.
+    public static func fluentColorSpec(_ color: ColorValue) -> String {
+        if let key = fluentThemeBrushKey(color.semantic) { return "theme:" + key }
+        return fluentColorHex(color)
+    }
+
+    /// The Fluent theme brush for a theme-dependent semantic color, if it has one.
+    public static func fluentThemeBrushKey(_ semantic: ColorValue.Semantic) -> String? {
+        switch semantic {
+        case .primary: return "TextFillColorPrimaryBrush"
+        case .secondary: return "TextFillColorSecondaryBrush"
+        case .tertiary: return "TextFillColorTertiaryBrush"
+        case .background: return "SolidBackgroundFillColorBaseBrush"
+        case .secondaryBackground: return "SolidBackgroundFillColorSecondaryBrush"
+        case .tertiaryBackground: return "SolidBackgroundFillColorTertiaryBrush"
+        case .material: return "AcrylicInAppFillColorDefaultBrush"
+        case .separator: return "DividerStrokeColorDefaultBrush"
+        default: return nil
+        }
+    }
+
+    /// Formats a `ColorValue` as `#AARRGGBB` for WinUI 3 `ColorHelper.FromArgb`.
+    public static func fluentColorHex(_ color: ColorValue) -> String {
+        func byte(_ v: Double) -> Int {
+            min(255, max(0, Int((v * 255.0).rounded())))
+        }
+        let a = byte(color.opacity)
+        let r = byte(color.red)
+        let g = byte(color.green)
+        let b = byte(color.blue)
+        return String(format: "#%02X%02X%02X%02X", a, r, g, b)
+    }
+
+    /// Translates SwiftUI `EventModifiers` into Windows `VirtualKeyModifiers` strings.
+    /// Automatically maps `.command` (macOS Cmd) to `"Control"` (Windows Ctrl) so shared
+    /// `.keyboardShortcut("s", modifiers: .command)` feels authentically native on Windows.
+    public static func windowsAcceleratorModifiers(from modifiers: EventModifiers) -> [String] {
+        var result: [String] = []
+        if modifiers.contains(.command) || modifiers.contains(.control) {
+            result.append("Control")
+        }
+        if modifiers.contains(.shift) {
+            result.append("Shift")
+        }
+        if modifiers.contains(.option) {
+            result.append("Menu")
+        }
+        return result
+    }
+
+    /// Standard XAML snippets used with `XamlReader.Load` for Fluent materials.
+    public static let micaBackdropXAML = "<MicaBackdrop xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" />"
+    public static let acrylicBackdropXAML = "<DesktopAcrylicBackdrop xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" />"
+}

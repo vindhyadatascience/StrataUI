@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Cross-compiles StrataApp for ARM64 Android (API 28) and stages libStrataApp.so plus
+# Cross-compiles TepApp for ARM64 Android (API 28) and stages libTepApp.so plus
 # the Swift 6.4 Android runtime libraries into Examples/AndroidDemo/app/src/main/jniLibs/arm64-v8a/.
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-SCRATCH_PATH="${STRATA_ANDROID_SCRATCH:-/tmp/strata-android-build}"
-SWIFT_SDK_ID="${STRATA_ANDROID_SWIFT_SDK:-aarch64-unknown-linux-android28}"
+SCRATCH_PATH="${TEPUI_ANDROID_SCRATCH:-/tmp/tepui-android-build}"
+SWIFT_SDK_ID="${TEPUI_ANDROID_SWIFT_SDK:-aarch64-unknown-linux-android28}"
 JNI_OUT="$REPO_ROOT/Examples/AndroidDemo/app/src/main/jniLibs/arm64-v8a"
 
 if [ -z "${ANDROID_NDK_HOME:-}" ]; then
@@ -15,25 +15,25 @@ if [ -z "${ANDROID_NDK_HOME:-}" ]; then
 fi
 
 SWIFT_CMD=(swift)
-if command -v swiftly >/dev/null 2>&1 && [ -n "${STRATA_SWIFT_TOOLCHAIN:-}" ]; then
-  SWIFT_CMD=(swiftly run "+${STRATA_SWIFT_TOOLCHAIN}" swift)
+if command -v swiftly >/dev/null 2>&1 && [ -n "${TEPUI_SWIFT_TOOLCHAIN:-}" ]; then
+  SWIFT_CMD=(swiftly run "+${TEPUI_SWIFT_TOOLCHAIN}" swift)
 fi
 
-echo "==> Building StrataApp for $SWIFT_SDK_ID (16 KB ELF page alignment)..."
+echo "==> Building TepApp for $SWIFT_SDK_ID (16 KB ELF page alignment)..."
 "${SWIFT_CMD[@]}" build \
   --package-path "$REPO_ROOT" \
   --scratch-path "$SCRATCH_PATH" \
   --swift-sdk "$SWIFT_SDK_ID" \
   -Xlinker -z -Xlinker max-page-size=16384 \
-  --product StrataApp
+  --product TepApp
 
-LIB_STRATA=$(find "$SCRATCH_PATH" -name "libStrataApp.so" | head -n 1)
-if [ -z "$LIB_STRATA" ]; then
-  echo "ERROR: libStrataApp.so not found under $SCRATCH_PATH" >&2
+LIB_TEPUI=$(find "$SCRATCH_PATH" -name "libTepApp.so" | head -n 1)
+if [ -z "$LIB_TEPUI" ]; then
+  echo "ERROR: libTepApp.so not found under $SCRATCH_PATH" >&2
   exit 1
 fi
 
-SWIFT_SDK_ROOT="${STRATA_ANDROID_SDK_BUNDLE:-}"
+SWIFT_SDK_ROOT="${TEPUI_ANDROID_SDK_BUNDLE:-}"
 if [ -z "$SWIFT_SDK_ROOT" ]; then
   for candidate in \
     "$HOME/Library/org.swift.swiftpm/swift-sdks" \
@@ -49,14 +49,14 @@ if [ -z "$SWIFT_SDK_ROOT" ]; then
 fi
 
 if [ -z "$SWIFT_SDK_ROOT" ] || [ ! -d "$SWIFT_SDK_ROOT" ]; then
-  echo "ERROR: Could not locate Swift Android runtime .so directory (set STRATA_ANDROID_SDK_BUNDLE)." >&2
+  echo "ERROR: Could not locate Swift Android runtime .so directory (set TEPUI_ANDROID_SDK_BUNDLE)." >&2
   exit 1
 fi
 
 mkdir -p "$JNI_OUT"
 rm -f "$JNI_OUT"/*.so
 
-cp -f "$LIB_STRATA" "$JNI_OUT/libStrataApp.so"
+cp -f "$LIB_TEPUI" "$JNI_OUT/libTepApp.so"
 
 # Stage Swift Android runtime shared libraries (excluding test-only frameworks).
 for so in "$SWIFT_SDK_ROOT"/*.so; do

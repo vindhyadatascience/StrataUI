@@ -1,13 +1,13 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
-using StrataWinUI.Host;
+using TepWinUI.Host;
 
-namespace StrataWinUIDemo;
+namespace TepWinUIDemo;
 
 /// <summary>
-/// Live WinUI 3 host running Swift's multi-screen <c>StrataShowcaseView</c> compiled into
-/// <c>StrataApp.dll</c>: the Windows counterpart of Examples/AndroidDemo's MainActivity, with no
+/// Live WinUI 3 host running Swift's multi-screen <c>TepShowcaseView</c> compiled into
+/// <c>TepApp.dll</c>: the Windows counterpart of Examples/AndroidDemo's MainActivity, with no
 /// app-specific interop code beyond naming the session's export.
 /// </summary>
 public static class Program
@@ -25,16 +25,16 @@ public static class Program
     }
 }
 
-public sealed class DemoApp : StrataWinUIApplication
+public sealed class DemoApp : TepWinUIApplication
 {
-    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
-    private static extern ulong strata_demo_create_winui_showcase_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_showcase_session();
 
-    private StrataWinUIWindow? _window;
+    private TepWinUIWindow? _window;
 
-    protected override void OnStrataLaunched(LaunchActivatedEventArgs args)
+    protected override void OnTepLaunched(LaunchActivatedEventArgs args)
     {
-        _window = OpenSessionWindow("StrataUI Showcase", strata_demo_create_winui_showcase_session());
+        _window = OpenSessionWindow("TepUI Showcase", tepui_demo_create_winui_showcase_session());
         _window.AppWindow.Resize(new Windows.Graphics.SizeInt32(1000, 760));
         _window.Activate();
     }

@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Stages an unpackaged, self-contained Windows WinUI 3 distribution of a StrataUI app.
+    Stages an unpackaged, self-contained Windows WinUI 3 distribution of a TepUI app.
 .DESCRIPTION
-    Builds the Swift StrataWinUI targets using a short scratch path (avoiding Windows MAX_PATH),
+    Builds the Swift TepWinUI targets using a short scratch path (avoiding Windows MAX_PATH),
     publishes the Windows App SDK WinUI 3 host with WindowsPackageType=None and
     WindowsAppSDKSelfContained=true, copies Swift runtime DLLs into the staging folder,
     and compresses the result into a portable ZIP archive.
@@ -15,7 +15,7 @@ param(
     [ValidateSet("x64", "arm64")]
     [string]$Platform = "x64",
 
-    [string]$ScratchPath = "C:\strata\build",
+    [string]$ScratchPath = "C:\tepui\build",
 
     [string]$OutputDir = ".\dist\windows-x64",
 
@@ -29,11 +29,11 @@ Write-Host "==> Building Swift targets ($swiftConfig) using scratch path $Scratc
 swift build -c $swiftConfig --scratch-path $ScratchPath
 $swiftBinDir = (swift build -c $swiftConfig --scratch-path $ScratchPath --show-bin-path).Trim()
 
-Write-Host "==> Publishing StrataWinUI.Host ($Configuration | $Platform, unpackaged self-contained)..."
+Write-Host "==> Publishing TepWinUI.Host ($Configuration | $Platform, unpackaged self-contained)..."
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 $resolvedOutput = (Resolve-Path $OutputDir).Path
 
-dotnet publish Sources/StrataWinUI/WinUIHost/StrataWinUI.Host/StrataWinUI.Host.csproj `
+dotnet publish Sources/TepWinUI/WinUIHost/TepWinUI.Host/TepWinUI.Host.csproj `
     -c $Configuration `
     -p:Platform=$Platform `
     -p:WindowsPackageType=None `

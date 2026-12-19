@@ -1,0 +1,261 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using TepWinUI.Core;
+
+namespace TepWinUI.Host;
+
+// .pickerStyle, .textFieldStyle, .listStyle, .tint, .badge and Image sources/content modes
+// (strata-637.7). Cases in docs/conformance/styles.md.
+public sealed partial class TepWinUIRenderer
+{
+    // ---- Picker styles ----------------------------------------------------------------------
+
+    /// <summary>.pickerStyle(.segmented): a SelectorBar, one item per option.</summary>
+    private SelectorBar CreateSegmentedPicker(ulong handle)
+    {
+        var bar = new SelectorBar();
+        bar.SelectionChanged += (_, _) =>
+        {
+            if (_isApplyingProperties || bar.SelectedItem is null) return;
+            var index = bar.Items.IndexOf(bar.SelectedItem);
+            if (index >= 0) _events.SendSelectionChanged(handle, index);
+        };
+        return bar;
+    }
+
+    private static void ApplySegmentedPicker(SelectorBar bar, TepWinUIWidgetNode node)
+    {
+        var options = node.Options ?? Array.Empty<string>();
+        if (bar.Items.Count != options.Count || bar.Items.Select(i => i.Text).Where((t, i) => t != options[i]).Any())
+        {
+            bar.Items.Clear();
+            foreach (var option in options) bar.Items.Add(new SelectorBarItem { Text = option });
+        }
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(bar, node.Title ?? string.Empty);
+        if (node.SelectedIndex >= 0 && node.SelectedIndex < bar.Items.Count && !ReferenceEquals(bar.SelectedItem, bar.Items[node.SelectedIndex]))
+        {
+            bar.SelectedItem = bar.Items[node.SelectedIndex];
+        }
+    }
+
+    /// <summary>.pickerStyle(.inline): the options laid out as radio buttons under the label.</summary>
+    private RadioButtons CreateInlinePicker(ulong handle)
+    {
+        var radios = new RadioButtons();
+        radios.SelectionChanged += (_, _) =>
+        {
+            if (!_isApplyingProperties && radios.SelectedIndex >= 0 && radios.IsLoaded) _events.SendSelectionChanged(handle, radios.SelectedIndex);
+        };
+        // RadioButtons drops a selection made before its items are realized; restore it on load.
+        radios.Loaded += (_, _) =>
+        {
+            if (radios.Tag is int wanted && radios.SelectedIndex != wanted)
+            {
+                _isApplyingProperties = true;
+                try { radios.SelectedIndex = wanted; } finally { _isApplyingProperties = false; }
+            }
+        };
+        return radios;
+    }
+
+    private static void ApplyInlinePicker(RadioButtons radios, TepWinUIWidgetNode node)
+    {
+        radios.Header = string.IsNullOrEmpty(node.Title) ? null : node.Title;
+        var options = node.Options ?? Array.Empty<string>();
+        if (radios.ItemsSource is not IReadOnlyList<string> current || !current.SequenceEqual(options))
+        {
+            radios.ItemsSource = options.ToList();
+        }
+        radios.Tag = node.SelectedIndex;
+        if (node.SelectedIndex >= 0 && node.SelectedIndex < options.Count) radios.SelectedIndex = node.SelectedIndex;
+    }
+
+    // ---- TextField styles -------------------------------------------------------------------
+
+    private static readonly string[] PlainTextBoxKeys =
+    {
+        "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused", "TextControlBackgroundDisabled",
+        "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused", "TextControlBorderBrushDisabled",
+    };
+
+    /// <summary>
+    /// .textFieldStyle(.plain): no box, no border, no focus underline (lightweight styling
+    /// resources, set before the template applies). .roundedBorder / automatic: the Fluent box.
+    /// </summary>
+    private static void ApplyTextFieldStyle(TextBox box, string? style)
+    {
+        var plain = style == "plain";
+        foreach (var key in PlainTextBoxKeys)
+        {
+            if (plain) box.Resources[key] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            else box.Resources.Remove(key);
+        }
+        if (plain)
+        {
+            box.BorderThickness = new Thickness(0);
+            box.Padding = new Thickness(0, 4, 0, 4);
+        }
+        else
+        {
+            box.ClearValue(Control.BorderThicknessProperty);
+            box.ClearValue(Control.PaddingProperty);
+        }
+    }
+
+    // ---- List styles ------------------------------------------------------------------------
+
+    /// <summary>
+    /// .listStyle: inset / insetGrouped / grouped draw the rows on a rounded card inset from
+    /// the edges; sidebar uses compact rows on the pane background; plain / automatic are flush.
+    /// </summary>
+    private void ApplyListStyle(TepWinUIWidgetNode node, Panel list)
+    {
+        if (list is not StackPanel stack) return;
+        switch (node.ListStyle)
+        {
+            case "inset":
+            case "insetGrouped":
+            case "grouped":
+                stack.Background = ThemeBrush("CardBackgroundFillColorDefaultBrush");
+                stack.BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush");
+                stack.BorderThickness = new Thickness(1);
+                stack.CornerRadius = new CornerRadius(8);
+                stack.Padding = new Thickness(4);
+                stack.Margin = node.ListStyle == "grouped" ? new Thickness(0) : new Thickness(12, 4, 12, 4);
+                break;
+            case "sidebar":
+                stack.Background = null;
+                stack.BorderThickness = new Thickness(0);
+                stack.CornerRadius = new CornerRadius(0);
+                stack.Padding = new Thickness(4, 0, 4, 0);
+                stack.Spacing = 2;
+                break;
+            default:
+                if (node.BackgroundHex is null) stack.ClearValue(Panel.BackgroundProperty);
+                stack.ClearValue(StackPanel.BorderThicknessProperty);
+                stack.ClearValue(StackPanel.CornerRadiusProperty);
+                if (node.Padding is null) stack.ClearValue(StackPanel.PaddingProperty);
+                break;
+        }
+    }
+
+    // ---- Tint -------------------------------------------------------------------------------
+
+    // Lightweight-styling keys that carry the accent color in the Fluent control templates;
+    // set on a view, they apply to the controls inside it (resource lookup walks up the tree).
+    private static readonly string[] TintKeys =
+    {
+        "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed",
+        "ToggleSwitchFillOn", "ToggleSwitchFillOnPointerOver", "ToggleSwitchFillOnPressed",
+        "ToggleSwitchStrokeOn", "ToggleSwitchStrokeOnPointerOver", "ToggleSwitchStrokeOnPressed",
+        "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed",
+        "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed",
+        "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckBackgroundFillCheckedPointerOver", "CheckBoxCheckBackgroundFillCheckedPressed",
+        "CheckBoxCheckBackgroundStrokeChecked", "CheckBoxCheckBackgroundStrokeCheckedPointerOver", "CheckBoxCheckBackgroundStrokeCheckedPressed",
+        "RadioButtonOuterEllipseCheckedFill", "RadioButtonOuterEllipseCheckedFillPointerOver", "RadioButtonOuterEllipseCheckedFillPressed",
+        "RadioButtonOuterEllipseCheckedStroke", "RadioButtonOuterEllipseCheckedStrokePointerOver", "RadioButtonOuterEllipseCheckedStrokePressed",
+        "HyperlinkButtonForeground", "HyperlinkButtonForegroundPointerOver", "HyperlinkButtonForegroundPressed",
+        "SelectorBarSelectedPillBackground", "SelectorBarItemPillFill",
+        "ProgressBarForeground", "ProgressRingForegroundThemeBrush",
+    };
+
+    private readonly HashSet<FrameworkElement> _tinted = new();
+
+    /// <summary>.tint(_:): the accent color of the controls in this view.</summary>
+    private void ApplyTint(FrameworkElement element, string? tintHex)
+    {
+        if (BrushFrom(tintHex) is not { } brush)
+        {
+            if (_tinted.Remove(element))
+            {
+                foreach (var key in TintKeys) element.Resources.Remove(key);
+                if (element is ProgressBar or ProgressRing) ((Control)element).ClearValue(Control.ForegroundProperty);
+            }
+            return;
+        }
+        _tinted.Add(element);
+        foreach (var key in TintKeys) element.Resources[key] = brush;
+        if (element is ProgressBar or ProgressRing) ((Control)element).Foreground = brush;
+    }
+
+    // ---- Images -----------------------------------------------------------------------------
+
+    private static readonly string[] ImageExtensions = { "", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg" };
+
+    /// <summary>
+    /// Image(_ name:) loads Assets/&lt;name&gt;(.png|.jpg|…) next to the app; Image(filePath:) and URL
+    /// images load from their location. Not resizable: natural size; .resizable(): fills its frame;
+    /// with .aspectRatio(contentMode: .fit/.fill): Uniform / UniformToFill (cropped to the frame).
+    /// </summary>
+    private static void ApplyImageSource(Microsoft.UI.Xaml.Controls.Image img, TepWinUIWidgetNode node)
+    {
+        img.Stretch = !node.ImageResizable ? Stretch.None : node.ImageContentMode switch
+        {
+            "fit" => Stretch.Uniform,
+            "fill" => Stretch.UniformToFill,
+            _ => Stretch.Fill,
+        };
+        if (!string.IsNullOrEmpty(node.ImageDataBase64)) return; // decoded by the caller
+        var location = ResolveImageLocation(node);
+        if (location is null || string.Equals(img.Tag as string, location, StringComparison.Ordinal)) return;
+        if (Uri.TryCreate(location, UriKind.Absolute, out var uri))
+        {
+            img.Source = location.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? new SvgImageSource(uri) : new BitmapImage(uri);
+            img.Tag = location;
+        }
+    }
+
+    private static string? ResolveImageLocation(TepWinUIWidgetNode node)
+    {
+        if (!string.IsNullOrEmpty(node.UrlString))
+        {
+            var url = node.UrlString!;
+            if (Uri.TryCreate(url, UriKind.Absolute, out var u) && !u.IsFile) return url;
+            var path = Path.IsPathRooted(url) ? url : Path.Combine(AppContext.BaseDirectory, url);
+            return new Uri(path).AbsoluteUri;
+        }
+        if (string.IsNullOrEmpty(node.ImageName)) return null;
+        foreach (var folder in new[] { Path.Combine(AppContext.BaseDirectory, "Assets"), AppContext.BaseDirectory })
+        {
+            foreach (var ext in ImageExtensions)
+            {
+                var candidate = Path.Combine(folder, node.ImageName + ext);
+                if (File.Exists(candidate)) return new Uri(candidate).AbsoluteUri;
+            }
+        }
+        return null;
+    }
+
+    // ---- Badges -----------------------------------------------------------------------------
+
+    private static InfoBadge MakeBadge(string text) =>
+        int.TryParse(text, out var n) ? new InfoBadge { Value = n } : new InfoBadge(); // non-numeric: a dot
+
+    private static bool IsTabContent(TepWinUIWidgetNode? parent) => parent?.Kind == "tabView";
+
+    /// <summary>
+    /// .badge on a TabView tab's content badges its navigation item; on any other view (list
+    /// rows) an InfoBadge at the trailing edge (SyncShadow's overlay host).
+    /// </summary>
+    private void SyncBadges()
+    {
+        foreach (var node in _store.Nodes.Values)
+        {
+            if (node.Kind != "tabView" || !_elements.TryGetValue(node.Handle, out var el) || el is not NavigationView nav) continue;
+            var children = node.SafeChildren;
+            for (var i = 0; i < nav.MenuItems.Count && i < children.Count; i++)
+            {
+                if (nav.MenuItems[i] is not NavigationViewItem item) continue;
+                // The overlay may have been made before the node knew it was a tab's content.
+                if (_decorations.TryGetValue(children[i], out var d) && d.ShadowHost is { } host)
+                    foreach (var stale in host.Children.OfType<InfoBadge>().ToList()) host.Children.Remove(stale);
+                var text = _store.Nodes.TryGetValue(children[i], out var c) ? c.BadgeText : null;
+                var current = item.InfoBadge is { } b ? (b.Value >= 0 ? b.Value.ToString() : "•") : null;
+                var wanted = text is null ? null : (int.TryParse(text, out var n) ? n.ToString() : "•");
+                if (current != wanted) item.InfoBadge = text is null ? null : MakeBadge(text);
+            }
+        }
+    }
+}

@@ -1,0 +1,349 @@
+package dev.tepui.android
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import org.json.JSONObject
+
+/**
+ * Theme-aware wire color carrying both the light-theme RGBA fallback and an optional
+ * `ColorValue.Semantic` token so Jetpack Compose resolves theme-dependent styles
+ * against the active [MaterialTheme.colorScheme] in Light and Dark Mode.
+ */
+data class TepColor(
+    val fallback: Color,
+    val semantic: String? = null,
+) {
+    fun resolve(colorScheme: ColorScheme): Color = when (semantic) {
+        "primary" -> colorScheme.onSurface.copy(alpha = fallback.alpha)
+        "secondary" -> colorScheme.onSurfaceVariant
+        "tertiary" -> {
+            val alpha = if (fallback.alpha < 0.4f) fallback.alpha.coerceIn(0.25f, 1f) else 0.65f
+            colorScheme.onSurfaceVariant.copy(alpha = alpha)
+        }
+        "accent" -> colorScheme.primary.copy(alpha = fallback.alpha)
+        "background" -> colorScheme.surface.copy(alpha = fallback.alpha)
+        "secondaryBackground" -> colorScheme.surfaceVariant.copy(alpha = fallback.alpha)
+        "tertiaryBackground" -> colorScheme.surfaceContainerHigh.copy(alpha = fallback.alpha)
+        "material" -> colorScheme.surfaceContainer.copy(alpha = fallback.alpha.coerceIn(0f, 1f))
+        "separator" -> colorScheme.outlineVariant
+        else -> fallback
+    }
+}
+
+data class TepInsets(
+    val top: Float = 0f,
+    val leading: Float = 0f,
+    val bottom: Float = 0f,
+    val trailing: Float = 0f,
+)
+
+data class TepGradientStop(
+    val color: TepColor,
+    val location: Float,
+)
+
+data class TepWidgetNode(
+    val handle: Long,
+    val kind: String,
+    val text: String? = null,
+    val title: String? = null,
+    val placeholder: String? = null,
+    val subtitle: String? = null,
+    val materialIcon: String? = null,
+    val isOn: Boolean = false,
+    val hasDoubleValue: Boolean = false,
+    val doubleValue: Double = 0.0,
+    val rangeLower: Double = 0.0,
+    val rangeUpper: Double = 1.0,
+    val stepValue: Double = 1.0,
+    val urlString: String? = null,
+    val isExpanded: Boolean = true,
+    val buttonRole: String? = null,
+    val buttonStyle: String? = null,
+    val pickerStyle: String? = null,
+    val tabViewStyle: String? = null,
+    val gestureKind: String? = null,
+    val nativeViewType: String? = null,
+    val spacingDp: Float = 8f,
+    val minLengthDp: Float? = null,
+    val padding: TepInsets? = null,
+    val paddingInsideBackground: Boolean = false,
+    val toolbarPlacement: String? = null,
+    val widthDp: Float? = null,
+    val heightDp: Float? = null,
+    val minWidthDp: Float? = null,
+    val maxWidthDp: Float? = null,
+    val minHeightDp: Float? = null,
+    val maxHeightDp: Float? = null,
+    val fillMaxWidth: Boolean = false,
+    val fillMaxHeight: Boolean = false,
+    val horizontalAlignment: String? = null,
+    val verticalAlignment: String? = null,
+    val alignment: String? = null,
+    val textAlignment: String? = null,
+    val scrollAxes: String? = null,
+    val fontSizeSp: Float? = null,
+    val isBold: Boolean = false,
+    val isItalic: Boolean = false,
+    val isMonospaced: Boolean = false,
+    val lineLimit: Int? = null,
+    val foregroundColor: TepColor? = null,
+    val backgroundColor: TepColor? = null,
+    val fillColor: TepColor? = null,
+    val tintColor: TepColor? = null,
+    val borderColor: TepColor? = null,
+    val borderWidthDp: Float? = null,
+    val shapeKind: String? = null,
+    val strokeColor: TepColor? = null,
+    val strokeWidthDp: Float? = null,
+    val cornerRadiusDp: Float? = null,
+    val shadowColor: TepColor? = null,
+    val shadowRadiusDp: Float? = null,
+    val opacity: Float = 1f,
+    val isDisabled: Boolean = false,
+    val isFocused: Boolean = false,
+    val isSelected: Boolean = false,
+    val accessibilityLabel: String? = null,
+    val accessibilityHint: String? = null,
+    val accessibilityValue: String? = null,
+    val accessibilityHidden: Boolean = false,
+    val accessibilityIdentifier: String? = null,
+    val navigationTitle: String? = null,
+    val canGoBack: Boolean = false,
+    val navigationDepth: Int = 0,
+    val gridColumnCount: Int? = null,
+    val gridColumnSpecs: List<String> = emptyList(),
+    val gridHorizontalSpacingDp: Float? = null,
+    val columnTitles: List<String> = emptyList(),
+    val sortColumnIndex: Int? = null,
+    val sortAscending: Boolean = true,
+    val options: List<String> = emptyList(),
+    val tabIcons: List<String> = emptyList(),
+    val selectedIndex: Int = 0,
+    val isPresented: Boolean = false,
+    val alertTitle: String? = null,
+    val alertMessage: String? = null,
+    val badgeText: String? = null,
+    val gradientStops: List<TepGradientStop> = emptyList(),
+    val gradientStartX: Float? = null,
+    val gradientStartY: Float? = null,
+    val gradientEndX: Float? = null,
+    val gradientEndY: Float? = null,
+    val canvasCommandsJson: String? = null,
+    val imageDataBase64: String? = null,
+    val imageContentMode: String? = null,
+    val children: List<Long> = emptyList(),
+)
+
+/**
+ * Reactive Jetpack Compose widget store backed by [mutableStateMapOf].
+ *
+ * When [applyMutationBatchJson] processes a batched JSON diff from Swift `TepCore`,
+ * only modified entries in [nodes] change—causing Compose to recompose solely those widgets.
+ */
+class TepStore {
+    val nodes = mutableStateMapOf<Long, TepWidgetNode>()
+    var rootHandle by mutableStateOf<Long?>(null)
+
+    fun applyMutationBatchJson(json: String) {
+        if (json.isBlank()) return
+        val batch = JSONObject(json)
+        val mutations = batch.optJSONArray("mutations") ?: return
+        for (i in 0 until mutations.length()) {
+            val item = mutations.getJSONObject(i)
+            when (item.optString("op")) {
+                "create" -> {
+                    val handle = item.getLong("handle")
+                    val payload = item.getJSONObject("widget")
+                    nodes[handle] = parseWidget(handle, payload, existingChildren = emptyList())
+                }
+                "update" -> {
+                    val handle = item.getLong("handle")
+                    val payload = item.getJSONObject("widget")
+                    val prevChildren = nodes[handle]?.children ?: emptyList()
+                    nodes[handle] = parseWidget(handle, payload, existingChildren = prevChildren)
+                }
+                "destroy" -> {
+                    val handle = item.getLong("handle")
+                    nodes.remove(handle)
+                }
+                "setChildren" -> {
+                    val parent = item.getLong("handle")
+                    val arr = item.optJSONArray("children")
+                    val childList = buildList {
+                        if (arr != null) {
+                            for (j in 0 until arr.length()) {
+                                add(arr.getLong(j))
+                            }
+                        }
+                    }
+                    nodes[parent]?.let { existing ->
+                        nodes[parent] = existing.copy(children = childList)
+                    }
+                }
+                "setRoot" -> {
+                    rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
+                }
+            }
+        }
+    }
+
+    private fun parseWidget(handle: Long, obj: JSONObject, existingChildren: List<Long>): TepWidgetNode {
+        val paddingObj = obj.optJSONObject("padding")
+        val padding = paddingObj?.let {
+            TepInsets(
+                top = it.optDouble("top", 0.0).toFloat(),
+                leading = it.optDouble("leading", 0.0).toFloat(),
+                bottom = it.optDouble("bottom", 0.0).toFloat(),
+                trailing = it.optDouble("trailing", 0.0).toFloat(),
+            )
+        }
+
+        val cols = buildList {
+            obj.optJSONArray("columnTitles")?.let { arr ->
+                for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }
+        val gridSpecs = buildList {
+            obj.optJSONArray("gridColumnSpecs")?.let { arr ->
+                for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }
+        val opts = buildList {
+            obj.optJSONArray("options")?.let { arr ->
+                for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }
+        val tabIcons = buildList {
+            obj.optJSONArray("tabIcons")?.let { arr ->
+                for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }
+        val stops = buildList {
+            obj.optJSONArray("gradientStops")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val item = arr.getJSONObject(i)
+                    val color = parseColor(item.optJSONObject("color"))
+                    if (color != null) {
+                        add(TepGradientStop(color = color, location = item.optDouble("location", 0.0).toFloat()))
+                    }
+                }
+            }
+        }
+        val canvasCommandsJson = obj.optJSONArray("canvasCommands")?.toString()
+
+        return TepWidgetNode(
+            handle = handle,
+            kind = obj.optString("kind"),
+            text = obj.optStringOrNull("text"),
+            title = obj.optStringOrNull("title"),
+            placeholder = obj.optStringOrNull("placeholder"),
+            subtitle = obj.optStringOrNull("subtitle"),
+            materialIcon = obj.optStringOrNull("materialIcon"),
+            isOn = obj.optBoolean("isOn", false),
+            hasDoubleValue = obj.optBoolean("hasDoubleValue", obj.has("doubleValue")),
+            doubleValue = obj.optDouble("doubleValue", 0.0),
+            rangeLower = obj.optDouble("rangeLower", 0.0),
+            rangeUpper = obj.optDouble("rangeUpper", 1.0),
+            stepValue = obj.optDouble("stepValue", 1.0),
+            urlString = obj.optStringOrNull("urlString"),
+            isExpanded = obj.optBoolean("isExpanded", true),
+            buttonRole = obj.optStringOrNull("buttonRole"),
+            buttonStyle = obj.optStringOrNull("buttonStyle"),
+            pickerStyle = obj.optStringOrNull("pickerStyle"),
+            tabViewStyle = obj.optStringOrNull("tabViewStyle"),
+            gestureKind = obj.optStringOrNull("gestureKind"),
+            nativeViewType = obj.optStringOrNull("nativeViewType"),
+            spacingDp = obj.optDouble("spacing", 8.0).toFloat(),
+            minLengthDp = if (obj.has("minLength")) obj.optDouble("minLength").toFloat() else null,
+            padding = padding,
+            paddingInsideBackground = obj.optBoolean("paddingInsideBackground", false),
+            toolbarPlacement = obj.optStringOrNull("toolbarPlacement"),
+            widthDp = if (obj.has("width")) obj.optDouble("width").toFloat() else null,
+            heightDp = if (obj.has("height")) obj.optDouble("height").toFloat() else null,
+            minWidthDp = if (obj.has("minWidth")) obj.optDouble("minWidth").toFloat() else null,
+            maxWidthDp = if (obj.has("maxWidth")) obj.optDouble("maxWidth").toFloat() else null,
+            minHeightDp = if (obj.has("minHeight")) obj.optDouble("minHeight").toFloat() else null,
+            maxHeightDp = if (obj.has("maxHeight")) obj.optDouble("maxHeight").toFloat() else null,
+            fillMaxWidth = obj.optBoolean("fillMaxWidth", false),
+            fillMaxHeight = obj.optBoolean("fillMaxHeight", false),
+            horizontalAlignment = obj.optStringOrNull("horizontalAlignment"),
+            verticalAlignment = obj.optStringOrNull("verticalAlignment"),
+            alignment = obj.optStringOrNull("alignment"),
+            textAlignment = obj.optStringOrNull("textAlignment"),
+            scrollAxes = obj.optStringOrNull("scrollAxes"),
+            fontSizeSp = if (obj.has("fontSize")) obj.optDouble("fontSize").toFloat() else null,
+            isBold = obj.optBoolean("isBold", false) || obj.optString("fontWeight") in listOf("bold", "semibold", "heavy", "black"),
+            isItalic = obj.optBoolean("isItalic", false),
+            isMonospaced = obj.optBoolean("isMonospaced", false),
+            lineLimit = if (obj.has("lineLimit")) obj.optInt("lineLimit") else null,
+            foregroundColor = parseColor(obj.optJSONObject("foreground")),
+            backgroundColor = parseColor(obj.optJSONObject("background")),
+            fillColor = parseColor(obj.optJSONObject("fillColor")),
+            tintColor = parseColor(obj.optJSONObject("tint")),
+            borderColor = parseColor(obj.optJSONObject("borderColor")),
+            borderWidthDp = if (obj.has("borderWidth")) obj.optDouble("borderWidth").toFloat() else null,
+            shapeKind = obj.optStringOrNull("shapeKind"),
+            strokeColor = parseColor(obj.optJSONObject("strokeColor")),
+            strokeWidthDp = if (obj.has("strokeWidth")) obj.optDouble("strokeWidth").toFloat() else null,
+            cornerRadiusDp = if (obj.has("cornerRadius")) obj.optDouble("cornerRadius").toFloat() else null,
+            shadowColor = parseColor(obj.optJSONObject("shadowColor")),
+            shadowRadiusDp = if (obj.has("shadowRadius")) obj.optDouble("shadowRadius").toFloat() else null,
+            opacity = obj.optDouble("opacity", 1.0).toFloat(),
+            isDisabled = obj.optBoolean("isDisabled", false),
+            isFocused = obj.optBoolean("isFocused", false),
+            isSelected = obj.optBoolean("isSelected", false),
+            accessibilityLabel = obj.optStringOrNull("accessibilityLabel"),
+            accessibilityHint = obj.optStringOrNull("accessibilityHint"),
+            accessibilityValue = obj.optStringOrNull("accessibilityValue"),
+            accessibilityHidden = obj.optBoolean("accessibilityHidden", false),
+            accessibilityIdentifier = obj.optStringOrNull("accessibilityIdentifier"),
+            navigationTitle = obj.optStringOrNull("navigationTitle"),
+            canGoBack = obj.optBoolean("canGoBack", false),
+            navigationDepth = obj.optInt("navigationDepth", 0),
+            gridColumnCount = if (obj.has("gridColumnCount")) obj.optInt("gridColumnCount") else null,
+            gridColumnSpecs = gridSpecs,
+            gridHorizontalSpacingDp = if (obj.has("gridHorizontalSpacing")) obj.optDouble("gridHorizontalSpacing").toFloat() else null,
+            columnTitles = cols,
+            sortColumnIndex = if (obj.has("sortColumnIndex")) obj.optInt("sortColumnIndex") else null,
+            sortAscending = obj.optBoolean("sortAscending", true),
+            options = opts,
+            tabIcons = tabIcons,
+            selectedIndex = obj.optInt("selectedIndex", 0),
+            isPresented = obj.optBoolean("isPresented", false),
+            alertTitle = obj.optStringOrNull("alertTitle"),
+            alertMessage = obj.optStringOrNull("alertMessage"),
+            badgeText = obj.optStringOrNull("badgeText"),
+            gradientStops = stops,
+            gradientStartX = if (obj.has("gradientStartX")) obj.optDouble("gradientStartX").toFloat() else null,
+            gradientStartY = if (obj.has("gradientStartY")) obj.optDouble("gradientStartY").toFloat() else null,
+            gradientEndX = if (obj.has("gradientEndX")) obj.optDouble("gradientEndX").toFloat() else null,
+            gradientEndY = if (obj.has("gradientEndY")) obj.optDouble("gradientEndY").toFloat() else null,
+            canvasCommandsJson = canvasCommandsJson,
+            imageDataBase64 = obj.optStringOrNull("imageDataBase64"),
+            imageContentMode = obj.optStringOrNull("imageContentMode"),
+            children = existingChildren,
+        )
+    }
+
+    private fun parseColor(obj: JSONObject?): TepColor? {
+        if (obj == null) return null
+        val fallback = Color(
+            red = obj.optDouble("r", 0.0).toFloat().coerceIn(0f, 1f),
+            green = obj.optDouble("g", 0.0).toFloat().coerceIn(0f, 1f),
+            blue = obj.optDouble("b", 0.0).toFloat().coerceIn(0f, 1f),
+            alpha = obj.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f),
+        )
+        return TepColor(
+            fallback = fallback,
+            semantic = obj.optStringOrNull("semantic"),
+        )
+    }
+
+    private fun JSONObject.optStringOrNull(key: String): String? =
+        if (has(key) && !isNull(key)) optString(key) else null
+}

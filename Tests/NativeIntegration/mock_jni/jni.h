@@ -1,6 +1,6 @@
-#ifndef STRATA_MOCK_JNI_H
-#define STRATA_MOCK_JNI_H
-#define STRATA_MOCK_JNI 1
+#ifndef TEPUI_MOCK_JNI_H
+#define TEPUI_MOCK_JNI_H
+#define TEPUI_MOCK_JNI 1
 
 #include <stddef.h>
 #include <stdint.h>
@@ -23,4 +23,4 @@ struct JNINativeInterface_ {
     void (*ReleaseStringUTFChars)(JNIEnv *env, jstring string, const char *utf);
 };
 
-#endif // STRATA_MOCK_JNI_H
+#endif // TEPUI_MOCK_JNI_H

@@ -6,32 +6,32 @@ let includeSwiftUIShim: Bool = {
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     return true
     #else
-    return ProcessInfo.processInfo.environment["STRATA_SWIFTUI_SHIM"] == "1"
+    return ProcessInfo.processInfo.environment["TEPUI_SWIFTUI_SHIM"] == "1"
     #endif
 }()
 
-var strataGTKDependencies: [Target.Dependency] = ["StrataCore"]
+var tepGTKDependencies: [Target.Dependency] = ["TepCore"]
 #if os(Linux)
-strataGTKDependencies.append(.target(name: "CGTK4Adwaita", condition: .when(platforms: [.linux])))
+tepGTKDependencies.append(.target(name: "CGTK4Adwaita", condition: .when(platforms: [.linux])))
 #endif
 
 var dropInSampleDependencies: [Target.Dependency] = [
-    .target(name: "StrataUI", condition: .when(platforms: [.android, .windows, .linux])),
+    .target(name: "TepUI", condition: .when(platforms: [.android, .windows, .linux])),
 ]
 var dropInSampleSwiftSettings: [SwiftSetting] = [
     .unsafeFlags(
-        ["-module-alias", "SwiftUI=StrataUI"],
+        ["-module-alias", "SwiftUI=TepUI"],
         .when(platforms: [.android, .windows, .linux])
     ),
 ]
 var testDependencies: [Target.Dependency] = [
-    "StrataCore",
-    "StrataAdaptive",
-    "StrataAndroid",
-    "StrataWinUI",
-    "StrataGTK",
-    "StrataUI",
-    "StrataCLICore",
+    "TepCore",
+    "TepAdaptive",
+    "TepAndroid",
+    "TepWinUI",
+    "TepGTK",
+    "TepUI",
+    "TepCLICore",
     "DropInSwiftUISample",
 ]
 #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
@@ -42,62 +42,62 @@ var packageTargets: [Target] = [
     // Platform-agnostic SwiftUI API surface, declarative-to-imperative reconciler,
     // state/observation tracking, layout solver, and headless MockBackend.
     .target(
-        name: "StrataCore",
-        dependencies: ["CStrataRuntimeShims"],
-        path: "Sources/StrataCore"
+        name: "TepCore",
+        dependencies: ["CTepRuntimeShims"],
+        path: "Sources/TepCore"
     ),
     // Tiny C shim exposing the Swift runtime's non-trapping executor-isolation query, used by
-    // `StrataUIThread` to reject off-thread C-ABI calls instead of crashing the host process.
+    // `TepUIThread` to reject off-thread C-ABI calls instead of crashing the host process.
     .target(
-        name: "CStrataRuntimeShims",
-        path: "Sources/CStrataRuntimeShims"
+        name: "CTepRuntimeShims",
+        path: "Sources/CTepRuntimeShims"
     ),
-    // Shared Layer-2 Adaptive Foundation for StrataCore (Windows/Linux/Android/headless):
+    // Shared Layer-2 Adaptive Foundation for TepCore (Windows/Linux/Android/headless):
     // PlatformCapabilities, AdaptiveShell, AdaptiveTable, AdaptiveActionBar.
     .target(
-        name: "StrataAdaptive",
-        dependencies: ["StrataCore"],
-        path: "Sources/StrataAdaptive"
+        name: "TepAdaptive",
+        dependencies: ["TepCore"],
+        path: "Sources/TepAdaptive"
     ),
     // Windows WinUI 3 backend (pure Swift via curated swift-winrt projections + C-ABI WinUI 3 host).
     .target(
-        name: "StrataWinUI",
-        dependencies: ["StrataCore"],
-        path: "Sources/StrataWinUI",
+        name: "TepWinUI",
+        dependencies: ["TepCore"],
+        path: "Sources/TepWinUI",
         exclude: ["README.md", "WinUIHost", "include"]
     ),
     // Linux GTK4 + libadwaita backend (pure Swift via direct C interop).
     .target(
-        name: "StrataGTK",
-        dependencies: strataGTKDependencies,
-        path: "Sources/StrataGTK",
+        name: "TepGTK",
+        dependencies: tepGTKDependencies,
+        path: "Sources/TepGTK",
         exclude: ["README.md"]
     ),
     // Android Jetpack Compose (Material 3) backend (native Swift via Swift SDK for Android + batched JNI).
     .target(
-        name: "StrataAndroid",
-        dependencies: ["StrataCore"],
-        path: "Sources/StrataAndroid",
+        name: "TepAndroid",
+        dependencies: ["TepCore"],
+        path: "Sources/TepAndroid",
         exclude: ["README.md", "Android", "include"]
     ),
     // Unified cross-platform umbrella:
     // - Apple (iOS/iPadOS/macOS): re-exports real Apple SwiftUI + Apple-native Adaptive views
-    // - Android: re-exports StrataCore + StrataAdaptive + StrataAndroid (or SkipFuseUI interop)
-    // - Windows / Linux: re-exports StrataCore + StrataAdaptive + native desktop backend
+    // - Android: re-exports TepCore + TepAdaptive + TepAndroid (or SkipFuseUI interop)
+    // - Windows / Linux: re-exports TepCore + TepAdaptive + native desktop backend
     .target(
-        name: "StrataUI",
+        name: "TepUI",
         dependencies: [
-            "StrataCore",
-            "StrataAdaptive",
-            .target(name: "StrataAndroid", condition: .when(platforms: [.android])),
-            .target(name: "StrataWinUI", condition: .when(platforms: [.windows])),
-            .target(name: "StrataGTK", condition: .when(platforms: [.linux])),
+            "TepCore",
+            "TepAdaptive",
+            .target(name: "TepAndroid", condition: .when(platforms: [.android])),
+            .target(name: "TepWinUI", condition: .when(platforms: [.windows])),
+            .target(name: "TepGTK", condition: .when(platforms: [.linux])),
         ],
-        path: "Sources/StrataUI"
+        path: "Sources/TepUI"
     ),
     // Unmodified `import SwiftUI` sample target:
     // - Compiles against real Apple SwiftUI on macOS/iOS
-    // - Compiles against StrataUI (via -module-alias SwiftUI=StrataUI) on Linux, Windows, and Android,
+    // - Compiles against TepUI (via -module-alias SwiftUI=TepUI) on Linux, Windows, and Android,
     //   including when cross-compiled from macOS with `--swift-sdk`.
     .target(
         name: "DropInSwiftUISample",
@@ -107,30 +107,30 @@ var packageTargets: [Target] = [
     ),
     .executableTarget(
         name: "CounterDemo",
-        dependencies: ["StrataCore", "StrataAdaptive"],
+        dependencies: ["TepCore", "TepAdaptive"],
         path: "Examples/CounterDemo"
     ),
-    // Cross-platform toolchain manager & build CLI (`strata doctor`, `strata sdk`, `strata build`).
+    // Cross-platform toolchain manager & build CLI (`tepui doctor`, `tepui sdk`, `tepui build`).
     .target(
-        name: "StrataCLICore",
-        path: "Sources/StrataCLICore"
+        name: "TepCLICore",
+        path: "Sources/TepCLICore"
     ),
     .executableTarget(
-        name: "strata",
-        dependencies: ["StrataCLICore"],
-        path: "Sources/StrataCLI"
+        name: "tepui",
+        dependencies: ["TepCLICore"],
+        path: "Sources/TepCLI"
     ),
-    // Live dynamic-library demo exporting C-ABI symbols (`strata_winui_*`, `strata_android_*`,
-    // and `strata_demo_create_*`) for end-to-end P/Invoke (Windows) and JNI (Linux/Android) tests.
+    // Live dynamic-library demo exporting C-ABI symbols (`tepui_winui_*`, `tepui_android_*`,
+    // and `tepui_demo_create_*`) for end-to-end P/Invoke (Windows) and JNI (Linux/Android) tests.
     .target(
-        name: "StrataApp",
-        dependencies: ["StrataCore", "StrataWinUI", "StrataAndroid"],
-        path: "Examples/StrataNativeDemo"
+        name: "TepApp",
+        dependencies: ["TepCore", "TepWinUI", "TepAndroid"],
+        path: "Examples/TepNativeDemo"
     ),
     .testTarget(
-        name: "StrataCoreTests",
+        name: "TepCoreTests",
         dependencies: testDependencies,
-        path: "Tests/StrataCoreTests"
+        path: "Tests/TepCoreTests"
     ),
 ]
 
@@ -138,7 +138,7 @@ if includeSwiftUIShim {
     packageTargets.append(
         .target(
             name: "SwiftUI",
-            dependencies: ["StrataUI"],
+            dependencies: ["TepUI"],
             path: "Sources/SwiftUIShim"
         )
     )
@@ -146,7 +146,7 @@ if includeSwiftUIShim {
     packageTargets.append(
         .target(
             name: "Combine",
-            dependencies: ["StrataCore"],
+            dependencies: ["TepCore"],
             path: "Sources/CombineShim"
         )
     )
@@ -167,21 +167,21 @@ packageTargets.append(
 packageTargets.append(
     .executableTarget(
         name: "GTK4Demo",
-        dependencies: ["DropInSwiftUISample", "StrataGTK"],
+        dependencies: ["DropInSwiftUISample", "TepGTK"],
         path: "Examples/GTK4Demo"
     )
 )
 #endif
 
 var packageProducts: [Product] = [
-    .library(name: "StrataUI", targets: ["StrataUI"]),
-    .library(name: "StrataCore", targets: ["StrataCore"]),
-    .library(name: "StrataAdaptive", targets: ["StrataAdaptive"]),
-    .library(name: "StrataWinUI", targets: ["StrataWinUI"]),
-    .library(name: "StrataGTK", targets: ["StrataGTK"]),
-    .library(name: "StrataAndroid", targets: ["StrataAndroid"]),
-    .library(name: "StrataApp", type: .dynamic, targets: ["StrataApp", "StrataWinUI", "StrataAndroid"]),
-    .executable(name: "strata", targets: ["strata"]),
+    .library(name: "TepUI", targets: ["TepUI"]),
+    .library(name: "TepCore", targets: ["TepCore"]),
+    .library(name: "TepAdaptive", targets: ["TepAdaptive"]),
+    .library(name: "TepWinUI", targets: ["TepWinUI"]),
+    .library(name: "TepGTK", targets: ["TepGTK"]),
+    .library(name: "TepAndroid", targets: ["TepAndroid"]),
+    .library(name: "TepApp", type: .dynamic, targets: ["TepApp", "TepWinUI", "TepAndroid"]),
+    .executable(name: "tepui", targets: ["tepui"]),
 ]
 
 if includeSwiftUIShim {
@@ -190,7 +190,7 @@ if includeSwiftUIShim {
 }
 
 let package = Package(
-    name: "StrataUI",
+    name: "TepUI",
     platforms: [
         .macOS(.v14),
         .iOS(.v17),

@@ -1,0 +1,520 @@
+// Core SwiftUI-compatible leaf and interactive primitive views.
+
+// MARK: - Text
+
+public struct Text: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public enum DateStyle: String, Equatable, Hashable, Sendable {
+        case time
+        case date
+        case relative
+        case offset
+        case timer
+    }
+
+    nonisolated public let content: String
+
+    nonisolated public init(_ content: String) {
+        self.content = content
+    }
+
+    nonisolated public init(verbatim content: String) {
+        self.content = content
+    }
+
+    nonisolated public init<S: StringProtocol>(_ content: S) {
+        self.content = String(content)
+    }
+
+    nonisolated public init<F: FormatStyle>(_ input: F.FormatInput, format: F) where F.FormatOutput == String {
+        self.content = format.format(input)
+    }
+
+    nonisolated public init(_ date: Date, style: Text.DateStyle) {
+        let formatter = DateFormatter()
+        switch style {
+        case .time:
+            formatter.dateStyle = .none
+            formatter.timeStyle = .short
+            self.content = formatter.string(from: date)
+        case .date:
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .none
+            self.content = formatter.string(from: date)
+        case .relative, .offset, .timer:
+            let seconds = Int(date.timeIntervalSinceNow.rounded())
+            self.content = "\(seconds)s"
+        }
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.text = content
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .text, properties: props)
+        )
+    }
+}
+
+// MARK: - Button
+
+public enum ButtonRole: String, Equatable, Hashable, Sendable {
+    case destructive
+    case cancel
+}
+
+public struct Button<LabelView: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let title: String?
+    public let systemImage: String?
+    public let role: ButtonRole?
+    public let action: @MainActor () -> Void
+    nonisolated(unsafe) private let customLabel: LabelView?
+
+    nonisolated public init(
+        role: ButtonRole? = nil,
+        action: @escaping @MainActor () -> Void,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        self.title = nil
+        self.systemImage = nil
+        self.role = role
+        self.action = action
+        self.customLabel = label()
+    }
+
+    nonisolated public init(
+        _ title: String,
+        role: ButtonRole? = nil,
+        action: @escaping @MainActor () -> Void
+    ) where LabelView == Text {
+        self.title = title
+        self.systemImage = nil
+        self.role = role
+        self.action = action
+        self.customLabel = nil
+    }
+
+    nonisolated public init(
+        _ title: String,
+        systemImage: String,
+        role: ButtonRole? = nil,
+        action: @escaping @MainActor () -> Void
+    ) where LabelView == TepCore.Label<Text, Image> {
+        self.title = title
+        self.systemImage = systemImage
+        self.role = role
+        self.action = action
+        self.customLabel = nil
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.title = title
+        props.systemImage = systemImage
+        props.buttonRole = role?.rawValue
+        modifiers.applying(to: &props, environment: environment)
+        let isDisabled = props.isDisabled ?? false
+        let actionClosure = action
+        let autoDismiss = environment.autoDismissOnButtonAction
+        let combinedAction: (@MainActor () -> Void)? = if isDisabled {
+            nil
+        } else {
+            { @MainActor in
+                actionClosure()
+                autoDismiss?()
+            }
+        }
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .button, properties: props),
+            action: combinedAction
+        )
+        if let customLabel {
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: customLabel,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+        }
+    }
+}
+
+// MARK: - Toggle
+
+public struct Toggle<LabelView: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let title: String
+    private let isOn: Binding<Bool>
+    nonisolated(unsafe) private let customLabel: LabelView?
+
+    nonisolated public init(_ title: String, isOn: Binding<Bool>) where LabelView == Text {
+        self.title = title
+        self.isOn = isOn
+        self.customLabel = nil
+    }
+
+    nonisolated public init(isOn: Binding<Bool>, @ViewBuilder label: () -> LabelView) {
+        self.title = ""
+        self.isOn = isOn
+        self.customLabel = label()
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.title = title
+        props.isOn = isOn.wrappedValue
+        modifiers.applying(to: &props, environment: environment)
+        let binding = isOn
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .toggle, properties: props),
+            boolChanged: { newValue in
+                binding.wrappedValue = newValue
+            }
+        )
+        if let customLabel {
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: customLabel,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+        }
+    }
+}
+
+// MARK: - TextField
+
+public struct TextField: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let placeholder: String
+    private let text: Binding<String>
+
+    nonisolated public init(_ placeholder: String, text: Binding<String>) {
+        self.placeholder = placeholder
+        self.text = text
+    }
+
+    nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?) {
+        self.placeholder = prompt?.content ?? title
+        self.text = text
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.placeholder = placeholder
+        props.text = text.wrappedValue
+        modifiers.applying(to: &props, environment: environment)
+        let binding = text
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .textField, properties: props),
+            action: modifiers.onSubmit,
+            textChanged: { newValue in
+                binding.wrappedValue = newValue
+            },
+            focusChanged: modifiers.focusChanged
+        )
+    }
+}
+
+// MARK: - Label
+
+public struct Label<Title: View, Icon: View>: View {
+    public let title: String
+    public let systemImage: String
+    nonisolated(unsafe) private let titleView: Title
+    nonisolated(unsafe) private let iconView: Icon
+
+    nonisolated public init(_ title: String, systemImage: String) where Title == Text, Icon == Image {
+        self.title = title
+        self.systemImage = systemImage
+        self.titleView = Text(title)
+        self.iconView = Image(systemName: systemImage)
+    }
+
+    nonisolated public init(@ViewBuilder title: () -> Title, @ViewBuilder icon: () -> Icon) {
+        self.title = ""
+        self.systemImage = ""
+        self.titleView = title()
+        self.iconView = icon()
+    }
+
+    public var body: some View {
+        HStack(spacing: 6) {
+            iconView
+            titleView
+        }
+    }
+}
+
+// MARK: - ProgressView, Divider, Spacer, Color
+
+public struct ProgressView: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let title: String?
+    public let value: Double?
+    public let total: Double?
+    private let customLabel: AnyView?
+
+    nonisolated public init(_ title: String? = nil) {
+        self.title = title
+        self.value = nil
+        self.total = nil
+        self.customLabel = nil
+    }
+
+    nonisolated public init(_ title: String? = nil, value: Double?, total: Double = 1.0) {
+        self.title = title
+        self.value = value
+        self.total = total
+        self.customLabel = nil
+    }
+
+    nonisolated public init<L: View>(@ViewBuilder label: () -> L) {
+        self.title = nil
+        self.value = nil
+        self.total = nil
+        self.customLabel = AnyView(label())
+    }
+
+    nonisolated public init<L: View>(value: Double?, total: Double = 1.0, @ViewBuilder label: () -> L) {
+        self.title = nil
+        self.value = value
+        self.total = total
+        self.customLabel = AnyView(label())
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.title = title
+        props.doubleValue = value
+        if let total {
+            props.rangeLower = 0
+            props.rangeUpper = total
+        }
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .progress, properties: props)
+        )
+        if let customLabel {
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: customLabel,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+        }
+    }
+}
+
+public struct Divider: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated public init() {}
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .divider, properties: props)
+        )
+    }
+}
+
+public struct Spacer: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated public let minLength: Double?
+
+    nonisolated public init(minLength: CGFloat? = nil) {
+        self.minLength = minLength.map(Double.init)
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.minLength = minLength
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .spacer, properties: props)
+        )
+    }
+}
+
+public struct Color: Equatable, Hashable, Sendable {
+    public let value: ColorValue
+
+    nonisolated public init(_ value: ColorValue) {
+        self.value = value
+    }
+
+    nonisolated public init(red: Double, green: Double, blue: Double, opacity: Double = 1.0) {
+        self.value = .rgba(red: red, green: green, blue: blue, opacity: opacity)
+    }
+
+    nonisolated public init(white: Double, opacity: Double = 1.0) {
+        self.value = .rgba(red: white, green: white, blue: white, opacity: opacity)
+    }
+
+    public struct Resolved: Equatable, Hashable, Sendable {
+        public var red: Float
+        public var green: Float
+        public var blue: Float
+        public var opacity: Float
+
+        public var linearRed: Float { red }
+        public var linearGreen: Float { green }
+        public var linearBlue: Float { blue }
+
+        nonisolated public init(red: Float, green: Float, blue: Float, opacity: Float = 1.0) {
+            self.red = red
+            self.green = green
+            self.blue = blue
+            self.opacity = opacity
+        }
+    }
+
+    nonisolated public func resolve(in environment: EnvironmentValues) -> Color.Resolved {
+        let r: Double
+        let g: Double
+        let b: Double
+        switch value.semantic {
+        case .primary:
+            let v: Double = environment.colorScheme == .dark ? 1.0 : 0.0
+            (r, g, b) = (v, v, v)
+        case .secondary:
+            let v: Double = environment.colorScheme == .dark ? 0.7 : 0.35
+            (r, g, b) = (v, v, v)
+        case .tertiary:
+            let v: Double = environment.colorScheme == .dark ? 0.5 : 0.55
+            (r, g, b) = (v, v, v)
+        default:
+            (r, g, b) = (value.red, value.green, value.blue)
+        }
+        return Color.Resolved(
+            red: Float(r),
+            green: Float(g),
+            blue: Float(b),
+            opacity: Float(value.opacity)
+        )
+    }
+
+    nonisolated public var gradient: AnyGradient {
+        AnyGradient(color: self)
+    }
+
+    /// Returns a copy of this `Color` with its opacity multiplied by `opacity`.
+    /// Declared directly on `Color` so `Color.black.opacity(0.2)` returns `Color`, not `ModifierView<Color>`.
+    nonisolated public func opacity(_ opacity: Double) -> Color {
+        var next = value
+        next.opacity = value.opacity * opacity
+        return Color(next)
+    }
+
+    public static let primary = Color(.primary)
+    public static let secondary = Color(.secondary)
+    public static let tertiary = Color(.tertiary)
+    public static let accentColor = Color(.accentColor)
+    public static let clear = Color(.clear)
+    public static let red = Color(.red)
+    public static let green = Color(.green)
+    public static let blue = Color(.blue)
+    public static let orange = Color(.orange)
+    public static let yellow = Color(.yellow)
+    public static let purple = Color(.purple)
+    public static let teal = Color(.teal)
+    public static let indigo = Color(.indigo)
+    public static let mint = Color(.mint)
+    public static let cyan = Color(.cyan)
+    public static let pink = Color(.pink)
+    public static let brown = Color(.brown)
+    public static let gray = Color(.gray)
+    public static let white = Color(.white)
+    public static let black = Color(.black)
+}
+
+extension Color: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.color = value
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .color, properties: props)
+        )
+    }
+}

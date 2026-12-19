@@ -1,19 +1,19 @@
-# SwiftBundler configuration template for StrataUI apps
+# SwiftBundler configuration template for TepUI apps
 # Copy to `Bundler.toml` at your SwiftPM package root and adjust product/identifier fields.
 
 format_version = 2
 
-[apps.StrataDemo]
-identifier = "dev.strataui.demo"
+[apps.TepDemo]
+identifier = "dev.tepui.demo"
 product = "GTK4Demo" # Replace with your executable target name
 version = "0.1.0"
 category = "public.app-category.productivity"
 
-[apps.StrataDemo.overlays.macos]
+[apps.TepDemo.overlays.macos]
 product = "CounterDemo" # Or your Apple SwiftUI executable target
 
-[apps.StrataDemo.overlays.linux]
+[apps.TepDemo.overlays.linux]
 product = "GTK4Demo"
 
-[apps.StrataDemo.overlays.windows]
+[apps.TepDemo.overlays.windows]
 product = "CounterDemo" # Or your Windows executable target

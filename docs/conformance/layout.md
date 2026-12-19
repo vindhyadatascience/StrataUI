@@ -2,13 +2,13 @@
 
 Platform-neutral cases for SwiftUI stack layout along the main axis: `Spacer`, flexible views
 and compression. Each case states what SwiftUI renders. Every backend is scored against the
-same expectation. All cases live in one view, `StrataSpacerDemoView`
-(`Examples/StrataNativeDemo/StrataNativeDemo.swift`):
+same expectation. All cases live in one view, `TepSpacerDemoView`
+(`Examples/TepNativeDemo/TepNativeDemo.swift`):
 
 | Target | Session export | How to run |
 | --- | --- | --- |
-| WinUI 3 (desktop) | `strata_demo_create_winui_spacer_session` | `StrataWinUI.Harness --scenario spacer` (automated; measures positions) |
-| Android phone / tablet / desktop | `strata_demo_create_android_spacer_session` | `Examples/AndroidDemo`: `StrataJniBridge.createSession("strata_demo_create_android_spacer_session")` |
+| WinUI 3 (desktop) | `tepui_demo_create_winui_spacer_session` | `TepWinUI.Harness --scenario spacer` (automated; measures positions) |
+| Android phone / tablet / desktop | `tepui_demo_create_android_spacer_session` | `Examples/AndroidDemo`: `TepJniBridge.createSession("tepui_demo_create_android_spacer_session")` |
 
 Every case sits inside `VStack(alignment: .leading, spacing: 16) { ... }.padding(16)`. A
 "row" below is that VStack's content width.
@@ -39,5 +39,5 @@ Also implied by the cases above, and checked on WinUI:
 | `layout.spacer.min-length` | pass | not run | not run | not run |
 | `layout.spacer.push-footer` | pass | not run | not run | not run |
 
-WinUI results come from the live harness on Windows 11 (`StrataStackLayoutPanel`). The Android
+WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). The Android
 columns are for the macOS session, which has the emulator and devices.

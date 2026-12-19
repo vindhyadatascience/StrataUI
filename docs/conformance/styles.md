@@ -1,7 +1,7 @@
 # Control styles, tint, badges and images (`styles.*`)
 
-Platform-neutral cases using `StrataStylesDemoView` (`Examples/StrataNativeDemo`). The view
-uses `Image("strata-sample")`, which loads `Assets/strata-sample.png` next to the app. The WinUI
+Platform-neutral cases using `TepStylesDemoView` (`Examples/TepNativeDemo`). The view
+uses `Image("tepui-sample")`, which loads `Assets/tepui-sample.png` next to the app. The WinUI
 harness generates that image: 160×80, red left half, blue right half.
 
 | Case | SwiftUI source | Expectation | WinUI 3 | Android |
@@ -12,9 +12,9 @@ harness generates that image: 160×80, red left half, blue right half.
 | `styles.tint` | `Toggle(…).tint(.orange)` | The control's accent (the switch's on track) is the tint color. | harness `styles` (lightweight accent resources) | not run |
 | `styles.list-inset` | `List { … }.listStyle(.inset)` | Rows sit on a rounded card inset from the edges. | harness `styles` | not run |
 | `styles.badge` | `Text("Inbox").badge(3)` in a List; `.tabItem { … }.badge(2)` | The row shows a 3 at its trailing edge, and the tab shows a 2. | harness `styles` (`InfoBadge`) | not run |
-| `styles.image-mode` | `Image("strata-sample").resizable().aspectRatio(contentMode: .fit / .fill).frame(width: 80, height: 60)` | Named images load. With `.fit` the whole image fits inside the frame; with `.fill` it covers the frame, and without `.clipped()` it overflows. | harness `styles` (`Stretch.Uniform` / `UniformToFill`) | not run |
+| `styles.image-mode` | `Image("tepui-sample").resizable().aspectRatio(contentMode: .fit / .fill).frame(width: 80, height: 60)` | Named images load. With `.fit` the whole image fits inside the frame; with `.fill` it covers the frame, and without `.clipped()` it overflows. | harness `styles` (`Stretch.Uniform` / `UniformToFill`) | not run |
 
-Entry points: `strata_demo_create_winui_styles_session`, `strata_demo_create_android_styles_session`.
+Entry points: `tepui_demo_create_winui_styles_session`, `tepui_demo_create_android_styles_session`.
 
 WinUI notes:
 - `.pickerStyle(.menu)` / `automatic` stays a `ComboBox`.

@@ -16,7 +16,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "StrataAndroidDemo"
+rootProject.name = "TepAndroidDemo"
 
-includeBuild("../../Sources/StrataAndroid/Android")
+includeBuild("../../Sources/TepAndroid/Android")
 include(":app")

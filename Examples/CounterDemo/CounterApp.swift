@@ -1,6 +1,6 @@
 import Observation
-import StrataAdaptive
-import StrataCore
+import TepAdaptive
+import TepCore
 
 @Observable
 @MainActor
@@ -25,7 +25,7 @@ struct CounterView: View {
 
     var body: some View {
         AdaptiveShell(
-            title: "StrataUI Demo",
+            title: "TepUI Demo",
             destinations: destinations,
             selection: $selectedSection
         ) { section in
@@ -70,7 +70,7 @@ struct CounterDemoMain {
         let backend = MockBackend()
         let reconciler = Reconciler(backend: backend)
 
-        let window = WindowGroup("StrataUI Counter", id: "main") {
+        let window = WindowGroup("TepUI Counter", id: "main") {
             CounterView(model: model)
         }
         window.mount(into: reconciler)

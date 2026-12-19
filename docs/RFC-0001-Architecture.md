@@ -1,4 +1,4 @@
-# RFC-0001: StrataUI Architecture
+# RFC-0001: TepUI Architecture
 
 - **Status:** Draft / Active Foundation (v0.1)
 - **License:** Apache-2.0
@@ -12,15 +12,15 @@ Modern multi-platform applications increasingly span **five** user-facing platfo
 - On **Android**, [Skip](https://skip.tools) (`SkipFuseUI` / `SkipUI`) compiles Swift natively and maps SwiftUI onto **Jetpack Compose**.
 - On **Windows and Linux**, teams must either drop native feel (Compose Multiplatform Desktop / Electron / WebViews), abandon Apple SwiftUI compatibility (`SwiftCrossUI`), or rewrite and maintain separate native C#/C++ UI codebases per OS.
 
-**StrataUI** closes this gap with five explicit design goals:
+**TepUI** closes this gap with five explicit design goals:
 
-1. **Zero Abstraction Tax on Apple:** On iOS, iPadOS, and macOS, `import StrataUI` re-exports Apple's `SwiftUI` directly. No wrapper views, no runtime overhead.
+1. **Zero Abstraction Tax on Apple:** On iOS, iPadOS, and macOS, `import TepUI` re-exports Apple's `SwiftUI` directly. No wrapper views, no runtime overhead.
 2. **First-Class Skip Compatibility:** API signatures, property wrappers, and modifiers align with Apple SwiftUI and `SkipFuseUI`, so shared views work across Apple, Android (via Skip), Windows, and Linux.
 3. **Genuinely Native Desktop Toolkits:**
    - **Windows 10/11:** Native **WinUI 3** (Windows App SDK) in pure Swift via curated `swift-winrt` projections—delivering authentic Fluent Design, Mica/Acrylic materials, native accessibility (UI Automation), and unpackaged self-contained or MSIX deployment.
    - **Linux:** Native **GTK4 + libadwaita** via direct Swift C interop—delivering authentic GNOME HIG adaptive navigation, native header bars, dialogs, theming, and AT-SPI accessibility.
 4. **Adaptive Mobile ↔ Desktop Semantics:** Treat SwiftUI's semantic containers (`NavigationSplitView`, `NavigationStack`, `TabView`, `.sheet`, `.toolbar`, `CommandGroup`, `WindowGroup`, `Table`, `.keyboardShortcut`) as **semantic intent** mapped onto each OS's idiomatic desktop counterparts rather than pixel-identical cloning.
-5. **Single Reconciler, Thin Backends:** Solve declarative-to-imperative reconciliation, observation tracking, structural identity, and layout negotiation **once** in platform-independent Swift (`StrataCore`), keeping `StrataWinUI` and `StrataGTK` thin, testable, and maintainable.
+5. **Single Reconciler, Thin Backends:** Solve declarative-to-imperative reconciliation, observation tracking, structural identity, and layout negotiation **once** in platform-independent Swift (`TepCore`), keeping `TepWinUI` and `TepGTK` thin, testable, and maintainable.
 
 ---
 
@@ -30,14 +30,14 @@ Skip's Android UI layer (`SkipUI`) benefits from a major structural tailwind: **
 
 **WinUI 3 and GTK4 are retained-mode, imperative widget trees.** Destroying and recreating live `UIElement` or `GtkWidget` subtrees on every state mutation loses keyboard focus, scroll offsets, text cursor selection, and native animations.
 
-Therefore, `StrataCore` implements a clean **Declarative-to-Imperative Reconciler**:
+Therefore, `TepCore` implements a clean **Declarative-to-Imperative Reconciler**:
 
 ```
 SwiftUI View Value Tree (ephemeral structs)
             │
             ▼
   ┌──────────────────────────────────────────────────────┐
-  │                 StrataCore                      │
+  │                 TepCore                      │
   │  1. Structural Identity (Path + Explicit .id)        │
   │  2. State & Environment Storage (@State, @Environment)│
   │  3. Observation Tracking (@Observable)               │
@@ -49,7 +49,7 @@ SwiftUI View Value Tree (ephemeral structs)
                  DesktopBackend Protocol
               ┌─────────────┴─────────────┐
               ▼                           ▼
-      StrataWinUI (WinUI 3)        StrataGTK (GTK4+Adw)
+      TepWinUI (WinUI 3)        TepGTK (GTK4+Adw)
 ```
 
 ### Core Reconciler Invariants
@@ -94,23 +94,23 @@ Both target toolkits fit this model surprisingly well:
 - **WinUI 3:** Custom `Panel` subclasses override `MeasureOverride(availableSize)` and `ArrangeOverride(finalSize)`.
 - **GTK4:** Custom `GtkLayoutManager` subclasses implement `measure(orientation, for_size)` and `allocate(width, height, baseline)`.
 
-`StrataCore` implements the pure-Swift SwiftUI layout math (`StackLayoutEngine`: `VStack`, `HStack`, `ZStack`, `Spacer` flexibility, `.padding`, `.frame(width:height:minWidth:idealWidth:maxWidth:...)`, alignment guides). Backends can:
+`TepCore` implements the pure-Swift SwiftUI layout math (`StackLayoutEngine`: `VStack`, `HStack`, `ZStack`, `Spacer` flexibility, `.padding`, `.frame(width:height:minWidth:idealWidth:maxWidth:...)`, alignment guides). Backends can:
 - Use native containers (`StackPanel`, `GtkBox`, `AdwNavigationSplitView`) for standard adaptive containers and chrome, **and**
-- Delegate custom SwiftUI layout constraints (flexibility ordering, `Spacer`, `.frame(maxWidth: .infinity)`, `GeometryReader`, `ViewThatFits`) directly to `StrataCore`'s solver via a thin native custom-layout hook.
+- Delegate custom SwiftUI layout constraints (flexibility ordering, `Spacer`, `.frame(maxWidth: .infinity)`, `GeometryReader`, `ViewThatFits`) directly to `TepCore`'s solver via a thin native custom-layout hook.
 
 ---
 
 ## 5. Desktop Backends
 
-### 5.1 Windows: `StrataWinUI` (WinUI 3 via Curated `swift-winrt` Projections)
+### 5.1 Windows: `TepWinUI` (WinUI 3 via Curated `swift-winrt` Projections)
 
-- **Pure Swift, No .NET Runtime:** Uses [`thebrowsercompany/swift-winrt`](https://github.com/thebrowsercompany/swift-winrt) to generate **curated, Swift 6-compatible WinRT projections** strictly for the Windows App SDK namespaces StrataUI needs (`Microsoft.UI.Xaml.*`, `Microsoft.UI.Dispatching`, `Microsoft.UI.Windowing`, `Windows.Foundation.*`).
+- **Pure Swift, No .NET Runtime:** Uses [`thebrowsercompany/swift-winrt`](https://github.com/thebrowsercompany/swift-winrt) to generate **curated, Swift 6-compatible WinRT projections** strictly for the Windows App SDK namespaces TepUI needs (`Microsoft.UI.Xaml.*`, `Microsoft.UI.Dispatching`, `Microsoft.UI.Windowing`, `Windows.Foundation.*`).
 - **Why Curated Projections (Not Full `swift-winui`):** The Browser Company's archived `swift-winui` repo recommends generating custom projections via `swift-winrt`. Scoping projections to the ~40–60 WinUI types we actually wrap keeps Swift-on-Windows compilation fast and allows tracking modern Windows App SDK releases (e.g. 1.6+ / 2.x).
 - **Styling & XAML Pragmatism:** Controls are instantiated imperatively in Swift, while `XamlReader.Load` is used selectively for WinUI features that require XAML markup (e.g. `DataTemplate`s, `ThemeResource` brushes, `MicaBackdrop` / `DesktopAcrylicBackdrop`).
 - **Deployment:** Supports both **unpackaged self-contained** (`WindowsPackageType=None`, `WindowsAppSDKSelfContained=true`—unzip and run with zero signing friction during development) and **MSIX** packaging for distribution.
 - **Main Threading:** `scheduleFlush` dispatches onto `Microsoft.UI.Dispatching.DispatcherQueue`.
 
-### 5.2 Linux: `StrataGTK` (GTK4 + libadwaita via Direct C Interop)
+### 5.2 Linux: `TepGTK` (GTK4 + libadwaita via Direct C Interop)
 
 - **Zero Bridge Overhead:** Swift calls `libgtk-4` and `libadwaita-1` directly via SwiftPM `systemLibrary` pkg-config targets (`CGTK4`, `CAdwaita`).
 - **True GNOME HIG Adaptive UI:** Built on `AdwApplication` and `AdwApplicationWindow`:
@@ -129,16 +129,16 @@ Both target toolkits fit this model surprisingly well:
 To make shared application code compile cleanly across all five platforms:
 
 ```swift
-import StrataUI
+import TepUI
 ```
 
-- `#if canImport(SwiftUI) && !STRATA_FORCE_DESKTOP` → `@_exported import SwiftUI` (iOS, iPadOS, macOS: real Apple SwiftUI).
+- `#if canImport(SwiftUI) && !TEPUI_FORCE_DESKTOP` → `@_exported import SwiftUI` (iOS, iPadOS, macOS: real Apple SwiftUI).
 - `#elseif os(Android) && canImport(SkipFuseUI)` → `@_exported import SkipFuseUI` (Android: Skip Compose).
-- `#else` → `@_exported import StrataCore` + platform default backend (`StrataWinUI` on Windows, `StrataGTK` on Linux).
+- `#else` → `@_exported import TepCore` + platform default backend (`TepWinUI` on Windows, `TepGTK` on Linux).
 
-Additionally, `StrataCore` can always be imported directly on macOS for fast headless unit testing via `MockBackend`.
+Additionally, `TepCore` can always be imported directly on macOS for fast headless unit testing via `MockBackend`.
 
-*(Future compiler ergonomics: Swift module aliasing (`-module-alias SwiftUI=StrataUI`) will let unmodified `import SwiftUI` files compile directly on Windows and Linux without even changing import lines.)*
+*(Future compiler ergonomics: Swift module aliasing (`-module-alias SwiftUI=TepUI`) will let unmodified `import SwiftUI` files compile directly on Windows and Linux without even changing import lines.)*
 
 ---
 
@@ -146,28 +146,28 @@ Additionally, `StrataCore` can always be imported directly on macOS for fast hea
 
 ### Phase 0 — Architecture & Core Engine (This Milestone)
 - [x] RFC-0001 & Platform Mapping Matrix
-- [x] SwiftPM multi-platform package scaffold (`StrataUI`, `StrataCore`, `StrataWinUI`, `StrataGTK`)
+- [x] SwiftPM multi-platform package scaffold (`TepUI`, `TepCore`, `TepWinUI`, `TepGTK`)
 - [x] Declarative-to-imperative reconciler with structural identity and minimal patching
 - [x] `@State`, `@Binding`, `@Environment`, and `@Observable` tracking
 - [x] SwiftUI 3-step layout solver (`VStack`, `HStack`, `ZStack`, `Spacer`, `Padding`, `Frame`)
 - [x] Semantic desktop descriptors (`NavigationSplitView`, `NavigationStack`, `TabView`, `Sheet`, `Alert`, `WindowGroup`, `CommandGroup`, `KeyboardShortcut`, semantic SF Symbol mapping)
 - [x] Headless `MockBackend` + comprehensive unit tests + macOS/Linux/Windows CI workflow
 
-### Phase 1 — Live GTK4 + libadwaita Backend (`StrataGTK`)
+### Phase 1 — Live GTK4 + libadwaita Backend (`TepGTK`)
 - [ ] `CGTK4` / `CAdwaita` `systemLibrary` pkg-config targets on Linux
 - [ ] Live widget mounting & patching for Phase 0 controls + `AdwNavigationSplitView` / `AdwHeaderBar` / `AdwDialog`
 - [ ] CSS styling provider & `GtkLayoutManager` hook into `StackLayoutEngine`
 - [ ] End-to-end sample apps (`CounterDemo`, `AdaptiveSplitDemo`) running natively on Linux
 
-### Phase 2 — Live WinUI 3 Backend (`StrataWinUI`)
+### Phase 2 — Live WinUI 3 Backend (`TepWinUI`)
 - [x] Reproducible `swift-winrt` projection generator script targeting Windows App SDK (dry run in CI)
-- [x] Live widget mounting & patching for Phase 0 controls + `NavigationView` / `ContentDialog` / `Flyout`, through the `StrataWinUI.Host` C-ABI bridge (toolbars render as a command row rather than a `CommandBar`)
+- [x] Live widget mounting & patching for Phase 0 controls + `NavigationView` / `ContentDialog` / `Flyout`, through the `TepWinUI.Host` C-ABI bridge (toolbars render as a command row rather than a `CommandBar`)
 - [ ] `MenuBar` for `.commands` / `CommandGroup` (`strata-637.23`)
-- [x] Custom WinUI panels with SwiftUI stack semantics in `MeasureOverride`/`ArrangeOverride` (`StrataStackLayoutPanel`, `StrataLazyGridPanel`)
-- [x] Unpackaged self-contained Windows build + sample apps running natively on Windows 11, checked by the live-window harness (status: [Sources/StrataWinUI/README.md](../Sources/StrataWinUI/README.md#status-december-2026))
+- [x] Custom WinUI panels with SwiftUI stack semantics in `MeasureOverride`/`ArrangeOverride` (`TepStackLayoutPanel`, `TepLazyGridPanel`)
+- [x] Unpackaged self-contained Windows build + sample apps running natively on Windows 11, checked by the live-window harness (status: [Sources/TepWinUI/README.md](../Sources/TepWinUI/README.md#status-december-2026))
 
 ### Phase 3 — Production Desktop Surface & Packaging
 - [ ] Virtualized `List` and multi-column sortable `Table` (`ItemsRepeater` / `GtkListView` / `GtkColumnView`)
 - [ ] `Canvas` / bitmap image rendering (high-DPI aware)
 - [ ] Native file open/save dialogs (`.fileImporter`, `.fileExporter`), clipboard, drag-and-drop, `@AppStorage`, `@FocusState`
-- [ ] `SwiftBundler` / MSIX / Flatpak packaging recipes and `-module-alias SwiftUI=StrataUI` guide
+- [ ] `SwiftBundler` / MSIX / Flatpak packaging recipes and `-module-alias SwiftUI=TepUI` guide

@@ -12,34 +12,34 @@
 #endif
 
 #include "jni.h"
-#include "strata_android.h"
+#include "tepui_android.h"
 
-/* Exported by Swift dynamic library `StrataApp` (Examples/StrataNativeDemo). */
-extern uint64_t strata_demo_create_android_session(void);
+/* Exported by Swift dynamic library `TepApp` (Examples/TepNativeDemo). */
+extern uint64_t tepui_demo_create_android_session(void);
 
-/* Exported by `Sources/StrataAndroid/Android/src/main/cpp/strata_jni.c`. */
-extern JNIEXPORT jint JNICALL Java_dev_strataui_android_StrataJniBridge_nativeAbiVersion(
+/* Exported by `Sources/TepAndroid/Android/src/main/cpp/tepui_jni.c`. */
+extern JNIEXPORT jint JNICALL Java_dev_tepui_android_TepJniBridge_nativeAbiVersion(
     JNIEnv *env,
     jobject thiz
 );
-extern JNIEXPORT jstring JNICALL Java_dev_strataui_android_StrataJniBridge_nativeDrainBatch(
+extern JNIEXPORT jstring JNICALL Java_dev_tepui_android_TepJniBridge_nativeDrainBatch(
     JNIEnv *env,
     jobject thiz,
     jlong session_id
 );
-extern JNIEXPORT jstring JNICALL Java_dev_strataui_android_StrataJniBridge_nativeDispatchEvent(
+extern JNIEXPORT jstring JNICALL Java_dev_tepui_android_TepJniBridge_nativeDispatchEvent(
     JNIEnv *env,
     jobject thiz,
     jlong session_id,
     jstring event_json
 );
-extern JNIEXPORT jstring JNICALL Java_dev_strataui_android_StrataJniBridge_nativeSetColorScheme(
+extern JNIEXPORT jstring JNICALL Java_dev_tepui_android_TepJniBridge_nativeSetColorScheme(
     JNIEnv *env,
     jobject thiz,
     jlong session_id,
     jboolean is_dark
 );
-extern JNIEXPORT void JNICALL Java_dev_strataui_android_StrataJniBridge_nativeDestroySession(
+extern JNIEXPORT void JNICALL Java_dev_tepui_android_TepJniBridge_nativeDestroySession(
     JNIEnv *env,
     jobject thiz,
     jlong session_id
@@ -139,17 +139,17 @@ struct worker_probe {
 };
 
 static void run_worker_probe(struct worker_probe *probe) {
-    probe->drain_result = Java_dev_strataui_android_StrataJniBridge_nativeDrainBatch(
+    probe->drain_result = Java_dev_tepui_android_TepJniBridge_nativeDrainBatch(
         probe->env, NULL, (jlong)probe->session_id
     );
-    probe->dispatch_result = Java_dev_strataui_android_StrataJniBridge_nativeDispatchEvent(
+    probe->dispatch_result = Java_dev_tepui_android_TepJniBridge_nativeDispatchEvent(
         probe->env, NULL, (jlong)probe->session_id, (jstring)probe->event_json
     );
     /* Must be a no-op off the UI thread; the session is still used afterwards. */
-    Java_dev_strataui_android_StrataJniBridge_nativeDestroySession(
+    Java_dev_tepui_android_TepJniBridge_nativeDestroySession(
         probe->env, NULL, (jlong)probe->session_id
     );
-    probe->created_session = strata_demo_create_android_session();
+    probe->created_session = tepui_demo_create_android_session();
 }
 
 #ifdef _WIN32
@@ -259,20 +259,20 @@ int main(void) {
     };
     JNIEnv env = &table;
 
-    /* 1. Verify ABI version via real strata_jni.c -> Swift strata_android_abi_version(). */
-    jint abi = Java_dev_strataui_android_StrataJniBridge_nativeAbiVersion(&env, NULL);
+    /* 1. Verify ABI version via real tepui_jni.c -> Swift tepui_android_abi_version(). */
+    jint abi = Java_dev_tepui_android_TepJniBridge_nativeAbiVersion(&env, NULL);
     assert(abi == 1);
 
-    /* 2. Register host wake-up callback and mount live SwiftUI StrataIntegrationDemoView. */
+    /* 2. Register host wake-up callback and mount live SwiftUI TepIntegrationDemoView. */
     struct async_wakeup_waiter waiter;
     async_waiter_init(&waiter);
-    strata_android_set_wakeup_callback(on_async_wakeup, &waiter);
+    tepui_android_set_wakeup_callback(on_async_wakeup, &waiter);
 
-    uint64_t session_id = strata_demo_create_android_session();
+    uint64_t session_id = tepui_demo_create_android_session();
     assert(session_id > 0);
 
-    /* 3. Drain initial mutation batch via strata_jni.c. */
-    jstring initial_batch = Java_dev_strataui_android_StrataJniBridge_nativeDrainBatch(
+    /* 3. Drain initial mutation batch via tepui_jni.c. */
+    jstring initial_batch = Java_dev_tepui_android_TepJniBridge_nativeDrainBatch(
         &env, NULL, (jlong)session_id
     );
     assert(initial_batch != NULL);
@@ -310,7 +310,7 @@ int main(void) {
             continue;
         }
         wakeup_count += 1;
-        jstring async_diff = Java_dev_strataui_android_StrataJniBridge_nativeDrainBatch(
+        jstring async_diff = Java_dev_tepui_android_TepJniBridge_nativeDrainBatch(
             &env, NULL, (jlong)session_id
         );
         if (async_diff != NULL) {
@@ -322,10 +322,10 @@ int main(void) {
     }
     assert(async_ready == 1);
     assert(wakeup_count >= 1 && wakeup_count <= 20);
-    strata_android_set_wakeup_callback(NULL, NULL);
+    tepui_android_set_wakeup_callback(NULL, NULL);
     async_waiter_destroy(&waiter);
 
-    /* 4. Dispatch live button click via strata_jni.c and assert minimal diff updates Count -> 1. */
+    /* 4. Dispatch live button click via tepui_jni.c and assert minimal diff updates Count -> 1. */
     char event_buf[256];
     snprintf(
         event_buf,
@@ -333,48 +333,48 @@ int main(void) {
         "{\"type\":\"click\",\"handle\":%llu}",
         (unsigned long long)button_handle
     );
-    jstring click_diff = Java_dev_strataui_android_StrataJniBridge_nativeDispatchEvent(
+    jstring click_diff = Java_dev_tepui_android_TepJniBridge_nativeDispatchEvent(
         &env, NULL, (jlong)session_id, event_buf
     );
     assert(click_diff != NULL);
     assert(strstr(click_diff, "Count: 1") != NULL);
     free(click_diff);
 
-    /* 5. Dispatch live TextField textChanged event via strata_jni.c. */
+    /* 5. Dispatch live TextField textChanged event via tepui_jni.c. */
     snprintf(
         event_buf,
         sizeof(event_buf),
-        "{\"type\":\"textChanged\",\"handle\":%llu,\"textValue\":\"StrataJNI\"}",
+        "{\"type\":\"textChanged\",\"handle\":%llu,\"textValue\":\"TepJNI\"}",
         (unsigned long long)textfield_handle
     );
-    jstring text_diff = Java_dev_strataui_android_StrataJniBridge_nativeDispatchEvent(
+    jstring text_diff = Java_dev_tepui_android_TepJniBridge_nativeDispatchEvent(
         &env, NULL, (jlong)session_id, event_buf
     );
     assert(text_diff != NULL);
-    assert(strstr(text_diff, "StrataJNI") != NULL);
+    assert(strstr(text_diff, "TepJNI") != NULL);
     free(text_diff);
 
-    /* 6. Dispatch live Picker selectionChanged event via strata_jni.c. */
+    /* 6. Dispatch live Picker selectionChanged event via tepui_jni.c. */
     snprintf(
         event_buf,
         sizeof(event_buf),
         "{\"type\":\"selectionChanged\",\"handle\":%llu,\"intValue\":2}",
         (unsigned long long)picker_handle
     );
-    jstring picker_diff = Java_dev_strataui_android_StrataJniBridge_nativeDispatchEvent(
+    jstring picker_diff = Java_dev_tepui_android_TepJniBridge_nativeDispatchEvent(
         &env, NULL, (jlong)session_id, event_buf
     );
     assert(picker_diff != NULL);
     assert(strstr(picker_diff, "\"selectedIndex\":2") != NULL);
     free(picker_diff);
 
-    /* 6a. Sync live system color scheme via strata_jni.c (dark -> light). */
-    jstring dark_diff = Java_dev_strataui_android_StrataJniBridge_nativeSetColorScheme(
+    /* 6a. Sync live system color scheme via tepui_jni.c (dark -> light). */
+    jstring dark_diff = Java_dev_tepui_android_TepJniBridge_nativeSetColorScheme(
         &env, NULL, (jlong)session_id, 1
     );
     assert(dark_diff != NULL);
     free(dark_diff);
-    jstring light_diff = Java_dev_strataui_android_StrataJniBridge_nativeSetColorScheme(
+    jstring light_diff = Java_dev_tepui_android_TepJniBridge_nativeSetColorScheme(
         &env, NULL, (jlong)session_id, 0
     );
     assert(light_diff != NULL);
@@ -400,7 +400,7 @@ int main(void) {
     assert(probe.dispatch_result == NULL);
     assert(probe.created_session == 0);
 
-    jstring after_worker = Java_dev_strataui_android_StrataJniBridge_nativeDispatchEvent(
+    jstring after_worker = Java_dev_tepui_android_TepJniBridge_nativeDispatchEvent(
         &env, NULL, (jlong)session_id, event_buf
     );
     assert(after_worker != NULL);
@@ -408,13 +408,13 @@ int main(void) {
     free(after_worker);
 
     /* 7. Destroy session and confirm subsequent drain returns NULL and zero JNI string borrows leaked. */
-    Java_dev_strataui_android_StrataJniBridge_nativeDestroySession(&env, NULL, (jlong)session_id);
-    jstring after_destroy = Java_dev_strataui_android_StrataJniBridge_nativeDrainBatch(
+    Java_dev_tepui_android_TepJniBridge_nativeDestroySession(&env, NULL, (jlong)session_id);
+    jstring after_destroy = Java_dev_tepui_android_TepJniBridge_nativeDrainBatch(
         &env, NULL, (jlong)session_id
     );
     assert(after_destroy == NULL);
     assert(g_active_utf_borrows == 0);
 
-    printf("PASS: Live Swift StrataApp <-> strata_jni.c end-to-end integration verified!\n");
+    printf("PASS: Live Swift TepApp <-> tepui_jni.c end-to-end integration verified!\n");
     return 0;
 }

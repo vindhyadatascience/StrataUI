@@ -1,0 +1,223 @@
+import TepCore
+
+/// Batched mutation operation emitted by `ComposeBackend` and delivered across JNI
+/// to the reactive Kotlin `TepComposeHost` (`SnapshotStateMap<Long, TepWidgetState>`).
+///
+/// Batching diffs at the `TepBackend` boundary eliminates chatty per-property JNI calls
+/// and removes the need for a transpiled Swift-to-Kotlin SwiftUI runtime.
+public enum ComposeMutation: Equatable, Sendable {
+    case create(handle: WidgetHandle, descriptor: WidgetDescriptor)
+    case update(handle: WidgetHandle, descriptor: WidgetDescriptor)
+    case destroy(handle: WidgetHandle)
+    case setChildren(parent: WidgetHandle, children: [WidgetHandle])
+    case setRoot(handle: WidgetHandle?)
+}
+
+/// Native Android Jetpack Compose (Material 3) backend driven from compiled Swift 6
+/// via the official Swift SDK for Android and a lightweight JNI / `swift-java` bridge.
+///
+/// See `docs/RFC-0002-Android-Compose.md` and `Sources/TepAndroid/Android/TepComposeHost.kt`.
+@MainActor
+public final class ComposeBackend: TepBackend {
+    public let backendName = "AndroidComposeMaterial3"
+
+    /// Maps each logical SwiftUI control kind to its canonical Jetpack Compose Material 3 composable.
+    public static func nativeComposableName(for kind: WidgetKind) -> String {
+        switch kind {
+        case .text: return "androidx.compose.material3.Text"
+        case .button: return "androidx.compose.material3.Button"
+        case .toggle: return "androidx.compose.material3.Switch"
+        case .textField: return "androidx.compose.material3.OutlinedTextField"
+        case .secureField: return "androidx.compose.material3.OutlinedTextField(Password)"
+        case .textEditor: return "androidx.compose.material3.OutlinedTextField(Multiline)"
+        case .slider: return "androidx.compose.material3.Slider"
+        case .stepper: return "androidx.compose.material3.Row(Stepper)"
+        case .link: return "androidx.compose.material3.TextButton(Link)"
+        case .image: return "androidx.compose.material3.Icon"
+        case .progress: return "androidx.compose.material3.CircularProgressIndicator"
+        case .gauge: return "androidx.compose.material3.LinearProgressIndicator(Gauge)"
+        case .divider: return "androidx.compose.material3.HorizontalDivider"
+        case .spacer: return "androidx.compose.foundation.layout.Spacer"
+        case .color: return "androidx.compose.foundation.layout.Box(background)"
+        case .shape: return "androidx.compose.foundation.layout.Box(clip)"
+        case .linearGradient: return "androidx.compose.ui.graphics.Brush.linearGradient"
+        case .radialGradient: return "androidx.compose.ui.graphics.Brush.radialGradient"
+        case .canvas: return "androidx.compose.foundation.Canvas"
+        case .nativeHost: return "androidx.compose.ui.viewinterop.AndroidView(NativeRepresentable)"
+        case .picker: return "androidx.compose.material3.ExposedDropdownMenuBox"
+        case .datePicker: return "androidx.compose.material3.DatePicker"
+        case .colorPicker: return "androidx.compose.foundation.layout.Row(ColorPicker)"
+        case .contentUnavailable: return "androidx.compose.foundation.layout.Column(EmptyState)"
+        case .vStack: return "androidx.compose.foundation.layout.Column"
+        case .hStack: return "androidx.compose.foundation.layout.Row"
+        case .zStack: return "androidx.compose.foundation.layout.Box"
+        case .grid: return "androidx.compose.foundation.layout.Column(Grid)"
+        case .gridRow: return "androidx.compose.foundation.layout.Row(GridRow)"
+        case .lazyVGrid: return "androidx.compose.foundation.lazy.grid.LazyVerticalGrid"
+        case .lazyHGrid: return "androidx.compose.foundation.lazy.grid.LazyHorizontalGrid"
+        case .scrollView: return "androidx.compose.foundation.verticalScroll"
+        case .list: return "androidx.compose.foundation.lazy.LazyColumn"
+        case .table: return "androidx.compose.foundation.lazy.LazyColumn(Table)"
+        case .tableRow: return "androidx.compose.foundation.layout.Row(TableRow)"
+        case .form: return "androidx.compose.foundation.lazy.LazyColumn(Form)"
+        case .section: return "androidx.compose.material3.ElevatedCard"
+        case .disclosureGroup: return "androidx.compose.material3.ElevatedCard(Expandable)"
+        case .groupBox: return "androidx.compose.material3.OutlinedCard"
+        case .menu: return "androidx.compose.material3.DropdownMenu"
+        case .group: return "androidx.compose.foundation.layout.Box"
+        case .navigationStack: return "androidx.compose.material3.Scaffold+TopAppBar"
+        case .navigationSplitView: return "androidx.compose.material3.adaptive.NavigationSuiteScaffold"
+        case .navigationLink: return "androidx.compose.material3.ListItem(Navigation)"
+        case .hSplitView: return "androidx.compose.foundation.layout.Row(Split)"
+        case .vSplitView: return "androidx.compose.foundation.layout.Column(Split)"
+        case .inspector: return "androidx.compose.foundation.layout.Row(Inspector)"
+        case .searchBar: return "androidx.compose.material3.SearchBar"
+        case .swipeActions: return "androidx.compose.material3.SwipeToDismissBox"
+        case .tabView: return "androidx.compose.material3.NavigationBar"
+        case .toolbar: return "androidx.compose.material3.TopAppBar"
+        case .window: return "androidx.activity.ComponentActivity"
+        case .sheet: return "androidx.compose.material3.ModalBottomSheet"
+        case .popover: return "androidx.compose.material3.DropdownMenu(Popover)"
+        case .alert: return "androidx.compose.material3.AlertDialog"
+        case .confirmationDialog: return "androidx.compose.material3.ModalBottomSheet(ActionSheet)"
+        case .contextMenu: return "androidx.compose.material3.DropdownMenu(ContextMenu)"
+        }
+    }
+
+    /// Maps a semantic SF Symbol name to its Material Symbols icon identifier.
+    public static func materialIconName(for systemName: String) -> String {
+        SemanticSymbol.lookup(systemName).materialIconName
+    }
+
+    /// Optional sink invoked when a batch of mutations is drained for JNI delivery to Kotlin.
+    public var onCommitBatch: ((@Sendable ([ComposeMutation]) -> Void))?
+
+    private var nextID: UInt64 = 1
+    private var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
+    private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
+    private var rootHandle: WidgetHandle?
+    private var pendingMutations: [ComposeMutation] = []
+
+    private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var boolHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var textHandlers: [WidgetHandle: @MainActor (String) -> Void] = [:]
+    private var doubleHandlers: [WidgetHandle: @MainActor (Double) -> Void] = [:]
+    private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
+
+    public init() {}
+
+    public func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle {
+        let handle = WidgetHandle(rawValue: nextID)
+        nextID += 1
+        liveWidgets[handle] = descriptor
+        childMap[handle] = []
+        pendingMutations.append(.create(handle: handle, descriptor: descriptor))
+        return handle
+    }
+
+    public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
+        liveWidgets[handle] = descriptor
+        pendingMutations.append(.update(handle: handle, descriptor: descriptor))
+    }
+
+    public func destroyWidget(_ handle: WidgetHandle) {
+        liveWidgets.removeValue(forKey: handle)
+        childMap.removeValue(forKey: handle)
+        actions.removeValue(forKey: handle)
+        boolHandlers.removeValue(forKey: handle)
+        textHandlers.removeValue(forKey: handle)
+        doubleHandlers.removeValue(forKey: handle)
+        focusHandlers.removeValue(forKey: handle)
+        selectionHandlers.removeValue(forKey: handle)
+        pendingMutations.append(.destroy(handle: handle))
+    }
+
+    public func setChildren(_ children: [WidgetHandle], of parent: WidgetHandle) {
+        childMap[parent] = children
+        pendingMutations.append(.setChildren(parent: parent, children: children))
+    }
+
+    public func setRoot(_ handle: WidgetHandle?) {
+        rootHandle = handle
+        pendingMutations.append(.setRoot(handle: handle))
+    }
+
+    public func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
+        actions[handle] = action
+    }
+
+    public func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
+        boolHandlers[handle] = handler
+    }
+
+    public func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {
+        textHandlers[handle] = handler
+    }
+
+    public func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {
+        doubleHandlers[handle] = handler
+    }
+
+    public func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
+        focusHandlers[handle] = handler
+    }
+
+    public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
+        selectionHandlers[handle] = handler
+    }
+
+    public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
+        guard let descriptor = liveWidgets[handle] else { return .zero }
+        return DefaultMetricEstimator.estimate(descriptor: descriptor, proposal: proposal)
+    }
+
+    public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {
+        callback()
+    }
+
+    /// Drains and returns all queued mutations since the last commit, notifying `onCommitBatch` if attached.
+    @discardableResult
+    public func drainMutationBatch() -> [ComposeMutation] {
+        let batch = pendingMutations
+        pendingMutations.removeAll()
+        if !batch.isEmpty {
+            onCommitBatch?(batch)
+        }
+        return batch
+    }
+
+    // MARK: - Inbound JNI Event Entry Points (called from Kotlin on Android Main Looper)
+
+    public func dispatchClick(handle: WidgetHandle) {
+        actions[handle]?()
+    }
+
+    public func dispatchBoolChange(handle: WidgetHandle, isOn: Bool) {
+        boolHandlers[handle]?(isOn)
+    }
+
+    public func dispatchTextChange(handle: WidgetHandle, text: String) {
+        textHandlers[handle]?(text)
+    }
+
+    public func dispatchDoubleChange(handle: WidgetHandle, value: Double) {
+        doubleHandlers[handle]?(value)
+    }
+
+    public func dispatchFocusChange(handle: WidgetHandle, isFocused: Bool) {
+        focusHandlers[handle]?(isFocused)
+    }
+
+    public func dispatchSelectionChange(handle: WidgetHandle, index: Int) {
+        selectionHandlers[handle]?(index)
+    }
+
+    public var currentRoot: WidgetHandle? {
+        rootHandle
+    }
+
+    public func children(of handle: WidgetHandle) -> [WidgetHandle] {
+        childMap[handle] ?? []
+    }
+}

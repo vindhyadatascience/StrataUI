@@ -2,12 +2,12 @@
 
 Platform-neutral cases for SwiftUI presentations: `.alert`, `.confirmationDialog`, `.sheet` and
 `.popover`. Each case states what SwiftUI does. Every backend is scored against that.
-All cases live in `StrataPresentationDemoView` (`Examples/StrataNativeDemo/StrataNativeDemo.swift`):
+All cases live in `TepPresentationDemoView` (`Examples/TepNativeDemo/TepNativeDemo.swift`):
 
 | Target | Session export | How to run |
 | --- | --- | --- |
-| WinUI 3 (desktop) | `strata_demo_create_winui_presentation_session` | `StrataWinUI.Harness --scenario presentation` (automated) |
-| Android phone / tablet / desktop | `strata_demo_create_android_presentation_session` | `Examples/AndroidDemo`: `StrataJniBridge.createSession("strata_demo_create_android_presentation_session")` |
+| WinUI 3 (desktop) | `tepui_demo_create_winui_presentation_session` | `TepWinUI.Harness --scenario presentation` (automated) |
+| Android phone / tablet / desktop | `tepui_demo_create_android_presentation_session` | `Examples/AndroidDemo`: `TepJniBridge.createSession("tepui_demo_create_android_presentation_session")` |
 
 | Case | SwiftUI source | Expected (all form factors) |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Per-form-factor expectations, where SwiftUI itself differs:
 Notes for Android:
 - Before this change, presentation nodes registered no click action, so a Compose
   `onDismissRequest` (which sends a click on the presentation) was ignored and `isPresented`
-  stayed true. StrataCore now handles that click by turning the presentation off.
+  stayed true. TepCore now handles that click by turning the presentation off.
   `present.alert.escape` and `present.sheet.dismiss` exercise this.
 - The Compose host renders every child after the first as an alert button, including the
   message `Text`. Expect `present.alert.actions` to show the message twice there until the

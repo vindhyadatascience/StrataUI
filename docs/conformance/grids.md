@@ -1,13 +1,13 @@
 # Grid and table evaluation cases (`grid.*`)
 
 Platform-neutral cases for `Grid`/`GridRow`, `LazyVGrid`/`LazyHGrid` with `GridItem` sizes, and
-`Table`. Each case states what SwiftUI renders. All cases live in `StrataGridDemoView`
-(`Examples/StrataNativeDemo/StrataNativeDemo.swift`):
+`Table`. Each case states what SwiftUI renders. All cases live in `TepGridDemoView`
+(`Examples/TepNativeDemo/TepNativeDemo.swift`):
 
 | Target | Session export | How to run |
 | --- | --- | --- |
-| WinUI 3 (desktop) | `strata_demo_create_winui_grid_session` | `StrataWinUI.Harness --scenario grid` (automated; measures positions) |
-| Android phone / tablet / desktop | `strata_demo_create_android_grid_session` | `Examples/AndroidDemo`: `StrataJniBridge.createSession("strata_demo_create_android_grid_session")` |
+| WinUI 3 (desktop) | `tepui_demo_create_winui_grid_session` | `TepWinUI.Harness --scenario grid` (automated; measures positions) |
+| Android phone / tablet / desktop | `tepui_demo_create_android_grid_session` | `Examples/AndroidDemo`: `TepJniBridge.createSession("tepui_demo_create_android_grid_session")` |
 
 | Case | SwiftUI source | Expected (all form factors) |
 | --- | --- | --- |

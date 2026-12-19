@@ -1,12 +1,12 @@
 import Foundation
 import SwiftUI
 
-/// Unmodified, 100% vanilla `import SwiftUI` screen with ZERO StrataUI imports and ZERO `#if` guards.
+/// Unmodified, 100% vanilla `import SwiftUI` screen with ZERO TepUI imports and ZERO `#if` guards.
 ///
 /// - On macOS/iOS: compiles directly against Apple's real `SwiftUI` framework.
-/// - On Linux: compiles against `StrataUI` (`StrataCore` + live `StrataGTK` GTK4/libadwaita).
-/// - On Windows: compiles against `StrataUI` (`StrataCore` + `StrataWinUI` WinUI 3).
-/// - On Android: compiles against `StrataUI` (`StrataCore` + `StrataAndroid` Compose Material 3).
+/// - On Linux: compiles against `TepUI` (`TepCore` + live `TepGTK` GTK4/libadwaita).
+/// - On Windows: compiles against `TepUI` (`TepCore` + `TepWinUI` WinUI 3).
+/// - On Android: compiles against `TepUI` (`TepCore` + `TepAndroid` Compose Material 3).
 @MainActor
 public struct DropInSampleView: View {
     private enum FocusField: Hashable {
@@ -121,8 +121,8 @@ public struct DropInSampleView: View {
                                 }
                                 .frame(width: 24, height: 24)
                                 Spacer()
-                                ShareLink("Share", item: URL(string: "https://github.com/vindhyadatascience/StrataUI")!)
-                                Link("Docs", destination: URL(string: "https://github.com/vindhyadatascience/StrataUI")!)
+                                ShareLink("Share", item: URL(string: "https://github.com/vindhyadatascience/TepUI")!)
+                                Link("Docs", destination: URL(string: "https://github.com/vindhyadatascience/TepUI")!)
                             }
                             .accessibilityHint("Preview status strip")
                             .accessibilityIdentifier("preview.status.strip")

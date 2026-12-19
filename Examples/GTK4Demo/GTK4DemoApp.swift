@@ -1,6 +1,6 @@
 #if os(Linux)
 import DropInSwiftUISample
-import StrataGTK
+import TepGTK
 
 /// Launches the unmodified `import SwiftUI` `DropInSampleView` inside a real
 /// GNOME / GTK4 + libadwaita desktop window (`AdwApplicationWindow`).
@@ -14,8 +14,8 @@ import StrataGTK
 struct GTK4DemoMain {
     static func main() {
         let host = GTK4AppHost(
-            applicationID: "org.strataui.Demo",
-            title: "StrataUI Drop-In SwiftUI Demo",
+            applicationID: "org.tepui.Demo",
+            title: "TepUI Drop-In SwiftUI Demo",
             defaultWidth: 1024,
             defaultHeight: 700
         )

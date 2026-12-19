@@ -1,4 +1,0 @@
-module CStrataRuntimeShims {
-    header "strata_runtime_shims.h"
-    export *
-}

@@ -1,0 +1,61 @@
+#ifndef TEPUI_ANDROID_H
+#define TEPUI_ANDROID_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// Threading contract:
+/// Session creation, `tepui_android_drain_batch`, `tepui_android_dispatch_event` and `tepui_android_destroy_session`
+/// must run on the thread the Swift runtime treats as its main thread. Inside a foreign host,
+/// that is whichever thread first loaded the Swift runtime libraries, so the host must load this
+/// library on the Android main (Looper) thread before any background thread touches it. Calls from any other thread
+/// do nothing and return NULL (or 0 for session creation) instead of crashing, and a one-time
+/// diagnostic is written to stderr. `tepui_android_abi_version` and `tepui_android_string_free` may be called
+/// from any thread, but they also load the library if it is not loaded yet.
+
+/// Returns the wire protocol ABI version (currently 1).
+uint32_t tepui_android_abi_version(void);
+
+/// Drains pending widget mutations for `session_id` as a UTF-8 JSON string.
+/// Caller must free non-NULL return values with `tepui_android_string_free`.
+/// Must be called on the Android Main Looper thread.
+/// Returns NULL for an unknown session or when called off the owning UI thread.
+char *tepui_android_drain_batch(uint64_t session_id);
+
+/// Dispatches an inbound UI event JSON from Jetpack Compose to Swift, flushes
+/// reconciled state, and returns the minimal resulting diff batch JSON in one call.
+/// Caller must free non-NULL return values with `tepui_android_string_free`.
+/// Must be called on the Android Main Looper thread.
+/// Returns NULL on a decode failure or when called off the owning UI thread.
+char *tepui_android_dispatch_event(uint64_t session_id, const char *event_json);
+
+/// Updates the session's live `@Environment(\.colorScheme)` (`is_dark != 0` for `.dark`,
+/// `0` for `.light`) and returns the minimal resulting diff batch JSON.
+/// Caller must free non-NULL return values with `tepui_android_string_free`.
+/// Must be called on the Android Main Looper thread.
+char *tepui_android_set_color_scheme(uint64_t session_id, int32_t is_dark);
+
+/// Tears down the Swift reconciler session and frees associated native resources.
+void tepui_android_destroy_session(uint64_t session_id);
+
+/// Frees a UTF-8 string allocated by `tepui_android_*` functions.
+void tepui_android_string_free(char *ptr);
+
+/// Host wake-up callback fired from a background watcher thread whenever async Swift work
+/// (`Task { @MainActor }`, `.task`, `AsyncImage`, background `@Observable` mutations) arrives
+/// on libdispatch's main queue. The host should marshal a UI-thread call to
+/// `tepui_android_drain_batch` (e.g. via `Handler(Looper.getMainLooper()).post`).
+typedef void (*tepui_android_wakeup_callback_t)(void *userdata);
+
+/// Registers (or clears when `callback == NULL`) the host wake-up callback.
+/// May be called from any thread; passing `NULL` stops the watcher before returning.
+void tepui_android_set_wakeup_callback(tepui_android_wakeup_callback_t callback, void *userdata);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // TEPUI_ANDROID_H

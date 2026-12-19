@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=TepUI Demo
+Comment=Cross-platform native SwiftUI app running on GTK4 + libadwaita
+Exec=tepui-demo
+Icon=application-x-executable
+Terminal=false
+Categories=Development;Utility;GTK;
+StartupNotify=true

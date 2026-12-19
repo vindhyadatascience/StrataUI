@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-    Builds StrataApp.dll and stages it with the Swift runtime DLLs it needs into
-    Examples/WinUIDemo/native/<rid>/, so StrataWinUIDemo runs without Swift on PATH.
+    Builds TepApp.dll and stages it with the Swift runtime DLLs it needs into
+    Examples/WinUIDemo/native/<rid>/, so TepWinUIDemo runs without Swift on PATH.
     The Windows counterpart of Examples/AndroidDemo/stage-swift-libs.sh.
 .PARAMETER Configuration
     debug (default) or release.
 .PARAMETER ScratchPath
-    Optional SwiftPM scratch directory (a short path such as C:\strata\build avoids Windows
+    Optional SwiftPM scratch directory (a short path such as C:\tepui\build avoids Windows
     path-length limits); defaults to the package's .build.
 #>
 param(
@@ -20,10 +20,10 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
 $out = Join-Path $PSScriptRoot "native/win-$arch"
 
-Write-Host "==> Building StrataApp ($Configuration)..."
+Write-Host "==> Building TepApp ($Configuration)..."
 $swiftArgs = @("--package-path", $repoRoot, "-c", $Configuration)
 if ($ScratchPath) { $swiftArgs += @("--scratch-path", $ScratchPath) }
-swift build @swiftArgs --product StrataApp
+swift build @swiftArgs --product TepApp
 if ($LASTEXITCODE -ne 0) { throw "swift build failed with exit code $LASTEXITCODE" }
 $binDir = (swift build @swiftArgs --show-bin-path).Trim()
 
@@ -35,9 +35,9 @@ $runtimeDir = Split-Path $swiftCore -Parent
 
 New-Item -ItemType Directory -Force $out | Out-Null
 Get-ChildItem $out -Filter *.dll | Remove-Item
-Copy-Item (Join-Path $binDir "StrataApp.dll") $out
+Copy-Item (Join-Path $binDir "TepApp.dll") $out
 
-# Copy only what StrataApp.dll transitively imports from the runtime directory.
+# Copy only what TepApp.dll transitively imports from the runtime directory.
 $runtimeDlls = @{}
 Get-ChildItem $runtimeDir -Filter *.dll | ForEach-Object { $runtimeDlls[$_.Name.ToLowerInvariant()] = $_.FullName }
 $dumpbin = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft Visual Studio", "$env:ProgramFiles\Microsoft Visual Studio" `
@@ -45,7 +45,7 @@ $dumpbin = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft Visual Studio", "$e
     Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1
 if ($dumpbin) {
     $queue = [System.Collections.Generic.Queue[string]]::new()
-    $queue.Enqueue((Join-Path $out "StrataApp.dll"))
+    $queue.Enqueue((Join-Path $out "TepApp.dll"))
     $staged = @{}
     while ($queue.Count -gt 0) {
         $dll = $queue.Dequeue()
@@ -58,8 +58,8 @@ if ($dumpbin) {
             }
         }
     }
-    Write-Host "==> Staged StrataApp.dll + $($staged.Count) Swift runtime DLLs into $out"
+    Write-Host "==> Staged TepApp.dll + $($staged.Count) Swift runtime DLLs into $out"
 } else {
     Copy-Item (Join-Path $runtimeDir "*.dll") $out
-    Write-Host "==> dumpbin not found; staged StrataApp.dll + the whole Swift runtime into $out"
+    Write-Host "==> dumpbin not found; staged TepApp.dll + the whole Swift runtime into $out"
 }

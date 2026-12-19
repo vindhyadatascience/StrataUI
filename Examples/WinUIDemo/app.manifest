@@ -2,10 +2,10 @@
 <!--
   The settings every WinUI 3 project template ships. Without supportedOS, Windows runs the process
   in Windows 8.1 compatibility mode; without PerMonitorV2, WinUI can't scale per monitor.
-  Every Strata WinUI app needs the same manifest.
+  Every Tep WinUI app needs the same manifest.
 -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.0.0.0" name="StrataWinUIDemo.app"/>
+  <assemblyIdentity version="1.0.0.0" name="TepWinUIDemo.app"/>
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
     <application>
       <!-- Windows 10 and Windows 11 -->

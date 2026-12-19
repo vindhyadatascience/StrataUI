@@ -5,18 +5,18 @@ plugins {
 }
 
 android {
-    namespace = "dev.strataui.demo"
+    namespace = "dev.tepui.demo"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "dev.strataui.demo"
+        applicationId = "dev.tepui.demo"
         minSdk = 28
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
 
         ndk {
-            val abisProp = providers.gradleProperty("strataAbis").orNull
+            val abisProp = providers.gradleProperty("tepuiAbis").orNull
             val abis = abisProp?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
                 ?: listOf("arm64-v8a", "x86_64")
             abiFilters.addAll(abis)
@@ -38,7 +38,7 @@ android {
 }
 
 dependencies {
-    implementation("dev.strataui:strata-android:0.1.0")
+    implementation("dev.tepui:tepui-android:0.1.0")
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
     implementation("androidx.compose.ui:ui")

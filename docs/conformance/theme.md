@@ -1,6 +1,6 @@
 # Theme-following styles (`theme.*`)
 
-Platform-neutral cases using `StrataThemeDemoView` (`Examples/StrataNativeDemo`). Each must look
+Platform-neutral cases using `TepThemeDemoView` (`Examples/TepNativeDemo`). Each must look
 right in both Light and Dark Mode; run it in each.
 
 | Case | Expectation (SwiftUI) | WinUI 3 | Android |
@@ -11,9 +11,9 @@ right in both Light and Dark Mode; run it in each.
 | `theme.separator` | `.separator` is the theme's divider color. | harness `theme` (DividerStrokeColorDefault) | verified on device (outlineVariant) |
 | `theme.switch` | Switching between light and dark while the app runs recolors secondary text, backgrounds, materials, separators and `Divider` to the new theme. | harness `theme` (flips the window's theme) | not run |
 
-Entry points: `strata_demo_create_winui_theme_session`, `strata_demo_create_android_theme_session`.
+Entry points: `tepui_demo_create_winui_theme_session`, `tepui_demo_create_android_theme_session`.
 
-StrataCore tags these colors with semantic cases (`ColorValue.Semantic` `.secondary`,
+TepCore tags these colors with semantic cases (`ColorValue.Semantic` `.secondary`,
 `.background`, `.secondaryBackground`, `.tertiaryBackground`, `.material`, `.separator`); their RGB
 is only a light-theme fallback. On WinUI they travel as `theme:<FluentBrushKey>`; on Android
 `WireRGBA.semantic` resolves live against `MaterialTheme.colorScheme`; on GTK4 `GTK4StyleRenderer`

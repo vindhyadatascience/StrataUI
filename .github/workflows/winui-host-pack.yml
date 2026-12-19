@@ -1,4 +1,4 @@
-name: Build StrataWinUI.Host Runtime Pack
+name: Build TepWinUI.Host Runtime Pack
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ on:
 
 jobs:
   pack-winui-host:
-    name: Build StrataWinUI-Host (${{ matrix.rid }})
+    name: Build TepWinUI-Host (${{ matrix.rid }})
     runs-on: windows-2022
     strategy:
       fail-fast: false
@@ -33,10 +33,10 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      - name: Publish self-contained StrataWinUI.Launcher (${{ matrix.rid }})
+      - name: Publish self-contained TepWinUI.Launcher (${{ matrix.rid }})
         run: |
           $outDir = "dist/winui-host/${{ matrix.rid }}"
-          dotnet publish Sources/StrataWinUI/WinUIHost/StrataWinUI.Launcher/StrataWinUI.Launcher.csproj `
+          dotnet publish Sources/TepWinUI/WinUIHost/TepWinUI.Launcher/TepWinUI.Launcher.csproj `
             -c Release `
             -p:Platform=${{ matrix.platform }} `
             -r ${{ matrix.rid }} `
@@ -52,17 +52,17 @@ jobs:
             version = $version
             rid = "${{ matrix.rid }}"
             platform = "${{ matrix.platform }}"
-            launcherExecutable = "StrataWinUI.Launcher.exe"
+            launcherExecutable = "TepWinUI.Launcher.exe"
             windowsAppSDKVersion = "1.8.260921001"
           } | ConvertTo-Json -Depth 4
-          Set-Content -Path (Join-Path $outDir "strata-host-pack.json") -Value $manifest -Encoding UTF8
+          Set-Content -Path (Join-Path $outDir "tepui-host-pack.json") -Value $manifest -Encoding UTF8
 
-          $zipPath = "dist/StrataWinUI-Host-${{ matrix.rid }}.zip"
+          $zipPath = "dist/TepWinUI-Host-${{ matrix.rid }}.zip"
           Compress-Archive -Path "$outDir/*" -DestinationPath $zipPath -Force
           Get-FileHash $zipPath -Algorithm SHA256
 
-      - name: Upload StrataWinUI-Host-${{ matrix.rid }}.zip artifact
+      - name: Upload TepWinUI-Host-${{ matrix.rid }}.zip artifact
         uses: actions/upload-artifact@v4
         with:
-          name: StrataWinUI-Host-${{ matrix.rid }}
-          path: dist/StrataWinUI-Host-${{ matrix.rid }}.zip
+          name: TepWinUI-Host-${{ matrix.rid }}
+          path: dist/TepWinUI-Host-${{ matrix.rid }}.zip

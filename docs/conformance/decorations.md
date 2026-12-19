@@ -1,6 +1,6 @@
 # Backgrounds and corners on any view (`decor.*`)
 
-Platform-neutral cases using `StrataDecorationDemoView` (`Examples/StrataNativeDemo`).
+Platform-neutral cases using `TepDecorationDemoView` (`Examples/TepNativeDemo`).
 
 | Case | SwiftUI source | Expectation | WinUI 3 | Android |
 | --- | --- | --- | --- | --- |
@@ -10,9 +10,9 @@ Platform-neutral cases using `StrataDecorationDemoView` (`Examples/StrataNativeD
 | `decor.gradient-direction` | `LinearGradient(startPoint: .leading, endPoint: .trailing)`, `.top`→`.bottom`, `RadialGradient(center: .center, startRadius: 0, endRadius: 20)` | Gradients run from start to end point; a radial gradient's radii are in points. | harness `decor` | not run |
 | `decor.shadow` | `.shadow(color: .black.opacity(0.4), radius: 6, x: 0, y: 4)` on a rounded card; `.shadow(radius: 4)` on a `Circle`; `.shadow(color: .red, radius: 1, x: 2, y: 2)` on text | A blurred, offset shadow in the given color, shaped like the view (rounded card, circle, glyphs). | harness `decor` (composition DropShadow) | not run |
 
-Entry points: `strata_demo_create_winui_decor_session`, `strata_demo_create_android_decor_session`.
+Entry points: `tepui_demo_create_winui_decor_session`, `tepui_demo_create_android_decor_session`.
 
-Modifier order matters: StrataCore sends `paddingInsideBackground` (padding applied before
+Modifier order matters: TepCore sends `paddingInsideBackground` (padding applied before
 `.background`). On WinUI, panels and controls take Background/CornerRadius/Padding directly; text,
 images and icons are wrapped in a Border. Only one padding and one background per view are
 modeled (nested `.padding().background().padding().background()` keeps the innermost of each).

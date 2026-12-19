@@ -1,6 +1,6 @@
-# Getting Started with StrataUI
+# Getting Started with TepUI
 
-StrataUI lets you write standard SwiftUI once and ship genuinely native apps across **macOS/iOS (Apple SwiftUI)**, **Android (Jetpack Compose Material 3)**, **Windows 10/11 (WinUI 3)**, and **Linux (GTK4 + libadwaita)**.
+TepUI lets you write standard SwiftUI once and ship genuinely native apps across **macOS/iOS (Apple SwiftUI)**, **Android (Jetpack Compose Material 3)**, **Windows 10/11 (WinUI 3)**, and **Linux (GTK4 + libadwaita)**.
 
 ---
 
@@ -10,18 +10,18 @@ StrataUI lets you write standard SwiftUI once and ship genuinely native apps acr
 | :--- | :--- |
 | **macOS / iOS** | Xcode 16+ / Swift 6.2+ (tested on Swift 6.4). Zero third-party runtime dependencies. |
 | **Linux (Ubuntu 24.04 / Fedora)** | Swift 6.2+ (tested on 6.4.2), `pkg-config`, GTK4 & libadwaita dev headers:<br>`sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev` (Ubuntu/Debian)<br>`sudo dnf install -y pkgconfig gtk4-devel libadwaita-devel` (Fedora) |
-| **Windows 10 / 11** | Official Swift 6.2+ Windows toolchain (tested on 6.4.2 and 6.4.3), Visual Studio 2022 Build Tools (C++ & Windows 10/11 SDK), and .NET 8 SDK for the `StrataWinUI.Host` WinUI 3 host. See [Windows build tips](#windows-build-tips). |
+| **Windows 10 / 11** | Official Swift 6.2+ Windows toolchain (tested on 6.4.2 and 6.4.3), Visual Studio 2022 Build Tools (C++ & Windows 10/11 SDK), and .NET 8 SDK for the `TepWinUI.Host` WinUI 3 host. See [Windows build tips](#windows-build-tips). |
 | **Android (API 28+)** | Swift 6.4.4 Linux/macOS toolchain + official Swift SDK for Android (`aarch64-unknown-linux-android28`), Android NDK r27+, JDK 17+, and Gradle 8.10+. |
 
 ---
 
-## 2. Adding StrataUI to `Package.swift`
+## 2. Adding TepUI to `Package.swift`
 
-Add `StrataUI` as a package dependency:
+Add `TepUI` as a package dependency:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/vindhyadatascience/StrataUI.git", branch: "main"),
+    .package(url: "https://github.com/vindhyadatascience/TepUI.git", branch: "main"),
 ]
 ```
 
@@ -33,7 +33,7 @@ Then choose **one of three import strategies** depending on whether you are brin
 
 ### Option A (Recommended for Existing SwiftUI Apps): Drop-In `SwiftUI` Shim
 
-StrataUI vends a non-Apple `SwiftUI` library product (`Sources/SwiftUIShim/SwiftUI.swift`) that re-exports `StrataUI` on Linux, Windows, and Android, and is omitted on Apple platforms.
+TepUI vends a non-Apple `SwiftUI` library product (`Sources/SwiftUIShim/SwiftUI.swift`) that re-exports `TepUI` on Linux, Windows, and Android, and is omitted on Apple platforms.
 
 This lets **100% unmodified `import SwiftUI` source files** compile with zero compiler flags:
 
@@ -42,34 +42,34 @@ This lets **100% unmodified `import SwiftUI` source files** compile with zero co
     name: "MySharedUI",
     dependencies: [
         // On Apple platforms, `import SwiftUI` resolves to Apple's SDK SwiftUI.
-        // On Linux, Windows, and Android, it resolves to StrataUI's drop-in SwiftUI shim.
+        // On Linux, Windows, and Android, it resolves to TepUI's drop-in SwiftUI shim.
         .product(
             name: "SwiftUI",
-            package: "StrataUI",
+            package: "TepUI",
             condition: .when(platforms: [.linux, .windows, .android])
         ),
     ]
 )
 ```
 
-See [Examples/DropInSwiftUISample/DropInSampleView.swift](../Examples/DropInSwiftUISample/DropInSampleView.swift) for a complete, CI-verified screen with zero `StrataUI` imports and zero `#if` guards that compiles on macOS, Linux, Windows, and ARM64 Android.
+See [Examples/DropInSwiftUISample/DropInSampleView.swift](../Examples/DropInSwiftUISample/DropInSampleView.swift) for a complete, CI-verified screen with zero `TepUI` imports and zero `#if` guards that compiles on macOS, Linux, Windows, and ARM64 Android.
 
 ---
 
-### Option B (Zero Target Manifest Changes): Swift `-module-alias SwiftUI=StrataUI`
+### Option B (Zero Target Manifest Changes): Swift `-module-alias SwiftUI=TepUI`
 
-If your build system or SwiftPM target already depends directly on `StrataUI` (rather than the `SwiftUI` shim product) and you want `import SwiftUI` in source files to bind to `StrataUI` on non-Apple targets, use Swift's built-in `-module-alias` compiler flag:
+If your build system or SwiftPM target already depends directly on `TepUI` (rather than the `SwiftUI` shim product) and you want `import SwiftUI` in source files to bind to `TepUI` on non-Apple targets, use Swift's built-in `-module-alias` compiler flag:
 
 #### Via CLI (`swift build` / `swift test`)
 
 ```bash
 # On Linux or Windows:
-swift build -Xswiftc -module-alias -Xswiftc SwiftUI=StrataUI
+swift build -Xswiftc -module-alias -Xswiftc SwiftUI=TepUI
 
 # Cross-compiling for Android:
 swift build \
   --swift-sdk aarch64-unknown-linux-android28 \
-  -Xswiftc -module-alias -Xswiftc SwiftUI=StrataUI
+  -Xswiftc -module-alias -Xswiftc SwiftUI=TepUI
 ```
 
 #### Via `Package.swift` (for app targets that don't need to be consumed as SwiftPM dependencies)
@@ -78,11 +78,11 @@ swift build \
 .target(
     name: "MyAppUI",
     dependencies: [
-        .product(name: "StrataUI", package: "StrataUI"),
+        .product(name: "TepUI", package: "TepUI"),
     ],
     swiftSettings: [
         .unsafeFlags(
-            ["-module-alias", "SwiftUI=StrataUI"],
+            ["-module-alias", "SwiftUI=TepUI"],
             .when(platforms: [.linux, .windows, .android])
         ),
     ]
@@ -91,17 +91,17 @@ swift build \
 
 > **When to prefer Option A vs. Option B:**
 > - Use **Option A (`SwiftUI` shim product)** for reusable SwiftPM libraries—SwiftPM forbids packages that use `.unsafeFlags` from being depended on by versioned downstream packages.
-> - Use **Option B (`-module-alias SwiftUI=StrataUI`)** for top-level app executables, CMake/Bazel builds, or quick prototyping where you want to test an existing `import SwiftUI` target against `StrataUI` directly from the command line without editing `Package.swift`.
-> - **Never pass `-module-alias SwiftUI=StrataUI` on Apple platforms** unless you also define `-DSTRATA_FORCE_DESKTOP` for headless testing; on macOS/iOS you want Apple's real `SwiftUI` framework with zero abstraction overhead.
+> - Use **Option B (`-module-alias SwiftUI=TepUI`)** for top-level app executables, CMake/Bazel builds, or quick prototyping where you want to test an existing `import SwiftUI` target against `TepUI` directly from the command line without editing `Package.swift`.
+> - **Never pass `-module-alias SwiftUI=TepUI` on Apple platforms** unless you also define `-DTEPUI_FORCE_DESKTOP` for headless testing; on macOS/iOS you want Apple's real `SwiftUI` framework with zero abstraction overhead.
 
 ---
 
-### Option C (Recommended for New Cross-Platform Apps): `import StrataUI` + `StrataAdaptive`
+### Option C (Recommended for New Cross-Platform Apps): `import TepUI` + `TepAdaptive`
 
 If you want shared adaptive UI components (`AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `PlatformCapabilities`) that automatically adapt between desktop sidebars/tables/command bars and mobile tab/navigation chrome without `#if` forks:
 
 ```swift
-import StrataUI
+import TepUI
 
 struct WorkspaceView: View {
     @State private var selection: SectionID = .overview
@@ -126,13 +126,13 @@ struct WorkspaceView: View {
 }
 ```
 
-On Apple platforms, `StrataUI` re-exports Apple's real `SwiftUI` alongside Apple-native implementations of `AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, and `AdaptiveCommandMenu` (`Sources/StrataUI/AppleAdaptive.swift`).
+On Apple platforms, `TepUI` re-exports Apple's real `SwiftUI` alongside Apple-native implementations of `AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, and `AdaptiveCommandMenu` (`Sources/TepUI/AppleAdaptive.swift`).
 
 ---
 
 ## 4. Important Portability Rule: `#if os(...)` vs `#if canImport(SwiftUI)`
 
-Once your non-Apple targets compile with the `SwiftUI` shim or `-module-alias SwiftUI=StrataUI`, **`#if canImport(SwiftUI)` evaluates to `true` on Linux, Windows, and Android!**
+Once your non-Apple targets compile with the `SwiftUI` shim or `-module-alias SwiftUI=TepUI`, **`#if canImport(SwiftUI)` evaluates to `true` on Linux, Windows, and Android!**
 
 If you need Apple-only code (such as `AppKit` or `UIKit` interop), guard on the Apple OS rather than `canImport(SwiftUI)`:
 
@@ -154,7 +154,7 @@ import AppKit // or UIKit
 
 ### macOS & iOS
 
-Use a standard SwiftUI `@main struct MyApp: App` in Xcode or SwiftPM. StrataUI adds zero runtime layer on Apple platforms.
+Use a standard SwiftUI `@main struct MyApp: App` in Xcode or SwiftPM. TepUI adds zero runtime layer on Apple platforms.
 
 ### Linux (GTK4 + libadwaita)
 
@@ -162,15 +162,15 @@ Mount any `View` (including an unmodified `import SwiftUI` view) inside `GTK4App
 
 ```swift
 import DropInSwiftUISample
-import StrataGTK
+import TepGTK
 
 @main
 @MainActor
 struct LinuxAppMain {
     static func main() {
         let host = GTK4AppHost(
-            applicationID: "dev.strataui.demo",
-            title: "StrataUI Demo",
+            applicationID: "dev.tepui.demo",
+            title: "TepUI Demo",
             defaultWidth: 1024,
             defaultHeight: 700
         )
@@ -195,48 +195,48 @@ xvfb-run -a swift test
 
 ### Windows (WinUI 3)
 
-1. Compile your Swift target as a dynamic library linking `StrataWinUI` and expose a session initializer. Wrap it in `StrataUIThread.withUIThread`, not `MainActor.assumeIsolated` (see [Threading contract for native hosts](#threading-contract-for-native-hosts)):
+1. Compile your Swift target as a dynamic library linking `TepWinUI` and expose a session initializer. Wrap it in `TepUIThread.withUIThread`, not `MainActor.assumeIsolated` (see [Threading contract for native hosts](#threading-contract-for-native-hosts)):
    ```swift
    @_cdecl("my_app_create_session")
    public func my_app_create_session() -> UInt64 {
-       StrataUIThread.withUIThread {
-           StrataWinUISessionRegistry.shared.createSession { MyRootView() }
+       TepUIThread.withUIThread {
+           TepWinUISessionRegistry.shared.createSession { MyRootView() }
        } ?? 0
    }
    ```
-2. On the WinUI UI thread, call `StrataWinUINativeBridge.Preload()` first (for example in your `App` constructor), then launch `StrataWinUIWindow` in `Sources/StrataWinUI/WinUIHost/StrataWinUI.Host` with a `StrataWinUINativeBridge` for the session ID. `StrataWinUIWindow` automatically wires `RegisterWakeupCallback` to `DispatcherQueue.TryEnqueue(() => bridge.DrainPending())` so `.task`, `AsyncImage`, and `Task { @MainActor }` updates render with zero user input.
-3. Every UI interaction runs a single-hop C-ABI call (`strata_winui_dispatch_event`) that mutates Swift state, reconciles minimal diffs, and updates authentic `Microsoft.UI.Xaml` controls on WinUI's `DispatcherQueue`.
+2. On the WinUI UI thread, call `TepWinUINativeBridge.Preload()` first (for example in your `App` constructor), then launch `TepWinUIWindow` in `Sources/TepWinUI/WinUIHost/TepWinUI.Host` with a `TepWinUINativeBridge` for the session ID. `TepWinUIWindow` automatically wires `RegisterWakeupCallback` to `DispatcherQueue.TryEnqueue(() => bridge.DrainPending())` so `.task`, `AsyncImage`, and `Task { @MainActor }` updates render with zero user input.
+3. Every UI interaction runs a single-hop C-ABI call (`tepui_winui_dispatch_event`) that mutates Swift state, reconciles minimal diffs, and updates authentic `Microsoft.UI.Xaml` controls on WinUI's `DispatcherQueue`.
 
 Or, to bypass .NET entirely and build pure-Swift WinRT bindings, run [Tools/winui-projections/generate-winrt.ps1](../Tools/winui-projections/generate-winrt.ps1) against your installed Windows App SDK NuGet package.
 
 ### Android (Jetpack Compose Material 3)
 
-1. Expose a session initializer from Swift calling `StrataAndroidSessionRegistry.shared.createSession { MyRootView() }` inside `StrataUIThread.withUIThread { ... } ?? 0`.
-2. Cross-compile with the official Swift 6.4 Android SDK (or run [Examples/AndroidDemo/stage-swift-libs.sh](../Examples/AndroidDemo/stage-swift-libs.sh) to build and stage `libStrataApp.so` + Swift runtime `.so`s):
+1. Expose a session initializer from Swift calling `TepAndroidSessionRegistry.shared.createSession { MyRootView() }` inside `TepUIThread.withUIThread { ... } ?? 0`.
+2. Cross-compile with the official Swift 6.4 Android SDK (or run [Examples/AndroidDemo/stage-swift-libs.sh](../Examples/AndroidDemo/stage-swift-libs.sh) to build and stage `libTepApp.so` + Swift runtime `.so`s):
    ```bash
    swift build --swift-sdk aarch64-unknown-linux-android28 -Xlinker -z -Xlinker max-page-size=16384 -c release
    ```
 3. In your `ComponentActivity.onCreate` (on the Main Looper thread), load the library and create the Swift session with zero custom C/C++ JNI glue:
    ```kotlin
-   StrataJniBridge.loadNativeLibraries("StrataApp")
-   val sessionId = StrataJniBridge.createSession("strata_demo_create_android_session")
-   val bridge = StrataJniBridge(sessionId, store)
+   TepJniBridge.loadNativeLibraries("TepApp")
+   val sessionId = TepJniBridge.createSession("tepui_demo_create_android_session")
+   val bridge = TepJniBridge(sessionId, store)
    bridge.syncInitialTree()
    ```
-   Then mount `StrataComposeHost(store, bridge)` inside any Jetpack Compose `ComponentActivity`, `NavHost`, or existing Skip screen. `StrataComposeHost` automatically wires `bridge.startAsyncWakeups()` / `stopAsyncWakeups()` to Android's Main `Looper` so Swift `.task` and `Task { @MainActor }` continuations flush to Compose automatically without user input. See [Examples/AndroidDemo](../Examples/AndroidDemo/app/src/main/kotlin/dev/strataui/demo/MainActivity.kt) for a complete runnable APK.
+   Then mount `TepComposeHost(store, bridge)` inside any Jetpack Compose `ComponentActivity`, `NavHost`, or existing Skip screen. `TepComposeHost` automatically wires `bridge.startAsyncWakeups()` / `stopAsyncWakeups()` to Android's Main `Looper` so Swift `.task` and `Task { @MainActor }` continuations flush to Compose automatically without user input. See [Examples/AndroidDemo](../Examples/AndroidDemo/app/src/main/kotlin/dev/tepui/demo/MainActivity.kt) for a complete runnable APK.
 
 ### Threading contract for native hosts
 
-Strata's UI state is `@MainActor`-isolated. When a Swift library is loaded into a .NET (WinUI 3) or ART (Android) process, the Swift runtime decides which thread is "main" itself. On Windows, that is **whichever thread first loads the Swift runtime DLLs**, not necessarily the WinUI UI thread. Two rules follow:
+Tep's UI state is `@MainActor`-isolated. When a Swift library is loaded into a .NET (WinUI 3) or ART (Android) process, the Swift runtime decides which thread is "main" itself. On Windows, that is **whichever thread first loads the Swift runtime DLLs**, not necessarily the WinUI UI thread. Two rules follow:
 
-1. **Load the library on the UI thread first.** On Windows, call `StrataWinUINativeBridge.Preload()` on the UI thread before any background work (thread-pool tasks, async initialization) can P/Invoke into it. On Android, call `System.loadLibrary` from the main thread.
-2. **Call `strata_*` functions only from the UI thread.** Marshal other calls with `DispatcherQueue.TryEnqueue` (Windows) or `Handler(Looper.getMainLooper())` (Android).
+1. **Load the library on the UI thread first.** On Windows, call `TepWinUINativeBridge.Preload()` on the UI thread before any background work (thread-pool tasks, async initialization) can P/Invoke into it. On Android, call `System.loadLibrary` from the main thread.
+2. **Call `tepui_*` functions only from the UI thread.** Marshal other calls with `DispatcherQueue.TryEnqueue` (Windows) or `Handler(Looper.getMainLooper())` (Android).
 
-If either rule is broken, the C-ABI entry points return NULL (or 0 for session creation) and write a one-time diagnostic to stderr. Before this guard, the process crashed with `0xC000001D` (Illegal Instruction). `StrataWinUINativeBridge` also throws `InvalidOperationException` when it is used from a thread other than the one that created it. When you write your own `@_cdecl` entry points, use `StrataUIThread.withUIThread` instead of `MainActor.assumeIsolated` so they follow the same rules.
+If either rule is broken, the C-ABI entry points return NULL (or 0 for session creation) and write a one-time diagnostic to stderr. Before this guard, the process crashed with `0xC000001D` (Illegal Instruction). `TepWinUINativeBridge` also throws `InvalidOperationException` when it is used from a thread other than the one that created it. When you write your own `@_cdecl` entry points, use `TepUIThread.withUIThread` instead of `MainActor.assumeIsolated` so they follow the same rules.
 
 ### Windows build tips
 
-- **Short scratch path.** CI builds with `swift build --scratch-path C:\strata\build`. Building in a long or space-containing path (for example under `C:\Users\<First Last>\Documents`) works, but keeping `.build` short avoids `MAX_PATH` trouble in dependencies.
+- **Short scratch path.** CI builds with `swift build --scratch-path C:\tepui\build`. Building in a long or space-containing path (for example under `C:\Users\<First Last>\Documents`) works, but keeping `.build` short avoids `MAX_PATH` trouble in dependencies.
 - **Transient "permission denied" on first build.** A clean build can fail once with `failed file status check: could not access path ...\.build\out\v5\units\...: permission denied`. This is a file-locking race in the index store between parallel compile jobs, sometimes made worse by antivirus scanning. Re-run the build. If it recurs, exclude the scratch path from real-time scanning.
 - **`wchar_t` warning noise.** Swift 6.4.x on Windows prints `reference to type 'wchar_t' broken by a context change` warnings for `WinSDK`. They come from the toolchain and can be ignored.
 
@@ -246,5 +246,5 @@ If either rule is broken, the C-ABI entry points return NULL (or 0 for session c
 
 1. **Baseline Compile:** Add the conditional `SwiftUI` shim product (Option A) and run `swift build` on Linux/Windows/Android to identify Apple-only framework imports (`AppKit`, `UIKit`, `CoreData`, etc.).
 2. **Isolate Platform Services:** Keep pure Swift domain models, networking, persistence (`@AppStorage`), and state (`@Observable`) shared across all 5 platforms.
-3. **Adopt `StrataAdaptive` Incrementally:** Replace heavily `#if os(...)`-branched navigation containers, toolbars, and wide-screen data tables with `AdaptiveShell`, `AdaptiveActionBar`, and `AdaptiveTable`.
+3. **Adopt `TepAdaptive` Incrementally:** Replace heavily `#if os(...)`-branched navigation containers, toolbars, and wide-screen data tables with `AdaptiveShell`, `AdaptiveActionBar`, and `AdaptiveTable`.
 4. **Package & Ship:** Follow [docs/Packaging.md](Packaging.md) to build signed macOS `.app`, Windows MSIX / self-contained ZIP, Linux Flatpak / AppImage, and Android AAR / APK bundles.

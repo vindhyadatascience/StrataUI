@@ -1,6 +1,6 @@
 # NavigationSplitView sidebar (`split.*`)
 
-Platform-neutral cases using `StrataSplitViewDemoView` (`Examples/StrataNativeDemo`), shaped like
+Platform-neutral cases using `TepSplitViewDemoView` (`Examples/TepNativeDemo`), shaped like
 the corpus's NavigationStackExample menu: a sidebar `List(Category.allCases, selection:)` of
 `NavigationLink(value:)` rows with `Label`s, inside a `Group` that carries `.navigationTitle("Menu")`
 and a `.toolbar` button; the detail column shows "Pick a category" or "Showing <name>".
@@ -10,10 +10,10 @@ and a `.toolbar` button; the detail column shows "Pick a category" or "Showing <
 | `split.sidebar-items` | Food, Drinks and Desserts are visible in a sidebar beside the detail, at any desktop window width. | harness `split` | verified on device (`ModalNavigationDrawer` on compact phone; permanent sidebar >= 600dp) |
 | `split.toolbar` | The sidebar's toolbar button ("Cart (0)") is visible. | harness `split` (shown under the list, not in a title bar) | verified on device (trailing sidebar toolbar row) |
 | `split.columns` | A non-greedy detail view is centered in the detail column. | harness `split` | verified on device |
-| `split.select` | Choosing Drinks sets the `selection` binding: the detail shows "Showing Drinks". A `NavigationLink(value:)` in a `List(selection:)` selects its value instead of pushing it. | harness `split`; StrataCore test `ListSelectionLinkTests` | verified (StrataCore `ListSelectionLinkTests` + Compose list click) |
+| `split.select` | Choosing Drinks sets the `selection` binding: the detail shows "Showing Drinks". A `NavigationLink(value:)` in a `List(selection:)` selects its value instead of pushing it. | harness `split`; TepCore test `ListSelectionLinkTests` | verified (TepCore `ListSelectionLinkTests` + Compose list click) |
 | `split.rows` | Rows span the sidebar with leading content and no button chrome; only the selected row is highlighted. | harness `split` | verified on device (flat leading rows + `secondaryContainer` highlight) |
 
-Entry points: `strata_demo_create_winui_split_session`, `strata_demo_create_android_split_session`.
+Entry points: `tepui_demo_create_winui_split_session`, `tepui_demo_create_android_split_session`.
 
 Not covered yet: the "Menu" title (strata-637.6), SF Symbol glyphs beyond the small built-in table
 (rows show a placeholder icon), and toolbar items in a title bar.

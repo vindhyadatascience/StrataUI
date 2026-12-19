@@ -1,5 +1,5 @@
 {
-  "description": "Curated WinRT & Windows App SDK namespaces projected by swift-winrt for StrataWinUI",
+  "description": "Curated WinRT & Windows App SDK namespaces projected by swift-winrt for TepWinUI",
   "include": [
     "Windows.Foundation.Rect",
     "Windows.Foundation.Size",

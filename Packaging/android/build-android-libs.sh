@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Cross-compiles a StrataUI Swift product for Android using the official Swift 6.4 Android SDK,
+# Cross-compiles a TepUI Swift product for Android using the official Swift 6.4 Android SDK,
 # stages the compiled library and Swift Android runtime .so files into Gradle's jniLibs/<abi>/,
 # and optionally runs Gradle to assemble the Android AAR.
 
-PRODUCT="StrataAndroid"
+PRODUCT="TepAndroid"
 ABIS="arm64-v8a"
 CONFIGURATION="release"
 RUN_GRADLE=true
@@ -37,7 +37,7 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-ANDROID_MODULE="$REPO_ROOT/Sources/StrataAndroid/Android"
+ANDROID_MODULE="$REPO_ROOT/Sources/TepAndroid/Android"
 
 IFS=',' read -r -a ABI_LIST <<< "$ABIS"
 

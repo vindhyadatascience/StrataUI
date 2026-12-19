@@ -1,0 +1,505 @@
+import DropInSwiftUISample
+import Foundation
+import TepAndroid
+import Testing
+@testable import TepCore
+
+@Suite("TepAndroid Batched Wire Protocol & C-ABI Bridge")
+@MainActor
+struct TepAndroidBridgeTests {
+
+    @Test("C-ABI single-hop dispatch handles click, toggle, text, slider, focus, and table selection")
+    func fullCAbiJsonRoundTrip() throws {
+        #expect(tepui_android_abi_version() == 1)
+
+        struct Row: Identifiable {
+            let id: String
+            let name: String
+        }
+
+        struct AndroidScreen: View {
+            @State private var clicks = 0
+            @State private var enabled = false
+            @State private var query = "init"
+            @State private var level = 0.25
+            @State private var selectedRow: String?
+            @FocusState private var queryFocused: Bool
+
+            let rows = [
+                Row(id: "r1", name: "First"),
+                Row(id: "r2", name: "Second"),
+            ]
+
+            var body: some View {
+                VStack(spacing: 12) {
+                    Text("\(clicks)|\(enabled)|\(query)|\(level)|\(queryFocused)|\(selectedRow ?? "none")")
+                        .font(.title.monospaced())
+                        .bold()
+                    Button("Increment", systemImage: "plus") {
+                        clicks += 1
+                    }
+                    Toggle("Enabled", isOn: $enabled)
+                    TextField("Search", text: $query)
+                        .focused($queryFocused)
+                    Slider(value: $level, in: 0...1, step: 0.25)
+                    Table(rows, selection: $selectedRow) {
+                        TableColumn("Name", value: \.name)
+                    }
+                }
+                .padding(16)
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            AndroidScreen()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        // 1. Drain initial creation batch through C-ABI
+        guard let initialPtr = tepui_android_drain_batch(sessionID) else {
+            Issue.record("Expected initial batch JSON from tepui_android_drain_batch")
+            return
+        }
+        let initialJSON = String(cString: initialPtr)
+        tepui_android_string_free(initialPtr)
+
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+        #expect(initialBatch.abiVersion == 1)
+        #expect(initialBatch.mutations.contains { $0.op == "setRoot" && $0.handle != nil })
+
+        // Locate handles from wire create ops just like Kotlin TepStore does
+        func handleFor(kind: String) -> UInt64 {
+            initialBatch.mutations.first { $0.op == "create" && $0.widget?.kind == kind }!.handle!
+        }
+
+        let textHandle = handleFor(kind: "text")
+        let buttonHandle = handleFor(kind: "button")
+        let toggleHandle = handleFor(kind: "toggle")
+        let fieldHandle = handleFor(kind: "textField")
+        let sliderHandle = handleFor(kind: "slider")
+        let tableHandle = handleFor(kind: "table")
+
+        // Verify Material icon resolution on wire payload ("plus" -> "add")
+        let buttonPayload = initialBatch.mutations.first { $0.op == "create" && $0.handle == buttonHandle }!.widget!
+        #expect(buttonPayload.materialIcon == "add")
+
+        let tablePayload = initialBatch.mutations.first { $0.op == "create" && $0.handle == tableHandle }!.widget!
+        #expect(tablePayload.columnTitles == ["Name"])
+
+        // Helper to invoke single-hop C-ABI event dispatch and decode resulting diff batch
+        func send(_ event: WireInboundEvent) throws -> WireMutationBatch {
+            let encoded = try String(decoding: JSONEncoder().encode(event), as: UTF8.self)
+            let diffPtr = encoded.withCString { cStr in
+                tepui_android_dispatch_event(sessionID, cStr)
+            }
+            guard let diffPtr else {
+                throw NSError(domain: "TepAndroidBridgeTests", code: 1)
+            }
+            let diffJSON = String(cString: diffPtr)
+            tepui_android_string_free(diffPtr)
+            return try JSONDecoder().decode(WireMutationBatch.self, from: Data(diffJSON.utf8))
+        }
+
+        // 2. Click Button -> single minimal update on Text widget
+        let clickDiff = try send(WireInboundEvent(type: .click, handle: buttonHandle))
+        #expect(clickDiff.mutations.count == 1)
+        #expect(clickDiff.mutations[0].op == "update")
+        #expect(clickDiff.mutations[0].handle == textHandle)
+        #expect(clickDiff.mutations[0].widget?.text == "1|false|init|0.25|false|none")
+
+        // 3. Toggle Switch -> updates Switch + Text
+        let toggleDiff = try send(WireInboundEvent(type: .boolChanged, handle: toggleHandle, boolValue: true))
+        let toggleText = toggleDiff.mutations.first { $0.handle == textHandle }?.widget?.text
+        #expect(toggleText == "1|true|init|0.25|false|none")
+
+        // 4. Edit TextField
+        let textDiff = try send(WireInboundEvent(type: .textChanged, handle: fieldHandle, textValue: "strata"))
+        let editedText = textDiff.mutations.first { $0.handle == textHandle }?.widget?.text
+        #expect(editedText == "1|true|strata|0.25|false|none")
+
+        // 5. Slide Slider
+        let sliderDiff = try send(WireInboundEvent(type: .doubleChanged, handle: sliderHandle, doubleValue: 0.75))
+        let slidText = sliderDiff.mutations.first { $0.handle == textHandle }?.widget?.text
+        #expect(slidText == "1|true|strata|0.75|false|none")
+
+        // 6. Focus TextField
+        let focusDiff = try send(WireInboundEvent(type: .focusChanged, handle: fieldHandle, boolValue: true))
+        let focusedText = focusDiff.mutations.first { $0.handle == textHandle }?.widget?.text
+        #expect(focusedText == "1|true|strata|0.75|true|none")
+
+        // 7. Select Table Row 1 ("r2")
+        let selectDiff = try send(WireInboundEvent(type: .selectionChanged, handle: tableHandle, intValue: 1))
+        let selectedText = selectDiff.mutations.first { $0.handle == textHandle }?.widget?.text
+        #expect(selectedText == "1|true|strata|0.75|true|r2")
+
+        // 8. Destroy session cleanly -> subsequent calls return nil safely
+        tepui_android_destroy_session(sessionID)
+        #expect(tepui_android_drain_batch(sessionID) == nil)
+    }
+
+    @Test("Wire protocol encodes finite/infinite frames, alignments, shapes, bitmaps, and scroll axes without throwing")
+    func wireFidelityFramesShapesBitmapsAndAlignments() throws {
+        let pngHeader = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+
+        struct FidelityScreen: View {
+            let pngData: Data
+
+            var body: some View {
+                ScrollView(.horizontal) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .bottom, spacing: 6) {
+                            Text("Centered")
+                                .multilineTextAlignment(.center)
+                                .accessibilityLabel("Centered Header")
+                                .frame(minWidth: 40, maxWidth: .infinity, minHeight: 24, maxHeight: 120)
+                            Spacer()
+                        }
+                        Color.blue
+                            .frame(width: 32, height: 16)
+                        Circle()
+                            .fill(.green)
+                            .frame(width: 24, height: 24)
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(.orange, lineWidth: 2)
+                            .frame(width: 60, height: 30)
+                        Image(data: pngData)
+                            .frame(width: 48, height: 48)
+                    }
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            FidelityScreen(pngData: pngHeader)
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        guard let ptr = tepui_android_drain_batch(sessionID) else {
+            Issue.record("Expected non-nil JSON batch for FidelityScreen")
+            return
+        }
+        let json = String(cString: ptr)
+        tepui_android_string_free(ptr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let scroll = try #require(widgets.first { $0.kind == "scrollView" })
+        #expect(scroll.scrollAxes == "horizontal")
+
+        let vStack = try #require(widgets.first { $0.kind == "vStack" })
+        #expect(vStack.horizontalAlignment == "leading")
+
+        let hStack = try #require(widgets.first { $0.kind == "hStack" })
+        #expect(hStack.verticalAlignment == "bottom")
+
+        let text = try #require(widgets.first { $0.kind == "text" })
+        #expect(text.textAlignment == "center")
+        #expect(text.accessibilityLabel == "Centered Header")
+        #expect(text.minWidth == 40)
+        #expect(text.maxWidth == nil)
+        #expect(text.fillMaxWidth == true)
+        #expect(text.minHeight == 24)
+        #expect(text.maxHeight == 120)
+
+        let colorWidget = try #require(widgets.first { $0.kind == "color" })
+        #expect(colorWidget.fillColor != nil)
+        #expect(colorWidget.width == 32)
+        #expect(colorWidget.height == 16)
+
+        let circle = try #require(widgets.first { $0.kind == "shape" && $0.shapeKind == "circle" })
+        #expect(circle.fillColor != nil)
+
+        let rounded = try #require(widgets.first { $0.kind == "shape" && $0.shapeKind == "roundedRectangle" })
+        #expect(rounded.strokeColor != nil)
+        #expect(rounded.strokeWidth == 2)
+        #expect(rounded.cornerRadius == 10)
+
+        let image = try #require(widgets.first { $0.kind == "image" })
+        #expect(image.imageDataBase64 == pngHeader.base64EncodedString())
+    }
+
+    @Test("tepui_android_set_color_scheme updates @Environment(\\.colorScheme) live without losing @State")
+    func liveColorSchemeSyncViaCAbi() throws {
+        struct ThemeAwareView: View {
+            @Environment(\.colorScheme) private var colorScheme
+            @State private var taps = 0
+
+            var body: some View {
+                VStack {
+                    Text("Scheme: \(colorScheme == .dark ? "dark" : "light") | Taps: \(taps)")
+                    Button("Tap") { taps += 1 }
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            ThemeAwareView()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let initialPtr = try #require(tepui_android_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        tepui_android_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+        let buttonHandle = try #require(initialBatch.mutations.first { $0.widget?.kind == "button" }?.handle)
+        #expect(initialJSON.contains("Scheme: light | Taps: 0"))
+
+        // Bump @State first so we prove colorScheme switch preserves state
+        let clickEvent = try String(decoding: JSONEncoder().encode(WireInboundEvent(type: .click, handle: buttonHandle)), as: UTF8.self)
+        let clickPtr = try #require(clickEvent.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        tepui_android_string_free(clickPtr)
+
+        // Switch to Dark Mode via C-ABI
+        let darkPtr = try #require(tepui_android_set_color_scheme(sessionID, 1))
+        let darkJSON = String(cString: darkPtr)
+        tepui_android_string_free(darkPtr)
+        #expect(darkJSON.contains("Scheme: dark | Taps: 1"))
+
+        // Switch back to Light Mode via C-ABI
+        let lightPtr = try #require(tepui_android_set_color_scheme(sessionID, 0))
+        let lightJSON = String(cString: lightPtr)
+        tepui_android_string_free(lightPtr)
+        #expect(lightJSON.contains("Scheme: light | Taps: 1"))
+    }
+
+    @Test("TabViewStyle (.sidebarAdaptable, .tabBarOnly, .page, environment default) and gestureKind serialize to Android wire payload")
+    func tabViewStyleAndGestureKindWirePayload() throws {
+        struct TabStyleScreen: View {
+            @State private var tab = 0
+            @State private var taps = 0
+
+            var body: some View {
+                VStack {
+                    TabView(selection: $tab) {
+                        Text("One").tabItem { Label("One", systemImage: "house") }.tag(0)
+                        Text("Two").tabItem { Label("Two", systemImage: "gear") }.tag(1)
+                    }
+                    .tabViewStyle(.tabBarOnly)
+
+                    TabView {
+                        Text("A").tabItem { Label("A", systemImage: "star") }.tag(0)
+                    }
+                    .tabViewStyle(.sidebarAdaptable)
+
+                    TabView {
+                        Text("Env").tabItem { Label("Env", systemImage: "doc") }.tag(0)
+                    }
+                    .tepDefaultTabViewStyle(.page)
+
+                    Text("Tap me")
+                        .onTapGesture { taps += 1 }
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            TabStyleScreen()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let ptr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        tepui_android_string_free(ptr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let tabViews = batch.mutations.compactMap(\.widget).filter { $0.kind == "tabView" }
+        #expect(tabViews.map(\.tabViewStyle) == ["tabBarOnly", "sidebarAdaptable", "page"])
+
+        let tapGroup = try #require(batch.mutations.compactMap(\.widget).first { $0.kind == "group" && $0.gestureKind == "tap" })
+        #expect(tapGroup.gestureKind == "tap")
+    }
+
+    @Test("Android wire protocol encodes gradient direction, shadows, and full accessibility semantics")
+    func gradientDirectionShadowAndAccessibilityWirePayload() throws {
+        struct VisualAuditScreen: View {
+            var body: some View {
+                VStack {
+                    LinearGradient(
+                        colors: [.blue, .purple],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .shadow(color: .black, radius: 6)
+                    Text("Metric")
+                        .accessibilityLabel("CPU Load")
+                        .accessibilityValue("42%")
+                        .accessibilityHint("Current utilization")
+                        .accessibilityIdentifier("metric.cpu")
+                    Text("Decorative")
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            VisualAuditScreen()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let ptr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        tepui_android_string_free(ptr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let grad = try #require(widgets.first { $0.kind == "linearGradient" })
+        #expect(grad.gradientStartX == 0.5)
+        #expect(grad.gradientStartY == 0.0)
+        #expect(grad.gradientEndX == 0.5)
+        #expect(grad.gradientEndY == 1.0)
+        #expect(grad.shadowRadius == 6)
+        #expect(grad.shadowColor != nil)
+
+        let metric = try #require(widgets.first { $0.text == "Metric" })
+        #expect(metric.accessibilityLabel == "CPU Load")
+        #expect(metric.accessibilityValue == "42%")
+        #expect(metric.accessibilityHint == "Current utilization")
+        #expect(metric.accessibilityIdentifier == "metric.cpu")
+
+        let hidden = try #require(widgets.first { $0.text == "Decorative" })
+        #expect(hidden.accessibilityHidden == true)
+    }
+
+    @Test("Android wire protocol tags theme-dependent semantic colors while omitting semantic on fixed colors")
+    func themeDependentSemanticColorWireTokens() throws {
+        struct ThemeWireView: View {
+            var body: some View {
+                VStack {
+                    Text("Primary")
+                    Text("Secondary").foregroundStyle(.secondary)
+                    Text("Tertiary").foregroundStyle(.tertiary)
+                    RoundedRectangle(cornerRadius: 8).fill(.background)
+                    RoundedRectangle(cornerRadius: 8).fill(.background.secondary)
+                    RoundedRectangle(cornerRadius: 8).fill(.background.tertiary)
+                    RoundedRectangle(cornerRadius: 8).fill(.thinMaterial)
+                    Rectangle().fill(.separator)
+                    Rectangle().fill(.blue)
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            ThemeWireView()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let ptr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        tepui_android_string_free(ptr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let primaryText = try #require(widgets.first { $0.text == "Primary" })
+        #expect(primaryText.foreground == nil)
+
+        let secondaryText = try #require(widgets.first { $0.text == "Secondary" })
+        #expect(secondaryText.foreground?.semantic == "secondary")
+
+        let tertiaryText = try #require(widgets.first { $0.text == "Tertiary" })
+        #expect(tertiaryText.foreground?.semantic == "tertiary")
+
+        let shapes = widgets.filter { $0.kind == "shape" }
+        #expect(shapes.count == 6)
+        #expect(shapes[0].fillColor?.semantic == "background")
+        #expect(shapes[1].fillColor?.semantic == "secondaryBackground")
+        #expect(shapes[2].fillColor?.semantic == "tertiaryBackground")
+        #expect(shapes[3].fillColor?.semantic == "material")
+        #expect(shapes[3].fillColor?.a == 0.85)
+        #expect(shapes[4].fillColor?.semantic == "separator")
+        #expect(shapes[5].fillColor?.semantic == nil)
+    }
+
+    @Test("Android wire protocol encodes paddingInsideBackground, toolbarPlacement, spacer minLength, grid specs, and table sort")
+    func conformancePass2WireFields() throws {
+        struct Row: Identifiable {
+            let id: String
+            let name: String
+        }
+        struct ConformanceWireView: View {
+            @State private var sortOrder: [TableSortDescriptor<Row>] = [
+                TableSortDescriptor(columnTitle: "Name", order: .reverse) { $0.name < $1.name }
+            ]
+            let rows = [Row(id: "a", name: "Alpha"), Row(id: "b", name: "Beta")]
+
+            var body: some View {
+                VStack {
+                    Text("Chip")
+                        .padding(10)
+                        .background(Color.blue.opacity(0.3))
+                        .cornerRadius(8)
+                    Spacer(minLength: 40)
+                    Grid(horizontalSpacing: 12, verticalSpacing: 6) {
+                        GridRow {
+                            Text("K")
+                            Text("V")
+                        }
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 80))], spacing: 8) {
+                        Text("Tile 1")
+                    }
+                    Table(rows, sortOrder: $sortOrder) {
+                        TableColumn("Name", value: \.name)
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .navigation) { Button("Lead") {} }
+                    ToolbarItem(placement: .bottomBar) { Button("Bottom") {} }
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession { ConformanceWireView() }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let ptr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        tepui_android_string_free(ptr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let chip = try #require(widgets.first { $0.text == "Chip" })
+        #expect(chip.paddingInsideBackground == true)
+
+        let spacer = try #require(widgets.first { $0.kind == "spacer" })
+        #expect(spacer.minLength == 40)
+
+        let grid = try #require(widgets.first { $0.kind == "grid" })
+        #expect(grid.gridHorizontalSpacing == 12)
+
+        let lazyGrid = try #require(widgets.first { $0.kind == "lazyVGrid" })
+        #expect(lazyGrid.gridColumnSpecs?.first?.hasPrefix("adaptive:80") == true)
+
+        let table = try #require(widgets.first { $0.kind == "table" })
+        #expect(table.sortColumnIndex == 0)
+        #expect(table.sortAscending == false)
+
+        #expect(widgets.contains { $0.toolbarPlacement == "navigation" })
+        #expect(widgets.contains { $0.toolbarPlacement == "bottomBar" })
+    }
+
+    #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+    @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through TepAndroid wire protocol")
+    func dropInSampleSerializesForAndroidCompose() throws {
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            DropInSampleView()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let rawPtr = tepui_android_drain_batch(sessionID)
+        #expect(rawPtr != nil)
+        if let rawPtr {
+            let json = String(cString: rawPtr)
+            tepui_android_string_free(rawPtr)
+            let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+            #expect(batch.mutations.contains { $0.widget?.kind == "navigationSplitView" })
+            #expect(batch.mutations.contains { $0.widget?.kind == "table" })
+            #expect(batch.mutations.contains { $0.widget?.kind == "slider" })
+            #expect(batch.mutations.contains { $0.widget?.kind == "secureField" })
+        }
+    }
+    #endif
+}

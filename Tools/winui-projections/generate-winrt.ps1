@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-    Generates curated Swift 6 WinRT projections for StrataWinUI using swift-winrt.
+    Generates curated Swift 6 WinRT projections for TepWinUI using swift-winrt.
 .DESCRIPTION
     Reads Tools/winui-projections/namespaces.json and runs swift-winrt against the
     Windows SDK and Windows App SDK .winmd metadata files, emitting a compact
-    StrataWinUIProjections Swift package without projecting unused Windows APIs.
+    TepWinUIProjections Swift package without projecting unused Windows APIs.
     Pass -DryRun in CI to validate the manifest schema, locate Windows App SDK .winmd
     metadata files, and verify the exact swift-winrt argument vector without needing
     swift-winrt.exe installed on the runner.
@@ -14,7 +14,7 @@ param(
     [string]$WindowsAppSDKPath,
 
     [string]$SwiftWinRTExe = "swift-winrt.exe",
-    [string]$OutputDir = "./Generated/StrataWinUIProjections",
+    [string]$OutputDir = "./Generated/TepWinUIProjections",
     [switch]$DryRun
 )
 

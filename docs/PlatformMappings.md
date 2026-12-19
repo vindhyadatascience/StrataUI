@@ -1,14 +1,14 @@
 # Platform Control & Modifier Mapping Matrix
 
-StrataUI maps SwiftUI's semantic views and modifiers onto each platform's authentic native toolkit.
+TepUI maps SwiftUI's semantic views and modifiers onto each platform's authentic native toolkit.
 
-The Windows column describes what `StrataWinUI.Host` renders today; what each row is checked
+The Windows column describes what `TepWinUI.Host` renders today; what each row is checked
 against is in [docs/conformance](conformance/README.md), and remaining WinUI gaps are listed in
-[Sources/StrataWinUI/README.md](../Sources/StrataWinUI/README.md#known-gaps).
+[Sources/TepWinUI/README.md](../Sources/TepWinUI/README.md#known-gaps).
 
 ## Core Views & Controls
 
-| SwiftUI | Apple (iOS/macOS) | Android (Skip) | Windows (`StrataWinUI` — WinUI 3) | Linux (`StrataGTK` — GTK4 + libadwaita) |
+| SwiftUI | Apple (iOS/macOS) | Android (Skip) | Windows (`TepWinUI` — WinUI 3) | Linux (`TepGTK` — GTK4 + libadwaita) |
 | :--- | :--- | :--- | :--- | :--- |
 | `Text` | `SwiftUI.Text` | Compose `Text` | `TextBlock` | `GtkLabel` |
 | `Button` | `SwiftUI.Button` | Compose `Button` | `Button` (`AccentButtonStyle` for `.borderedProminent`; critical brush for `.destructive`) | `GtkButton` (`.suggested-action` / `.destructive-action`) |
@@ -27,10 +27,10 @@ against is in [docs/conformance](conformance/README.md), and remaining WinUI gap
 
 ## Layout & Containers
 
-| SwiftUI | Windows (`StrataWinUI` — WinUI 3) | Linux (`StrataGTK` — GTK4 + libadwaita) |
+| SwiftUI | Windows (`TepWinUI` — WinUI 3) | Linux (`TepGTK` — GTK4 + libadwaita) |
 | :--- | :--- | :--- |
-| `VStack` | `StrataStackLayoutPanel` (vertical; SwiftUI flexible-length distribution) | `GtkBox(GTK_ORIENTATION_VERTICAL)` / custom `GtkLayoutManager` |
-| `HStack` | `StrataStackLayoutPanel` (horizontal) | `GtkBox(GTK_ORIENTATION_HORIZONTAL)` / custom `GtkLayoutManager` |
+| `VStack` | `TepStackLayoutPanel` (vertical; SwiftUI flexible-length distribution) | `GtkBox(GTK_ORIENTATION_VERTICAL)` / custom `GtkLayoutManager` |
+| `HStack` | `TepStackLayoutPanel` (horizontal) | `GtkBox(GTK_ORIENTATION_HORIZONTAL)` / custom `GtkLayoutManager` |
 | `ZStack` | `Grid` (overlapping children) | `GtkOverlay` |
 | `ScrollView` | `ScrollViewer` | `GtkScrolledWindow` |
 | `List` | Vertical `StackPanel` of styled rows (selection highlight, stretched row buttons) | `GtkListBox` (`.boxed-list`) / `GtkListView` |
@@ -39,11 +39,11 @@ against is in [docs/conformance](conformance/README.md), and remaining WinUI gap
 | `DisclosureGroup` | Full-width `Expander` | `GtkExpander` / `AdwExpanderRow` |
 | `GroupBox` | `Border` (`CardBackgroundFillColorDefaultBrush`) | `GtkFrame` / `.card` CSS class |
 | `Table` | Header + row `Grid`s with shared columns, selection and sorting (no virtualization yet) | `GtkColumnView` |
-| `Spacer` | Flexible child of `StrataStackLayoutPanel` | `hexpand` / `vexpand` + `StackLayoutEngine` |
+| `Spacer` | Flexible child of `TepStackLayoutPanel` | `hexpand` / `vexpand` + `StackLayoutEngine` |
 
 ## Adaptive Navigation, Scenes & Desktop Chrome
 
-| SwiftUI | Windows (`StrataWinUI` — WinUI 3) | Linux (`StrataGTK` — GTK4 + libadwaita) |
+| SwiftUI | Windows (`TepWinUI` — WinUI 3) | Linux (`TepGTK` — GTK4 + libadwaita) |
 | :--- | :--- | :--- |
 | `WindowGroup` | `Microsoft.UI.Xaml.Window` (multi-window capable) | `AdwApplicationWindow` |
 | `Settings` | Secondary `Window` with Settings `NavigationView` | `AdwPreferencesDialog` / `AdwPreferencesWindow` |
@@ -62,7 +62,7 @@ against is in [docs/conformance](conformance/README.md), and remaining WinUI gap
 
 ## Modifiers & Styling
 
-| SwiftUI Modifier | Windows (`StrataWinUI`) | Linux (`StrataGTK`) |
+| SwiftUI Modifier | Windows (`TepWinUI`) | Linux (`TepGTK`) |
 | :--- | :--- | :--- |
 | `.padding(...)` | `FrameworkElement.Margin` / `Border.Padding` | `margin-*` / CSS `padding` |
 | `.frame(...)` | `Width`, `Height`, `MinWidth`, `MaxWidth`, `HorizontalAlignment`, `VerticalAlignment` | `size-request` + `StackLayoutEngine` |
