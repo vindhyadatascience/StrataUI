@@ -547,14 +547,6 @@ private fun TepRenderNode(
             val hasCustomLabel = node.title.isNullOrEmpty() && node.children.size >= 2
             val customLabel = if (hasCustomLabel) node.children.last() else null
             val rawItems = if (hasCustomLabel) node.children.dropLast(1) else node.children
-            val items = rawItems.flatMap { itemHandle ->
-                val child = store.nodes[itemHandle]
-                if (child != null && child.kind in setOf("group", "vStack") && child.children.isNotEmpty()) {
-                    child.children
-                } else {
-                    listOf(itemHandle)
-                }
-            }
             Box(modifier = baseModifier) {
                 OutlinedButton(
                     onClick = { expanded = true },
@@ -574,16 +566,12 @@ private fun TepRenderNode(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
                 ) {
-                    items.forEach { itemHandle ->
-                        val itemNode = store.nodes[itemHandle]
-                        DropdownMenuItem(
-                            text = { Text(itemNode?.title ?: itemNode?.text.orEmpty()) },
-                            onClick = {
-                                expanded = false
-                                bridge.onClick(itemHandle)
-                            },
-                        )
-                    }
+                    TepMenuItems(
+                        itemHandles = rawItems,
+                        store = store,
+                        bridge = bridge,
+                        onDismiss = { expanded = false },
+                    )
                 }
             }
         }
@@ -759,34 +747,74 @@ private fun TepRenderNode(
         }
 
         "vStack", "form", "vSplitView", "swipeActions" -> {
-            val hasWeightedUnavailable = node.children.count { store.nodes[it]?.kind == "contentUnavailable" } > 1
-            Column(
-                modifier = if (hasWeightedUnavailable) baseModifier.fillMaxSize() else baseModifier,
-                horizontalAlignment = when (node.horizontalAlignment) {
-                    "center" -> Alignment.CenterHorizontally
-                    "trailing" -> Alignment.End
-                    else -> Alignment.Start
-                },
-                verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
-            ) {
-                node.children.forEach { child ->
-                    val childNode = store.nodes[child]
-                    when {
-                        childNode?.kind == "spacer" -> {
-                            val minLen = childNode.minLengthDp
-                            val spacerMod = if (minLen != null && minLen > 0f) {
-                                Modifier.weight(1f).heightIn(min = minLen.dp)
-                            } else {
-                                Modifier.weight(1f)
+            if (node.kind == "vStack" && node.commandMenuRole == "bar") {
+                val parts = partitionCommandMenuHostChildren(node.children, store)
+                Column(modifier = baseModifier.fillMaxSize()) {
+                    if (parts.menus.isNotEmpty()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            tonalElevation = 1.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                parts.menus.forEach { menuHandle ->
+                                    TepCommandMenuBarItem(
+                                        handle = menuHandle,
+                                        store = store,
+                                        bridge = bridge,
+                                    )
+                                }
                             }
-                            Spacer(modifier = spacerMod)
                         }
-                        hasWeightedUnavailable && childNode?.kind == "contentUnavailable" -> {
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                TepRenderNode(child, store, bridge)
+                        HorizontalDivider()
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        if (parts.content.size == 1) {
+                            TepRenderNode(parts.content[0], store, bridge)
+                        } else if (parts.content.isNotEmpty()) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                parts.content.forEach { TepRenderNode(it, store, bridge) }
                             }
                         }
-                        else -> TepRenderNode(child, store, bridge)
+                    }
+                }
+            } else {
+                val hasWeightedUnavailable = node.children.count { store.nodes[it]?.kind == "contentUnavailable" } > 1
+                Column(
+                    modifier = if (hasWeightedUnavailable) baseModifier.fillMaxSize() else baseModifier,
+                    horizontalAlignment = when (node.horizontalAlignment) {
+                        "center" -> Alignment.CenterHorizontally
+                        "trailing" -> Alignment.End
+                        else -> Alignment.Start
+                    },
+                    verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
+                ) {
+                    node.children.forEach { child ->
+                        val childNode = store.nodes[child]
+                        when {
+                            childNode?.kind == "spacer" -> {
+                                val minLen = childNode.minLengthDp
+                                val spacerMod = if (minLen != null && minLen > 0f) {
+                                    Modifier.weight(1f).heightIn(min = minLen.dp)
+                                } else {
+                                    Modifier.weight(1f)
+                                }
+                                Spacer(modifier = spacerMod)
+                            }
+                            hasWeightedUnavailable && childNode?.kind == "contentUnavailable" -> {
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    TepRenderNode(child, store, bridge)
+                                }
+                            }
+                            else -> TepRenderNode(child, store, bridge)
+                        }
                     }
                 }
             }
@@ -1470,4 +1498,223 @@ internal fun resolveNavigationTitle(node: TepWidgetNode, store: TepStore, maxDep
         }
     }
     return null
+}
+
+internal data class CommandMenuHostPartitions(
+    val menus: List<Long>,
+    val content: List<Long>,
+)
+
+internal fun partitionCommandMenuHostChildren(
+    children: List<Long>,
+    store: TepStore,
+): CommandMenuHostPartitions {
+    val menus = mutableListOf<Long>()
+    val content = mutableListOf<Long>()
+    for (handle in children) {
+        if (store.nodes[handle]?.commandMenuRole == "menu") {
+            menus.add(handle)
+        } else {
+            content.add(handle)
+        }
+    }
+    return CommandMenuHostPartitions(menus = menus, content = content)
+}
+
+internal fun formatShortcutHint(key: String?, modifiers: List<String>): String? {
+    val raw = key?.trim().orEmpty()
+    if (raw.isEmpty()) return null
+    val formattedKey = when (raw) {
+        "return" -> "Enter"
+        "escape" -> "Esc"
+        "delete" -> "Del"
+        "space", " " -> "Space"
+        "tab" -> "Tab"
+        "upArrow" -> "↑"
+        "downArrow" -> "↓"
+        "leftArrow" -> "←"
+        "rightArrow" -> "→"
+        else -> if (raw.length == 1) raw.uppercase() else raw
+    }
+    return (modifiers + formattedKey).joinToString("+")
+}
+
+@Composable
+private fun TepCommandMenuBarItem(
+    handle: Long,
+    store: TepStore,
+    bridge: TepEventBridge,
+) {
+    val node = store.nodes[handle] ?: return
+    var expanded by remember(handle) { mutableStateOf(false) }
+    val title = node.title?.takeIf { it.isNotEmpty() } ?: "Menu"
+    Box {
+        TextButton(
+            onClick = { expanded = true },
+            enabled = !node.isDisabled,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            TepMenuItems(
+                itemHandles = node.children,
+                store = store,
+                bridge = bridge,
+                onDismiss = { expanded = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.TepMenuItems(
+    itemHandles: List<Long>,
+    store: TepStore,
+    bridge: TepEventBridge,
+    onDismiss: () -> Unit,
+    indentDp: Int = 0,
+) {
+    itemHandles.forEach { itemHandle ->
+        val itemNode = store.nodes[itemHandle] ?: return@forEach
+        when (itemNode.kind) {
+            "divider" -> HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+            "group", "vStack", "hStack" -> {
+                TepMenuItems(
+                    itemHandles = itemNode.children,
+                    store = store,
+                    bridge = bridge,
+                    onDismiss = onDismiss,
+                    indentDp = indentDp,
+                )
+            }
+
+            "toggle" -> {
+                val shortcut = formatShortcutHint(itemNode.acceleratorKey, itemNode.acceleratorModifiers)
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = itemNode.title ?: itemNode.text.orEmpty(),
+                            modifier = Modifier.padding(start = indentDp.dp),
+                        )
+                    },
+                    leadingIcon = {
+                        if (itemNode.isOn) {
+                            Icon(Icons.Rounded.Check, contentDescription = "Checked")
+                        }
+                    },
+                    trailingIcon = shortcut?.let { hint ->
+                        {
+                            Text(
+                                text = hint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    enabled = !itemNode.isDisabled,
+                    onClick = {
+                        onDismiss()
+                        bridge.onBoolChanged(itemHandle, !itemNode.isOn)
+                    },
+                )
+            }
+
+            "menu" -> {
+                var subExpanded by remember(itemHandle) { mutableStateOf(false) }
+                val subTitle = itemNode.title?.takeIf { it.isNotEmpty() } ?: "More"
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = subTitle,
+                            modifier = Modifier.padding(start = indentDp.dp),
+                        )
+                    },
+                    trailingIcon = {
+                        Icon(
+                            imageVector = if (subExpanded) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight,
+                            contentDescription = if (subExpanded) "Collapse submenu" else "Expand submenu",
+                        )
+                    },
+                    enabled = !itemNode.isDisabled,
+                    onClick = { subExpanded = !subExpanded },
+                )
+                if (subExpanded) {
+                    TepMenuItems(
+                        itemHandles = itemNode.children,
+                        store = store,
+                        bridge = bridge,
+                        onDismiss = onDismiss,
+                        indentDp = indentDp + 16,
+                    )
+                }
+            }
+
+            "text" -> {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = itemNode.text.orEmpty(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = indentDp.dp),
+                        )
+                    },
+                    enabled = false,
+                    onClick = {},
+                )
+            }
+
+            else -> {
+                val isDestructive = itemNode.buttonRole == "destructive"
+                val shortcut = formatShortcutHint(itemNode.acceleratorKey, itemNode.acceleratorModifiers)
+                val label = itemNode.title?.takeIf { it.isNotEmpty() }
+                    ?: itemNode.text?.takeIf { it.isNotEmpty() }
+                    ?: itemNode.children.firstNotNullOfOrNull { childId ->
+                        val c = store.nodes[childId]
+                        c?.text?.takeIf { it.isNotEmpty() } ?: c?.title?.takeIf { it.isNotEmpty() }
+                    }.orEmpty()
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = label,
+                            color = if (isDestructive) MaterialTheme.colorScheme.error else Color.Unspecified,
+                            modifier = Modifier.padding(start = indentDp.dp),
+                        )
+                    },
+                    leadingIcon = itemNode.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
+                        {
+                            Icon(
+                                imageVector = resolveMaterialIcon(iconName),
+                                contentDescription = label,
+                                tint = if (isDestructive) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                            )
+                        }
+                    },
+                    trailingIcon = shortcut?.let { hint ->
+                        {
+                            Text(
+                                text = hint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    enabled = !itemNode.isDisabled,
+                    onClick = {
+                        onDismiss()
+                        bridge.onClick(itemHandle)
+                    },
+                )
+            }
+        }
+    }
 }

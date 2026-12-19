@@ -136,6 +136,9 @@ data class TepWidgetNode(
     val canvasCommandsJson: String? = null,
     val imageDataBase64: String? = null,
     val imageContentMode: String? = null,
+    val commandMenuRole: String? = null,
+    val acceleratorKey: String? = null,
+    val acceleratorModifiers: List<String> = emptyList(),
     val children: List<Long> = emptyList(),
 )
 
@@ -235,6 +238,11 @@ class TepStore {
             }
         }
         val canvasCommandsJson = obj.optJSONArray("canvasCommands")?.toString()
+        val acceleratorModifiers = buildList {
+            obj.optJSONArray("acceleratorModifiers")?.let { arr ->
+                for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }
 
         return TepWidgetNode(
             handle = handle,
@@ -326,6 +334,9 @@ class TepStore {
             canvasCommandsJson = canvasCommandsJson,
             imageDataBase64 = obj.optStringOrNull("imageDataBase64"),
             imageContentMode = obj.optStringOrNull("imageContentMode"),
+            commandMenuRole = obj.optStringOrNull("commandMenuRole"),
+            acceleratorKey = obj.optStringOrNull("acceleratorKey"),
+            acceleratorModifiers = acceleratorModifiers,
             children = existingChildren,
         )
     }

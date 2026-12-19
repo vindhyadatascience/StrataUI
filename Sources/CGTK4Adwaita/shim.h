@@ -357,6 +357,24 @@ static inline GtkWidget *tepui_box_nth_child(GtkWidget *box, int index) {
     return child;
 }
 
+static inline int tepui_box_child_count(GtkWidget *box) {
+    if (!box) return 0;
+    int count = 0;
+    GtkWidget *child = gtk_widget_get_first_child(box);
+    while (child) {
+        count++;
+        child = gtk_widget_get_next_sibling(child);
+    }
+    return count;
+}
+
+static inline void tepui_widget_add_css_class(GtkWidget *w, const char *css_class) {
+    if (!w || !css_class || css_class[0] == '\0') return;
+    if (!gtk_widget_has_css_class(w, css_class)) {
+        gtk_widget_add_css_class(w, css_class);
+    }
+}
+
 static inline void tepui_scrolled_window_set_child(GtkWidget *scroller, GtkWidget *child) {
     if (child && gtk_widget_get_parent(child) != NULL) {
         gtk_widget_unparent(child);
@@ -473,7 +491,7 @@ static inline void tepui_apply_widget_css(GtkWidget *w, const char *css_class, c
     if (!display) return;
 
     if (!css_rules || css_rules[0] == '\0') {
-        g_object_set_data(G_OBJECT(w), "strata-css-provider", NULL);
+        g_object_set_data(G_OBJECT(w), "tepui-css-provider", NULL);
         gtk_widget_remove_css_class(w, css_class);
         return;
     }
@@ -485,7 +503,7 @@ static inline void tepui_apply_widget_css(GtkWidget *w, const char *css_class, c
         GTK_STYLE_PROVIDER(provider),
         GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
     );
-    g_object_set_data_full(G_OBJECT(w), "strata-css-provider", provider, tepui_provider_destroy_notify);
+    g_object_set_data_full(G_OBJECT(w), "tepui-css-provider", provider, tepui_provider_destroy_notify);
     if (!gtk_widget_has_css_class(w, css_class)) {
         gtk_widget_add_css_class(w, css_class);
     }
@@ -753,10 +771,10 @@ static inline void tepui_on_gesture_released(
 
 static inline void tepui_disconnect_tap_gesture(GtkWidget *w) {
     if (!w) return;
-    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "strata-tap-gesture");
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-tap-gesture");
     if (existing) {
         gtk_widget_remove_controller(w, existing);
-        g_object_set_data(G_OBJECT(w), "strata-tap-gesture", NULL);
+        g_object_set_data(G_OBJECT(w), "tepui-tap-gesture", NULL);
     }
 }
 
@@ -781,12 +799,12 @@ static inline void tepui_connect_tap_gesture(GtkWidget *w, tepui_void_fn fn, voi
         (GConnectFlags)0
     );
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
-    g_object_set_data(G_OBJECT(w), "strata-tap-gesture", gesture);
+    g_object_set_data(G_OBJECT(w), "tepui-tap-gesture", gesture);
 }
 
 static inline void tepui_simulate_tap_gesture(GtkWidget *w) {
     if (!w) return;
-    GtkGesture *gesture = (GtkGesture *)g_object_get_data(G_OBJECT(w), "strata-tap-gesture");
+    GtkGesture *gesture = (GtkGesture *)g_object_get_data(G_OBJECT(w), "tepui-tap-gesture");
     if (gesture) {
         g_signal_emit_by_name(G_OBJECT(gesture), "released", 1, 0.0, 0.0);
     }

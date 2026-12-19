@@ -95,6 +95,24 @@ public enum GTK4StyleRenderer {
         }
     }
 
+    /// Partitions the direct children of a `.commands`-hosting root `VStack` into top-level
+    /// command menus (`isCommandMenu == true`) and window content views.
+    public static func partitionCommandMenuHost(
+        children: [WidgetHandle],
+        descriptors: [WidgetHandle: WidgetDescriptor]
+    ) -> (menus: [WidgetHandle], content: [WidgetHandle]) {
+        var menus: [WidgetHandle] = []
+        var content: [WidgetHandle] = []
+        for handle in children {
+            if descriptors[handle]?.properties.isCommandMenu == true {
+                menus.append(handle)
+            } else {
+                content.append(handle)
+            }
+        }
+        return (menus, content)
+    }
+
     private static func cssFontWeight(_ weight: Font.Weight) -> Int {
         switch weight {
         case .ultraLight: return 100
@@ -275,6 +293,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var lastDropdownOptions: [WidgetHandle: [String]] = [:]
     private var tabSwitcherBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var tabContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var commandMenuBarBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var commandMenuContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     var onRootChanged: ((UnsafeMutablePointer<GtkWidget>?) -> Void)?
     #endif
 
@@ -345,6 +365,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         lastDropdownOptions.removeValue(forKey: handle)
         tabSwitcherBoxes.removeValue(forKey: handle)
         tabContentBoxes.removeValue(forKey: handle)
+        commandMenuBarBoxes.removeValue(forKey: handle)
+        commandMenuContentBoxes.removeValue(forKey: handle)
         callbackContexts.removeValue(forKey: handle)
         #endif
     }
@@ -359,6 +381,53 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         let childPtrs: [UnsafeMutablePointer<GtkWidget>?] = children.map { nativePointers[$0] }
         switch descriptor.kind {
+        case .vStack where descriptor.properties.hostsCommandMenus == true:
+            let parts = GTK4StyleRenderer.partitionCommandMenuHost(
+                children: children,
+                descriptors: liveWidgets
+            )
+            let barBox: UnsafeMutablePointer<GtkWidget>
+            let contentBox: UnsafeMutablePointer<GtkWidget>
+            if let existingBar = commandMenuBarBoxes[parent],
+               let existingContent = commandMenuContentBoxes[parent] {
+                barBox = existingBar
+                contentBox = existingContent
+            } else if let newBar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2),
+                      let sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),
+                      let newContent = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0) {
+                tepui_widget_add_css_class(newBar, "menubar")
+                tepui_apply_margins(newBar, 2, 2, 4, 4)
+                gtk_widget_set_hexpand(newBar, 1)
+                gtk_widget_set_hexpand(newContent, 1)
+                gtk_widget_set_vexpand(newContent, 1)
+                var layout: [UnsafeMutablePointer<GtkWidget>?] = [newBar, sep, newContent]
+                layout.withUnsafeBufferPointer { buf in
+                    tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
+                }
+                commandMenuBarBoxes[parent] = newBar
+                commandMenuContentBoxes[parent] = newContent
+                barBox = newBar
+                contentBox = newContent
+            } else {
+                childPtrs.withUnsafeBufferPointer { buf in
+                    tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
+                }
+                break
+            }
+            let menuPtrs: [UnsafeMutablePointer<GtkWidget>?] = parts.menus.map { handle in
+                if let ptr = nativePointers[handle] {
+                    tepui_widget_add_css_class(ptr, "flat")
+                    return ptr
+                }
+                return nil
+            }
+            let contentPtrs: [UnsafeMutablePointer<GtkWidget>?] = parts.content.map { nativePointers[$0] }
+            menuPtrs.withUnsafeBufferPointer { buf in
+                tepui_box_clear_and_append(barBox, buf.baseAddress, Int32(buf.count))
+            }
+            contentPtrs.withUnsafeBufferPointer { buf in
+                tepui_box_clear_and_append(contentBox, buf.baseAddress, Int32(buf.count))
+            }
         case .vStack, .hStack, .grid, .gridRow, .lazyVGrid, .lazyHGrid, .table, .tableRow, .form, .group, .section, .navigationStack, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions, .inspector:
             childPtrs.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
@@ -723,6 +792,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_simulate_tap_gesture(ptr)
         }
     }
+
+    /// Returns the number of top-level command menus mounted in the horizontal GTK4 menu bar
+    /// for a `.commands`-hosting root `VStack`, or `nil` if the widget is not a command host.
+    public func liveCommandMenuBarCount(for handle: WidgetHandle) -> Int? {
+        guard let barBox = commandMenuBarBoxes[handle] else { return nil }
+        return Int(tepui_box_child_count(barBox))
+    }
+
+    /// Returns `true` when the `.commands` bar for `handle` is laid out horizontally.
+    public func liveCommandMenuBarIsHorizontal(for handle: WidgetHandle) -> Bool? {
+        guard let barBox = commandMenuBarBoxes[handle] else { return nil }
+        return tepui_box_is_horizontal(barBox) != 0
+    }
     #endif
 
     // MARK: - Signal Handlers
@@ -972,6 +1054,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
         case .menu:
             tepui_menu_button_set_label(ptr, props.title ?? "Menu")
+            if props.isCommandMenu == true {
+                tepui_widget_add_css_class(ptr, "flat")
+            }
         case .vStack, .hStack:
             if let spacing = props.spacing {
                 tepui_box_set_spacing(ptr, Int32(spacing))

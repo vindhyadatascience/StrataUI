@@ -481,6 +481,55 @@ struct TepAndroidBridgeTests {
         #expect(widgets.contains { $0.toolbarPlacement == "bottomBar" })
     }
 
+    @Test("Android wire protocol encodes .commands host bar, command menus, and keyboard shortcuts")
+    func commandsWirePayloadEncodesMenuBarAndShortcuts() throws {
+        struct CommandsWireApp: App {
+            @State private var showSidebar = true
+            var body: some Scene {
+                WindowGroup("Commands") {
+                    Text("Body")
+                }
+                .commands {
+                    CommandMenu("Tools") {
+                        Button("Run Tool") {}
+                            .keyboardShortcut("r", modifiers: [.command, .shift])
+                        Divider()
+                        Menu("More") {
+                            Button("Deep Tool") {}
+                        }
+                    }
+                    CommandGroup(after: .sidebar) {
+                        Toggle("Show Sidebar", isOn: $showSidebar)
+                    }
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createAppSession(CommandsWireApp())
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let ptr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        tepui_android_string_free(ptr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let host = try #require(widgets.first { $0.commandMenuRole == "bar" })
+        #expect(host.kind == "vStack")
+
+        let menus = widgets.filter { $0.commandMenuRole == "menu" }
+        #expect(menus.contains { $0.title == "Tools" })
+        #expect(menus.contains { $0.title == "View" })
+
+        let runTool = try #require(widgets.first { $0.title == "Run Tool" })
+        #expect(runTool.acceleratorKey == "r")
+        #expect(runTool.acceleratorModifiers == ["Ctrl", "Shift"])
+
+        let deepSubmenu = try #require(widgets.first { $0.kind == "menu" && $0.title == "More" })
+        #expect(deepSubmenu.commandMenuRole == nil)
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through TepAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {

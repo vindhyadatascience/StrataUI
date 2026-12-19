@@ -392,50 +392,73 @@ class TepStoreTest {
     @Test
     fun resolvesEverySemanticSymbolMaterialIconAndFallsBackToHelpOutline() {
         val allSymbolMaterialNames = listOf(
-            "ac_unit", "account_balance", "account_circle", "add", "alarm",
-            "apartment", "archive", "arrow_back", "arrow_downward", "arrow_forward",
-            "arrow_upward", "assignment", "attach_file", "auto_awesome", "auto_fix_high",
-            "backspace", "badge", "bar_chart", "battery_full", "bed",
-            "bolt", "bookmark", "bookmark_border", "brush", "build",
-            "cake", "calendar_today", "call", "call_end", "campaign",
-            "cancel", "card_giftcard", "chat_bubble_outline", "check", "check_box",
-            "check_box_outline_blank", "check_circle", "checklist", "chevron_left", "chevron_right",
-            "circle", "close", "cloud", "cloud_download", "cloud_upload",
-            "code", "colorize", "content_copy", "content_cut", "content_paste",
-            "create_new_folder", "credit_card", "crop", "dark_mode", "delete",
-            "description", "desktop_windows", "directions_bike", "directions_boat", "directions_bus",
-            "directions_car", "directions_run", "directions_transit", "directions_walk", "download",
-            "drafts", "draw", "eco", "edit", "emoji_events",
-            "error_outline", "expand_less", "expand_more", "favorite", "favorite_border",
-            "file_download", "file_upload", "filter_list", "flag", "flight",
-            "folder", "format_align_left", "format_bold", "format_italic", "format_list_bulleted",
-            "format_list_numbered", "format_quote", "format_size", "format_underlined", "forum",
-            "front_hand", "fullscreen", "fullscreen_exit", "grid_view", "group",
-            "headphones", "help_outline", "history", "home", "hourglass_empty",
-            "image", "inbox", "info", "inventory_2", "key",
-            "keyboard", "lan", "language", "laptop", "layers",
-            "library_books", "light_mode", "lightbulb", "link", "local_cafe",
-            "local_fire_department", "local_gas_station", "lock", "lock_open", "mail",
-            "map", "medical_services", "medication", "memory", "menu",
-            "menu_book", "mic", "mic_off", "monitor_heart", "more_horiz",
-            "movie", "music_note", "near_me", "note_add", "notifications",
-            "notifications_off", "open_in_new", "palette", "pause", "payments",
-            "person", "person_add", "pets", "photo_camera", "photo_library",
-            "pie_chart", "place", "play_arrow", "podcasts", "power_settings_new",
-            "print", "push_pin", "qr_code", "qr_code_scanner", "radio_button_unchecked",
-            "redo", "refresh", "remove", "repeat", "restaurant",
-            "rotate_right", "save", "schedule", "school", "search",
-            "sell", "send", "settings", "share", "shield",
-            "shopping_bag", "shopping_cart", "show_chart", "shuffle", "skip_next",
-            "skip_previous", "smartphone", "speaker", "sports_esports", "star",
-            "star_border", "sticky_note_2", "stop", "storage", "straighten",
-            "swap_vert", "sync", "table_chart", "terminal", "text_fields",
-            "thermostat", "thumb_down", "thumb_up", "timer", "tune",
-            "tv", "umbrella", "undo", "upload", "verified_user",
-            "videocam", "videocam_off", "view_column", "view_in_ar", "view_sidebar",
-            "visibility", "visibility_off", "volume_off", "volume_up", "warning",
-            "water_drop", "wb_cloudy", "web_asset", "wifi", "wifi_off",
-            "work", "zoom_in", "zoom_out",
+            "ac_unit", "account_balance", "account_circle", "add", "add_box",
+            "add_link", "add_photo_alternate", "add_shopping_cart", "admin_panel_settings", "air",
+            "alarm", "album", "alternate_email", "apartment", "apps",
+            "archive", "arrow_back", "arrow_circle_left", "arrow_circle_right", "arrow_circle_up",
+            "arrow_downward", "arrow_forward", "arrow_upward", "article", "assignment",
+            "attach_file", "attach_money", "auto_awesome", "auto_fix_high", "auto_fix_normal",
+            "backspace", "badge", "balance", "bar_chart", "battery_2_bar",
+            "battery_4_bar", "battery_6_bar", "battery_charging_full", "battery_full", "bed",
+            "block", "bolt", "book", "bookmark", "bookmark_border",
+            "border_color", "brush", "bug_report", "build", "cake",
+            "calendar_month", "calendar_today", "call", "call_end", "cameraswitch",
+            "campaign", "cancel", "card_giftcard", "chat_bubble_outline", "check",
+            "check_box", "check_box_outline_blank", "check_circle", "checklist", "chevron_left",
+            "chevron_right", "circle", "close", "closed_caption", "cloud",
+            "cloud_download", "cloud_upload", "code", "colorize", "confirmation_number",
+            "content_copy", "content_cut", "content_paste", "contrast", "create_new_folder",
+            "credit_card", "crop", "currency_pound", "currency_yen", "dark_mode",
+            "delete", "description", "desktop_windows", "directions_bike", "directions_boat",
+            "directions_bus", "directions_car", "directions_run", "directions_transit", "directions_walk",
+            "dns", "dock", "download", "drafts", "draw",
+            "eco", "edit", "edit_note", "emoji_events", "error_outline",
+            "euro", "event_available", "expand_less", "expand_more", "explore",
+            "extension", "face", "favorite", "favorite_border", "fiber_manual_record",
+            "file_download", "file_upload", "filter_list", "find_in_page", "fingerprint",
+            "flag", "flash_off", "flashlight_off", "flashlight_on", "flight",
+            "filter_drama", "folder", "folder_off", "folder_zip", "format_align_center",
+            "format_align_left", "format_align_right", "format_bold", "format_indent_decrease", "format_indent_increase",
+            "format_italic", "format_list_bulleted", "format_list_numbered", "format_quote", "format_size",
+            "format_underlined", "forum", "forward", "front_hand", "fullscreen",
+            "fullscreen_exit", "gpp_bad", "gps_fixed", "grain", "graphic_eq",
+            "grid_view", "group", "groups", "headphones", "help_outline",
+            "history", "home", "hourglass_empty", "hourglass_top", "hub",
+            "image", "inbox", "indeterminate_check_box", "info", "inventory_2",
+            "key", "keyboard", "keyboard_command_key", "keyboard_option_key", "label",
+            "lan", "language", "laptop", "layers", "library_books",
+            "light_mode", "lightbulb", "link", "local_cafe", "local_fire_department",
+            "local_gas_station", "lock", "lock_open", "login", "logout",
+            "luggage", "mail", "map", "mark_email_unread", "medical_services",
+            "medication", "memory", "menu", "menu_book", "mic",
+            "mic_off", "monitor_heart", "more_horiz", "mouse", "move_to_inbox",
+            "movie", "music_note", "near_me", "newspaper", "nights_stay",
+            "north_east", "north_west", "note_add", "notifications", "notifications_active",
+            "notifications_off", "open_in_new", "outbox", "paid", "palette",
+            "pause", "pause_circle", "payments", "person", "person_add",
+            "person_remove", "pets", "photo_camera", "photo_library", "pie_chart",
+            "place", "play_arrow", "play_circle", "podcasts", "post_add",
+            "power_settings_new", "print", "public", "push_pin", "qr_code",
+            "qr_code_scanner", "queue_music", "radio_button_unchecked", "redo", "refresh",
+            "remove", "repeat", "replay", "reply", "restaurant",
+            "rotate_right", "save", "scanner", "schedule", "school",
+            "science", "search", "sell", "send", "sentiment_satisfied",
+            "settings", "settings_applications", "share", "shield", "shopping_bag",
+            "shopping_cart", "show_chart", "shuffle", "skip_next", "skip_previous",
+            "smartphone", "south_east", "south_west", "speaker", "speed",
+            "splitscreen", "sports_esports", "star", "star_border", "sticky_note_2",
+            "stop", "stop_circle", "storage", "storefront", "straighten",
+            "strikethrough_s", "swap_horiz", "swap_vert", "sync", "table_chart",
+            "tablet", "tag", "terminal", "text_fields", "thermostat",
+            "thumb_down", "thumb_up", "thunderstorm", "timeline", "timer",
+            "tornado", "tour", "tune", "tv", "umbrella",
+            "undo", "unfold_more", "upload", "verified_user", "video_call",
+            "videocam", "videocam_off", "view_agenda", "view_column", "view_in_ar",
+            "view_sidebar", "view_stream", "visibility", "visibility_off", "volume_down",
+            "volume_off", "volume_up", "warning", "watch", "water_drop",
+            "wb_cloudy", "wb_twilight", "web", "web_asset", "wifi",
+            "wifi_off", "work", "workspace_premium", "workspaces", "zoom_in",
+            "zoom_out",
         )
 
         val fallbackIcon = Icons.AutoMirrored.Rounded.HelpOutline
@@ -606,5 +629,40 @@ class TepStoreTest {
         assertEquals(3, computeLazyGridColumnCount(listOf("adaptive:80:inf"), null, 300f, 8f))
         assertEquals(3, computeLazyGridColumnCount(listOf("flexible:10:inf", "flexible:10:inf", "flexible:10:inf"), null, 300f, 8f))
         assertEquals(2, computeLazyGridColumnCount(emptyList(), 2, 300f, 8f))
+    }
+
+    @Test
+    fun parsesCommandMenuHostPartitionsAndShortcutHints() {
+        val store = TepStore()
+        val batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            { "op": "create", "handle": 70, "widget": { "kind": "vStack", "commandMenuRole": "bar" } },
+            { "op": "create", "handle": 71, "widget": { "kind": "menu", "title": "File", "commandMenuRole": "menu" } },
+            { "op": "create", "handle": 72, "widget": { "kind": "menu", "title": "Tools", "commandMenuRole": "menu" } },
+            { "op": "create", "handle": 73, "widget": { "kind": "vStack" } },
+            { "op": "create", "handle": 74, "widget": { "kind": "button", "title": "Run Tool", "acceleratorKey": "r", "acceleratorModifiers": ["Ctrl", "Shift"] } },
+            { "op": "create", "handle": 75, "widget": { "kind": "toggle", "title": "Show Sidebar", "isOn": true } },
+            { "op": "setChildren", "handle": 72, "children": [74, 75] },
+            { "op": "setChildren", "handle": 70, "children": [71, 72, 73] }
+          ]
+        }
+        """.trimIndent()
+
+        store.applyMutationBatchJson(batch)
+
+        val host = store.nodes[70L]!!
+        assertEquals("bar", host.commandMenuRole)
+        val parts = partitionCommandMenuHostChildren(host.children, store)
+        assertEquals(listOf(71L, 72L), parts.menus)
+        assertEquals(listOf(73L), parts.content)
+
+        val runTool = store.nodes[74L]!!
+        assertEquals("r", runTool.acceleratorKey)
+        assertEquals(listOf("Ctrl", "Shift"), runTool.acceleratorModifiers)
+        assertEquals("Ctrl+Shift+R", formatShortcutHint(runTool.acceleratorKey, runTool.acceleratorModifiers))
+        assertEquals("Ctrl+Enter", formatShortcutHint("return", listOf("Ctrl")))
+        assertNull(formatShortcutHint(null, listOf("Ctrl")))
     }
 }
