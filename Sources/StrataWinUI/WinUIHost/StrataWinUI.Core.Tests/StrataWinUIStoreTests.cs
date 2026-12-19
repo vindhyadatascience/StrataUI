@@ -211,4 +211,86 @@ public sealed class StrataWinUIStoreTests
         Assert.NotNull(store.Nodes[13].CanvasCommandsJson);
         Assert.Contains("Peak", store.Nodes[13].CanvasCommandsJson);
     }
+
+    [Fact]
+    public void ParsesFramesAlignmentsShapesBitmapsAndScrollAxes()
+    {
+        var store = new StrataWinUIStore();
+        const string batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 20,
+              "widget": {
+                "kind": "scrollView",
+                "nativeControl": "Microsoft.UI.Xaml.Controls.ScrollViewer",
+                "scrollAxes": "horizontal"
+              }
+            },
+            {
+              "op": "create",
+              "handle": 21,
+              "widget": {
+                "kind": "text",
+                "nativeControl": "Microsoft.UI.Xaml.Controls.TextBlock",
+                "text": "Aligned",
+                "minWidth": 50.0,
+                "fillMaxWidth": true,
+                "minHeight": 20.0,
+                "maxHeight": 100.0,
+                "horizontalAlignment": "trailing",
+                "verticalAlignment": "top",
+                "textAlignment": "trailing"
+              }
+            },
+            {
+              "op": "create",
+              "handle": 22,
+              "widget": {
+                "kind": "shape",
+                "nativeControl": "Microsoft.UI.Xaml.Controls.Border",
+                "shapeKind": "roundedRectangle",
+                "cornerRadius": 12.0,
+                "fillHex": "#FF1A73F2",
+                "strokeHex": "#FFFF8C1A",
+                "strokeWidth": 3.0
+              }
+            },
+            {
+              "op": "create",
+              "handle": 23,
+              "widget": {
+                "kind": "image",
+                "nativeControl": "Microsoft.UI.Xaml.Controls.Image",
+                "imageDataBase64": "iVBORw0KGgo="
+              }
+            }
+          ]
+        }
+        """;
+
+        store.ApplyMutationBatchJson(batch);
+
+        Assert.Equal("horizontal", store.Nodes[20].ScrollAxes);
+
+        var text = store.Nodes[21];
+        Assert.Equal(50.0, text.MinWidth);
+        Assert.True(text.FillMaxWidth);
+        Assert.Equal(20.0, text.MinHeight);
+        Assert.Equal(100.0, text.MaxHeight);
+        Assert.Equal("trailing", text.HorizontalAlignment);
+        Assert.Equal("top", text.VerticalAlignment);
+        Assert.Equal("trailing", text.TextAlignment);
+
+        var shape = store.Nodes[22];
+        Assert.Equal("roundedRectangle", shape.ShapeKind);
+        Assert.Equal(12.0, shape.CornerRadius);
+        Assert.Equal("#FF1A73F2", shape.FillHex);
+        Assert.Equal("#FFFF8C1A", shape.StrokeHex);
+        Assert.Equal(3.0, shape.StrokeWidth);
+
+        Assert.Equal("iVBORw0KGgo=", store.Nodes[23].ImageDataBase64);
+    }
 }

@@ -124,6 +124,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     ) {
         var props = WidgetProperties()
         props.imageSource = source
+        props.imageData = rawData
         props.imageContentMode = contentMode?.rawValue
         props.isOn = isResizable
         if case .systemSymbol(let name) = source {

@@ -61,6 +61,19 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let pickerStyle: String?
     public let spacing: Double?
     public let padding: WireInsets?
+    public let width: Double?
+    public let height: Double?
+    public let minWidth: Double?
+    public let maxWidth: Double?
+    public let minHeight: Double?
+    public let maxHeight: Double?
+    public let fillMaxWidth: Bool?
+    public let fillMaxHeight: Bool?
+    public let horizontalAlignment: String?
+    public let verticalAlignment: String?
+    public let alignment: String?
+    public let textAlignment: String?
+    public let scrollAxes: String?
     public let fontSize: Double?
     public let fontWeight: String?
     public let isMonospaced: Bool?
@@ -69,14 +82,19 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let lineLimit: Int?
     public let foreground: WireRGBA?
     public let background: WireRGBA?
+    public let fillColor: WireRGBA?
     public let tint: WireRGBA?
     public let borderColor: WireRGBA?
     public let borderWidth: Double?
+    public let shapeKind: String?
+    public let strokeColor: WireRGBA?
+    public let strokeWidth: Double?
     public let cornerRadius: Double?
     public let opacity: Double?
     public let isDisabled: Bool?
     public let isFocused: Bool?
     public let isSelected: Bool?
+    public let accessibilityLabel: String?
     public let navigationTitle: String?
     public let canGoBack: Bool?
     public let navigationDepth: Int?
@@ -93,6 +111,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let badgeText: String?
     public let gradientStops: [WireGradientStop]?
     public let canvasCommands: [CanvasDrawCommand]?
+    public let imageDataBase64: String?
+    public let imageContentMode: String?
 
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
@@ -115,6 +135,29 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.pickerStyle = p.pickerStyleName
         self.spacing = p.spacing
         self.padding = p.padding.map(WireInsets.init)
+        self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
+        self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
+        self.minWidth = p.frame?.minWidth.flatMap { $0.isFinite ? $0 : nil }
+        self.maxWidth = p.frame?.maxWidth.flatMap { $0.isFinite ? $0 : nil }
+        self.minHeight = p.frame?.minHeight.flatMap { $0.isFinite ? $0 : nil }
+        self.maxHeight = p.frame?.maxHeight.flatMap { $0.isFinite ? $0 : nil }
+        self.fillMaxWidth = p.frame?.maxWidth == .infinity ? true : nil
+        self.fillMaxHeight = p.frame?.maxHeight == .infinity ? true : nil
+        self.horizontalAlignment = p.horizontalAlignment?.rawValue
+        self.verticalAlignment = p.verticalAlignment?.rawValue
+        self.alignment = p.alignment.map { "\($0.vertical.rawValue)_\($0.horizontal.rawValue)" }
+        self.textAlignment = p.textAlignment?.rawValue
+        if let axes = p.scrollAxes {
+            if axes.contains(.horizontal) && axes.contains(.vertical) {
+                self.scrollAxes = "both"
+            } else if axes.contains(.horizontal) {
+                self.scrollAxes = "horizontal"
+            } else {
+                self.scrollAxes = "vertical"
+            }
+        } else {
+            self.scrollAxes = nil
+        }
         self.fontSize = p.font?.pointSize
         self.fontWeight = p.font?.fontWeight.rawValue
         self.isMonospaced = p.font.map { $0.design == .monospaced }
@@ -123,14 +166,19 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.lineLimit = p.lineLimit
         self.foreground = p.foregroundColor.flatMap { $0.semantic == .primary ? nil : WireRGBA($0) }
         self.background = p.backgroundColor.map(WireRGBA.init)
+        self.fillColor = p.color.map(WireRGBA.init)
         self.tint = p.tintColor.map(WireRGBA.init)
         self.borderColor = p.borderColor.map(WireRGBA.init)
         self.borderWidth = p.borderWidth
+        self.shapeKind = p.shapeKind
+        self.strokeColor = p.strokeColor.map(WireRGBA.init)
+        self.strokeWidth = p.strokeWidth
         self.cornerRadius = p.cornerRadius
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
         self.isFocused = p.isFocused
         self.isSelected = p.isSelected
+        self.accessibilityLabel = p.accessibilityLabel
         self.navigationTitle = p.navigationTitle
         self.canGoBack = p.canGoBack
         self.navigationDepth = p.navigationDepth
@@ -147,6 +195,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.badgeText = p.badgeText
         self.gradientStops = p.gradientStops?.map(WireGradientStop.init)
         self.canvasCommands = p.canvasCommands
+        self.imageDataBase64 = p.imageData?.base64EncodedString()
+        self.imageContentMode = p.imageContentMode
     }
 }
 

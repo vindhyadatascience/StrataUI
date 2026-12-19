@@ -123,6 +123,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var gradientEnd: UnitPoint?
     public var canvasCommands: [CanvasDrawCommand]?
     public var imageSource: ImageSource?
+    public var imageData: Data?
     public var imageContentMode: String?
     public var nativeViewType: String?
     public var dragPayload: String?
