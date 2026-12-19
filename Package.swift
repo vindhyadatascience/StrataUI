@@ -16,6 +16,9 @@ var testDependencies: [Target.Dependency] = [
     "StrataUI",
     "DropInSwiftUISample",
 ]
+#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+testDependencies.append("Combine") // the Combine shim; Apple hosts use real Combine
+#endif
 
 #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
 dropInSampleDependencies.append("SwiftUI")
@@ -111,6 +114,14 @@ packageTargets.append(
         name: "SwiftUI",
         dependencies: ["StrataUI"],
         path: "Sources/SwiftUIShim"
+    )
+)
+// Combine drop-in: ObservableObject / @Published for files that `import Combine` (strata-7f4.2).
+packageTargets.append(
+    .target(
+        name: "Combine",
+        dependencies: ["StrataCore"],
+        path: "Sources/CombineShim"
     )
 )
 #endif
