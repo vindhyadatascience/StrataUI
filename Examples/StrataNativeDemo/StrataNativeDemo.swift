@@ -347,3 +347,75 @@ public func strata_demo_create_winui_layout_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// Main-axis layout cases (Spacer, flexible views, minLength) shared by the WinUI harness and
+/// the platform-neutral evaluation cases in docs/Conformance.md (`layout.*`).
+public struct StrataSpacerDemoView: View {
+    @State private var name = ""
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // layout.spacer.push-trailing
+            HStack {
+                Text("Leading")
+                Spacer()
+                Text("Trailing")
+            }
+            // layout.spacer.center-between
+            HStack {
+                Spacer()
+                Text("Centered by spacers")
+                Spacer()
+            }
+            // layout.flexible.textfield-fills-row
+            HStack {
+                Text("Name")
+                TextField("Flexible field", text: $name)
+            }
+            // layout.flexible.equal-max-width
+            HStack {
+                Button("Half A") {}
+                    .frame(maxWidth: .infinity)
+                Button("Half B") {}
+                    .frame(maxWidth: .infinity)
+            }
+            // layout.spacer.min-length
+            HStack(spacing: 0) {
+                Text("Cramped label that is wide")
+                Spacer(minLength: 40)
+                Text("B")
+            }
+            .frame(width: 160)
+            // layout.spacer.push-footer
+            VStack {
+                Text("Top")
+                Spacer()
+                Text("Footer")
+            }
+            .frame(height: 160)
+        }
+        .padding(16)
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataSpacerDemoView`.
+@_cdecl("strata_demo_create_winui_spacer_session")
+public func strata_demo_create_winui_spacer_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataSpacerDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataSpacerDemoView`.
+@_cdecl("strata_demo_create_android_spacer_session")
+public func strata_demo_create_android_spacer_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataSpacerDemoView()
+        }
+    } ?? 0
+}

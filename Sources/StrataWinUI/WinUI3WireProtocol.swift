@@ -57,6 +57,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let horizontalAlignment: String?
     /// Stack child alignment: "top" | "center" | "bottom" (HStack, ZStack).
     public let verticalAlignment: String?
+    /// For `spacer`: `Spacer(minLength:)`.
+    public let minLength: Double?
     /// For `group`: "tap" | "longPress" | "refresh".
     public let gestureKind: String?
     /// For `nativeHost`: the Swift type name of the `StrataNativeViewRepresentable`.
@@ -137,6 +139,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.horizontalAlignment = (p.horizontalAlignment ?? p.alignment?.horizontal).map(Self.wireAlignment)
         self.verticalAlignment = (p.verticalAlignment ?? p.alignment?.vertical).map(Self.wireAlignment)
         self.gestureKind = p.gestureKind
+        self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
         self.nativeViewType = p.nativeViewType
         self.padding = p.padding.map(WinUIInsetsPayload.init)
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }

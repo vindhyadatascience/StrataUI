@@ -259,7 +259,25 @@ public sealed class StrataWinUIRenderer
         if (node.Kind == "progress") return horizontal && node.HasDoubleValue; // linear bar vs spinner
         if ((horizontal ? GreedyWidthKinds : GreedyHeightKinds).Contains(node.Kind)) return true;
         return TransparentContainerKinds.Contains(node.Kind) &&
-               node.SafeChildren.Any(c => IsGreedy(c, horizontal, depth + 1));
+               node.SafeChildren.Any(c => ChildMakesContainerGreedy(node, c, horizontal, depth));
+    }
+
+    /// <summary>
+    /// A Spacer only expands along its stack's axis: an HStack with a Spacer is as wide as offered
+    /// but no taller; a VStack with a Spacer is as tall as offered but no wider.
+    /// </summary>
+    private bool ChildMakesContainerGreedy(StrataWinUIWidgetNode container, ulong child, bool horizontal, int depth)
+    {
+        if (_store.Nodes.TryGetValue(child, out var childNode) && childNode.Kind == "spacer")
+        {
+            return container.Kind switch
+            {
+                "hStack" or "gridRow" => horizontal,
+                "vStack" => !horizontal,
+                _ => true,
+            };
+        }
+        return IsGreedy(child, horizontal, depth + 1);
     }
 
     private static HorizontalAlignment ToHorizontal(string? a) => a switch
@@ -285,6 +303,20 @@ public sealed class StrataWinUIRenderer
         var alignX = parent.Kind is "vStack" or "zStack" or "window" or "group";
         var alignY = parent.Kind is "hStack" or "zStack" or "group";
         if (!alignX && !alignY) return;
+
+        if (parent.Kind is "vStack" or "hStack")
+        {
+            // Main axis: Spacers and views that take all offered length share the leftover space.
+            var horizontalStack = parent.Kind == "hStack";
+            foreach (var childHandle in childHandles)
+            {
+                if (!_elements.TryGetValue(childHandle, out var childEl) ||
+                    !_store.Nodes.TryGetValue(childHandle, out var childNode)) continue;
+                var isSpacer = childNode.Kind == "spacer";
+                StrataStackLayoutPanel.SetFlexible(childEl, isSpacer || IsGreedy(childHandle, horizontalStack));
+                StrataStackLayoutPanel.SetMinLength(childEl, isSpacer ? childNode.MinLength ?? 0 : 0);
+            }
+        }
 
         foreach (var childHandle in childHandles)
         {
@@ -519,6 +551,11 @@ public sealed class StrataWinUIRenderer
             }
 
             case "vStack":
+                return new StrataStackLayoutPanel { Orientation = Orientation.Vertical };
+
+            case "hStack":
+                return new StrataStackLayoutPanel { Orientation = Orientation.Horizontal };
+
             case "grid":
             case "lazyVGrid":
             case "vSplitView":
@@ -536,7 +573,6 @@ public sealed class StrataWinUIRenderer
             case "swipeActions":
                 return new StackPanel { Orientation = Orientation.Vertical };
 
-            case "hStack":
             case "gridRow":
             case "lazyHGrid":
             case "hSplitView":
@@ -682,6 +718,10 @@ public sealed class StrataWinUIRenderer
                     if (node.FluentFontFamily is string fam) tb.FontFamily = new FontFamily(fam);
                     if (node.FluentFontWeight is string fw) tb.FontWeight = ParseFontWeight(fw);
                     tb.FontStyle = node.IsItalic ? FontStyle.Italic : FontStyle.Normal;
+                    // SwiftUI Text wraps when width is constrained and truncates with an ellipsis
+                    // only past lineLimit; WinUI's TextBlock defaults to a single clipped line.
+                    tb.TextWrapping = TextWrapping.Wrap;
+                    tb.TextTrimming = TextTrimming.CharacterEllipsis;
                     if (node.LineLimit is int lines) tb.MaxLines = lines;
                     if (node.TextAlignment is string ta)
                     {
@@ -932,6 +972,10 @@ public sealed class StrataWinUIRenderer
 
                 case StackPanel stack:
                     stack.Spacing = node.Spacing;
+                    break;
+
+                case StrataStackLayoutPanel stackLayout:
+                    stackLayout.Spacing = node.Spacing;
                     break;
             }
         }

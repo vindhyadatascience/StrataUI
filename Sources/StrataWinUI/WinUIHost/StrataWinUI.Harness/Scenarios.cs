@@ -20,11 +20,15 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_showcase_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_spacer_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
         ["layout"] = new Scenario("layout", strata_demo_create_winui_layout_session, CheckLayoutAsync),
         ["showcase"] = new Scenario("showcase", strata_demo_create_winui_showcase_session, CheckShowcaseAsync),
+        ["spacer"] = new Scenario("spacer", strata_demo_create_winui_spacer_session, CheckSpacerAsync),
     };
 
     public static Scenario Get(string name) =>
@@ -89,6 +93,78 @@ public static class Scenarios
             ExpectLaidOut(tab);
         }
         ctx.ExpectText("Shapes & Bitmap");
+    }
+
+    /// <summary>
+    /// StrataSpacerDemoView: main-axis layout cases (docs/Conformance.md, layout.*), checked by
+    /// measuring where elements actually land in the window.
+    /// </summary>
+    private static Task CheckSpacerAsync(HarnessContext ctx)
+    {
+        const double tolerance = 2;
+        var root = ctx.Root;
+        // .padding(16) is the root's Margin; ActualWidth and these bounds are already inside it.
+        var contentRight = root.ActualWidth;
+
+        // layout.spacer.push-trailing: Spacer pushes the trailing text to the row's end.
+        if (ctx.BoundsOfText("Leading") is { } leading && ctx.BoundsOfText("Trailing") is { } trailing)
+        {
+            ctx.Expect(leading.Left < tolerance, $"push-trailing: 'Leading' should start at the row start (x={leading.Left:F0})");
+            ctx.Expect(Math.Abs(trailing.Right - contentRight) <= tolerance,
+                $"push-trailing: 'Trailing' should end at the row end {contentRight:F0} (right={trailing.Right:F0})");
+        }
+        else ctx.Expect(false, "push-trailing: texts missing");
+
+        // layout.spacer.center-between: two Spacers center the text.
+        if (ctx.BoundsOfText("Centered by spacers") is { } centered)
+        {
+            var mid = (centered.Left + centered.Right) / 2;
+            ctx.Expect(Math.Abs(mid - contentRight / 2) <= tolerance,
+                $"center-between: text center {mid:F0} should be the row center {contentRight / 2:F0}");
+        }
+        else ctx.Expect(false, "center-between: text missing");
+
+        // layout.flexible.textfield-fills-row: the TextField takes the rest of the row.
+        if (ctx.Find<TextBox>(_ => true) is { } field && ctx.BoundsOfText("Name") is { } label)
+        {
+            var b = ctx.BoundsOf(field);
+            ctx.Expect(b.Left > label.Right && Math.Abs(b.Right - contentRight) <= tolerance,
+                $"textfield-fills-row: field should span from after 'Name' to the row end (x {b.Left:F0}..{b.Right:F0})");
+        }
+        else ctx.Expect(false, "textfield-fills-row: field missing");
+
+        // layout.flexible.equal-max-width: two maxWidth: .infinity buttons split the row equally.
+        var halves = ctx.All().OfType<Button>().Where(x => VisualTreeDump.TextOf(x) is "Half A" or "Half B").ToList();
+        if (halves.Count == 2)
+        {
+            var (a, b) = (ctx.BoundsOf(halves[0]), ctx.BoundsOf(halves[1]));
+            ctx.Expect(Math.Abs(a.Width - b.Width) <= tolerance && a.Width + b.Width > contentRight * 0.9,
+                $"equal-max-width: buttons should split the row equally (widths {a.Width:F0}, {b.Width:F0} of {contentRight:F0})");
+        }
+        else ctx.Expect(false, "equal-max-width: buttons missing");
+
+        // layout.spacer.min-length: a cramped 160-wide row keeps the Spacer's 40pt minimum gap,
+        // keeps 'B' inside the row, and wraps the long label instead of overflowing.
+        if (ctx.BoundsOfText("Cramped label that is wide") is { } cramped && ctx.BoundsOfText("B") is { } bText)
+        {
+            ctx.Expect(bText.Left - cramped.Right >= 40 - tolerance,
+                $"min-length: gap before 'B' should be at least 40 (was {bText.Left - cramped.Right:F0})");
+            ctx.Expect(bText.Right - cramped.Left <= 160 + tolerance,
+                $"min-length: the row should fit its 160 frame (spans {bText.Right - cramped.Left:F0})");
+            ctx.Expect(cramped.Height > bText.Height * 1.5,
+                $"min-length: the cramped label should wrap (height {cramped.Height:F0} vs one line {bText.Height:F0})");
+        }
+        else ctx.Expect(false, "min-length: texts missing");
+
+        // layout.spacer.push-footer: in a 160-tall VStack, the Spacer pushes 'Footer' to the bottom.
+        if (ctx.BoundsOfText("Top") is { } top && ctx.BoundsOfText("Footer") is { } footer)
+        {
+            ctx.Expect(Math.Abs(footer.Bottom - top.Top - 160) <= tolerance,
+                $"push-footer: 'Footer' should end 160 below 'Top' starts (was {footer.Bottom - top.Top:F0})");
+        }
+        else ctx.Expect(false, "push-footer: texts missing");
+
+        return Task.CompletedTask;
     }
 
     /// <summary>StrataLayoutDemoView: stack alignment, ZStack, onTapGesture, Menu.</summary>

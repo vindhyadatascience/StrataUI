@@ -1,0 +1,193 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Windows.Foundation;
+
+namespace StrataWinUI.Host;
+
+/// <summary>
+/// Lays out a SwiftUI <c>VStack</c>/<c>HStack</c>. Unlike <see cref="StackPanel"/>, which offers
+/// every child unlimited space along the stack axis, it shares leftover space the way SwiftUI
+/// does:
+/// <list type="bullet">
+/// <item>Fixed children (text, buttons, ...) get their natural length.</item>
+/// <item>Flexible children (<c>Spacer()</c>, views that take all offered space along the axis
+/// such as a TextField in an HStack, or <c>.frame(maxWidth: .infinity)</c>) split what is left
+/// equally, each at least its <see cref="GetMinLength"/>.</item>
+/// <item>A stack with a flexible child takes the whole length it is offered; otherwise it hugs
+/// its content. When the offered length is unbounded (e.g. inside a ScrollView) flexible
+/// children get their natural (or minimum) length.</item>
+/// </list>
+/// When the fixed children don't fit, they are offered less, least flexible first (as SwiftUI
+/// does), so text wraps or truncates instead of pushing its neighbours out of the stack.
+/// Across the axis every child gets the stack's full width (VStack) or height (HStack) and
+/// positions itself with its own HorizontalAlignment/VerticalAlignment, which the renderer sets
+/// from the stack's alignment.
+/// </summary>
+public sealed class StrataStackLayoutPanel : Panel
+{
+    public static readonly DependencyProperty FlexibleProperty = DependencyProperty.RegisterAttached(
+        "Flexible", typeof(bool), typeof(StrataStackLayoutPanel),
+        new PropertyMetadata(false, OnChildLayoutPropertyChanged));
+
+    public static readonly DependencyProperty MinLengthProperty = DependencyProperty.RegisterAttached(
+        "MinLength", typeof(double), typeof(StrataStackLayoutPanel),
+        new PropertyMetadata(0.0, OnChildLayoutPropertyChanged));
+
+    /// <summary>Whether the child shares the stack's leftover space along its axis.</summary>
+    public static bool GetFlexible(UIElement element) => (bool)element.GetValue(FlexibleProperty);
+    public static void SetFlexible(UIElement element, bool value) => element.SetValue(FlexibleProperty, value);
+
+    /// <summary>Smallest length a flexible child gets along the axis (<c>Spacer(minLength:)</c>).</summary>
+    public static double GetMinLength(UIElement element) => (double)element.GetValue(MinLengthProperty);
+    public static void SetMinLength(UIElement element, double value) => element.SetValue(MinLengthProperty, value);
+
+    private static void OnChildLayoutPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is FrameworkElement { Parent: StrataStackLayoutPanel panel })
+        {
+            panel.InvalidateMeasure();
+        }
+    }
+
+    private Orientation _orientation = Orientation.Vertical;
+    private double _spacing;
+
+    public Orientation Orientation
+    {
+        get => _orientation;
+        set { if (_orientation != value) { _orientation = value; InvalidateMeasure(); } }
+    }
+
+    public double Spacing
+    {
+        get => _spacing;
+        set { if (_spacing != value) { _spacing = value; InvalidateMeasure(); } }
+    }
+
+    // Main-axis length each fixed child was given in the last measure (less than its desired
+    // length when the stack is over-full).
+    private readonly Dictionary<UIElement, double> _fixedLengths = new();
+
+    private bool IsVertical => _orientation == Orientation.Vertical;
+    private double Main(Size s) => IsVertical ? s.Height : s.Width;
+    private double Cross(Size s) => IsVertical ? s.Width : s.Height;
+    private Size MakeSize(double main, double cross) => IsVertical ? new Size(cross, main) : new Size(main, cross);
+
+    private List<UIElement> VisibleChildren() =>
+        Children.Where(c => c.Visibility == Visibility.Visible).ToList();
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var children = VisibleChildren();
+        var mainAvailable = Main(availableSize);
+        var crossAvailable = Cross(availableSize);
+        var spacingTotal = _spacing * Math.Max(0, children.Count - 1);
+
+        double fixedMain = 0, cross = 0;
+        var flexible = new List<UIElement>();
+        foreach (var child in children)
+        {
+            if (GetFlexible(child))
+            {
+                flexible.Add(child);
+                continue;
+            }
+            child.Measure(MakeSize(double.PositiveInfinity, crossAvailable));
+            fixedMain += Main(child.DesiredSize);
+            cross = Math.Max(cross, Cross(child.DesiredSize));
+        }
+
+        var bounded = !double.IsInfinity(mainAvailable);
+        _fixedLengths.Clear();
+        foreach (var child in children)
+        {
+            if (!GetFlexible(child)) _fixedLengths[child] = Main(child.DesiredSize);
+        }
+
+        // Over-full: offer the fixed children only what is left after spacing and the flexible
+        // children's minimums. Like SwiftUI, settle the least flexible (smallest) first, each
+        // offered an equal share of what remains, then re-measure the ones that must shrink.
+        var minimums = flexible.Sum(GetMinLength);
+        if (bounded && fixedMain > mainAvailable - spacingTotal - minimums)
+        {
+            var remaining = Math.Max(0, mainAvailable - spacingTotal - minimums);
+            var pending = _fixedLengths.OrderBy(kv => kv.Value).Select(kv => kv.Key).ToList();
+            fixedMain = 0;
+            cross = 0;
+            for (var i = 0; i < pending.Count; i++)
+            {
+                var child = pending[i];
+                var offer = remaining / (pending.Count - i);
+                if (_fixedLengths[child] > offer)
+                {
+                    child.Measure(MakeSize(offer, crossAvailable));
+                }
+                var length = Math.Min(Main(child.DesiredSize), offer);
+                _fixedLengths[child] = length;
+                remaining -= length;
+                fixedMain += length;
+                cross = Math.Max(cross, Cross(child.DesiredSize));
+            }
+        }
+
+        double flexibleMain = 0;
+        var share = bounded && flexible.Count > 0
+            ? Math.Max(0, mainAvailable - fixedMain - spacingTotal) / flexible.Count
+            : 0;
+        foreach (var child in flexible)
+        {
+            var minLength = GetMinLength(child);
+            if (bounded)
+            {
+                var length = Math.Max(share, minLength);
+                child.Measure(MakeSize(length, crossAvailable));
+                flexibleMain += length;
+            }
+            else
+            {
+                child.Measure(MakeSize(double.PositiveInfinity, crossAvailable));
+                flexibleMain += Math.Max(Main(child.DesiredSize), minLength);
+            }
+            cross = Math.Max(cross, Cross(child.DesiredSize));
+        }
+
+        var contentMain = fixedMain + flexibleMain + spacingTotal;
+        var desiredMain = bounded && flexible.Count > 0 ? Math.Max(mainAvailable, contentMain) : contentMain;
+        return MakeSize(desiredMain, cross);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        var children = VisibleChildren();
+        var finalMain = Main(finalSize);
+        var finalCross = Cross(finalSize);
+        var spacingTotal = _spacing * Math.Max(0, children.Count - 1);
+
+        double fixedMain = 0;
+        var flexibleCount = 0;
+        foreach (var child in children)
+        {
+            if (GetFlexible(child)) flexibleCount++;
+            else fixedMain += FixedLength(child);
+        }
+        var share = flexibleCount > 0
+            ? Math.Max(0, finalMain - fixedMain - spacingTotal) / flexibleCount
+            : 0;
+
+        double position = 0;
+        foreach (var child in children)
+        {
+            var length = GetFlexible(child)
+                ? Math.Max(share, GetMinLength(child))
+                : FixedLength(child);
+            child.Arrange(IsVertical
+                ? new Rect(0, position, finalCross, length)
+                : new Rect(position, 0, length, finalCross));
+            position += length + _spacing;
+        }
+        return finalSize;
+    }
+
+    private double FixedLength(UIElement child) =>
+        _fixedLengths.TryGetValue(child, out var length) ? length : Main(child.DesiredSize);
+}

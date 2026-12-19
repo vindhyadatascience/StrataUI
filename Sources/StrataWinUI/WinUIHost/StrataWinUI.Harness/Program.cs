@@ -251,6 +251,14 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
 
     public TextBlock? TextBlockWith(string text) => Find<TextBlock>(t => t.Text == text);
 
+    /// <summary>An element's bounds in the Strata root's coordinate space.</summary>
+    public Windows.Foundation.Rect BoundsOf(FrameworkElement element) =>
+        element.TransformToVisual(Root).TransformBounds(
+            new Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+    public Windows.Foundation.Rect? BoundsOfText(string text) =>
+        TextBlockWith(text) is { } tb ? BoundsOf(tb) : null;
+
     /// <summary>Walks up from an element to the Strata-created element directly inside its stack.</summary>
     public FrameworkElement? StackChildOf(FrameworkElement? element)
     {
