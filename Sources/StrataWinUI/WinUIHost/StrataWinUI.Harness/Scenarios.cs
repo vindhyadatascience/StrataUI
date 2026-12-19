@@ -119,9 +119,33 @@ public static class Scenarios
 
         var navView = ctx.Find<NavigationView>(_ => true);
         ctx.Expect(navView is not null, "TabView should render as a Fluent NavigationView");
-        ctx.Expect(navView?.PaneDisplayMode == NavigationViewPaneDisplayMode.Auto,
-            $"Default Windows TabView should use sidebar-capable Auto mode, got {navView?.PaneDisplayMode}");
         ctx.Expect(navView?.MenuItems.Count == 3, $"Expected 3 showcase tabs, got {navView?.MenuItems.Count}");
+        // tabs.adaptive (strata-637.21): the default (sidebar-adaptable) TabView is a sidebar when
+        // the window is wide and a tab bar when narrow; it never collapses behind a hamburger.
+        if (navView is not null)
+        {
+            var wide = navView.ActualWidth >= 720;
+            var expected = wide ? NavigationViewPaneDisplayMode.Left : NavigationViewPaneDisplayMode.Top;
+            ctx.Expect(navView.PaneDisplayMode == expected,
+                $"tabs.adaptive: a {navView.ActualWidth:F0}px-wide TabView should use {expected}, got {navView.PaneDisplayMode}");
+            var items = navView.MenuItems.OfType<NavigationViewItem>().ToList();
+            ctx.Expect(items.All(i => i.ActualWidth > 0 && IsShown(i)), "tabs.adaptive: every tab should be visible");
+            if (ctx.BoundsOfText("Async: Ready") is { } firstLine && items.FirstOrDefault() is { } firstTab)
+            {
+                var tab = ctx.BoundsOf(firstTab);
+                ctx.Expect(wide ? firstLine.Left >= tab.Right : firstLine.Top >= tab.Bottom,
+                    "tabs.adaptive: tab content should not overlap the tabs");
+            }
+
+            // The other width class: widened past 720px, the same TabView becomes a sidebar.
+            navView.Width = wide ? 600 : 900;
+            await Task.Delay(400);
+            var widened = wide ? NavigationViewPaneDisplayMode.Top : NavigationViewPaneDisplayMode.Left;
+            ctx.Expect(navView.PaneDisplayMode == widened,
+                $"tabs.adaptive: resized to {navView.Width}px the TabView should switch to {widened}, got {navView.PaneDisplayMode}");
+            navView.ClearValue(FrameworkElement.WidthProperty);
+            await Task.Delay(400);
+        }
 
         foreach (var tab in new[] { "Controls", "Graphics" })
         {

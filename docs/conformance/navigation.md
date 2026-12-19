@@ -11,6 +11,7 @@ titled "Message".
 | `nav.back` | No back button at the root; one appears after a push and pops back to the root. | harness `navigation` | not run |
 | `nav.push` | Pushing shows "Message: Hello" and the title changes to "Message". | harness `navigation` | not run |
 | `nav.destructive` | A `role: .destructive` button's label uses the system's critical (red) color. | harness `navigation` | not run |
+| `tabs.adaptive` | A default (`.automatic` / `.sidebarAdaptable`) TabView is a sidebar when wide and a tab bar when narrow; its tabs stay visible and never overlap the content (no collapsed menu). | harness `showcase` (sidebar from 720px, also checked by resizing) | not run |
 | `split.title` | A NavigationSplitView sidebar's `.navigationTitle` heads the sidebar (see split-view.md). | harness `split` | not run |
 
 Entry points: `strata_demo_create_winui_navigation_session`, `strata_demo_create_android_navigation_session`.

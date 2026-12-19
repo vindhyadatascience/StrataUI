@@ -74,6 +74,7 @@ public sealed partial class StrataWinUIRenderer
 
     private void OnNodeDestroyed(ulong handle)
     {
+        if (_elements.TryGetValue(handle, out var destroyed) && destroyed is NavigationView tabs) _adaptiveTabViews.Remove(tabs);
         _elements.Remove(handle);
         _decorations.Remove(handle);
     }
@@ -214,6 +215,23 @@ public sealed partial class StrataWinUIRenderer
     }
 
     private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
+
+    // TabViews whose style adapts to width (.automatic / .sidebarAdaptable).
+    private readonly HashSet<NavigationView> _adaptiveTabViews = new();
+    private const double TabSidebarMinWidth = 720;
+
+    /// <summary>
+    /// An adaptive TabView is a sidebar when there's room and a tab bar when there isn't, as in
+    /// SwiftUI. NavigationView's own Auto mode instead collapses to a hamburger below 641px and
+    /// lays the content under the toggle (strata-637.21).
+    /// </summary>
+    private void ApplyAdaptiveTabMode(NavigationView nav)
+    {
+        if (!_adaptiveTabViews.Contains(nav) || nav.ActualWidth <= 0) return;
+        var mode = nav.ActualWidth >= TabSidebarMinWidth ? NavigationViewPaneDisplayMode.Left : NavigationViewPaneDisplayMode.Top;
+        if (nav.PaneDisplayMode != mode) nav.PaneDisplayMode = mode;
+        nav.IsPaneToggleButtonVisible = mode == NavigationViewPaneDisplayMode.Left;
+    }
 
     private static void HideMenuOnClick(object sender, RoutedEventArgs e)
     {
@@ -668,9 +686,9 @@ public sealed partial class StrataWinUIRenderer
                 {
                     IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
                     IsSettingsVisible = false,
-                    ExpandedModeThresholdWidth = 720,
                     OpenPaneLength = 200,
                 };
+                nav.SizeChanged += (_, _) => ApplyAdaptiveTabMode(nav);
                 nav.SelectionChanged += (_, args) =>
                 {
                     if (!_isApplyingProperties &&
@@ -965,12 +983,17 @@ public sealed partial class StrataWinUIRenderer
                 case NavigationView navView when node.Kind == "tabView":
                 {
                     var tabStyle = node.TabViewStyle ?? "automatic";
-                    navView.PaneDisplayMode = tabStyle switch
+                    if (tabStyle is "tabBarOnly" or "page")
                     {
-                        "tabBarOnly" or "page" => NavigationViewPaneDisplayMode.Top,
-                        _ => NavigationViewPaneDisplayMode.Auto,
-                    };
-                    navView.IsPaneToggleButtonVisible = navView.PaneDisplayMode != NavigationViewPaneDisplayMode.Top;
+                        _adaptiveTabViews.Remove(navView);
+                        navView.PaneDisplayMode = NavigationViewPaneDisplayMode.Top;
+                        navView.IsPaneToggleButtonVisible = false;
+                    }
+                    else
+                    {
+                        _adaptiveTabViews.Add(navView);
+                        ApplyAdaptiveTabMode(navView);
+                    }
                     if (node.Options is { Count: > 0 } options)
                     {
                         var glyphs = node.TabGlyphs;
