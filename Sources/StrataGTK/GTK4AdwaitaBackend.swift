@@ -34,20 +34,27 @@ public enum GTK4StyleRenderer {
             declarations.append("color: \(cssColor(fg));")
         }
 
-        if let bg = properties.backgroundColor {
+        if let bg = properties.backgroundColor ?? properties.color {
             declarations.append("background-color: \(cssColor(bg));")
         }
 
         if let stops = properties.gradientStops, stops.count >= 2 {
             let stopCSS = stops.map { "\(cssColor($0.color)) \(Int(($0.location * 100).rounded()))%" }.joined(separator: ", ")
-            declarations.append("background-image: linear-gradient(to right, \(stopCSS));")
+            let direction = cssGradientDirection(
+                start: properties.gradientStart,
+                end: properties.gradientEnd
+            )
+            declarations.append("background-image: linear-gradient(\(direction), \(stopCSS));")
         }
 
-        if let borderColor = properties.borderColor, let borderWidth = properties.borderWidth {
+        if let borderColor = properties.borderColor ?? properties.strokeColor,
+           let borderWidth = properties.borderWidth ?? properties.strokeWidth {
             declarations.append("border: \(Int(borderWidth.rounded()))px solid \(cssColor(borderColor));")
         }
 
-        if let radius = properties.cornerRadius, radius > 0 {
+        if properties.shapeKind == "circle" || properties.shapeKind == "capsule" {
+            declarations.append("border-radius: 9999px;")
+        } else if let radius = properties.cornerRadius, radius > 0 {
             declarations.append("border-radius: \(Int(min(radius, 999).rounded()))px;")
         }
 
@@ -83,6 +90,18 @@ public enum GTK4StyleRenderer {
         let g = Int((color.green * 255).rounded())
         let b = Int((color.blue * 255).rounded())
         return "rgba(\(r), \(g), \(b), \(color.opacity))"
+    }
+
+    private static func cssGradientDirection(start: UnitPoint?, end: UnitPoint?) -> String {
+        guard let start, let end else { return "to right" }
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        if abs(dx) < 0.01 && abs(dy) < 0.01 { return "to right" }
+        if abs(dy) < 0.01 { return dx >= 0 ? "to right" : "to left" }
+        if abs(dx) < 0.01 { return dy >= 0 ? "to bottom" : "to top" }
+        let horizontal = dx >= 0 ? "right" : "left"
+        let vertical = dy >= 0 ? "bottom" : "top"
+        return "to \(vertical) \(horizontal)"
     }
 }
 
@@ -304,6 +323,12 @@ public final class GTK4AdwaitaBackend: StrataBackend {
                     strata_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
                 }
             }
+        case .menu:
+            if let menuBox = strata_menu_button_get_box(parentPtr) {
+                childPtrs.withUnsafeBufferPointer { buf in
+                    strata_box_clear_and_append(menuBox, buf.baseAddress, Int32(buf.count))
+                }
+            }
         case .hSplitView, .vSplitView:
             let startChild = childPtrs.count > 0 ? childPtrs[0] : nil
             let endChild = childPtrs.count > 1 ? childPtrs[1] : nil
@@ -374,7 +399,17 @@ public final class GTK4AdwaitaBackend: StrataBackend {
                     }
                 }, rawCtx)
                 clickSignalIDs[handle] = signalID
+            } else if kind == .group {
+                strata_connect_tap_gesture(ptr, { raw in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativeClick(box.handle)
+                    }
+                }, rawCtx)
             }
+        } else if kind == .group {
+            strata_disconnect_tap_gesture(ptr)
         }
         #endif
     }
@@ -592,6 +627,28 @@ public final class GTK4AdwaitaBackend: StrataBackend {
               let btn = strata_box_nth_child(switcher, Int32(index)) else { return }
         strata_simulate_button_click(btn)
     }
+
+    public func liveImageHasTexture(for handle: WidgetHandle) -> Bool {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .image else { return false }
+        return strata_image_has_paintable(ptr) != 0
+    }
+
+    public func liveScrollAllowsHorizontal(for handle: WidgetHandle) -> Bool {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .scrollView else { return false }
+        return strata_scrolled_window_allows_horizontal(ptr) != 0
+    }
+
+    public func liveWidgetHExpand(for handle: WidgetHandle) -> Bool {
+        guard let ptr = nativePointers[handle] else { return false }
+        return strata_widget_get_hexpand(ptr) != 0
+    }
+
+    /// Emits a real GTK4 `GtkGestureClick` `"released"` signal on an `.onTapGesture` host.
+    public func emitNativeTapGesture(for handle: WidgetHandle) {
+        if let ptr = nativePointers[handle] {
+            strata_simulate_tap_gesture(ptr)
+        }
+    }
     #endif
 
     // MARK: - Signal Handlers
@@ -677,7 +734,7 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             }
             return spacer
         case .color, .shape, .linearGradient, .radialGradient:
-            return gtk_drawing_area_new()
+            return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
         case .canvas:
             return gtk_drawing_area_new()
         case .nativeHost:
@@ -686,8 +743,10 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             return strata_dropdown_new()
         case .datePicker:
             return gtk_calendar_new()
-        case .colorPicker, .menu:
+        case .colorPicker:
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4)
+        case .menu:
+            return strata_menu_button_new(descriptor.properties.title ?? "Menu")
         case .contentUnavailable:
             return adw_status_page_new()
         case .vStack, .grid, .lazyVGrid, .table, .form, .section, .group, .navigationStack, .toolbar, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions:
@@ -737,10 +796,21 @@ public final class GTK4AdwaitaBackend: StrataBackend {
         switch descriptor.kind {
         case .text:
             strata_label_set_text(ptr, props.text)
+            if let textAlignment = props.textAlignment {
+                let code: Int32 = switch textAlignment {
+                case .center: 1
+                case .trailing: 2
+                case .leading: 0
+                }
+                strata_label_set_alignment(ptr, code)
+            }
         case .button, .navigationLink:
             if let title = props.title {
                 strata_button_set_label(ptr, title)
             }
+            let isDestructive = props.buttonRole == "destructive"
+            let isProminent = props.buttonStyleName == "borderedProminent" || props.buttonStyleName == "glassProminent"
+            strata_button_apply_style(ptr, isProminent ? 1 : 0, isDestructive ? 1 : 0)
         case .toggle:
             strata_switch_set_active(ptr, (props.isOn ?? false) ? 1 : 0)
         case .textField:
@@ -806,8 +876,28 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             let icon = Self.freedesktopIconName(for: props.systemImage ?? "info.circle")
             strata_status_page_configure(ptr, props.title ?? "", props.subtitle ?? "", icon)
         case .image:
-            let icon = Self.freedesktopIconName(for: props.systemImage ?? "")
-            strata_image_set_icon(ptr, icon)
+            if let rawData = props.imageData, !rawData.isEmpty {
+                rawData.withUnsafeBytes { rawBuf in
+                    if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
+                        _ = strata_image_set_from_bytes(ptr, base, rawBuf.count)
+                    }
+                }
+            } else {
+                let icon = Self.freedesktopIconName(for: props.systemImage ?? "")
+                strata_image_set_icon(ptr, icon)
+            }
+        case .scrollView:
+            if let axes = props.scrollAxes {
+                strata_scrolled_window_set_axes(
+                    ptr,
+                    axes.contains(.horizontal) ? 1 : 0,
+                    axes.contains(.vertical) ? 1 : 0
+                )
+            } else {
+                strata_scrolled_window_set_axes(ptr, 0, 1)
+            }
+        case .menu:
+            strata_menu_button_set_label(ptr, props.title ?? "Menu")
         case .vStack, .hStack:
             if let spacing = props.spacing {
                 strata_box_set_spacing(ptr, Int32(spacing))
@@ -893,10 +983,30 @@ public final class GTK4AdwaitaBackend: StrataBackend {
             )
         }
         if let frame = props.frame {
-            let w = Int32(frame.width ?? frame.minWidth ?? -1)
-            let h = Int32(frame.height ?? frame.minHeight ?? -1)
-            if w > 0 || h > 0 {
-                strata_widget_set_size_request(ptr, w, h)
+            let finiteW = (frame.width ?? frame.minWidth).flatMap { $0.isFinite ? Int32($0.rounded()) : nil } ?? -1
+            let finiteH = (frame.height ?? frame.minHeight).flatMap { $0.isFinite ? Int32($0.rounded()) : nil } ?? -1
+            if finiteW > 0 || finiteH > 0 {
+                strata_widget_set_size_request(ptr, finiteW, finiteH)
+            }
+            if frame.maxWidth == .infinity || frame.maxHeight == .infinity {
+                strata_widget_set_expand(
+                    ptr,
+                    frame.maxWidth == .infinity ? 1 : 0,
+                    frame.maxHeight == .infinity ? 1 : 0
+                )
+            }
+            if let align = frame.alignment {
+                let hCode: Int32 = switch align.horizontal {
+                case .leading, .listRowSeparatorLeading: 1
+                case .center: 2
+                case .trailing, .listRowSeparatorTrailing: 3
+                }
+                let vCode: Int32 = switch align.vertical {
+                case .top, .firstTextBaseline: 1
+                case .center: 2
+                case .bottom, .lastTextBaseline: 3
+                }
+                strata_widget_set_align(ptr, hCode, vCode)
             }
         }
 

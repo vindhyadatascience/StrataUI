@@ -80,6 +80,117 @@ static inline void strata_image_set_icon(GtkWidget *w, const char *icon_name) {
     gtk_image_set_from_icon_name(GTK_IMAGE(w), icon_name ? icon_name : "image-missing-symbolic");
 }
 
+static inline gboolean strata_image_set_from_bytes(GtkWidget *w, const unsigned char *data, gsize length) {
+    if (!w || !data || length == 0) return FALSE;
+    GBytes *bytes = g_bytes_new(data, length);
+    GError *err = NULL;
+    GdkTexture *tex = gdk_texture_new_from_bytes(bytes, &err);
+    g_bytes_unref(bytes);
+    if (err) {
+        g_error_free(err);
+        return FALSE;
+    }
+    if (!tex) return FALSE;
+    gtk_image_set_from_paintable(GTK_IMAGE(w), GDK_PAINTABLE(tex));
+    g_object_unref(tex);
+    return TRUE;
+}
+
+static inline gboolean strata_image_has_paintable(GtkWidget *w) {
+    return (w && gtk_image_get_paintable(GTK_IMAGE(w)) != NULL) ? TRUE : FALSE;
+}
+
+static inline void strata_label_set_alignment(GtkWidget *w, int align_code) {
+    if (!w) return;
+    if (align_code == 1) {
+        gtk_label_set_xalign(GTK_LABEL(w), 0.5f);
+        gtk_label_set_justify(GTK_LABEL(w), GTK_JUSTIFY_CENTER);
+    } else if (align_code == 2) {
+        gtk_label_set_xalign(GTK_LABEL(w), 1.0f);
+        gtk_label_set_justify(GTK_LABEL(w), GTK_JUSTIFY_RIGHT);
+    } else {
+        gtk_label_set_xalign(GTK_LABEL(w), 0.0f);
+        gtk_label_set_justify(GTK_LABEL(w), GTK_JUSTIFY_LEFT);
+    }
+}
+
+static inline void strata_button_apply_style(GtkWidget *w, gboolean prominent, gboolean destructive) {
+    if (!w) return;
+    if (destructive) {
+        gtk_widget_add_css_class(w, "destructive-action");
+        gtk_widget_remove_css_class(w, "suggested-action");
+    } else if (prominent) {
+        gtk_widget_add_css_class(w, "suggested-action");
+        gtk_widget_remove_css_class(w, "destructive-action");
+    } else {
+        gtk_widget_remove_css_class(w, "suggested-action");
+        gtk_widget_remove_css_class(w, "destructive-action");
+    }
+}
+
+static inline void strata_scrolled_window_set_axes(GtkWidget *w, gboolean allow_h, gboolean allow_v) {
+    if (!w) return;
+    gtk_scrolled_window_set_policy(
+        GTK_SCROLLED_WINDOW(w),
+        allow_h ? GTK_POLICY_AUTOMATIC : GTK_POLICY_NEVER,
+        allow_v ? GTK_POLICY_AUTOMATIC : GTK_POLICY_NEVER
+    );
+}
+
+static inline gboolean strata_scrolled_window_allows_horizontal(GtkWidget *w) {
+    if (!w) return FALSE;
+    GtkPolicyType h = GTK_POLICY_NEVER;
+    GtkPolicyType v = GTK_POLICY_NEVER;
+    gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(w), &h, &v);
+    return h != GTK_POLICY_NEVER ? TRUE : FALSE;
+}
+
+static inline GtkWidget *strata_menu_button_new(const char *label) {
+    GtkWidget *btn = gtk_menu_button_new();
+    gtk_menu_button_set_label(GTK_MENU_BUTTON(btn), (label && label[0] != '\0') ? label : "Menu");
+    GtkWidget *popover = gtk_popover_new();
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    gtk_popover_set_child(GTK_POPOVER(popover), box);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(btn), popover);
+    g_object_set_data(G_OBJECT(btn), "strata-menu-box", box);
+    return btn;
+}
+
+static inline void strata_menu_button_set_label(GtkWidget *w, const char *label) {
+    if (!w) return;
+    gtk_menu_button_set_label(GTK_MENU_BUTTON(w), (label && label[0] != '\0') ? label : "Menu");
+}
+
+static inline GtkWidget *strata_menu_button_get_box(GtkWidget *w) {
+    if (!w) return NULL;
+    return (GtkWidget *)g_object_get_data(G_OBJECT(w), "strata-menu-box");
+}
+
+static inline void strata_widget_set_expand(GtkWidget *w, gboolean hexpand, gboolean vexpand) {
+    if (!w) return;
+    gtk_widget_set_hexpand(w, hexpand);
+    gtk_widget_set_vexpand(w, vexpand);
+}
+
+static inline gboolean strata_widget_get_hexpand(GtkWidget *w) {
+    return (w && gtk_widget_get_hexpand(w)) ? TRUE : FALSE;
+}
+
+static inline GtkAlign strata_align_from_code(int code) {
+    switch (code) {
+    case 1: return GTK_ALIGN_START;
+    case 2: return GTK_ALIGN_CENTER;
+    case 3: return GTK_ALIGN_END;
+    default: return GTK_ALIGN_FILL;
+    }
+}
+
+static inline void strata_widget_set_align(GtkWidget *w, int halign, int valign) {
+    if (!w) return;
+    if (halign >= 0) gtk_widget_set_halign(w, strata_align_from_code(halign));
+    if (valign >= 0) gtk_widget_set_valign(w, strata_align_from_code(valign));
+}
+
 static inline void strata_spinner_start(GtkWidget *w) {
     gtk_spinner_start(GTK_SPINNER(w));
 }
@@ -620,6 +731,64 @@ static inline void strata_disconnect_handler(GtkWidget *w, gulong handler_id) {
 static inline void strata_simulate_button_click(GtkWidget *button) {
     if (button) {
         g_signal_emit_by_name(G_OBJECT(button), "clicked");
+    }
+}
+
+static inline void strata_on_gesture_released(
+    GtkGestureClick *gesture,
+    int n_press,
+    double x,
+    double y,
+    gpointer user_data
+) {
+    (void)gesture;
+    (void)n_press;
+    (void)x;
+    (void)y;
+    strata_void_closure *c = (strata_void_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx);
+    }
+}
+
+static inline void strata_disconnect_tap_gesture(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "strata-tap-gesture");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "strata-tap-gesture", NULL);
+    }
+}
+
+static inline void strata_connect_tap_gesture(GtkWidget *w, strata_void_fn fn, void *ctx) {
+    if (!w) return;
+    strata_disconnect_tap_gesture(w);
+    if (!fn) return;
+    GtkGesture *gesture = gtk_gesture_click_new();
+    strata_void_closure *c = (strata_void_closure *)malloc(sizeof(strata_void_closure));
+    if (!c) {
+        g_object_unref(gesture);
+        return;
+    }
+    c->fn = fn;
+    c->ctx = ctx;
+    g_signal_connect_data(
+        G_OBJECT(gesture),
+        "released",
+        G_CALLBACK(strata_on_gesture_released),
+        c,
+        strata_free_closure,
+        (GConnectFlags)0
+    );
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
+    g_object_set_data(G_OBJECT(w), "strata-tap-gesture", gesture);
+}
+
+static inline void strata_simulate_tap_gesture(GtkWidget *w) {
+    if (!w) return;
+    GtkGesture *gesture = (GtkGesture *)g_object_get_data(G_OBJECT(w), "strata-tap-gesture");
+    if (gesture) {
+        g_signal_emit_by_name(G_OBJECT(gesture), "released", 1, 0.0, 0.0);
     }
 }
 
