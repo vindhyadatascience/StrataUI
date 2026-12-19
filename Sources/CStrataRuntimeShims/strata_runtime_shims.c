@@ -68,6 +68,18 @@ static void *g_wakeup_userdata = NULL;
 static HANDLE g_watcher_thread = NULL;
 static HANDLE g_stop_event = NULL;
 static HANDLE g_drain_ack_event = NULL;
+static DWORD g_strata_init_thread_id = 0;
+static __declspec(thread) bool t_draining_main_queue = false;
+
+__attribute__((constructor)) static void strata_capture_init_thread_id(void) {
+    if (g_strata_init_thread_id == 0) {
+        g_strata_init_thread_id = GetCurrentThreadId();
+    }
+}
+
+static bool strata_is_os_main_thread(void) {
+    return g_strata_init_thread_id != 0 && GetCurrentThreadId() == g_strata_init_thread_id;
+}
 
 static strata_dispatch_drain_fn resolve_dispatch_drain(void) {
     HMODULE mod = GetModuleHandleA("dispatch.dll");
@@ -127,9 +139,14 @@ static DWORD WINAPI strata_main_queue_watcher_win32(LPVOID arg) {
 }
 
 void strata_runtime_drain_main_queue(void) {
+    if (!strata_is_os_main_thread() || t_draining_main_queue) {
+        return;
+    }
     strata_dispatch_drain_fn drain_fn = resolve_dispatch_drain();
     if (drain_fn) {
+        t_draining_main_queue = true;
         drain_fn(NULL);
+        t_draining_main_queue = false;
     }
     AcquireSRWLockShared(&g_wakeup_lock);
     HANDLE ack = g_drain_ack_event;
@@ -199,6 +216,7 @@ void strata_runtime_set_wakeup_callback(strata_wakeup_callback_t callback, void 
 typedef mach_port_t (*strata_dispatch_get_port_fn)(void);
 #else
 #include <poll.h>
+#include <sys/syscall.h>
 typedef int (*strata_dispatch_get_fd_fn)(void);
 #endif
 
@@ -211,6 +229,15 @@ static bool g_stop_requested = false;
 static bool g_awaiting_drain = false;
 static pthread_t g_watcher_thread;
 static int g_stop_pipe[2] = {-1, -1};
+static _Thread_local bool t_draining_main_queue = false;
+
+static bool strata_is_os_main_thread(void) {
+#if defined(__APPLE__)
+    return pthread_main_np() != 0;
+#else
+    return (pid_t)syscall(SYS_gettid) == getpid();
+#endif
+}
 
 static strata_dispatch_drain_fn resolve_dispatch_drain(void) {
     return (strata_dispatch_drain_fn)dlsym(RTLD_DEFAULT, "_dispatch_main_queue_callback_4CF");
@@ -357,9 +384,14 @@ static void *strata_main_queue_watcher_posix(void *arg) {
 }
 
 void strata_runtime_drain_main_queue(void) {
+    if (!strata_is_os_main_thread() || t_draining_main_queue) {
+        return;
+    }
     strata_dispatch_drain_fn drain_fn = resolve_dispatch_drain();
     if (drain_fn) {
+        t_draining_main_queue = true;
         drain_fn(NULL);
+        t_draining_main_queue = false;
     }
     pthread_mutex_lock(&g_wakeup_mutex);
     g_awaiting_drain = false;
