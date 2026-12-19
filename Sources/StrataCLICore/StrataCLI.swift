@@ -275,6 +275,14 @@ public struct StrataCLI {
             swiftToolchain: value(forFlag: "--swift-toolchain", in: arguments),
             signingIdentity: value(forFlag: "--sign", in: arguments),
             containerImage: value(forFlag: "--container", in: arguments),
+            windowsHostPack: value(forFlag: "--host-pack", in: arguments),
+            windowsEntrySymbol: value(forFlag: "--entry-symbol", in: arguments) ?? StrataWindowsRuntimePack.defaultEntrySymbol,
+            windowsPublisher: value(forFlag: "--publisher", in: arguments) ?? "StrataUI",
+            windowsIconPath: value(forFlag: "--icon", in: arguments),
+            windowsSignCertPath: value(forFlag: "--sign-cert", in: arguments),
+            windowsSignPassword: value(forFlag: "--sign-password", in: arguments),
+            windowsTimestampURL: value(forFlag: "--timestamp-url", in: arguments) ?? "http://timestamp.digicert.com",
+            prebuiltSwiftDLL: value(forFlag: "--swift-dll", in: arguments),
             dryRun: arguments.contains("--dry-run")
         )
 
@@ -341,12 +349,15 @@ public struct StrataCLI {
                                       --module-alias-swiftui --swiftui-shim --dry-run
       package --target <os>    Package standalone app artifact (macOS .app/.dmg universal,
                                iOS/Simulator via xcodebuild, Android arm64-v8a/x86_64 APK/AAB,
-                               Linux .deb/AppImage)
+                               Linux .deb/AppImage, Windows x64/arm64 NSIS Setup.exe or ZIP)
                                Flags: --arch <arm64|x86_64|universal>
-                                      --format <app|dmg|ipa|apk|aab|deb|appimage>
+                                      --format <app|dmg|ipa|apk|aab|deb|appimage|nsis|zip>
                                       --product <name> --app-name <Name> --bundle-id <id>
                                       --project <android-gradle-dir> --out <dir>
                                       -c <debug|release> --swift-toolchain <6.4.4>
+                                      --host-pack <dir-or-zip> --entry-symbol <cdecl>
+                                      --swift-dll <path> --publisher <Name> --icon <app.ico>
+                                      --sign-cert <cert.pfx> --sign-password <pass>
                                       --container <docker-image> --dry-run
     """
 }

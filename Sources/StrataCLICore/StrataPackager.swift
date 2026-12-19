@@ -11,6 +11,7 @@ public enum StrataPackageFormat: String, CaseIterable, Equatable, Hashable, Send
     case deb
     case appimage
     case nsis
+    case zip
 
     public static func parse(_ raw: String) -> StrataPackageFormat? {
         StrataPackageFormat(rawValue: raw.lowercased())
@@ -43,6 +44,14 @@ public struct StrataPackageOptions: Equatable, Sendable {
     public var swiftToolchain: String?
     public var signingIdentity: String?
     public var containerImage: String?
+    public var windowsHostPack: String?
+    public var windowsEntrySymbol: String
+    public var windowsPublisher: String
+    public var windowsIconPath: String?
+    public var windowsSignCertPath: String?
+    public var windowsSignPassword: String?
+    public var windowsTimestampURL: String
+    public var prebuiltSwiftDLL: String?
     public var dryRun: Bool
 
     public init(
@@ -60,6 +69,14 @@ public struct StrataPackageOptions: Equatable, Sendable {
         swiftToolchain: String? = nil,
         signingIdentity: String? = nil,
         containerImage: String? = nil,
+        windowsHostPack: String? = nil,
+        windowsEntrySymbol: String = StrataWindowsRuntimePack.defaultEntrySymbol,
+        windowsPublisher: String = "StrataUI",
+        windowsIconPath: String? = nil,
+        windowsSignCertPath: String? = nil,
+        windowsSignPassword: String? = nil,
+        windowsTimestampURL: String = "http://timestamp.digicert.com",
+        prebuiltSwiftDLL: String? = nil,
         dryRun: Bool = false
     ) {
         self.targetOS = targetOS
@@ -76,6 +93,14 @@ public struct StrataPackageOptions: Equatable, Sendable {
         self.swiftToolchain = swiftToolchain
         self.signingIdentity = signingIdentity
         self.containerImage = containerImage
+        self.windowsHostPack = windowsHostPack
+        self.windowsEntrySymbol = windowsEntrySymbol
+        self.windowsPublisher = windowsPublisher
+        self.windowsIconPath = windowsIconPath
+        self.windowsSignCertPath = windowsSignCertPath
+        self.windowsSignPassword = windowsSignPassword
+        self.windowsTimestampURL = windowsTimestampURL
+        self.prebuiltSwiftDLL = prebuiltSwiftDLL
         self.dryRun = dryRun
     }
 }
@@ -168,7 +193,7 @@ public enum StrataPackagePlanner {
         case .linux:
             return try planLinux(options: options, specs: specs, host: host)
         case .windows:
-            throw StrataPackageError.unsupportedFormat(os: .windows, format: options.format)
+            return try planWindows(options: options, specs: specs, host: host)
         }
     }
 
@@ -547,6 +572,199 @@ public enum StrataPackagePlanner {
             commands: commands
         )
     }
+
+    // MARK: - Windows (.nsis / .zip, x86_64 & arm64 via prebuilt StrataWinUI.Host + makensis)
+
+    private static func planWindows(
+        options: StrataPackageOptions,
+        specs: [StrataTargetSpec],
+        host: StrataHostPlatform
+    ) throws -> StrataPackagePlan {
+        guard options.format == .nsis || options.format == .zip else {
+            throw StrataPackageError.unsupportedFormat(os: .windows, format: options.format)
+        }
+        guard let spec = specs.first else {
+            throw StrataPackageError.unsupportedCombination(os: .windows, arch: options.arch)
+        }
+
+        let rid = StrataWindowsRuntimePack.runtimeIdentifier(for: spec.arch)
+        let scratch = "\(options.outputDir)/.strata-scratch/windows-\(rid)"
+        let stageDir = "\(options.outputDir)/.strata-stage/windows-\(rid)/\(options.appName)"
+        let dllName = "\(options.product).dll"
+
+        var commands: [StrataPlannedCommand] = []
+        var generatedFiles: [StrataPackageFileWrite] = []
+
+        // 1. Build or cross-compile Swift app DLL unless caller supplied --swift-dll
+        if let prebuilt = options.prebuiltSwiftDLL, !prebuilt.isEmpty {
+            commands.append(StrataPlannedCommand(
+                executable: "mkdir",
+                arguments: ["-p", stageDir],
+                description: "Create Windows staging directory for \(rid)"
+            ))
+            commands.append(StrataPlannedCommand(
+                executable: "cp",
+                arguments: ["-f", prebuilt, "\(stageDir)/\(dllName)"],
+                description: "Stage prebuilt Swift app DLL (\(dllName))"
+            ))
+        } else if spec.isNative(on: host) {
+            commands.append(StrataPlannedCommand(
+                executable: "swift",
+                arguments: [
+                    "build",
+                    "--package-path", options.packagePath,
+                    "--scratch-path", scratch,
+                    "-c", options.configuration,
+                    "--product", options.product,
+                ],
+                description: "Build native Windows \(rid) DLL for \(options.product)"
+            ))
+        } else {
+            let sdkID = spec.swiftSDKID ?? "strata-windows-swift-sdk"
+            let swiftExec = (options.swiftToolchain?.isEmpty == false) ? "swiftly" : "swift"
+            let prefix = (options.swiftToolchain?.isEmpty == false) ? ["run", "+\(options.swiftToolchain!)", "swift"] : []
+            commands.append(StrataPlannedCommand(
+                executable: swiftExec,
+                arguments: prefix + [
+                    "build",
+                    "--package-path", options.packagePath,
+                    "--scratch-path", scratch,
+                    "-c", options.configuration,
+                    "--swift-sdk", sdkID,
+                    "--product", options.product,
+                ],
+                environment: ["STRATA_SWIFTUI_SHIM": "1"],
+                description: "Cross-compile \(options.product) for Windows \(rid) using Swift SDK '\(sdkID)'"
+            ))
+        }
+
+        // 2. Stage prebuilt StrataWinUI.Host runtime pack (local dir, local .zip, or downloaded release zip)
+        commands.append(StrataPlannedCommand(
+            executable: "mkdir",
+            arguments: ["-p", stageDir],
+            description: "Ensure Windows staging directory exists"
+        ))
+        if let hostPack = options.windowsHostPack, !hostPack.isEmpty {
+            if hostPack.lowercased().hasSuffix(".zip") {
+                commands.append(StrataPlannedCommand(
+                    executable: "unzip",
+                    arguments: ["-o", "-q", hostPack, "-d", stageDir],
+                    description: "Extract local StrataWinUI.Host runtime pack (\(hostPack))"
+                ))
+            } else {
+                commands.append(StrataPlannedCommand(
+                    executable: "cp",
+                    arguments: ["-rf", "\(hostPack)/.", stageDir],
+                    description: "Copy local StrataWinUI.Host runtime pack (\(hostPack))"
+                ))
+            }
+        } else {
+            let packZip = "\(options.outputDir)/.strata-scratch/\(StrataWindowsRuntimePack.archiveFileName(for: spec.arch))"
+            let packURL = StrataWindowsRuntimePack.defaultDownloadURL(for: spec.arch)
+            commands.append(StrataPlannedCommand(
+                executable: "curl",
+                arguments: ["-fSL", "-o", packZip, packURL],
+                description: "Download prebuilt StrataWinUI.Host runtime pack (\(rid))"
+            ))
+            commands.append(StrataPlannedCommand(
+                executable: "unzip",
+                arguments: ["-o", "-q", packZip, "-d", stageDir],
+                description: "Extract StrataWinUI.Host runtime pack into staging directory"
+            ))
+        }
+
+        // 3. Emit strata-app.json launcher manifest
+        let manifestJSON = StrataWindowsRuntimePack.appManifestJSON(
+            appName: options.appName,
+            dllName: dllName,
+            entrySymbol: options.windowsEntrySymbol
+        )
+        generatedFiles.append(StrataPackageFileWrite(
+            path: "\(stageDir)/strata-app.json",
+            contents: manifestJSON + "\n"
+        ))
+
+        let artifactPath: String
+        if options.format == .zip {
+            let zipOut = "\(options.outputDir)/\(options.appName)-\(rid).zip"
+            commands.append(StrataPlannedCommand(
+                executable: "zip",
+                arguments: ["-r", "-q", zipOut, stageDir],
+                description: "Create portable Windows ZIP archive (\(zipOut))"
+            ))
+            artifactPath = zipOut
+        } else {
+            let unsignedInstaller = options.windowsSignCertPath != nil
+                ? "\(options.outputDir)/\(options.appName)-\(rid)-Setup-unsigned.exe"
+                : "\(options.outputDir)/\(options.appName)-\(rid)-Setup.exe"
+            let finalInstaller = "\(options.outputDir)/\(options.appName)-\(rid)-Setup.exe"
+            let nsiPath = "\(options.outputDir)/\(options.appName)-\(rid).nsi"
+
+            let nsisScript = StrataNSISGenerator.generateScript(StrataNSISConfig(
+                appName: options.appName,
+                version: options.version,
+                publisher: options.windowsPublisher,
+                arch: spec.arch,
+                stageDirectory: stageDir,
+                outputInstallerPath: unsignedInstaller,
+                iconPath: options.windowsIconPath
+            ))
+            generatedFiles.append(StrataPackageFileWrite(path: nsiPath, contents: nsisScript + "\n"))
+
+            commands.append(StrataPlannedCommand(
+                executable: "makensis",
+                arguments: ["-V2", nsiPath],
+                description: "Compile Windows NSIS installer via makensis (\(unsignedInstaller))"
+            ))
+
+            if let certPath = options.windowsSignCertPath, !certPath.isEmpty {
+                if host.os == .windows {
+                    var signArgs = ["sign", "/f", certPath]
+                    if let pw = options.windowsSignPassword, !pw.isEmpty {
+                        signArgs.append(contentsOf: ["/p", pw])
+                    }
+                    signArgs.append(contentsOf: ["/tr", options.windowsTimestampURL, "/td", "sha256", "/fd", "sha256", unsignedInstaller])
+                    commands.append(StrataPlannedCommand(
+                        executable: "signtool",
+                        arguments: signArgs,
+                        description: "Authenticode-sign installer via signtool"
+                    ))
+                    commands.append(StrataPlannedCommand(
+                        executable: "mv",
+                        arguments: ["-f", unsignedInstaller, finalInstaller],
+                        description: "Finalize signed Windows installer (\(finalInstaller))"
+                    ))
+                } else {
+                    var signArgs = ["sign", "-pkcs12", certPath]
+                    if let pw = options.windowsSignPassword, !pw.isEmpty {
+                        signArgs.append(contentsOf: ["-pass", pw])
+                    }
+                    signArgs.append(contentsOf: [
+                        "-n", options.appName,
+                        "-t", options.windowsTimestampURL,
+                        "-h", "sha256",
+                        "-in", unsignedInstaller,
+                        "-out", finalInstaller,
+                    ])
+                    commands.append(StrataPlannedCommand(
+                        executable: "osslsigncode",
+                        arguments: signArgs,
+                        description: "Authenticode-sign Windows installer via osslsigncode (\(finalInstaller))"
+                    ))
+                }
+            }
+            artifactPath = finalInstaller
+        }
+
+        return StrataPackagePlan(
+            targetOS: .windows,
+            arch: spec.arch,
+            format: options.format,
+            outputArtifactPath: artifactPath,
+            generatedFiles: generatedFiles,
+            commands: commands
+        )
+    }
 }
 
 // MARK: - Live Package Executor
@@ -583,6 +801,9 @@ public enum StrataPackager {
             // + Swift runtime .so + NDK libc++_shared.so into <project>/app/src/main/jniLibs/<abi>/.
             if options.targetOS == .android && rawCmd.executable == "gradle" {
                 try stageAndroidLibraries(options: options, specs: specs, runner: runner, log: log)
+            }
+            if options.targetOS == .windows && (rawCmd.executable == "makensis" || rawCmd.executable == "zip") && options.prebuiltSwiftDLL == nil {
+                try stageWindowsSwiftDLLs(options: options, specs: specs, log: log)
             }
 
             // On Swift 6.4 SwiftBuild, executables can land under out/Products/<Config> instead of
@@ -698,6 +919,26 @@ public enum StrataPackager {
             }
 
             log("==> Staged \(stagedCount) Android \(abi) shared libraries into \(jniOut)")
+        }
+    }
+
+    static func stageWindowsSwiftDLLs(
+        options: StrataPackageOptions,
+        specs: [StrataTargetSpec],
+        log: (String) -> Void
+    ) throws {
+        guard let spec = specs.first else { return }
+        let rid = StrataWindowsRuntimePack.runtimeIdentifier(for: spec.arch)
+        let scratch = "\(options.outputDir)/.strata-scratch/windows-\(rid)"
+        let stageDir = "\(options.outputDir)/.strata-stage/windows-\(rid)/\(options.appName)"
+        let dllName = "\(options.product).dll"
+
+        let fm = FileManager.default
+        try fm.createDirectory(atPath: stageDir, withIntermediateDirectories: true)
+
+        if let builtDLL = findFile(named: dllName, under: scratch) {
+            try copyReplacing(from: builtDLL, to: "\(stageDir)/\(dllName)")
+            log("==> Staged \(dllName) into \(stageDir)")
         }
     }
 

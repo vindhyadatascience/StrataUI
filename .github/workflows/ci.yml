@@ -28,10 +28,12 @@ jobs:
         run: swift test
       - name: Run CounterDemo
         run: swift run CounterDemo
-      - name: Verify strata CLI doctor & 11-triple target matrix
+      - name: Verify strata CLI doctor, 11-triple target matrix, and Windows NSIS packaging plan
         run: |
           swift run strata doctor
           swift run strata targets
+          swift run strata package --target windows --arch x86_64 --format nsis --app-name StrataDemo --dry-run
+          swift run strata package --target windows --arch arm64 --format nsis --app-name StrataDemo --dry-run
       - name: Verify macOS x86_64, iOS arm64, and iOS Simulator (arm64 + x86_64) builds
         run: |
           swift build --arch x86_64 --target DropInSwiftUISample
@@ -145,8 +147,10 @@ jobs:
           $env:PATH = "$binDir;$env:PATH"
           & (Join-Path $binDir "android_jni_integration_test.exe")
           if ($LASTEXITCODE -ne 0) { throw "JNI integration test failed with exit code $LASTEXITCODE" }
-      - name: Build WinUI 3 Host against Windows App SDK (Microsoft.UI.Xaml)
-        run: dotnet build Sources/StrataWinUI/WinUIHost/StrataWinUI.Host/StrataWinUI.Host.csproj -p:Platform=x64 -p:Configuration=Debug
+      - name: Build WinUI 3 Host & prebuilt Launcher against Windows App SDK (Microsoft.UI.Xaml)
+        run: |
+          dotnet build Sources/StrataWinUI/WinUIHost/StrataWinUI.Host/StrataWinUI.Host.csproj -p:Platform=x64 -p:Configuration=Debug
+          dotnet build Sources/StrataWinUI/WinUIHost/StrataWinUI.Launcher/StrataWinUI.Launcher.csproj -p:Platform=x64 -p:Configuration=Debug
       - name: Live WinUI 3 window harness (real controls, layout, UI Automation round-trips)
         # Opens a real WinUI 3 window per scenario, checks the rendered tree and layout, drives
         # controls through UI Automation, and captures screenshots. Self-contained Windows App SDK,
