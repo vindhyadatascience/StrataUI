@@ -165,6 +165,78 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         elements.append(.closeSubpath)
     }
 
+    // MARK: - CoreGraphics Geometry Overloads
+
+    public init(_ rect: CGRect) {
+        self.init(LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)))
+    }
+
+    public init(roundedRect rect: CGRect, cornerRadius: CGFloat) {
+        self.init(roundedRect: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)), cornerRadius: Double(cornerRadius))
+    }
+
+    public init(ellipseIn rect: CGRect) {
+        self.init(ellipseIn: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)))
+    }
+
+    public mutating func move(to point: CGPoint) {
+        move(to: LayoutPoint(x: Double(point.x), y: Double(point.y)))
+    }
+
+    public mutating func addLine(to point: CGPoint) {
+        addLine(to: LayoutPoint(x: Double(point.x), y: Double(point.y)))
+    }
+
+    public mutating func addLines(_ lines: [CGPoint]) {
+        addLines(lines.map { LayoutPoint(x: Double($0.x), y: Double($0.y)) })
+    }
+
+    public mutating func addQuadCurve(to end: CGPoint, control: CGPoint) {
+        addQuadCurve(
+            to: LayoutPoint(x: Double(end.x), y: Double(end.y)),
+            control: LayoutPoint(x: Double(control.x), y: Double(control.y))
+        )
+    }
+
+    public mutating func addCurve(to end: CGPoint, control1: CGPoint, control2: CGPoint) {
+        addCurve(
+            to: LayoutPoint(x: Double(end.x), y: Double(end.y)),
+            control1: LayoutPoint(x: Double(control1.x), y: Double(control1.y)),
+            control2: LayoutPoint(x: Double(control2.x), y: Double(control2.y))
+        )
+    }
+
+    public mutating func addRect(_ rect: CGRect) {
+        addRect(LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)))
+    }
+
+    public mutating func addRoundedRect(in rect: CGRect, cornerSize: CGSize) {
+        addRoundedRect(
+            in: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)),
+            cornerSize: LayoutSize(width: Double(cornerSize.width), height: Double(cornerSize.height))
+        )
+    }
+
+    public mutating func addEllipse(in rect: CGRect) {
+        addEllipse(in: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)))
+    }
+
+    public mutating func addArc(
+        center: CGPoint,
+        radius: CGFloat,
+        startAngle: Angle,
+        endAngle: Angle,
+        clockwise: Bool
+    ) {
+        addArc(
+            center: LayoutPoint(x: Double(center.x), y: Double(center.y)),
+            radius: Double(radius),
+            startAngle: startAngle,
+            endAngle: endAngle,
+            clockwise: clockwise
+        )
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,

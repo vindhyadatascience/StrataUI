@@ -147,12 +147,22 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView {
 }
 
 public extension Shape {
-    func stroke(_ color: Color, lineWidth: Double = 1) -> StrokedShapeView<Self> {
-        StrokedShapeView(shape: self, strokeColor: color.value, lineWidth: lineWidth)
+    func stroke<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1) -> StrokedShapeView<Self> {
+        StrokedShapeView(shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(lineWidth))
     }
 
-    func stroke(_ color: Color, style: StrokeStyle) -> StrokedShapeView<Self> {
-        StrokedShapeView(shape: self, strokeColor: color.value, lineWidth: style.lineWidth)
+    func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle) -> StrokedShapeView<Self> {
+        StrokedShapeView(shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: style.lineWidth)
+    }
+
+    func strokeBorder<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> {
+        _ = antialiased
+        return StrokedShapeView(shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(lineWidth))
+    }
+
+    func strokeBorder<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> {
+        _ = antialiased
+        return StrokedShapeView(shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: style.lineWidth)
     }
 }
 

@@ -103,8 +103,24 @@ public struct TintShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
 }
 
 public struct BackgroundStyle: ShapeStyle, Equatable, Hashable, Sendable {
+    public let level: Int
+    public init(level: Int = 1) { self.level = level }
+    public var secondary: BackgroundStyle { BackgroundStyle(level: 2) }
+    public var tertiary: BackgroundStyle { BackgroundStyle(level: 3) }
+    public var resolvedColorValue: ColorValue? {
+        switch level {
+        case 1: return ColorValue.rgba(red: 0.98, green: 0.98, blue: 0.99, opacity: 1.0)
+        case 2: return ColorValue.rgba(red: 0.94, green: 0.94, blue: 0.96, opacity: 1.0)
+        default: return ColorValue.rgba(red: 0.90, green: 0.90, blue: 0.93, opacity: 1.0)
+        }
+    }
+}
+
+public struct SeparatorShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
     public init() {}
-    public var resolvedColorValue: ColorValue? { ColorValue.rgba(red: 0.98, green: 0.98, blue: 0.99, opacity: 1.0) }
+    public var resolvedColorValue: ColorValue? {
+        ColorValue.rgba(red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35)
+    }
 }
 
 public extension ShapeStyle where Self == TintShapeStyle {
@@ -113,6 +129,10 @@ public extension ShapeStyle where Self == TintShapeStyle {
 
 public extension ShapeStyle where Self == BackgroundStyle {
     static var background: BackgroundStyle { BackgroundStyle() }
+}
+
+public extension ShapeStyle where Self == SeparatorShapeStyle {
+    static var separator: SeparatorShapeStyle { SeparatorShapeStyle() }
 }
 
 // MARK: - ViewModifier Protocol & ModifiedContent
@@ -269,9 +289,24 @@ public enum TextSelection: Equatable, Hashable, Sendable {
 
 // MARK: - Custom Layout Protocol & LayoutSubviews
 
+public struct ViewSpacing: Equatable, Hashable, Sendable {
+    public static let zero = ViewSpacing()
+    public init() {}
+
+    public func distance(to next: ViewSpacing, along axis: Axis) -> CGFloat {
+        _ = (next, axis)
+        return 8
+    }
+
+    public mutating func formUnion(_ other: ViewSpacing, edges: Edge.Set = .all) {
+        _ = (other, edges)
+    }
+}
+
 public struct LayoutSubview: Sendable {
     public let id: Int
     public var priority: Double = 0
+    public var spacing: ViewSpacing = ViewSpacing()
 
     public init(id: Int = 0) {
         self.id = id
@@ -358,11 +393,109 @@ public struct AnyLayoutContainer<Content: View>: View {
     }
 }
 
+public struct HStackLayout: Layout, Sendable {
+    public var alignment: VerticalAlignment
+    public var spacing: CGFloat?
+
+    public init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil) {
+        self.alignment = alignment
+        self.spacing = spacing
+    }
+
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let gap = Double(spacing ?? 8)
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let width = sizes.reduce(0.0) { $0 + Double($1.width) } + gap * Double(max(0, sizes.count - 1))
+        let height = sizes.map { Double($0.height) }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let gap = spacing ?? 8
+        var x = bounds.minX
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            subview.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading, proposal: ProposedViewSize(width: Double(size.width), height: Double(size.height)))
+            x += size.width + gap
+        }
+    }
+}
+
+public struct VStackLayout: Layout, Sendable {
+    public var alignment: HorizontalAlignment
+    public var spacing: CGFloat?
+
+    public init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil) {
+        self.alignment = alignment
+        self.spacing = spacing
+    }
+
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let gap = Double(spacing ?? 8)
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let width = sizes.map { Double($0.width) }.max() ?? 0
+        let height = sizes.reduce(0.0) { $0 + Double($1.height) } + gap * Double(max(0, sizes.count - 1))
+        return CGSize(width: width, height: height)
+    }
+
+    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let gap = spacing ?? 8
+        var y = bounds.minY
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            subview.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: Double(size.width), height: Double(size.height)))
+            y += size.height + gap
+        }
+    }
+}
+
+public struct ZStackLayout: Layout, Sendable {
+    public var alignment: Alignment
+
+    public init(alignment: Alignment = .center) {
+        self.alignment = alignment
+    }
+
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(proposal) }
+        let width = sizes.map { Double($0.width) }.max() ?? 0
+        let height = sizes.map { Double($0.height) }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        for subview in subviews {
+            subview.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: proposal)
+        }
+    }
+}
+
+public struct AnyLayout {
+    private let _sizeThatFits: (ProposedViewSize, LayoutSubviews) -> CGSize
+    private let _placeSubviews: (CGRect, ProposedViewSize, LayoutSubviews) -> Void
+
+    public init<L: Layout>(_ layout: L) {
+        self._sizeThatFits = { proposal, subviews in
+            var cache = layout.makeCache(subviews: subviews)
+            return layout.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
+        }
+        self._placeSubviews = { bounds, proposal, subviews in
+            var cache = layout.makeCache(subviews: subviews)
+            layout.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
+        }
+    }
+
+    @MainActor
+    public func callAsFunction<V: View>(@ViewBuilder content: () -> V) -> AnyLayoutContainer<V> {
+        AnyLayoutContainer(content: content())
+    }
+}
+
 // MARK: - Additional SwiftUI View Modifiers
 
 public struct NavigationDestinationItemModifierView<
     Content: View,
-    Item: Identifiable & Hashable,
+    Item: Hashable,
     Destination: View
 >: View {
     let content: Content
@@ -537,11 +670,44 @@ public extension View {
         OnChangeView(content: self, value: value) { _, newValue in action(newValue) }
     }
 
-    func navigationDestination<Item: Identifiable & Hashable, Destination: View>(
+    func navigationDestination<Item: Hashable, Destination: View>(
         item: Binding<Item?>,
         @ViewBuilder destination: @escaping @MainActor (Item) -> Destination
     ) -> NavigationDestinationItemModifierView<Self, Item, Destination> {
         NavigationDestinationItemModifierView(content: self, item: item, destination: destination)
+    }
+
+    func scaledToFit() -> Self {
+        self
+    }
+
+    func scaledToFill() -> Self {
+        self
+    }
+
+    func interactiveDismissDisabled(_ isDisabled: Bool = true) -> Self {
+        _ = isDisabled
+        return self
+    }
+
+    func searchSuggestions<S: View>(@ViewBuilder _ suggestions: () -> S) -> Self {
+        _ = suggestions()
+        return self
+    }
+
+    func handlesExternalEvents(preferring: Set<String>, allowing: Set<String>) -> Self {
+        _ = (preferring, allowing)
+        return self
+    }
+
+    func windowResizability(_ resizability: WindowResizability) -> Self {
+        _ = resizability
+        return self
+    }
+
+    func userActivity(_ activityType: String, isActive: Bool = true, _ update: @escaping (Any) -> Void) -> Self {
+        _ = (activityType, isActive, update)
+        return self
     }
 
     func keyboardShortcut(_ shortcut: KeyboardShortcut?) -> ModifierView<Self> {
@@ -651,8 +817,76 @@ public extension View {
         return self
     }
 
+    func accessibilityAction(named name: Text, _ handler: @escaping @MainActor () -> Void) -> Self {
+        _ = (name, handler)
+        return self
+    }
+
     func accessibilityAction(_ handler: @escaping @MainActor () -> Void) -> Self {
         _ = handler
+        return self
+    }
+
+    func controlSize(_ controlSize: ControlSize) -> Self {
+        _ = controlSize
+        return self
+    }
+
+    func tracking(_ tracking: CGFloat) -> Self {
+        _ = tracking
+        return self
+    }
+
+    func kerning(_ kerning: CGFloat) -> Self {
+        _ = kerning
+        return self
+    }
+
+    func position(x: CGFloat = 0, y: CGFloat = 0) -> Self {
+        _ = (x, y)
+        return self
+    }
+
+    func position(_ position: CGPoint) -> Self {
+        _ = position
+        return self
+    }
+
+    func onOpenURL(perform action: @escaping @MainActor (URL) -> Void) -> Self {
+        _ = action
+        return self
+    }
+
+    func onSubmit(of triggers: SubmitTriggers, _ action: @escaping @MainActor () -> Void) -> ModifierView<Self> {
+        _ = triggers
+        return ModifierView(content: self) { $0.onSubmit = action }
+    }
+
+    func preference<K: PreferenceKey>(key: K.Type = K.self, value: K.Value) -> Self {
+        _ = (key, value)
+        return self
+    }
+
+    func onPreferenceChange<K: PreferenceKey>(
+        _ key: K.Type = K.self,
+        perform action: @escaping @MainActor (K.Value) -> Void
+    ) -> Self where K.Value: Equatable {
+        _ = (key, action)
+        return self
+    }
+
+    func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> Self {
+        _ = (gesture, mask)
+        return self
+    }
+
+    func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> Self {
+        _ = (gesture, mask)
+        return self
+    }
+
+    func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> Self {
+        _ = (gesture, mask)
         return self
     }
 
@@ -720,6 +954,150 @@ public extension Text {
 
     init(_ key: LocalizedStringKey) {
         self.init(key.stringValue)
+    }
+}
+
+public enum CoordinateSpace: Equatable, Hashable, Sendable {
+    case local
+    case global
+    case named(AnyHashableSendable)
+
+    public static func named<T: Hashable & Sendable>(_ name: T) -> CoordinateSpace {
+        .named(AnyHashableSendable(name))
+    }
+}
+
+public enum ControlSize: String, Equatable, Hashable, Sendable, CaseIterable {
+    case mini, small, regular, large, extraLarge
+}
+
+public enum WindowResizability: String, Equatable, Hashable, Sendable {
+    case automatic, contentSize, contentMinSize
+}
+
+public extension Scene {
+    func windowResizability(_ resizability: WindowResizability) -> Self {
+        _ = resizability
+        return self
+    }
+
+    func handlesExternalEvents(matching conditions: Set<String>) -> Self {
+        _ = conditions
+        return self
+    }
+}
+
+public extension AnyTransition {
+    static func move(edge: Edge) -> AnyTransition {
+        AnyTransition(name: "move(\(edge.rawValue))")
+    }
+
+    static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition {
+        AnyTransition(name: "asymmetric(\(insertion.name),\(removal.name))")
+    }
+
+    func combined(with other: AnyTransition) -> AnyTransition {
+        AnyTransition(name: "\(name)+\(other.name)")
+    }
+}
+
+public extension Button where LabelView == Text {
+    init(_ titleKey: LocalizedStringKey, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) {
+        self.init(titleKey.stringValue, role: role, action: action)
+    }
+}
+
+public extension Toggle where LabelView == Text {
+    init(_ titleKey: LocalizedStringKey, isOn: Binding<Bool>) {
+        self.init(titleKey.stringValue, isOn: isOn)
+    }
+}
+
+public extension TextField {
+    init(_ titleKey: LocalizedStringKey, text: Binding<String>) {
+        self.init(titleKey.stringValue, text: text)
+    }
+}
+
+public extension Label where Title == Text, Icon == Image {
+    init(_ titleKey: LocalizedStringKey, systemImage: String) {
+        self.init(titleKey.stringValue, systemImage: systemImage)
+    }
+}
+
+public struct SubmitTriggers: OptionSet, Equatable, Hashable, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let text = SubmitTriggers(rawValue: 1 << 0)
+    public static let search = SubmitTriggers(rawValue: 1 << 1)
+}
+
+public protocol PreferenceKey {
+    associatedtype Value
+    static var defaultValue: Self.Value { get }
+    static func reduce(value: inout Self.Value, nextValue: () -> Self.Value)
+}
+
+public struct GestureMask: OptionSet, Equatable, Hashable, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let none: GestureMask = []
+    public static let gesture = GestureMask(rawValue: 1 << 0)
+    public static let subviews = GestureMask(rawValue: 1 << 1)
+    public static let all: GestureMask = [.gesture, .subviews]
+}
+
+public protocol Gesture {
+    associatedtype Value
+}
+
+public struct DragGesture: Gesture, Sendable {
+    public struct Value: Equatable, Sendable {
+        public var time: Date
+        public var location: CGPoint
+        public var startLocation: CGPoint
+        public var translation: CGSize {
+            CGSize(width: location.x - startLocation.x, height: location.y - startLocation.y)
+        }
+        public var predictedEndLocation: CGPoint { location }
+        public var predictedEndTranslation: CGSize { translation }
+
+        public init(time: Date = Date(), location: CGPoint = .zero, startLocation: CGPoint = .zero) {
+            self.time = time
+            self.location = location
+            self.startLocation = startLocation
+        }
+    }
+
+    public var minimumDistance: CGFloat
+    public var coordinateSpace: CoordinateSpace
+
+    public init(minimumDistance: CGFloat = 10, coordinateSpace: CoordinateSpace = .local) {
+        self.minimumDistance = minimumDistance
+        self.coordinateSpace = coordinateSpace
+    }
+}
+
+public struct TapGesture: Gesture, Sendable {
+    public typealias Value = Void
+    public var count: Int
+    public init(count: Int = 1) { self.count = count }
+}
+
+public struct GestureCallbackWrapper<Base: Gesture>: Gesture {
+    public typealias Value = Base.Value
+    public let base: Base
+    public let onChangedHandler: (@MainActor (Base.Value) -> Void)?
+    public let onEndedHandler: (@MainActor (Base.Value) -> Void)?
+}
+
+public extension Gesture {
+    func onChanged(_ action: @escaping @MainActor (Self.Value) -> Void) -> GestureCallbackWrapper<Self> {
+        GestureCallbackWrapper(base: self, onChangedHandler: action, onEndedHandler: nil)
+    }
+
+    func onEnded(_ action: @escaping @MainActor (Self.Value) -> Void) -> GestureCallbackWrapper<Self> {
+        GestureCallbackWrapper(base: self, onChangedHandler: nil, onEndedHandler: action)
     }
 }
 
@@ -837,6 +1215,16 @@ public protocol ToolbarContent: View {}
 public typealias ToolbarContentBuilder = ViewBuilder
 
 extension Never: ToolbarContent {}
+
+extension EmptyView: ToolbarContent {}
+
+extension TupleView: ToolbarContent {}
+
+extension OptionalView: ToolbarContent {}
+
+extension ConditionalView: ToolbarContent {}
+
+extension Group: ToolbarContent {}
 
 extension ToolbarItem: ToolbarContent {}
 

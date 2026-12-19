@@ -133,4 +133,84 @@ struct SwiftUICompatibilityTests {
         }
         #expect(statusText?.descriptor.properties.text == "Changes: 1 (on)")
     }
+
+    private struct WidthPreferenceKey: PreferenceKey {
+        static let defaultValue: CGFloat = 0
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+            value = max(value, nextValue())
+        }
+    }
+
+    private struct DemoCommands: Commands {
+        var body: some Commands {
+            CommandMenu("Demo") {
+                Button("Run") {}
+            }
+            CommandGroup(after: .newItem) {
+                Button("Duplicate") {}
+            }
+        }
+    }
+
+    @Test("Pass 4 long-tail SwiftUI APIs: ViewThatFits(in:), ShareLink/Stepper labels, ShapeStyle/strokeBorder, AnyLayout, DragGesture, PreferenceKey, Path CG overloads, Commands")
+    func longTailCompatibilitySurface() {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: 0))
+        path.addLine(to: CGPoint(x: 40, y: 20))
+        path.addRect(CGRect(x: 2, y: 2, width: 10, height: 10))
+        path.closeSubpath()
+        #expect(path.elements.count == 4)
+
+        let descriptors = DemoCommands().asCommandDescriptors()
+        #expect(descriptors.count == 2)
+
+        struct LongTailView: View {
+            @State private var stepVal: Double = 2
+            @State private var compactCol: NavigationSplitViewColumn = .sidebar
+
+            var body: some View {
+                VStack(spacing: 8) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack { Text("Wide") }
+                        VStack { Text("Compact") }
+                    }
+                    Stepper(value: $stepVal, in: 0...10, step: 1) {
+                        Text("Value: \(Int(stepVal))")
+                    }
+                    ShareLink(item: URL(string: "https://example.com")!) {
+                        Label("Share Link", systemImage: "square.and.arrow.up")
+                    }
+                    Rectangle()
+                        .fill(LinearGradient(colors: [.blue, .teal], startPoint: .leading, endPoint: .trailing))
+                        .overlay(Rectangle().strokeBorder(.separator, lineWidth: 1))
+                        .background(.background.secondary)
+                        .gesture(DragGesture(minimumDistance: 4).onChanged { _ in }.onEnded { _ in })
+                        .preference(key: WidthPreferenceKey.self, value: 120)
+                        .controlSize(.small)
+                        .tracking(0.5)
+                        .onSubmit(of: SubmitTriggers.text.union(.search)) {}
+                        .onOpenURL { _ in }
+
+                    AnyLayout(HStackLayout(alignment: .top, spacing: 6)) {
+                        Text("A")
+                        Text("B")
+                    }
+                    GeometryReader { proxy in
+                        let _: CGSize = proxy.size
+                        let _: CGRect = proxy.frame(in: .local)
+                        Text("Sized")
+                    }
+                }
+                .buttonStyle(.glassProminent)
+                .navigationSplitViewStyle(.prominentDetail)
+            }
+        }
+
+        reconciler.mount(LongTailView())
+        #expect(backend.widgets.values.contains { $0.descriptor.kind == .stepper })
+        #expect(backend.widgets.values.contains { $0.descriptor.kind == .shape })
+    }
 }

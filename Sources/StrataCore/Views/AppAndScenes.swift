@@ -22,6 +22,11 @@ public struct KeyEquivalent: Equatable, Hashable, Sendable, ExpressibleByExtende
     public static let downArrow = KeyEquivalent("\u{F701}")
     public static let leftArrow = KeyEquivalent("\u{F702}")
     public static let rightArrow = KeyEquivalent("\u{F703}")
+    public static let home = KeyEquivalent("\u{F729}")
+    public static let end = KeyEquivalent("\u{F72B}")
+    public static let pageUp = KeyEquivalent("\u{F72C}")
+    public static let pageDown = KeyEquivalent("\u{F72D}")
+    public static let clear = KeyEquivalent("\u{F739}")
 }
 
 public struct KeyboardShortcut: Equatable, Hashable, Sendable {
@@ -82,19 +87,85 @@ public struct CommandMenu<Content: View> {
     }
 }
 
+@MainActor @preconcurrency
+public protocol Commands {
+    associatedtype Body: Commands
+    @CommandsBuilder var body: Self.Body { get }
+    func asCommandDescriptors() -> [CommandMenuDescriptor]
+}
+
+public extension Commands {
+    func asCommandDescriptors() -> [CommandMenuDescriptor] {
+        body.asCommandDescriptors()
+    }
+}
+
+extension Never: Commands {
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+}
+
+public struct EmptyCommands: Commands {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    public init() {}
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+}
+
+public struct CommandDescriptorCommands: Commands {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    public let descriptors: [CommandMenuDescriptor]
+    public init(_ descriptors: [CommandMenuDescriptor]) {
+        self.descriptors = descriptors
+    }
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] { descriptors }
+}
+
+extension CommandMenuDescriptor: Commands {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [self] }
+}
+
+extension CommandMenu: Commands {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [asDescriptor()] }
+}
+
 @resultBuilder
-@MainActor
+@MainActor @preconcurrency
 public enum CommandsBuilder {
-    public static func buildBlock(_ menus: CommandMenuDescriptor...) -> [CommandMenuDescriptor] {
-        menus
+    public static func buildBlock() -> EmptyCommands {
+        EmptyCommands()
     }
 
-    public static func buildExpression<Content: View>(_ menu: CommandMenu<Content>) -> CommandMenuDescriptor {
-        menu.asDescriptor()
+    public static func buildBlock<C: Commands>(_ commands: C) -> C {
+        commands
     }
 
-    public static func buildExpression(_ descriptor: CommandMenuDescriptor) -> CommandMenuDescriptor {
-        descriptor
+    public static func buildBlock<each C: Commands>(_ commands: repeat each C) -> CommandDescriptorCommands {
+        var all: [CommandMenuDescriptor] = []
+        for item in repeat each commands {
+            all.append(contentsOf: item.asCommandDescriptors())
+        }
+        return CommandDescriptorCommands(all)
+    }
+
+    public static func buildOptional<C: Commands>(_ commands: C?) -> CommandDescriptorCommands {
+        CommandDescriptorCommands(commands?.asCommandDescriptors() ?? [])
+    }
+
+    public static func buildEither<First: Commands>(first: First) -> CommandDescriptorCommands {
+        CommandDescriptorCommands(first.asCommandDescriptors())
+    }
+
+    public static func buildEither<Second: Commands>(second: Second) -> CommandDescriptorCommands {
+        CommandDescriptorCommands(second.asCommandDescriptors())
+    }
+
+    public static func buildLimitedAvailability<C: Commands>(_ commands: C) -> C {
+        commands
     }
 }
 
@@ -144,8 +215,8 @@ public struct WindowGroup<Content: View>: Scene {
         return copy
     }
 
-    public func commands(@CommandsBuilder _ builder: () -> [CommandMenuDescriptor]) -> WindowGroup<Content> {
-        commands(builder())
+    public func commands<C: Commands>(@CommandsBuilder _ builder: () -> C) -> WindowGroup<Content> {
+        commands(builder().asCommandDescriptors())
     }
 
     /// Mounts this window scene's root view into a `Reconciler`.
@@ -225,10 +296,10 @@ public struct CommandGroup<Content: View> {
     }
 }
 
-public extension CommandsBuilder {
-    static func buildExpression<Content: View>(_ group: CommandGroup<Content>) -> CommandMenuDescriptor {
-        group.asDescriptor()
-    }
+extension CommandGroup: Commands {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [asDescriptor()] }
 }
 
 @MainActor

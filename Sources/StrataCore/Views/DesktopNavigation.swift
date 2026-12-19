@@ -10,6 +10,19 @@ public enum NavigationSplitViewVisibility: String, Equatable, Hashable, Sendable
     case detailOnly
 }
 
+public enum NavigationSplitViewColumn: String, Equatable, Hashable, Sendable {
+    case sidebar
+    case content
+    case detail
+}
+
+public struct NavigationSplitViewStyleDescriptor: Equatable, Hashable, Sendable {
+    public let name: String
+    public static let automatic = NavigationSplitViewStyleDescriptor(name: "automatic")
+    public static let balanced = NavigationSplitViewStyleDescriptor(name: "balanced")
+    public static let prominentDetail = NavigationSplitViewStyleDescriptor(name: "prominentDetail")
+}
+
 public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -62,6 +75,62 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         @ViewBuilder detail: () -> Detail
     ) {
         self.columnVisibility = columnVisibility
+        self.hasMiddleColumn = true
+        self.sidebar = sidebar()
+        self.content = content()
+        self.detail = detail()
+    }
+
+    public init(
+        columnVisibility: Binding<NavigationSplitViewVisibility>,
+        preferredCompactColumn: Binding<NavigationSplitViewColumn>,
+        @ViewBuilder sidebar: () -> Sidebar,
+        @ViewBuilder detail: () -> Detail
+    ) where Content == EmptyView {
+        _ = preferredCompactColumn
+        self.columnVisibility = columnVisibility
+        self.hasMiddleColumn = false
+        self.sidebar = sidebar()
+        self.content = EmptyView()
+        self.detail = detail()
+    }
+
+    public init(
+        columnVisibility: Binding<NavigationSplitViewVisibility>,
+        preferredCompactColumn: Binding<NavigationSplitViewColumn>,
+        @ViewBuilder sidebar: () -> Sidebar,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder detail: () -> Detail
+    ) {
+        _ = preferredCompactColumn
+        self.columnVisibility = columnVisibility
+        self.hasMiddleColumn = true
+        self.sidebar = sidebar()
+        self.content = content()
+        self.detail = detail()
+    }
+
+    public init(
+        preferredCompactColumn: Binding<NavigationSplitViewColumn>,
+        @ViewBuilder sidebar: () -> Sidebar,
+        @ViewBuilder detail: () -> Detail
+    ) where Content == EmptyView {
+        _ = preferredCompactColumn
+        self.columnVisibility = nil
+        self.hasMiddleColumn = false
+        self.sidebar = sidebar()
+        self.content = EmptyView()
+        self.detail = detail()
+    }
+
+    public init(
+        preferredCompactColumn: Binding<NavigationSplitViewColumn>,
+        @ViewBuilder sidebar: () -> Sidebar,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder detail: () -> Detail
+    ) {
+        _ = preferredCompactColumn
+        self.columnVisibility = nil
         self.hasMiddleColumn = true
         self.sidebar = sidebar()
         self.content = content()
@@ -474,5 +543,10 @@ public extension View {
         @ViewBuilder content: () -> V
     ) -> BackgroundModifierView<Self, V> {
         BackgroundModifierView(content: self, alignment: alignment, backgroundContent: content())
+    }
+
+    func navigationSplitViewStyle(_ style: NavigationSplitViewStyleDescriptor) -> Self {
+        _ = style
+        return self
     }
 }

@@ -110,7 +110,7 @@ public struct Slider: _BuiltinView {
     }
 }
 
-public struct Stepper: _BuiltinView {
+public struct Stepper<LabelView: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
@@ -120,13 +120,14 @@ public struct Stepper: _BuiltinView {
     public let rangeLower: Double?
     public let rangeUpper: Double?
     public let step: Double
+    private let customLabel: LabelView?
 
     public init(
         _ title: String,
         value: Binding<Int>,
         in bounds: ClosedRange<Int>? = nil,
         step: Int = 1
-    ) {
+    ) where LabelView == Text {
         self.title = title
         self.getter = { Double(value.wrappedValue) }
         self.setter = { newVal in
@@ -139,6 +140,7 @@ public struct Stepper: _BuiltinView {
         self.rangeLower = bounds.map { Double($0.lowerBound) }
         self.rangeUpper = bounds.map { Double($0.upperBound) }
         self.step = Double(step)
+        self.customLabel = nil
     }
 
     public init(
@@ -146,7 +148,7 @@ public struct Stepper: _BuiltinView {
         value: Binding<Double>,
         in bounds: ClosedRange<Double>? = nil,
         step: Double = 1.0
-    ) {
+    ) where LabelView == Text {
         self.title = title
         self.getter = { value.wrappedValue }
         self.setter = { newVal in
@@ -159,6 +161,49 @@ public struct Stepper: _BuiltinView {
         self.rangeLower = bounds?.lowerBound
         self.rangeUpper = bounds?.upperBound
         self.step = step
+        self.customLabel = nil
+    }
+
+    public init(
+        value: Binding<Int>,
+        in bounds: ClosedRange<Int>? = nil,
+        step: Int = 1,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        self.title = ""
+        self.getter = { Double(value.wrappedValue) }
+        self.setter = { newVal in
+            var intVal = Int(newVal.rounded())
+            if let bounds {
+                intVal = min(max(intVal, bounds.lowerBound), bounds.upperBound)
+            }
+            value.wrappedValue = intVal
+        }
+        self.rangeLower = bounds.map { Double($0.lowerBound) }
+        self.rangeUpper = bounds.map { Double($0.upperBound) }
+        self.step = Double(step)
+        self.customLabel = label()
+    }
+
+    public init(
+        value: Binding<Double>,
+        in bounds: ClosedRange<Double>? = nil,
+        step: Double = 1.0,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        self.title = ""
+        self.getter = { value.wrappedValue }
+        self.setter = { newVal in
+            var clamped = newVal
+            if let bounds {
+                clamped = min(max(clamped, bounds.lowerBound), bounds.upperBound)
+            }
+            value.wrappedValue = clamped
+        }
+        self.rangeLower = bounds?.lowerBound
+        self.rangeUpper = bounds?.upperBound
+        self.step = step
+        self.customLabel = label()
     }
 
     func _reconcile(
@@ -180,6 +225,18 @@ public struct Stepper: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .stepper, properties: props),
             doubleChanged: { setFn($0) }
         )
+        if let customLabel {
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: customLabel,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+        }
     }
 }
 
@@ -657,8 +714,8 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
 }
 
 public extension Shape {
-    func fill(_ color: Color) -> FilledShapeView<Self> {
-        FilledShapeView(shape: self, fillColor: color.value)
+    func fill<S: ShapeStyle>(_ content: S) -> FilledShapeView<Self> {
+        FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
     }
 }
 
@@ -801,10 +858,19 @@ public struct ContentUnavailableView: _BuiltinView {
 }
 
 public struct GeometryProxy: Equatable, Sendable {
-    public let size: LayoutSize
+    public let size: CGSize
 
-    public init(size: LayoutSize = LayoutSize(width: 800, height: 600)) {
+    public init(size: CGSize = CGSize(width: 800, height: 600)) {
         self.size = size
+    }
+
+    public init(size: LayoutSize) {
+        self.size = CGSize(width: size.width, height: size.height)
+    }
+
+    public func frame(in coordinateSpace: CoordinateSpace) -> CGRect {
+        _ = coordinateSpace
+        return CGRect(origin: .zero, size: size)
     }
 }
 
@@ -825,7 +891,7 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         let proxy = GeometryProxy(
-            size: LayoutSize(
+            size: CGSize(
                 width: modifiers.frame?.width ?? 800,
                 height: modifiers.frame?.height ?? 600
             )
@@ -844,9 +910,11 @@ public struct GeometryReader<Content: View>: _BuiltinView {
 }
 
 public struct ViewThatFits<Content: View>: View {
+    public let axes: Axis.Set
     public let content: Content
 
-    public init(@ViewBuilder content: () -> Content) {
+    public init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> Content) {
+        self.axes = axes
         self.content = content()
     }
 

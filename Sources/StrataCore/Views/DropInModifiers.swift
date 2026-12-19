@@ -10,6 +10,8 @@ public struct ButtonStyleDescriptor: Equatable, Hashable, Sendable {
     public static let borderedProminent = ButtonStyleDescriptor(name: "borderedProminent")
     public static let borderless = ButtonStyleDescriptor(name: "borderless")
     public static let plain = ButtonStyleDescriptor(name: "plain")
+    public static let glass = ButtonStyleDescriptor(name: "glass")
+    public static let glassProminent = ButtonStyleDescriptor(name: "glassProminent")
 }
 
 public struct TextFieldStyleDescriptor: Equatable, Hashable, Sendable {

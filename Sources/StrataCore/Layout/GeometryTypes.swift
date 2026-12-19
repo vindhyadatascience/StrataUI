@@ -153,6 +153,8 @@ public enum HorizontalAlignment: String, Equatable, Hashable, Sendable {
     case leading
     case center
     case trailing
+    case listRowSeparatorLeading
+    case listRowSeparatorTrailing
 }
 
 public enum TextAlignment: String, Equatable, Hashable, Sendable {

@@ -6,17 +6,17 @@ public struct Text: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let content: String
+    nonisolated public let content: String
 
-    public init(_ content: String) {
+    nonisolated public init(_ content: String) {
         self.content = content
     }
 
-    public init(verbatim content: String) {
+    nonisolated public init(verbatim content: String) {
         self.content = content
     }
 
-    public init<S: StringProtocol>(_ content: S) {
+    nonisolated public init<S: StringProtocol>(_ content: S) {
         self.content = String(content)
     }
 
@@ -301,7 +301,7 @@ public struct Divider: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public init() {}
+    nonisolated public init() {}
 
     func _reconcile(
         into node: ViewNode,
@@ -322,9 +322,9 @@ public struct Spacer: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let minLength: Double?
+    nonisolated public let minLength: Double?
 
-    public init(minLength: CGFloat? = nil) {
+    nonisolated public init(minLength: CGFloat? = nil) {
         self.minLength = minLength.map(Double.init)
     }
 

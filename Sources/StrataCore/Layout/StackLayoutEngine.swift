@@ -198,9 +198,9 @@ public enum StackLayoutEngine {
             let size = sizes[idx]
             let x: Double
             switch alignment {
-            case .leading: x = 0
+            case .leading, .listRowSeparatorLeading: x = 0
             case .center: x = (totalWidth - size.width) / 2.0
-            case .trailing: x = totalWidth - size.width
+            case .trailing, .listRowSeparatorTrailing: x = totalWidth - size.width
             }
             child.place(at: LayoutPoint(x: x, y: cursorY), size: size)
             cursorY += size.height + spacing
@@ -324,9 +324,9 @@ public enum StackLayoutEngine {
     ) -> LayoutPoint {
         let x: Double
         switch alignment.horizontal {
-        case .leading: x = 0
+        case .leading, .listRowSeparatorLeading: x = 0
         case .center: x = (containerSize.width - childSize.width) / 2.0
-        case .trailing: x = containerSize.width - childSize.width
+        case .trailing, .listRowSeparatorTrailing: x = containerSize.width - childSize.width
         }
         let y: Double
         switch alignment.vertical {

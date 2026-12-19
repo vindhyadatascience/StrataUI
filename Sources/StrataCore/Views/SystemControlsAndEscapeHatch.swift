@@ -144,26 +144,42 @@ public extension EnvironmentValues {
     }
 }
 
-public struct ShareLink: _BuiltinView {
+public struct ShareLink<LabelView: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
     public let title: String
     public let itemDescription: String
+    private let customLabel: LabelView?
 
-    public init(item: URL) {
+    public init(item: URL) where LabelView == Text {
         self.title = "Share"
         self.itemDescription = item.absoluteString
+        self.customLabel = nil
     }
 
-    public init(_ title: String, item: URL) {
+    public init(_ title: String, item: URL) where LabelView == Text {
         self.title = title
         self.itemDescription = item.absoluteString
+        self.customLabel = nil
     }
 
-    public init(_ title: String, item: String) {
+    public init(_ title: String, item: String) where LabelView == Text {
         self.title = title
         self.itemDescription = item
+        self.customLabel = nil
+    }
+
+    public init(item: URL, @ViewBuilder label: () -> LabelView) {
+        self.title = "Share"
+        self.itemDescription = item.absoluteString
+        self.customLabel = label()
+    }
+
+    public init(item: String, @ViewBuilder label: () -> LabelView) {
+        self.title = "Share"
+        self.itemDescription = item
+        self.customLabel = label()
     }
 
     func _reconcile(
@@ -187,6 +203,18 @@ public struct ShareLink: _BuiltinView {
                 handler?.share([payload])
             }
         )
+        if let customLabel {
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: customLabel,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+        }
     }
 }
 
