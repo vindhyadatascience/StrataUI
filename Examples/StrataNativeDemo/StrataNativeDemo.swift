@@ -759,6 +759,7 @@ public struct StrataThemeDemoView: View {
             RoundedRectangle(cornerRadius: 8).fill(.background.secondary).frame(width: 160, height: 24)
             RoundedRectangle(cornerRadius: 8).fill(.thinMaterial).frame(width: 160, height: 24)
             Rectangle().fill(.separator).frame(width: 160, height: 2)
+            Divider()
         }
         .padding(16)
     }

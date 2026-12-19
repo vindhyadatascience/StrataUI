@@ -600,9 +600,7 @@ public sealed partial class StrataWinUIRenderer
                 {
                     Height = 1,
                     HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Background = Application.Current.Resources.TryGetValue("DividerStrokeColorDefaultBrush", out var stroke)
-                        ? stroke as Brush
-                        : new SolidColorBrush(Microsoft.UI.Colors.Gray),
+                    Background = DividerBrush(),
                 };
 
             case "spacer":
@@ -879,7 +877,7 @@ public sealed partial class StrataWinUIRenderer
                     if (node.ButtonRole == "destructive")
                     {
                         // role: .destructive is red: the label, or the fill of a prominent button.
-                        var critical = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+                        var critical = ThemeBrush("SystemFillColorCriticalBrush")!;
                         if (node.FluentButtonStyle == "AccentButtonStyle")
                         {
                             btn.Background = critical;
@@ -1219,7 +1217,7 @@ public sealed partial class StrataWinUIRenderer
     {
         if (spec is not null && spec.StartsWith("theme:", StringComparison.Ordinal))
         {
-            return Application.Current.Resources.TryGetValue(spec[6..], out var res) ? res as Brush : null;
+            return ThemeBrush(spec[6..]);
         }
         return TryParseColor(spec, out var color) ? new SolidColorBrush(color) : null;
     }

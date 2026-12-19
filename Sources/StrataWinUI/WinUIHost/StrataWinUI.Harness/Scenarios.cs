@@ -456,6 +456,34 @@ public static class Scenarios
             }
         }
         await ctx.CaptureAsync("theme");
+
+        // theme.switch (strata-637.18): flipping the window between light and dark re-resolves
+        // every theme brush the host applied (text, fills, separator, Divider).
+        var host = (FrameworkElement)VisualTreeHelper.GetParent(ctx.Root);
+        Border? Divider() => ctx.StrataElements().OfType<Border>().FirstOrDefault(b => b.Height == 1);
+        double? LumaOf(Brush? b) => ColorOf(b) is { } c ? Luma(c) : null;
+        var before = (text: LumaOf(secondary?.Foreground), bg: fills.Count >= 4 ? LumaOf(fills[0].Background) : null,
+            sep: fills.Count >= 4 ? LumaOf(fills[3].Background) : null, divider: LumaOf(Divider()?.Background));
+        host.RequestedTheme = dark ? ElementTheme.Light : ElementTheme.Dark;
+        await Task.Delay(500);
+        var nowDark = !dark;
+        ctx.Expect(ctx.Root.ActualTheme == (nowDark ? ElementTheme.Dark : ElementTheme.Light), "theme.switch: the content should switch theme");
+        var flipped = ctx.StrataElements().OfType<Border>().Where(b => b.Width == 160).ToList();
+        var after = (text: LumaOf(ctx.TextBlockWith("Secondary text")?.Foreground),
+            bg: flipped.Count >= 4 ? LumaOf(flipped[0].Background) : null,
+            sep: flipped.Count >= 4 ? LumaOf(flipped[3].Background) : null, divider: LumaOf(Divider()?.Background));
+        void Flipped(string what, double? was, double? now, bool lighterWhenDark)
+        {
+            var ok = was is { } w && now is { } n && (nowDark == lighterWhenDark ? n > w + 0.2 : n < w - 0.2);
+            ctx.Expect(ok, $"theme.switch: {what} should follow the switch to {(nowDark ? "dark" : "light")} (luma {was:F2} -> {now:F2})");
+        }
+        Flipped("secondary text", before.text, after.text, lighterWhenDark: true);
+        Flipped(".background", before.bg, after.bg, lighterWhenDark: false);
+        ctx.Expect(after.sep is not null && after.sep != before.sep, $"theme.switch: .separator should change ({before.sep:F2} -> {after.sep:F2})");
+        ctx.Expect(after.divider is not null && after.divider != before.divider, $"theme.switch: Divider should change ({before.divider:F2} -> {after.divider:F2})");
+        await ctx.CaptureAsync("theme-switched");
+        host.ClearValue(FrameworkElement.RequestedThemeProperty);
+        await Task.Delay(300);
     }
 
     /// <summary>

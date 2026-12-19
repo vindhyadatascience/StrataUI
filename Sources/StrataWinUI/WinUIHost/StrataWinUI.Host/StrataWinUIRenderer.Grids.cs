@@ -164,7 +164,7 @@ public sealed partial class StrataWinUIRenderer
                 !_elements.TryGetValue(rowHandle, out var rowEl) || rowEl is not Grid rowGrid) continue;
             SetEqualColumns(rowGrid, columns);
             rowGrid.Background = row.IsSelected
-                ? (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"]
+                ? ThemeBrush("SubtleFillColorSecondaryBrush")
                 : new SolidColorBrush(Microsoft.UI.Colors.Transparent); // still hit-testable
             for (var i = 0; i < row.SafeChildren.Count; i++)
             {

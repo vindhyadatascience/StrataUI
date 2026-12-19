@@ -23,6 +23,9 @@ public sealed class StrataWinUIWindow : Window
     // and renders at full window size (e.g. for RenderTargetBitmap captures).
     public Grid RootHost { get; } = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
 
+    /// <summary>Hidden elements that resolve theme brushes for the window's theme (strata-637.18).</summary>
+    private readonly Grid _themeProbes = new() { Visibility = Visibility.Collapsed };
+
     private readonly StrataWinUINativeBridge? _nativeBridge;
 
     public StrataWinUIWindow(string title, StrataWinUIStore store, IStrataWinUIEventSink eventSink)
@@ -33,6 +36,7 @@ public sealed class StrataWinUIWindow : Window
         Store = store;
         Renderer = new StrataWinUIRenderer(store, eventSink);
         Renderer.RootElementChanged += OnRootElementChanged;
+        Renderer.AttachThemeProbeHost(_themeProbes);
 
         if (eventSink is StrataWinUINativeBridge nativeBridge)
         {
@@ -47,6 +51,9 @@ public sealed class StrataWinUIWindow : Window
         // across root swaps and reports it to Swift (@Environment(\.colorScheme)).
         RootHost.ActualThemeChanged += (sender, _) => SyncTheme(sender.ActualTheme);
         RootHost.Loaded += (_, _) => SyncTheme(RootHost.ActualTheme);
+        // The host re-resolves theme brushes it has applied (dividers, secondary text, fills).
+        RootHost.ActualThemeChanged += (sender, _) => Renderer.ApplyTheme(sender.ActualTheme);
+        RootHost.Loaded += (_, _) => Renderer.ApplyTheme(RootHost.ActualTheme);
 
         Content = RootHost;
         AttachRootElement(Renderer.CurrentRootElement);
@@ -71,6 +78,7 @@ public sealed class StrataWinUIWindow : Window
         {
             RootHost.Children.Add(element);
         }
+        RootHost.Children.Add(_themeProbes); // after the content: RootHost.Children[0] stays the root view
     }
 
     private void SyncTheme(ElementTheme theme)

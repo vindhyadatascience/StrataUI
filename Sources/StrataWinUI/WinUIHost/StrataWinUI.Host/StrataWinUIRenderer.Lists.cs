@@ -44,7 +44,7 @@ public sealed partial class StrataWinUIRenderer
                 button.BorderThickness = new Thickness(0);
                 button.CornerRadius = new CornerRadius(4);
                 button.Background = child.IsSelected
-                    ? (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"]
+                    ? ThemeBrush("SubtleFillColorSecondaryBrush")
                     : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, child.IsSelected ? "selected" : "");
             }

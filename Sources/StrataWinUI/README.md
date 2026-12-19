@@ -32,7 +32,7 @@ The host renders the SwiftUI surface below. Each item is checked in a real WinUI
 | `NavigationStack`, `.navigationTitle` | Title row with a Back button; pushed screens fill the column | [navigation](../../docs/conformance/navigation.md) |
 | `TabView` | `NavigationView`: a left sidebar from 720px wide, a top tab bar below (never a collapsed menu); `.tabBarOnly`/`.page` always top | [navigation](../../docs/conformance/navigation.md) (`tabs.adaptive`) |
 | `.toolbar`, `ToolbarItem(placement:)` | Command row above the view: leading / principal / trailing by placement, plus a bottom bar | [toolbar](../../docs/conformance/toolbar.md) |
-| Semantic colors and materials (`.primary`, `.secondary`, `.background`, `Material`, separators) | Fluent theme brushes (`theme:<BrushKey>`), following light/dark | [theme](../../docs/conformance/theme.md) |
+| Semantic colors and materials (`.primary`, `.secondary`, `.background`, `Material`, separators) | Fluent theme brushes (`theme:<BrushKey>`), re-resolved when the window switches between light and dark | [theme](../../docs/conformance/theme.md) |
 | `ContentUnavailableView` (incl. `.search`) | Centered symbol, title, description and actions | [content unavailable](../../docs/conformance/content-unavailable.md) |
 | `.background`, `.cornerRadius`, `.border` on any view; padding order | Native `Background`/`CornerRadius`/`Padding`, or a wrapper `Border` for text, images and icons | [decorations](../../docs/conformance/decorations.md) |
 | `Image(systemName:)`, `Label`, tab icons | `FontIcon` from bundled **Fluent UI System Icons** (185 SF Symbols, regular and filled; Segoe fallback) | [symbols](../../docs/conformance/symbols.md) |
@@ -48,7 +48,6 @@ Tracked in beads under `strata-637` (WinUI 3 element & design coverage):
 - `strata-637.9`: animations, transitions and drag & drop are not sent.
 - `strata-637.10`: polish for Expander width and Toggle label layout.
 - `strata-637.17`: `Table` has no virtualized row window, column visibility or keyboard selection.
-- `strata-637.18`: theme brushes are looked up once, so a light/dark switch while running doesn't update them.
 - `strata-637.23`: `.commands` / `CommandGroup` have no `MenuBar`.
 
 Also by design for now: toolbar items get their own row rather than joining the navigation
