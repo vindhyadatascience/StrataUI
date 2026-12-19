@@ -13,6 +13,9 @@ public sealed class StrataWinUIWindow : Window
     public StrataWinUIStore Store { get; }
     public StrataWinUIRenderer Renderer { get; }
 
+    private readonly StrataWinUINativeBridge? _nativeBridge;
+    private FrameworkElement? _observedRoot;
+
     public StrataWinUIWindow(string title, StrataWinUIStore store, IStrataWinUIEventSink eventSink)
     {
         Title = title;
@@ -24,6 +27,7 @@ public sealed class StrataWinUIWindow : Window
 
         if (eventSink is StrataWinUINativeBridge nativeBridge)
         {
+            _nativeBridge = nativeBridge;
             nativeBridge.RegisterWakeupCallback(() =>
             {
                 DispatcherQueue.TryEnqueue(() => nativeBridge.DrainPending());
@@ -32,7 +36,7 @@ public sealed class StrataWinUIWindow : Window
 
         if (Renderer.CurrentRootElement is { } initialRoot)
         {
-            Content = initialRoot;
+            AttachRootElement(initialRoot);
         }
     }
 
@@ -40,11 +44,39 @@ public sealed class StrataWinUIWindow : Window
     {
         if (DispatcherQueue.HasThreadAccess)
         {
-            Content = element;
+            AttachRootElement(element);
         }
         else
         {
-            DispatcherQueue.TryEnqueue(() => Content = element);
+            DispatcherQueue.TryEnqueue(() => AttachRootElement(element));
         }
+    }
+
+    private void AttachRootElement(UIElement? element)
+    {
+        if (_observedRoot is not null)
+        {
+            _observedRoot.ActualThemeChanged -= OnActualThemeChanged;
+            _observedRoot = null;
+        }
+
+        Content = element;
+
+        if (element is FrameworkElement fe)
+        {
+            _observedRoot = fe;
+            fe.ActualThemeChanged += OnActualThemeChanged;
+            SyncTheme(fe.ActualTheme);
+        }
+    }
+
+    private void OnActualThemeChanged(FrameworkElement sender, object args)
+    {
+        SyncTheme(sender.ActualTheme);
+    }
+
+    private void SyncTheme(ElementTheme theme)
+    {
+        _nativeBridge?.SetColorScheme(theme == ElementTheme.Dark);
     }
 }

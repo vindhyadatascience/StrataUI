@@ -3,8 +3,11 @@ package dev.strataui.demo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.Modifier
 import dev.strataui.android.StrataComposeHost
 import dev.strataui.android.StrataJniBridge
@@ -29,7 +32,8 @@ class MainActivity : ComponentActivity() {
         bridge = nativeBridge
 
         setContent {
-            MaterialTheme {
+            val colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+            MaterialTheme(colorScheme = colorScheme) {
                 StrataComposeHost(
                     store = store,
                     bridge = nativeBridge,

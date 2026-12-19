@@ -64,6 +64,7 @@ class StrataJniBridge(
     external fun nativeAbiVersion(): Int
     external fun nativeDrainBatch(sessionId: Long): String?
     external fun nativeDispatchEvent(sessionId: Long, eventJson: String): String?
+    external fun nativeSetColorScheme(sessionId: Long, isDark: Boolean): String?
     external fun nativeDestroySession(sessionId: Long)
     external fun nativeSetWakeupCallback(callback: Runnable?)
 
@@ -81,6 +82,14 @@ class StrataJniBridge(
      */
     fun drainPending() {
         nativeDrainBatch(sessionId)?.let(store::applyMutationBatchJson)
+    }
+
+    /**
+     * Syncs the host system dark/light theme into Swift's `@Environment(\.colorScheme)`
+     * and applies any resulting widget mutations to [store].
+     */
+    fun setColorScheme(isDark: Boolean) {
+        nativeSetColorScheme(sessionId, isDark)?.let(store::applyMutationBatchJson)
     }
 
     /**

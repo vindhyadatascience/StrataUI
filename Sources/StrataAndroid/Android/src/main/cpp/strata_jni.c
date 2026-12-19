@@ -15,6 +15,7 @@
 typedef uint32_t (*strata_abi_version_fn)(void);
 typedef char *(*strata_drain_batch_fn)(uint64_t);
 typedef char *(*strata_dispatch_event_fn)(uint64_t, const char *);
+typedef char *(*strata_set_color_scheme_fn)(uint64_t, int32_t);
 typedef void (*strata_destroy_session_fn)(uint64_t);
 typedef void (*strata_set_wakeup_callback_fn)(strata_android_wakeup_callback_t, void *);
 typedef void (*strata_string_free_fn)(char *);
@@ -24,6 +25,7 @@ static void *g_app_lib_handle = NULL;
 static strata_abi_version_fn g_fn_abi_version = NULL;
 static strata_drain_batch_fn g_fn_drain_batch = NULL;
 static strata_dispatch_event_fn g_fn_dispatch_event = NULL;
+static strata_set_color_scheme_fn g_fn_set_color_scheme = NULL;
 static strata_destroy_session_fn g_fn_destroy_session = NULL;
 static strata_set_wakeup_callback_fn g_fn_set_wakeup_callback = NULL;
 static strata_string_free_fn g_fn_string_free = NULL;
@@ -71,6 +73,8 @@ static int strata_bind_library_name(const char *lib_name) {
         (strata_drain_batch_fn)dlsym(handle, "strata_android_drain_batch");
     strata_dispatch_event_fn dispatch_fn =
         (strata_dispatch_event_fn)dlsym(handle, "strata_android_dispatch_event");
+    strata_set_color_scheme_fn color_scheme_fn =
+        (strata_set_color_scheme_fn)dlsym(handle, "strata_android_set_color_scheme");
     strata_destroy_session_fn destroy_fn =
         (strata_destroy_session_fn)dlsym(handle, "strata_android_destroy_session");
     strata_set_wakeup_callback_fn wakeup_fn =
@@ -87,6 +91,7 @@ static int strata_bind_library_name(const char *lib_name) {
     g_fn_abi_version = abi_fn;
     g_fn_drain_batch = drain_fn;
     g_fn_dispatch_event = dispatch_fn;
+    g_fn_set_color_scheme = color_scheme_fn;
     g_fn_destroy_session = destroy_fn;
     g_fn_set_wakeup_callback = wakeup_fn;
     g_fn_string_free = free_fn;
@@ -103,6 +108,10 @@ static char *call_drain_batch(uint64_t session_id) {
 
 static char *call_dispatch_event(uint64_t session_id, const char *event_json) {
     return g_fn_dispatch_event ? g_fn_dispatch_event(session_id, event_json) : NULL;
+}
+
+static char *call_set_color_scheme(uint64_t session_id, int32_t is_dark) {
+    return g_fn_set_color_scheme ? g_fn_set_color_scheme(session_id, is_dark) : NULL;
 }
 
 static void call_destroy_session(uint64_t session_id) {
@@ -258,6 +267,10 @@ static char *call_dispatch_event(uint64_t session_id, const char *event_json) {
     return strata_android_dispatch_event(session_id, event_json);
 }
 
+static char *call_set_color_scheme(uint64_t session_id, int32_t is_dark) {
+    return strata_android_set_color_scheme(session_id, is_dark);
+}
+
 static void call_destroy_session(uint64_t session_id) {
     strata_android_destroy_session(session_id);
 }
@@ -312,6 +325,23 @@ Java_dev_strataui_android_StrataJniBridge_nativeDispatchEvent(
     char *diff_json = call_dispatch_event((uint64_t)session_id, utf8);
     (*env)->ReleaseStringUTFChars(env, event_json, utf8);
 
+    if (!diff_json) {
+        return NULL;
+    }
+    jstring result = (*env)->NewStringUTF(env, diff_json);
+    call_string_free(diff_json);
+    return result;
+}
+
+JNIEXPORT jstring JNICALL
+Java_dev_strataui_android_StrataJniBridge_nativeSetColorScheme(
+    JNIEnv *env,
+    jobject thiz,
+    jlong session_id,
+    jboolean is_dark
+) {
+    (void)thiz;
+    char *diff_json = call_set_color_scheme((uint64_t)session_id, is_dark ? 1 : 0);
     if (!diff_json) {
         return NULL;
     }

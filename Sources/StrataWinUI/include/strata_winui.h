@@ -30,6 +30,11 @@ char *strata_winui_drain_batch(uint64_t session_id);
 /// Returns NULL on a decode failure or when called off the owning UI thread.
 char *strata_winui_dispatch_event(uint64_t session_id, const char *event_json);
 
+/// Updates the session's live `@Environment(\.colorScheme)` (`is_dark != 0` for `.dark`,
+/// `0` for `.light`) and returns the minimal resulting diff batch JSON.
+/// Caller must free non-NULL return values with `strata_winui_string_free`.
+char *strata_winui_set_color_scheme(uint64_t session_id, int32_t is_dark);
+
 /// Tears down the Swift reconciler session and frees associated native resources.
 void strata_winui_destroy_session(uint64_t session_id);
 

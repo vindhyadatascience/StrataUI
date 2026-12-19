@@ -69,6 +69,17 @@ public final class StrataAndroidSessionRegistry {
         }
     }
 
+    public func setColorSchemeJSON(sessionID: UInt64, isDark: Bool) -> String? {
+        guard let session = sessions[sessionID] else { return nil }
+        StrataUIThread.drainMainQueue()
+        session.reconciler.setColorScheme(isDark ? .dark : .light)
+        guard let data = try? session.backend.drainEncodedBatchJSON(),
+              let json = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return json
+    }
+
     public func destroySession(id: UInt64) {
         if let session = sessions.removeValue(forKey: id) {
             session.reconciler.unmount()
@@ -109,6 +120,20 @@ public func strata_android_dispatch_event(
         StrataAndroidSessionRegistry.shared.dispatchEventJSON(
             sessionID: sessionID,
             eventJSON: jsonStr
+        )
+    } ?? nil
+    return diff.map(allocateCString)
+}
+
+@_cdecl("strata_android_set_color_scheme")
+public func strata_android_set_color_scheme(
+    _ sessionID: UInt64,
+    _ isDark: Int32
+) -> UnsafeMutablePointer<CChar>? {
+    let diff: String? = StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.setColorSchemeJSON(
+            sessionID: sessionID,
+            isDark: isDark != 0
         )
     } ?? nil
     return diff.map(allocateCString)

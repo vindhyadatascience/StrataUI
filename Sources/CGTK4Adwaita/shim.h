@@ -569,6 +569,64 @@ static inline guint strata_schedule_idle(strata_void_fn fn, void *ctx) {
     return g_idle_add(strata_idle_trampoline, c);
 }
 
+static inline void strata_glib_iterate_pending(void) {
+    while (g_main_context_iteration(NULL, FALSE)) {
+        // Drain all queued idle/event sources without blocking.
+    }
+}
+
+// MARK: - libadwaita AdwStyleManager Dark Mode Sync
+
+static inline gboolean strata_adw_style_manager_get_dark(void) {
+    AdwStyleManager *manager = adw_style_manager_get_default();
+    return manager ? adw_style_manager_get_dark(manager) : FALSE;
+}
+
+static inline void strata_adw_style_manager_set_color_scheme(int force_dark) {
+    AdwStyleManager *manager = adw_style_manager_get_default();
+    if (!manager) return;
+    if (force_dark > 0) {
+        adw_style_manager_set_color_scheme(manager, ADW_COLOR_SCHEME_FORCE_DARK);
+    } else if (force_dark < 0) {
+        adw_style_manager_set_color_scheme(manager, ADW_COLOR_SCHEME_FORCE_LIGHT);
+    } else {
+        adw_style_manager_set_color_scheme(manager, ADW_COLOR_SCHEME_DEFAULT);
+    }
+}
+
+static inline void strata_on_style_manager_notify_dark(GObject *object, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    strata_bool_closure *c = (strata_bool_closure *)user_data;
+    if (c && c->fn) {
+        gboolean is_dark = adw_style_manager_get_dark(ADW_STYLE_MANAGER(object));
+        c->fn(c->ctx, is_dark);
+    }
+}
+
+static inline gulong strata_adw_style_manager_connect_dark(strata_bool_fn fn, void *ctx) {
+    AdwStyleManager *manager = adw_style_manager_get_default();
+    if (!manager) return 0;
+    strata_bool_closure *c = (strata_bool_closure *)malloc(sizeof(strata_bool_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(manager),
+        "notify::dark",
+        G_CALLBACK(strata_on_style_manager_notify_dark),
+        c,
+        strata_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline void strata_adw_style_manager_disconnect(gulong handler_id) {
+    AdwStyleManager *manager = adw_style_manager_get_default();
+    if (manager && handler_id != 0 && g_signal_handler_is_connected(G_OBJECT(manager), handler_id)) {
+        g_signal_handler_disconnect(G_OBJECT(manager), handler_id);
+    }
+}
+
 static inline void strata_on_app_activate(GApplication *app, gpointer user_data) {
     (void)app;
     strata_void_closure *c = (strata_void_closure *)user_data;

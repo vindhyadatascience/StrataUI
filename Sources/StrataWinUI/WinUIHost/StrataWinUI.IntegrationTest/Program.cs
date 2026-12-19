@@ -141,6 +141,10 @@ internal static class Program
                 $"Expected Picker selectedIndex 2, got {store.Nodes[pickerNode.Handle].SelectedIndex}"
             );
 
+            // 3b. Live ColorScheme sync across P/Invoke (dark -> light)
+            bridge.SetColorScheme(true);
+            bridge.SetColorScheme(false);
+
             // 4. Off-UI-thread calls must fail cleanly instead of crashing the process.
             var clickJson = $"{{\"type\":\"click\",\"handle\":{buttonNode.Handle}}}";
             nint workerDrain = 1, workerDiff = 1;

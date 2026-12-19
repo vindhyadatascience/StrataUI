@@ -233,6 +233,47 @@ struct StrataWinUIBridgeTests {
         #expect(image.imageDataBase64 == pngHeader.base64EncodedString())
     }
 
+    @Test("strata_winui_set_color_scheme updates @Environment(\\.colorScheme) live without losing @State")
+    func liveWinUIColorSchemeSyncViaCAbi() throws {
+        struct WinUIThemeView: View {
+            @Environment(\.colorScheme) private var colorScheme
+            @State private var count = 0
+
+            var body: some View {
+                VStack {
+                    Text("WinUI: \(colorScheme == .dark ? "dark" : "light") | \(count)")
+                    Button("Inc") { count += 1 }
+                }
+            }
+        }
+
+        let sessionID = StrataWinUISessionRegistry.shared.createSession {
+            WinUIThemeView()
+        }
+        defer { strata_winui_destroy_session(sessionID) }
+
+        let initialPtr = try #require(strata_winui_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        strata_winui_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WinUIMutationBatch.self, from: Data(initialJSON.utf8))
+        let buttonHandle = try #require(initialBatch.mutations.first { $0.widget?.kind == "button" }?.handle)
+        #expect(initialJSON.contains("WinUI: light | 0"))
+
+        let clickEvent = try String(decoding: JSONEncoder().encode(WinUIInboundEvent(type: .click, handle: buttonHandle)), as: UTF8.self)
+        let clickPtr = try #require(clickEvent.withCString { strata_winui_dispatch_event(sessionID, $0) })
+        strata_winui_string_free(clickPtr)
+
+        let darkPtr = try #require(strata_winui_set_color_scheme(sessionID, 1))
+        let darkJSON = String(cString: darkPtr)
+        strata_winui_string_free(darkPtr)
+        #expect(darkJSON.contains("WinUI: dark | 1"))
+
+        let lightPtr = try #require(strata_winui_set_color_scheme(sessionID, 0))
+        let lightJSON = String(cString: lightPtr)
+        strata_winui_string_free(lightPtr)
+        #expect(lightJSON.contains("WinUI: light | 1"))
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through StrataWinUI wire protocol")
     func dropInSampleSerializesForWinUI3() throws {

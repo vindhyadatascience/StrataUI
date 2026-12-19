@@ -187,5 +187,37 @@ struct GTK4LiveBackendTests {
         backend.emitNativeTextEdit(for: searchHandle, text: "alpha")
         #expect(backend.liveLabelText(for: statusLabel) == "Env: prod | Search: alpha")
     }
+
+    @Test("Live AdwStyleManager notify::dark syncs @Environment(\\.colorScheme) into a live GtkLabel")
+    func liveGTK4ColorSchemeSync() {
+        struct GTKThemeView: View {
+            @Environment(\.colorScheme) private var colorScheme
+
+            var body: some View {
+                Text("GTK Theme: \(colorScheme == .dark ? "dark" : "light")")
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        GTK4ColorSchemeObserver.setAdwaitaColorSchemeOverride(-1)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(GTKThemeView())
+        let observer = GTK4ColorSchemeObserver(reconciler: reconciler)
+        defer {
+            observer.stop()
+            GTK4ColorSchemeObserver.setAdwaitaColorSchemeOverride(0)
+        }
+
+        let labelHandle = backend.currentRoot!
+        #expect(backend.liveLabelText(for: labelHandle) == "GTK Theme: light")
+
+        GTK4ColorSchemeObserver.setAdwaitaColorSchemeOverride(1)
+        #expect(backend.liveLabelText(for: labelHandle) == "GTK Theme: dark")
+
+        GTK4ColorSchemeObserver.setAdwaitaColorSchemeOverride(-1)
+        #expect(backend.liveLabelText(for: labelHandle) == "GTK Theme: light")
+    }
     #endif
 }

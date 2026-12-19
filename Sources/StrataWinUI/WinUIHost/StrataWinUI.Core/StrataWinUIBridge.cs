@@ -69,6 +69,9 @@ public sealed class StrataWinUINativeBridge : IStrataWinUIEventSink, IDisposable
     );
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint strata_winui_set_color_scheme(ulong sessionId, int isDark);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void strata_winui_destroy_session(ulong sessionId);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
@@ -105,6 +108,21 @@ public sealed class StrataWinUINativeBridge : IStrataWinUIEventSink, IDisposable
         if (json is not null)
         {
             _store.ApplyMutationBatchJson(json);
+        }
+    }
+
+    /// <summary>
+    /// Syncs the host system/window theme into Swift's `@Environment(\.colorScheme)`
+    /// and applies any resulting widget mutations to the WinUI store.
+    /// </summary>
+    public void SetColorScheme(bool isDark)
+    {
+        if (_disposed) return;
+        VerifyThread();
+        var diffJson = ConsumeOwnedUtf8(strata_winui_set_color_scheme(_sessionId, isDark ? 1 : 0));
+        if (diffJson is not null)
+        {
+            _store.ApplyMutationBatchJson(diffJson);
         }
     }
 

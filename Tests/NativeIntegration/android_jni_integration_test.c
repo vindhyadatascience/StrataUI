@@ -33,6 +33,12 @@ extern JNIEXPORT jstring JNICALL Java_dev_strataui_android_StrataJniBridge_nativ
     jlong session_id,
     jstring event_json
 );
+extern JNIEXPORT jstring JNICALL Java_dev_strataui_android_StrataJniBridge_nativeSetColorScheme(
+    JNIEnv *env,
+    jobject thiz,
+    jlong session_id,
+    jboolean is_dark
+);
 extern JNIEXPORT void JNICALL Java_dev_strataui_android_StrataJniBridge_nativeDestroySession(
     JNIEnv *env,
     jobject thiz,
@@ -361,6 +367,18 @@ int main(void) {
     assert(picker_diff != NULL);
     assert(strstr(picker_diff, "\"selectedIndex\":2") != NULL);
     free(picker_diff);
+
+    /* 6a. Sync live system color scheme via strata_jni.c (dark -> light). */
+    jstring dark_diff = Java_dev_strataui_android_StrataJniBridge_nativeSetColorScheme(
+        &env, NULL, (jlong)session_id, 1
+    );
+    assert(dark_diff != NULL);
+    free(dark_diff);
+    jstring light_diff = Java_dev_strataui_android_StrataJniBridge_nativeSetColorScheme(
+        &env, NULL, (jlong)session_id, 0
+    );
+    assert(light_diff != NULL);
+    free(light_diff);
 
     /* 6b. Calls from a worker thread are rejected cleanly (NULL / 0), and the session survives. */
     snprintf(

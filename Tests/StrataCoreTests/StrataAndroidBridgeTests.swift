@@ -219,6 +219,50 @@ struct StrataAndroidBridgeTests {
         #expect(image.imageDataBase64 == pngHeader.base64EncodedString())
     }
 
+    @Test("strata_android_set_color_scheme updates @Environment(\\.colorScheme) live without losing @State")
+    func liveColorSchemeSyncViaCAbi() throws {
+        struct ThemeAwareView: View {
+            @Environment(\.colorScheme) private var colorScheme
+            @State private var taps = 0
+
+            var body: some View {
+                VStack {
+                    Text("Scheme: \(colorScheme == .dark ? "dark" : "light") | Taps: \(taps)")
+                    Button("Tap") { taps += 1 }
+                }
+            }
+        }
+
+        let sessionID = StrataAndroidSessionRegistry.shared.createSession {
+            ThemeAwareView()
+        }
+        defer { strata_android_destroy_session(sessionID) }
+
+        let initialPtr = try #require(strata_android_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        strata_android_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+        let buttonHandle = try #require(initialBatch.mutations.first { $0.widget?.kind == "button" }?.handle)
+        #expect(initialJSON.contains("Scheme: light | Taps: 0"))
+
+        // Bump @State first so we prove colorScheme switch preserves state
+        let clickEvent = try String(decoding: JSONEncoder().encode(WireInboundEvent(type: .click, handle: buttonHandle)), as: UTF8.self)
+        let clickPtr = try #require(clickEvent.withCString { strata_android_dispatch_event(sessionID, $0) })
+        strata_android_string_free(clickPtr)
+
+        // Switch to Dark Mode via C-ABI
+        let darkPtr = try #require(strata_android_set_color_scheme(sessionID, 1))
+        let darkJSON = String(cString: darkPtr)
+        strata_android_string_free(darkPtr)
+        #expect(darkJSON.contains("Scheme: dark | Taps: 1"))
+
+        // Switch back to Light Mode via C-ABI
+        let lightPtr = try #require(strata_android_set_color_scheme(sessionID, 0))
+        let lightJSON = String(cString: lightPtr)
+        strata_android_string_free(lightPtr)
+        #expect(lightJSON.contains("Scheme: light | Taps: 1"))
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through StrataAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {
