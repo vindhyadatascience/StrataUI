@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Windows counterpart of Examples/AndroidDemo: a WinUI 3 app hosting Swift's multi-screen
+    StrataShowcaseView from StrataApp.dll. Run Examples/WinUIDemo/stage-swift-libs.ps1 to stage
+    the Swift side, then build or run this project (see Examples/WinUIDemo/README.md).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>StrataWinUIDemo</RootNamespace>
+    <AssemblyName>StrataWinUIDemo</AssemblyName>
+    <Platforms>x64;ARM64</Platforms>
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Code-only app (no App.xaml): our own Main starts StrataWinUIApplication. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <!-- Unpackaged and self-contained: runs on any Windows 10 1809+ PC without installing the
+         Windows App Runtime. EnableMsixTooling is needed for `dotnet build` to produce the PRI. -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.4654" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Sources\StrataWinUI\WinUIHost\StrataWinUI.Host\StrataWinUI.Host.csproj" />
+  </ItemGroup>
+
+  <!-- StrataApp.dll and the Swift runtime, staged by stage-swift-libs.ps1 (git-ignored). -->
+  <ItemGroup>
+    <None Include="native\$(RuntimeIdentifier)\*.dll" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="WarnWhenSwiftLibsNotStaged" BeforeTargets="Build"
+          Condition="!Exists('native\$(RuntimeIdentifier)\StrataApp.dll')">
+    <Warning Text="native\$(RuntimeIdentifier)\StrataApp.dll is missing; run Examples/WinUIDemo/stage-swift-libs.ps1 first, or put StrataApp.dll and the Swift runtime on PATH." />
+  </Target>
+</Project>
