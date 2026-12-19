@@ -158,6 +158,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     /// True when `.padding` was applied before `.background` (`Text("x").padding().background(.blue)`),
     /// so the background covers the padding, as in SwiftUI; false when applied after it.
     public var paddingInsideBackground: Bool?
+    /// Set on the views of a `.toolbar`: the `ToolbarItemPlacement` raw value of their item
+    /// (`automatic` for views not wrapped in a ToolbarItem).
+    public var toolbarPlacement: String?
     public var frame: FrameConstraints?
     public var font: Font?
     public var foregroundColor: ColorValue?

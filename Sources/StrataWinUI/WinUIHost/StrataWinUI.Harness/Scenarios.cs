@@ -50,6 +50,9 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_symbols_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_toolbar_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
@@ -64,6 +67,7 @@ public static class Scenarios
         ["unavailable"] = new Scenario("unavailable", strata_demo_create_winui_unavailable_session, CheckContentUnavailableAsync),
         ["decor"] = new Scenario("decor", strata_demo_create_winui_decor_session, CheckDecorationsAsync),
         ["symbols"] = new Scenario("symbols", strata_demo_create_winui_symbols_session, CheckSymbolsAsync),
+        ["toolbar"] = new Scenario("toolbar", strata_demo_create_winui_toolbar_session, CheckToolbarAsync),
         ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -289,6 +293,14 @@ public static class Scenarios
         foreach (var name in new[] { "Food", "Drinks", "Desserts" }) ctx.ExpectText(name);
         ctx.ExpectText("Pick a category");
         ctx.Expect(ctx.HasText("Cart (0)"), "split.toolbar: the sidebar's toolbar button should be visible");
+        // split.toolbar (strata-637.20): the .primaryAction button sits above the rows, at the sidebar's trailing edge.
+        if (ctx.BoundsOfText("Cart (0)") is { } cart && ctx.BoundsOfText("Food") is { } sidebarRow &&
+            ctx.BoundsOfText("Pick a category") is { } detailText)
+        {
+            ctx.Expect(cart.Bottom <= sidebarRow.Top, "split.toolbar: the Cart button should be above the sidebar rows");
+            ctx.Expect(cart.Left > sidebarRow.Right && cart.Right <= detailText.Left,
+                $"split.toolbar: the Cart button should be at the sidebar's trailing edge ({cart.Left:F0}-{cart.Right:F0})");
+        }
         // split.title (strata-637.6): the sidebar's .navigationTitle heads the sidebar.
         if (ctx.BoundsOfText("Menu") is { } menuTitle && ctx.BoundsOfText("Food") is { } firstRow)
         {
@@ -556,6 +568,55 @@ public static class Scenarios
             ctx.Expect(filled > 0, "symbols: .fill symbols near the end (star.fill) should draw from the filled font");
             await ctx.CaptureAsync("symbols-end");
         }
+    }
+
+    /// <summary>
+    /// StrataToolbarDemoView: .toolbar items in a bar above the content, placed by
+    /// ToolbarItemPlacement; .bottomBar below it; .keyboard hidden (strata-637.20, docs/conformance/toolbar.md).
+    /// </summary>
+    private static async Task CheckToolbarAsync(HarnessContext ctx)
+    {
+        const double tol = 2;
+        Windows.Foundation.Rect? At(string text) => ctx.BoundsOfText(text);
+        if (At("Lead") is { } lead && At("Principal") is { } principal && At("Add") is { } add && At("Bare") is { } bare &&
+            At("Message 0") is { } first && At("Inbox") is { } title)
+        {
+            // toolbar.bar: every top item is in one row, below the title and above the content.
+            foreach (var (name, r) in new[] { ("Lead", lead), ("Principal", principal), ("Add", add), ("Bare", bare) })
+            {
+                ctx.Expect(r.Top >= title.Bottom - tol && r.Bottom <= first.Top + tol,
+                    $"toolbar.bar: '{name}' should be between the title and the content");
+            }
+            // toolbar.placement: navigation leading, principal centered, actions trailing.
+            ctx.Expect(lead.Left < principal.Left && principal.Right < add.Left && principal.Right < bare.Left,
+                "toolbar.placement: order should be Lead | Principal | Add, Bare");
+            var width = ctx.BoundsOf(ctx.TextBlockWith("Inbox")!.XamlRoot.Content as FrameworkElement ?? ctx.TextBlockWith("Inbox")!).Width;
+            ctx.Expect(Math.Abs((principal.Left + principal.Right) / 2 - width / 2) <= 40,
+                $"toolbar.placement: the principal item should be centered ({(principal.Left + principal.Right) / 2:F0} of {width:F0})");
+            ctx.Expect(Math.Max(add.Right, bare.Right) >= width - 60, "toolbar.placement: actions should be at the trailing edge");
+        }
+        else ctx.Expect(false, "toolbar.bar: an item, the title or the content is missing");
+
+        // toolbar.bottom: the bottom bar group is below the content; toolbar.keyboard: not shown.
+        if (At("Archive") is { } archive && At("Delete") is { } delete && At("Message 2") is { } last)
+        {
+            ctx.Expect(archive.Top >= last.Bottom && Math.Abs(archive.Top - delete.Top) <= tol,
+                "toolbar.bottom: .bottomBar items should be in a row below the content");
+        }
+        else ctx.Expect(false, "toolbar.bottom: the bottom bar items are missing");
+        ctx.Expect(!ctx.HasText("Done typing"), "toolbar.keyboard: a .keyboard item has no place on desktop");
+
+        // toolbar.content: the screen fills the column, so the bottom bar sits at the window's foot.
+        var windowHeight = ctx.TextBlockWith("Inbox")!.XamlRoot.Size.Height;
+        if (At("Archive") is { } bottomItem)
+        {
+            ctx.Expect(bottomItem.Bottom >= windowHeight - 40,
+                $"toolbar.content: the bottom bar should be at the bottom of the window ({bottomItem.Bottom:F0} of {windowHeight:F0})");
+        }
+        await ctx.CaptureAsync("toolbar");
+        await ctx.InvokeButtonAsync("Add");
+        await Task.Delay(300);
+        ctx.ExpectText("Message 3");
     }
 
     private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject

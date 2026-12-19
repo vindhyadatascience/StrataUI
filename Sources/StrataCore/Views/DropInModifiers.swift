@@ -170,7 +170,10 @@ public enum ToolbarItemPlacement: String, Equatable, Hashable, Sendable {
     case keyboard
 }
 
-public struct ToolbarItem<Content: View>: View {
+public struct ToolbarItem<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
     public let placement: ToolbarItemPlacement
     nonisolated(unsafe) public let content: Content
 
@@ -179,9 +182,45 @@ public struct ToolbarItem<Content: View>: View {
         self.content = content()
     }
 
-    public var body: some View {
-        content
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        _reconcileToolbarItem(placement: placement, content: content, into: node, reconciler: reconciler,
+                              environment: environment, modifiers: modifiers)
     }
+}
+
+/// A toolbar item is a row of its views tagged with its placement, so a backend can lay the
+/// items of a `.toolbar` out in a bar (leading, principal, trailing, bottom) apart from the content.
+@MainActor
+func _reconcileToolbarItem<Content: View>(
+    placement: ToolbarItemPlacement,
+    content: Content,
+    into node: ViewNode,
+    reconciler: Reconciler,
+    environment: EnvironmentValues,
+    modifiers: ModifierContext
+) {
+    var tagged = modifiers
+    tagged.toolbarPlacement = placement.rawValue
+    var props = WidgetProperties()
+    props.verticalAlignment = .center
+    props.spacing = 8
+    tagged.applying(to: &props, environment: environment)
+    _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .hStack, properties: props))
+    let childID = node.identity.appending(.slot(0))
+    let child = reconciler.reconcile(
+        view: content,
+        existing: node.childrenByIdentity[childID],
+        identity: childID,
+        environment: environment,
+        modifiers: ModifierContext(),
+        parent: node
+    )
+    reconciler.attachChildren([child], to: node)
 }
 
 public struct ToolbarModifierView<Content: View, ToolbarContent: View>: _BuiltinView {
@@ -212,13 +251,16 @@ public struct ToolbarModifierView<Content: View, ToolbarContent: View>: _Builtin
             modifiers: ModifierContext(),
             parent: node
         )
+        // Views placed directly in .toolbar { } (not in a ToolbarItem) are .automatic items.
+        var barModifiers = ModifierContext()
+        barModifiers.toolbarPlacement = ToolbarItemPlacement.automatic.rawValue
         let barID = node.identity.appending(.slot(1))
         let barNode = reconciler.reconcile(
             view: toolbarContent,
             existing: node.childrenByIdentity[barID],
             identity: barID,
             environment: environment,
-            modifiers: ModifierContext(),
+            modifiers: barModifiers,
             parent: node
         )
         reconciler.attachChildren([contentNode, barNode], to: node)

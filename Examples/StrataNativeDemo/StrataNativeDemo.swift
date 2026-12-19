@@ -913,3 +913,59 @@ public func strata_demo_create_android_symbols_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// `.toolbar` items placed by `ToolbarItemPlacement` around a NavigationStack screen (strata-637.20).
+/// Cases `toolbar.*` in docs/conformance/toolbar.md.
+public struct StrataToolbarDemoView: View {
+    @State private var added = 0
+
+    public init() {}
+
+    public var body: some View {
+        NavigationStack {
+            List(0..<(added + 3), id: \.self) { row in
+                Text("Message \(row)")
+            }
+            .navigationTitle("Inbox")
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button("Lead") {}
+                }
+                ToolbarItem(placement: .principal) {
+                    Text("Principal")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Add") { added += 1 }
+                }
+                ToolbarItemGroup(placement: .bottomBar) {
+                    Button("Archive") {}
+                    Button("Delete") {}
+                }
+                ToolbarItem(placement: .keyboard) {
+                    Button("Done typing") {}
+                }
+                Button("Bare") {}
+            }
+        }
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataToolbarDemoView`.
+@_cdecl("strata_demo_create_winui_toolbar_session")
+public func strata_demo_create_winui_toolbar_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataToolbarDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataToolbarDemoView`.
+@_cdecl("strata_demo_create_android_toolbar_session")
+public func strata_demo_create_android_toolbar_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataToolbarDemoView()
+        }
+    } ?? 0
+}

@@ -67,6 +67,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let nativeViewType: String?
     public let padding: WinUIInsetsPayload?
     public let paddingInsideBackground: Bool?
+    public let toolbarPlacement: String?
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
@@ -154,6 +155,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.nativeViewType = p.nativeViewType
         self.padding = p.padding.map(WinUIInsetsPayload.init)
         self.paddingInsideBackground = p.paddingInsideBackground
+        self.toolbarPlacement = p.toolbarPlacement
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
         self.minWidth = p.frame?.minWidth.flatMap { $0.isFinite ? $0 : nil }

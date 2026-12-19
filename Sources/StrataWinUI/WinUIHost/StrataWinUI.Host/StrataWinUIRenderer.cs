@@ -109,6 +109,10 @@ public sealed partial class StrataWinUIRenderer
                 SetContentUnavailableChildren(unavailable, childElements);
                 break;
 
+            case Grid toolbarHost when parentNode.Kind == "toolbar":
+                SetToolbarChildren(toolbarHost, childHandles);
+                break;
+
             case Grid searchHost when parentNode.Kind == "searchBar":
                 for (var i = searchHost.Children.Count - 1; i >= 0; i--)
                 {
@@ -261,6 +265,7 @@ public sealed partial class StrataWinUIRenderer
     {
         "textField", "textEditor", "secureField", "searchBar", "slider", "divider", "scrollView",
         "list", "table", "form", "contentUnavailable", "canvas", "navigationSplitView", "navigationStack", "tabView",
+        "toolbar", // its bar spans the column, as the toolbar it stands in for spans the window
         "hSplitView", "vSplitView", "lazyVGrid", "color", "shape",
         "linearGradient", "radialGradient", "spacer",
     };
@@ -268,7 +273,7 @@ public sealed partial class StrataWinUIRenderer
     private static readonly HashSet<string> GreedyHeightKinds = new()
     {
         "textEditor", "scrollView", "list", "table", "form", "contentUnavailable", "canvas", "navigationSplitView",
-        "navigationStack", "tabView", "hSplitView", "vSplitView", "lazyHGrid",
+        "navigationStack", "tabView", "hSplitView", "vSplitView", "lazyHGrid", "toolbar",
         "color", "shape", "linearGradient", "radialGradient", "spacer",
     };
 
@@ -276,7 +281,7 @@ public sealed partial class StrataWinUIRenderer
     {
         "vStack", "hStack", "zStack", "group", "section", "grid", "gridRow", "window",
         // A presentation modifier (or .searchable) wraps the view it is attached to and takes its size.
-        "searchBar", "alert", "confirmationDialog", "sheet", "popover",
+        "searchBar", "alert", "confirmationDialog", "sheet", "popover", "toolbar",
     };
 
     private bool IsGreedy(ulong handle, bool horizontal, int depth = 0)
@@ -345,6 +350,14 @@ public sealed partial class StrataWinUIRenderer
         // A split view's columns center their content like a window, unless it takes all the space.
         var alignX = parent.Kind is "vStack" or "zStack" or "window" or "navigationSplitView" || wraps;
         var alignY = parent.Kind is "hStack" or "zStack" or "navigationSplitView" || wraps;
+        if (parent.Kind == "navigationStack")
+        {
+            foreach (var childHandle in childHandles)
+            {
+                if (_elements.TryGetValue(childHandle, out var screen))
+                    StrataStackLayoutPanel.SetFlexible(screen, IsGreedy(childHandle, horizontal: false));
+            }
+        }
         if (!alignX && !alignY) return;
 
         if (parent.Kind is "vStack" or "hStack")
@@ -648,7 +661,6 @@ public sealed partial class StrataWinUIRenderer
             case "section":
             case "list":
             case "table":
-            case "toolbar":
             case "contextMenu":
             case "swipeActions":
                 return new StackPanel { Orientation = Orientation.Vertical };
@@ -660,6 +672,9 @@ public sealed partial class StrataWinUIRenderer
 
             case "contentUnavailable":
                 return CreateContentUnavailable();
+
+            case "toolbar":
+                return CreateToolbarHost();
 
             case "scrollView":
                 return new ScrollViewer();
@@ -678,7 +693,8 @@ public sealed partial class StrataWinUIRenderer
                 };
 
             case "navigationStack":
-                return new StackPanel { Orientation = Orientation.Vertical };
+                // Title row, then the screen; a screen that takes all the space fills the rest.
+                return new StrataStackLayoutPanel { Orientation = Orientation.Vertical };
 
             case "tabView":
             {

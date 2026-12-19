@@ -1376,7 +1376,10 @@ extension ToolbarItem: ToolbarContent {}
 
 extension ToolbarItemGroup: ToolbarContent {}
 
-public struct ToolbarItemGroup<Content: View>: View {
+public struct ToolbarItemGroup<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
     public let placement: ToolbarItemPlacement
     nonisolated(unsafe) public let content: Content
 
@@ -1385,8 +1388,14 @@ public struct ToolbarItemGroup<Content: View>: View {
         self.content = content()
     }
 
-    public var body: some View {
-        content
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        _reconcileToolbarItem(placement: placement, content: content, into: node, reconciler: reconciler,
+                              environment: environment, modifiers: modifiers)
     }
 }
 
