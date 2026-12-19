@@ -145,8 +145,28 @@ public struct StrataCLI {
             }
             return 0
 
+        case "build-windows-sdk":
+            let outDir = value(forFlag: "--out", in: rest) ?? "dist/windows-sdk"
+            let swiftVersion = value(forFlag: "--swift-version", in: rest) ?? StrataSDKCatalog.defaultSwiftVersion
+            let resourcesRoot = value(forFlag: "--resources", in: rest)
+            let config = StrataWindowsSDKConfig(
+                swiftVersion: swiftVersion,
+                outputDirectory: outDir,
+                swiftWindowsResourcesRoot: resourcesRoot
+            )
+            do {
+                let result = try StrataWindowsSDKBuilder.generateBundle(config: config)
+                writeOut("Generated Windows Swift SE-0387 SDK bundle: \(result.bundlePath)")
+                writeOut("  Triples: \(result.triples.joined(separator: ", "))")
+                writeOut("  Files: \(result.writtenFiles.count)")
+                return 0
+            } catch {
+                writeErr("error: failed to generate Windows Swift SDK bundle: \(error)")
+                return 1
+            }
+
         default:
-            writeErr("error: unknown sdk action '\(action)' (expected list or install)")
+            writeErr("error: unknown sdk action '\(action)' (expected list, install, or build-windows-sdk)")
             return 2
         }
     }

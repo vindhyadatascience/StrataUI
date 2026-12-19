@@ -1,0 +1,55 @@
+name: Build Windows Swift SE-0387 SDK Bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      swift_version:
+        description: "Swift Windows SDK version to bundle"
+        required: false
+        default: "6.4.2-RELEASE"
+
+jobs:
+  build-windows-sdk:
+    name: Package Windows Swift SDK resources (x86_64 + arm64)
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install official Swift 6.4 Windows toolchain
+        uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f
+        with:
+          swift-version: "swift-6.4.2-release"
+          swift-build: "6.4.2-RELEASE"
+      - name: Generate SE-0387 v4 .artifactbundle layout via strata CLI
+        run: |
+          swift run --scratch-path C:\strata\sdk-build strata sdk build-windows-sdk --out dist/windows-sdk --swift-version "${{ inputs.swift_version }}"
+          $sdkRoot = (Get-ChildItem "$env:LOCALAPPDATA\Programs\Swift\Platforms" -Recurse -Filter "Windows.sdk" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
+          if ($sdkRoot) {
+            $dst = "dist/windows-sdk/strata-windows-swift-sdk.artifactbundle/swift-windows/swift-resources/usr/lib/swift-x86_64"
+            New-Item -ItemType Directory -Force -Path $dst | Out-Null
+            Copy-Item -Recurse -Force "$($sdkRoot.FullName)\usr\lib\swift\*" $dst
+          }
+          tar -C dist/windows-sdk -czf dist/windows-sdk/strata-windows-swift-sdk.artifactbundle.tar.gz strata-windows-swift-sdk.artifactbundle
+          Get-FileHash dist/windows-sdk/strata-windows-swift-sdk.artifactbundle.tar.gz -Algorithm SHA256
+      - name: Upload Windows Swift SDK bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: strata-windows-swift-sdk
+          path: dist/windows-sdk/strata-windows-swift-sdk.artifactbundle.tar.gz
+
+  verify-on-macos:
+    name: Verify swift sdk install on macOS
+    needs: build-windows-sdk
+    runs-on: macos-26
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: strata-windows-swift-sdk
+          path: dist/windows-sdk
+      - name: Validate SE-0387 bundle with swift sdk install
+        run: |
+          swift sdk install dist/windows-sdk/strata-windows-swift-sdk.artifactbundle.tar.gz
+          swift sdk list | grep -q "strata-windows-swift-sdk"
+          swift sdk remove strata-windows-swift-sdk

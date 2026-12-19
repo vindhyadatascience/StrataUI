@@ -268,4 +268,44 @@ struct StrataCLITests {
         #expect(joined.contains("aarch64-unknown-linux-android28"))
         #expect(joined.contains("x86_64-unknown-linux-android28"))
     }
+
+    @Test("Windows Swift SE-0387 v4 SDK generator writes valid dual-arch artifactbundle (x86_64 + arm64)")
+    func windowsSwiftSDKBundleGeneration() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("strata-win-sdk-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let result = try StrataWindowsSDKBuilder.generateBundle(
+            config: StrataWindowsSDKConfig(
+                bundleID: "strata-windows-swift-sdk",
+                swiftVersion: "6.4.4",
+                architectures: [.x86_64, .arm64],
+                outputDirectory: tempDir.path
+            )
+        )
+
+        #expect(result.triples == ["x86_64-unknown-windows-msvc", "aarch64-unknown-windows-msvc"])
+        #expect(FileManager.default.fileExists(atPath: "\(result.bundlePath)/info.json"))
+        #expect(FileManager.default.fileExists(atPath: "\(result.bundlePath)/swift-windows/swift-sdk.json"))
+        #expect(FileManager.default.fileExists(atPath: "\(result.bundlePath)/swift-windows/toolset-x86_64.json"))
+        #expect(FileManager.default.fileExists(atPath: "\(result.bundlePath)/swift-windows/toolset-aarch64.json"))
+        #expect(FileManager.default.fileExists(atPath: "\(result.bundlePath)/swift-windows/setup-windows-sdk.sh"))
+
+        // Parse JSON files to guarantee strict schema validity
+        let infoData = try Data(contentsOf: URL(fileURLWithPath: "\(result.bundlePath)/info.json"))
+        let infoObj = try JSONSerialization.jsonObject(with: infoData) as? [String: Any]
+        #expect(infoObj?["schemaVersion"] as? String == "1.0")
+
+        let sdkData = try Data(contentsOf: URL(fileURLWithPath: "\(result.bundlePath)/swift-windows/swift-sdk.json"))
+        let sdkObj = try JSONSerialization.jsonObject(with: sdkData) as? [String: Any]
+        #expect(sdkObj?["schemaVersion"] as? String == "4.0")
+        let triplesDict = sdkObj?["targetTriples"] as? [String: Any]
+        #expect(triplesDict?["x86_64-unknown-windows-msvc"] != nil)
+        #expect(triplesDict?["aarch64-unknown-windows-msvc"] != nil)
+
+        let toolsetData = try Data(contentsOf: URL(fileURLWithPath: "\(result.bundlePath)/swift-windows/toolset-aarch64.json"))
+        let toolsetObj = try JSONSerialization.jsonObject(with: toolsetData) as? [String: Any]
+        let linker = toolsetObj?["linker"] as? [String: Any]
+        #expect(linker?["path"] as? String == "lld-link")
+    }
 }
