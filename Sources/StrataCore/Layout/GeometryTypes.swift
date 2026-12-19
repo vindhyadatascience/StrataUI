@@ -392,6 +392,13 @@ public struct ColorValue: Equatable, Hashable, Sendable, Codable {
         case white
         case black
         case custom
+        // Theme-dependent styles: backends with a system theme map these to its own colors
+        // (the RGB is the light-theme fallback).
+        case background
+        case secondaryBackground
+        case tertiaryBackground
+        case material
+        case separator
     }
 
     public var semantic: Semantic

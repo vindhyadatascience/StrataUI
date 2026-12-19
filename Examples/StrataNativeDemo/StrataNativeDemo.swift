@@ -743,3 +743,43 @@ public func strata_demo_create_android_navigation_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// Semantic styles that must follow the light/dark theme (strata-637.15): hierarchical text
+/// styles, background levels, materials and the separator. Cases `theme.*` in
+/// docs/conformance/theme.md.
+public struct StrataThemeDemoView: View {
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Primary text")
+            Text("Secondary text").foregroundStyle(.secondary)
+            Text("Tertiary text").foregroundStyle(.tertiary)
+            RoundedRectangle(cornerRadius: 8).fill(.background).frame(width: 160, height: 24)
+            RoundedRectangle(cornerRadius: 8).fill(.background.secondary).frame(width: 160, height: 24)
+            RoundedRectangle(cornerRadius: 8).fill(.thinMaterial).frame(width: 160, height: 24)
+            Rectangle().fill(.separator).frame(width: 160, height: 2)
+        }
+        .padding(16)
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataThemeDemoView`.
+@_cdecl("strata_demo_create_winui_theme_session")
+public func strata_demo_create_winui_theme_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataThemeDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataThemeDemoView`.
+@_cdecl("strata_demo_create_android_theme_session")
+public func strata_demo_create_android_theme_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataThemeDemoView()
+        }
+    } ?? 0
+}

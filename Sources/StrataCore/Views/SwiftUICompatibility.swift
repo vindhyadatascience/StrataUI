@@ -89,7 +89,7 @@ public struct Material: ShapeStyle, Equatable, Hashable, Sendable {
     public static let bar = Material(name: "bar")
 
     public var resolvedColorValue: ColorValue? {
-        ColorValue.rgba(red: 0.94, green: 0.94, blue: 0.96, opacity: 0.85)
+        ColorValue(semantic: .material, red: 0.94, green: 0.94, blue: 0.96, opacity: 0.85)
     }
 }
 
@@ -141,9 +141,9 @@ public struct BackgroundStyle: ShapeStyle, Equatable, Hashable, Sendable {
     public var tertiary: BackgroundStyle { BackgroundStyle(level: 3) }
     public var resolvedColorValue: ColorValue? {
         switch level {
-        case 1: return ColorValue.rgba(red: 0.98, green: 0.98, blue: 0.99, opacity: 1.0)
-        case 2: return ColorValue.rgba(red: 0.94, green: 0.94, blue: 0.96, opacity: 1.0)
-        default: return ColorValue.rgba(red: 0.90, green: 0.90, blue: 0.93, opacity: 1.0)
+        case 1: return ColorValue(semantic: .background, red: 0.98, green: 0.98, blue: 0.99)
+        case 2: return ColorValue(semantic: .secondaryBackground, red: 0.94, green: 0.94, blue: 0.96)
+        default: return ColorValue(semantic: .tertiaryBackground, red: 0.90, green: 0.90, blue: 0.93)
         }
     }
 }
@@ -151,7 +151,7 @@ public struct BackgroundStyle: ShapeStyle, Equatable, Hashable, Sendable {
 public struct SeparatorShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
     nonisolated public init() {}
     public var resolvedColorValue: ColorValue? {
-        ColorValue.rgba(red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35)
+        ColorValue(semantic: .separator, red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35)
     }
 }
 

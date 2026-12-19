@@ -38,6 +38,9 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_navigation_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_theme_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
@@ -48,6 +51,7 @@ public static class Scenarios
         ["search"] = new Scenario("search", strata_demo_create_winui_search_session, CheckSearchAsync),
         ["split"] = new Scenario("split", strata_demo_create_winui_split_session, CheckSplitAsync),
         ["navigation"] = new Scenario("navigation", strata_demo_create_winui_navigation_session, CheckNavigationAsync),
+        ["theme"] = new Scenario("theme", strata_demo_create_winui_theme_session, CheckThemeAsync),
         ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -351,6 +355,59 @@ public static class Scenarios
             if (d is UIElement { Visibility: Visibility.Collapsed }) return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// StrataThemeDemoView: hierarchical text, background levels, materials and the separator use
+    /// the theme's own brushes, so they stay legible in Dark Mode (strata-637.15,
+    /// docs/conformance/theme.md). Checks are relative to the window's actual theme.
+    /// </summary>
+    private static async Task CheckThemeAsync(HarnessContext ctx)
+    {
+        var dark = ctx.Root.ActualTheme == ElementTheme.Dark;
+        static double Luma(Windows.UI.Color c) => (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255.0;
+        Windows.UI.Color? ColorOf(Brush? b) => b switch
+        {
+            SolidColorBrush s => s.Color,
+            Microsoft.UI.Xaml.Media.AcrylicBrush a => a.TintColor,
+            _ => null,
+        };
+        var resources = Application.Current.Resources;
+        Brush Theme(string key) => (Brush)resources[key];
+
+        // theme.secondary-text: .secondary/.tertiary text use the theme's text brushes.
+        var secondary = ctx.TextBlockWith("Secondary text");
+        var tertiary = ctx.TextBlockWith("Tertiary text");
+        ctx.Expect(ReferenceEquals(secondary?.Foreground, Theme("TextFillColorSecondaryBrush")),
+            "theme.secondary-text: .secondary should use TextFillColorSecondaryBrush");
+        ctx.Expect(ReferenceEquals(tertiary?.Foreground, Theme("TextFillColorTertiaryBrush")),
+            "theme.secondary-text: .tertiary should use TextFillColorTertiaryBrush");
+        if (ColorOf(secondary?.Foreground) is { } sc)
+        {
+            ctx.Expect(dark ? Luma(sc) > 0.5 : Luma(sc) < 0.5,
+                $"theme.secondary-text: secondary text should contrast with the {(dark ? "dark" : "light")} background (luma {Luma(sc):F2})");
+        }
+
+        // theme.backgrounds / material / separator: fills come from theme brushes.
+        var fills = ctx.StrataElements().OfType<Border>().Where(b => b.Width == 160).ToList();
+        ctx.Expect(fills.Count >= 4, $"theme.backgrounds: expected the four 160-wide swatches (found {fills.Count})");
+        if (fills.Count >= 4)
+        {
+            ctx.Expect(ReferenceEquals(fills[0].Background, Theme("SolidBackgroundFillColorBaseBrush")),
+                "theme.backgrounds: .background should use SolidBackgroundFillColorBaseBrush");
+            ctx.Expect(ReferenceEquals(fills[1].Background, Theme("SolidBackgroundFillColorSecondaryBrush")),
+                "theme.backgrounds: .background.secondary should use SolidBackgroundFillColorSecondaryBrush");
+            ctx.Expect(ReferenceEquals(fills[2].Background, Theme("AcrylicInAppFillColorDefaultBrush")),
+                "theme.material: .thinMaterial should use the in-app acrylic brush");
+            ctx.Expect(ReferenceEquals(fills[3].Background, Theme("DividerStrokeColorDefaultBrush")),
+                "theme.separator: .separator should use DividerStrokeColorDefaultBrush");
+            if (ColorOf(fills[0].Background) is { } bg)
+            {
+                ctx.Expect(dark ? Luma(bg) < 0.3 : Luma(bg) > 0.7,
+                    $"theme.backgrounds: .background should be {(dark ? "dark" : "light")} (luma {Luma(bg):F2})");
+            }
+        }
+        await ctx.CaptureAsync("theme");
     }
 
     private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject

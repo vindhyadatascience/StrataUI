@@ -798,7 +798,7 @@ public sealed partial class StrataWinUIRenderer
                             _ => TextAlignment.Left,
                         };
                     }
-                    if (TryParseColor(node.ForegroundHex, out var fg)) tb.Foreground = new SolidColorBrush(fg);
+                    if (BrushFrom(node.ForegroundHex) is { } fg) tb.Foreground = fg;
                     break;
 
                 case DropDownButton menuBtn:
@@ -1082,15 +1082,15 @@ public sealed partial class StrataWinUIRenderer
                             border.Background = brush;
                         }
                     }
-                    else if (TryParseColor(node.FillHex ?? node.BackgroundHex, out var bg))
+                    else if (BrushFrom(node.FillHex ?? node.BackgroundHex) is { } bg)
                     {
-                        border.Background = new SolidColorBrush(bg);
+                        border.Background = bg;
                     }
                     var effectiveBorderHex = node.StrokeHex ?? node.BorderHex;
                     var effectiveBorderWidth = node.StrokeWidth ?? node.BorderWidth;
-                    if (TryParseColor(effectiveBorderHex, out var bc) && effectiveBorderWidth is double bw)
+                    if (BrushFrom(effectiveBorderHex) is { } bc && effectiveBorderWidth is double bw)
                     {
-                        border.BorderBrush = new SolidColorBrush(bc);
+                        border.BorderBrush = bc;
                         border.BorderThickness = new Thickness(bw);
                     }
                     break;
@@ -1155,9 +1155,28 @@ public sealed partial class StrataWinUIRenderer
         _ => FontWeights.Normal,
     };
 
+    /// <summary>
+    /// A wire color: <c>#AARRGGBB</c>, or <c>theme:&lt;Key&gt;</c> for a Fluent theme brush
+    /// (secondary text, background levels, materials) that follows light/dark.
+    /// </summary>
+    private static Brush? BrushFrom(string? spec)
+    {
+        if (spec is not null && spec.StartsWith("theme:", StringComparison.Ordinal))
+        {
+            return Application.Current.Resources.TryGetValue(spec[6..], out var res) ? res as Brush : null;
+        }
+        return TryParseColor(spec, out var color) ? new SolidColorBrush(color) : null;
+    }
+
     private static bool TryParseColor(string? hex, out Color color)
     {
         color = default;
+        if (hex is not null && hex.StartsWith("theme:", StringComparison.Ordinal))
+        {
+            // Gradient stops need a Color: take the theme brush's current color.
+            if (BrushFrom(hex) is SolidColorBrush themed) { color = themed.Color; return true; }
+            return false;
+        }
         if (string.IsNullOrEmpty(hex) || hex.Length != 9 || hex[0] != '#')
         {
             return false;

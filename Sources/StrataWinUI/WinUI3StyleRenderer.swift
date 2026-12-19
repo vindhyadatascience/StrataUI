@@ -36,6 +36,28 @@ public enum WinUI3StyleRenderer {
         }
     }
 
+    /// A color for the wire: `theme:<ResourceKey>` for styles that follow the light/dark theme
+    /// (the host resolves the Fluent brush), otherwise `#AARRGGBB`.
+    public static func fluentColorSpec(_ color: ColorValue) -> String {
+        if let key = fluentThemeBrushKey(color.semantic) { return "theme:" + key }
+        return fluentColorHex(color)
+    }
+
+    /// The Fluent theme brush for a theme-dependent semantic color, if it has one.
+    public static func fluentThemeBrushKey(_ semantic: ColorValue.Semantic) -> String? {
+        switch semantic {
+        case .primary: return "TextFillColorPrimaryBrush"
+        case .secondary: return "TextFillColorSecondaryBrush"
+        case .tertiary: return "TextFillColorTertiaryBrush"
+        case .background: return "SolidBackgroundFillColorBaseBrush"
+        case .secondaryBackground: return "SolidBackgroundFillColorSecondaryBrush"
+        case .tertiaryBackground: return "SolidBackgroundFillColorTertiaryBrush"
+        case .material: return "AcrylicInAppFillColorDefaultBrush"
+        case .separator: return "DividerStrokeColorDefaultBrush"
+        default: return nil
+        }
+    }
+
     /// Formats a `ColorValue` as `#AARRGGBB` for WinUI 3 `ColorHelper.FromArgb`.
     public static func fluentColorHex(_ color: ColorValue) -> String {
         func byte(_ v: Double) -> Int {

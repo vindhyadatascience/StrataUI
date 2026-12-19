@@ -23,6 +23,11 @@ struct StrataWinUIBridgeTests {
         #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: "borderedProminent", role: "destructive") == "AccentButtonStyle")
 
         #expect(WinUI3StyleRenderer.fluentColorHex(.white) == "#FFFFFFFF")
+        // Theme-dependent styles travel as Fluent theme brush keys (strata-637.15).
+        #expect(WinUI3StyleRenderer.fluentColorSpec(.secondary) == "theme:TextFillColorSecondaryBrush")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(BackgroundStyle().resolvedColorValue!) == "theme:SolidBackgroundFillColorBaseBrush")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(Material.thinMaterial.resolvedColorValue!) == "theme:AcrylicInAppFillColorDefaultBrush")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(.red) == WinUI3StyleRenderer.fluentColorHex(.red))
         #expect(WinUI3StyleRenderer.fluentColorHex(.black) == "#FF000000")
 
         // SwiftUI .command translates to Windows Control accelerator!

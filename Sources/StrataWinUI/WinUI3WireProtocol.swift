@@ -29,7 +29,7 @@ public struct WinUIGradientStopPayload: Codable, Equatable, Sendable {
     public let location: Double
 
     public init(_ stop: GradientStop) {
-        self.colorHex = WinUI3StyleRenderer.fluentColorHex(stop.color)
+        self.colorHex = WinUI3StyleRenderer.fluentColorSpec(stop.color)
         self.location = stop.location
     }
 }
@@ -178,14 +178,15 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.isItalic = p.isItalic
         self.lineLimit = p.lineLimit
         self.foregroundHex = p.foregroundColor.flatMap {
-            $0.semantic == .primary ? nil : WinUI3StyleRenderer.fluentColorHex($0)
+            $0.semantic == .primary ? nil : WinUI3StyleRenderer.fluentColorSpec($0)
         }
-        self.backgroundHex = p.backgroundColor.map { WinUI3StyleRenderer.fluentColorHex($0) }
-        self.fillHex = p.color.map { WinUI3StyleRenderer.fluentColorHex($0) }
-        self.borderHex = p.borderColor.map { WinUI3StyleRenderer.fluentColorHex($0) }
+        // Colors are `#AARRGGBB` or `theme:<FluentBrushKey>` (follows light/dark).
+        self.backgroundHex = p.backgroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.fillHex = p.color.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.borderHex = p.borderColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.borderWidth = p.borderWidth
         self.shapeKind = p.shapeKind
-        self.strokeHex = p.strokeColor.map { WinUI3StyleRenderer.fluentColorHex($0) }
+        self.strokeHex = p.strokeColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.strokeWidth = p.strokeWidth
         self.cornerRadius = p.cornerRadius
         self.opacity = p.opacity
