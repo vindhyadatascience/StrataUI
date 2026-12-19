@@ -63,6 +63,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_styles_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_motion_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_table_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -82,6 +84,7 @@ public static class Scenarios
         ["a11y"] = new Scenario("a11y", tepui_demo_create_winui_a11y_session, CheckAccessibilityAsync),
         ["commands"] = new Scenario("commands", tepui_demo_create_winui_commands_session, CheckCommandsAsync),
         ["styles"] = new Scenario("styles", () => { WriteSampleImage(); return tepui_demo_create_winui_styles_session(); }, CheckStylesAsync),
+        ["table"] = new Scenario("table", tepui_demo_create_winui_table_session, CheckTableAsync),
         ["motion"] = new Scenario("motion", tepui_demo_create_winui_motion_session, CheckMotionAsync),
         ["presentation"] = new Scenario("presentation", tepui_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
@@ -862,6 +865,83 @@ public static class Scenarios
     /// TepStylesDemoView: picker, text field and list styles, .tint, .badge and Image content
     /// modes (strata-637.7, docs/conformance/styles.md).
     /// </summary>
+    private static async Task CheckTableAsync(HarnessContext ctx)
+    {
+        IEnumerable<string> RowNames() => ctx.TepElements().OfType<TextBlock>().Select(t => t.Text).Where(t => t.StartsWith("Item "));
+        var scroller = ctx.Find<ScrollViewer>(s => s.Content is StackPanel p && p.Children.OfType<TepWinUI.Host.TepTapGestureHost>().Any());
+
+        // table.window: 1,000 rows, of which only a window is materialized; the scroll range is the whole table.
+        var materialized = RowNames().Count();
+        ctx.Expect(materialized is > 0 and <= 60 && RowNames().Contains("Item 0"),
+            $"table.window: only a window of the 1,000 rows should be materialized (found {materialized})");
+        ctx.Expect(scroller is not null && scroller.ExtentHeight > 900 * 25,
+            $"table.window: the scroll range should cover all 1,000 rows (extent {scroller?.ExtentHeight:F0})");
+
+        // Scrolling to the middle moves the window there.
+        if (scroller is not null)
+        {
+            scroller.ChangeView(null, scroller.ExtentHeight / 2, null, disableAnimation: true);
+            for (var i = 0; i < 20 && !RowNames().Contains("Item 500"); i++) await Task.Delay(100);
+            ctx.Expect(RowNames().Contains("Item 500") && !RowNames().Contains("Item 0") && RowNames().Count() <= 60,
+                $"table.window: scrolling to the middle should materialize rows around 500 (rows {RowNames().FirstOrDefault()}…{RowNames().LastOrDefault()})");
+            var item500 = ctx.TextBlockWith("Item 500");
+            ctx.Expect(item500 is not null && ctx.BoundsOf(item500) is var b500 && b500.Top >= ctx.BoundsOf(scroller).Top - 1 && b500.Bottom <= ctx.BoundsOf(scroller).Bottom + 1,
+                "table.window: the rows materialized for the middle should be the ones in view");
+            scroller.ChangeView(null, 0, null, disableAnimation: true);
+            for (var i = 0; i < 20 && !RowNames().Contains("Item 0"); i++) await Task.Delay(100);
+        }
+
+        // table.keyboard: Down moves the selection one row, End goes to the last row.
+        var first = ctx.Find<TepWinUI.Host.TepTapGestureHost>(r => r.Tag is int i && i == 0);
+        if (first is not null)
+        {
+            await ctx.InvokeAsync(first, "row 0");
+            ctx.ExpectText("Selected: 0");
+            first.Focus(FocusState.Keyboard);
+            await Task.Delay(100);
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.Down);
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.Down);
+            await Task.Delay(300);
+            ctx.ExpectText("Selected: 2");
+            var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot) as FrameworkElement;
+            ctx.Expect(focused is TepWinUI.Host.TepTapGestureHost { Tag: 2 },
+                $"table.keyboard: focus should follow the selection to row 2 (focused {focused?.GetType().Name} {focused?.Tag})");
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.End);
+            for (var i = 0; i < 20 && ctx.TextBlockWith("Selected: 999") is null; i++) await Task.Delay(100);
+            ctx.ExpectText("Selected: 999");
+            await Task.Delay(500);
+            ctx.Expect(RowNames().Contains("Item 999"), "table.keyboard: End should scroll the last row into view");
+        }
+        else ctx.Expect(false, "table.keyboard: row 0 missing");
+
+        // table.columns: "Kind" starts hidden; the header's column menu shows it.
+        var headerKind = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Kind");
+        ctx.Expect(headerKind is null && ctx.TextBlockWith("Odd") is null && ctx.TextBlockWith("Even") is null,
+            "table.columns: .defaultVisibility(.hidden) should hide the Kind column");
+        var header = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Name");
+        var headerGrid = header is null ? null : VisualTreeHelper.GetParent(header) as Grid;
+        var menu = headerGrid?.ContextFlyout as MenuFlyout;
+        var items = menu?.Items.OfType<ToggleMenuFlyoutItem>().ToList() ?? new();
+        ctx.Expect(items.Select(i => $"{i.Text}:{i.IsChecked}").SequenceEqual(new[] { "Name:True", "Size:True", "Kind:False" }),
+            $"table.columns: the header's column menu should list Name, Size (shown) and Kind (hidden) (was [{string.Join(", ", items.Select(i => $"{i.Text}:{i.IsChecked}"))}])");
+        if (items.FirstOrDefault(i => i.Text == "Kind") is { } kindItem)
+        {
+            var peer = new Microsoft.UI.Xaml.Automation.Peers.ToggleMenuFlyoutItemAutomationPeer(kindItem);
+            peer.Toggle();
+            for (var i = 0; i < 20 && ctx.TextBlockWith("Odd") is null; i++) await Task.Delay(100);
+            ctx.Expect(ctx.TepElements().OfType<Button>().Any(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Kind") && ctx.TextBlockWith("Odd") is not null,
+                "table.columns: checking Kind in the column menu should show the column");
+        }
+
+        // table.width: .width(90) makes Size 90 wide; Name takes the rest (the header was rebuilt above).
+        await Task.Delay(300);
+        header = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Name");
+        var sizeHeader = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Size");
+        ctx.Expect(sizeHeader is not null && Math.Abs(sizeHeader.ActualWidth - 90) <= 1 && header is not null && header.ActualWidth > 120,
+            $"table.width: .width(90) should make Size 90 wide (was {sizeHeader?.ActualWidth:F0}; Name {header?.ActualWidth:F0})");
+        await ctx.CaptureAsync("table");
+    }
+
     private static async Task CheckMotionAsync(HarnessContext ctx)
     {
         // motion.animation-modifier: .animation(_:value:) fades the opacity change over 1 s.

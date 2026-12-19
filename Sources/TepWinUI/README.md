@@ -19,13 +19,13 @@
 ## Status (December 2026)
 
 The host renders the SwiftUI surface below. Each item is checked in a real WinUI 3 window by
-`TepWinUI.Harness` (18 scenarios, run in CI), against the platform-neutral cases in
+`TepWinUI.Harness` (19 scenarios, run in CI), against the platform-neutral cases in
 [docs/conformance](../../docs/conformance/README.md).
 
 | SwiftUI | WinUI 3 | Cases |
 | --- | --- | --- |
 | `VStack` / `HStack` / `Spacer` / `.frame(maxWidth: .infinity)` | `TepStackLayoutPanel` (SwiftUI's flexible-length distribution and cross-axis alignment) | [layout](../../docs/conformance/layout.md) |
-| `Grid` / `GridRow`, `LazyVGrid` / `LazyHGrid`, `Table` | `Grid` with shared columns, `TepLazyGridPanel` (flexible/adaptive/fixed tracks), table header + rows with selection and sorting | [grids](../../docs/conformance/grids.md) |
+| `Grid` / `GridRow`, `LazyVGrid` / `LazyHGrid`, `Table` | `Grid` with shared columns, `TepLazyGridPanel` (flexible/adaptive/fixed tracks), table header + scrolling rows: selection, sorting, a row window that follows the scroll, arrow-key selection, column widths and a column menu (`columnCustomization:`) | [grids](../../docs/conformance/grids.md) |
 | `.sheet`, `.alert`, `.confirmationDialog`, `.popover` | `ContentDialog`, `Flyout` | [presentations](../../docs/conformance/presentations.md) |
 | `.searchable` | `AutoSuggestBox` above the content | [search](../../docs/conformance/search.md) |
 | `NavigationSplitView`, `List(selection:)` + `NavigationLink(value:)` | `NavigationView` with a 240px left pane; sidebar titles in the pane header; selected rows highlighted | [split view](../../docs/conformance/split-view.md) |
@@ -38,16 +38,15 @@ The host renders the SwiftUI surface below. Each item is checked in a real WinUI
 | `withAnimation`, `.animation(_:value:)`, `.transition`, `.draggable`, `.dropDestination` | Storyboard opacity fades, implicit composition `Offset` animations, show and hide animations, `CanDrag` / `AllowDrop` with `DataPackage` | [animation](../../docs/conformance/animation.md) |
 | `ContentUnavailableView` (incl. `.search`) | Centered symbol, title, description and actions | [content unavailable](../../docs/conformance/content-unavailable.md) |
 | `.background`, `.cornerRadius`, `.border` on any view; padding order | Native `Background`/`CornerRadius`/`Padding`, or a wrapper `Border` for text, images and icons | [decorations](../../docs/conformance/decorations.md) |
-| `Image(systemName:)`, `Label`, tab icons | `FontIcon` from bundled **Fluent UI System Icons** (185 SF Symbols, regular and filled; Segoe fallback) | [symbols](../../docs/conformance/symbols.md) |
+| `Image(systemName:)`, `Label`, tab icons | `FontIcon` from bundled **Fluent UI System Icons** (378 SF Symbols, regular and filled; Segoe fallback) | [symbols](../../docs/conformance/symbols.md) |
 | `Button` roles and styles, `Toggle`, `TextField`, `SecureField`, `Slider`, `Stepper`, `Picker`, `Menu`, `DisclosureGroup`, `Link`, `ProgressView` | `Button` (`AccentButtonStyle`, critical brush for `.destructive`), `ToggleSwitch` (label-leading row), `TextBox`, `PasswordBox`, `Slider`, `NumberBox`, `ComboBox`, `DropDownButton` + `MenuFlyout`, full-width `Expander`, `HyperlinkButton`, `ProgressRing`/`ProgressBar` | Showcase |
 
 ### Known gaps
 
-Tracked in beads under `strata-637` (WinUI 3 element & design coverage):
+Every gap from the December 2026 audit (`strata-637` in beads) is closed; new ones are filed
+there.
 
-- `strata-637.17`: `Table` has no virtualized row window, column visibility or keyboard selection.
-
-Also by design for now: toolbar items get their own row rather than joining the navigation
+By design for now: toolbar items get their own row rather than joining the navigation
 title row; only one padding and one background per view are modeled; only opacity and
 position changes animate (size and color changes jump); SF Symbols without a
 table entry fall back to their base name (`trash.fill` → `trash`) or a placeholder. The

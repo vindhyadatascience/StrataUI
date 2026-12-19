@@ -103,6 +103,15 @@ public sealed record TepWinUIWidgetNode(
     IReadOnlyList<string>? GridColumnSpecs = null,
     double? GridHorizontalSpacing = null,
     int? SortColumnIndex = null,
+    IReadOnlyList<double>? TableColumnWidths = null,
+    IReadOnlyList<double>? TableColumnMinWidths = null,
+    IReadOnlyList<string>? TableColumnIDs = null,
+    IReadOnlyList<string>? TableColumnTitles = null,
+    IReadOnlyList<bool>? TableColumnShown = null,
+    string? TableSelectionMode = null,
+    int? TotalRowCount = null,
+    int? VisibleRowStart = null,
+    int? VisibleRowEnd = null,
     bool? SortAscending = null,
     IReadOnlyList<string>? Options = null,
     IReadOnlyList<string>? TabGlyphs = null,
@@ -364,6 +373,15 @@ public sealed class TepWinUIStore
             GridColumnSpecs: GetStringList(el, "gridColumnSpecs"),
             GridHorizontalSpacing: GetDouble(el, "gridHorizontalSpacing"),
             SortColumnIndex: GetInt(el, "sortColumnIndex"),
+            TableColumnWidths: GetList(el, "tableColumnWidths", v => v.ValueKind == JsonValueKind.Number ? v.GetDouble() : (double?)null),
+            TableColumnMinWidths: GetList(el, "tableColumnMinWidths", v => v.ValueKind == JsonValueKind.Number ? v.GetDouble() : (double?)null),
+            TableColumnIDs: GetStringList(el, "tableColumnIDs"),
+            TableColumnTitles: GetStringList(el, "tableColumnTitles"),
+            TableColumnShown: GetList(el, "tableColumnShown", v => v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : (bool?)null),
+            TableSelectionMode: GetString(el, "tableSelectionMode"),
+            TotalRowCount: GetInt(el, "totalRowCount"),
+            VisibleRowStart: GetInt(el, "visibleRowStart"),
+            VisibleRowEnd: GetInt(el, "visibleRowEnd"),
             SortAscending: GetBool(el, "sortAscending"),
             Options: GetStringList(el, "options"),
             TabGlyphs: GetStringList(el, "tabGlyphs"),
@@ -393,6 +411,17 @@ public sealed class TepWinUIStore
 
     private static int? GetInt(JsonElement el, string name) =>
         el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
+
+    private static IReadOnlyList<T>? GetList<T>(JsonElement el, string name, Func<JsonElement, T?> read) where T : struct
+    {
+        if (!el.TryGetProperty(name, out var arr) || arr.ValueKind != JsonValueKind.Array) return null;
+        var list = new List<T>();
+        foreach (var item in arr.EnumerateArray())
+        {
+            if (read(item) is T value) list.Add(value);
+        }
+        return list;
+    }
 
     private static IReadOnlyList<string>? GetStringList(JsonElement el, string name)
     {

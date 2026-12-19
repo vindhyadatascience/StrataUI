@@ -17,6 +17,10 @@ Platform-neutral cases for `Grid`/`GridRow`, `LazyVGrid`/`LazyHGrid` with `GridI
 | `grid.table.columns` | `Table(files) { TableColumn("Name", value: \.name); TableColumn("Kind", value: \.kind) }` | A header row with "Name" and "Kind". Each cell is leading-aligned under its column's header. |
 | `grid.table.select` | `Table(…, selection: $selection)`, then click the gamma.mov row | The row is highlighted and `selection` becomes its id ("Selected: c"). |
 | `grid.table.sort` | `Table(…, sortOrder: $sortOrder)`, then click "Name" twice | The first click sorts ascending by name (alpha, beta, gamma) and the second descending. The sorted column shows a direction indicator. |
+| `table.window` | `Table(1000 rows, …).frame(height: 300)` (`TepTableDemoView`), then scroll to the middle | The table scrolls over all 1,000 rows, but only a window of about 50 rows exists at a time. Scrolling to the middle shows the rows there (Item 500). |
+| `table.keyboard` | Click row 0, press Down twice, then End | The selection and keyboard focus move to row 2, then to row 999, which scrolls into view. Space or Enter toggles the focused row. |
+| `table.columns` | `TableColumn("Kind", …).customizationID("kind").defaultVisibility(.hidden)` with `Table(…, columnCustomization: $columns)` | Kind starts hidden. The header's column menu (right-click) lists Name, Size and Kind with checkmarks for the shown ones; checking Kind shows the column. |
+| `table.width` | `TableColumn("Size") { … }.width(90)` | Size is 90pt wide; columns without a width share the rest. Rows have separators. |
 
 Per-form-factor notes:
 - **Phone:** SwiftUI shows a `Table` in compact width as a single-column list of its first
@@ -33,9 +37,25 @@ Per-form-factor notes:
 | `grid.table.columns` | pass | pass | not run | not run |
 | `grid.table.select` | pass | pass (tableRow click) | not run | not run |
 | `grid.table.sort` | pass | pass (clickable headers + indicator) | not run | not run |
+| `table.window` | pass | not run | not run | not run |
+| `table.keyboard` | pass | not run | not run | not run |
+| `table.columns` | pass | not run | not run | not run |
+| `table.width` | pass | not run | not run | not run |
 
 For backends: `LazyVGrid`/`LazyHGrid` now send `gridColumnSpecs` (one entry per `GridItem`:
 `fixed:<n>`, `flexible:<min>:<max>`, `adaptive:<min>:<max>`, where `inf` means unbounded). `Grid`
 sends `gridHorizontalSpacing` next to `spacing` (vertical). `Table` sends `sortColumnIndex` and
 `sortAscending`. A header click sends `doubleChanged` with the column index. A row click sends
 `click` on the `tableRow`.
+
+`Table` also sends `totalRowCount` and the materialized window `visibleRowStart` / `visibleRowEnd`,
+`tableColumnWidths` / `tableColumnMinWidths` per shown column (0 = shares the free width),
+`tableSelectionMode` (`single` / `multiple`), and, with `columnCustomization:`, every customizable
+column as `tableColumnIDs` / `tableColumnTitles` / `tableColumnShown`. Backends send these commands
+back as `textChanged` on the table:
+- `window:<first row>` to move the window as the table scrolls (Swift clamps it to the table);
+- `select:<row>` to select exactly that row, by its index in the whole sorted table (arrow keys);
+- `column:<customizationID>` to show or hide a column.
+
+`selectionChanged` on the table also takes an index into the whole table. The `table` scenario
+(`TepTableDemoView`, `tepui_demo_create_winui_table_session`) checks the `table.*` cases.

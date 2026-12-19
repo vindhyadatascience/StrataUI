@@ -20,7 +20,6 @@ namespace TepWinUI.Host;
 public sealed partial class TepWinUIRenderer
 {
     private readonly Dictionary<ulong, string> _gridSignatures = new();
-    private readonly Dictionary<ulong, Grid> _tableHeaders = new();
 
     private void SyncGridsAndTables()
     {
@@ -31,7 +30,7 @@ public sealed partial class TepWinUIRenderer
                 case "grid" when TryGetContentElement(node.Handle, out var el) && el is Grid grid:
                     LayoutSwiftUIGrid(node, grid);
                     break;
-                case "table" when TryGetContentElement(node.Handle, out var el) && el is Panel table:
+                case "table" when _tables.TryGetValue(node.Handle, out var table):
                     LayoutTable(node, table);
                     break;
                 case "lazyVGrid" or "lazyHGrid":
@@ -110,74 +109,6 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
-    private void LayoutTable(TepWinUIWidgetNode node, Panel table)
-    {
-        var titles = node.ColumnTitles ?? Array.Empty<string>();
-        var columns = Math.Max(1, titles.Count);
-
-        if (!_tableHeaders.TryGetValue(node.Handle, out var header))
-        {
-            // Same padding and column spacing as the rows, so titles sit over their cells.
-            header = new Grid { Padding = new Thickness(8, 4, 8, 4), ColumnSpacing = 8 };
-            _tableHeaders[node.Handle] = header;
-        }
-        SetEqualColumns(header, columns);
-        header.Children.Clear();
-        var handle = node.Handle;
-        for (var i = 0; i < titles.Count; i++)
-        {
-            var index = i;
-            var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            label.Children.Add(new TextBlock { Text = titles[i], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            if (node.SortColumnIndex == i)
-            {
-                label.Children.Add(new FontIcon
-                {
-                    FontFamily = SegoeIcons,
-                    Glyph = node.SortAscending == false ? "\uE70D" : "\uE70E", // ChevronDown / ChevronUp
-                    FontSize = 10,
-                });
-            }
-            var button = new Button
-            {
-                Content = label,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Left,
-                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-                BorderThickness = new Thickness(0),
-                Padding = new Thickness(0, 4, 0, 4),
-            };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, titles[i]);
-            button.Click += (_, _) => _events.SendDoubleChanged(handle, index); // toggles the sort
-            Grid.SetColumn(button, i);
-            header.Children.Add(button);
-        }
-        if (table.Children.Count == 0 || table.Children[0] != header)
-        {
-            Detach(header);
-            table.Children.Insert(0, header);
-        }
-
-        foreach (var rowHandle in node.SafeChildren)
-        {
-            if (!_store.Nodes.TryGetValue(rowHandle, out var row) ||
-                !_elements.TryGetValue(rowHandle, out var rowEl) || rowEl is not Grid rowGrid) continue;
-            SetEqualColumns(rowGrid, columns);
-            rowGrid.Background = row.IsSelected
-                ? ThemeBrush("SubtleFillColorSecondaryBrush")
-                : new SolidColorBrush(Microsoft.UI.Colors.Transparent); // still hit-testable
-            for (var i = 0; i < row.SafeChildren.Count; i++)
-            {
-                if (!_elements.TryGetValue(row.SafeChildren[i], out var cellEl) || cellEl is not FrameworkElement cell) continue;
-                Grid.SetColumn(cell, Math.Min(i, columns - 1));
-                cell.HorizontalAlignment = IsGreedy(row.SafeChildren[i], horizontal: true)
-                    ? HorizontalAlignment.Stretch
-                    : HorizontalAlignment.Left; // table cells are leading-aligned
-                cell.VerticalAlignment = VerticalAlignment.Center;
-            }
-        }
-    }
-
     /// <summary>Cells sit at the grid's alignment within their slot (default center), unless greedy.</summary>
     private void AlignLazyGridCells(TepWinUIWidgetNode node)
     {
@@ -193,26 +124,4 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
-    private static void SetEqualColumns(Grid grid, int columns)
-    {
-        if (grid.ColumnDefinitions.Count == columns) return;
-        grid.ColumnDefinitions.Clear();
-        for (var i = 0; i < columns; i++)
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        }
-    }
-
-    private UIElement CreateTableRow(ulong handle)
-    {
-        // Clicking (or invoking, via UI Automation) a row selects it.
-        var row = new TepTapGestureHost(() => _events.SendClick(handle))
-        {
-            Padding = new Thickness(8, 6, 8, 6),
-            ColumnSpacing = 8,
-            CornerRadius = new CornerRadius(4),
-        };
-        row.Tapped += (_, _) => row.Activate();
-        return row;
-    }
 }

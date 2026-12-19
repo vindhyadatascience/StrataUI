@@ -79,6 +79,7 @@ public sealed partial class TepWinUIRenderer
         if (_elements.TryGetValue(handle, out var destroyed) && destroyed is NavigationView tabs) _adaptiveTabViews.Remove(tabs);
         _elements.Remove(handle);
         _decorations.Remove(handle);
+        _tables.Remove(handle);
     }
 
     private void OnChildrenChanged(ulong parentHandle, IReadOnlyList<ulong> childHandles)
@@ -99,6 +100,12 @@ public sealed partial class TepWinUIRenderer
             {
                 childElements.Add(childEl);
             }
+        }
+
+        if (parentNode.Kind == "table" && _tables.TryGetValue(parentHandle, out var tableParts))
+        {
+            SyncPanelChildren(tableParts.Rows, childElements); // rows scroll under the header
+            return;
         }
 
         switch (parentEl)
@@ -700,8 +707,10 @@ public sealed partial class TepWinUIRenderer
             case "vSplitView":
             case "form":
             case "section":
-            case "list":
             case "table":
+                return CreateTable(handle);
+
+            case "list":
             case "contextMenu":
             case "swipeActions":
                 return new StackPanel { Orientation = Orientation.Vertical };

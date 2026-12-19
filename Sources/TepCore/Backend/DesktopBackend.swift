@@ -188,6 +188,13 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var visibleRowStart: Int?
     public var visibleRowEnd: Int?
     public var columnTitles: [String]?
+    /// Table: per shown column, `.width` (0 = shares the free width) and minimum width.
+    public var tableColumnWidths: [Double]?
+    public var tableColumnMinWidths: [Double]?
+    /// Table with `columnCustomization:`: every customizable column and whether it's shown.
+    public var tableColumnStates: [TableColumnState]?
+    /// Table: "single" or "multiple" selection (nil: not selectable).
+    public var tableSelectionMode: String?
     public var isBold: Bool?
     public var isItalic: Bool?
     public var lineLimit: Int?

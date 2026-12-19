@@ -151,6 +151,19 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// For `table`: the sorted column and direction.
     public let sortColumnIndex: Int?
     public let sortAscending: Bool?
+    /// For `table`: per shown column, its width (0 = shares the free width) and minimum width.
+    public let tableColumnWidths: [Double]?
+    public let tableColumnMinWidths: [Double]?
+    /// For `table` with `columnCustomization:`: each customizable column as "id", "title", shown.
+    public let tableColumnIDs: [String]?
+    public let tableColumnTitles: [String]?
+    public let tableColumnShown: [Bool]?
+    /// For `table`: "single" | "multiple" selection.
+    public let tableSelectionMode: String?
+    /// For `table`: rows in the whole table, and the materialized window [start, end).
+    public let totalRowCount: Int?
+    public let visibleRowStart: Int?
+    public let visibleRowEnd: Int?
     public let options: [String]?
     public let tabGlyphs: [String]?
     public let tabFluentIcons: [String]?
@@ -283,6 +296,15 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.gridHorizontalSpacing = p.gridHorizontalSpacing
         self.sortColumnIndex = p.sortColumnIndex
         self.sortAscending = p.sortAscending
+        self.tableColumnWidths = p.tableColumnWidths
+        self.tableColumnMinWidths = p.tableColumnMinWidths
+        self.tableColumnIDs = p.tableColumnStates?.map(\.id)
+        self.tableColumnTitles = p.tableColumnStates?.map(\.title)
+        self.tableColumnShown = p.tableColumnStates?.map(\.isVisible)
+        self.tableSelectionMode = p.tableSelectionMode
+        self.totalRowCount = p.totalRowCount
+        self.visibleRowStart = p.visibleRowStart
+        self.visibleRowEnd = p.visibleRowEnd
         self.options = p.options
         self.tabGlyphs = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentGlyph }
         self.tabFluentIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentIconSpec ?? "" }

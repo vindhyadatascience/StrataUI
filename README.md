@@ -16,7 +16,7 @@ TepUI unifies native UI across the mobile and desktop divide: **zero abstraction
 | :--- | :--- | :--- | :--- |
 | **iOS / iPadOS / macOS** | Real Apple `SwiftUI` | Native Swift (zero wrapper) | Re-exported directly + Apple `TepAdaptive` (CI-verified) |
 | **Android (API 28+)** | **Jetpack Compose** (Material 3) | Native Swift 6.4 (`TepAndroid` → single-hop JNI → Compose M3) | Swift ARM64 cross-compile + Gradle/NDK/JUnit (CI-verified) |
-| **Windows 10/11** | **WinUI 3** (Windows App SDK) | Native Swift 6.4 (`TepWinUI` → WinUI 3 Host + curated `swift-winrt` projections) | Windows App SDK 1.8 host; layout, navigation, toolbars, search, presentations, grids, theme, animation and SF Symbols checked in live windows by an 18-scenario CI harness ([status & gaps](Sources/TepWinUI/README.md#status-december-2026)) |
+| **Windows 10/11** | **WinUI 3** (Windows App SDK) | Native Swift 6.4 (`TepWinUI` → WinUI 3 Host + curated `swift-winrt` projections) | Windows App SDK 1.8 host; layout, navigation, toolbars, search, presentations, grids, theme, animation and SF Symbols checked in live windows by a 19-scenario CI harness ([status & gaps](Sources/TepWinUI/README.md#status-december-2026)) |
 | **Linux** | **GTK4 + libadwaita** (GNOME HIG) | Pure Swift via direct C interop (`CGTK4Adwaita`) | Live GTK4/Adwaita widgets & GObject signals under Xvfb (CI-verified) |
 | **Headless / Tests** | `MockBackend` (in-memory widget graph) | Native Swift (macOS, Linux, Windows) | Implemented & CI-verified |
 

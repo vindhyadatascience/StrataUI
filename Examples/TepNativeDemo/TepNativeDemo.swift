@@ -1173,6 +1173,56 @@ public func tepui_demo_create_winui_styles_session() -> UInt64 {
     } ?? 0
 }
 
+/// One row of `TepTableDemoView`.
+public struct TepTableDemoRow: Identifiable, Sendable {
+    public let id: Int
+    public let name: String
+    public let size: Int
+    public let kind: String
+}
+
+/// A 1,000-row Table: scrolling moves the materialized window, arrow keys move the selection,
+/// and the header's column menu shows or hides "Kind" (strata-637.17). Cases `table.*` in
+/// docs/conformance/grids.md.
+public struct TepTableDemoView: View {
+    @State private var selection: Int?
+    @State private var columns = TableColumnCustomization<TepTableDemoRow>()
+
+    private let rows = (0..<1000).map {
+        TepTableDemoRow(id: $0, name: "Item \($0)", size: ($0 * 37) % 1000, kind: $0 % 2 == 0 ? "Even" : "Odd")
+    }
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Selected: \(selection.map(String.init) ?? "none")")
+            Table(rows, selection: $selection, columnCustomization: $columns) {
+                TableColumn("Name", value: \.name)
+                    .customizationID("name")
+                TableColumn("Size") { row in Text("\(row.size) KB") }
+                    .width(90)
+                    .customizationID("size")
+                TableColumn("Kind", value: \.kind)
+                    .customizationID("kind")
+                    .defaultVisibility(.hidden)
+            }
+            .frame(height: 300)
+        }
+        .padding(16)
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `TepTableDemoView`.
+@_cdecl("tepui_demo_create_winui_table_session")
+public func tepui_demo_create_winui_table_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepTableDemoView()
+        }
+    } ?? 0
+}
+
 /// Animation, transitions and drag and drop (strata-637.9). Cases `motion.*` in
 /// docs/conformance/animation.md.
 public struct TepMotionDemoView: View {
