@@ -1,3 +1,4 @@
+import Foundation
 import StrataCore
 import StrataWinUI
 import StrataAndroid
@@ -56,6 +57,249 @@ public func strata_demo_create_android_session() -> UInt64 {
     StrataUIThread.withUIThread {
         StrataAndroidSessionRegistry.shared.createSession {
             StrataIntegrationDemoView()
+        }
+    } ?? 0
+}
+
+/// Rich multi-screen StrataUI showcase exercising tabs, navigation push/pop, live system
+/// Dark Mode (`@Environment(\.colorScheme)`), async `.task`, Material 3 / Fluent controls,
+/// frame & alignment layout, shapes, gradients, in-memory PNG bitmaps, and vector `Canvas`.
+public struct StrataShowcaseView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    @State private var activeTab = 0
+    @State private var count = 0
+    @State private var query = ""
+    @State private var selectedPreset = 0
+    @State private var asyncStatus = "Loading..."
+    @State private var featureEnabled = false
+    @State private var sliderValue = 40.0
+    @State private var stepCount = 3
+    @State private var detailsExpanded = false
+    @State private var menuAction = "None"
+
+    public init() {}
+
+    private static let samplePNGData = Data([
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x08, 0x08, 0x06, 0x00, 0x00, 0x00, 0xC4, 0x0F, 0xBE,
+        0x8B, 0x00, 0x00, 0x00, 0x96, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x15, 0xCA, 0xA1, 0x11, 0x02,
+        0x51, 0x0C, 0x40, 0x41, 0x2A, 0xB9, 0x36, 0x68, 0x83, 0x36, 0x30, 0xA9, 0x21, 0x83, 0x39, 0x1F,
+        0x81, 0xC1, 0x86, 0x0E, 0x6E, 0xD2, 0x00, 0x26, 0x06, 0x83, 0x8C, 0xC3, 0x47, 0xD0, 0x41, 0x78,
+        0x7F, 0xF5, 0x9E, 0x36, 0xF9, 0xCD, 0x59, 0xBE, 0x73, 0x91, 0xCF, 0x5C, 0xE5, 0x35, 0x37, 0x39,
+        0xE6, 0x21, 0xCF, 0x39, 0xE4, 0x3E, 0x6F, 0xD9, 0xE7, 0xB4, 0x29, 0x41, 0x09, 0x4A, 0x50, 0x82,
+        0x12, 0x94, 0xA0, 0x04, 0x5D, 0xC1, 0x08, 0x46, 0x30, 0x82, 0x11, 0x8C, 0x60, 0x04, 0x23, 0xD8,
+        0x0A, 0x4E, 0x70, 0x82, 0x13, 0x9C, 0xE0, 0x04, 0x27, 0x38, 0xC1, 0x57, 0x08, 0x42, 0x10, 0x82,
+        0x10, 0x84, 0x20, 0x04, 0x21, 0x08, 0xB1, 0x42, 0x12, 0x92, 0x90, 0x84, 0x24, 0x24, 0x21, 0x09,
+        0x49, 0xC8, 0x15, 0x8A, 0x50, 0x84, 0x22, 0x14, 0xA1, 0x08, 0x45, 0x28, 0x42, 0xAD, 0xD0, 0x84,
+        0x26, 0x34, 0xA1, 0x09, 0x4D, 0x68, 0x42, 0x13, 0x7A, 0x9F, 0x3F, 0x0D, 0xDD, 0xB7, 0x41, 0xB6,
+        0x4D, 0xF4, 0x82, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ])
+
+    public var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Text("StrataUI Showcase")
+                    .font(.title2)
+                    .bold()
+                Spacer()
+                Text("Theme: \(colorScheme == .dark ? "Dark" : "Light")")
+                    .font(.caption)
+                    .bold()
+            }
+            .padding(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
+
+            TabView(selection: $activeTab) {
+                overviewTab
+                    .tabItem {
+                        Label("Overview", systemImage: "house")
+                    }
+                    .tag(0)
+
+                controlsTab
+                    .tabItem {
+                        Label("Controls", systemImage: "slider.horizontal.3")
+                    }
+                    .tag(1)
+
+                graphicsTab
+                    .tabItem {
+                        Label("Graphics", systemImage: "paintbrush")
+                    }
+                    .tag(2)
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(30))
+            asyncStatus = "Ready"
+        }
+    }
+
+    private var overviewTab: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    LinearGradient(
+                        colors: [.blue, .purple],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40)
+                    .cornerRadius(12)
+
+                    HStack {
+                        Text("Count: \(count)")
+                            .font(.title3)
+                            .bold()
+                        Spacer()
+                        Text("Async: \(asyncStatus)")
+                            .font(.callout)
+                    }
+
+                    Button("Increment") {
+                        count += 1
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity)
+
+                    ProgressView(value: Double(min(count, 10)), total: 10.0)
+
+                    TextField("Search", text: $query)
+
+                    Picker("Preset", selection: $selectedPreset) {
+                        Text("Alpha").tag(0)
+                        Text("Beta").tag(1)
+                        Text("Gamma").tag(2)
+                    }
+
+                    NavigationLink("Inspect Architecture") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Single-Hop Native Architecture")
+                                .font(.title2)
+                                .bold()
+                            Text("Swift 6.4 reconciles state and emits batched JSON mutations directly to Jetpack Compose Material 3.")
+                            Text("Active Count: \(count) | Scheme: \(colorScheme == .dark ? "Dark" : "Light")")
+                                .bold()
+                        }
+                        .padding(16)
+                    }
+                }
+                .padding(16)
+            }
+        }
+    }
+
+    private var controlsTab: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Feature: \(featureEnabled ? "On" : "Off") | Level: \(Int(sliderValue))% | Action: \(menuAction)")
+                    .font(.callout)
+                    .bold()
+
+                Toggle("Enable Feature", isOn: $featureEnabled)
+
+                Slider(value: $sliderValue, in: 0...100, step: 5)
+
+                Stepper("Items: \(stepCount)", value: $stepCount, in: 0...20)
+
+                DisclosureGroup("Advanced Details", isExpanded: $detailsExpanded) {
+                    Text("Native Material 3 controls bound directly to Swift @State.")
+                        .padding(8)
+                }
+
+                Menu("Quick Actions") {
+                    Button("Max Level") {
+                        sliderValue = 100
+                        menuAction = "Max"
+                    }
+                    Button("Reset Controls") {
+                        featureEnabled = false
+                        sliderValue = 40
+                        stepCount = 3
+                        menuAction = "Reset"
+                    }
+                }
+            }
+            .padding(16)
+        }
+    }
+
+    private var graphicsTab: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Shapes & Bitmap")
+                    .font(.headline)
+
+                HStack(spacing: 12) {
+                    Color.blue
+                        .frame(width: 44, height: 44)
+                        .cornerRadius(8)
+                    Circle()
+                        .fill(.green)
+                        .frame(width: 44, height: 44)
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(.orange, lineWidth: 3)
+                        .frame(width: 56, height: 44)
+                    Image(data: Self.samplePNGData)
+                        .frame(width: 44, height: 44)
+                        .accessibilityLabel("Sample PNG Bitmap")
+                }
+
+                Text("Horizontal Scroll")
+                    .font(.headline)
+
+                ScrollView(.horizontal) {
+                    HStack(spacing: 10) {
+                        Text("Chip 1").padding(10).background(Color.blue.opacity(0.2)).cornerRadius(8)
+                        Text("Chip 2").padding(10).background(Color.green.opacity(0.2)).cornerRadius(8)
+                        Text("Chip 3").padding(10).background(Color.orange.opacity(0.2)).cornerRadius(8)
+                        Text("Chip 4").padding(10).background(Color.purple.opacity(0.2)).cornerRadius(8)
+                        Text("Chip 5").padding(10).background(Color.red.opacity(0.2)).cornerRadius(8)
+                    }
+                }
+
+                Text("Vector Canvas")
+                    .font(.headline)
+
+                Canvas { ctx, _ in
+                    ctx.fill(
+                        Path(LayoutRect(x: 12, y: 12, width: 72, height: 44)),
+                        with: .color(.blue)
+                    )
+                    ctx.fill(
+                        Path(ellipseIn: LayoutRect(x: 104, y: 12, width: 44, height: 44)),
+                        with: .color(.green)
+                    )
+                    var wave = Path()
+                    wave.move(to: LayoutPoint(x: 16, y: 84))
+                    wave.addLine(to: LayoutPoint(x: 72, y: 66))
+                    wave.addLine(to: LayoutPoint(x: 132, y: 92))
+                    wave.addLine(to: LayoutPoint(x: 196, y: 68))
+                    ctx.stroke(wave, with: .color(.orange), lineWidth: 3)
+                }
+                .frame(maxWidth: .infinity, minHeight: 112, maxHeight: 112)
+            }
+            .padding(16)
+        }
+    }
+}
+
+/// Creates a live Android Compose session hosting the multi-screen `StrataShowcaseView`.
+@_cdecl("strata_demo_create_android_showcase_session")
+public func strata_demo_create_android_showcase_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataShowcaseView()
+        }
+    } ?? 0
+}
+
+/// Creates a live WinUI 3 session hosting the multi-screen `StrataShowcaseView`.
+@_cdecl("strata_demo_create_winui_showcase_session")
+public func strata_demo_create_winui_showcase_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataShowcaseView()
         }
     } ?? 0
 }

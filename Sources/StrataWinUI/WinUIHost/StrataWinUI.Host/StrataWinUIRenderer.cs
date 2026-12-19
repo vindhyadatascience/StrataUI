@@ -144,15 +144,24 @@ public sealed class StrataWinUIRenderer
                 break;
 
             case DropDownButton menuBtn:
-                if (childElements.Count > 1)
+            {
+                var hasCustomLabel = string.IsNullOrEmpty(parentNode.Title) && childElements.Count >= 2;
+                var itemCount = hasCustomLabel ? childElements.Count - 1 : childElements.Count;
+                if (hasCustomLabel)
                 {
-                    menuBtn.Content = childElements[1];
+                    menuBtn.Content = childElements[^1];
                 }
-                if (childElements.Count > 0)
+                if (itemCount > 0)
                 {
-                    menuBtn.Flyout = new Flyout { Content = childElements[0] };
+                    var itemsPanel = new StackPanel { Orientation = Orientation.Vertical, Spacing = 4 };
+                    for (var i = 0; i < itemCount; i++)
+                    {
+                        itemsPanel.Children.Add(childElements[i]);
+                    }
+                    menuBtn.Flyout = new Flyout { Content = itemsPanel };
                 }
                 break;
+            }
 
             case ContentControl contentControl when childElements.Count > 0:
                 contentControl.Content = childElements[0];

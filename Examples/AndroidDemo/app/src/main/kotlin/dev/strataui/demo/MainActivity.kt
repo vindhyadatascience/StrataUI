@@ -14,7 +14,7 @@ import dev.strataui.android.StrataJniBridge
 import dev.strataui.android.StrataStore
 
 /**
- * Live Android Jetpack Compose Material 3 host running Swift's `StrataIntegrationDemoView`
+ * Live Android Jetpack Compose Material 3 host running Swift's multi-screen `StrataShowcaseView`
  * compiled into `libStrataApp.so` with zero app-specific C/C++ JNI glue.
  */
 class MainActivity : ComponentActivity() {
@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
 
         // Load Swift's libStrataApp.so + libstrata_jni.so on the Android Main Looper thread.
         StrataJniBridge.loadNativeLibraries("StrataApp")
-        val sessionId = StrataJniBridge.createSession("strata_demo_create_android_session")
+        val sessionId = StrataJniBridge.createSession("strata_demo_create_android_showcase_session")
         val nativeBridge = StrataJniBridge(sessionId, store)
         nativeBridge.syncInitialTree()
         bridge = nativeBridge

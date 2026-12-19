@@ -462,8 +462,17 @@ private fun StrataRenderNode(
 
         "menu" -> {
             var expanded by remember { mutableStateOf(false) }
-            val menuContent = node.children.getOrNull(0)
-            val customLabel = node.children.getOrNull(1)
+            val hasCustomLabel = node.title.isNullOrEmpty() && node.children.size >= 2
+            val customLabel = if (hasCustomLabel) node.children.last() else null
+            val rawItems = if (hasCustomLabel) node.children.dropLast(1) else node.children
+            val items = rawItems.flatMap { itemHandle ->
+                val child = store.nodes[itemHandle]
+                if (child != null && child.kind in setOf("group", "vStack") && child.children.isNotEmpty()) {
+                    child.children
+                } else {
+                    listOf(itemHandle)
+                }
+            }
             Box(modifier = baseModifier) {
                 OutlinedButton(
                     onClick = { expanded = true },
@@ -483,7 +492,6 @@ private fun StrataRenderNode(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
                 ) {
-                    val items = menuContent?.let { store.nodes[it]?.children.orEmpty().ifEmpty { listOf(it) } }.orEmpty()
                     items.forEach { itemHandle ->
                         val itemNode = store.nodes[itemHandle]
                         DropdownMenuItem(
