@@ -1,13 +1,11 @@
-// Non-Apple Combine drop-in shim (strata-7f4.2).
+// Non-Apple Combine drop-in shim (strata-7f4.2, strata-7f4.15).
 //
-// On Apple platforms SwiftUI re-exports Combine, which is where ObservableObject and @Published
-// live, so model files commonly `import Combine` (or just Foundation alongside SwiftUI files).
-// On Linux, Windows and Android there is no Combine, so this module provides those names from
-// TepCore's Combine-free implementation, the same types the SwiftUI shim uses.
-//
-// Only the Combine side is re-exported: a file that imports Combine does not see SwiftUI views.
-// Publisher chains (sink, debounce, map, assign, Timer.publish) are not provided: strata-7f4.15.
+// On Apple platforms SwiftUI re-exports Combine, which is where ObservableObject, @Published,
+// and publisher chains live. On Linux, Windows, and Android this module re-exports TepCombine
+// — the exact same module TepCore re-exports — so `import Combine` gives model-only files full
+// Combine publisher chains (`PassthroughSubject`, `CurrentValueSubject`, `AnyPublisher`, `Just`,
+// `Empty`, `Fail`, `Future`, `Publishers.*`, `debounce`, `map`, `filter`, `combineLatest`,
+// `merge`, `zip`, `sink`, `assign`, `Timer.publish`, `NotificationCenter.publisher`, etc.)
+// with ONE unified `ObservableObject` protocol and zero SwiftUI view leakage.
 
-@_exported import protocol TepCore.ObservableObject
-@_exported import class TepCore.Published
-@_exported import class TepCore.ObservableObjectPublisher
+@_exported import TepCombine

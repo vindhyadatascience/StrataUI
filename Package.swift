@@ -39,11 +39,18 @@ testDependencies.append("Combine") // the Combine shim; Apple hosts use real Com
 #endif
 
 var packageTargets: [Target] = [
+    // Pure-Swift Combine engine unified with ObservableObject / @Published (strata-7f4.15).
+    // Re-exported by both `TepCore` (SwiftUI) and the non-Apple `Combine` shim so every target
+    // shares one `ObservableObject` protocol with zero SwiftUI view leakage into model-only files.
+    .target(
+        name: "TepCombine",
+        path: "Sources/TepCombine"
+    ),
     // Platform-agnostic SwiftUI API surface, declarative-to-imperative reconciler,
     // state/observation tracking, layout solver, and headless MockBackend.
     .target(
         name: "TepCore",
-        dependencies: ["CTepRuntimeShims"],
+        dependencies: ["TepCombine", "CTepRuntimeShims"],
         path: "Sources/TepCore"
     ),
     // Tiny C shim exposing the Swift runtime's non-trapping executor-isolation query, used by
@@ -142,11 +149,11 @@ if includeSwiftUIShim {
             path: "Sources/SwiftUIShim"
         )
     )
-    // Combine drop-in: ObservableObject / @Published for files that `import Combine` (strata-7f4.2).
+    // Combine drop-in: unified ObservableObject/@Published + publisher chains (strata-7f4.2, strata-7f4.15).
     packageTargets.append(
         .target(
             name: "Combine",
-            dependencies: ["TepCore"],
+            dependencies: ["TepCombine"],
             path: "Sources/CombineShim"
         )
     )

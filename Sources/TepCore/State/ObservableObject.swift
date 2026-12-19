@@ -1,122 +1,18 @@
 import Foundation
+import TepCombine
 
-// Combine-free SwiftUI-compatible ObservableObject, @Published, @StateObject,
-// @ObservedObject, and @EnvironmentObject for drop-in migration of pre-iOS-17 SwiftUI apps
-// across Linux, Windows, and Android.
+public typealias ObservableObject = TepCombine.ObservableObject
+public typealias Published = TepCombine.Published
+public typealias ObservableObjectPublisher = TepCombine.ObservableObjectPublisher
 
-// MARK: - ObservableObjectPublisher
-
-public final class ObservableObjectPublisher: @unchecked Sendable {
-    private let lock = NSLock()
-    private var subscribers: [UUID: @Sendable () -> Void] = [:]
-
-    public init() {}
-
-    @discardableResult
-    public func subscribe(_ handler: @escaping @Sendable () -> Void) -> UUID {
-        let token = UUID()
-        lock.lock()
-        subscribers[token] = handler
-        lock.unlock()
-        return token
-    }
-
-    public func unsubscribe(_ token: UUID) {
-        lock.lock()
-        subscribers.removeValue(forKey: token)
-        lock.unlock()
-    }
-
-    public func send() {
-        lock.lock()
-        let handlers = Array(subscribers.values)
-        lock.unlock()
-
-        for handler in handlers {
-            handler()
-        }
-    }
-}
-
-// MARK: - ObservableObject Protocol & Default Publisher Synthesis
-
-private final class PublisherRegistry: @unchecked Sendable {
-    static let shared = PublisherRegistry()
-    private let lock = NSLock()
-    private struct WeakBox {
-        weak var object: AnyObject?
-        let publisher: ObservableObjectPublisher
-    }
-    private var table: [ObjectIdentifier: WeakBox] = [:]
-
-    func publisher(for object: AnyObject) -> ObservableObjectPublisher {
-        let key = ObjectIdentifier(object)
-        lock.lock()
-        defer { lock.unlock() }
-        if let existing = table[key], existing.object != nil {
-            return existing.publisher
-        }
-        // Opportunistically prune dead entries
-        if table.count > 128 {
-            table = table.filter { $0.value.object != nil }
-        }
-        let created = ObservableObjectPublisher()
-        table[key] = WeakBox(object: object, publisher: created)
-        return created
-    }
-}
-
-public protocol ObservableObject: AnyObject {
-    associatedtype ObjectWillChangePublisher = ObservableObjectPublisher
-    var objectWillChange: ObservableObjectPublisher { get }
-}
-
-public extension ObservableObject {
-    var objectWillChange: ObservableObjectPublisher {
-        PublisherRegistry.shared.publisher(for: self)
-    }
-}
-
-// MARK: - @Published
-
-@propertyWrapper
-public final class Published<Value> {
-    private var storage: Value
-
-    public init(wrappedValue: Value) {
-        self.storage = wrappedValue
-    }
-
-    public init(initialValue: Value) {
-        self.storage = initialValue
-    }
-
-    public static subscript<EnclosingSelf: ObservableObject>(
-        _enclosingInstance instance: EnclosingSelf,
-        wrapped wrappedKeyPath: ReferenceWritableKeyPath<EnclosingSelf, Value>,
-        storage storageKeyPath: ReferenceWritableKeyPath<EnclosingSelf, Published<Value>>
-    ) -> Value {
-        get {
-            instance[keyPath: storageKeyPath].storage
-        }
-        set {
-            instance[keyPath: storageKeyPath].storage = newValue
-            instance.objectWillChange.send()
-        }
-    }
-
-    @available(*, unavailable, message: "@Published can only be applied to properties of ObservableObject classes.")
-    public var wrappedValue: Value {
-        get { storage }
-        set { storage = newValue }
-    }
-}
+// SwiftUI property wrappers (`@StateObject`, `@ObservedObject`, `@EnvironmentObject`) backed by
+// `TepCombine`'s unified `ObservableObject`, `ObservableObjectPublisher`, and `@Published`.
 
 // MARK: - Dynamic Member Binding Wrapper for @StateObject / @ObservedObject / @EnvironmentObject
 
 @dynamicMemberLookup
 @MainActor
-public struct ObservedObjectWrapper<ObjectType: ObservableObject> {
+public struct ObservedObjectWrapper<ObjectType: TepCombine.ObservableObject> {
     public let root: ObjectType
 
     public init(_ root: ObjectType) {
@@ -141,7 +37,7 @@ private final class ObjectSubscriptionBox {
     var subscribedObjectID: ObjectIdentifier?
     var unsubscribe: (() -> Void)?
 
-    func subscribe<T: ObservableObject>(to object: T, node: ViewNode) {
+    func subscribe<T: TepCombine.ObservableObject>(to object: T, node: ViewNode) {
         let objID = ObjectIdentifier(object)
         if subscribedObjectID == objID {
             return
@@ -197,7 +93,7 @@ private final class StateObjectLocation<ObjectType: AnyObject> {
 
 @propertyWrapper
 @MainActor
-public struct StateObject<ObjectType: ObservableObject>: StatePropertyInstallable {
+public struct StateObject<ObjectType: TepCombine.ObservableObject>: StatePropertyInstallable {
     private let location: StateObjectLocation<ObjectType>
 
     public init(wrappedValue thunk: @autoclosure @escaping @MainActor () -> ObjectType) {
@@ -230,7 +126,7 @@ public struct StateObject<ObjectType: ObservableObject>: StatePropertyInstallabl
 
 @propertyWrapper
 @MainActor
-public struct ObservedObject<ObjectType: ObservableObject>: StatePropertyInstallable {
+public struct ObservedObject<ObjectType: TepCombine.ObservableObject>: StatePropertyInstallable {
     public var wrappedValue: ObjectType
 
     public init(wrappedValue: ObjectType) {
@@ -267,7 +163,7 @@ private final class EnvironmentObjectLocation<ObjectType: AnyObject> {
 
 @propertyWrapper
 @MainActor
-public struct EnvironmentObject<ObjectType: ObservableObject>: StatePropertyInstallable, EnvironmentPropertyInstallable {
+public struct EnvironmentObject<ObjectType: TepCombine.ObservableObject>: StatePropertyInstallable, EnvironmentPropertyInstallable {
     private let location = EnvironmentObjectLocation<ObjectType>()
 
     public init() {}
@@ -302,7 +198,7 @@ public struct EnvironmentObject<ObjectType: ObservableObject>: StatePropertyInst
 }
 
 public extension View {
-    func environmentObject<T: ObservableObject>(_ object: T) -> EnvironmentModifierView<Self> {
+    func environmentObject<T: TepCombine.ObservableObject>(_ object: T) -> EnvironmentModifierView<Self> {
         EnvironmentModifierView(content: self) { env in
             env[T.self] = object
         }
