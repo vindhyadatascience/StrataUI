@@ -92,7 +92,7 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
 
     /// Common SF Symbols. Every glyph was checked by rendering it: Segoe Fluent Icons (`nil` where
     /// it has no faithful counterpart, e.g. `bookmark`, `map`) and Fluent UI System Icons at 20px
-    /// (`tools/symbols/*.json` map icon names to codepoints at the bundled fonts' revision).
+    /// (`Tools/symbols/*.json` map icon names to codepoints at the bundled fonts' revision).
     public static let table: [String: SemanticSymbol] = Dictionary(uniqueKeysWithValues: [
         entry("plus",                               "\u{E710}", "list-add-symbolic", "add", fluent: 0x0F109, filled: 0x0F109),
         entry("minus",                              "\u{E738}", "list-remove-symbolic", "remove", fluent: 0x0EBD0, filled: 0x0EBCA),

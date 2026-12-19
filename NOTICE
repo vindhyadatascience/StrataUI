@@ -35,5 +35,5 @@ Bundled Third-Party Assets
 - Fluent UI System Icons (`microsoft/fluentui-system-icons`, revision b9d852d),
   MIT License, Copyright (c) 2020 Microsoft Corporation.
   Fonts in Sources/StrataWinUI/WinUIHost/StrataWinUI.Host/Assets/Fonts (license:
-  FluentSystemIcons-LICENSE.txt there) and icon maps in tools/symbols.
+  FluentSystemIcons-LICENSE.txt there) and icon maps in Tools/symbols.
   SF Symbols are not bundled: StrataUI maps SF Symbol names only.

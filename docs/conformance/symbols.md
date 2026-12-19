@@ -20,7 +20,7 @@ StrataWinUI.Host bundles **Fluent UI System Icons** (MIT, `microsoft/fluentui-sy
 app's output. Icons use the 20px glyphs. Without the fonts, the host falls back to Segoe Fluent
 Icons (Windows 11) / Segoe MDL2 Assets (Windows 10).
 
-To map a new symbol, find the icon in `tools/symbols/FluentSystemIcons-*.json` (name → codepoint
+To map a new symbol, find the icon in `Tools/symbols/FluentSystemIcons-*.json` (name → codepoint
 at the bundled revision) and add an `entry` to `SemanticSymbol.table`; check the glyph by
 rendering it. When updating the fonts, update the JSON maps from the same revision and regenerate
 the codepoints. SF Symbols artwork is Apple's and only licensed for Apple platforms: Strata maps
