@@ -1137,28 +1137,38 @@ public sealed partial class StrataWinUIRenderer
                     {
                         if (node.Kind == "radialGradient")
                         {
-                            var radial = new RadialGradientBrush
-                            {
-                                Center = new Point(0.5, 0.5),
-                                GradientOrigin = new Point(0.5, 0.5),
-                                RadiusX = 0.5,
-                                RadiusY = 0.5,
-                            };
+                            // SwiftUI: center is a unit point; radii are in points, and the stops
+                            // run from startRadius to endRadius.
+                            var radial = new RadialGradientBrush();
+                            var start = node.RangeLower;
+                            var end = node.RangeUpper > start ? node.RangeUpper : start + 1;
                             foreach (var stop in stops)
                             {
                                 if (TryParseColor(stop.ColorHex, out var sc))
                                 {
-                                    radial.GradientStops.Add(new GradientStop { Color = sc, Offset = stop.Location });
+                                    radial.GradientStops.Add(new GradientStop { Color = sc, Offset = (start + stop.Location * (end - start)) / end });
                                 }
                             }
+                            void PlaceRadial()
+                            {
+                                var w = Math.Max(border.ActualWidth, 1);
+                                var h = Math.Max(border.ActualHeight, 1);
+                                var center = new Point((node.GradientStartX ?? 0.5), (node.GradientStartY ?? 0.5));
+                                radial.Center = center;
+                                radial.GradientOrigin = center;
+                                radial.RadiusX = end / w;
+                                radial.RadiusY = end / h;
+                            }
+                            PlaceRadial();
+                            border.SizeChanged += (_, _) => PlaceRadial();
                             border.Background = radial;
                         }
                         else
                         {
                             var brush = new LinearGradientBrush
                             {
-                                StartPoint = new Point(0, 0),
-                                EndPoint = new Point(1, 1),
+                                StartPoint = new Point(node.GradientStartX ?? 0.5, node.GradientStartY ?? 0),
+                                EndPoint = new Point(node.GradientEndX ?? 0.5, node.GradientEndY ?? 1),
                             };
                             foreach (var stop in stops)
                             {

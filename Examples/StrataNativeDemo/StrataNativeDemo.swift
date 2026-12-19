@@ -852,6 +852,29 @@ public struct StrataDecorationDemoView: View {
             .padding(12)
             .background(.background.secondary)
             .cornerRadius(12)
+            // Gradient direction and shadows (strata-637.5).
+            HStack(spacing: 16) {
+                LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 80, height: 40)
+                LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom)
+                    .frame(width: 80, height: 40)
+                RadialGradient(colors: [.yellow, .orange], center: .center, startRadius: 0, endRadius: 20)
+                    .frame(width: 40, height: 40)
+            }
+            HStack(spacing: 24) {
+                Text("Raised")
+                    .padding(12)
+                    .background(Color.orange)
+                    .cornerRadius(10)
+                    .shadow(color: .black.opacity(0.4), radius: 6, x: 0, y: 4)
+                Circle()
+                    .fill(Color.blue)
+                    .frame(width: 40, height: 40)
+                    .shadow(radius: 4)
+                Text("Glow")
+                    .shadow(color: .red, radius: 1, x: 2, y: 2)
+            }
+            .padding(8)
         }
         .padding(16)
     }

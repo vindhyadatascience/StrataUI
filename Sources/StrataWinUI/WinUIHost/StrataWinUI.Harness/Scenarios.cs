@@ -597,6 +597,41 @@ public static class Scenarios
                 "decor.card: every child of the decorated stack ('Card body') should render inside the card");
         }
         else ctx.Expect(false, "decor.card: the card stack has no background");
+
+        // decor.gradient-direction: LinearGradient runs from startPoint to endPoint; RadialGradient's
+        // endRadius is in points.
+        var borders = ctx.StrataElements().OfType<Border>().ToList();
+        var linear = borders.Select(b => b.Background).OfType<LinearGradientBrush>().ToList();
+        static bool At(Windows.Foundation.Point p, double x, double y) => Math.Abs(p.X - x) < 0.01 && Math.Abs(p.Y - y) < 0.01;
+        ctx.Expect(linear.Any(g => At(g.StartPoint, 0, 0.5) && At(g.EndPoint, 1, 0.5)),
+            "decor.gradient-direction: a .leading → .trailing gradient should run left to right");
+        ctx.Expect(linear.Any(g => At(g.StartPoint, 0.5, 0) && At(g.EndPoint, 0.5, 1)),
+            "decor.gradient-direction: a .top → .bottom gradient should run top to bottom");
+        ctx.Expect(borders.Select(b => b.Background).OfType<RadialGradientBrush>().Any(r => Math.Abs(r.RadiusX - 0.5) < 0.01 && At(r.Center, 0.5, 0.5)),
+            "decor.gradient-direction: a 40pt RadialGradient with endRadius 20 should reach its edges");
+
+        // decor.shadow: .shadow casts a drop shadow with the given blur, offset and color, shaped
+        // like what the view draws.
+        var shadows = ctx.StrataElements().OfType<Canvas>()
+            .Select(c => (canvas: c, visual: Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(c) as Microsoft.UI.Composition.SpriteVisual))
+            .Where(s => s.visual is { IsVisible: true, Shadow: Microsoft.UI.Composition.DropShadow })
+            .Select(s => (s.canvas, s.visual, shadow: (Microsoft.UI.Composition.DropShadow)s.visual!.Shadow)).ToList();
+        ctx.Expect(shadows.Count == 3, $"decor.shadow: three views have .shadow (found {shadows.Count} shadows)");
+        if (ctx.TextBlockWith("Raised") is { } raised && FindAncestor<Border>(raised, b => b.Background is not null) is { } raisedCard)
+        {
+            var host = VisualTreeHelper.GetParent(raisedCard) as Grid;
+            var s = shadows.FirstOrDefault(x => ReferenceEquals(VisualTreeHelper.GetParent(x.canvas), host));
+            ctx.Expect(s.shadow is { } sh && sh.BlurRadius == 12 && sh.Offset.Y == 4 && sh.Color.A is > 90 and < 115 && sh.Mask is not null,
+                $"decor.shadow: the card's shadow should blur 12 (radius 6), drop 4pt, be 40% black and rounded (blur {s.shadow?.BlurRadius}, y {s.shadow?.Offset.Y}, alpha {s.shadow?.Color.A})");
+            ctx.Expect(s.visual is { } v && Math.Abs(v.Size.X - raisedCard.ActualWidth) < 1 && Math.Abs(v.Size.Y - raisedCard.ActualHeight) < 1,
+                "decor.shadow: the card's shadow should match the card's size");
+        }
+        else ctx.Expect(false, "decor.shadow: the 'Raised' card has no background");
+        if (ctx.TextBlockWith("Glow") is { } glow)
+        {
+            ctx.Expect(shadows.Any(x => x.shadow.Mask is Microsoft.UI.Composition.CompositionBrush && x.shadow.Offset.X == 2 && x.visual.Size.X == (float)glow.ActualWidth),
+                "decor.shadow: the text's shadow follows the text, offset 2pt");
+        }
         await ctx.CaptureAsync("decor");
     }
 

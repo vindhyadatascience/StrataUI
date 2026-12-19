@@ -86,6 +86,16 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let foregroundHex: String?
     public let backgroundHex: String?
     public let fillHex: String?
+    /// LinearGradient start/end (RadialGradient: center in start) as unit points.
+    public let gradientStartX: Double?
+    public let gradientStartY: Double?
+    public let gradientEndX: Double?
+    public let gradientEndY: Double?
+    /// .shadow(color:radius:x:y:)
+    public let shadowHex: String?
+    public let shadowRadius: Double?
+    public let shadowX: Double?
+    public let shadowY: Double?
     public let borderHex: String?
     public let borderWidth: Double?
     public let shapeKind: String?
@@ -193,6 +203,14 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         // Colors are `#AARRGGBB` or `theme:<FluentBrushKey>` (follows light/dark).
         self.backgroundHex = p.backgroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.fillHex = p.color.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.gradientStartX = p.gradientStart?.x
+        self.gradientStartY = p.gradientStart?.y
+        self.gradientEndX = p.gradientEnd?.x
+        self.gradientEndY = p.gradientEnd?.y
+        self.shadowHex = p.shadowRadius == nil ? nil : p.shadowColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        self.shadowRadius = p.shadowRadius
+        self.shadowX = p.shadowRadius == nil ? nil : p.shadowX
+        self.shadowY = p.shadowRadius == nil ? nil : p.shadowY
         self.borderHex = p.borderColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
         self.borderWidth = p.borderWidth
         self.shapeKind = p.shapeKind
