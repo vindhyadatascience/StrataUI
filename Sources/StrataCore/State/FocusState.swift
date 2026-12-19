@@ -132,4 +132,23 @@ public extension View {
             }
         )
     }
+
+    func focused<Value: Hashable>(
+        _ binding: FocusState<Value>.Binding,
+        equals value: Value
+    ) -> FocusedModifierView<Self> {
+        FocusedModifierView(
+            content: self,
+            isFocused: binding.wrappedValue == value,
+            onFocusChange: { focused in
+                if focused {
+                    binding.wrappedValue = value
+                } else if let boolValue = value as? Bool,
+                          binding.wrappedValue == value,
+                          let flipped = (!boolValue) as? Value {
+                    binding.wrappedValue = flipped
+                }
+            }
+        )
+    }
 }

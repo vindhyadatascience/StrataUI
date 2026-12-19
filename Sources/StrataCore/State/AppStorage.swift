@@ -299,6 +299,86 @@ public struct AppStorage<Value> {
             }
         )
     }
+
+    nonisolated public init(_ key: String, store: (any PreferencesStore)? = nil) where Value == Bool? {
+        self.hasExplicitStore = store != nil
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: store,
+            read: { store, key in store.bool(forKey: key) },
+            write: { store, value, key in
+                if let value { store.set(value, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    nonisolated public init(_ key: String, store: (any PreferencesStore)? = nil) where Value == Int? {
+        self.hasExplicitStore = store != nil
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: store,
+            read: { store, key in store.integer(forKey: key) },
+            write: { store, value, key in
+                if let value { store.set(value, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    nonisolated public init(_ key: String, store: (any PreferencesStore)? = nil) where Value == Double? {
+        self.hasExplicitStore = store != nil
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: store,
+            read: { store, key in store.double(forKey: key) },
+            write: { store, value, key in
+                if let value { store.set(value, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    nonisolated public init(_ key: String, store: (any PreferencesStore)? = nil) where Value == URL? {
+        self.hasExplicitStore = store != nil
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: store,
+            read: { store, key in store.string(forKey: key).flatMap(URL.init(string:)) },
+            write: { store, value, key in
+                if let value { store.set(value.absoluteString, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    nonisolated public init<R>(_ key: String, store: (any PreferencesStore)? = nil)
+    where Value == R?, R: RawRepresentable, R.RawValue == String {
+        self.hasExplicitStore = store != nil
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: store,
+            read: { store, key in store.string(forKey: key).flatMap { R(rawValue: $0) } },
+            write: { store, value, key in
+                if let value { store.set(value.rawValue, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    nonisolated public init<R>(_ key: String, store: (any PreferencesStore)? = nil)
+    where Value == R?, R: RawRepresentable, R.RawValue == Int {
+        self.hasExplicitStore = store != nil
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: store,
+            read: { store, key in store.integer(forKey: key).flatMap { R(rawValue: $0) } },
+            write: { store, value, key in
+                if let value { store.set(value.rawValue, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
 }
 
 extension AppStorage: StatePropertyInstallable, EnvironmentPropertyInstallable {
@@ -417,6 +497,80 @@ public struct SceneStorage<Value> {
             read: { store, key in store.string(forKey: key) },
             write: { store, value, key in
                 if let value { store.set(value, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    nonisolated public init(_ key: String) where Value == Bool? {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: nil,
+            read: { store, key in store.bool(forKey: key) },
+            write: { store, value, key in
+                if let value { store.set(value, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    nonisolated public init(_ key: String) where Value == Int? {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: nil,
+            read: { store, key in store.integer(forKey: key) },
+            write: { store, value, key in
+                if let value { store.set(value, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    nonisolated public init(_ key: String) where Value == Double? {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: nil,
+            read: { store, key in store.double(forKey: key) },
+            write: { store, value, key in
+                if let value { store.set(value, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    nonisolated public init(_ key: String) where Value == URL? {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: nil,
+            read: { store, key in store.string(forKey: key).flatMap(URL.init(string:)) },
+            write: { store, value, key in
+                if let value { store.set(value.absoluteString, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    nonisolated public init<R>(_ key: String)
+    where Value == R?, R: RawRepresentable, R.RawValue == String {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: nil,
+            read: { store, key in store.string(forKey: key).flatMap { R(rawValue: $0) } },
+            write: { store, value, key in
+                if let value { store.set(value.rawValue, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    nonisolated public init<R>(_ key: String)
+    where Value == R?, R: RawRepresentable, R.RawValue == Int {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: nil,
+            read: { store, key in store.integer(forKey: key).flatMap { R(rawValue: $0) } },
+            write: { store, value, key in
+                if let value { store.set(value.rawValue, forKey: key) } else { store.removeValue(forKey: key) }
             }
         )
     }

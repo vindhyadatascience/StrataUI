@@ -262,6 +262,10 @@ public struct Binding<Value> {
         self.setter = set
     }
 
+    public init(projectedValue: Binding<Value>) {
+        self = projectedValue
+    }
+
     public static func constant(_ value: Value) -> Binding<Value> {
         Binding(get: { value }, set: { _ in })
     }

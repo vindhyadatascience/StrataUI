@@ -28,6 +28,10 @@ public struct Text: _BuiltinView {
         self.content = String(content)
     }
 
+    nonisolated public init<F: FormatStyle>(_ input: F.FormatInput, format: F) where F.FormatOutput == String {
+        self.content = format.format(input)
+    }
+
     nonisolated public init(_ date: Date, style: Text.DateStyle) {
         let formatter = DateFormatter()
         switch style {

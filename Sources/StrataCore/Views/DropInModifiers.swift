@@ -34,6 +34,8 @@ public struct ListStyleDescriptor: Equatable, Hashable, Sendable {
     public static let automatic = ListStyleDescriptor(name: "automatic")
     public static let plain = ListStyleDescriptor(name: "plain")
     public static let inset = ListStyleDescriptor(name: "inset")
+    public static let insetGrouped = ListStyleDescriptor(name: "insetGrouped")
+    public static let grouped = ListStyleDescriptor(name: "grouped")
     public static let sidebar = ListStyleDescriptor(name: "sidebar")
 }
 
@@ -158,9 +160,14 @@ public enum ToolbarItemPlacement: String, Equatable, Hashable, Sendable {
     case secondaryAction
     case cancellationAction
     case confirmationAction
+    case destructiveAction
     case navigation
+    case navigationBarLeading
+    case navigationBarTrailing
     case principal
+    case status
     case bottomBar
+    case keyboard
 }
 
 public struct ToolbarItem<Content: View>: View {

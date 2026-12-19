@@ -2043,3 +2043,268 @@ public extension View {
         return self
     }
 }
+
+// MARK: - Conformance Corpus SwiftUI API Wave (AnyShapeStyle, SymbolVariants, PreviewProvider, NavigationView, Bar Visibility, ScenePadding, SearchFieldPlacement, IndexSet Collection Helpers)
+
+public struct AnyShapeStyle: ShapeStyle, Sendable {
+    public let resolvedColorValue: ColorValue?
+
+    nonisolated public init<S: ShapeStyle>(_ style: S) {
+        self.resolvedColorValue = style.resolvedColorValue
+    }
+}
+
+public struct SymbolVariants: Equatable, Hashable, Sendable {
+    public let name: String
+
+    nonisolated public init(name: String) {
+        self.name = name
+    }
+
+    nonisolated public static let none = SymbolVariants(name: "none")
+    nonisolated public static let circle = SymbolVariants(name: "circle")
+    nonisolated public static let square = SymbolVariants(name: "square")
+    nonisolated public static let rectangle = SymbolVariants(name: "rectangle")
+    nonisolated public static let fill = SymbolVariants(name: "fill")
+    nonisolated public static let slash = SymbolVariants(name: "slash")
+
+    nonisolated public var circle: SymbolVariants { SymbolVariants(name: "\(name).circle") }
+    nonisolated public var square: SymbolVariants { SymbolVariants(name: "\(name).square") }
+    nonisolated public var rectangle: SymbolVariants { SymbolVariants(name: "\(name).rectangle") }
+    nonisolated public var fill: SymbolVariants { SymbolVariants(name: "\(name).fill") }
+    nonisolated public var slash: SymbolVariants { SymbolVariants(name: "\(name).slash") }
+}
+
+public struct SearchFieldPlacement: Equatable, Hashable, Sendable {
+    public enum NavigationBarDrawerDisplayMode: String, Equatable, Hashable, Sendable {
+        case automatic
+        case always
+    }
+
+    public let name: String
+
+    nonisolated public init(name: String) {
+        self.name = name
+    }
+
+    nonisolated public static let automatic = SearchFieldPlacement(name: "automatic")
+    nonisolated public static let toolbar = SearchFieldPlacement(name: "toolbar")
+    nonisolated public static let sidebar = SearchFieldPlacement(name: "sidebar")
+    nonisolated public static let navigationBarDrawer = SearchFieldPlacement(name: "navigationBarDrawer")
+    nonisolated public static func navigationBarDrawer(
+        displayMode: NavigationBarDrawerDisplayMode
+    ) -> SearchFieldPlacement {
+        SearchFieldPlacement(name: "navigationBarDrawer(\(displayMode.rawValue))")
+    }
+}
+
+public enum TextInputAutocapitalization: String, Equatable, Hashable, Sendable {
+    case never
+    case words
+    case sentences
+    case characters
+}
+
+public enum ToolbarPlacement: String, Equatable, Hashable, Sendable {
+    case automatic
+    case navigationBar
+    case tabBar
+    case bottomBar
+    case windowToolbar
+}
+
+public struct ScenePadding: Equatable, Hashable, Sendable {
+    public let name: String
+    nonisolated public static let minimum = ScenePadding(name: "minimum")
+    nonisolated public static let navigationBar = ScenePadding(name: "navigationBar")
+}
+
+// MARK: - Legacy NavigationView & Navigation Bar Modifiers
+
+public struct NavigationBarItem: Sendable {
+    public enum TitleDisplayMode: String, Equatable, Hashable, Sendable {
+        case automatic
+        case inline
+        case large
+    }
+}
+
+public struct NavigationView<Content: View>: View {
+    public let content: Content
+
+    public init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    public var body: some View {
+        NavigationStack {
+            content
+        }
+    }
+}
+
+public struct NavigationViewStyleDescriptor: Equatable, Hashable, Sendable {
+    public let name: String
+    nonisolated public static let automatic = NavigationViewStyleDescriptor(name: "automatic")
+    nonisolated public static let stack = NavigationViewStyleDescriptor(name: "stack")
+    nonisolated public static let columns = NavigationViewStyleDescriptor(name: "columns")
+}
+
+// MARK: - PreviewProvider & Preview Modifiers
+
+@MainActor @preconcurrency
+public protocol PreviewProvider {
+    associatedtype Previews: View
+    @ViewBuilder static var previews: Self.Previews { get }
+}
+
+public enum PreviewLayout: Equatable, Hashable, Sendable {
+    case device
+    case sizeThatFits
+    case fixed(width: CGFloat, height: CGFloat)
+}
+
+public struct PreviewDevice: RawRepresentable, Equatable, Hashable, Sendable, ExpressibleByStringLiteral {
+    public let rawValue: String
+
+    nonisolated public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    nonisolated public init(stringLiteral value: String) {
+        self.rawValue = value
+    }
+}
+
+public enum InterfaceOrientation: String, Equatable, Hashable, Sendable, CaseIterable {
+    case portrait
+    case portraitUpsideDown
+    case landscapeLeft
+    case landscapeRight
+}
+
+public extension View {
+    func symbolVariant(_ variant: SymbolVariants) -> Self {
+        _ = variant
+        return self
+    }
+
+    func navigationBarTitle(_ title: String) -> ModifierView<Self> {
+        navigationTitle(title)
+    }
+
+    func navigationBarTitle(_ title: Text) -> ModifierView<Self> {
+        navigationTitle(title.content)
+    }
+
+    func navigationBarTitle(
+        _ title: String,
+        displayMode: NavigationBarItem.TitleDisplayMode
+    ) -> ModifierView<Self> {
+        _ = displayMode
+        return navigationTitle(title)
+    }
+
+    func navigationBarTitle(
+        _ title: Text,
+        displayMode: NavigationBarItem.TitleDisplayMode
+    ) -> ModifierView<Self> {
+        _ = displayMode
+        return navigationTitle(title.content)
+    }
+
+    func navigationBarTitleDisplayMode(_ displayMode: NavigationBarItem.TitleDisplayMode) -> Self {
+        _ = displayMode
+        return self
+    }
+
+    func navigationBarItems<L: View>(leading: L) -> ToolbarModifierView<Self, ToolbarItem<L>> {
+        toolbar {
+            ToolbarItem(placement: .navigationBarLeading) { leading }
+        }
+    }
+
+    func navigationBarItems<T: View>(trailing: T) -> ToolbarModifierView<Self, ToolbarItem<T>> {
+        toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) { trailing }
+        }
+    }
+
+    func navigationBarItems<L: View, T: View>(
+        leading: L,
+        trailing: T
+    ) -> ToolbarModifierView<Self, TupleView<ToolbarItem<L>, ToolbarItem<T>>> {
+        toolbar {
+            ToolbarItem(placement: .navigationBarLeading) { leading }
+            ToolbarItem(placement: .navigationBarTrailing) { trailing }
+        }
+    }
+
+    func navigationViewStyle(_ style: NavigationViewStyleDescriptor) -> Self {
+        _ = style
+        return self
+    }
+
+    func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> Self {
+        _ = (visibility, bars)
+        return self
+    }
+
+    func scenePadding(_ edges: Edge.Set = .all) -> ModifierView<Self> {
+        padding(edges, 16)
+    }
+
+    func scenePadding(_ padding: ScenePadding, edges: Edge.Set = .all) -> ModifierView<Self> {
+        _ = padding
+        return self.padding(edges, 16)
+    }
+
+    func textInputAutocapitalization(_ autocapitalization: TextInputAutocapitalization?) -> Self {
+        _ = autocapitalization
+        return self
+    }
+
+    func previewLayout(_ value: PreviewLayout) -> Self {
+        _ = value
+        return self
+    }
+
+    func previewDevice(_ value: PreviewDevice?) -> Self {
+        _ = value
+        return self
+    }
+
+    func previewDisplayName(_ value: String?) -> Self {
+        _ = value
+        return self
+    }
+
+    func previewInterfaceOrientation(_ value: InterfaceOrientation) -> Self {
+        _ = value
+        return self
+    }
+}
+
+// MARK: - SwiftUI Collection IndexSet Helpers (.onDelete / .onMove)
+
+public extension RangeReplaceableCollection where Self: MutableCollection, Index == Int {
+    mutating func remove(atOffsets offsets: IndexSet) {
+        for index in offsets.sorted(by: >) where indices.contains(index) {
+            remove(at: index)
+        }
+    }
+}
+
+public extension MutableCollection where Self: RangeReplaceableCollection, Index == Int {
+    mutating func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        let validSource = source.filter { indices.contains($0) }.sorted()
+        guard !validSource.isEmpty else { return }
+        let moving = validSource.map { self[$0] }
+        let removedBeforeDestination = validSource.filter { $0 < destination }.count
+        for index in validSource.reversed() {
+            remove(at: index)
+        }
+        let targetIndex = Swift.max(0, Swift.min(count, destination - removedBeforeDestination))
+        insert(contentsOf: moving, at: targetIndex)
+    }
+}

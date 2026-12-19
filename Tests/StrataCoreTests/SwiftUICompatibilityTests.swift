@@ -573,4 +573,191 @@ struct SwiftUICompatibilityTests {
         }
         #endif
     }
+
+    @Test("Conformance corpus Wave A: TabView outer .environmentObject, FormatStyle Text, data List, ForEach($items), Optional RawRepresentable @AppStorage, PreviewProvider, NavigationView, AnyShapeStyle, overloads & IndexSet helpers")
+    func conformanceCorpusWaveA() {
+        // 1. strata-637.11: TabView preserves .environmentObject & .environment applied outside .tabItem
+        final class TabCartStore: StrataCore.ObservableObject {
+            @StrataCore.Published var itemCount = 3
+        }
+
+        struct CartTabBody: View {
+            @EnvironmentObject var cart: TabCartStore
+            @Environment(\.colorScheme) var scheme
+            var body: some View {
+                Text("Cart: \(cart.itemCount) (\(scheme.rawValue))")
+            }
+        }
+
+        let cartStore = TabCartStore()
+        let tabBackend = MockBackend(autoFlush: true)
+        let tabReconciler = Reconciler(backend: tabBackend)
+        tabReconciler.mount(
+            TabView {
+                CartTabBody()
+                    .tabItem { Label("Cart", systemImage: "cart") }
+                    .environmentObject(cartStore)
+                    .environment(\.colorScheme, .dark)
+            }
+        )
+        #expect(tabBackend.widgets.values.contains { $0.descriptor.properties.text == "Cart: 3 (dark)" })
+
+        // 2. strata-7f4.7: Text(_:format:) with Foundation FormatStyle (.currency, .percent)
+        let priceText = Text(12.5, format: .currency(code: "USD"))
+        let pctText = Text(0.42, format: .percent)
+        #expect(priceText.content.contains("12.50") || priceText.content.contains("12,50"))
+        #expect(pctText.content.contains("42"))
+
+        // 3. strata-7f4.9: ForEach($items) { $item in } + Binding.init(projectedValue:) (SE-0293)
+        struct ToDoItem: Identifiable, Equatable {
+            let id: String
+            var title: String
+            var done: Bool
+        }
+
+        struct ToDoListView: View {
+            @Binding var items: [ToDoItem]
+            var body: some View {
+                VStack {
+                    ForEach($items) { $todo in
+                        Toggle(todo.title, isOn: $todo.done)
+                    }
+                }
+            }
+        }
+
+        var todos = [
+            ToDoItem(id: "a", title: "Buy milk", done: false),
+            ToDoItem(id: "b", title: "Ship StrataUI", done: false),
+        ]
+        let todosBinding = Binding(get: { todos }, set: { todos = $0 })
+        let feBackend = MockBackend(autoFlush: true)
+        let feReconciler = Reconciler(backend: feBackend)
+        feReconciler.mount(ToDoListView(items: todosBinding))
+        let toggleWidgets = feBackend.widgets.values
+            .filter { $0.descriptor.kind == .toggle }
+            .sorted { $0.handle.rawValue < $1.handle.rawValue }
+        #expect(toggleWidgets.count == 2)
+        feBackend.setToggle(toggleWidgets[1].handle, isOn: true)
+        #expect(todos[1].done == true)
+        #expect(todos[0].done == false)
+
+        // 4. strata-7f4.8: Data-driven List initializers
+        let listBackend = MockBackend(autoFlush: true)
+        let listReconciler = Reconciler(backend: listBackend)
+        var selectedID: String? = "a"
+        let selBinding = Binding(get: { selectedID }, set: { selectedID = $0 })
+        listReconciler.mount(
+            VStack {
+                List(todos) { item in Text(item.title) }
+                List(todos, id: \.id) { item in Text("id:\(item.title)") }
+                List(todos, selection: selBinding) { item in Text("sel:\(item.title)") }
+                List(todosBinding) { $item in Text("bind:\(item.title)") }
+            }
+        )
+        #expect(listBackend.widgets.values.contains { $0.descriptor.properties.text == "Buy milk" })
+        #expect(listBackend.widgets.values.contains { $0.descriptor.properties.text == "id:Ship StrataUI" })
+        #expect(listBackend.widgets.values.contains { $0.descriptor.properties.text == "bind:Buy milk" })
+
+        // 5. strata-7f4.12: @AppStorage with Optional RawRepresentable
+        enum LayoutChoice: String { case twoCol, threeCol }
+        let prefStore = InMemoryPreferencesStore()
+        struct LayoutSettingsView: View {
+            @AppStorage("layout.choice") var choice: LayoutChoice?
+            var body: some View {
+                VStack {
+                    Text(choice?.rawValue ?? "unset")
+                    Button("Set Three") { choice = .threeCol }
+                    Button("Clear") { choice = nil }
+                }
+            }
+        }
+        let prefBackend = MockBackend(autoFlush: true)
+        let prefReconciler = Reconciler(backend: prefBackend)
+        prefReconciler.mount(LayoutSettingsView().environment(\.preferencesStore, prefStore))
+        #expect(prefBackend.widgets.values.contains { $0.descriptor.properties.text == "unset" })
+        if let setBtn = prefBackend.widgets.values.first(where: { $0.descriptor.properties.title == "Set Three" }) {
+            prefBackend.tap(setBtn.handle)
+        }
+        #expect(prefStore.string(forKey: "layout.choice") == "threeCol")
+        #expect(prefBackend.widgets.values.contains { $0.descriptor.properties.text == "threeCol" })
+        if let clearBtn = prefBackend.widgets.values.first(where: { $0.descriptor.properties.title == "Clear" }) {
+            prefBackend.tap(clearBtn.handle)
+        }
+        #expect(prefStore.string(forKey: "layout.choice") == nil)
+        #expect(prefBackend.widgets.values.contains { $0.descriptor.properties.text == "unset" })
+
+        // 6. strata-7f4.14: Collection remove(atOffsets:) and move(fromOffsets:toOffset:)
+        var letters = ["A", "B", "C", "D"]
+        letters.move(fromOffsets: IndexSet(integer: 0), toOffset: 3)
+        #expect(letters == ["B", "C", "A", "D"])
+        letters.remove(atOffsets: IndexSet([1, 3]))
+        #expect(letters == ["B", "A"])
+
+        // 7. strata-7f4.3, 7f4.6, 7f4.10, 7f4.11, 7f4.13:
+        //    PreviewProvider, NavigationView/bar modifiers, AnyShapeStyle, SymbolVariants,
+        //    .listStyle(.insetGrouped/.grouped), .toolbar(_:for:), .scenePadding(),
+        //    .alert(presenting:), .searchable(prompt: Text), .focused(nonOptional, equals:),
+        //    .textInputAutocapitalization
+        struct CorpusPreview: PreviewProvider {
+            static var previews: some View {
+                Text("Preview")
+                    .previewLayout(.sizeThatFits)
+                    .previewDevice("iPhone 16")
+                    .previewDisplayName("Compact")
+                    .previewInterfaceOrientation(.landscapeLeft)
+            }
+        }
+
+        struct CorpusAlertPayload { let detail: String }
+        enum FocusField: Hashable { case search }
+
+        struct CorpusScreen: View {
+            @State private var query = ""
+            @State private var showAlert = true
+            @FocusState private var isSearchFocused: Bool
+            @FocusState private var activeField: FocusField?
+            let payload: CorpusAlertPayload? = CorpusAlertPayload(detail: "Network offline")
+
+            var body: some View {
+                NavigationView {
+                    List {
+                        TextField("Filter", text: $query)
+                            .textInputAutocapitalization(.never)
+                            .focused($isSearchFocused, equals: true)
+                            .focused($activeField, equals: .search)
+                            .foregroundStyle(AnyShapeStyle(.tint))
+                        Image(systemName: "cart")
+                            .symbolVariant(.fill)
+                    }
+                    .listStyle(.insetGrouped)
+                    .scenePadding()
+                    .scenePadding(.minimum, edges: .horizontal)
+                    .navigationBarTitle("Items", displayMode: .inline)
+                    .navigationBarTitleDisplayMode(.large)
+                    .navigationBarItems(leading: Text("Edit"), trailing: Button("Add") {})
+                    .toolbar(.hidden, for: .tabBar, .navigationBar)
+                    .toolbar {
+                        ToolbarItem(placement: .keyboard) {
+                            Button("Done") {}
+                        }
+                    }
+                    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Find items"))
+                    .alert("Error", isPresented: $showAlert, presenting: payload) { item in
+                        Button("OK") { _ = item.detail }
+                    } message: { item in
+                        Text(item.detail)
+                    }
+                }
+                .navigationViewStyle(.stack)
+            }
+        }
+
+        let corpusBackend = MockBackend(autoFlush: true)
+        let corpusReconciler = Reconciler(backend: corpusBackend)
+        corpusReconciler.mount(CorpusScreen())
+        #expect(corpusBackend.widgets.values.contains { $0.descriptor.kind == .alert && $0.descriptor.properties.alertMessage == "Network offline" })
+        #expect(corpusBackend.widgets.values.contains { $0.descriptor.properties.placeholder == "Find items" })
+        _ = CorpusPreview.previews
+    }
 }
