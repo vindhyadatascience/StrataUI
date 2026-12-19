@@ -32,6 +32,9 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_search_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_split_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
@@ -40,6 +43,7 @@ public static class Scenarios
         ["spacer"] = new Scenario("spacer", strata_demo_create_winui_spacer_session, CheckSpacerAsync),
         ["grid"] = new Scenario("grid", strata_demo_create_winui_grid_session, CheckGridAsync),
         ["search"] = new Scenario("search", strata_demo_create_winui_search_session, CheckSearchAsync),
+        ["split"] = new Scenario("split", strata_demo_create_winui_split_session, CheckSplitAsync),
         ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -228,6 +232,59 @@ public static class Scenarios
             await ctx.CaptureAsync("filtered");
         }
         else ctx.Expect(false, "search.filter: the box has no text input");
+    }
+
+    /// <summary>
+    /// StrataSplitViewDemoView: a NavigationSplitView sidebar List wrapped in a Group with
+    /// .navigationTitle/.toolbar shows its rows, and choosing one drives the detail column
+    /// (strata-637.12, docs/conformance/split-view.md).
+    /// </summary>
+    private static async Task CheckSplitAsync(HarnessContext ctx)
+    {
+        // split.sidebar-items: all three categories are visible in the sidebar.
+        foreach (var name in new[] { "Food", "Drinks", "Desserts" }) ctx.ExpectText(name);
+        ctx.ExpectText("Pick a category");
+        ctx.Expect(ctx.HasText("Cart (0)"), "split.toolbar: the sidebar's toolbar button should be visible");
+        if (ctx.BoundsOfText("Food") is { } food && ctx.BoundsOfText("Pick a category") is { } detail)
+        {
+            ctx.Expect(food.Right <= detail.Left, $"split.columns: the sidebar should be left of the detail ({food.Right:F0} vs {detail.Left:F0})");
+            var rootBounds = ctx.BoundsOf(ctx.Root);
+            ctx.Expect(detail.Top > rootBounds.Height / 4 && detail.Left > food.Right + 40,
+                $"split.columns: a non-greedy detail view should be centered in its column (at {detail.Left:F0},{detail.Top:F0})");
+        }
+        await ctx.CaptureAsync("initial");
+
+        // split.select: choosing 'Drinks' updates the selection binding and the detail column.
+        var drinks = ctx.TextBlockWith("Drinks");
+        var row = drinks is null ? null
+            : (UIElement?)FindAncestor<ListViewItem>(drinks, _ => true) ?? FindAncestor<ButtonBase>(drinks, _ => true);
+        if (row is not null)
+        {
+            if (row is ListViewItem lvi && ItemsControl.ItemsControlFromItemContainer(lvi) is ListViewBase list)
+            {
+                list.SelectedItem = list.ItemFromContainer(lvi);
+                await Task.Delay(150);
+            }
+            else await ctx.InvokeAsync(row, "sidebar row Drinks");
+            await Task.Delay(400);
+            ctx.ExpectText("Showing Drinks");
+
+            // split.rows: rows span the sidebar with leading labels; only the selected one is filled.
+            Button? RowOf(string label) => ctx.TextBlockWith(label) is { } t ? FindAncestor<Button>(t, _ => true) : null;
+            if (RowOf("Food") is { } foodRow && RowOf("Drinks") is { } drinksRow && RowOf("Desserts") is { } dessertsRow)
+            {
+                var f = ctx.BoundsOf(foodRow); var d = ctx.BoundsOf(dessertsRow);
+                ctx.Expect(Math.Abs(f.Width - d.Width) <= 1 && f.Width >= 150,
+                    $"split.rows: rows should share the sidebar's width (Food {f.Width:F0}, Desserts {d.Width:F0})");
+                ctx.Expect(foodRow.HorizontalContentAlignment == HorizontalAlignment.Left, "split.rows: row labels should be leading-aligned");
+                bool Filled(Button b) => b.Background is not SolidColorBrush { Color.A: 0 };
+                ctx.Expect(Filled(drinksRow) && !Filled(foodRow) && !Filled(dessertsRow),
+                    "split.rows: only the selected row (Drinks) should be highlighted");
+            }
+            else ctx.Expect(false, "split.rows: sidebar rows are not buttons");
+            await ctx.CaptureAsync("selected");
+        }
+        else ctx.Expect(false, "split.select: no selectable row for 'Drinks'");
     }
 
     private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject

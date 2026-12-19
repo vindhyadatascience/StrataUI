@@ -632,3 +632,70 @@ public func strata_demo_create_android_search_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// A NavigationSplitView sidebar shaped like the corpus's NavigationStackExample menu
+/// (strata-637.12): `List(selection:)` of `NavigationLink(value:)` rows inside a Group that
+/// carries `.navigationTitle` and `.toolbar`; the detail column follows the selection.
+/// Platform-neutral cases `split.*` in docs/conformance/split-view.md.
+public struct StrataSplitViewDemoView: View {
+    public enum Category: String, CaseIterable, Hashable, Identifiable {
+        case food = "Food", drinks = "Drinks", desserts = "Desserts"
+        public var id: String { rawValue }
+        var symbol: String {
+            switch self {
+            case .food: return "fork.knife"
+            case .drinks: return "cup.and.saucer"
+            case .desserts: return "birthday.cake"
+            }
+        }
+    }
+
+    @State private var selection: Category?
+    @State private var cartTaps = 0
+
+    public init() {}
+
+    public var body: some View {
+        NavigationSplitView {
+            Group {
+                List(Category.allCases, selection: $selection) { category in
+                    NavigationLink(value: category) {
+                        Label(category.rawValue, systemImage: category.symbol)
+                    }
+                }
+            }
+            .navigationTitle("Menu")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Cart (\(cartTaps))") { cartTaps += 1 }
+                }
+            }
+        } detail: {
+            if let selection {
+                Text("Showing \(selection.rawValue)")
+            } else {
+                Text("Pick a category")
+            }
+        }
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataSplitViewDemoView`.
+@_cdecl("strata_demo_create_winui_split_session")
+public func strata_demo_create_winui_split_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataSplitViewDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataSplitViewDemoView`.
+@_cdecl("strata_demo_create_android_split_session")
+public func strata_demo_create_android_split_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataSplitViewDemoView()
+        }
+    } ?? 0
+}

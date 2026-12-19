@@ -1,0 +1,19 @@
+# NavigationSplitView sidebar (`split.*`)
+
+Platform-neutral cases using `StrataSplitViewDemoView` (`Examples/StrataNativeDemo`), shaped like
+the corpus's NavigationStackExample menu: a sidebar `List(Category.allCases, selection:)` of
+`NavigationLink(value:)` rows with `Label`s, inside a `Group` that carries `.navigationTitle("Menu")`
+and a `.toolbar` button; the detail column shows "Pick a category" or "Showing <name>".
+
+| Case | Expectation (SwiftUI) | WinUI 3 | Android |
+| --- | --- | --- | --- |
+| `split.sidebar-items` | Food, Drinks and Desserts are visible in a sidebar beside the detail, at any desktop window width. | harness `split` | not run |
+| `split.toolbar` | The sidebar's toolbar button ("Cart (0)") is visible. | harness `split` (shown under the list, not in a title bar) | not run |
+| `split.columns` | A non-greedy detail view is centered in the detail column. | harness `split` | not run |
+| `split.select` | Choosing Drinks sets the `selection` binding: the detail shows "Showing Drinks". A `NavigationLink(value:)` in a `List(selection:)` selects its value instead of pushing it. | harness `split`; StrataCore test `ListSelectionLinkTests` | not run |
+| `split.rows` | Rows span the sidebar with leading content and no button chrome; only the selected row is highlighted. | harness `split` | not run |
+
+Entry points: `strata_demo_create_winui_split_session`, `strata_demo_create_android_split_session`.
+
+Not covered yet: the "Menu" title (strata-637.6), SF Symbol glyphs beyond the small built-in table
+(rows show a placeholder icon), and toolbar items in a title bar.

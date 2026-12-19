@@ -205,6 +205,7 @@ public sealed partial class StrataWinUIRenderer
             if (node.Children is { Count: > 0 } children) ApplyChildAlignment(node, children);
         }
         ApplyRootAlignment();
+        SyncListRows();
         SyncGridsAndTables();
         SyncPresentations();
     }
@@ -320,8 +321,9 @@ public sealed partial class StrataWinUIRenderer
     private void ApplyChildAlignment(StrataWinUIWidgetNode parent, IReadOnlyList<ulong> childHandles)
     {
         var wraps = parent.Kind is "group" or "searchBar" || IsPresentationKind(parent.Kind); // child fills the wrapper
-        var alignX = parent.Kind is "vStack" or "zStack" or "window" || wraps;
-        var alignY = parent.Kind is "hStack" or "zStack" || wraps;
+        // A split view's columns center their content like a window, unless it takes all the space.
+        var alignX = parent.Kind is "vStack" or "zStack" or "window" or "navigationSplitView" || wraps;
+        var alignY = parent.Kind is "hStack" or "zStack" or "navigationSplitView" || wraps;
         if (!alignX && !alignY) return;
 
         if (parent.Kind is "vStack" or "hStack")
@@ -353,6 +355,14 @@ public sealed partial class StrataWinUIRenderer
                     ? VerticalAlignment.Stretch
                     : wraps ? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment);
             }
+        }
+
+        // The sidebar always fills its column; only the detail column centers its content.
+        if (parent.Kind == "navigationSplitView" && childHandles.Count > 0 &&
+            _elements.TryGetValue(childHandles[0], out var sidebar) && sidebar is FrameworkElement sidebarFe)
+        {
+            sidebarFe.HorizontalAlignment = HorizontalAlignment.Stretch;
+            sidebarFe.VerticalAlignment = VerticalAlignment.Stretch;
         }
     }
 
@@ -632,9 +642,14 @@ public sealed partial class StrataWinUIRenderer
                 return new ScrollViewer();
 
             case "navigationSplitView":
+                // A desktop NavigationSplitView keeps its sidebar beside the detail; Auto mode would
+                // hide it behind a hamburger below 1008px and lay the detail under the toggle.
                 return new NavigationView
                 {
-                    PaneDisplayMode = NavigationViewPaneDisplayMode.Auto,
+                    PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
+                    IsPaneToggleButtonVisible = false,
+                    IsPaneOpen = true,
+                    OpenPaneLength = 240,
                     IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
                     IsSettingsVisible = false,
                 };

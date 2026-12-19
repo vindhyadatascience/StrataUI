@@ -103,6 +103,11 @@ public struct EnvironmentValues {
     public var openWindow: OpenWindowAction = OpenWindowAction()
     public var openURL: OpenURLAction = OpenURLAction()
     var navigationCoordinator: NavigationCoordinator? = nil
+    /// Set by a `List(selection:)` for its rows: a `NavigationLink(value:)` inside one selects
+    /// its value (returns true when the value's type matches the selection) instead of pushing.
+    var listSelectValue: (@MainActor (AnyHashable) -> Bool)? = nil
+    /// Whether a value is the current selection of the enclosing `List(selection:)`.
+    var listIsSelected: (@MainActor (AnyHashable) -> Bool)? = nil
     var autoDismissOnButtonAction: (@MainActor () -> Void)? = nil
 
     public init() {}

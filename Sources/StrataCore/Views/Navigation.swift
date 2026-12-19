@@ -262,6 +262,8 @@ public struct NavigationStack<Root: View>: _BuiltinView {
 
         var navEnv = environment
         navEnv.navigationCoordinator = coordinator
+        navEnv.listSelectValue = nil // links inside a stack push, even in a selecting List's row
+        navEnv.listIsSelected = nil
 
         let currentDepth = coordinator.depth
         var props = WidgetProperties()
@@ -337,12 +339,12 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
 
     private enum Target {
         case destination(@MainActor () -> AnyView)
-        case value(@MainActor (NavigationCoordinator) -> Void)
+        case value(AnyHashable?, @MainActor (NavigationCoordinator) -> Void)
     }
 
     public let title: String?
     nonisolated(unsafe) private let label: LabelView?
-    private let target: Target
+    nonisolated(unsafe) private let target: Target
 
     nonisolated public init(
         @ViewBuilder destination: @escaping @MainActor () -> Destination,
@@ -370,7 +372,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         self.label = label()
         // Captured once into the main-actor push closure; SwiftUI only requires Hashable.
         nonisolated(unsafe) let value = value
-        self.target = .value { coordinator in
+        self.target = .value(value.map(AnyHashable.init)) { coordinator in
             if let value {
                 coordinator.push(value: value)
             }
@@ -385,7 +387,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         self.label = nil
         // Captured once into the main-actor push closure; SwiftUI only requires Hashable.
         nonisolated(unsafe) let value = value
-        self.target = .value { coordinator in
+        self.target = .value(value.map(AnyHashable.init)) { coordinator in
             if let value {
                 coordinator.push(value: value)
             }
@@ -401,9 +403,13 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         var props = WidgetProperties()
         props.title = title
         modifiers.applying(to: &props, environment: environment)
+        if case .value(let value?, _) = target, let isSelected = environment.listIsSelected {
+            props.isSelected = isSelected(value)
+        }
 
         let isDisabled = props.isDisabled ?? false
         let coordinator = environment.navigationCoordinator
+        let selectInList = environment.listSelectValue
         let linkTarget = target
         let linkTitle = title
 
@@ -411,12 +417,14 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
             nil
         } else {
             {
-                guard let coordinator else { return }
                 switch linkTarget {
                 case .destination(let build):
-                    coordinator.pushDestination(title: linkTitle, build: build)
-                case .value(let pushValue):
-                    pushValue(coordinator)
+                    coordinator?.pushDestination(title: linkTitle, build: build)
+                case .value(let value, let pushValue):
+                    // In a List(selection:) (e.g. a NavigationSplitView sidebar) the value is the
+                    // row's selection, as in SwiftUI; elsewhere it is pushed onto the stack.
+                    if let value, let selectInList, selectInList(value) { return }
+                    if let coordinator { pushValue(coordinator) }
                 }
             }
         }

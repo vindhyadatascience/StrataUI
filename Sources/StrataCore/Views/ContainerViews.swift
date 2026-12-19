@@ -300,11 +300,20 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
 
         let entries: [_SelectionEntry]
         let selectionHandler: (@MainActor (Int) -> Void)?
+        var rowEnvironment = environment
         switch selectionMode {
         case .none:
             entries = []
             selectionHandler = nil
+            rowEnvironment.listSelectValue = nil
+            rowEnvironment.listIsSelected = nil
         case .single(let binding):
+            rowEnvironment.listSelectValue = { value in
+                guard let selected = value.base as? SelectionValue else { return false }
+                binding.wrappedValue = selected
+                return true
+            }
+            rowEnvironment.listIsSelected = { value in binding.wrappedValue.map(AnyHashable.init) == value }
             entries = _extractEntries(from: content)
             if let selected = binding.wrappedValue {
                 let boxed = AnyHashable(selected)
@@ -316,6 +325,14 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
                 binding.wrappedValue = value
             }
         case .multiple(let binding):
+            rowEnvironment.listSelectValue = { value in
+                guard let selected = value.base as? SelectionValue else { return false }
+                binding.wrappedValue = [selected]
+                return true
+            }
+            rowEnvironment.listIsSelected = { value in
+                (value.base as? SelectionValue).map(binding.wrappedValue.contains) ?? false
+            }
             entries = _extractEntries(from: content)
             selectionHandler = { idx in
                 guard idx >= 0 && idx < entries.count,
@@ -341,7 +358,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             view: content,
             existing: existing,
             identity: childIdentity,
-            environment: environment,
+            environment: rowEnvironment,
             modifiers: ModifierContext(),
             parent: node
         )
