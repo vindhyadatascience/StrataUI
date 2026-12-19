@@ -1,12 +1,29 @@
 // swift-tools-version: 6.2
+import Foundation
 import PackageDescription
+
+let includeSwiftUIShim: Bool = {
+    #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+    return true
+    #else
+    return ProcessInfo.processInfo.environment["STRATA_SWIFTUI_SHIM"] == "1"
+    #endif
+}()
 
 var strataGTKDependencies: [Target.Dependency] = ["StrataCore"]
 #if os(Linux)
-strataGTKDependencies.append("CGTK4Adwaita")
+strataGTKDependencies.append(.target(name: "CGTK4Adwaita", condition: .when(platforms: [.linux])))
 #endif
 
-var dropInSampleDependencies: [Target.Dependency] = []
+var dropInSampleDependencies: [Target.Dependency] = [
+    .target(name: "StrataUI", condition: .when(platforms: [.android, .windows, .linux])),
+]
+var dropInSampleSwiftSettings: [SwiftSetting] = [
+    .unsafeFlags(
+        ["-module-alias", "SwiftUI=StrataUI"],
+        .when(platforms: [.android, .windows, .linux])
+    ),
+]
 var testDependencies: [Target.Dependency] = [
     "StrataCore",
     "StrataAdaptive",
@@ -16,10 +33,6 @@ var testDependencies: [Target.Dependency] = [
     "StrataUI",
     "DropInSwiftUISample",
 ]
-
-#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
-dropInSampleDependencies.append("SwiftUI")
-#endif
 
 var packageTargets: [Target] = [
     // Platform-agnostic SwiftUI API surface, declarative-to-imperative reconciler,
@@ -80,11 +93,13 @@ var packageTargets: [Target] = [
     ),
     // Unmodified `import SwiftUI` sample target:
     // - Compiles against real Apple SwiftUI on macOS/iOS
-    // - Compiles against the StrataUI `SwiftUI` shim on Linux, Windows, and Android
+    // - Compiles against StrataUI (via -module-alias SwiftUI=StrataUI) on Linux, Windows, and Android,
+    //   including when cross-compiled from macOS with `--swift-sdk`.
     .target(
         name: "DropInSwiftUISample",
         dependencies: dropInSampleDependencies,
-        path: "Examples/DropInSwiftUISample"
+        path: "Examples/DropInSwiftUISample",
+        swiftSettings: dropInSampleSwiftSettings
     ),
     .executableTarget(
         name: "CounterDemo",
@@ -105,15 +120,15 @@ var packageTargets: [Target] = [
     ),
 ]
 
-#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
-packageTargets.append(
-    .target(
-        name: "SwiftUI",
-        dependencies: ["StrataUI"],
-        path: "Sources/SwiftUIShim"
+if includeSwiftUIShim {
+    packageTargets.append(
+        .target(
+            name: "SwiftUI",
+            dependencies: ["StrataUI"],
+            path: "Sources/SwiftUIShim"
+        )
     )
-)
-#endif
+}
 
 #if os(Linux)
 packageTargets.append(
@@ -146,9 +161,9 @@ var packageProducts: [Product] = [
     .library(name: "StrataApp", type: .dynamic, targets: ["StrataApp", "StrataWinUI", "StrataAndroid"]),
 ]
 
-#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
-packageProducts.append(.library(name: "SwiftUI", targets: ["SwiftUI"]))
-#endif
+if includeSwiftUIShim {
+    packageProducts.append(.library(name: "SwiftUI", targets: ["SwiftUI"]))
+}
 
 let package = Package(
     name: "StrataUI",

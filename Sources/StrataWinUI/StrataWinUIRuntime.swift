@@ -35,6 +35,26 @@ public final class StrataWinUISessionRegistry {
         return id
     }
 
+    /// Creates and mounts a reactive SwiftUI `App` into a new WinUI 3 session.
+    public func createAppSession<A: App>(
+        _ app: A = A(),
+        environment: EnvironmentValues = EnvironmentValues()
+    ) -> UInt64 {
+        createSession(environment: environment) {
+            AppSceneView(app)
+        }
+    }
+
+    /// Creates a WinUI 3 session for the `App` registered via `StrataAppLauncher.register(_:)`.
+    public func createRegisteredAppSession(
+        environment: EnvironmentValues = EnvironmentValues()
+    ) -> UInt64 {
+        guard let factory = StrataAppLauncher.registeredAppFactory else { return 0 }
+        return createSession(environment: environment) {
+            factory()
+        }
+    }
+
     public func session(id: UInt64) -> Session? {
         sessions[id]
     }
@@ -154,4 +174,11 @@ public func strata_winui_set_wakeup_callback(
     _ userdata: UnsafeMutableRawPointer?
 ) {
     StrataUIThread.setWakeupCallback(callback, userdata: userdata)
+}
+
+@_cdecl("strata_winui_create_registered_app_session")
+public func strata_winui_create_registered_app_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createRegisteredAppSession()
+    } ?? 0
 }

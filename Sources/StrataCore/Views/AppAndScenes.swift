@@ -459,6 +459,47 @@ public extension App {
     func makeRootView() -> AppSceneView<Self> {
         AppSceneView(self)
     }
+
+    /// Standard SwiftUI `@main` entry point.
+    ///
+    /// Registers `Self` with `StrataAppLauncher` and invokes the installed platform runner
+    /// (for example `GTK4AppHost` on Linux), or performs a single headless mount on `MockBackend`
+    /// when no interactive runner is installed.
+    static func main() {
+        StrataAppLauncher.register(Self.self)
+        let title = StrataAppLauncher.registeredAppTitle ?? String(describing: Self.self)
+        let factory: @MainActor () -> AnyView = {
+            AnyView(AppSceneView(Self()))
+        }
+        if let runner = StrataAppLauncher.runner {
+            runner(factory, title)
+        } else {
+            let backend = MockBackend(autoFlush: true)
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(app: Self())
+        }
+    }
+}
+
+/// Pluggable launcher & active-app registry backing `App.main()` and generic C-ABI hosts.
+@MainActor
+public enum StrataAppLauncher {
+    public static var runner: (@MainActor (_ rootFactory: @escaping @MainActor () -> AnyView, _ title: String) -> Void)?
+    public private(set) static var registeredAppFactory: (@MainActor () -> AnyView)?
+    public private(set) static var registeredAppTitle: String?
+
+    public static func register<A: App>(_ appType: A.Type, title: String? = nil) {
+        registeredAppTitle = title ?? String(describing: appType)
+        registeredAppFactory = {
+            AnyView(AppSceneView(appType.init()))
+        }
+    }
+
+    public static func reset() {
+        runner = nil
+        registeredAppFactory = nil
+        registeredAppTitle = nil
+    }
 }
 
 public extension Reconciler {

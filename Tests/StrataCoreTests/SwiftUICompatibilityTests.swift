@@ -834,4 +834,39 @@ struct SwiftUICompatibilityTests {
         #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "ThreeColumnView" })
         #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "Count: 1" })
     }
+
+    @Test("App.main() and StrataAppLauncher register and boot SwiftUI App entry points (strata-7f4.1)")
+    func appMainAndLauncherBoot() {
+        defer { StrataAppLauncher.reset() }
+
+        struct LaunchableSampleApp: App {
+            @State var title = "Booted App"
+            var body: some Scene {
+                WindowGroup {
+                    Text(title)
+                }
+            }
+        }
+
+        // 1. Custom platform runner receives factory & title when App.main() is called
+        var launchedTitle: String?
+        var renderedTexts: [String] = []
+        StrataAppLauncher.runner = { factory, title in
+            launchedTitle = title
+            let backend = MockBackend(autoFlush: true)
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(factory())
+            renderedTexts = backend.widgets.values.compactMap { $0.descriptor.properties.text }
+        }
+
+        LaunchableSampleApp.main()
+        #expect(launchedTitle == "LaunchableSampleApp")
+        #expect(renderedTexts.contains("Booted App"))
+        #expect(StrataAppLauncher.registeredAppFactory != nil)
+
+        // 2. Headless default fallback (runner == nil) still mounts cleanly without crashing
+        StrataAppLauncher.reset()
+        LaunchableSampleApp.main()
+        #expect(StrataAppLauncher.registeredAppTitle == "LaunchableSampleApp")
+    }
 }
