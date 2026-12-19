@@ -49,6 +49,13 @@ fun StrataComposeHost(
     bridge: StrataEventBridge,
     modifier: Modifier = Modifier,
 ) {
+    DisposableEffect(bridge) {
+        val jniBridge = bridge as? StrataJniBridge
+        jniBridge?.startAsyncWakeups()
+        onDispose {
+            jniBridge?.stopAsyncWakeups()
+        }
+    }
     val root = store.rootHandle
     Surface(modifier = modifier.fillMaxSize()) {
         if (root != null) {

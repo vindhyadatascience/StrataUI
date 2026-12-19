@@ -22,6 +22,14 @@ public sealed class StrataWinUIWindow : Window
         Renderer = new StrataWinUIRenderer(store, eventSink);
         Renderer.RootElementChanged += OnRootElementChanged;
 
+        if (eventSink is StrataWinUINativeBridge nativeBridge)
+        {
+            nativeBridge.RegisterWakeupCallback(() =>
+            {
+                DispatcherQueue.TryEnqueue(() => nativeBridge.DrainPending());
+            });
+        }
+
         if (Renderer.CurrentRootElement is { } initialRoot)
         {
             Content = initialRoot;

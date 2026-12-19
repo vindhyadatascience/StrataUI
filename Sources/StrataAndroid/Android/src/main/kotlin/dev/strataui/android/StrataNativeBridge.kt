@@ -1,5 +1,7 @@
 package dev.strataui.android
 
+import android.os.Handler
+import android.os.Looper
 import org.json.JSONObject
 
 interface StrataEventBridge {
@@ -36,12 +38,36 @@ class StrataJniBridge(
     external fun nativeDrainBatch(sessionId: Long): String?
     external fun nativeDispatchEvent(sessionId: Long, eventJson: String): String?
     external fun nativeDestroySession(sessionId: Long)
+    external fun nativeSetWakeupCallback(callback: Runnable?)
 
     fun syncInitialTree() {
         check(nativeAbiVersion() == EXPECTED_ABI_VERSION) {
             "StrataAndroid ABI mismatch: expected $EXPECTED_ABI_VERSION"
         }
+        drainPending()
+    }
+
+    /**
+     * Drains pending Swift main-queue tasks (`.task`, `AsyncImage`, background `@Observable`
+     * updates) and applies any resulting widget mutations to [store]. Must be called on the
+     * Android Main Looper thread.
+     */
+    fun drainPending() {
         nativeDrainBatch(sessionId)?.let(store::applyMutationBatchJson)
+    }
+
+    /**
+     * Registers an event-driven wake-up callback so async Swift `@MainActor` tasks automatically
+     * marshal a [drainPending] call onto [mainHandler] with zero user input.
+     */
+    fun startAsyncWakeups(mainHandler: Handler = Handler(Looper.getMainLooper())) {
+        nativeSetWakeupCallback(Runnable {
+            mainHandler.post { drainPending() }
+        })
+    }
+
+    fun stopAsyncWakeups() {
+        nativeSetWakeupCallback(null)
     }
 
     override fun onClick(handle: Long) {
@@ -69,6 +95,7 @@ class StrataJniBridge(
     }
 
     fun destroy() {
+        stopAsyncWakeups()
         nativeDestroySession(sessionId)
     }
 

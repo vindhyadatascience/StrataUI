@@ -10,6 +10,7 @@ public struct StrataIntegrationDemoView: View {
     @State private var count = 0
     @State private var query = ""
     @State private var selectedTheme = 0
+    @State private var asyncStatus = "Loading..."
 
     public init() {}
 
@@ -17,6 +18,7 @@ public struct StrataIntegrationDemoView: View {
         VStack(spacing: 12) {
             Text("Count: \(count)")
                 .font(.title2)
+            Text("Async: \(asyncStatus)")
             Button("Increment") {
                 count += 1
             }
@@ -29,6 +31,10 @@ public struct StrataIntegrationDemoView: View {
             ProgressView(value: Double(count), total: 10.0)
         }
         .padding(16)
+        .task {
+            try? await Task.sleep(for: .milliseconds(30))
+            asyncStatus = "Ready"
+        }
     }
 }
 

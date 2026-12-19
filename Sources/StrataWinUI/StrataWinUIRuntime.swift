@@ -41,6 +41,7 @@ public final class StrataWinUISessionRegistry {
 
     public func drainBatchJSON(sessionID: UInt64) -> String? {
         guard let session = sessions[sessionID] else { return nil }
+        StrataUIThread.drainMainQueue()
         session.reconciler.flushIfNeeded()
         guard let data = try? session.backend.drainEncodedBatchJSON(),
               let json = String(data: data, encoding: .utf8) else {
@@ -55,6 +56,7 @@ public final class StrataWinUISessionRegistry {
             return nil
         }
         do {
+            StrataUIThread.drainMainQueue()
             try session.backend.applyInboundEventJSON(data)
             session.reconciler.flushIfNeeded()
             let diffData = try session.backend.drainEncodedBatchJSON()
@@ -119,4 +121,12 @@ public func strata_winui_destroy_session(_ sessionID: UInt64) {
 @_cdecl("strata_winui_string_free")
 public func strata_winui_string_free(_ ptr: UnsafeMutablePointer<CChar>?) {
     ptr?.deallocate()
+}
+
+@_cdecl("strata_winui_set_wakeup_callback")
+public func strata_winui_set_wakeup_callback(
+    _ callback: (@convention(c) (UnsafeMutableRawPointer?) -> Void)?,
+    _ userdata: UnsafeMutableRawPointer?
+) {
+    StrataUIThread.setWakeupCallback(callback, userdata: userdata)
 }

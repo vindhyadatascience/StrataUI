@@ -36,6 +36,16 @@ void strata_winui_destroy_session(uint64_t session_id);
 /// Frees a UTF-8 string allocated by `strata_winui_*` functions.
 void strata_winui_string_free(char *ptr);
 
+/// Host wake-up callback fired from a background watcher thread whenever async Swift work
+/// (`Task { @MainActor }`, `.task`, `AsyncImage`, background `@Observable` mutations) arrives
+/// on libdispatch's main queue. The host should marshal a UI-thread call to
+/// `strata_winui_drain_batch` (e.g. via `DispatcherQueue.TryEnqueue`).
+typedef void (*strata_winui_wakeup_callback_t)(void *userdata);
+
+/// Registers (or clears when `callback == NULL`) the host wake-up callback.
+/// May be called from any thread; passing `NULL` stops the watcher before returning.
+void strata_winui_set_wakeup_callback(strata_winui_wakeup_callback_t callback, void *userdata);
+
 #ifdef __cplusplus
 }
 #endif

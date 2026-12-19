@@ -35,7 +35,11 @@ public sealed class StrataWinUINativeBridge : IStrataWinUIEventSink, IDisposable
     private readonly ulong _sessionId;
     private readonly StrataWinUIStore _store;
     private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
+    private WakeupCallbackDelegate? _pinnedWakeupDelegate;
     private bool _disposed;
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void WakeupCallbackDelegate(nint userdata);
 
     public StrataWinUINativeBridge(ulong sessionId, StrataWinUIStore store)
     {
@@ -70,6 +74,12 @@ public sealed class StrataWinUINativeBridge : IStrataWinUIEventSink, IDisposable
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void strata_winui_string_free(nint ptr);
 
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void strata_winui_set_wakeup_callback(
+        WakeupCallbackDelegate? callback,
+        nint userdata
+    );
+
     public void SyncInitialTree()
     {
         VerifyThread();
@@ -78,11 +88,44 @@ public sealed class StrataWinUINativeBridge : IStrataWinUIEventSink, IDisposable
         {
             throw new InvalidOperationException($"StrataWinUI ABI mismatch: expected {ExpectedAbiVersion}, got {abi}");
         }
+        DrainPending();
+    }
+
+    /// <summary>
+    /// Drains pending Swift main-queue tasks (`.task`, `AsyncImage`, background `@Observable`
+    /// updates) and applies any resulting widget mutations to the WinUI store.
+    /// Must be called on the UI thread (typically marshaled from <see cref="RegisterWakeupCallback"/>
+    /// via <c>DispatcherQueue.TryEnqueue</c>).
+    /// </summary>
+    public void DrainPending()
+    {
+        if (_disposed) return;
+        VerifyThread();
         var json = ConsumeOwnedUtf8(strata_winui_drain_batch(_sessionId));
         if (json is not null)
         {
             _store.ApplyMutationBatchJson(json);
         }
+    }
+
+    /// <summary>
+    /// Registers a host wake-up callback fired from a background watcher thread whenever async
+    /// Swift work arrives on libdispatch's main queue. In WinUI 3, pass
+    /// <c>() => DispatcherQueue.TryEnqueue(() => bridge.DrainPending())</c>.
+    /// </summary>
+    public void RegisterWakeupCallback(Action? onWakeup)
+    {
+        VerifyThread();
+        if (onWakeup is null)
+        {
+            strata_winui_set_wakeup_callback(null, nint.Zero);
+            _pinnedWakeupDelegate = null;
+            return;
+        }
+        // Keep the delegate rooted on this instance for the lifetime of the registration.
+        WakeupCallbackDelegate nativeCb = _ => onWakeup();
+        _pinnedWakeupDelegate = nativeCb;
+        strata_winui_set_wakeup_callback(nativeCb, nint.Zero);
     }
 
     public void SendClick(ulong handle) =>
@@ -143,6 +186,11 @@ public sealed class StrataWinUINativeBridge : IStrataWinUIEventSink, IDisposable
         if (_disposed) return;
         VerifyThread();
         _disposed = true;
+        if (_pinnedWakeupDelegate is not null)
+        {
+            strata_winui_set_wakeup_callback(null, nint.Zero);
+            _pinnedWakeupDelegate = null;
+        }
         strata_winui_destroy_session(_sessionId);
     }
 }

@@ -204,7 +204,7 @@ xvfb-run -a swift test
        } ?? 0
    }
    ```
-2. On the WinUI UI thread, call `StrataWinUINativeBridge.Preload()` first (for example in your `App` constructor), then launch `StrataWinUIWindow` in `Sources/StrataWinUI/WinUIHost/StrataWinUI.Host` with a `StrataWinUINativeBridge` for the session ID.
+2. On the WinUI UI thread, call `StrataWinUINativeBridge.Preload()` first (for example in your `App` constructor), then launch `StrataWinUIWindow` in `Sources/StrataWinUI/WinUIHost/StrataWinUI.Host` with a `StrataWinUINativeBridge` for the session ID. `StrataWinUIWindow` automatically wires `RegisterWakeupCallback` to `DispatcherQueue.TryEnqueue(() => bridge.DrainPending())` so `.task`, `AsyncImage`, and `Task { @MainActor }` updates render with zero user input.
 3. Every UI interaction runs a single-hop C-ABI call (`strata_winui_dispatch_event`) that mutates Swift state, reconciles minimal diffs, and updates authentic `Microsoft.UI.Xaml` controls on WinUI's `DispatcherQueue`.
 
 Or, to bypass .NET entirely and build pure-Swift WinRT bindings, run [Tools/winui-projections/generate-winrt.ps1](../Tools/winui-projections/generate-winrt.ps1) against your installed Windows App SDK NuGet package.
@@ -216,7 +216,7 @@ Or, to bypass .NET entirely and build pure-Swift WinRT bindings, run [Tools/winu
    ```bash
    swift build --swift-sdk aarch64-unknown-linux-android28 -c release
    ```
-3. Mount `StrataComposeHost(store, bridge)` inside any Jetpack Compose `ComponentActivity`, `NavHost`, or existing Skip screen.
+3. Mount `StrataComposeHost(store, bridge)` inside any Jetpack Compose `ComponentActivity`, `NavHost`, or existing Skip screen. `StrataComposeHost` automatically wires `bridge.startAsyncWakeups()` / `stopAsyncWakeups()` to Android's Main `Looper` so Swift `.task` and `Task { @MainActor }` continuations flush to Compose automatically without user input.
 
 ### Threading contract for native hosts
 
