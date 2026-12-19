@@ -67,7 +67,7 @@ public sealed partial class StrataWinUIRenderer
                     header.Row.Visibility = title is not null || node.CanGoBack ? Visibility.Visible : Visibility.Collapsed;
                     break;
                 }
-                case "navigationSplitView" when _elements.TryGetValue(node.Handle, out var el) && el is NavigationView nav:
+                case "navigationSplitView" when TryGetContentElement(node.Handle, out var el) && el is NavigationView nav:
                 {
                     // Depth 1: a column that is itself a NavigationStack draws its own title row.
                     var children = node.SafeChildren;

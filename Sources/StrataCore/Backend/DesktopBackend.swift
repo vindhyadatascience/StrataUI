@@ -155,6 +155,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
 
     // Modifier-applied properties
     public var padding: EdgeInsets?
+    /// True when `.padding` was applied before `.background` (`Text("x").padding().background(.blue)`),
+    /// so the background covers the padding, as in SwiftUI; false when applied after it.
+    public var paddingInsideBackground: Bool?
     public var frame: FrameConstraints?
     public var font: Font?
     public var foregroundColor: ColorValue?

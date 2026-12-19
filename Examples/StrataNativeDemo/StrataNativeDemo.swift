@@ -829,3 +829,49 @@ public func strata_demo_create_android_unavailable_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// `.background` / `.cornerRadius` on views without a background of their own (strata-637.4),
+/// and padding before vs after `.background`. Cases `decor.*` in docs/conformance/decorations.md.
+public struct StrataDecorationDemoView: View {
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Chip")
+                .padding(10)
+                .background(Color.blue.opacity(0.3))
+                .cornerRadius(8)
+            Text("Tight")
+                .background(Color.green.opacity(0.4))
+                .padding(10)
+            VStack(alignment: .leading) {
+                Text("Card title")
+                Text("Card body")
+            }
+            .padding(12)
+            .background(.background.secondary)
+            .cornerRadius(12)
+        }
+        .padding(16)
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataDecorationDemoView`.
+@_cdecl("strata_demo_create_winui_decor_session")
+public func strata_demo_create_winui_decor_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataDecorationDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataDecorationDemoView`.
+@_cdecl("strata_demo_create_android_decor_session")
+public func strata_demo_create_android_decor_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataDecorationDemoView()
+        }
+    } ?? 0
+}

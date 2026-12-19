@@ -64,6 +64,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// For `nativeHost`: the Swift type name of the `StrataNativeViewRepresentable`.
     public let nativeViewType: String?
     public let padding: WinUIInsetsPayload?
+    public let paddingInsideBackground: Bool?
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
@@ -148,6 +149,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
         self.nativeViewType = p.nativeViewType
         self.padding = p.padding.map(WinUIInsetsPayload.init)
+        self.paddingInsideBackground = p.paddingInsideBackground
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
         self.minWidth = p.frame?.minWidth.flatMap { $0.isFinite ? $0 : nil }

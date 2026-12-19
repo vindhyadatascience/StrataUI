@@ -422,6 +422,7 @@ public final class Reconciler {
 /// Accumulated modifier properties passed down to the next concrete widget node.
 public struct ModifierContext {
     public var padding: EdgeInsets?
+    public var paddingInsideBackground: Bool?
     public var frame: FrameConstraints?
     public var font: Font?
     public var foregroundColor: ColorValue?
@@ -468,6 +469,7 @@ public struct ModifierContext {
     @MainActor
     public func applying(to properties: inout WidgetProperties, environment: EnvironmentValues) {
         if let padding { properties.padding = padding }
+        if let paddingInsideBackground { properties.paddingInsideBackground = paddingInsideBackground }
         if let frame { properties.frame = frame }
         let resolvedFont = font ?? environment.font
         if let resolvedFont { properties.font = resolvedFont }

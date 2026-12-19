@@ -60,19 +60,22 @@ public sealed partial class StrataWinUIRenderer
         var element = CreateNativeElement(node);
         _elements[node.Handle] = element;
         ApplyProperties(node, element);
+        SyncDecoration(node, attached: false);
     }
 
     private void OnNodeUpdated(StrataWinUIWidgetNode node)
     {
         if (_elements.TryGetValue(node.Handle, out var element))
         {
-            ApplyProperties(node, element);
+            ApplyProperties(node, ContentElementOf(node.Handle, element));
+            SyncDecoration(node, attached: true);
         }
     }
 
     private void OnNodeDestroyed(ulong handle)
     {
         _elements.Remove(handle);
+        _decorations.Remove(handle);
     }
 
     private void OnChildrenChanged(ulong parentHandle, IReadOnlyList<ulong> childHandles)
@@ -82,6 +85,9 @@ public sealed partial class StrataWinUIRenderer
         {
             return;
         }
+
+        // A decorated container's children go into the container, not its wrapper Border.
+        parentEl = ContentElementOf(parentHandle, parentEl);
 
         var childElements = new List<UIElement>(childHandles.Count);
         foreach (var childId in childHandles)

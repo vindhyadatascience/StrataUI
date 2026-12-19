@@ -44,6 +44,9 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_unavailable_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_decor_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
@@ -56,6 +59,7 @@ public static class Scenarios
         ["navigation"] = new Scenario("navigation", strata_demo_create_winui_navigation_session, CheckNavigationAsync),
         ["theme"] = new Scenario("theme", strata_demo_create_winui_theme_session, CheckThemeAsync),
         ["unavailable"] = new Scenario("unavailable", strata_demo_create_winui_unavailable_session, CheckContentUnavailableAsync),
+        ["decor"] = new Scenario("decor", strata_demo_create_winui_decor_session, CheckDecorationsAsync),
         ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -451,6 +455,48 @@ public static class Scenarios
         ctx.ExpectText("No Results for \u201Czzz\u201D");
         ctx.ExpectText("Check the spelling or try a new search.");
         await ctx.CaptureAsync("unavailable");
+    }
+
+    /// <summary>
+    /// StrataDecorationDemoView: .background/.cornerRadius paint behind text and stacks, and padding
+    /// before .background is inside it, after it outside (strata-637.4, docs/conformance/decorations.md).
+    /// </summary>
+    private static async Task CheckDecorationsAsync(HarnessContext ctx)
+    {
+        const double tol = 1.5;
+        Border? Behind(string text) => ctx.TextBlockWith(text) is { } t ? FindAncestor<Border>(t, b => b.Background is not null) : null;
+
+        // decor.chip: Text.padding(10).background(...).cornerRadius(8): a rounded fill 10px beyond the text.
+        if (Behind("Chip") is { } chip && ctx.BoundsOfText("Chip") is { } chipText)
+        {
+            var b = ctx.BoundsOf(chip);
+            ctx.Expect(Math.Abs(chipText.Left - b.Left - 10) <= tol && Math.Abs(b.Bottom - chipText.Bottom - 10) <= tol,
+                $"decor.chip: the fill should extend 10px around the text (left {chipText.Left - b.Left:F1}, bottom {b.Bottom - chipText.Bottom:F1})");
+            ctx.Expect(chip.CornerRadius.TopLeft == 8, $"decor.chip: corners should be rounded 8 (were {chip.CornerRadius.TopLeft})");
+        }
+        else ctx.Expect(false, "decor.chip: no background behind 'Chip'");
+
+        // decor.tight: Text.background(...).padding(10): the fill hugs the text; the padding is outside.
+        if (Behind("Tight") is { } tight && ctx.BoundsOfText("Tight") is { } tightText)
+        {
+            var b = ctx.BoundsOf(tight);
+            ctx.Expect(Math.Abs(tightText.Left - b.Left) <= tol && Math.Abs(b.Width - tightText.Width) <= tol + 1,
+                $"decor.tight: the fill should hug the text ({b.Width:F1} vs {tightText.Width:F1})");
+        }
+        else ctx.Expect(false, "decor.tight: no background behind 'Tight'");
+
+        // decor.card: a padded VStack with a background and rounded corners.
+        if (ctx.TextBlockWith("Card title") is { } title && FindAncestor<Border>(title, p => p.Background is not null) is { } card)
+        {
+            var b = ctx.BoundsOf(card); var t = ctx.BoundsOfText("Card title")!.Value;
+            ctx.Expect(Math.Abs(t.Left - b.Left - 12) <= tol && Math.Abs(t.Top - b.Top - 12) <= tol,
+                $"decor.card: content should be inset 12px inside the fill ({t.Left - b.Left:F1}, {t.Top - b.Top:F1})");
+            ctx.Expect(card.CornerRadius.TopLeft == 12, "decor.card: corners should be rounded 12");
+            ctx.Expect(ctx.BoundsOfText("Card body") is { } body && body.Top > t.Bottom && body.Bottom <= b.Bottom,
+                "decor.card: every child of the decorated stack ('Card body') should render inside the card");
+        }
+        else ctx.Expect(false, "decor.card: the card stack has no background");
+        await ctx.CaptureAsync("decor");
     }
 
     private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject

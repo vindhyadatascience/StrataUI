@@ -28,10 +28,10 @@ public sealed partial class StrataWinUIRenderer
         {
             switch (node.Kind)
             {
-                case "grid" when _elements.TryGetValue(node.Handle, out var el) && el is Grid grid:
+                case "grid" when TryGetContentElement(node.Handle, out var el) && el is Grid grid:
                     LayoutSwiftUIGrid(node, grid);
                     break;
-                case "table" when _elements.TryGetValue(node.Handle, out var el) && el is Panel table:
+                case "table" when TryGetContentElement(node.Handle, out var el) && el is Panel table:
                     LayoutTable(node, table);
                     break;
                 case "lazyVGrid" or "lazyHGrid":
@@ -56,7 +56,7 @@ public sealed partial class StrataWinUIRenderer
 
         var signature = string.Join(";", rows.Select(r => (r.spans ? "s" : "r") + string.Join(",", r.cells)));
         var placed = rows.SelectMany(r => r.cells).All(h =>
-            _elements.TryGetValue(h, out var e) && e is FrameworkElement { Parent: var p } && p == grid);
+            TryGetContentElement(h, out var e) && e is FrameworkElement { Parent: var p } && p == grid);
         if (!placed || !_gridSignatures.TryGetValue(node.Handle, out var last) || last != signature)
         {
             grid.Children.Clear();
@@ -64,7 +64,7 @@ public sealed partial class StrataWinUIRenderer
             // reports Parent == null for children of a panel outside the tree, so empty it here.
             foreach (var (_, _, row) in rows)
             {
-                if (row is not null && _elements.TryGetValue(row.Handle, out var rowEl) && rowEl is Panel rowPanel)
+                if (row is not null && TryGetContentElement(row.Handle, out var rowEl) && rowEl is Panel rowPanel)
                     rowPanel.Children.Clear();
             }
             grid.RowDefinitions.Clear();

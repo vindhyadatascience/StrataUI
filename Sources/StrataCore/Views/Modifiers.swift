@@ -188,7 +188,11 @@ public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
 
 public extension View {
     func padding(_ insets: EdgeInsets) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.padding = insets }
+        ModifierView(content: self) {
+            // Modifiers apply outermost first: a background already set wraps this padding.
+            $0.paddingInsideBackground = $0.backgroundColor != nil
+            $0.padding = insets
+        }
     }
 
     func padding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> ModifierView<Self> {
