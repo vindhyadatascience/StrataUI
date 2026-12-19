@@ -10,7 +10,7 @@ StrataUI unifies native UI across the mobile and desktop divide: **zero abstract
 | :--- | :--- | :--- | :--- |
 | **iOS / iPadOS / macOS** | Real Apple `SwiftUI` | Native Swift (zero wrapper) | Re-exported directly + Apple `StrataAdaptive` (CI-verified) |
 | **Android (API 28+)** | **Jetpack Compose** (Material 3) | Native Swift 6.4 (`StrataAndroid` → single-hop JNI → Compose M3) | Swift ARM64 cross-compile + Gradle/NDK/JUnit (CI-verified) |
-| **Windows 10/11** | **WinUI 3** (Windows App SDK) | Native Swift 6.4 (`StrataWinUI` → WinUI 3 Host + curated `swift-winrt` projections) | Swift + Windows App SDK 1.8 `Microsoft.UI.Xaml` host (CI-verified) |
+| **Windows 10/11** | **WinUI 3** (Windows App SDK) | Native Swift 6.4 (`StrataWinUI` → WinUI 3 Host + curated `swift-winrt` projections) | Windows App SDK 1.8 host; layout, navigation, toolbars, search, presentations, grids, theme and SF Symbols checked in live windows by a 14-scenario CI harness ([status & gaps](Sources/StrataWinUI/README.md#status-december-2026)) |
 | **Linux** | **GTK4 + libadwaita** (GNOME HIG) | Pure Swift via direct C interop (`CGTK4Adwaita`) | Live GTK4/Adwaita widgets & GObject signals under Xvfb (CI-verified) |
 | **Headless / Tests** | `MockBackend` (in-memory widget graph) | Native Swift (macOS, Linux, Windows) | Implemented & CI-verified |
 
@@ -74,10 +74,11 @@ See **[docs/GettingStarted.md](docs/GettingStarted.md)** for `Package.swift` set
 - [RFC-0001: Architecture & Design](docs/RFC-0001-Architecture.md)
 - [RFC-0002: Harmonious Android / Jetpack Compose Architecture (`StrataAndroid`)](docs/RFC-0002-Android-Compose.md)
 - [Platform Control & Modifier Mappings](docs/PlatformMappings.md)
+- **[Conformance Cases](docs/conformance/README.md)**: platform-neutral SwiftUI behaviors every backend is scored against, with demo views and the WinUI 3 live-window harness
 - [Android Jetpack Compose Backend (`StrataAndroid`)](Sources/StrataAndroid/README.md)
 - [WinUI 3 Backend & `swift-winrt` Pipeline (`StrataWinUI`)](Sources/StrataWinUI/README.md)
 - [GTK4 + libadwaita Backend (`StrataGTK`)](Sources/StrataGTK/README.md)
 
 ## License & Attribution
 
-Licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for acknowledgments of Skip, SwiftCrossUI, `swift-winrt`, and Adwaita for Swift. StrataUI is an independent project and is not affiliated with Skip Tools, Inc.
+Licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for acknowledgments of Skip, SwiftCrossUI, `swift-winrt`, and Adwaita for Swift, and for the bundled Fluent UI System Icons (MIT). StrataUI is an independent project and is not affiliated with Skip Tools, Inc.

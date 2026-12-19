@@ -1,11 +1,11 @@
 # StrataWinUI (Windows 10/11 WinUI 3 Backend)
 
-`StrataWinUI` implements `StrataCore.StrataBackend` on Windows 10/11 using **WinUI 3** (Windows App SDK) with two complementary native hosting options:
+`StrataWinUI` implements `StrataCore.StrataBackend` on Windows 10/11 using **WinUI 3** (Windows App SDK 1.8) with two complementary native hosting options:
 
-1. **Windows App SDK WinUI 3 Host (`Sources/StrataWinUI/WinUIHost` — CI-verified today):**
+1. **Windows App SDK WinUI 3 Host (`Sources/StrataWinUI/WinUIHost`, CI-verified):**
    - Your Swift 6 app (`StrataCore` + `StrataAdaptive` + `StrataWinUI`) compiles natively to a Windows DLL exporting the single-hop `strata_winui_*` C-ABI (`include/strata_winui.h`).
-   - `StrataWinUI.Host` renders authentic `Microsoft.UI.Xaml.Controls` (`NavigationView`, `TextBlock`, `Button` with `AccentButtonStyle` & `KeyboardAccelerator`, `ToggleSwitch`, `TextBox`, `PasswordBox`, `Slider`, `NumberBox`, `Expander`, `FontIcon` Segoe Fluent Icons, `MicaBackdrop`) marshaled onto `DispatcherQueue`.
-   - Zero engine logic in C#; supports unpackaged self-contained deployment (`WindowsPackageType=None`) and signed MSIX.
+   - `StrataWinUI.Host` turns the widget tree into authentic `Microsoft.UI.Xaml.Controls`, marshaled onto the UI thread's `DispatcherQueue`. It holds no app logic: state, layout decisions and events stay in Swift.
+   - Supports unpackaged self-contained deployment (`WindowsPackageType=None`) and signed MSIX.
 
 2. **Pure Swift via Curated `swift-winrt` Projections (No .NET Runtime):**
    - Generate targeted Swift 6 WinRT projections for the ~47 Windows App SDK types in [Tools/winui-projections/namespaces.json](../../Tools/winui-projections/namespaces.json):
@@ -16,10 +16,65 @@
      ```
    - `WinUI3Backend.swift` routes directly to the generated `WinUI` module under `#if os(Windows) && canImport(WinUI)`.
 
+## Status (December 2026)
+
+The host renders the SwiftUI surface below. Each item is checked in a real WinUI 3 window by
+`StrataWinUI.Harness` (14 scenarios, run in CI), against the platform-neutral cases in
+[docs/conformance](../../docs/conformance/README.md).
+
+| SwiftUI | WinUI 3 | Cases |
+| --- | --- | --- |
+| `VStack` / `HStack` / `Spacer` / `.frame(maxWidth: .infinity)` | `StrataStackLayoutPanel` (SwiftUI's flexible-length distribution and cross-axis alignment) | [layout](../../docs/conformance/layout.md) |
+| `Grid` / `GridRow`, `LazyVGrid` / `LazyHGrid`, `Table` | `Grid` with shared columns, `StrataLazyGridPanel` (flexible/adaptive/fixed tracks), table header + rows with selection and sorting | [grids](../../docs/conformance/grids.md) |
+| `.sheet`, `.alert`, `.confirmationDialog`, `.popover` | `ContentDialog`, `Flyout` | [presentations](../../docs/conformance/presentations.md) |
+| `.searchable` | `AutoSuggestBox` above the content | [search](../../docs/conformance/search.md) |
+| `NavigationSplitView`, `List(selection:)` + `NavigationLink(value:)` | `NavigationView` with a 240px left pane; sidebar titles in the pane header; selected rows highlighted | [split view](../../docs/conformance/split-view.md) |
+| `NavigationStack`, `.navigationTitle` | Title row with a Back button; pushed screens fill the column | [navigation](../../docs/conformance/navigation.md) |
+| `TabView` | `NavigationView`: a left sidebar from 720px wide, a top tab bar below (never a collapsed menu); `.tabBarOnly`/`.page` always top | [navigation](../../docs/conformance/navigation.md) (`tabs.adaptive`) |
+| `.toolbar`, `ToolbarItem(placement:)` | Command row above the view: leading / principal / trailing by placement, plus a bottom bar | [toolbar](../../docs/conformance/toolbar.md) |
+| Semantic colors and materials (`.primary`, `.secondary`, `.background`, `Material`, separators) | Fluent theme brushes (`theme:<BrushKey>`), following light/dark | [theme](../../docs/conformance/theme.md) |
+| `ContentUnavailableView` (incl. `.search`) | Centered symbol, title, description and actions | [content unavailable](../../docs/conformance/content-unavailable.md) |
+| `.background`, `.cornerRadius`, `.border` on any view; padding order | Native `Background`/`CornerRadius`/`Padding`, or a wrapper `Border` for text, images and icons | [decorations](../../docs/conformance/decorations.md) |
+| `Image(systemName:)`, `Label`, tab icons | `FontIcon` from bundled **Fluent UI System Icons** (185 SF Symbols, regular and filled; Segoe fallback) | [symbols](../../docs/conformance/symbols.md) |
+| `Button` roles and styles, `Toggle`, `TextField`, `SecureField`, `Slider`, `Stepper`, `Picker`, `Menu`, `DisclosureGroup`, `Link`, `ProgressView` | `Button` (`AccentButtonStyle`, critical brush for `.destructive`), `ToggleSwitch`, `TextBox`, `PasswordBox`, `Slider`, `NumberBox`, `ComboBox`, `DropDownButton` + `MenuFlyout`, `Expander`, `HyperlinkButton`, `ProgressRing`/`ProgressBar` | Showcase |
+
+### Known gaps
+
+Tracked in beads under `strata-637` (WinUI 3 element & design coverage):
+
+- `strata-637.5`: gradient direction (`startPoint`/`endPoint`) and shadows are not sent.
+- `strata-637.7`: picker, text field and list styles, `.tint`, `.badge`, and image rendering modes are not sent.
+- `strata-637.8`: `.accessibilityValue` and `.accessibilityHidden` are not sent.
+- `strata-637.9`: animations, transitions and drag & drop are not sent.
+- `strata-637.10`: polish for Expander width and Toggle label layout.
+- `strata-637.17`: `Table` has no virtualized row window, column visibility or keyboard selection.
+- `strata-637.18`: theme brushes are looked up once, so a light/dark switch while running doesn't update them.
+
+Also by design for now: toolbar items get their own row rather than joining the navigation
+title row; only one padding and one background per view are modeled; SF Symbols without a
+table entry fall back to their base name (`trash.fill` → `trash`) or a placeholder. The
+Windows 10 icon fallback (Segoe MDL2 Assets) has not been run on Windows 10.
+
+## Fonts
+
+The host bundles Fluent UI System Icons (MIT, `microsoft/fluentui-system-icons` at `b9d852d`)
+in `WinUIHost/StrataWinUI.Host/Assets/Fonts`, copied next to the app at build time; see
+[docs/conformance/symbols.md](../../docs/conformance/symbols.md) to add symbols or update the
+fonts. SF Symbols artwork is not bundled: StrataUI maps names only.
+
+## Testing
+
+| Gate | What it covers |
+| --- | --- |
+| `swift test` | Reconciler, wire protocol and symbol table unit tests |
+| `StrataWinUI.Core.Tests` (xUnit) | The C# widget store |
+| `StrataWinUI.IntegrationTest` | The P/Invoke bridge, including worker-thread calls |
+| `StrataWinUI.Harness` | Live WinUI 3 windows: layout, brushes, glyphs and UI Automation round-trips; see [docs/conformance](../../docs/conformance/README.md#running-the-winui-3-harness) |
+
 ## Fluent Design Translation Highlights
 
 - `.keyboardShortcut("s", modifiers: .command)` → Windows `KeyboardAccelerator` **`Ctrl+S`** (`VirtualKeyModifiers.Control`)
-- `Image(systemName:)` → `FontIcon` (`Segoe Fluent Icons` via `SemanticSymbol`)
-- `NavigationSplitView` → `NavigationView` (`PaneDisplayMode.Auto`)
+- `Button(role: .destructive)` → `SystemFillColorCriticalBrush` text (critical background for prominent buttons)
+- `.foregroundStyle(.secondary)` / `.background(.background.secondary)` → `TextFillColorSecondaryBrush` / `SolidBackgroundFillColorSecondaryBrush`
 - `WindowGroup` → `StrataWinUIWindow` with `MicaBackdrop`
 - `.font(.body.monospaced())` → `Cascadia Mono` / `Segoe UI Variable`

@@ -160,10 +160,11 @@ Additionally, `StrataCore` can always be imported directly on macOS for fast hea
 - [ ] End-to-end sample apps (`CounterDemo`, `AdaptiveSplitDemo`) running natively on Linux
 
 ### Phase 2 — Live WinUI 3 Backend (`StrataWinUI`)
-- [ ] Reproducible `swift-winrt` projection generator script targeting Windows App SDK
-- [ ] Live widget mounting & patching for Phase 0 controls + `NavigationView` / `CommandBar` / `MenuBar` / `ContentDialog`
-- [ ] Custom WinUI `Panel` hooking `MeasureOverride`/`ArrangeOverride` to `StackLayoutEngine`
-- [ ] Unpackaged self-contained Windows build + sample apps running natively on Windows 11
+- [x] Reproducible `swift-winrt` projection generator script targeting Windows App SDK (dry run in CI)
+- [x] Live widget mounting & patching for Phase 0 controls + `NavigationView` / `ContentDialog` / `Flyout`, through the `StrataWinUI.Host` C-ABI bridge (toolbars render as a command row rather than a `CommandBar`)
+- [ ] `MenuBar` for `.commands` / `CommandGroup`
+- [x] Custom WinUI panels with SwiftUI stack semantics in `MeasureOverride`/`ArrangeOverride` (`StrataStackLayoutPanel`, `StrataLazyGridPanel`)
+- [x] Unpackaged self-contained Windows build + sample apps running natively on Windows 11, checked by the live-window harness (status: [Sources/StrataWinUI/README.md](../Sources/StrataWinUI/README.md#status-december-2026))
 
 ### Phase 3 — Production Desktop Surface & Packaging
 - [ ] Virtualized `List` and multi-column sortable `Table` (`ItemsRepeater` / `GtkListView` / `GtkColumnView`)
