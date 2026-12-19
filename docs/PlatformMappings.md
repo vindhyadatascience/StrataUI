@@ -51,7 +51,7 @@ against is in [docs/conformance](conformance/README.md), and remaining WinUI gap
 | `NavigationStack` | Stack with a title row (Back button + `.navigationTitle`); the top screen fills the column | `AdwNavigationView` + `AdwNavigationPage` |
 | `TabView` | `NavigationView`: left sidebar from 720px, top tab bar when narrower | `AdwViewStack` + `AdwViewSwitcher` / `AdwViewSwitcherBar` |
 | `.toolbar` | Command row above the view (leading / principal / trailing by placement) + bottom bar | `AdwHeaderBar` |
-| `.commands` / `CommandGroup` | `MenuBar` + `MenuBarItem` + `MenuFlyoutItem` | `GMenu` (`GtkPopoverMenuBar` / app menu) |
+| `.commands` / `CommandGroup` | `MenuBar` above the content: `MenuBarItem` per menu (groups in File/Edit/View/Window/Help), `MenuFlyoutItem` / `ToggleMenuFlyoutItem` / submenus, shortcuts as `KeyboardAccelerator` | `GMenu` (`GtkPopoverMenuBar` / app menu) |
 | `.keyboardShortcut` | `KeyboardAccelerator` | `GtkShortcutController` / `gtk_application_set_accels_for_action` |
 | `.sheet` | `ContentDialog` / modal `Window` | `AdwDialog` |
 | `.alert` / `.confirmationDialog` | `ContentDialog` | `AdwAlertDialog` |

@@ -19,7 +19,7 @@
 ## Status (December 2026)
 
 The host renders the SwiftUI surface below. Each item is checked in a real WinUI 3 window by
-`StrataWinUI.Harness` (15 scenarios, run in CI), against the platform-neutral cases in
+`StrataWinUI.Harness` (16 scenarios, run in CI), against the platform-neutral cases in
 [docs/conformance](../../docs/conformance/README.md).
 
 | SwiftUI | WinUI 3 | Cases |
@@ -33,6 +33,7 @@ The host renders the SwiftUI surface below. Each item is checked in a real WinUI
 | `TabView` | `NavigationView`: a left sidebar from 720px wide, a top tab bar below (never a collapsed menu); `.tabBarOnly`/`.page` always top | [navigation](../../docs/conformance/navigation.md) (`tabs.adaptive`) |
 | `.toolbar`, `ToolbarItem(placement:)` | Command row above the view: leading / principal / trailing by placement, plus a bottom bar | [toolbar](../../docs/conformance/toolbar.md) |
 | Semantic colors and materials (`.primary`, `.secondary`, `.background`, `Material`, separators) | Fluent theme brushes (`theme:<BrushKey>`), re-resolved when the window switches between light and dark | [theme](../../docs/conformance/theme.md) |
+| Menu commands (`.commands`, `CommandMenu`, `CommandGroup`) | `MenuBar` above the window content; items, toggles, submenus, shortcuts | [commands](../../docs/conformance/commands.md) |
 | `ContentUnavailableView` (incl. `.search`) | Centered symbol, title, description and actions | [content unavailable](../../docs/conformance/content-unavailable.md) |
 | `.background`, `.cornerRadius`, `.border` on any view; padding order | Native `Background`/`CornerRadius`/`Padding`, or a wrapper `Border` for text, images and icons | [decorations](../../docs/conformance/decorations.md) |
 | `Image(systemName:)`, `Label`, tab icons | `FontIcon` from bundled **Fluent UI System Icons** (185 SF Symbols, regular and filled; Segoe fallback) | [symbols](../../docs/conformance/symbols.md) |
@@ -45,7 +46,6 @@ Tracked in beads under `strata-637` (WinUI 3 element & design coverage):
 - `strata-637.7`: picker, text field and list styles, `.tint`, `.badge`, and image rendering modes are not sent.
 - `strata-637.9`: animations, transitions and drag & drop are not sent.
 - `strata-637.17`: `Table` has no virtualized row window, column visibility or keyboard selection.
-- `strata-637.23`: `.commands` / `CommandGroup` have no `MenuBar`.
 
 Also by design for now: toolbar items get their own row rather than joining the navigation
 title row; only one padding and one background per view are modeled; SF Symbols without a

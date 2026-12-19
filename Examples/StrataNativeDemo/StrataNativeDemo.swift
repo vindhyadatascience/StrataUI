@@ -1038,3 +1038,56 @@ public func strata_demo_create_android_a11y_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// An `App` with `.commands` (strata-637.23): a custom `CommandMenu` and `CommandGroup`s for
+/// the File, View and Help menus. Cases `commands.*` in docs/conformance/commands.md.
+struct StrataCommandsDemoApp: App {
+    @State private var lastCommand = "None"
+    @State private var showSidebar = true
+
+    var body: some Scene {
+        WindowGroup("Commands") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Last command: \(lastCommand)")
+                Text(showSidebar ? "Sidebar shown" : "Sidebar hidden")
+            }
+            .padding(16)
+        }
+        .commands {
+            CommandMenu("Tools") {
+                Button("Run Tool") { lastCommand = "Run Tool" }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                Divider()
+                Menu("More") {
+                    Button("Deep Tool") { lastCommand = "Deep Tool" }
+                }
+            }
+            CommandGroup(replacing: .help) {
+                Button("Strata Help") { lastCommand = "Help" }
+            }
+            CommandGroup(after: .newItem) {
+                Button("New Item") { lastCommand = "New Item" }
+                    .keyboardShortcut("n")
+            }
+            CommandGroup(after: .sidebar) {
+                Toggle("Show Sidebar", isOn: $showSidebar)
+            }
+        }
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataCommandsDemoApp`.
+@_cdecl("strata_demo_create_winui_commands_session")
+public func strata_demo_create_winui_commands_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createAppSession(StrataCommandsDemoApp())
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataCommandsDemoApp`.
+@_cdecl("strata_demo_create_android_commands_session")
+public func strata_demo_create_android_commands_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createAppSession(StrataCommandsDemoApp())
+    } ?? 0
+}

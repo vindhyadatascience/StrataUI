@@ -22,6 +22,7 @@ entry point, so the same view runs on every target.
 | [Backgrounds & corners](decorations.md) | `decor.*` | `StrataDecorationDemoView` | `decor` |
 | [SF Symbols](symbols.md) | `symbols.*` | `StrataSymbolGalleryDemoView` | `symbols` |
 | [Accessibility](accessibility.md) | `a11y.*` (`.accessibilityValue`, `.accessibilityHidden`) | `StrataAccessibilityDemoView` | `a11y` |
+| [Menu commands](commands.md) | `commands.*` (`.commands`, `CommandMenu`, `CommandGroup`) | `StrataCommandsDemoApp` | `commands` |
 
 The Showcase (`showcase`) and the counter demo (`demo`) are broader smoke scenarios.
 

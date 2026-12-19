@@ -56,6 +56,9 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_a11y_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_commands_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
@@ -72,6 +75,7 @@ public static class Scenarios
         ["symbols"] = new Scenario("symbols", strata_demo_create_winui_symbols_session, CheckSymbolsAsync),
         ["toolbar"] = new Scenario("toolbar", strata_demo_create_winui_toolbar_session, CheckToolbarAsync),
         ["a11y"] = new Scenario("a11y", strata_demo_create_winui_a11y_session, CheckAccessibilityAsync),
+        ["commands"] = new Scenario("commands", strata_demo_create_winui_commands_session, CheckCommandsAsync),
         ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -740,6 +744,69 @@ public static class Scenarios
         ctx.Expect(Exposed(ctx.TextBlockWith("Announced")) && Exposed(ctx.TextBlockWith("Volume")),
             "a11y.hidden: views that aren't hidden stay exposed");
         await ctx.CaptureAsync("a11y");
+    }
+
+    /// <summary>
+    /// StrataCommandsDemoApp: .commands render as a MenuBar above the window content, with
+    /// CommandGroups in their standard menus, and menu items run the Buttons' actions
+    /// (strata-637.23, docs/conformance/commands.md).
+    /// </summary>
+    private static async Task CheckCommandsAsync(HarnessContext ctx)
+    {
+        var bar = ctx.Find<MenuBar>(_ => true);
+        if (bar is null)
+        {
+            ctx.Expect(false, "commands.menubar: no MenuBar for the window's .commands");
+            return;
+        }
+        var titles = bar.Items.Select(i => i.Title).ToList();
+        ctx.Expect(titles.SequenceEqual(new[] { "File", "View", "Tools", "Help" }),
+            $"commands.menubar: menus should be File, View, Tools, Help (were {string.Join(", ", titles)})");
+        var content = ctx.BoundsOfText("Last command: None");
+        ctx.Expect(content is { } c && c.Top >= ctx.BoundsOf(bar).Bottom,
+            "commands.menubar: the window content sits below the menu bar");
+
+        MenuFlyoutItemBase? Item(string menu, string text) =>
+            bar.Items.FirstOrDefault(i => i.Title == menu)?.Items.FirstOrDefault(i => i switch
+            {
+                MenuFlyoutItem m => m.Text == text,
+                MenuFlyoutSubItem s => s.Text == text,
+                _ => false,
+            });
+        async Task InvokeAsync(MenuFlyoutItem? item, string what)
+        {
+            if (item is null) { ctx.Expect(false, $"commands: no menu item '{what}'"); return; }
+            var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(item);
+            if (peer?.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke) is Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider invoker) invoker.Invoke();
+            else if (peer?.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Toggle) is Microsoft.UI.Xaml.Automation.Provider.IToggleProvider toggler) toggler.Toggle();
+            else ctx.Expect(false, $"commands: '{what}' can't be invoked");
+            await Task.Delay(300);
+        }
+
+        // commands.invoke: choosing an item runs its Button's action.
+        await InvokeAsync(Item("Tools", "Run Tool") as MenuFlyoutItem, "Run Tool");
+        ctx.Expect(ctx.TextBlockWith("Last command: Run Tool") is not null, "commands.invoke: Tools ▸ Run Tool should run its action");
+        await InvokeAsync(Item("File", "New Item") as MenuFlyoutItem, "New Item");
+        ctx.Expect(ctx.TextBlockWith("Last command: New Item") is not null, "commands.invoke: File ▸ New Item (CommandGroup after .newItem) should run its action");
+        var more = Item("Tools", "More") as MenuFlyoutSubItem;
+        await InvokeAsync(more?.Items.OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == "Deep Tool"), "More ▸ Deep Tool");
+        ctx.Expect(ctx.TextBlockWith("Last command: Deep Tool") is not null, "commands.invoke: a nested Menu becomes a submenu whose items run");
+        await InvokeAsync(Item("Help", "Strata Help") as MenuFlyoutItem, "Strata Help");
+        ctx.Expect(ctx.TextBlockWith("Last command: Help") is not null, "commands.invoke: Help ▸ Strata Help should run its action");
+
+        // commands.toggle: a Toggle is a checkable item bound to its state.
+        var toggle = bar.Items.FirstOrDefault(i => i.Title == "View")?.Items.OfType<ToggleMenuFlyoutItem>().FirstOrDefault();
+        ctx.Expect(toggle is { Text: "Show Sidebar", IsChecked: true }, "commands.toggle: View ▸ Show Sidebar should be a checked item");
+        await InvokeAsync(toggle, "Show Sidebar");
+        ctx.Expect(ctx.TextBlockWith("Sidebar hidden") is not null, "commands.toggle: unchecking it should update the bound state");
+
+        // commands.shortcut: .keyboardShortcut becomes the item's accelerator (shown in the menu).
+        static string Accel(MenuFlyoutItemBase? i) => i?.KeyboardAccelerators.FirstOrDefault() is { } a ? $"{a.Modifiers}+{a.Key}" : "none";
+        ctx.Expect(Accel(Item("File", "New Item")) == "Control+N", $"commands.shortcut: New Item should be Ctrl+N (was {Accel(Item("File", "New Item"))})");
+        ctx.Expect(Accel(Item("Tools", "Run Tool")) == "Control, Shift+R", $"commands.shortcut: Run Tool should be Ctrl+Shift+R (was {Accel(Item("Tools", "Run Tool"))})");
+        ctx.Expect(bar.Items.FirstOrDefault(i => i.Title == "Tools")?.Items.OfType<MenuFlyoutSeparator>().Any() == true,
+            "commands.menubar: a Divider in a menu is a separator");
+        await ctx.CaptureAsync("commands");
     }
 
     private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject

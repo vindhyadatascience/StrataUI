@@ -68,6 +68,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let padding: WinUIInsetsPayload?
     public let paddingInsideBackground: Bool?
     public let toolbarPlacement: String?
+    /// "bar" for the stack hosting a window's `.commands`, "menu" for each of its menus.
+    public let commandMenuRole: String?
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
@@ -168,6 +170,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.padding = p.padding.map(WinUIInsetsPayload.init)
         self.paddingInsideBackground = p.paddingInsideBackground
         self.toolbarPlacement = p.toolbarPlacement
+        self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
         self.minWidth = p.frame?.minWidth.flatMap { $0.isFinite ? $0 : nil }

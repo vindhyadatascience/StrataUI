@@ -109,6 +109,13 @@ public sealed partial class StrataWinUIRenderer
                 SetContentUnavailableChildren(unavailable, childElements);
                 break;
 
+            case Grid commandHost when parentNode.CommandMenuRole == "bar":
+                SetCommandMenuHostChildren(commandHost, childHandles);
+                break;
+
+            case MenuBarItem:
+                break; // its items are built from the child nodes in SyncCommandMenus
+
             case Grid toolbarHost when parentNode.Kind == "toolbar":
                 SetToolbarChildren(toolbarHost, childHandles);
                 break;
@@ -217,6 +224,7 @@ public sealed partial class StrataWinUIRenderer
         SyncGridsAndTables();
         SyncPresentations();
         SyncAccessibilityHidden();
+        SyncCommandMenus();
     }
 
     private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
@@ -418,6 +426,8 @@ public sealed partial class StrataWinUIRenderer
     private UIElement CreateNativeElement(StrataWinUIWidgetNode node)
     {
         var handle = node.Handle;
+        if (node.CommandMenuRole == "bar") return CreateCommandMenuHost();
+        if (node.CommandMenuRole == "menu") return new MenuBarItem();
         switch (node.Kind)
         {
             case "text":
@@ -875,6 +885,10 @@ public sealed partial class StrataWinUIRenderer
                         };
                     }
                     if (BrushFrom(node.ForegroundHex) is { } fg) tb.Foreground = fg;
+                    break;
+
+                case MenuBarItem menuBarItem:
+                    menuBarItem.Title = node.Title ?? string.Empty;
                     break;
 
                 case DropDownButton menuBtn:
