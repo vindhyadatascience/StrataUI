@@ -308,4 +308,111 @@ struct StrataCLITests {
         let linker = toolsetObj?["linker"] as? [String: Any]
         #expect(linker?["path"] as? String == "lld-link")
     }
+
+    @Test("Windows NSIS packager plans cross-compilation, host runtime pack, strata-app.json, makensis, and Authenticode signing")
+    func windowsNSISPackagingPlanAndScript() throws {
+        let macHost = StrataHostPlatform(os: .macos, arch: .arm64)
+        let plan = try StrataPackagePlanner.plan(
+            options: StrataPackageOptions(
+                targetOS: .windows,
+                arch: .x86_64,
+                format: .nsis,
+                product: "StrataApp",
+                appName: "SampleApp",
+                version: "1.4.2",
+                outputDir: "dist",
+                windowsHostPack: "/opt/packs/StrataWinUI-Host-win-x64.zip",
+                windowsEntrySymbol: "strata_demo_create_winui_showcase_session",
+                windowsPublisher: "StrataUI Project",
+                windowsIconPath: "assets/app.ico",
+                windowsSignCertPath: "certs/codesign.pfx",
+                windowsSignPassword: "secret"
+            ),
+            host: macHost
+        )
+
+        #expect(plan.outputArtifactPath == "dist/SampleApp-win-x64-Setup.exe")
+        #expect(plan.generatedFiles.count == 2)
+
+        let manifestFile = try #require(plan.generatedFiles.first { $0.path.hasSuffix("strata-app.json") })
+        let manifestJSON = try JSONSerialization.jsonObject(with: Data(manifestFile.contents.utf8)) as? [String: Any]
+        #expect(manifestJSON?["appName"] as? String == "SampleApp")
+        #expect(manifestJSON?["dllName"] as? String == "StrataApp.dll")
+        #expect(manifestJSON?["entrySymbol"] as? String == "strata_demo_create_winui_showcase_session")
+
+        let nsiFile = try #require(plan.generatedFiles.first { $0.path.hasSuffix(".nsi") })
+        #expect(nsiFile.contents.contains("Unicode True"))
+        #expect(nsiFile.contents.contains("!include \"MUI2.nsh\""))
+        #expect(nsiFile.contents.contains("VIProductVersion \"1.4.2.0\""))
+        #expect(nsiFile.contents.contains("!define MUI_ICON \"assets/app.ico\""))
+        #expect(nsiFile.contents.contains("StrataWinUI.Launcher.exe"))
+        #expect(nsiFile.contents.contains("Section \"Uninstall\""))
+
+        #expect(plan.commands.contains { $0.executable == "swift" && $0.arguments.contains("--swift-sdk") })
+        #expect(plan.commands.contains { $0.executable == "unzip" && $0.arguments.contains("/opt/packs/StrataWinUI-Host-win-x64.zip") })
+        #expect(plan.commands.contains { $0.executable == "makensis" })
+        #expect(plan.commands.contains { $0.executable == "osslsigncode" && $0.arguments.contains("certs/codesign.pfx") })
+
+        // ARM64 Windows target with default GitHub release runtime pack download and portable ZIP format
+        let armZipPlan = try StrataPackagePlanner.plan(
+            options: StrataPackageOptions(
+                targetOS: .windows,
+                arch: .arm64,
+                format: .zip,
+                product: "StrataApp",
+                appName: "SampleApp",
+                outputDir: "dist"
+            ),
+            host: macHost
+        )
+        #expect(armZipPlan.outputArtifactPath == "dist/SampleApp-win-arm64.zip")
+        #expect(armZipPlan.commands.contains { $0.executable == "curl" && $0.arguments.contains(where: { $0.contains("StrataWinUI-Host-win-arm64.zip") }) })
+        #expect(armZipPlan.commands.contains { $0.executable == "zip" })
+
+        // Native Windows host uses signtool when signing
+        let winHost = StrataHostPlatform(os: .windows, arch: .x86_64)
+        let winSignPlan = try StrataPackagePlanner.plan(
+            options: StrataPackageOptions(
+                targetOS: .windows,
+                arch: .x86_64,
+                format: .nsis,
+                product: "StrataApp",
+                appName: "SampleApp",
+                outputDir: "dist",
+                windowsHostPack: "C:\\packs\\win-x64",
+                windowsSignCertPath: "C:\\certs\\app.pfx"
+            ),
+            host: winHost
+        )
+        #expect(winSignPlan.commands.contains { $0.executable == "signtool" })
+
+        // Execute against a temp directory with MockCommandRunner to verify real manifest & .nsi writes
+        let tempOut = FileManager.default.temporaryDirectory
+            .appendingPathComponent("strata-win-pkg-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempOut) }
+
+        let execOpts = StrataPackageOptions(
+            targetOS: .windows,
+            arch: .x86_64,
+            format: .nsis,
+            product: "StrataApp",
+            appName: "SampleApp",
+            outputDir: tempOut.path,
+            windowsHostPack: "/tmp/mock-host-pack",
+            prebuiltSwiftDLL: "/tmp/StrataApp.dll"
+        )
+        let execPlan = try StrataPackagePlanner.plan(options: execOpts, host: macHost)
+        let mock = MockRunner(
+            outputs: [
+                "mkdir": StrataCommandResult(exitCode: 0),
+                "cp": StrataCommandResult(exitCode: 0),
+                "makensis": StrataCommandResult(exitCode: 0),
+            ],
+            files: [],
+            env: [:]
+        )
+        try StrataPackager.execute(plan: execPlan, options: execOpts, runner: mock)
+        #expect(FileManager.default.fileExists(atPath: "\(tempOut.path)/SampleApp-win-x64.nsi"))
+        #expect(FileManager.default.fileExists(atPath: "\(tempOut.path)/.strata-stage/windows-win-x64/SampleApp/strata-app.json"))
+    }
 }

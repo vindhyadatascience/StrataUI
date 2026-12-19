@@ -1,0 +1,68 @@
+name: Build StrataWinUI.Host Runtime Pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Runtime pack version tag (e.g. 0.2.0)"
+        required: false
+        default: "0.2.0"
+  release:
+    types: [published]
+
+jobs:
+  pack-winui-host:
+    name: Build StrataWinUI-Host (${{ matrix.rid }})
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x64
+            rid: win-x64
+          - platform: ARM64
+            rid: win-arm64
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish self-contained StrataWinUI.Launcher (${{ matrix.rid }})
+        run: |
+          $outDir = "dist/winui-host/${{ matrix.rid }}"
+          dotnet publish Sources/StrataWinUI/WinUIHost/StrataWinUI.Launcher/StrataWinUI.Launcher.csproj `
+            -c Release `
+            -p:Platform=${{ matrix.platform }} `
+            -r ${{ matrix.rid }} `
+            --self-contained true `
+            -o $outDir
+
+          $version = "${{ inputs.version }}"
+          if (-not $version) { $version = "${{ github.ref_name }}" }
+          if (-not $version) { $version = "0.2.0" }
+
+          $manifest = @{
+            schemaVersion = 1
+            version = $version
+            rid = "${{ matrix.rid }}"
+            platform = "${{ matrix.platform }}"
+            launcherExecutable = "StrataWinUI.Launcher.exe"
+            windowsAppSDKVersion = "1.8.260921001"
+          } | ConvertTo-Json -Depth 4
+          Set-Content -Path (Join-Path $outDir "strata-host-pack.json") -Value $manifest -Encoding UTF8
+
+          $zipPath = "dist/StrataWinUI-Host-${{ matrix.rid }}.zip"
+          Compress-Archive -Path "$outDir/*" -DestinationPath $zipPath -Force
+          Get-FileHash $zipPath -Algorithm SHA256
+
+      - name: Upload StrataWinUI-Host-${{ matrix.rid }}.zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StrataWinUI-Host-${{ matrix.rid }}
+          path: dist/StrataWinUI-Host-${{ matrix.rid }}.zip
