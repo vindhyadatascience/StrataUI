@@ -53,6 +53,9 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_toolbar_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_a11y_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
@@ -68,6 +71,7 @@ public static class Scenarios
         ["decor"] = new Scenario("decor", strata_demo_create_winui_decor_session, CheckDecorationsAsync),
         ["symbols"] = new Scenario("symbols", strata_demo_create_winui_symbols_session, CheckSymbolsAsync),
         ["toolbar"] = new Scenario("toolbar", strata_demo_create_winui_toolbar_session, CheckToolbarAsync),
+        ["a11y"] = new Scenario("a11y", strata_demo_create_winui_a11y_session, CheckAccessibilityAsync),
         ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -672,6 +676,35 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Add");
         await Task.Delay(300);
         ctx.ExpectText("Message 3");
+    }
+
+    /// <summary>
+    /// StrataAccessibilityDemoView: .accessibilityValue is read after the name, and
+    /// .accessibilityHidden removes a view and its contents from UI Automation's control and
+    /// content views (strata-637.8, docs/conformance/accessibility.md).
+    /// </summary>
+    private static async Task CheckAccessibilityAsync(HarnessContext ctx)
+    {
+        static Microsoft.UI.Xaml.Automation.Peers.AutomationPeer? Peer(UIElement? e) =>
+            e is null ? null : Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(e);
+        static bool Exposed(UIElement? e) => Peer(e) is { } p && (p.IsControlElement() || p.IsContentElement());
+
+        // a11y.value: the value is exposed with the element and follows state.
+        ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "50 percent",
+            $"a11y.value: 'Volume' should report '50 percent', got '{Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus()}'");
+        await ctx.InvokeButtonAsync("Louder");
+        await Task.Delay(300);
+        ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "60 percent",
+            "a11y.value: the value should update with state (60 percent)");
+
+        // a11y.hidden: hidden views and everything inside them are not exposed; others are.
+        var star = ctx.StrataElements().OfType<FontIcon>().FirstOrDefault();
+        ctx.Expect(star is not null && !Exposed(star), "a11y.hidden: the hidden star image should not be exposed");
+        ctx.Expect(!Exposed(ctx.TextBlockWith("Decorative A")) && !Exposed(ctx.TextBlockWith("Decorative B")),
+            "a11y.hidden: text inside a hidden stack should not be exposed");
+        ctx.Expect(Exposed(ctx.TextBlockWith("Announced")) && Exposed(ctx.TextBlockWith("Volume")),
+            "a11y.hidden: views that aren't hidden stay exposed");
+        await ctx.CaptureAsync("a11y");
     }
 
     private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject

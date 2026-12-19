@@ -106,6 +106,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let automationName: String?
     public let accessibilityHint: String?
     public let accessibilityIdentifier: String?
+    public let accessibilityValue: String?
+    public let accessibilityHidden: Bool?
     public let columnTitles: [String]?
     public let gridColumnSpecs: [String]?
     public let gridHorizontalSpacing: Double?
@@ -213,6 +215,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.automationName = p.accessibilityLabel
         self.accessibilityHint = p.accessibilityHint
         self.accessibilityIdentifier = p.accessibilityIdentifier
+        self.accessibilityValue = p.accessibilityValue
+        self.accessibilityHidden = p.accessibilityHidden
         self.columnTitles = p.columnTitles
         self.gridColumnSpecs = p.gridColumnSpecs
         self.gridHorizontalSpacing = p.gridHorizontalSpacing

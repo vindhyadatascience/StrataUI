@@ -19,7 +19,7 @@
 ## Status (December 2026)
 
 The host renders the SwiftUI surface below. Each item is checked in a real WinUI 3 window by
-`StrataWinUI.Harness` (14 scenarios, run in CI), against the platform-neutral cases in
+`StrataWinUI.Harness` (15 scenarios, run in CI), against the platform-neutral cases in
 [docs/conformance](../../docs/conformance/README.md).
 
 | SwiftUI | WinUI 3 | Cases |
@@ -44,7 +44,6 @@ Tracked in beads under `strata-637` (WinUI 3 element & design coverage):
 
 - `strata-637.5`: gradient direction (`startPoint`/`endPoint`) and shadows are not sent.
 - `strata-637.7`: picker, text field and list styles, `.tint`, `.badge`, and image rendering modes are not sent.
-- `strata-637.8`: `.accessibilityValue` and `.accessibilityHidden` are not sent.
 - `strata-637.9`: animations, transitions and drag & drop are not sent.
 - `strata-637.17`: `Table` has no virtualized row window, column visibility or keyboard selection.
 - `strata-637.23`: `.commands` / `CommandGroup` have no `MenuBar`.

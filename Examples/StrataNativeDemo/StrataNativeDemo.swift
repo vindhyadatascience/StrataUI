@@ -970,3 +970,48 @@ public func strata_demo_create_android_toolbar_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// `.accessibilityValue` and `.accessibilityHidden` (strata-637.8). Cases `a11y.*` in
+/// docs/conformance/accessibility.md.
+public struct StrataAccessibilityDemoView: View {
+    @State private var volume = 50
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Volume")
+                .accessibilityValue("\(volume) percent")
+            Button("Louder") { volume += 10 }
+            Image(systemName: "star")
+                .accessibilityHidden(true)
+            VStack(alignment: .leading) {
+                Text("Decorative A")
+                Text("Decorative B")
+            }
+            .accessibilityHidden(true)
+            Text("Announced")
+        }
+        .padding(16)
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataAccessibilityDemoView`.
+@_cdecl("strata_demo_create_winui_a11y_session")
+public func strata_demo_create_winui_a11y_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataAccessibilityDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataAccessibilityDemoView`.
+@_cdecl("strata_demo_create_android_a11y_session")
+public func strata_demo_create_android_a11y_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataAccessibilityDemoView()
+        }
+    } ?? 0
+}

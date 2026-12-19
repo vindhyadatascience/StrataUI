@@ -216,6 +216,7 @@ public sealed partial class StrataWinUIRenderer
         SyncNavigationTitles();
         SyncGridsAndTables();
         SyncPresentations();
+        SyncAccessibilityHidden();
     }
 
     private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
@@ -831,6 +832,10 @@ public sealed partial class StrataWinUIRenderer
                 {
                     AutomationProperties.SetAutomationId(fe, node.AccessibilityIdentifier);
                 }
+                // .accessibilityValue: read after the name (e.g. "Volume, 50 percent"). WinUI has no
+                // per-element Value outside controls with a value pattern; ItemStatus is what Narrator reads.
+                if (!string.IsNullOrEmpty(node.AccessibilityValue)) AutomationProperties.SetItemStatus(fe, node.AccessibilityValue);
+                else fe.ClearValue(AutomationProperties.ItemStatusProperty);
             }
 
             if (element is Control control)

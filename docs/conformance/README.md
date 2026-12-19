@@ -21,6 +21,7 @@ entry point, so the same view runs on every target.
 | [Content unavailable](content-unavailable.md) | `unavailable.*` | `StrataContentUnavailableDemoView` | `unavailable` |
 | [Backgrounds & corners](decorations.md) | `decor.*` | `StrataDecorationDemoView` | `decor` |
 | [SF Symbols](symbols.md) | `symbols.*` | `StrataSymbolGalleryDemoView` | `symbols` |
+| [Accessibility](accessibility.md) | `a11y.*` (`.accessibilityValue`, `.accessibilityHidden`) | `StrataAccessibilityDemoView` | `a11y` |
 
 The Showcase (`showcase`) and the counter demo (`demo`) are broader smoke scenarios.
 
