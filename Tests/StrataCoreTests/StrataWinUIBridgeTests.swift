@@ -301,6 +301,8 @@ struct StrataWinUIBridgeTests {
         #expect(payload(.grid) { $0.gridHorizontalSpacing = 12 }.gridHorizontalSpacing == 12)
         let sorted = payload(.table) { $0.sortColumnIndex = 1; $0.sortAscending = false }
         #expect(sorted.sortColumnIndex == 1 && sorted.sortAscending == false)
+        #expect(payload(.tabView) { $0.tabViewStyleName = "tabBarOnly" }.tabViewStyle == "tabBarOnly")
+        #expect(payload(.tabView) { $0.tabViewStyleName = "sidebarAdaptable" }.tabViewStyle == "sidebarAdaptable")
     }
 
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)

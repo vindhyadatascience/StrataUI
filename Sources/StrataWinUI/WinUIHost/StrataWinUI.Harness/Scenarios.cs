@@ -93,9 +93,15 @@ public static class Scenarios
         ExpectLaidOut("Overview");
         ctx.ExpectText("Async: Ready"); // .task ran and its @State write re-rendered
 
+        var navView = ctx.Find<NavigationView>(_ => true);
+        ctx.Expect(navView is not null, "TabView should render as a Fluent NavigationView");
+        ctx.Expect(navView?.PaneDisplayMode == NavigationViewPaneDisplayMode.Auto,
+            $"Default Windows TabView should use sidebar-capable Auto mode, got {navView?.PaneDisplayMode}");
+        ctx.Expect(navView?.MenuItems.Count == 3, $"Expected 3 showcase tabs, got {navView?.MenuItems.Count}");
+
         foreach (var tab in new[] { "Controls", "Graphics" })
         {
-            await ctx.InvokeButtonAsync(tab);
+            await ctx.SelectNavigationItemAsync(tab);
             await Task.Delay(300);
             await ctx.CaptureAsync(tab.ToLowerInvariant());
             ExpectLaidOut(tab);

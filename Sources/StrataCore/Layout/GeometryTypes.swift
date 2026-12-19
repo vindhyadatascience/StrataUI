@@ -139,21 +139,21 @@ public enum Edge: Int8, CaseIterable, Equatable, Hashable, Sendable {
 }
 
 public struct EdgeInsets: Equatable, Hashable, Sendable {
-    public var top: Double
-    public var leading: Double
-    public var bottom: Double
-    public var trailing: Double
+    public var top: CGFloat
+    public var leading: CGFloat
+    public var bottom: CGFloat
+    public var trailing: CGFloat
 
     public static let zero = EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
 
-    public init(top: Double = 0, leading: Double = 0, bottom: Double = 0, trailing: Double = 0) {
+    public init(top: CGFloat = 0, leading: CGFloat = 0, bottom: CGFloat = 0, trailing: CGFloat = 0) {
         self.top = top
         self.leading = leading
         self.bottom = bottom
         self.trailing = trailing
     }
 
-    public init(edges: Edge.Set, length: Double) {
+    public init(edges: Edge.Set, length: CGFloat) {
         self.top = edges.contains(.top) ? length : 0
         self.leading = edges.contains(.leading) ? length : 0
         self.bottom = edges.contains(.bottom) ? length : 0

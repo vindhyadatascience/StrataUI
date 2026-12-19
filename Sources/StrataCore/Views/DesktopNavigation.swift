@@ -515,9 +515,20 @@ public extension View {
 
     func searchable(
         text: Binding<String>,
+        placement: SearchFieldPlacement = .automatic,
         prompt: String = "Search"
     ) -> SearchableModifierView<Self> {
-        SearchableModifierView(content: self, text: text, prompt: prompt)
+        _ = placement
+        return SearchableModifierView(content: self, text: text, prompt: prompt)
+    }
+
+    func searchable(
+        text: Binding<String>,
+        placement: SearchFieldPlacement = .automatic,
+        prompt: Text
+    ) -> SearchableModifierView<Self> {
+        _ = placement
+        return SearchableModifierView(content: self, text: text, prompt: prompt.content)
     }
 
     func refreshable(

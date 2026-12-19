@@ -92,6 +92,10 @@ private struct ForegroundStyleKey: EnvironmentKey {
     static let defaultValue: ColorValue? = nil
 }
 
+private struct DefaultTabViewStyleKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
 public struct EnvironmentValues {
     private var storage: [ObjectIdentifier: Any] = [:]
     private var typedObjects: [ObjectIdentifier: AnyObject] = [:]
@@ -154,6 +158,13 @@ public struct EnvironmentValues {
     public var foregroundColor: ColorValue? {
         get { self[ForegroundStyleKey.self] }
         set { self[ForegroundStyleKey.self] = newValue }
+    }
+
+    /// App-level default `TabViewStyle` name (`"sidebarAdaptable"`, `"tabBarOnly"`, `"page"`,
+    /// or `nil` / `"automatic"` for each platform's native default).
+    public var defaultTabViewStyle: String? {
+        get { self[DefaultTabViewStyleKey.self] }
+        set { self[DefaultTabViewStyleKey.self] = newValue }
     }
 }
 
@@ -249,6 +260,10 @@ public struct Binding<Value> {
     ) {
         self.getter = get
         self.setter = set
+    }
+
+    public init(projectedValue: Binding<Value>) {
+        self = projectedValue
     }
 
     public static func constant(_ value: Value) -> Binding<Value> {

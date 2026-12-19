@@ -69,6 +69,15 @@ extension EnvironmentModifierView: _LabelDescriptorProvider {
     }
 }
 
+extension OptionalView: _LabelDescriptorProvider {
+    func _extractLabel() -> _ExtractedLabel {
+        if let content, let provider = content as? any _LabelDescriptorProvider {
+            return provider._extractLabel()
+        }
+        return _ExtractedLabel(title: "", systemImage: nil)
+    }
+}
+
 @MainActor
 struct _SelectionEntry {
     var title: String
@@ -256,13 +265,29 @@ extension ConditionalView: _SelectionEntryProvider {
 
 extension ModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
-        _extractEntries(from: content)
+        let modTransform = transform
+        return _extractEntries(from: content).map { entry in
+            var updated = entry
+            let innerBuild = entry.buildView
+            updated.buildView = {
+                AnyView(ModifierView<AnyView>(content: innerBuild(), transform: modTransform))
+            }
+            return updated
+        }
     }
 }
 
 extension EnvironmentModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
-        _extractEntries(from: content)
+        let envTransform = transform
+        return _extractEntries(from: content).map { entry in
+            var updated = entry
+            let innerBuild = entry.buildView
+            updated.buildView = {
+                AnyView(EnvironmentModifierView<AnyView>(content: innerBuild(), transform: envTransform))
+            }
+            return updated
+        }
     }
 }
 
@@ -319,6 +344,11 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         guard usesTabbedSelection, !entries.isEmpty else {
             var props = WidgetProperties()
             modifiers.applying(to: &props, environment: environment)
+            if props.tabViewStyleName == nil || props.tabViewStyleName == "automatic" {
+                if let envDefault = environment.defaultTabViewStyle, envDefault != "automatic" {
+                    props.tabViewStyleName = envDefault
+                }
+            }
             _ = reconciler.upsertWidget(
                 on: node,
                 descriptor: WidgetDescriptor(kind: .tabView, properties: props)
@@ -364,6 +394,11 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         props.tabIcons = entries.map { $0.systemImage ?? "" }
         props.selectedIndex = activeIndex
         modifiers.applying(to: &props, environment: environment)
+        if props.tabViewStyleName == nil || props.tabViewStyleName == "automatic" {
+            if let envDefault = environment.defaultTabViewStyle, envDefault != "automatic" {
+                props.tabViewStyleName = envDefault
+            }
+        }
 
         let selectionBinding = selection
         _ = reconciler.upsertWidget(

@@ -24,10 +24,10 @@ public struct WireInsets: Codable, Equatable, Sendable {
     public let trailing: Double
 
     public init(_ insets: EdgeInsets) {
-        self.top = insets.top
-        self.leading = insets.leading
-        self.bottom = insets.bottom
-        self.trailing = insets.trailing
+        self.top = Double(insets.top)
+        self.leading = Double(insets.leading)
+        self.bottom = Double(insets.bottom)
+        self.trailing = Double(insets.trailing)
     }
 }
 
@@ -59,6 +59,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let buttonRole: String?
     public let buttonStyle: String?
     public let pickerStyle: String?
+    public let tabViewStyle: String?
+    public let gestureKind: String?
+    public let nativeViewType: String?
     public let spacing: Double?
     public let padding: WireInsets?
     public let width: Double?
@@ -90,11 +93,17 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let strokeColor: WireRGBA?
     public let strokeWidth: Double?
     public let cornerRadius: Double?
+    public let shadowColor: WireRGBA?
+    public let shadowRadius: Double?
     public let opacity: Double?
     public let isDisabled: Bool?
     public let isFocused: Bool?
     public let isSelected: Bool?
     public let accessibilityLabel: String?
+    public let accessibilityHint: String?
+    public let accessibilityValue: String?
+    public let accessibilityHidden: Bool?
+    public let accessibilityIdentifier: String?
     public let navigationTitle: String?
     public let canGoBack: Bool?
     public let navigationDepth: Int?
@@ -110,6 +119,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let searchPrompt: String?
     public let badgeText: String?
     public let gradientStops: [WireGradientStop]?
+    public let gradientStartX: Double?
+    public let gradientStartY: Double?
+    public let gradientEndX: Double?
+    public let gradientEndY: Double?
     public let canvasCommands: [CanvasDrawCommand]?
     public let imageDataBase64: String?
     public let imageContentMode: String?
@@ -133,6 +146,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.buttonRole = p.buttonRole
         self.buttonStyle = p.buttonStyleName
         self.pickerStyle = p.pickerStyleName
+        self.tabViewStyle = p.tabViewStyleName
+        self.gestureKind = p.gestureKind
+        self.nativeViewType = p.nativeViewType
         self.spacing = p.spacing
         self.padding = p.padding.map(WireInsets.init)
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
@@ -174,11 +190,17 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.strokeColor = p.strokeColor.map(WireRGBA.init)
         self.strokeWidth = p.strokeWidth
         self.cornerRadius = p.cornerRadius
+        self.shadowColor = p.shadowColor.map(WireRGBA.init)
+        self.shadowRadius = p.shadowRadius
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
         self.isFocused = p.isFocused
         self.isSelected = p.isSelected
         self.accessibilityLabel = p.accessibilityLabel
+        self.accessibilityHint = p.accessibilityHint
+        self.accessibilityValue = p.accessibilityValue
+        self.accessibilityHidden = p.accessibilityHidden
+        self.accessibilityIdentifier = p.accessibilityIdentifier
         self.navigationTitle = p.navigationTitle
         self.canGoBack = p.canGoBack
         self.navigationDepth = p.navigationDepth
@@ -194,6 +216,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.searchPrompt = p.searchPrompt
         self.badgeText = p.badgeText
         self.gradientStops = p.gradientStops?.map(WireGradientStop.init)
+        self.gradientStartX = p.gradientStart?.x
+        self.gradientStartY = p.gradientStart?.y
+        self.gradientEndX = p.gradientEnd?.x
+        self.gradientEndY = p.gradientEnd?.y
         self.canvasCommands = p.canvasCommands
         self.imageDataBase64 = p.imageData?.base64EncodedString()
         self.imageContentMode = p.imageContentMode

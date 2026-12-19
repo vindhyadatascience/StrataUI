@@ -204,6 +204,22 @@ public final class Reconciler {
                 )
                 self.propagateChildAttachmentUpward(from: node)
             }
+        } else if reconcilePlatformRepresentableIfApplicable(
+            view: view,
+            into: node,
+            environment: environment,
+            modifiers: modifiers
+        ) {
+            node.reevaluateSelf = { [weak self, weak node] in
+                guard let self, let node else { return }
+                _ = self.reconcilePlatformRepresentableIfApplicable(
+                    view: view,
+                    into: node,
+                    environment: node.environment,
+                    modifiers: modifiers
+                )
+                self.propagateChildAttachmentUpward(from: node)
+            }
         } else {
             reconcileComposite(
                 view: view,
@@ -433,6 +449,7 @@ public struct ModifierContext {
     public var textFieldStyleName: String?
     public var pickerStyleName: String?
     public var listStyleName: String?
+    public var tabViewStyleName: String?
     public var searchText: String?
     public var searchPrompt: String?
     public var badgeText: String?
@@ -483,6 +500,7 @@ public struct ModifierContext {
         if let textFieldStyleName { properties.textFieldStyleName = textFieldStyleName }
         if let pickerStyleName { properties.pickerStyleName = pickerStyleName }
         if let listStyleName { properties.listStyleName = listStyleName }
+        if let tabViewStyleName { properties.tabViewStyleName = tabViewStyleName }
         if let searchText { properties.searchText = searchText }
         if let searchPrompt { properties.searchPrompt = searchPrompt }
         if let badgeText { properties.badgeText = badgeText }

@@ -834,6 +834,110 @@ public struct Capsule: Shape, _BuiltinView, Equatable, Sendable {
     }
 }
 
+public struct Ellipse: Shape, _BuiltinView, Equatable, Sendable {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    nonisolated public var shapeKind: String { "ellipse" }
+    nonisolated public var shapeCornerRadius: Double? { 9999 }
+
+    nonisolated public init() {}
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.shapeKind = shapeKind
+        props.cornerRadius = shapeCornerRadius
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .shape, properties: props)
+        )
+    }
+}
+
+public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    nonisolated public var shapeKind: String { "roundedRectangle" }
+    nonisolated public var shapeCornerRadius: Double? { 12 }
+
+    nonisolated public init() {}
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.shapeKind = shapeKind
+        props.cornerRadius = shapeCornerRadius
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .shape, properties: props)
+        )
+    }
+}
+
+public struct DefaultGlassEffectShape: Shape, _BuiltinView, Equatable, Sendable {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    nonisolated public var shapeKind: String { "capsule" }
+    nonisolated public var shapeCornerRadius: Double? { 9999 }
+
+    nonisolated public init() {}
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.shapeKind = shapeKind
+        props.cornerRadius = shapeCornerRadius
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .shape, properties: props)
+        )
+    }
+}
+
+public extension Shape where Self == Rectangle {
+    nonisolated static var rect: Rectangle { Rectangle() }
+}
+
+public extension Shape where Self == RoundedRectangle {
+    nonisolated static func rect(
+        cornerRadius: CGFloat,
+        style: RoundedCornerStyle = .circular
+    ) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: cornerRadius, style: style)
+    }
+}
+
+public extension Shape where Self == Circle {
+    nonisolated static var circle: Circle { Circle() }
+}
+
+public extension Shape where Self == Capsule {
+    nonisolated static var capsule: Capsule { Capsule() }
+}
+
+public extension Shape where Self == Ellipse {
+    nonisolated static var ellipse: Ellipse { Ellipse() }
+}
+
+public extension Shape where Self == ContainerRelativeShape {
+    nonisolated static var containerRelative: ContainerRelativeShape { ContainerRelativeShape() }
+}
+
 // MARK: - ContentUnavailableView, GeometryReader, ViewThatFits
 
 public struct ContentUnavailableView: _BuiltinView {

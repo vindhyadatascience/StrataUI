@@ -17,10 +17,10 @@ public struct WinUIInsetsPayload: Codable, Equatable, Sendable {
     public let bottom: Double
 
     public init(_ insets: EdgeInsets) {
-        self.left = insets.leading
-        self.top = insets.top
-        self.right = insets.trailing
-        self.bottom = insets.bottom
+        self.left = Double(insets.leading)
+        self.top = Double(insets.top)
+        self.right = Double(insets.trailing)
+        self.bottom = Double(insets.bottom)
     }
 }
 
@@ -110,6 +110,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let sortAscending: Bool?
     public let options: [String]?
     public let tabGlyphs: [String]?
+    public let tabViewStyle: String?
     public let selectedIndex: Int?
     public let isPresented: Bool?
     public let alertTitle: String?
@@ -210,6 +211,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.sortAscending = p.sortAscending
         self.options = p.options
         self.tabGlyphs = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentGlyph }
+        self.tabViewStyle = p.tabViewStyleName
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
         self.alertTitle = p.alertTitle

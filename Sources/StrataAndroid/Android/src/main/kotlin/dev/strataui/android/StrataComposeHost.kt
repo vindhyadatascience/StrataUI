@@ -3,10 +3,12 @@ package dev.strataui.android
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -27,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -37,8 +41,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -83,7 +90,7 @@ fun StrataComposeHost(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun StrataRenderNode(
     handle: Long,
@@ -327,10 +334,22 @@ private fun StrataRenderNode(
 
         "linearGradient" -> {
             val colors = node.gradientStops.map { it.color }.ifEmpty { listOf(Color.Transparent, Color.Transparent) }
+            val sx = node.gradientStartX ?: 0f
+            val sy = node.gradientStartY ?: 0.5f
+            val ex = node.gradientEndX ?: 1f
+            val ey = node.gradientEndY ?: 0.5f
             Box(
                 modifier = baseModifier
                     .defaultMinSize(minWidth = 24.dp, minHeight = 16.dp)
-                    .background(Brush.linearGradient(colors)),
+                    .drawBehind {
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = colors,
+                                start = Offset(sx * size.width, sy * size.height),
+                                end = Offset(ex * size.width, ey * size.height),
+                            ),
+                        )
+                    },
             )
         }
 
@@ -790,24 +809,65 @@ private fun StrataRenderNode(
 
         "tabView" -> {
             if (node.options.isNotEmpty()) {
-                Scaffold(
-                    modifier = baseModifier,
-                    bottomBar = {
-                        NavigationBar {
+                val selectedIdx = node.selectedIndex.coerceIn(0, node.options.lastIndex)
+                val style = node.tabViewStyle ?: "automatic"
+                if (style == "page") {
+                    Column(modifier = baseModifier.fillMaxSize()) {
+                        PrimaryTabRow(selectedTabIndex = selectedIdx) {
                             node.options.forEachIndexed { idx, tabTitle ->
-                                val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
-                                NavigationBarItem(
-                                    selected = idx == node.selectedIndex,
+                                Tab(
+                                    selected = idx == selectedIdx,
                                     onClick = { bridge.onSelectionChanged(handle, idx) },
-                                    icon = { Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle) },
-                                    label = { Text(tabTitle) },
+                                    text = { Text(tabTitle) },
                                 )
                             }
                         }
-                    },
-                ) { innerPadding ->
-                    Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-                        node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+                        }
+                    }
+                } else {
+                    BoxWithConstraints(modifier = baseModifier.fillMaxSize()) {
+                        val useRail = style != "tabBarOnly" && maxWidth >= 600.dp
+                        if (useRail) {
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                NavigationRail {
+                                    node.options.forEachIndexed { idx, tabTitle ->
+                                        val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
+                                        NavigationRailItem(
+                                            selected = idx == selectedIdx,
+                                            onClick = { bridge.onSelectionChanged(handle, idx) },
+                                            icon = { Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle) },
+                                            label = { Text(tabTitle) },
+                                        )
+                                    }
+                                }
+                                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                    node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+                                }
+                            }
+                        } else {
+                            Scaffold(
+                                modifier = Modifier.fillMaxSize(),
+                                bottomBar = {
+                                    NavigationBar {
+                                        node.options.forEachIndexed { idx, tabTitle ->
+                                            val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
+                                            NavigationBarItem(
+                                                selected = idx == selectedIdx,
+                                                onClick = { bridge.onSelectionChanged(handle, idx) },
+                                                icon = { Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle) },
+                                                label = { Text(tabTitle) },
+                                            )
+                                        }
+                                    }
+                                },
+                            ) { innerPadding ->
+                                Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+                                    node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+                                }
+                            }
+                        }
                     }
                 }
             } else {
@@ -858,6 +918,52 @@ private fun StrataRenderNode(
             }
         }
 
+        "contextMenu" -> {
+            var expanded by remember { mutableStateOf(false) }
+            val contentChild = node.children.getOrNull(0)
+            val menuItems = node.children.drop(1)
+            Box(
+                modifier = baseModifier.combinedClickable(
+                    onClick = {},
+                    onLongClick = { if (!node.isDisabled) expanded = true },
+                ),
+            ) {
+                if (contentChild != null) {
+                    StrataRenderNode(contentChild, store, bridge)
+                }
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                ) {
+                    menuItems.forEach { itemHandle ->
+                        val itemNode = store.nodes[itemHandle]
+                        DropdownMenuItem(
+                            text = { Text(itemNode?.title ?: itemNode?.text.orEmpty()) },
+                            onClick = {
+                                expanded = false
+                                bridge.onClick(itemHandle)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        "group" -> {
+            val gestureMod = when {
+                node.isDisabled -> baseModifier
+                node.gestureKind == "tap" -> baseModifier.clickable { bridge.onClick(handle) }
+                node.gestureKind == "longPress" -> baseModifier.combinedClickable(
+                    onClick = {},
+                    onLongClick = { bridge.onClick(handle) },
+                )
+                else -> baseModifier
+            }
+            Box(modifier = gestureMod) {
+                node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
+            }
+        }
+
         else -> Column(modifier = baseModifier) {
             node.children.forEach { child -> StrataRenderNode(child, store, bridge) }
         }
@@ -898,6 +1004,15 @@ private fun StrataWidgetNode.toComposeModifier(): Modifier {
             bottom = p.bottom.dp,
         )
     }
+    if (shadowRadiusDp != null && shadowRadiusDp > 0f) {
+        val shape = RoundedCornerShape((cornerRadiusDp ?: 0f).dp)
+        mod = mod.shadow(
+            elevation = shadowRadiusDp.dp,
+            shape = shape,
+            ambientColor = shadowColor ?: Color.Black,
+            spotColor = shadowColor ?: Color.Black,
+        )
+    }
     cornerRadiusDp?.let { r ->
         mod = mod.clip(RoundedCornerShape(r.dp))
     }
@@ -911,8 +1026,14 @@ private fun StrataWidgetNode.toComposeModifier(): Modifier {
     if (opacity < 1f) {
         mod = mod.alpha(opacity)
     }
-    accessibilityLabel?.let { desc ->
-        mod = mod.semantics { contentDescription = desc }
+    if (accessibilityHidden) {
+        mod = mod.clearAndSetSemantics {}
+    } else if (accessibilityLabel != null || accessibilityValue != null || accessibilityIdentifier != null) {
+        mod = mod.semantics {
+            accessibilityLabel?.let { contentDescription = it }
+            accessibilityValue?.let { stateDescription = it }
+            accessibilityIdentifier?.let { testTag = it }
+        }
     }
     return mod
 }

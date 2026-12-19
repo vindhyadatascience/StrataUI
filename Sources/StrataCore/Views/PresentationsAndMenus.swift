@@ -584,6 +584,39 @@ public extension View {
         )
     }
 
+    func alert<Actions: View, T>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        presenting data: T?,
+        @ViewBuilder actions: @escaping @MainActor (T) -> Actions
+    ) -> AlertPresentationView<Self, OptionalView<Actions>, EmptyView> {
+        AlertPresentationView(
+            content: self,
+            title: title,
+            messageText: nil,
+            isPresented: isPresented,
+            actions: { OptionalView(data.map(actions)) },
+            message: { EmptyView() }
+        )
+    }
+
+    func alert<Actions: View, Message: View, T>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        presenting data: T?,
+        @ViewBuilder actions: @escaping @MainActor (T) -> Actions,
+        @ViewBuilder message: @escaping @MainActor (T) -> Message
+    ) -> AlertPresentationView<Self, OptionalView<Actions>, OptionalView<Message>> {
+        AlertPresentationView(
+            content: self,
+            title: title,
+            messageText: nil,
+            isPresented: isPresented,
+            actions: { OptionalView(data.map(actions)) },
+            message: { OptionalView(data.map(message)) }
+        )
+    }
+
     func confirmationDialog<Actions: View>(
         _ title: String,
         isPresented: Binding<Bool>,

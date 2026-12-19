@@ -367,6 +367,31 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
         }
         await Task.Delay(150);
     }
+
+    /// <summary>Selects a TabView / NavigationView item via UI Automation.</summary>
+    public async Task SelectNavigationItemAsync(string label)
+    {
+        var item = Find<NavigationViewItem>(n => VisualTreeDump.TextOf(n) == label);
+        if (item is null)
+        {
+            failures.Add($"navigation item '{label}' not found");
+            return;
+        }
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(item);
+        if (peer?.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider selector)
+        {
+            selector.Select();
+        }
+        else if (peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoker)
+        {
+            invoker.Invoke();
+        }
+        else
+        {
+            failures.Add($"navigation item '{label}' exposes no UI Automation SelectionItem or Invoke pattern");
+        }
+        await Task.Delay(200);
+    }
 }
 
 public static class VisualTreeDump
@@ -384,6 +409,19 @@ public static class VisualTreeDump
     public static IEnumerable<DependencyObject> WalkOutsideTemplates(DependencyObject node)
     {
         yield return node;
+        if (node is NavigationView nv)
+        {
+            if (nv.PaneCustomContent is DependencyObject pane)
+                foreach (var d in WalkOutsideTemplates(pane)) yield return d;
+            if (nv.Content is DependencyObject content)
+                foreach (var d in WalkOutsideTemplates(content)) yield return d;
+            yield break;
+        }
+        if (node is ScrollViewer sv && sv.Content is DependencyObject svContent)
+        {
+            foreach (var d in WalkOutsideTemplates(svContent)) yield return d;
+            yield break;
+        }
         if (node is Control) yield break; // a Control's visual children come from its template
         var count = VisualTreeHelper.GetChildrenCount(node);
         for (var i = 0; i < count; i++)

@@ -296,5 +296,71 @@ class StrataStoreTest {
         val image = store.nodes[23L]
         assertEquals("iVBORw0KGgo=", image?.imageDataBase64)
         assertEquals("fill", image?.imageContentMode)
+
+        val tabAndGestureBatch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 24,
+              "widget": {
+                "kind": "tabView",
+                "tabViewStyle": "tabBarOnly",
+                "options": ["One", "Two"],
+                "selectedIndex": 0
+              }
+            },
+            {
+              "op": "create",
+              "handle": 25,
+              "widget": {
+                "kind": "group",
+                "gestureKind": "tap"
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+        store.applyMutationBatchJson(tabAndGestureBatch)
+        assertEquals("tabBarOnly", store.nodes[24L]?.tabViewStyle)
+        assertEquals("tap", store.nodes[25L]?.gestureKind)
+
+        val auditBatch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 26,
+              "widget": {
+                "kind": "linearGradient",
+                "gradientStartX": 0.5,
+                "gradientStartY": 0.0,
+                "gradientEndX": 0.5,
+                "gradientEndY": 1.0,
+                "shadowRadius": 8.0,
+                "shadowColor": { "r": 0.0, "g": 0.0, "b": 0.0, "a": 0.5 },
+                "accessibilityValue": "42%",
+                "accessibilityHint": "Utilization",
+                "accessibilityIdentifier": "cpu.card",
+                "accessibilityHidden": true
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+        store.applyMutationBatchJson(auditBatch)
+        val g = store.nodes[26L]
+        assertEquals(0.5f, g?.gradientStartX)
+        assertEquals(0.0f, g?.gradientStartY)
+        assertEquals(0.5f, g?.gradientEndX)
+        assertEquals(1.0f, g?.gradientEndY)
+        assertEquals(8f, g?.shadowRadiusDp)
+        assertNotNull(g?.shadowColor)
+        assertEquals("42%", g?.accessibilityValue)
+        assertEquals("Utilization", g?.accessibilityHint)
+        assertEquals("cpu.card", g?.accessibilityIdentifier)
+        assertTrue(g?.accessibilityHidden == true)
     }
 }

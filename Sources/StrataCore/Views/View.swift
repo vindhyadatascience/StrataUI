@@ -202,6 +202,11 @@ public enum ConditionalView<TrueContent: View, FalseContent: View>: _BuiltinView
 
 // MARK: - ForEach (Keyed Identity Reconciliation)
 
+public struct _IndexedBindingElement<Index, ID: Hashable> {
+    public let index: Index
+    public let id: ID
+}
+
 public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -229,6 +234,48 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         self.data = data
         self.idProvider = { $0.id }
         self.content = content
+    }
+
+    public init<C: MutableCollection & RandomAccessCollection>(
+        _ data: Binding<C>,
+        id: KeyPath<C.Element, ID>,
+        @ViewBuilder content: @escaping (Binding<C.Element>) -> Content
+    ) where Data == [_IndexedBindingElement<C.Index, ID>] {
+        let snapshot = data.wrappedValue
+        self.data = snapshot.indices.map { idx in
+            _IndexedBindingElement(index: idx, id: snapshot[idx][keyPath: id])
+        }
+        self.idProvider = { $0.id }
+        self.content = { entry in
+            let itemID = entry.id
+            let fallbackIndex = entry.index
+            let elementBinding = Binding<C.Element>(
+                get: {
+                    let current = data.wrappedValue
+                    if let matched = current.first(where: { $0[keyPath: id] == itemID }) {
+                        return matched
+                    }
+                    return current[fallbackIndex]
+                },
+                set: { newValue in
+                    var current = data.wrappedValue
+                    if let matchedIdx = current.firstIndex(where: { $0[keyPath: id] == itemID }) {
+                        current[matchedIdx] = newValue
+                    } else if current.indices.contains(fallbackIndex) {
+                        current[fallbackIndex] = newValue
+                    }
+                    data.wrappedValue = current
+                }
+            )
+            return content(elementBinding)
+        }
+    }
+
+    public init<C: MutableCollection & RandomAccessCollection>(
+        _ data: Binding<C>,
+        @ViewBuilder content: @escaping (Binding<C.Element>) -> Content
+    ) where Data == [_IndexedBindingElement<C.Index, ID>], C.Element: Identifiable, C.Element.ID == ID {
+        self.init(data, id: \.id, content: content)
     }
 
     func _reconcile(
