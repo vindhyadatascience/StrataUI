@@ -71,7 +71,7 @@ public static class Program
     {
         var manifest = StrataAppManifest.Load(AppContext.BaseDirectory, args);
         WinRT.ComWrappersSupport.InitializeComWrappers();
-        Application.Start(_ =>
+        Application.Start(_launchParams =>
         {
             SynchronizationContext.SetSynchronizationContext(
                 new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
