@@ -61,6 +61,50 @@ public func strata_demo_create_android_session() -> UInt64 {
     } ?? 0
 }
 
+/// Layout and gesture coverage for the live WinUI 3 harness: stack alignment, ZStack overlay,
+/// onTapGesture, and Menu, which previously fell back to an empty Grid on Windows.
+public struct StrataLayoutDemoView: View {
+    @State private var taps = 0
+
+    public init() {}
+
+    public var body: some View {
+        VStack(spacing: 16) {
+            Text("Centered title")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Leading short")
+                Text("Leading aligned, noticeably longer line")
+            }
+            HStack(alignment: .top, spacing: 8) {
+                Text("Top")
+                Text("Two\nlines")
+            }
+            ZStack(alignment: .bottomTrailing) {
+                Text("Back layer text")
+                Text("Front")
+            }
+            Text("Taps: \(taps)")
+                .onTapGesture { taps += 1 }
+            Menu("Actions") {
+                Button("Add 10") { taps += 10 }
+                Button("Reset") { taps = 0 }
+            }
+        }
+        .padding(16)
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataLayoutDemoView` and returns its session ID.
+@_cdecl("strata_demo_create_winui_layout_session")
+public func strata_demo_create_winui_layout_session() -> UInt64 {
+    // Returns 0 if called off the thread that owns Strata's UI state.
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataLayoutDemoView()
+        }
+    } ?? 0
+}
+
 /// Rich multi-screen StrataUI showcase exercising tabs, navigation push/pop, live system
 /// Dark Mode (`@Environment(\.colorScheme)`), async `.task`, Material 3 / Fluent controls,
 /// frame & alignment layout, shapes, gradients, in-memory PNG bitmaps, and vector `Canvas`.
@@ -304,46 +348,398 @@ public func strata_demo_create_winui_showcase_session() -> UInt64 {
     } ?? 0
 }
 
-/// Layout and gesture coverage for the live WinUI 3 harness: stack alignment, ZStack overlay,
-/// onTapGesture, and Menu, which previously fell back to an empty Grid on Windows.
-public struct StrataLayoutDemoView: View {
-    @State private var taps = 0
+/// Main-axis layout cases (Spacer, flexible views, minLength) shared by the WinUI harness and
+/// the platform-neutral evaluation cases in docs/Conformance.md (`layout.*`).
+public struct StrataSpacerDemoView: View {
+    @State private var name = ""
 
     public init() {}
 
     public var body: some View {
-        VStack(spacing: 16) {
-            Text("Centered title")
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Leading short")
-                Text("Leading aligned, noticeably longer line")
+        VStack(alignment: .leading, spacing: 16) {
+            // layout.spacer.push-trailing
+            HStack {
+                Text("Leading")
+                Spacer()
+                Text("Trailing")
             }
-            HStack(alignment: .top, spacing: 8) {
+            // layout.spacer.center-between
+            HStack {
+                Spacer()
+                Text("Centered by spacers")
+                Spacer()
+            }
+            // layout.flexible.textfield-fills-row
+            HStack {
+                Text("Name")
+                TextField("Flexible field", text: $name)
+            }
+            // layout.flexible.equal-max-width
+            HStack {
+                Button("Half A") {}
+                    .frame(maxWidth: .infinity)
+                Button("Half B") {}
+                    .frame(maxWidth: .infinity)
+            }
+            // layout.spacer.min-length
+            HStack(spacing: 0) {
+                Text("Cramped label that is wide")
+                Spacer(minLength: 40)
+                Text("B")
+            }
+            .frame(width: 160)
+            // layout.spacer.push-footer
+            VStack {
                 Text("Top")
-                Text("Two\nlines")
+                Spacer()
+                Text("Footer")
             }
-            ZStack(alignment: .bottomTrailing) {
-                Text("Back layer text")
-                Text("Front")
-            }
-            Text("Taps: \(taps)")
-                .onTapGesture { taps += 1 }
-            Menu("Actions") {
-                Button("Add 10") { taps += 10 }
-                Button("Reset") { taps = 0 }
-            }
+            .frame(height: 160)
         }
         .padding(16)
     }
 }
 
-/// Creates a live WinUI 3 session hosting `StrataLayoutDemoView` and returns its session ID.
-@_cdecl("strata_demo_create_winui_layout_session")
-public func strata_demo_create_winui_layout_session() -> UInt64 {
-    // Returns 0 if called off the thread that owns Strata's UI state.
+/// Creates a live WinUI 3 session hosting `StrataSpacerDemoView`.
+@_cdecl("strata_demo_create_winui_spacer_session")
+public func strata_demo_create_winui_spacer_session() -> UInt64 {
     StrataUIThread.withUIThread {
         StrataWinUISessionRegistry.shared.createSession {
-            StrataLayoutDemoView()
+            StrataSpacerDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataSpacerDemoView`.
+@_cdecl("strata_demo_create_android_spacer_session")
+public func strata_demo_create_android_spacer_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataSpacerDemoView()
+        }
+    } ?? 0
+}
+
+/// Presentation cases (alert, confirmationDialog, sheet, popover) shared by the WinUI harness and
+/// the platform-neutral evaluation cases in docs/conformance/presentations.md (`present.*`).
+public struct StrataPresentationDemoView: View {
+    @State private var status = "Status: idle"
+    @State private var showAlert = false
+    @State private var showDialog = false
+    @State private var showSheet = false
+    @State private var showPopover = false
+    @State private var sheetDismissals = 0
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(status)
+            Text("Sheet dismissals: \(sheetDismissals)")
+            Text("Popover: \(showPopover ? "open" : "closed")")
+
+            // present.alert.actions
+            Button("Show Alert") { showAlert = true }
+                .alert("Delete item?", isPresented: $showAlert) {
+                    Button("Delete", role: .destructive) { status = "Status: deleted" }
+                    Button("Cancel", role: .cancel) { status = "Status: kept" }
+                } message: {
+                    Text("This cannot be undone.")
+                }
+
+            // present.confirmation.many-choices
+            Button("Pick Color") { showDialog = true }
+                .confirmationDialog("Choose a color", isPresented: $showDialog) {
+                    Button("Red") { status = "Status: Red" }
+                    Button("Green") { status = "Status: Green" }
+                    Button("Blue") { status = "Status: Blue" }
+                    Button("Cancel", role: .cancel) {}
+                }
+
+            // present.sheet.dismiss
+            Button("Show Sheet") { showSheet = true }
+                .sheet(isPresented: $showSheet, onDismiss: { sheetDismissals += 1 }) {
+                    StrataPresentationSheet()
+                }
+
+            // present.popover.anchor
+            Button("Show Popover") { showPopover = true }
+                .popover(isPresented: $showPopover) {
+                    Text("Popover body")
+                        .padding(12)
+                }
+        }
+        .padding(16)
+    }
+}
+
+private struct StrataPresentationSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Sheet body")
+            Button("Done") { dismiss() }
+        }
+        .padding(16)
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataPresentationDemoView`.
+@_cdecl("strata_demo_create_winui_presentation_session")
+public func strata_demo_create_winui_presentation_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataPresentationDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataPresentationDemoView`.
+@_cdecl("strata_demo_create_android_presentation_session")
+public func strata_demo_create_android_presentation_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataPresentationDemoView()
+        }
+    } ?? 0
+}
+
+/// Grid and Table cases shared by the WinUI harness and the platform-neutral evaluation cases in
+/// docs/conformance/grids.md (`grid.*`).
+public struct StrataGridDemoView: View {
+    struct FileRow: Identifiable {
+        let id: String
+        let name: String
+        let kind: String
+    }
+
+    @State private var selection: String?
+    @State private var sortOrder: [TableSortDescriptor<FileRow>] = []
+
+    private let files = [
+        FileRow(id: "b", name: "beta.txt", kind: "Text"),
+        FileRow(id: "a", name: "alpha.png", kind: "Image"),
+        FileRow(id: "c", name: "gamma.mov", kind: "Movie"),
+    ]
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // grid.columns-align: columns line up across rows; a Divider spans them.
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                GridRow {
+                    Text("Key")
+                    Text("Value")
+                }
+                Divider()
+                GridRow {
+                    Text("A much longer key")
+                    Text("1")
+                }
+            }
+
+            // grid.lazy.flexible-3: three flexible columns in a 300-wide grid.
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                ForEach(1...7, id: \.self) { i in
+                    Text("Cell \(i)")
+                }
+            }
+            .frame(width: 300)
+
+            // grid.lazy.adaptive: as many 80-wide columns as fit in 300 (three).
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80))], spacing: 8) {
+                ForEach(1...5, id: \.self) { i in
+                    Text("Tile \(i)")
+                }
+            }
+            .frame(width: 300)
+
+            // grid.table.columns / grid.table.select / grid.table.sort
+            Text("Selected: \(selection ?? "none")")
+            Table(files, selection: $selection, sortOrder: $sortOrder) {
+                TableColumn("Name", value: \.name)
+                TableColumn("Kind", value: \.kind)
+            }
+            .frame(height: 160)
+        }
+        .padding(16)
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataGridDemoView`.
+@_cdecl("strata_demo_create_winui_grid_session")
+public func strata_demo_create_winui_grid_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataGridDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataGridDemoView`.
+@_cdecl("strata_demo_create_android_grid_session")
+public func strata_demo_create_android_grid_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataGridDemoView()
+        }
+    } ?? 0
+}
+
+/// `.searchable` on a list in a NavigationStack, as in the corpus's MyToDos (strata-637.13):
+/// the modified view must stay visible under the search field, and typing filters it.
+/// Platform-neutral cases `search.*` in docs/conformance/search.md.
+public struct StrataSearchDemoView: View {
+    @State private var query = ""
+    private let fruits = ["Apple", "Apricot", "Banana", "Cherry", "Grape"]
+
+    public init() {}
+
+    private var matches: [String] {
+        query.isEmpty ? fruits : fruits.filter { $0.localizedCaseInsensitiveContains(query) }
+    }
+
+    public var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Matches: \(matches.count)")
+                List(matches, id: \.self) { Text($0) }
+            }
+            .navigationTitle("Fruit")
+            .searchable(text: $query, prompt: "Search fruit")
+        }
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataSearchDemoView`.
+@_cdecl("strata_demo_create_winui_search_session")
+public func strata_demo_create_winui_search_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataSearchDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataSearchDemoView`.
+@_cdecl("strata_demo_create_android_search_session")
+public func strata_demo_create_android_search_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataSearchDemoView()
+        }
+    } ?? 0
+}
+
+/// A NavigationSplitView sidebar shaped like the corpus's NavigationStackExample menu
+/// (strata-637.12): `List(selection:)` of `NavigationLink(value:)` rows inside a Group that
+/// carries `.navigationTitle` and `.toolbar`; the detail column follows the selection.
+/// Platform-neutral cases `split.*` in docs/conformance/split-view.md.
+public struct StrataSplitViewDemoView: View {
+    public enum Category: String, CaseIterable, Hashable, Identifiable {
+        case food = "Food", drinks = "Drinks", desserts = "Desserts"
+        public var id: String { rawValue }
+        var symbol: String {
+            switch self {
+            case .food: return "fork.knife"
+            case .drinks: return "cup.and.saucer"
+            case .desserts: return "birthday.cake"
+            }
+        }
+    }
+
+    @State private var selection: Category?
+    @State private var cartTaps = 0
+
+    public init() {}
+
+    public var body: some View {
+        NavigationSplitView {
+            Group {
+                List(Category.allCases, selection: $selection) { category in
+                    NavigationLink(value: category) {
+                        Label(category.rawValue, systemImage: category.symbol)
+                    }
+                }
+            }
+            .navigationTitle("Menu")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Cart (\(cartTaps))") { cartTaps += 1 }
+                }
+            }
+        } detail: {
+            if let selection {
+                Text("Showing \(selection.rawValue)")
+            } else {
+                Text("Pick a category")
+            }
+        }
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataSplitViewDemoView`.
+@_cdecl("strata_demo_create_winui_split_session")
+public func strata_demo_create_winui_split_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataSplitViewDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataSplitViewDemoView`.
+@_cdecl("strata_demo_create_android_split_session")
+public func strata_demo_create_android_split_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataSplitViewDemoView()
+        }
+    } ?? 0
+}
+
+/// NavigationStack chrome (strata-637.6): the title of the shown screen, a back button once
+/// something is pushed, and a destructive button. Cases `nav.*` in docs/conformance/navigation.md.
+public struct StrataNavigationDemoView: View {
+    @State private var deleted = 0
+
+    public init() {}
+
+    public var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Inbox root")
+                NavigationLink("Open message", value: "Hello")
+                Button("Delete all", role: .destructive) { deleted += 1 }
+                Text("Deleted: \(deleted)")
+            }
+            .navigationTitle("Inbox")
+            .navigationDestination(for: String.self) { subject in
+                Text("Message: \(subject)")
+                    .navigationTitle("Message")
+            }
+        }
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `StrataNavigationDemoView`.
+@_cdecl("strata_demo_create_winui_navigation_session")
+public func strata_demo_create_winui_navigation_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataWinUISessionRegistry.shared.createSession {
+            StrataNavigationDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `StrataNavigationDemoView`.
+@_cdecl("strata_demo_create_android_navigation_session")
+public func strata_demo_create_android_navigation_session() -> UInt64 {
+    StrataUIThread.withUIThread {
+        StrataAndroidSessionRegistry.shared.createSession {
+            StrataNavigationDemoView()
         }
     } ?? 0
 }

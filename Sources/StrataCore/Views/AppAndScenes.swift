@@ -5,11 +5,11 @@
 public struct KeyEquivalent: Equatable, Hashable, Sendable, ExpressibleByExtendedGraphemeClusterLiteral {
     public let character: Character
 
-    public init(_ character: Character) {
+    nonisolated public init(_ character: Character) {
         self.character = character
     }
 
-    public init(extendedGraphemeClusterLiteral value: Character) {
+    nonisolated public init(extendedGraphemeClusterLiteral value: Character) {
         self.character = value
     }
 
@@ -33,7 +33,7 @@ public struct KeyboardShortcut: Equatable, Hashable, Sendable {
     public let key: KeyEquivalent
     public let modifiers: EventModifiers
 
-    public init(_ key: KeyEquivalent, modifiers: EventModifiers = .command) {
+    nonisolated public init(_ key: KeyEquivalent, modifiers: EventModifiers = .command) {
         self.key = key
         self.modifiers = modifiers
     }
@@ -49,7 +49,7 @@ public struct MenuCommandItem: Equatable, Sendable {
     public let shortcut: KeyboardShortcutDescriptor?
     public let role: String?
 
-    public init(title: String, shortcut: KeyboardShortcutDescriptor? = nil, role: String? = nil) {
+    nonisolated public init(title: String, shortcut: KeyboardShortcutDescriptor? = nil, role: String? = nil) {
         self.title = title
         self.shortcut = shortcut
         self.role = role
@@ -60,7 +60,7 @@ public struct CommandMenuDescriptor: Equatable, Sendable {
     public let title: String
     public let items: [MenuCommandItem]
 
-    public init(title: String, items: [MenuCommandItem]) {
+    nonisolated public init(title: String, items: [MenuCommandItem]) {
         self.title = title
         self.items = items
     }
@@ -70,9 +70,9 @@ public struct CommandMenuDescriptor: Equatable, Sendable {
 @MainActor
 public struct CommandMenu<Content: View> {
     public let title: String
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(_ title: String, @ViewBuilder content: () -> Content) {
+    nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title
         self.content = content()
     }
@@ -107,7 +107,7 @@ extension Never: Commands {
 public struct EmptyCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
-    public init() {}
+    nonisolated public init() {}
     public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
 }
 
@@ -115,7 +115,7 @@ public struct CommandDescriptorCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     public let descriptors: [CommandMenuDescriptor]
-    public init(_ descriptors: [CommandMenuDescriptor]) {
+    nonisolated public init(_ descriptors: [CommandMenuDescriptor]) {
         self.descriptors = descriptors
     }
     public func asCommandDescriptors() -> [CommandMenuDescriptor] { descriptors }
@@ -183,9 +183,9 @@ public struct TupleScene<each S: Scene>: Scene {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let scenes: (repeat each S)
+    nonisolated(unsafe) public let scenes: (repeat each S)
 
-    public init(_ scenes: repeat each S) {
+    nonisolated public init(_ scenes: repeat each S) {
         self.scenes = (repeat each scenes)
     }
 }
@@ -217,7 +217,7 @@ public struct WindowGroup<Content: View>: Scene {
     public let content: @MainActor () -> Content
     public var commandMenus: [CommandMenuDescriptor]
 
-    public init(
+    nonisolated public init(
         _ title: String? = nil,
         id: String? = nil,
         @ViewBuilder content: @escaping @MainActor () -> Content
@@ -250,7 +250,7 @@ public struct Settings<Content: View>: Scene {
 
     public let content: @MainActor () -> Content
 
-    public init(@ViewBuilder content: @escaping @MainActor () -> Content) {
+    nonisolated public init(@ViewBuilder content: @escaping @MainActor () -> Content) {
         self.content = content
     }
 }
@@ -263,7 +263,7 @@ public struct Window<Content: View>: Scene {
     public let id: String
     public let content: @MainActor () -> Content
 
-    public init(_ title: String, id: String, @ViewBuilder content: @escaping @MainActor () -> Content) {
+    nonisolated public init(_ title: String, id: String, @ViewBuilder content: @escaping @MainActor () -> Content) {
         self.title = title
         self.id = id
         self.content = content
@@ -293,19 +293,19 @@ public enum CommandGroupPlacement: String, Equatable, Hashable, Sendable {
 @MainActor
 public struct CommandGroup<Content: View> {
     public let placement: CommandGroupPlacement
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(replacing placement: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
+    nonisolated public init(replacing placement: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
         self.placement = placement
         self.content = addition()
     }
 
-    public init(after placement: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
+    nonisolated public init(after placement: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
         self.placement = placement
         self.content = addition()
     }
 
-    public init(before placement: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
+    nonisolated public init(before placement: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
         self.placement = placement
         self.content = addition()
     }
@@ -337,7 +337,7 @@ public extension Scene {
 public protocol App {
     associatedtype Body: Scene
     @SceneBuilder var body: Self.Body { get }
-    init()
+    nonisolated init()
 }
 
 // MARK: - Reactive App & Scene Hosting

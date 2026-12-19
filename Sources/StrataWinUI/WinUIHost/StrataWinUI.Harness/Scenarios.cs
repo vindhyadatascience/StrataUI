@@ -20,11 +20,35 @@ public static class Scenarios
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_showcase_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_spacer_session();
+
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_presentation_session();
+
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_grid_session();
+
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_search_session();
+
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_split_session();
+
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong strata_demo_create_winui_navigation_session();
+
     private static readonly Dictionary<string, Scenario> All = new()
     {
         ["demo"] = new Scenario("demo", strata_demo_create_winui_session, CheckDemoAsync),
         ["layout"] = new Scenario("layout", strata_demo_create_winui_layout_session, CheckLayoutAsync),
         ["showcase"] = new Scenario("showcase", strata_demo_create_winui_showcase_session, CheckShowcaseAsync),
+        ["spacer"] = new Scenario("spacer", strata_demo_create_winui_spacer_session, CheckSpacerAsync),
+        ["grid"] = new Scenario("grid", strata_demo_create_winui_grid_session, CheckGridAsync),
+        ["search"] = new Scenario("search", strata_demo_create_winui_search_session, CheckSearchAsync),
+        ["split"] = new Scenario("split", strata_demo_create_winui_split_session, CheckSplitAsync),
+        ["navigation"] = new Scenario("navigation", strata_demo_create_winui_navigation_session, CheckNavigationAsync),
+        ["presentation"] = new Scenario("presentation", strata_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
     public static Scenario Get(string name) =>
@@ -42,7 +66,7 @@ public static class Scenarios
         ctx.Expect(ctx.Find<ProgressBar>(_ => true) is { Value: 0 }, "expected a ProgressBar at value 0");
 
         // Every rendered control should have real size; a 0x0 control is a layout bug.
-        foreach (var control in ctx.StrataElements().OfType<Control>())
+        foreach (var control in ctx.StrataElements().OfType<Control>().Where(IsShown))
         {
             ctx.Expect(control.ActualWidth > 0 && control.ActualHeight > 0,
                 $"{control.GetType().Name} '{VisualTreeDump.TextOf(control)}' has zero size");
@@ -71,7 +95,7 @@ public static class Scenarios
     {
         void ExpectLaidOut(string tab)
         {
-            foreach (var control in ctx.StrataElements().OfType<Control>())
+            foreach (var control in ctx.StrataElements().OfType<Control>().Where(IsShown))
             {
                 ctx.Expect(control.ActualWidth > 0 && control.ActualHeight > 0,
                     $"[{tab}] {control.GetType().Name} '{VisualTreeDump.TextOf(control)}' has zero size");
@@ -95,6 +119,401 @@ public static class Scenarios
             ExpectLaidOut(tab);
         }
         ctx.ExpectText("Shapes & Bitmap");
+    }
+
+    /// <summary>
+    /// StrataGridDemoView: Grid columns line up, LazyVGrid flexible/adaptive tracks, Table header,
+    /// columns, row selection and sorting (docs/conformance/grids.md), checked by position.
+    /// </summary>
+    private static async Task CheckGridAsync(HarnessContext ctx)
+    {
+        const double tolerance = 2;
+        Windows.Foundation.Rect? At(string text) => ctx.BoundsOfText(text);
+
+        // grid.columns-align: 'Value' and '1' share a column that starts after the longest key.
+        if (At("Key") is { } key && At("Value") is { } value && At("A much longer key") is { } longKey && At("1") is { } one)
+        {
+            ctx.Expect(Math.Abs(value.Left - one.Left) <= tolerance,
+                $"columns-align: 'Value' and '1' should start at the same x ({value.Left:F0} vs {one.Left:F0})");
+            ctx.Expect(value.Left >= longKey.Right + 12 - tolerance,
+                $"columns-align: column 2 should start after the longest key plus spacing ({value.Left:F0} vs {longKey.Right:F0}+12)");
+            ctx.Expect(Math.Abs(key.Left - longKey.Left) <= tolerance, "columns-align: column 1 should be leading-aligned");
+            ctx.Expect(one.Top > value.Bottom, "columns-align: the second row should be below the first");
+            var divider = (ctx.TextBlockWith("Key")?.Parent as Grid)?.Children.OfType<Border>().FirstOrDefault();
+            ctx.Expect(divider is { Background: not null } && divider.ActualWidth >= longKey.Right - key.Left - tolerance,
+                "columns-align: the Divider should be painted and span the grid's columns");
+        }
+        else ctx.Expect(false, "columns-align: texts missing");
+
+        // grid.lazy.flexible-3: 7 cells in 3 columns of a 300-wide grid -> 3 rows, cell 4 under cell 1.
+        if (At("Cell 1") is { } c1 && At("Cell 2") is { } c2 && At("Cell 3") is { } c3 && At("Cell 4") is { } c4 && At("Cell 7") is { } c7)
+        {
+            ctx.Expect(Math.Abs(c1.Top - c3.Top) <= tolerance && c2.Left > c1.Right && c3.Left > c2.Right,
+                "flexible-3: cells 1-3 should share the first row, left to right");
+            ctx.Expect(c4.Top > c1.Bottom && Math.Abs((c4.Left + c4.Right) / 2 - (c1.Left + c1.Right) / 2) <= tolerance,
+                "flexible-3: cell 4 should start the second row under cell 1");
+            ctx.Expect(c7.Top > c4.Bottom, "flexible-3: cell 7 should be on a third row");
+            // Cells are centered in their column (GridItem's default alignment): (300-16)/3 = 94.7 wide.
+            ctx.Expect(c1.Left > 20, $"flexible-3: 'Cell 1' should be centered in its 95-wide column, not leading (x={c1.Left:F0})");
+            // Equal tracks: centers 100 apart ((300 - 2*8) / 3 + 8 = 102.7).
+            var pitch = (c2.Left + c2.Right) / 2 - (c1.Left + c1.Right) / 2;
+            ctx.Expect(Math.Abs(pitch - (284.0 / 3 + 8)) <= tolerance, $"flexible-3: column pitch should be ~102.7 (was {pitch:F1})");
+        }
+        else ctx.Expect(false, "flexible-3: cells missing");
+
+        // grid.lazy.adaptive: minimum 80 in 300 -> 3 columns; tile 4 wraps under tile 1.
+        if (At("Tile 1") is { } t1 && At("Tile 3") is { } t3 && At("Tile 4") is { } t4)
+        {
+            ctx.Expect(Math.Abs(t1.Top - t3.Top) <= tolerance, "adaptive: tiles 1-3 should share the first row");
+            ctx.Expect(t4.Top > t1.Bottom, "adaptive: tile 4 should wrap to the second row");
+        }
+        else ctx.Expect(false, "adaptive: tiles missing");
+
+        // grid.table.columns: a header row, and each cell under its column's header.
+        if (At("Name") is { } nameHeader && At("Kind") is { } kindHeader && At("beta.txt") is { } beta && At("Text") is { } text)
+        {
+            ctx.Expect(Math.Abs(beta.Left - nameHeader.Left) <= tolerance && Math.Abs(text.Left - kindHeader.Left) <= tolerance,
+                $"table.columns: cells should line up under their headers (Name {nameHeader.Left:F0}/{beta.Left:F0}, Kind {kindHeader.Left:F0}/{text.Left:F0})");
+            ctx.Expect(beta.Top > nameHeader.Bottom, "table.columns: rows should be below the header");
+        }
+        else ctx.Expect(false, "table.columns: header or cells missing");
+        await ctx.CaptureAsync("table");
+
+        // grid.table.select: clicking a row selects it.
+        var gammaRow = ctx.TextBlockWith("gamma.mov") is { } gamma
+            ? FindAncestor<StrataWinUI.Host.StrataTapGestureHost>(gamma, _ => true)
+            : null;
+        if (gammaRow is not null)
+        {
+            await ctx.InvokeAsync(gammaRow, "table row gamma.mov");
+            await Task.Delay(400);
+            ctx.ExpectText("Selected: c");
+        }
+        else ctx.Expect(false, "table.select: row for gamma.mov missing");
+
+        // grid.table.sort: clicking 'Name' sorts ascending (alpha first), again descending (gamma first).
+        double TopOf(string t) => At(t)?.Top ?? double.NaN;
+        await ctx.InvokeButtonAsync("Name");
+        await Task.Delay(400);
+        ctx.Expect(TopOf("alpha.png") < TopOf("beta.txt") && TopOf("beta.txt") < TopOf("gamma.mov"),
+            "table.sort: first click on Name should sort ascending");
+        await ctx.InvokeButtonAsync("Name");
+        await Task.Delay(400);
+        ctx.Expect(TopOf("gamma.mov") < TopOf("beta.txt") && TopOf("beta.txt") < TopOf("alpha.png"),
+            "table.sort: second click on Name should sort descending");
+        await ctx.CaptureAsync("table-sorted");
+    }
+
+    /// <summary>
+    /// StrataSearchDemoView: .searchable keeps the view it modifies visible under the search box
+    /// (strata-637.13), and typing filters it (docs/conformance/search.md).
+    /// </summary>
+    private static async Task CheckSearchAsync(HarnessContext ctx)
+    {
+        var box = ctx.Find<AutoSuggestBox>(_ => true);
+        ctx.Expect(box is not null, "search.field: a search box should be shown");
+        ctx.Expect(box?.PlaceholderText == "Search fruit", $"search.field: prompt should be 'Search fruit' (was '{box?.PlaceholderText}')");
+
+        // search.content-visible: the modified view (count and rows) renders under the box.
+        ctx.ExpectText("Matches: 5");
+        ctx.ExpectText("Banana");
+        if (box is not null && ctx.BoundsOfText("Matches: 5") is { } count)
+        {
+            var b = ctx.BoundsOf(box);
+            ctx.Expect(b.Bottom <= count.Top + 1, $"search.content-visible: content should sit below the box ({b.Bottom:F0} vs {count.Top:F0})");
+            ctx.Expect(b.Width >= 200, $"search.field: the box should take the available width (was {b.Width:F0})");
+        }
+        await ctx.CaptureAsync("initial");
+
+        // search.filter: typing 'ap' leaves Apple, Apricot and Grape.
+        var input = box is null ? null : VisualTreeDump.Walk(box).OfType<TextBox>().FirstOrDefault();
+        if (input is not null)
+        {
+            await ctx.SetTextAsync(input, "ap", "search box");
+            await Task.Delay(500);
+            ctx.ExpectText("Matches: 3");
+            ctx.Expect(!ctx.HasText("Banana") && ctx.HasText("Apricot"), "search.filter: rows should be filtered to the query");
+            await ctx.CaptureAsync("filtered");
+        }
+        else ctx.Expect(false, "search.filter: the box has no text input");
+    }
+
+    /// <summary>
+    /// StrataSplitViewDemoView: a NavigationSplitView sidebar List wrapped in a Group with
+    /// .navigationTitle/.toolbar shows its rows, and choosing one drives the detail column
+    /// (strata-637.12, docs/conformance/split-view.md).
+    /// </summary>
+    private static async Task CheckSplitAsync(HarnessContext ctx)
+    {
+        // split.sidebar-items: all three categories are visible in the sidebar.
+        foreach (var name in new[] { "Food", "Drinks", "Desserts" }) ctx.ExpectText(name);
+        ctx.ExpectText("Pick a category");
+        ctx.Expect(ctx.HasText("Cart (0)"), "split.toolbar: the sidebar's toolbar button should be visible");
+        // split.title (strata-637.6): the sidebar's .navigationTitle heads the sidebar.
+        if (ctx.BoundsOfText("Menu") is { } menuTitle && ctx.BoundsOfText("Food") is { } firstRow)
+        {
+            ctx.Expect(menuTitle.Bottom <= firstRow.Top + 1, "split.title: 'Menu' should sit above the sidebar rows");
+        }
+        else ctx.Expect(false, "split.title: the sidebar title 'Menu' is not shown");
+        if (ctx.BoundsOfText("Food") is { } food && ctx.BoundsOfText("Pick a category") is { } detail)
+        {
+            ctx.Expect(food.Right <= detail.Left, $"split.columns: the sidebar should be left of the detail ({food.Right:F0} vs {detail.Left:F0})");
+            var rootBounds = ctx.BoundsOf(ctx.Root);
+            ctx.Expect(detail.Top > rootBounds.Height / 4 && detail.Left > food.Right + 40,
+                $"split.columns: a non-greedy detail view should be centered in its column (at {detail.Left:F0},{detail.Top:F0})");
+        }
+        await ctx.CaptureAsync("initial");
+
+        // split.select: choosing 'Drinks' updates the selection binding and the detail column.
+        var drinks = ctx.TextBlockWith("Drinks");
+        var row = drinks is null ? null
+            : (UIElement?)FindAncestor<ListViewItem>(drinks, _ => true) ?? FindAncestor<ButtonBase>(drinks, _ => true);
+        if (row is not null)
+        {
+            if (row is ListViewItem lvi && ItemsControl.ItemsControlFromItemContainer(lvi) is ListViewBase list)
+            {
+                list.SelectedItem = list.ItemFromContainer(lvi);
+                await Task.Delay(150);
+            }
+            else await ctx.InvokeAsync(row, "sidebar row Drinks");
+            await Task.Delay(400);
+            ctx.ExpectText("Showing Drinks");
+
+            // split.rows: rows span the sidebar with leading labels; only the selected one is filled.
+            Button? RowOf(string label) => ctx.TextBlockWith(label) is { } t ? FindAncestor<Button>(t, _ => true) : null;
+            if (RowOf("Food") is { } foodRow && RowOf("Drinks") is { } drinksRow && RowOf("Desserts") is { } dessertsRow)
+            {
+                var f = ctx.BoundsOf(foodRow); var d = ctx.BoundsOf(dessertsRow);
+                ctx.Expect(Math.Abs(f.Width - d.Width) <= 1 && f.Width >= 150,
+                    $"split.rows: rows should share the sidebar's width (Food {f.Width:F0}, Desserts {d.Width:F0})");
+                ctx.Expect(foodRow.HorizontalContentAlignment == HorizontalAlignment.Left, "split.rows: row labels should be leading-aligned");
+                bool Filled(Button b) => b.Background is not SolidColorBrush { Color.A: 0 };
+                ctx.Expect(Filled(drinksRow) && !Filled(foodRow) && !Filled(dessertsRow),
+                    "split.rows: only the selected row (Drinks) should be highlighted");
+            }
+            else ctx.Expect(false, "split.rows: sidebar rows are not buttons");
+            await ctx.CaptureAsync("selected");
+        }
+        else ctx.Expect(false, "split.select: no selectable row for 'Drinks'");
+    }
+
+    /// <summary>
+    /// StrataNavigationDemoView: a NavigationStack shows the shown screen's .navigationTitle,
+    /// a back button only after a push, and role: .destructive in the critical color
+    /// (strata-637.6, docs/conformance/navigation.md).
+    /// </summary>
+    private static async Task CheckNavigationAsync(HarnessContext ctx)
+    {
+        Button? Back() => ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Back");
+
+        // nav.title: the root's title heads the stack, with no back button at the root.
+        if (ctx.BoundsOfText("Inbox") is { } title && ctx.BoundsOfText("Inbox root") is { } body)
+        {
+            ctx.Expect(title.Bottom <= body.Top + 1, "nav.title: 'Inbox' should sit above the content");
+            ctx.Expect(Math.Abs(title.Left - body.Left) <= 2, $"nav.title: the root title should line up with the content ({title.Left:F0} vs {body.Left:F0})");
+            ctx.Expect(ctx.TextBlockWith("Inbox")!.FontSize > ctx.TextBlockWith("Inbox root")!.FontSize,
+                "nav.title: the title should be larger than body text");
+        }
+        else ctx.Expect(false, "nav.title: the title 'Inbox' is not shown");
+        ctx.Expect(Back() is not { Visibility: Visibility.Visible }, "nav.back: no back button at the root");
+
+        // nav.destructive: role: .destructive uses the critical (red) brush.
+        var delete = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Delete all");
+        var critical = (SolidColorBrush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+        ctx.Expect(delete?.Foreground is SolidColorBrush fg && fg.Color == critical.Color,
+            "nav.destructive: 'Delete all' should be drawn in the critical color");
+        ctx.Expect(delete?.Style != (Style)Application.Current.Resources["AccentButtonStyle"],
+            "nav.destructive: a plain destructive button should not use the accent style");
+        await ctx.CaptureAsync("root");
+
+        // nav.push: pushing shows the destination's title and a back button; back returns.
+        await ctx.InvokeButtonAsync("Open message");
+        await Task.Delay(400);
+        ctx.ExpectText("Message: Hello");
+        ctx.Expect(ctx.HasText("Message") && !ctx.HasText("Inbox"), "nav.push: the title should change to 'Message'");
+        var back = Back();
+        ctx.Expect(back is { Visibility: Visibility.Visible }, "nav.back: a back button should appear after a push");
+        await ctx.CaptureAsync("pushed");
+        if (back is not null)
+        {
+            await ctx.InvokeAsync(back, "back button");
+            await Task.Delay(400);
+            ctx.ExpectText("Inbox root");
+            ctx.ExpectText("Inbox");
+        }
+    }
+
+    /// <summary>False when the element or an ancestor is collapsed (deliberately not laid out).</summary>
+    private static bool IsShown(UIElement element)
+    {
+        for (DependencyObject? d = element; d is not null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is UIElement { Visibility: Visibility.Collapsed }) return false;
+        }
+        return true;
+    }
+
+    private static T? FindAncestor<T>(DependencyObject start, Func<T, bool> predicate) where T : DependencyObject
+    {
+        for (var d = VisualTreeHelper.GetParent(start); d is not null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is T t && predicate(t)) return t;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// StrataPresentationDemoView: alert, confirmationDialog, sheet and popover show as a
+    /// ContentDialog / Flyout (not inline), their buttons run Swift actions, and native dismissal
+    /// (Escape, light dismiss) flips the Swift binding back (docs/conformance/presentations.md).
+    /// </summary>
+    private static async Task CheckPresentationAsync(HarnessContext ctx)
+    {
+        // present.*: nothing presented is rendered inline in the window.
+        foreach (var text in new[] { "Delete item?", "Sheet body", "Popover body", "Choose a color" })
+        {
+            ctx.Expect(!ctx.HasText(text), $"'{text}' should not be in the window before it is presented");
+        }
+
+        // present.alert.actions: title, message, role-mapped buttons; the action runs and dismisses.
+        await ctx.InvokeButtonAsync("Show Alert");
+        await Task.Delay(500);
+        var alert = ctx.OpenDialog();
+        ctx.Expect(alert is not null, "alert: a ContentDialog should open");
+        if (alert is not null)
+        {
+            ctx.Expect(alert.Title as string == "Delete item?", $"alert: title should be 'Delete item?' (was '{alert.Title}')");
+            ctx.Expect(ctx.PopupHasText("This cannot be undone."), "alert: message should show");
+            ctx.Expect(alert.PrimaryButtonText == "Delete" && alert.CloseButtonText == "Cancel",
+                $"alert: buttons should be Delete / Cancel (were '{alert.PrimaryButtonText}' / '{alert.CloseButtonText}')");
+            ctx.Expect(alert.DefaultButton == ContentDialogButton.None, "alert: a destructive action should not be the default button");
+            await ctx.CaptureAsync("alert");
+            await ctx.InvokePopupButtonAsync("Delete");
+            await Task.Delay(500);
+            ctx.ExpectText("Status: deleted");
+            ctx.Expect(ctx.OpenDialog() is null, "alert: should close after its action");
+        }
+
+        // present.alert.escape: Escape closes the alert without running an action, and it can reopen.
+        await ctx.InvokeButtonAsync("Show Alert");
+        await Task.Delay(500);
+        ctx.OpenDialog()?.Hide();
+        await Task.Delay(500);
+        ctx.ExpectText("Status: deleted");
+        await ctx.InvokeButtonAsync("Show Alert");
+        await Task.Delay(500);
+        ctx.Expect(ctx.OpenDialog() is not null, "alert: should reopen after an Escape dismissal (binding was reset)");
+        await ctx.InvokePopupButtonAsync("Cancel");
+        await Task.Delay(500);
+        ctx.ExpectText("Status: kept");
+
+        // present.confirmation.many-choices: more than two actions become a column of buttons.
+        await ctx.InvokeButtonAsync("Pick Color");
+        await Task.Delay(500);
+        var dialog = ctx.OpenDialog();
+        ctx.Expect(dialog?.Title as string == "Choose a color", "confirmationDialog: should open titled 'Choose a color'");
+        ctx.Expect(dialog?.CloseButtonText == "Cancel", "confirmationDialog: Cancel should be the close button");
+        await ctx.CaptureAsync("confirmation");
+        await ctx.InvokePopupButtonAsync("Green");
+        await Task.Delay(500);
+        ctx.ExpectText("Status: Green");
+        ctx.Expect(ctx.OpenDialog() is null, "confirmationDialog: should close after a choice");
+
+        // present.sheet.dismiss: content shows; dismiss() and Escape both close it and run onDismiss.
+        await ctx.InvokeButtonAsync("Show Sheet");
+        await Task.Delay(500);
+        ctx.Expect(ctx.OpenDialog() is not null && ctx.PopupHasText("Sheet body"), "sheet: should open showing 'Sheet body'");
+        await ctx.CaptureAsync("sheet");
+        await ctx.InvokePopupButtonAsync("Done");
+        await Task.Delay(500);
+        ctx.Expect(ctx.OpenDialog() is null, "sheet: dismiss() should close it");
+        ctx.ExpectText("Sheet dismissals: 1");
+        await ctx.InvokeButtonAsync("Show Sheet");
+        await Task.Delay(500);
+        ctx.OpenDialog()?.Hide(); // as Escape does
+        await Task.Delay(500);
+        ctx.ExpectText("Sheet dismissals: 2");
+
+        // present.popover.anchor: a flyout next to its button; light dismiss resets the binding.
+        await ctx.InvokeButtonAsync("Show Popover");
+        await Task.Delay(500);
+        ctx.ExpectText("Popover: open");
+        ctx.Expect(ctx.PopupHasText("Popover body") && !ctx.HasText("Popover body"), "popover: body should show in a flyout");
+        await ctx.CaptureAsync("popover");
+        await ctx.LightDismissAsync();
+        ctx.ExpectText("Popover: closed");
+    }
+
+    /// <summary>
+    /// StrataSpacerDemoView: main-axis layout cases (docs/Conformance.md, layout.*), checked by
+    /// measuring where elements actually land in the window.
+    /// </summary>
+    private static Task CheckSpacerAsync(HarnessContext ctx)
+    {
+        const double tolerance = 2;
+        var root = ctx.Root;
+        // .padding(16) is the root's Margin; ActualWidth and these bounds are already inside it.
+        var contentRight = root.ActualWidth;
+
+        // layout.spacer.push-trailing: Spacer pushes the trailing text to the row's end.
+        if (ctx.BoundsOfText("Leading") is { } leading && ctx.BoundsOfText("Trailing") is { } trailing)
+        {
+            ctx.Expect(leading.Left < tolerance, $"push-trailing: 'Leading' should start at the row start (x={leading.Left:F0})");
+            ctx.Expect(Math.Abs(trailing.Right - contentRight) <= tolerance,
+                $"push-trailing: 'Trailing' should end at the row end {contentRight:F0} (right={trailing.Right:F0})");
+        }
+        else ctx.Expect(false, "push-trailing: texts missing");
+
+        // layout.spacer.center-between: two Spacers center the text.
+        if (ctx.BoundsOfText("Centered by spacers") is { } centered)
+        {
+            var mid = (centered.Left + centered.Right) / 2;
+            ctx.Expect(Math.Abs(mid - contentRight / 2) <= tolerance,
+                $"center-between: text center {mid:F0} should be the row center {contentRight / 2:F0}");
+        }
+        else ctx.Expect(false, "center-between: text missing");
+
+        // layout.flexible.textfield-fills-row: the TextField takes the rest of the row.
+        if (ctx.Find<TextBox>(_ => true) is { } field && ctx.BoundsOfText("Name") is { } label)
+        {
+            var b = ctx.BoundsOf(field);
+            ctx.Expect(b.Left > label.Right && Math.Abs(b.Right - contentRight) <= tolerance,
+                $"textfield-fills-row: field should span from after 'Name' to the row end (x {b.Left:F0}..{b.Right:F0})");
+        }
+        else ctx.Expect(false, "textfield-fills-row: field missing");
+
+        // layout.flexible.equal-max-width: two maxWidth: .infinity buttons split the row equally.
+        var halves = ctx.All().OfType<Button>().Where(x => VisualTreeDump.TextOf(x) is "Half A" or "Half B").ToList();
+        if (halves.Count == 2)
+        {
+            var (a, b) = (ctx.BoundsOf(halves[0]), ctx.BoundsOf(halves[1]));
+            ctx.Expect(Math.Abs(a.Width - b.Width) <= tolerance && a.Width + b.Width > contentRight * 0.9,
+                $"equal-max-width: buttons should split the row equally (widths {a.Width:F0}, {b.Width:F0} of {contentRight:F0})");
+        }
+        else ctx.Expect(false, "equal-max-width: buttons missing");
+
+        // layout.spacer.min-length: a cramped 160-wide row keeps the Spacer's 40pt minimum gap,
+        // keeps 'B' inside the row, and wraps the long label instead of overflowing.
+        if (ctx.BoundsOfText("Cramped label that is wide") is { } cramped && ctx.BoundsOfText("B") is { } bText)
+        {
+            ctx.Expect(bText.Left - cramped.Right >= 40 - tolerance,
+                $"min-length: gap before 'B' should be at least 40 (was {bText.Left - cramped.Right:F0})");
+            ctx.Expect(bText.Right - cramped.Left <= 160 + tolerance,
+                $"min-length: the row should fit its 160 frame (spans {bText.Right - cramped.Left:F0})");
+            ctx.Expect(cramped.Height > bText.Height * 1.5,
+                $"min-length: the cramped label should wrap (height {cramped.Height:F0} vs one line {bText.Height:F0})");
+        }
+        else ctx.Expect(false, "min-length: texts missing");
+
+        // layout.spacer.push-footer: in a 160-tall VStack, the Spacer pushes 'Footer' to the bottom.
+        if (ctx.BoundsOfText("Top") is { } top && ctx.BoundsOfText("Footer") is { } footer)
+        {
+            ctx.Expect(Math.Abs(footer.Bottom - top.Top - 160) <= tolerance,
+                $"push-footer: 'Footer' should end 160 below 'Top' starts (was {footer.Bottom - top.Top:F0})");
+        }
+        else ctx.Expect(false, "push-footer: texts missing");
+
+        return Task.CompletedTask;
     }
 
     /// <summary>StrataLayoutDemoView: stack alignment, ZStack, onTapGesture, Menu.</summary>

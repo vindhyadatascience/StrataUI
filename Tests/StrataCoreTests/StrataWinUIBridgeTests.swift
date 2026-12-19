@@ -19,7 +19,8 @@ struct StrataWinUIBridgeTests {
 
         #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: "borderedProminent", role: nil) == "AccentButtonStyle")
         #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: "bordered", role: nil) == "DefaultButtonStyle")
-        #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: nil, role: "destructive") == "AccentButtonStyle")
+        #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: nil, role: "destructive") == nil) // role only recolors
+        #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: "borderedProminent", role: "destructive") == "AccentButtonStyle")
 
         #expect(WinUI3StyleRenderer.fluentColorHex(.white) == "#FFFFFFFF")
         #expect(WinUI3StyleRenderer.fluentColorHex(.black) == "#FF000000")
@@ -295,6 +296,12 @@ struct StrataWinUIBridgeTests {
 
         #expect(payload(.group) { $0.gestureKind = "tap" }.gestureKind == "tap")
         #expect(payload(.nativeHost) { $0.nativeViewType = "MapView" }.nativeViewType == "MapView")
+        #expect(payload(.spacer) { $0.minLength = 40 }.minLength == 40)
+        #expect(payload(.spacer) { $0.minLength = .infinity }.minLength == nil)
+        #expect(payload(.lazyVGrid) { $0.gridColumnSpecs = ["fixed:80.0", "adaptive:60.0:inf"] }.gridColumnSpecs == ["fixed:80.0", "adaptive:60.0:inf"])
+        #expect(payload(.grid) { $0.gridHorizontalSpacing = 12 }.gridHorizontalSpacing == 12)
+        let sorted = payload(.table) { $0.sortColumnIndex = 1; $0.sortAscending = false }
+        #expect(sorted.sortColumnIndex == 1 && sorted.sortAscending == false)
         #expect(payload(.tabView) { $0.tabViewStyleName = "tabBarOnly" }.tabViewStyle == "tabBarOnly")
         #expect(payload(.tabView) { $0.tabViewStyleName = "sidebarAdaptable" }.tabViewStyle == "sidebarAdaptable")
     }

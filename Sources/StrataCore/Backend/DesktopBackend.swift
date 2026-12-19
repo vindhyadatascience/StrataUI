@@ -140,6 +140,11 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var sortColumnIndex: Int?
     public var sortAscending: Bool?
     public var gridColumnCount: Int?
+    /// LazyVGrid columns / LazyHGrid rows: "fixed:<size>", "flexible:<min>:<max>" or
+    /// "adaptive:<min>:<max>" (max may be "inf").
+    public var gridColumnSpecs: [String]?
+    /// Grid: spacing between columns when it differs from `spacing` (between rows).
+    public var gridHorizontalSpacing: Double?
     public var spacing: Double?
     public var horizontalAlignment: HorizontalAlignment?
     public var verticalAlignment: VerticalAlignment?

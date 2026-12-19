@@ -7,12 +7,12 @@ public struct GradientStop: Equatable, Hashable, Sendable, Codable {
     public var color: ColorValue
     public var location: Double
 
-    public init(color: ColorValue, location: Double) {
+    nonisolated public init(color: ColorValue, location: Double) {
         self.color = color
         self.location = location
     }
 
-    public init(color: Color, location: Double) {
+    nonisolated public init(color: Color, location: Double) {
         self.color = color.value
         self.location = location
     }
@@ -21,11 +21,11 @@ public struct GradientStop: Equatable, Hashable, Sendable, Codable {
 public struct Gradient: Equatable, Hashable, Sendable {
     public var stops: [GradientStop]
 
-    public init(stops: [GradientStop]) {
+    nonisolated public init(stops: [GradientStop]) {
         self.stops = stops
     }
 
-    public init(colors: [Color]) {
+    nonisolated public init(colors: [Color]) {
         if colors.count <= 1 {
             self.stops = colors.map { GradientStop(color: $0, location: 0) }
         } else {

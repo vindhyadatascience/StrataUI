@@ -194,14 +194,14 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
     }
 
     private let selectionMode: SelectionMode
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(@ViewBuilder content: () -> Content) where SelectionValue == Never {
+    nonisolated public init(@ViewBuilder content: () -> Content) where SelectionValue == Never {
         self.selectionMode = .none
         self.content = content()
     }
 
-    public init(
+    nonisolated public init(
         selection: Binding<SelectionValue?>,
         @ViewBuilder content: () -> Content
     ) {
@@ -209,7 +209,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = content()
     }
 
-    public init(
+    nonisolated public init(
         selection: Binding<Set<SelectionValue>>,
         @ViewBuilder content: () -> Content
     ) {
@@ -217,7 +217,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = content()
     }
 
-    public init<Data: RandomAccessCollection, RowContent: View>(
+    nonisolated public init<Data: RandomAccessCollection, RowContent: View>(
         _ data: Data,
         @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
     ) where SelectionValue == Never, Data.Element: Identifiable, Content == ForEach<Data, Data.Element.ID, RowContent> {
@@ -225,7 +225,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, content: rowContent)
     }
 
-    public init<Data: RandomAccessCollection, ID: Hashable, RowContent: View>(
+    nonisolated public init<Data: RandomAccessCollection, ID: Hashable, RowContent: View>(
         _ data: Data,
         id: KeyPath<Data.Element, ID>,
         @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
@@ -234,7 +234,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, id: id, content: rowContent)
     }
 
-    public init<Data: RandomAccessCollection, RowContent: View>(
+    nonisolated public init<Data: RandomAccessCollection, RowContent: View>(
         _ data: Data,
         selection: Binding<SelectionValue?>,
         @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
@@ -243,7 +243,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, content: rowContent)
     }
 
-    public init<Data: RandomAccessCollection, ID: Hashable, RowContent: View>(
+    nonisolated public init<Data: RandomAccessCollection, ID: Hashable, RowContent: View>(
         _ data: Data,
         id: KeyPath<Data.Element, ID>,
         selection: Binding<SelectionValue?>,
@@ -253,7 +253,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, id: id, content: rowContent)
     }
 
-    public init<Data: RandomAccessCollection, RowContent: View>(
+    nonisolated public init<Data: RandomAccessCollection, RowContent: View>(
         _ data: Data,
         selection: Binding<Set<SelectionValue>>,
         @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
@@ -262,7 +262,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, content: rowContent)
     }
 
-    public init<Data: RandomAccessCollection, ID: Hashable, RowContent: View>(
+    nonisolated public init<Data: RandomAccessCollection, ID: Hashable, RowContent: View>(
         _ data: Data,
         id: KeyPath<Data.Element, ID>,
         selection: Binding<Set<SelectionValue>>,
@@ -272,7 +272,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, id: id, content: rowContent)
     }
 
-    public init<C: MutableCollection & RandomAccessCollection, RowContent: View>(
+    nonisolated public init<C: MutableCollection & RandomAccessCollection, RowContent: View>(
         _ data: Binding<C>,
         @ViewBuilder rowContent: @escaping (Binding<C.Element>) -> RowContent
     ) where SelectionValue == Never, C.Element: Identifiable, Content == ForEach<[_IndexedBindingElement<C.Index, C.Element.ID>], C.Element.ID, RowContent> {
@@ -280,7 +280,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, content: rowContent)
     }
 
-    public init<C: MutableCollection & RandomAccessCollection, ID: Hashable, RowContent: View>(
+    nonisolated public init<C: MutableCollection & RandomAccessCollection, ID: Hashable, RowContent: View>(
         _ data: Binding<C>,
         id: KeyPath<C.Element, ID>,
         @ViewBuilder rowContent: @escaping (Binding<C.Element>) -> RowContent
@@ -300,11 +300,20 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
 
         let entries: [_SelectionEntry]
         let selectionHandler: (@MainActor (Int) -> Void)?
+        var rowEnvironment = environment
         switch selectionMode {
         case .none:
             entries = []
             selectionHandler = nil
+            rowEnvironment.listSelectValue = nil
+            rowEnvironment.listIsSelected = nil
         case .single(let binding):
+            rowEnvironment.listSelectValue = { value in
+                guard let selected = value.base as? SelectionValue else { return false }
+                binding.wrappedValue = selected
+                return true
+            }
+            rowEnvironment.listIsSelected = { value in binding.wrappedValue.map(AnyHashable.init) == value }
             entries = _extractEntries(from: content)
             if let selected = binding.wrappedValue {
                 let boxed = AnyHashable(selected)
@@ -316,6 +325,14 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
                 binding.wrappedValue = value
             }
         case .multiple(let binding):
+            rowEnvironment.listSelectValue = { value in
+                guard let selected = value.base as? SelectionValue else { return false }
+                binding.wrappedValue = [selected]
+                return true
+            }
+            rowEnvironment.listIsSelected = { value in
+                (value.base as? SelectionValue).map(binding.wrappedValue.contains) ?? false
+            }
             entries = _extractEntries(from: content)
             selectionHandler = { idx in
                 guard idx >= 0 && idx < entries.count,
@@ -341,7 +358,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             view: content,
             existing: existing,
             identity: childIdentity,
-            environment: environment,
+            environment: rowEnvironment,
             modifiers: ModifierContext(),
             parent: node
         )
@@ -354,12 +371,12 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
     public var body: Never { fatalError() }
 
     public let header: String?
-    public let content: Content
-    private let headerView: Parent?
-    private let footerView: Footer?
+    nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) private let headerView: Parent?
+    nonisolated(unsafe) private let footerView: Footer?
     private let isExpandedBinding: Binding<Bool>?
 
-    public init(_ header: String? = nil, @ViewBuilder content: () -> Content) where Parent == EmptyView, Footer == EmptyView {
+    nonisolated public init(_ header: String? = nil, @ViewBuilder content: () -> Content) where Parent == EmptyView, Footer == EmptyView {
         self.header = header
         self.content = content()
         self.headerView = nil
@@ -367,7 +384,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.isExpandedBinding = nil
     }
 
-    public init(
+    nonisolated public init(
         _ header: String,
         isExpanded: Binding<Bool>,
         @ViewBuilder content: () -> Content
@@ -379,7 +396,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.isExpandedBinding = isExpanded
     }
 
-    public init(
+    nonisolated public init(
         isExpanded: Binding<Bool>,
         @ViewBuilder content: () -> Content,
         @ViewBuilder header: () -> Parent
@@ -391,7 +408,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.isExpandedBinding = isExpanded
     }
 
-    public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Parent) where Footer == EmptyView {
+    nonisolated public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Parent) where Footer == EmptyView {
         self.header = nil
         self.content = content()
         self.headerView = header()
@@ -399,7 +416,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.isExpandedBinding = nil
     }
 
-    public init(@ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) where Parent == EmptyView {
+    nonisolated public init(@ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) where Parent == EmptyView {
         self.header = nil
         self.content = content()
         self.headerView = nil
@@ -407,7 +424,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.isExpandedBinding = nil
     }
 
-    public init(
+    nonisolated public init(
         @ViewBuilder content: () -> Content,
         @ViewBuilder header: () -> Parent,
         @ViewBuilder footer: () -> Footer
@@ -419,7 +436,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.isExpandedBinding = nil
     }
 
-    public init(header: Parent, @ViewBuilder content: () -> Content) where Footer == EmptyView {
+    nonisolated public init(header: Parent, @ViewBuilder content: () -> Content) where Footer == EmptyView {
         self.header = nil
         self.content = content()
         self.headerView = header
@@ -427,7 +444,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.isExpandedBinding = nil
     }
 
-    public init(header: Parent, footer: Footer, @ViewBuilder content: () -> Content) {
+    nonisolated public init(header: Parent, footer: Footer, @ViewBuilder content: () -> Content) {
         self.header = nil
         self.content = content()
         self.headerView = header

@@ -1,0 +1,16 @@
+# Search (`.searchable`)
+
+Platform-neutral cases for `.searchable(text:prompt:)`, using `StrataSearchDemoView`
+(`Examples/StrataNativeDemo`): a `List` of five fruits under a `NavigationStack`, with a
+"Matches: n" count above it and `.searchable(text: $query, prompt: "Search fruit")`.
+
+| Case | Expectation | WinUI 3 | Android |
+| --- | --- | --- | --- |
+| `search.field` | A search field shows the prompt "Search fruit" and takes the available width. | harness `search` | not run |
+| `search.content-visible` | The modified view stays visible: "Matches: 5" and all five rows render below the field (strata-637.13: WinUI used to show only the field). | harness `search` | not run |
+| `search.filter` | Typing "ap" updates the bound text: "Matches: 3", and only Apple, Apricot and Grape remain. | harness `search` | not run |
+
+Entry points: `strata_demo_create_winui_search_session`, `strata_demo_create_android_search_session`.
+
+On WinUI the field is an `AutoSuggestBox` above the modified view (a two-row grid). SwiftUI on
+macOS puts the field in the toolbar instead; placement (`SearchFieldPlacement`) is not wired yet.

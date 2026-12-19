@@ -12,17 +12,17 @@ public struct SecureField: _BuiltinView {
     public let placeholder: String
     private let text: Binding<String>
 
-    public init(_ placeholder: String, text: Binding<String>) {
+    nonisolated public init(_ placeholder: String, text: Binding<String>) {
         self.placeholder = placeholder
         self.text = text
     }
 
-    public init(_ title: String, text: Binding<String>, prompt: Text?) {
+    nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?) {
         self.placeholder = prompt?.content ?? title
         self.text = text
     }
 
-    public init(_ titleKey: LocalizedStringKey, text: Binding<String>, prompt: Text? = nil) {
+    nonisolated public init(_ titleKey: LocalizedStringKey, text: Binding<String>, prompt: Text? = nil) {
         self.placeholder = prompt?.content ?? titleKey.stringValue
         self.text = text
     }
@@ -54,7 +54,7 @@ public struct TextEditor: _BuiltinView {
 
     private let text: Binding<String>
 
-    public init(text: Binding<String>) {
+    nonisolated public init(text: Binding<String>) {
         self.text = text
     }
 
@@ -86,7 +86,7 @@ public struct Slider: _BuiltinView {
     public let bounds: ClosedRange<Double>
     public let step: Double?
 
-    public init(
+    nonisolated public init(
         value: Binding<Double>,
         in bounds: ClosedRange<Double> = 0...1,
         step: Double? = nil
@@ -130,9 +130,9 @@ public struct Stepper<LabelView: View>: _BuiltinView {
     public let rangeLower: Double?
     public let rangeUpper: Double?
     public let step: Double
-    private let customLabel: LabelView?
+    nonisolated(unsafe) private let customLabel: LabelView?
 
-    public init(
+    nonisolated public init(
         _ title: String,
         value: Binding<Int>,
         in bounds: ClosedRange<Int>? = nil,
@@ -153,7 +153,7 @@ public struct Stepper<LabelView: View>: _BuiltinView {
         self.customLabel = nil
     }
 
-    public init(
+    nonisolated public init(
         _ title: String,
         value: Binding<Double>,
         in bounds: ClosedRange<Double>? = nil,
@@ -174,7 +174,7 @@ public struct Stepper<LabelView: View>: _BuiltinView {
         self.customLabel = nil
     }
 
-    public init(
+    nonisolated public init(
         value: Binding<Int>,
         in bounds: ClosedRange<Int>? = nil,
         step: Int = 1,
@@ -195,7 +195,7 @@ public struct Stepper<LabelView: View>: _BuiltinView {
         self.customLabel = label()
     }
 
-    public init(
+    nonisolated public init(
         value: Binding<Double>,
         in bounds: ClosedRange<Double>? = nil,
         step: Double = 1.0,
@@ -258,15 +258,15 @@ public struct Link<LabelView: View>: _BuiltinView {
 
     public let title: String
     public let destination: URL
-    private let customLabel: LabelView?
+    nonisolated(unsafe) private let customLabel: LabelView?
 
-    public init(_ title: String, destination: URL) where LabelView == Text {
+    nonisolated public init(_ title: String, destination: URL) where LabelView == Text {
         self.title = title
         self.destination = destination
         self.customLabel = nil
     }
 
-    public init(destination: URL, @ViewBuilder label: () -> LabelView) {
+    nonisolated public init(destination: URL, @ViewBuilder label: () -> LabelView) {
         self.title = ""
         self.destination = destination
         self.customLabel = label()
@@ -307,24 +307,24 @@ public struct Menu<LabelView: View, Content: View>: _BuiltinView {
 
     public let title: String
     public let systemImage: String?
-    public let content: Content
-    private let customLabel: LabelView?
+    nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) private let customLabel: LabelView?
 
-    public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
+    nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.systemImage = nil
         self.content = content()
         self.customLabel = nil
     }
 
-    public init(_ title: String, systemImage: String, @ViewBuilder content: () -> Content) where LabelView == StrataCore.Label<Text, Image> {
+    nonisolated public init(_ title: String, systemImage: String, @ViewBuilder content: () -> Content) where LabelView == StrataCore.Label<Text, Image> {
         self.title = title
         self.systemImage = systemImage
         self.content = content()
         self.customLabel = nil
     }
 
-    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> LabelView) {
+    nonisolated public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> LabelView) {
         self.title = ""
         self.systemImage = nil
         self.content = content()
@@ -377,9 +377,9 @@ public struct Form<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(@ViewBuilder content: () -> Content) {
+    nonisolated public init(@ViewBuilder content: () -> Content) {
         self.content = content()
     }
 
@@ -414,24 +414,24 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
 
     public let title: String
     private let isExpandedBinding: Binding<Bool>?
-    public let content: Content
-    private let customLabel: LabelView?
+    nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) private let customLabel: LabelView?
 
-    public init(_ title: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) where LabelView == Text {
+    nonisolated public init(_ title: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.isExpandedBinding = isExpanded
         self.content = content()
         self.customLabel = nil
     }
 
-    public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
+    nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.isExpandedBinding = nil
         self.content = content()
         self.customLabel = nil
     }
 
-    public init(
+    nonisolated public init(
         isExpanded: Binding<Bool>,
         @ViewBuilder content: () -> Content,
         @ViewBuilder label: () -> LabelView
@@ -442,7 +442,7 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
         self.customLabel = label()
     }
 
-    public init(
+    nonisolated public init(
         @ViewBuilder content: () -> Content,
         @ViewBuilder label: () -> LabelView
     ) {
@@ -509,16 +509,16 @@ public struct GroupBox<LabelView: View, Content: View>: _BuiltinView {
     public var body: Never { fatalError() }
 
     public let title: String?
-    public let content: Content
-    private let customLabel: LabelView?
+    nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) private let customLabel: LabelView?
 
-    public init(_ title: String? = nil, @ViewBuilder content: () -> Content) where LabelView == Text {
+    nonisolated public init(_ title: String? = nil, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.content = content()
         self.customLabel = nil
     }
 
-    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> LabelView) {
+    nonisolated public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> LabelView) {
         self.title = nil
         self.content = content()
         self.customLabel = label()
@@ -568,9 +568,9 @@ public struct GroupBox<LabelView: View, Content: View>: _BuiltinView {
 public struct LazyVStack<Content: View>: View {
     public let alignment: HorizontalAlignment
     public let spacing: Double?
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(
+    nonisolated public init(
         alignment: HorizontalAlignment = .center,
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> Content
@@ -588,9 +588,9 @@ public struct LazyVStack<Content: View>: View {
 public struct LazyHStack<Content: View>: View {
     public let alignment: VerticalAlignment
     public let spacing: Double?
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(
+    nonisolated public init(
         alignment: VerticalAlignment = .center,
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> Content
@@ -612,9 +612,9 @@ public struct Grid<Content: View>: _BuiltinView {
     public let alignment: Alignment
     public let horizontalSpacing: Double?
     public let verticalSpacing: Double?
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(
+    nonisolated public init(
         alignment: Alignment = .center,
         horizontalSpacing: Double? = nil,
         verticalSpacing: Double? = nil,
@@ -635,6 +635,7 @@ public struct Grid<Content: View>: _BuiltinView {
         var props = WidgetProperties()
         props.alignment = alignment
         props.spacing = verticalSpacing ?? horizontalSpacing ?? 8
+        props.gridHorizontalSpacing = horizontalSpacing ?? verticalSpacing ?? 8
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -658,9 +659,9 @@ public struct GridRow<Content: View>: _BuiltinView {
     public var body: Never { fatalError() }
 
     public let alignment: VerticalAlignment?
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(alignment: VerticalAlignment? = nil, @ViewBuilder content: () -> Content) {
+    nonisolated public init(alignment: VerticalAlignment? = nil, @ViewBuilder content: () -> Content) {
         self.alignment = alignment
         self.content = content()
     }
@@ -946,11 +947,11 @@ public struct ContentUnavailableView: _BuiltinView {
     public let title: String
     public let systemImage: String
     public let descriptionText: String?
-    private let customLabel: AnyView?
+    nonisolated(unsafe) private let customLabel: AnyView?
     private let customDescription: AnyView?
     private let customActions: AnyView?
 
-    public init(_ title: String, systemImage: String, description: Text? = nil) {
+    nonisolated public init(_ title: String, systemImage: String, description: Text? = nil) {
         self.title = title
         self.systemImage = systemImage
         self.descriptionText = description?.content
@@ -959,7 +960,7 @@ public struct ContentUnavailableView: _BuiltinView {
         self.customActions = nil
     }
 
-    public init<L: View, D: View, A: View>(
+    nonisolated public init<L: View, D: View, A: View>(
         @ViewBuilder label: () -> L,
         @ViewBuilder description: () -> D = { EmptyView() },
         @ViewBuilder actions: () -> A = { EmptyView() }
@@ -1030,11 +1031,11 @@ public struct ContentUnavailableView: _BuiltinView {
 public struct GeometryProxy: Equatable, Sendable {
     public let size: CGSize
 
-    public init(size: CGSize = CGSize(width: 800, height: 600)) {
+    nonisolated public init(size: CGSize = CGSize(width: 800, height: 600)) {
         self.size = size
     }
 
-    public init(size: LayoutSize) {
+    nonisolated public init(size: LayoutSize) {
         self.size = CGSize(width: size.width, height: size.height)
     }
 
@@ -1048,9 +1049,9 @@ public struct GeometryReader<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    private let content: @MainActor (GeometryProxy) -> Content
+    nonisolated(unsafe) private let content: @MainActor (GeometryProxy) -> Content
 
-    public init(@ViewBuilder content: @escaping @MainActor (GeometryProxy) -> Content) {
+    nonisolated public init(@ViewBuilder content: @escaping @MainActor (GeometryProxy) -> Content) {
         self.content = content
     }
 
@@ -1081,9 +1082,9 @@ public struct GeometryReader<Content: View>: _BuiltinView {
 
 public struct ViewThatFits<Content: View>: View {
     public let axes: Axis.Set
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> Content) {
+    nonisolated public init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> Content) {
         self.axes = axes
         self.content = content()
     }

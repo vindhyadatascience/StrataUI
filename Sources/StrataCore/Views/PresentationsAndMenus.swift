@@ -34,7 +34,10 @@ public struct SheetPresentationView<Content: View, SheetContent: View>: _Builtin
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .sheet, properties: props)
+            descriptor: WidgetDescriptor(kind: .sheet, properties: props),
+            // A native dismissal (Escape, click outside, swipe down) clicks the
+            // presentation itself, which turns it off as SwiftUI does.
+            action: { [isPresented] in isPresented.wrappedValue = false }
         )
 
         var children: [ViewNode] = []
@@ -98,7 +101,10 @@ public struct SheetItemPresentationView<Content: View, Item: Identifiable, Sheet
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .sheet, properties: props)
+            descriptor: WidgetDescriptor(kind: .sheet, properties: props),
+            // A native dismissal (Escape, click outside, swipe down) clicks the
+            // presentation itself, which turns it off as SwiftUI does.
+            action: { [item] in item.wrappedValue = nil }
         )
 
         var children: [ViewNode] = []
@@ -159,7 +165,10 @@ public struct PopoverPresentationView<Content: View, PopoverContent: View>: _Bui
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .popover, properties: props)
+            descriptor: WidgetDescriptor(kind: .popover, properties: props),
+            // A native dismissal (Escape, click outside, swipe down) clicks the
+            // presentation itself, which turns it off as SwiftUI does.
+            action: { [isPresented] in isPresented.wrappedValue = false }
         )
 
         var children: [ViewNode] = []
@@ -216,7 +225,10 @@ public struct PopoverItemPresentationView<Content: View, Item: Identifiable, Pop
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .popover, properties: props)
+            descriptor: WidgetDescriptor(kind: .popover, properties: props),
+            // A native dismissal (Escape, click outside, swipe down) clicks the
+            // presentation itself, which turns it off as SwiftUI does.
+            action: { [item] in item.wrappedValue = nil }
         )
 
         var children: [ViewNode] = []
@@ -289,7 +301,10 @@ public struct AlertPresentationView<Content: View, Actions: View, Message: View>
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .alert, properties: props)
+            descriptor: WidgetDescriptor(kind: .alert, properties: props),
+            // A native dismissal (Escape, click outside, swipe down) clicks the
+            // presentation itself, which turns it off as SwiftUI does.
+            action: { [isPresented] in isPresented.wrappedValue = false }
         )
 
         var children: [ViewNode] = []
@@ -373,7 +388,10 @@ public struct ConfirmationDialogPresentationView<Content: View, Actions: View, M
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .confirmationDialog, properties: props)
+            descriptor: WidgetDescriptor(kind: .confirmationDialog, properties: props),
+            // A native dismissal (Escape, click outside, swipe down) clicks the
+            // presentation itself, which turns it off as SwiftUI does.
+            action: { [isPresented] in isPresented.wrappedValue = false }
         )
 
         var children: [ViewNode] = []

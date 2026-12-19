@@ -130,13 +130,13 @@ public extension ShapeStyle where Self == HierarchicalShapeStyle {
 }
 
 public struct TintShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
-    public init() {}
+    nonisolated public init() {}
     public var resolvedColorValue: ColorValue? { .accentColor }
 }
 
 public struct BackgroundStyle: ShapeStyle, Equatable, Hashable, Sendable {
     public let level: Int
-    public init(level: Int = 1) { self.level = level }
+    nonisolated public init(level: Int = 1) { self.level = level }
     public var secondary: BackgroundStyle { BackgroundStyle(level: 2) }
     public var tertiary: BackgroundStyle { BackgroundStyle(level: 3) }
     public var resolvedColorValue: ColorValue? {
@@ -149,7 +149,7 @@ public struct BackgroundStyle: ShapeStyle, Equatable, Hashable, Sendable {
 }
 
 public struct SeparatorShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
-    public init() {}
+    nonisolated public init() {}
     public var resolvedColorValue: ColorValue? {
         ColorValue.rgba(red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35)
     }
@@ -199,10 +199,10 @@ public struct ModifiedContent<Content: View, Modifier: ViewModifier>: _BuiltinVi
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let content: Content
-    public let modifier: Modifier
+    nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) public let modifier: Modifier
 
-    public init(content: Content, modifier: Modifier) {
+    nonisolated public init(content: Content, modifier: Modifier) {
         self.content = content
         self.modifier = modifier
     }
@@ -246,7 +246,7 @@ public struct ScaledMetric<Value: BinaryFloatingPoint>: Sendable where Value: Se
     public var wrappedValue: Value
     public let relativeTo: Font.TextStyle
 
-    public init(wrappedValue: Value, relativeTo: Font.TextStyle = .body) {
+    nonisolated public init(wrappedValue: Value, relativeTo: Font.TextStyle = .body) {
         self.wrappedValue = wrappedValue
         self.relativeTo = relativeTo
     }
@@ -275,7 +275,7 @@ public enum SubmitLabel: String, Equatable, Hashable, Sendable {
 
 public struct AccessibilityTraits: OptionSet, Equatable, Hashable, Sendable {
     public let rawValue: UInt64
-    public init(rawValue: UInt64) { self.rawValue = rawValue }
+    nonisolated public init(rawValue: UInt64) { self.rawValue = rawValue }
 
     public static let isButton = AccessibilityTraits(rawValue: 1 << 0)
     public static let isHeader = AccessibilityTraits(rawValue: 1 << 1)
@@ -304,7 +304,7 @@ public enum AccessibilityChildBehavior: String, Equatable, Hashable, Sendable {
 
 public struct ContentShapeKinds: OptionSet, Equatable, Hashable, Sendable {
     public let rawValue: Int
-    public init(rawValue: Int) { self.rawValue = rawValue }
+    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
 
     public static let interaction = ContentShapeKinds(rawValue: 1 << 0)
     public static let dragPreview = ContentShapeKinds(rawValue: 1 << 1)
@@ -323,7 +323,7 @@ public enum TextSelection: Equatable, Hashable, Sendable {
 
 public struct ViewSpacing: Equatable, Hashable, Sendable {
     public static let zero = ViewSpacing()
-    public init() {}
+    nonisolated public init() {}
 
     public func distance(to next: ViewSpacing, along axis: Axis) -> CGFloat {
         _ = (next, axis)
@@ -346,7 +346,7 @@ public struct LayoutSubview: @unchecked Sendable {
     public var spacing: ViewSpacing = ViewSpacing()
     private var values: [ObjectIdentifier: Any] = [:]
 
-    public init(id: Int = 0) {
+    nonisolated public init(id: Int = 0) {
         self.id = id
     }
 
@@ -377,7 +377,7 @@ public struct ViewDimensions: Equatable, Sendable {
     public let width: CGFloat
     public let height: CGFloat
 
-    public init(width: Double, height: Double) {
+    nonisolated public init(width: Double, height: Double) {
         self.width = CGFloat(width)
         self.height = CGFloat(height)
     }
@@ -405,7 +405,7 @@ public struct LayoutSubviews: RandomAccessCollection, Sendable {
 
     private let items: [LayoutSubview]
 
-    public init(_ items: [LayoutSubview] = []) {
+    nonisolated public init(_ items: [LayoutSubview] = []) {
         self.items = items
     }
 
@@ -438,9 +438,9 @@ public extension Layout {
 }
 
 public struct AnyLayoutContainer<Content: View>: View {
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(content: Content) {
+    nonisolated public init(content: Content) {
         self.content = content
     }
 
@@ -455,7 +455,7 @@ public struct HStackLayout: Layout, Sendable {
     public var alignment: VerticalAlignment
     public var spacing: CGFloat?
 
-    public init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil) {
+    nonisolated public init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil) {
         self.alignment = alignment
         self.spacing = spacing
     }
@@ -483,7 +483,7 @@ public struct VStackLayout: Layout, Sendable {
     public var alignment: HorizontalAlignment
     public var spacing: CGFloat?
 
-    public init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil) {
+    nonisolated public init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil) {
         self.alignment = alignment
         self.spacing = spacing
     }
@@ -510,7 +510,7 @@ public struct VStackLayout: Layout, Sendable {
 public struct ZStackLayout: Layout, Sendable {
     public var alignment: Alignment
 
-    public init(alignment: Alignment = .center) {
+    nonisolated public init(alignment: Alignment = .center) {
         self.alignment = alignment
     }
 
@@ -532,7 +532,7 @@ public struct AnyLayout {
     private let _sizeThatFits: (ProposedViewSize, LayoutSubviews) -> CGSize
     private let _placeSubviews: (CGRect, ProposedViewSize, LayoutSubviews) -> Void
 
-    public init<L: Layout>(_ layout: L) {
+    nonisolated public init<L: Layout>(_ layout: L) {
         self._sizeThatFits = { proposal, subviews in
             var cache = layout.makeCache(subviews: subviews)
             return layout.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
@@ -1043,7 +1043,7 @@ public final class StrataUserActivity {
     public var isEligibleForHandoff: Bool = false
     public var isEligibleForSearch: Bool = false
 
-    public init(activityType: String) {
+    nonisolated public init(activityType: String) {
         self.activityType = activityType
     }
 }
@@ -1064,7 +1064,7 @@ public extension Text {
         case uppercase, lowercase
     }
 
-    init(_ key: LocalizedStringKey) {
+    nonisolated init(_ key: LocalizedStringKey) {
         self.init(key.stringValue)
     }
 }
@@ -1114,36 +1114,36 @@ public extension AnyTransition {
 }
 
 public extension Button where LabelView == Text {
-    init(_ titleKey: LocalizedStringKey, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) {
+    nonisolated init(_ titleKey: LocalizedStringKey, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) {
         self.init(titleKey.stringValue, role: role, action: action)
     }
 }
 
 public extension Toggle where LabelView == Text {
-    init(_ titleKey: LocalizedStringKey, isOn: Binding<Bool>) {
+    nonisolated init(_ titleKey: LocalizedStringKey, isOn: Binding<Bool>) {
         self.init(titleKey.stringValue, isOn: isOn)
     }
 }
 
 public extension TextField {
-    init(_ titleKey: LocalizedStringKey, text: Binding<String>) {
+    nonisolated init(_ titleKey: LocalizedStringKey, text: Binding<String>) {
         self.init(titleKey.stringValue, text: text)
     }
 
-    init(_ titleKey: LocalizedStringKey, text: Binding<String>, prompt: Text?) {
+    nonisolated init(_ titleKey: LocalizedStringKey, text: Binding<String>, prompt: Text?) {
         self.init(titleKey.stringValue, text: text, prompt: prompt)
     }
 }
 
 public extension Label where Title == Text, Icon == Image {
-    init(_ titleKey: LocalizedStringKey, systemImage: String) {
+    nonisolated init(_ titleKey: LocalizedStringKey, systemImage: String) {
         self.init(titleKey.stringValue, systemImage: systemImage)
     }
 }
 
 public struct SubmitTriggers: OptionSet, Equatable, Hashable, Sendable {
     public let rawValue: Int
-    public init(rawValue: Int) { self.rawValue = rawValue }
+    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
     public static let text = SubmitTriggers(rawValue: 1 << 0)
     public static let search = SubmitTriggers(rawValue: 1 << 1)
 }
@@ -1156,7 +1156,7 @@ public protocol PreferenceKey {
 
 public struct GestureMask: OptionSet, Equatable, Hashable, Sendable {
     public let rawValue: Int
-    public init(rawValue: Int) { self.rawValue = rawValue }
+    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
     public static let none: GestureMask = []
     public static let gesture = GestureMask(rawValue: 1 << 0)
     public static let subviews = GestureMask(rawValue: 1 << 1)
@@ -1178,7 +1178,7 @@ public struct DragGesture: Gesture, Sendable {
         public var predictedEndLocation: CGPoint { location }
         public var predictedEndTranslation: CGSize { translation }
 
-        public init(time: Date = Date(), location: CGPoint = .zero, startLocation: CGPoint = .zero) {
+        nonisolated public init(time: Date = Date(), location: CGPoint = .zero, startLocation: CGPoint = .zero) {
             self.time = time
             self.location = location
             self.startLocation = startLocation
@@ -1188,7 +1188,7 @@ public struct DragGesture: Gesture, Sendable {
     public var minimumDistance: CGFloat
     public var coordinateSpace: CoordinateSpace
 
-    public init(minimumDistance: CGFloat = 10, coordinateSpace: CoordinateSpace = .local) {
+    nonisolated public init(minimumDistance: CGFloat = 10, coordinateSpace: CoordinateSpace = .local) {
         self.minimumDistance = minimumDistance
         self.coordinateSpace = coordinateSpace
     }
@@ -1197,7 +1197,7 @@ public struct DragGesture: Gesture, Sendable {
 public struct TapGesture: Gesture, Sendable {
     public typealias Value = Void
     public var count: Int
-    public init(count: Int = 1) { self.count = count }
+    nonisolated public init(count: Int = 1) { self.count = count }
 }
 
 public struct MagnifyGesture: Gesture, Sendable {
@@ -1208,7 +1208,7 @@ public struct MagnifyGesture: Gesture, Sendable {
         public var startAnchor: UnitPoint
         public var startLocation: CGPoint
 
-        public init(
+        nonisolated public init(
             time: Date = Date(),
             magnification: CGFloat = 1.0,
             velocity: CGFloat = 0.0,
@@ -1225,7 +1225,7 @@ public struct MagnifyGesture: Gesture, Sendable {
 
     public var minimumScaleDelta: CGFloat
 
-    public init(minimumScaleDelta: CGFloat = 0.01) {
+    nonisolated public init(minimumScaleDelta: CGFloat = 0.01) {
         self.minimumScaleDelta = minimumScaleDelta
     }
 }
@@ -1250,17 +1250,17 @@ public extension Gesture {
 public struct LocalizedStringKey: Equatable, Hashable, Sendable, ExpressibleByStringLiteral, ExpressibleByStringInterpolation {
     public let stringValue: String
 
-    public init(_ value: String) {
+    nonisolated public init(_ value: String) {
         self.stringValue = value
     }
 
-    public init(stringLiteral value: String) {
+    nonisolated public init(stringLiteral value: String) {
         self.stringValue = value
     }
 
     public struct StringInterpolation: StringInterpolationProtocol {
         var output = ""
-        public init(literalCapacity: Int, interpolationCount: Int) {
+        nonisolated public init(literalCapacity: Int, interpolationCount: Int) {
             output.reserveCapacity(literalCapacity)
         }
         public mutating func appendLiteral(_ literal: String) {
@@ -1271,7 +1271,7 @@ public struct LocalizedStringKey: Equatable, Hashable, Sendable, ExpressibleBySt
         }
     }
 
-    public init(stringInterpolation: StringInterpolation) {
+    nonisolated public init(stringInterpolation: StringInterpolation) {
         self.stringValue = stringInterpolation.output
     }
 }
@@ -1308,7 +1308,7 @@ public enum ScrollIndicatorVisibility: String, Equatable, Hashable, Sendable {
 
 public struct SafeAreaRegions: OptionSet, Equatable, Hashable, Sendable {
     public let rawValue: Int
-    public init(rawValue: Int) { self.rawValue = rawValue }
+    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
     public static let container = SafeAreaRegions(rawValue: 1 << 0)
     public static let keyboard = SafeAreaRegions(rawValue: 1 << 1)
     public static let all: SafeAreaRegions = [.container, .keyboard]
@@ -1318,7 +1318,7 @@ public enum VerticalEdge: Int8, Equatable, Hashable, Sendable {
     case top, bottom
     public struct Set: OptionSet, Equatable, Hashable, Sendable {
         public let rawValue: Int8
-        public init(rawValue: Int8) { self.rawValue = rawValue }
+        nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }
         public static let top = VerticalEdge.Set(rawValue: 1 << 0)
         public static let bottom = VerticalEdge.Set(rawValue: 1 << 1)
         public static let all: VerticalEdge.Set = [.top, .bottom]
@@ -1326,20 +1326,20 @@ public enum VerticalEdge: Int8, Equatable, Hashable, Sendable {
 }
 
 public struct LabeledContent<LabelView: View, Content: View>: View {
-    public let label: LabelView
-    public let content: Content
+    nonisolated(unsafe) public let label: LabelView
+    nonisolated(unsafe) public let content: Content
 
-    public init(_ title: String, value: String) where LabelView == Text, Content == Text {
+    nonisolated public init(_ title: String, value: String) where LabelView == Text, Content == Text {
         self.label = Text(title)
         self.content = Text(value)
     }
 
-    public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
+    nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.label = Text(title)
         self.content = content()
     }
 
-    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> LabelView) {
+    nonisolated public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> LabelView) {
         self.label = label()
         self.content = content()
     }
@@ -1378,9 +1378,9 @@ extension ToolbarItemGroup: ToolbarContent {}
 
 public struct ToolbarItemGroup<Content: View>: View {
     public let placement: ToolbarItemPlacement
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> Content) {
+    nonisolated public init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> Content) {
         self.placement = placement
         self.content = content()
     }
@@ -1398,7 +1398,7 @@ public protocol FocusedValueKey {
 
 public struct FocusedValues {
     private var storage: [ObjectIdentifier: Any] = [:]
-    public init() {}
+    nonisolated public init() {}
     public subscript<Key: FocusedValueKey>(key: Key.Type) -> Key.Value? {
         get { storage[ObjectIdentifier(key)] as? Key.Value }
         set { storage[ObjectIdentifier(key)] = newValue }
@@ -1407,8 +1407,8 @@ public struct FocusedValues {
 
 @propertyWrapper
 public struct FocusedValue<Value> {
-    private let keyPath: KeyPath<FocusedValues, Value?>
-    public init(_ keyPath: KeyPath<FocusedValues, Value?>) {
+    nonisolated(unsafe) private let keyPath: KeyPath<FocusedValues, Value?>
+    nonisolated public init(_ keyPath: KeyPath<FocusedValues, Value?>) {
         self.keyPath = keyPath
     }
     @MainActor
@@ -1417,8 +1417,8 @@ public struct FocusedValue<Value> {
 
 @propertyWrapper
 public struct FocusedBinding<Value> {
-    private let keyPath: KeyPath<FocusedValues, Binding<Value>?>
-    public init(_ keyPath: KeyPath<FocusedValues, Binding<Value>?>) {
+    nonisolated(unsafe) private let keyPath: KeyPath<FocusedValues, Binding<Value>?>
+    nonisolated public init(_ keyPath: KeyPath<FocusedValues, Binding<Value>?>) {
         self.keyPath = keyPath
     }
     @MainActor
@@ -1499,7 +1499,7 @@ public extension EnvironmentValues {
 
 public struct ButtonStyleConfiguration {
     public struct Label: View {
-        let content: AnyView
+        nonisolated(unsafe) let content: AnyView
         public var body: some View { content }
     }
 
@@ -1507,7 +1507,7 @@ public struct ButtonStyleConfiguration {
     public let label: Label
     public let isPressed: Bool
 
-    public init(role: ButtonRole? = nil, label: Label, isPressed: Bool = false) {
+    nonisolated public init(role: ButtonRole? = nil, label: Label, isPressed: Bool = false) {
         self.role = role
         self.label = label
         self.isPressed = isPressed
@@ -1590,7 +1590,7 @@ public enum ContentMarginPlacement: String, Equatable, Hashable, Sendable {
 
 public struct FocusInteractions: OptionSet, Equatable, Hashable, Sendable {
     public let rawValue: Int
-    public init(rawValue: Int) { self.rawValue = rawValue }
+    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
     public static let automatic = FocusInteractions(rawValue: 1 << 0)
     public static let activate = FocusInteractions(rawValue: 1 << 1)
     public static let edit = FocusInteractions(rawValue: 1 << 2)
@@ -1617,7 +1617,7 @@ public struct ScrollPosition: Equatable, Sendable {
     public var point: CGPoint?
     public var isPositionedByUser: Bool
 
-    public init(idType: Any.Type = AnyHashable.self, x: CGFloat? = nil, y: CGFloat? = nil) {
+    nonisolated public init(idType: Any.Type = AnyHashable.self, x: CGFloat? = nil, y: CGFloat? = nil) {
         _ = idType
         self.edge = nil
         if let x, let y {
@@ -1628,13 +1628,13 @@ public struct ScrollPosition: Equatable, Sendable {
         self.isPositionedByUser = false
     }
 
-    public init(edge: Edge) {
+    nonisolated public init(edge: Edge) {
         self.edge = edge
         self.point = nil
         self.isPositionedByUser = false
     }
 
-    public init(point: CGPoint) {
+    nonisolated public init(point: CGPoint) {
         self.edge = nil
         self.point = point
         self.isPositionedByUser = false
@@ -1665,7 +1665,7 @@ public struct ScrollGeometry: Equatable, Sendable {
     public var containerSize: CGSize
     public var visibleRect: CGRect
 
-    public init(
+    nonisolated public init(
         contentOffset: CGPoint = .zero,
         contentSize: CGSize = .zero,
         contentInsets: EdgeInsets = .zero,
@@ -1683,19 +1683,19 @@ public struct ScrollGeometry: Equatable, Sendable {
 public struct Namespace: Sendable {
     public struct ID: Equatable, Hashable, Sendable {
         private let rawID: UUID
-        public init() { self.rawID = UUID() }
+        nonisolated public init() { self.rawID = UUID() }
     }
 
     public let wrappedValue: ID
 
-    public init() {
+    nonisolated public init() {
         self.wrappedValue = ID()
     }
 }
 
 public struct MatchedGeometryProperties: OptionSet, Equatable, Hashable, Sendable {
     public let rawValue: UInt32
-    public init(rawValue: UInt32) { self.rawValue = rawValue }
+    nonisolated public init(rawValue: UInt32) { self.rawValue = rawValue }
     public static let position = MatchedGeometryProperties(rawValue: 1 << 0)
     public static let size = MatchedGeometryProperties(rawValue: 1 << 1)
     public static let frame: MatchedGeometryProperties = [.position, .size]
@@ -1712,7 +1712,7 @@ public struct Glass: Equatable, Hashable, Sendable {
     public let tintColor: Color?
     public let isInteractive: Bool
 
-    public init(variant: Variant = .regular, tintColor: Color? = nil, isInteractive: Bool = false) {
+    nonisolated public init(variant: Variant = .regular, tintColor: Color? = nil, isInteractive: Bool = false) {
         self.variant = variant
         self.tintColor = tintColor
         self.isInteractive = isInteractive
@@ -1755,7 +1755,7 @@ public struct GlassEffectContainer<Content: View>: View {
 public struct RequestReviewAction: Sendable {
     private let handler: @MainActor @Sendable () -> Void
 
-    public init(_ handler: @escaping @MainActor @Sendable () -> Void = {}) {
+    nonisolated public init(_ handler: @escaping @MainActor @Sendable () -> Void = {}) {
         self.handler = handler
     }
 
@@ -1777,7 +1777,7 @@ public struct AXChartDescriptor: Sendable {
     public let title: String?
     public let summary: String?
 
-    public init(title: String? = nil, summary: String? = nil) {
+    nonisolated public init(title: String? = nil, summary: String? = nil) {
         self.title = title
         self.summary = summary
     }
@@ -2130,9 +2130,9 @@ public struct NavigationBarItem: Sendable {
 }
 
 public struct NavigationView<Content: View>: View {
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(@ViewBuilder content: () -> Content) {
+    nonisolated public init(@ViewBuilder content: () -> Content) {
         self.content = content()
     }
 

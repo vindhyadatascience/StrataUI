@@ -10,7 +10,7 @@ public struct KeyPressEvent: Equatable, Hashable, Sendable {
     public let characters: String
     public let modifiers: EventModifiers
 
-    public init(
+    nonisolated public init(
         key: KeyEquivalent,
         characters: String? = nil,
         modifiers: EventModifiers = []
@@ -28,7 +28,7 @@ public enum KeyPressResult: Equatable, Hashable, Sendable {
 
 public struct KeyPressPhases: OptionSet, Equatable, Hashable, Sendable {
     public let rawValue: Int
-    public init(rawValue: Int) { self.rawValue = rawValue }
+    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
     public static let down = KeyPressPhases(rawValue: 1 << 0)
     public static let `repeat` = KeyPressPhases(rawValue: 1 << 1)
     public static let up = KeyPressPhases(rawValue: 1 << 2)

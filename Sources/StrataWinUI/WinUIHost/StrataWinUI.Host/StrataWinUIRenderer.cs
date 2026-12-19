@@ -21,7 +21,7 @@ namespace StrataWinUI.Host;
 /// Imperative WinUI 3 (`Microsoft.UI.Xaml.Controls`) renderer subscribed to a [StrataWinUIStore].
 /// Patches only mutated live UIElements while preserving focus, scroll position, and native Fluent animations.
 /// </summary>
-public sealed class StrataWinUIRenderer
+public sealed partial class StrataWinUIRenderer
 {
     private readonly StrataWinUIStore _store;
     private readonly IStrataWinUIEventSink _events;
@@ -94,49 +94,34 @@ public sealed class StrataWinUIRenderer
 
         switch (parentEl)
         {
+            case Panel presentationHost when IsPresentationKind(parentNode.Kind):
+                SetPresentationChildren(parentHandle, presentationHost, childElements);
+                break;
+
+            case Grid searchHost when parentNode.Kind == "searchBar":
+                for (var i = searchHost.Children.Count - 1; i >= 0; i--)
+                {
+                    if (searchHost.Children[i] is not AutoSuggestBox) searchHost.Children.RemoveAt(i);
+                }
+                foreach (var child in childElements)
+                {
+                    Grid.SetRow((FrameworkElement)child, 1);
+                    searchHost.Children.Add(child);
+                }
+                break;
+
             case Panel panel:
                 panel.Children.Clear();
-                if (parentNode.Kind == "navigationStack" && parentNode.CanGoBack)
+                if (parentNode.Kind == "navigationStack")
                 {
-                    var backBtn = new Button
-                    {
-                        Content = new FontIcon
-                        {
-                            FontFamily = new FontFamily("Segoe Fluent Icons"),
-                            Glyph = "\uE72B",
-                        },
-                    };
-                    backBtn.Click += (_, _) => _events.SendClick(parentHandle);
-                    panel.Children.Add(backBtn);
+                    // Title row (back button + navigation title), filled in by SyncNavigationTitles.
+                    panel.Children.Add(NavigationHeaderFor(parentHandle));
                 }
                 foreach (var child in childElements)
                 {
                     panel.Children.Add(child);
                 }
                 break;
-
-            case DropDownButton menu when menu.Flyout is Flyout { Content: StackPanel items }:
-            {
-                items.Children.Clear();
-                var hasCustomLabel = string.IsNullOrEmpty(parentNode.Title) && childElements.Count >= 2;
-                var itemCount = hasCustomLabel ? childElements.Count - 1 : childElements.Count;
-                if (hasCustomLabel)
-                {
-                    menu.Content = childElements[^1];
-                }
-                for (var i = 0; i < itemCount; i++)
-                {
-                    var child = childElements[i];
-                    items.Children.Add(child);
-                    // Choosing a menu item closes the menu, as in SwiftUI.
-                    foreach (var button in EnumerateButtons(child))
-                    {
-                        button.Click -= HideMenuOnClick;
-                        button.Click += HideMenuOnClick;
-                    }
-                }
-                break;
-            }
 
             case ScrollViewer scroller:
                 scroller.Content = childElements.FirstOrDefault();
@@ -168,6 +153,32 @@ public sealed class StrataWinUIRenderer
                 }
                 break;
 
+            case DropDownButton menuBtn:
+            {
+                var hasCustomLabel = string.IsNullOrEmpty(parentNode.Title) && childElements.Count >= 2;
+                var itemCount = hasCustomLabel ? childElements.Count - 1 : childElements.Count;
+                if (hasCustomLabel)
+                {
+                    menuBtn.Content = childElements[^1];
+                }
+                if (itemCount > 0)
+                {
+                    var itemsPanel = new StackPanel { Orientation = Orientation.Vertical, Spacing = 4 };
+                    for (var i = 0; i < itemCount; i++)
+                    {
+                        itemsPanel.Children.Add(childElements[i]);
+                        // Choosing a menu item closes the menu, as in SwiftUI.
+                        foreach (var button in EnumerateButtons(childElements[i]))
+                        {
+                            button.Click -= HideMenuOnClick;
+                            button.Click += HideMenuOnClick;
+                        }
+                    }
+                    menuBtn.Flyout = new Flyout { Content = itemsPanel };
+                }
+                break;
+            }
+
             case ContentControl contentControl when childElements.Count > 0:
                 contentControl.Content = childElements[0];
                 break;
@@ -186,6 +197,10 @@ public sealed class StrataWinUIRenderer
             if (node.Children is { Count: > 0 } children) ApplyChildAlignment(node, children);
         }
         ApplyRootAlignment();
+        SyncListRows();
+        SyncNavigationTitles();
+        SyncGridsAndTables();
+        SyncPresentations();
     }
 
     private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
@@ -218,20 +233,22 @@ public sealed class StrataWinUIRenderer
     {
         "textField", "textEditor", "secureField", "searchBar", "slider", "divider", "scrollView",
         "list", "table", "form", "canvas", "navigationSplitView", "navigationStack", "tabView",
-        "hSplitView", "vSplitView", "lazyVGrid", "lazyHGrid", "grid", "color", "shape",
+        "hSplitView", "vSplitView", "lazyVGrid", "color", "shape",
         "linearGradient", "radialGradient", "spacer",
     };
 
     private static readonly HashSet<string> GreedyHeightKinds = new()
     {
         "textEditor", "scrollView", "list", "table", "form", "canvas", "navigationSplitView",
-        "navigationStack", "tabView", "hSplitView", "vSplitView", "lazyVGrid", "lazyHGrid",
+        "navigationStack", "tabView", "hSplitView", "vSplitView", "lazyHGrid",
         "color", "shape", "linearGradient", "radialGradient", "spacer",
     };
 
     private static readonly HashSet<string> TransparentContainerKinds = new()
     {
-        "vStack", "hStack", "zStack", "group", "section", "gridRow", "window",
+        "vStack", "hStack", "zStack", "group", "section", "grid", "gridRow", "window",
+        // A presentation modifier (or .searchable) wraps the view it is attached to and takes its size.
+        "searchBar", "alert", "confirmationDialog", "sheet", "popover",
     };
 
     private bool IsGreedy(ulong handle, bool horizontal, int depth = 0)
@@ -245,12 +262,35 @@ public sealed class StrataWinUIRenderer
     private bool ComputeGreedy(ulong handle, bool horizontal, int depth)
     {
         if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return false;
+        if (horizontal ? node.FillMaxWidth : node.FillMaxHeight) return true; // frame(max…: .infinity)
         if ((horizontal ? node.Width : node.Height) is not null) return false; // explicit frame
-        if (horizontal ? node.FillMaxWidth : node.FillMaxHeight) return true; // .frame(maxWidth/Height: .infinity)
         if (node.Kind == "progress") return horizontal && node.HasDoubleValue; // linear bar vs spinner
         if ((horizontal ? GreedyWidthKinds : GreedyHeightKinds).Contains(node.Kind)) return true;
         return TransparentContainerKinds.Contains(node.Kind) &&
-               node.SafeChildren.Any(c => IsGreedy(c, horizontal, depth + 1));
+               node.SafeChildren.Any(c => ChildMakesContainerGreedy(node, c, horizontal, depth));
+    }
+
+    /// <summary>
+    /// A Spacer only expands along its stack's axis: an HStack with a Spacer is as wide as offered
+    /// but no taller; a VStack with a Spacer is as tall as offered but no wider.
+    /// </summary>
+    private bool ChildMakesContainerGreedy(StrataWinUIWidgetNode container, ulong child, bool horizontal, int depth)
+    {
+        if (container.Kind == "grid" &&
+            _store.Nodes.TryGetValue(child, out var gridChild) && gridChild.Kind != "gridRow")
+        {
+            return false; // a full-width view outside any GridRow (e.g. Divider) spans, not widens
+        }
+        if (_store.Nodes.TryGetValue(child, out var childNode) && childNode.Kind == "spacer")
+        {
+            return container.Kind switch
+            {
+                "hStack" or "gridRow" => horizontal,
+                "vStack" => !horizontal,
+                _ => true,
+            };
+        }
+        return IsGreedy(child, horizontal, depth + 1);
     }
 
     private static HorizontalAlignment ToHorizontal(string? a) => a switch
@@ -273,9 +313,25 @@ public sealed class StrataWinUIRenderer
     /// </summary>
     private void ApplyChildAlignment(StrataWinUIWidgetNode parent, IReadOnlyList<ulong> childHandles)
     {
-        var alignX = parent.Kind is "vStack" or "zStack" or "window" or "group";
-        var alignY = parent.Kind is "hStack" or "zStack" or "group";
+        var wraps = parent.Kind is "group" or "searchBar" || IsPresentationKind(parent.Kind); // child fills the wrapper
+        // A split view's columns center their content like a window, unless it takes all the space.
+        var alignX = parent.Kind is "vStack" or "zStack" or "window" or "navigationSplitView" || wraps;
+        var alignY = parent.Kind is "hStack" or "zStack" or "navigationSplitView" || wraps;
         if (!alignX && !alignY) return;
+
+        if (parent.Kind is "vStack" or "hStack")
+        {
+            // Main axis: Spacers and views that take all offered length share the leftover space.
+            var horizontalStack = parent.Kind == "hStack";
+            foreach (var childHandle in childHandles)
+            {
+                if (!_elements.TryGetValue(childHandle, out var childEl) ||
+                    !_store.Nodes.TryGetValue(childHandle, out var childNode)) continue;
+                var isSpacer = childNode.Kind == "spacer";
+                StrataStackLayoutPanel.SetFlexible(childEl, isSpacer || IsGreedy(childHandle, horizontalStack));
+                StrataStackLayoutPanel.SetMinLength(childEl, isSpacer ? childNode.MinLength ?? 0 : 0);
+            }
+        }
 
         foreach (var childHandle in childHandles)
         {
@@ -284,14 +340,22 @@ public sealed class StrataWinUIRenderer
             {
                 fe.HorizontalAlignment = IsGreedy(childHandle, horizontal: true)
                     ? HorizontalAlignment.Stretch
-                    : parent.Kind == "group" ? HorizontalAlignment.Stretch : ToHorizontal(parent.HorizontalAlignment);
+                    : wraps ? HorizontalAlignment.Stretch : ToHorizontal(parent.HorizontalAlignment);
             }
             if (alignY)
             {
                 fe.VerticalAlignment = IsGreedy(childHandle, horizontal: false)
                     ? VerticalAlignment.Stretch
-                    : parent.Kind == "group" ? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment);
+                    : wraps ? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment);
             }
+        }
+
+        // The sidebar always fills its column; only the detail column centers its content.
+        if (parent.Kind == "navigationSplitView" && childHandles.Count > 0 &&
+            _elements.TryGetValue(childHandles[0], out var sidebar) && sidebar is FrameworkElement sidebarFe)
+        {
+            sidebarFe.HorizontalAlignment = HorizontalAlignment.Stretch;
+            sidebarFe.VerticalAlignment = VerticalAlignment.Stretch;
         }
     }
 
@@ -417,6 +481,9 @@ public sealed class StrataWinUIRenderer
                 }
                 return new FontIcon { FontFamily = new FontFamily("Segoe Fluent Icons") };
 
+            case "menu":
+                return new DropDownButton();
+
             case "picker":
             {
                 var combo = new ComboBox();
@@ -432,6 +499,7 @@ public sealed class StrataWinUIRenderer
 
             case "searchBar":
             {
+                // .searchable wraps the view it modifies: the search box above, that view below.
                 var search = new AutoSuggestBox { QueryIcon = new SymbolIcon(Symbol.Find) };
                 search.TextChanged += (_, e) =>
                 {
@@ -440,7 +508,11 @@ public sealed class StrataWinUIRenderer
                         _events.SendTextChanged(handle, search.Text);
                     }
                 };
-                return search;
+                var host = new Grid { RowSpacing = 8 };
+                host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                host.Children.Add(search);
+                return host;
             }
 
             case "datePicker":
@@ -483,7 +555,14 @@ public sealed class StrataWinUIRenderer
                 return new Canvas();
 
             case "divider":
-                return new Border { Height = 1, HorizontalAlignment = HorizontalAlignment.Stretch };
+                return new Border
+                {
+                    Height = 1,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Background = Application.Current.Resources.TryGetValue("DividerStrokeColorDefaultBrush", out var stroke)
+                        ? stroke as Brush
+                        : new SolidColorBrush(Microsoft.UI.Colors.Gray),
+                };
 
             case "spacer":
                 return new Grid();
@@ -509,9 +588,33 @@ public sealed class StrataWinUIRenderer
                 return exp;
             }
 
+            case "sheet":
+            case "popover":
+            case "alert":
+            case "confirmationDialog":
+                // Holds the view the modifier is attached to; the presented content goes into a
+                // dialog or flyout (StrataWinUIRenderer.Presentations.cs).
+                return new Grid();
+
             case "vStack":
+                return new StrataStackLayoutPanel { Orientation = Orientation.Vertical };
+
+            case "hStack":
+                return new StrataStackLayoutPanel { Orientation = Orientation.Horizontal };
+
             case "grid":
+                // Cells of every GridRow are placed here directly (StrataWinUIRenderer.Grids.cs).
+                return new Grid();
+
             case "lazyVGrid":
+                return new StrataLazyGridPanel { Orientation = Orientation.Vertical };
+
+            case "lazyHGrid":
+                return new StrataLazyGridPanel { Orientation = Orientation.Horizontal };
+
+            case "tableRow":
+                return CreateTableRow(handle);
+
             case "vSplitView":
             case "form":
             case "section":
@@ -519,29 +622,27 @@ public sealed class StrataWinUIRenderer
             case "table":
             case "contentUnavailable":
             case "toolbar":
-            case "sheet":
-            case "popover":
-            case "alert":
-            case "confirmationDialog":
             case "contextMenu":
             case "swipeActions":
                 return new StackPanel { Orientation = Orientation.Vertical };
 
-            case "hStack":
             case "gridRow":
-            case "lazyHGrid":
             case "hSplitView":
             case "inspector":
-            case "tableRow":
                 return new StackPanel { Orientation = Orientation.Horizontal };
 
             case "scrollView":
                 return new ScrollViewer();
 
             case "navigationSplitView":
+                // A desktop NavigationSplitView keeps its sidebar beside the detail; Auto mode would
+                // hide it behind a hamburger below 1008px and lay the detail under the toggle.
                 return new NavigationView
                 {
-                    PaneDisplayMode = NavigationViewPaneDisplayMode.Auto,
+                    PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
+                    IsPaneToggleButtonVisible = false,
+                    IsPaneOpen = true,
+                    OpenPaneLength = 240,
                     IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
                     IsSettingsVisible = false,
                 };
@@ -595,16 +696,6 @@ public sealed class StrataWinUIRenderer
                 }
                 return new Grid();
             }
-
-            case "menu":
-                return new DropDownButton
-                {
-                    Flyout = new Flyout
-                    {
-                        Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
-                        Content = new StackPanel { Orientation = Orientation.Vertical, Spacing = 2 },
-                    },
-                };
 
             case "nativeHost":
                 if (node.NativeViewType is { } type && NativeViewFactories.TryGetValue(type, out var factory))
@@ -693,6 +784,10 @@ public sealed class StrataWinUIRenderer
                     if (node.FluentFontFamily is string fam) tb.FontFamily = new FontFamily(fam);
                     if (node.FluentFontWeight is string fw) tb.FontWeight = ParseFontWeight(fw);
                     tb.FontStyle = node.IsItalic ? FontStyle.Italic : FontStyle.Normal;
+                    // SwiftUI Text wraps when width is constrained and truncates with an ellipsis
+                    // only past lineLimit; WinUI's TextBlock defaults to a single clipped line.
+                    tb.TextWrapping = TextWrapping.Wrap;
+                    tb.TextTrimming = TextTrimming.CharacterEllipsis;
                     if (node.LineLimit is int lines) tb.MaxLines = lines;
                     if (node.TextAlignment is string ta)
                     {
@@ -707,13 +802,9 @@ public sealed class StrataWinUIRenderer
                     break;
 
                 case DropDownButton menuBtn:
-                    if (!string.IsNullOrEmpty(node.Title))
+                    if (!string.IsNullOrEmpty(node.Title) || node.SafeChildren.Count < 2)
                     {
-                        menuBtn.Content = node.Title;
-                    }
-                    else if (menuBtn.Content is null)
-                    {
-                        menuBtn.Content = "Menu";
+                        menuBtn.Content = node.Title ?? "Menu"; // else slot 1 is a custom label view
                     }
                     if (node.Options is { Count: > 0 } menuItems)
                     {
@@ -733,6 +824,25 @@ public sealed class StrataWinUIRenderer
                     if (node.Title is not null && node.SafeChildren.Count == 0)
                     {
                         btn.Content = node.Title;
+                    }
+                    if (node.ButtonRole == "destructive")
+                    {
+                        // role: .destructive is red: the label, or the fill of a prominent button.
+                        var critical = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+                        if (node.FluentButtonStyle == "AccentButtonStyle")
+                        {
+                            btn.Background = critical;
+                            btn.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
+                        }
+                        else
+                        {
+                            btn.Foreground = critical;
+                        }
+                    }
+                    else if (btn.ReadLocalValue(Control.ForegroundProperty) != DependencyProperty.UnsetValue &&
+                             node.ForegroundHex is null)
+                    {
+                        btn.ClearValue(Control.ForegroundProperty);
                     }
                     if (!string.IsNullOrEmpty(node.FluentButtonStyle) &&
                         Application.Current?.Resources.TryGetValue(node.FluentButtonStyle, out var styleObj) == true &&
@@ -896,7 +1006,7 @@ public sealed class StrataWinUIRenderer
                     }
                     break;
 
-                case AutoSuggestBox search:
+                case Grid { Children: [AutoSuggestBox search, ..] } when node.Kind == "searchBar":
                     if (search.Text != (node.Text ?? string.Empty))
                     {
                         search.Text = node.Text ?? string.Empty;
@@ -987,6 +1097,15 @@ public sealed class StrataWinUIRenderer
 
                 case StackPanel stack:
                     stack.Spacing = node.Spacing;
+                    break;
+
+                case StrataStackLayoutPanel stackLayout:
+                    stackLayout.Spacing = node.Spacing;
+                    break;
+
+                case StrataLazyGridPanel lazyGrid:
+                    lazyGrid.Spacing = node.Spacing;
+                    if (node.GridColumnSpecs is { Count: > 0 } specs) lazyGrid.Specs = specs;
                     break;
             }
         }

@@ -138,7 +138,7 @@ public struct Transaction: Equatable, Hashable, Sendable {
     public var animation: Animation?
     public var disablesAnimations: Bool
 
-    public init(animation: Animation? = nil) {
+    nonisolated public init(animation: Animation? = nil) {
         self.animation = animation
         self.disablesAnimations = false
     }
@@ -172,9 +172,9 @@ public enum ToolbarItemPlacement: String, Equatable, Hashable, Sendable {
 
 public struct ToolbarItem<Content: View>: View {
     public let placement: ToolbarItemPlacement
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> Content) {
+    nonisolated public init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> Content) {
         self.placement = placement
         self.content = content()
     }

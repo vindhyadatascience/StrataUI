@@ -6,7 +6,7 @@ import Foundation
 
 public struct DatePickerComponents: OptionSet, Equatable, Hashable, Sendable {
     public let rawValue: Int
-    public init(rawValue: Int) { self.rawValue = rawValue }
+    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
 
     public static let date = DatePickerComponents(rawValue: 1 << 0)
     public static let hourAndMinute = DatePickerComponents(rawValue: 1 << 1)
@@ -21,7 +21,7 @@ public struct DatePicker: _BuiltinView {
     public let range: ClosedRange<Date>?
     public let displayedComponents: DatePickerComponents
 
-    public init(
+    nonisolated public init(
         _ title: String,
         selection: Binding<Date>,
         in range: ClosedRange<Date>? = nil,
@@ -79,7 +79,7 @@ public struct ColorPicker: _BuiltinView {
     private let selection: Binding<Color>
     public let supportsOpacity: Bool
 
-    public init(
+    nonisolated public init(
         _ title: String,
         selection: Binding<Color>,
         supportsOpacity: Bool = true
@@ -120,6 +120,18 @@ public struct ColorPicker: _BuiltinView {
 
 // MARK: - GridItem, LazyVGrid & LazyHGrid
 
+extension GridItem {
+    /// How a backend sizes this column (row): "fixed:80", "flexible:10:inf", "adaptive:80:inf".
+    var wireSpec: String {
+        func n(_ v: Double) -> String { v.isFinite ? String(v) : "inf" }
+        switch size {
+        case .fixed(let v): return "fixed:\(n(v))"
+        case .flexible(let lo, let hi): return "flexible:\(n(lo)):\(n(hi))"
+        case .adaptive(let lo, let hi): return "adaptive:\(n(lo)):\(n(hi))"
+        }
+    }
+}
+
 public struct GridItem: Equatable, Hashable, Sendable {
     public enum Size: Equatable, Hashable, Sendable {
         case fixed(Double)
@@ -131,7 +143,7 @@ public struct GridItem: Equatable, Hashable, Sendable {
     public var spacing: Double?
     public var alignment: Alignment?
 
-    public init(
+    nonisolated public init(
         _ size: Size = .flexible(),
         spacing: Double? = nil,
         alignment: Alignment? = nil
@@ -149,9 +161,9 @@ public struct LazyVGrid<Content: View>: _BuiltinView {
     public let columns: [GridItem]
     public let alignment: HorizontalAlignment
     public let spacing: Double?
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(
+    nonisolated public init(
         columns: [GridItem],
         alignment: HorizontalAlignment = .center,
         spacing: Double? = nil,
@@ -173,6 +185,7 @@ public struct LazyVGrid<Content: View>: _BuiltinView {
         props.horizontalAlignment = alignment
         props.spacing = spacing ?? 8
         props.gridColumnCount = max(1, columns.count)
+        props.gridColumnSpecs = columns.map(\.wireSpec)
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -198,9 +211,9 @@ public struct LazyHGrid<Content: View>: _BuiltinView {
     public let rows: [GridItem]
     public let alignment: VerticalAlignment
     public let spacing: Double?
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(
+    nonisolated public init(
         rows: [GridItem],
         alignment: VerticalAlignment = .center,
         spacing: Double? = nil,
@@ -222,6 +235,7 @@ public struct LazyHGrid<Content: View>: _BuiltinView {
         props.verticalAlignment = alignment
         props.spacing = spacing ?? 8
         props.gridColumnCount = max(1, rows.count)
+        props.gridColumnSpecs = rows.map(\.wireSpec)
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -248,7 +262,7 @@ public final class ScrollRequestRecord {
     public var anchor: UnitPoint?
     public var scrollCount: Int = 0
 
-    public init() {}
+    nonisolated public init() {}
 }
 
 @MainActor
@@ -256,7 +270,7 @@ public struct ScrollViewProxy {
     public let record: ScrollRequestRecord
     private let onScroll: (@MainActor (AnyHashable, UnitPoint?) -> Void)?
 
-    public init(
+    nonisolated public init(
         record: ScrollRequestRecord = ScrollRequestRecord(),
         onScroll: (@MainActor (AnyHashable, UnitPoint?) -> Void)? = nil
     ) {
@@ -279,7 +293,7 @@ public struct ScrollViewReader<Content: View>: _BuiltinView {
 
     private let content: @MainActor (ScrollViewProxy) -> Content
 
-    public init(@ViewBuilder content: @escaping @MainActor (ScrollViewProxy) -> Content) {
+    nonisolated public init(@ViewBuilder content: @escaping @MainActor (ScrollViewProxy) -> Content) {
         self.content = content
     }
 

@@ -26,11 +26,9 @@ public enum WinUI3StyleRenderer {
         }
     }
 
-    /// Maps SwiftUI button style & role to WinUI 3 `ThemeResource` style keys.
+    /// Maps a SwiftUI button style to a WinUI 3 `ThemeResource` style key. A role only recolors
+    /// the button (the host draws `.destructive` in the critical color), as in SwiftUI.
     public static func fluentButtonStyleResource(styleName: String?, role: String?) -> String? {
-        if role == "destructive" {
-            return "AccentButtonStyle"
-        }
         switch styleName {
         case "borderedProminent": return "AccentButtonStyle"
         case "bordered": return "DefaultButtonStyle"

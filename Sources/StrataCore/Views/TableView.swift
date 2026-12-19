@@ -19,7 +19,7 @@ public struct TableSortDescriptor<RowValue>: Equatable {
     public var order: TableSortOrder
     private let areInIncreasingOrder: (RowValue, RowValue) -> Bool
 
-    public init(
+    nonisolated public init(
         columnTitle: String,
         order: TableSortOrder = .forward,
         comparator: @escaping (RowValue, RowValue) -> Bool
@@ -29,7 +29,7 @@ public struct TableSortDescriptor<RowValue>: Equatable {
         self.areInIncreasingOrder = comparator
     }
 
-    public init<Value: Comparable>(
+    nonisolated public init<Value: Comparable>(
         _ keyPath: KeyPath<RowValue, Value>,
         columnTitle: String = "",
         order: TableSortOrder = .forward
@@ -59,9 +59,9 @@ public struct TableSortDescriptor<RowValue>: Equatable {
 public struct TableColumn<RowValue> {
     public let title: String
     let cellView: @MainActor (RowValue) -> AnyView
-    let comparator: ((RowValue, RowValue) -> Bool)?
+    nonisolated(unsafe) let comparator: ((RowValue, RowValue) -> Bool)?
 
-    public init<Content: View>(
+    nonisolated public init<Content: View>(
         _ title: String,
         @ViewBuilder content: @escaping @MainActor (RowValue) -> Content
     ) {
@@ -70,7 +70,7 @@ public struct TableColumn<RowValue> {
         self.comparator = nil
     }
 
-    public init<Value: Comparable, Content: View>(
+    nonisolated public init<Value: Comparable, Content: View>(
         _ title: String,
         value keyPath: KeyPath<RowValue, Value>,
         @ViewBuilder content: @escaping @MainActor (RowValue) -> Content
@@ -80,15 +80,18 @@ public struct TableColumn<RowValue> {
         self.comparator = { lhs, rhs in lhs[keyPath: keyPath] < rhs[keyPath: keyPath] }
     }
 
-    public init(_ title: String, value keyPath: KeyPath<RowValue, String>) {
+    nonisolated public init(_ title: String, value keyPath: KeyPath<RowValue, String>) {
+        // KeyPaths are immutable; this one is shared by the main-actor cell closure and the
+        // nonisolated comparator.
+        nonisolated(unsafe) let keyPath = keyPath
         self.title = title
         self.cellView = { row in AnyView(Text(row[keyPath: keyPath])) }
         self.comparator = { lhs, rhs in lhs[keyPath: keyPath] < rhs[keyPath: keyPath] }
     }
 }
 
+// Only assembles an array, so (like SwiftUI's builders) it needs no actor isolation.
 @resultBuilder
-@MainActor
 public enum TableColumnBuilder<RowValue> {
     public static func buildExpression(_ expression: TableColumn<RowValue>) -> TableColumn<RowValue> {
         expression
@@ -113,14 +116,14 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         case multiple(Binding<Set<RowValue.ID>>)
     }
 
-    public let rows: [RowValue]
+    nonisolated(unsafe) public let rows: [RowValue]
     public let columns: [TableColumn<RowValue>]
     private let selectionMode: SelectionMode
     private let sortOrder: Binding<[TableSortDescriptor<RowValue>]>?
     public let visibleRange: Range<Int>?
     public let defaultWindowSize: Int
 
-    public init(
+    nonisolated public init(
         _ rows: [RowValue],
         selection: Binding<RowValue.ID?>? = nil,
         sortOrder: Binding<[TableSortDescriptor<RowValue>]>? = nil,
@@ -136,7 +139,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         self.columns = columns()
     }
 
-    public init(
+    nonisolated public init(
         _ rows: [RowValue],
         selection: Binding<Set<RowValue.ID>>,
         sortOrder: Binding<[TableSortDescriptor<RowValue>]>? = nil,

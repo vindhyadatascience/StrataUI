@@ -57,6 +57,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let horizontalAlignment: String?
     /// Stack child alignment: "top" | "center" | "bottom" (HStack, ZStack).
     public let verticalAlignment: String?
+    /// For `spacer`: `Spacer(minLength:)`.
+    public let minLength: Double?
     /// For `group`: "tap" | "longPress" | "refresh".
     public let gestureKind: String?
     /// For `nativeHost`: the Swift type name of the `StrataNativeViewRepresentable`.
@@ -101,6 +103,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityHint: String?
     public let accessibilityIdentifier: String?
     public let columnTitles: [String]?
+    public let gridColumnSpecs: [String]?
+    public let gridHorizontalSpacing: Double?
+    /// For `table`: the sorted column and direction.
+    public let sortColumnIndex: Int?
+    public let sortAscending: Bool?
     public let options: [String]?
     public let tabGlyphs: [String]?
     public let tabViewStyle: String?
@@ -138,6 +145,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.horizontalAlignment = (p.horizontalAlignment ?? p.alignment?.horizontal).map(Self.wireAlignment)
         self.verticalAlignment = (p.verticalAlignment ?? p.alignment?.vertical).map(Self.wireAlignment)
         self.gestureKind = p.gestureKind
+        self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
         self.nativeViewType = p.nativeViewType
         self.padding = p.padding.map(WinUIInsetsPayload.init)
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
@@ -197,6 +205,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityHint = p.accessibilityHint
         self.accessibilityIdentifier = p.accessibilityIdentifier
         self.columnTitles = p.columnTitles
+        self.gridColumnSpecs = p.gridColumnSpecs
+        self.gridHorizontalSpacing = p.gridHorizontalSpacing
+        self.sortColumnIndex = p.sortColumnIndex
+        self.sortAscending = p.sortAscending
         self.options = p.options
         self.tabGlyphs = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentGlyph }
         self.tabViewStyle = p.tabViewStyleName

@@ -12,11 +12,11 @@ public struct NavigationPath: Equatable {
 
     var entries: [Entry]
 
-    public init() {
+    nonisolated public init() {
         self.entries = []
     }
 
-    public init<S: Sequence>(_ elements: S) where S.Element: Hashable {
+    nonisolated public init<S: Sequence>(_ elements: S) where S.Element: Hashable {
         self.entries = elements.map { element in
             Entry(typeID: ObjectIdentifier(type(of: element)), value: AnyHashable(element))
         }
@@ -180,19 +180,19 @@ public struct NavigationStack<Root: View>: _BuiltinView {
     }
 
     private let pathMode: PathMode
-    public let root: Root
+    nonisolated(unsafe) public let root: Root
 
-    public init(@ViewBuilder root: () -> Root) {
+    nonisolated public init(@ViewBuilder root: () -> Root) {
         self.pathMode = .internalStack
         self.root = root()
     }
 
-    public init(path: Binding<NavigationPath>, @ViewBuilder root: () -> Root) {
+    nonisolated public init(path: Binding<NavigationPath>, @ViewBuilder root: () -> Root) {
         self.pathMode = .navigationPath(path)
         self.root = root()
     }
 
-    public init<Data: Hashable>(path: Binding<[Data]>, @ViewBuilder root: () -> Root) {
+    nonisolated public init<Data: Hashable>(path: Binding<[Data]>, @ViewBuilder root: () -> Root) {
         self.pathMode = .typedArray(
             count: { path.wrappedValue.count },
             top: {
@@ -262,6 +262,8 @@ public struct NavigationStack<Root: View>: _BuiltinView {
 
         var navEnv = environment
         navEnv.navigationCoordinator = coordinator
+        navEnv.listSelectValue = nil // links inside a stack push, even in a selecting List's row
+        navEnv.listIsSelected = nil
 
         let currentDepth = coordinator.depth
         var props = WidgetProperties()
@@ -337,14 +339,14 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
 
     private enum Target {
         case destination(@MainActor () -> AnyView)
-        case value(@MainActor (NavigationCoordinator) -> Void)
+        case value(AnyHashable?, @MainActor (NavigationCoordinator) -> Void)
     }
 
     public let title: String?
-    private let label: LabelView?
-    private let target: Target
+    nonisolated(unsafe) private let label: LabelView?
+    nonisolated(unsafe) private let target: Target
 
-    public init(
+    nonisolated public init(
         @ViewBuilder destination: @escaping @MainActor () -> Destination,
         @ViewBuilder label: () -> LabelView
     ) {
@@ -353,7 +355,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         self.target = .destination { AnyView(destination()) }
     }
 
-    public init(
+    nonisolated public init(
         _ title: String,
         @ViewBuilder destination: @escaping @MainActor () -> Destination
     ) where LabelView == Text {
@@ -362,26 +364,30 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         self.target = .destination { AnyView(destination()) }
     }
 
-    public init<P: Hashable>(
+    nonisolated public init<P: Hashable>(
         value: P?,
         @ViewBuilder label: () -> LabelView
     ) where Destination == Never {
         self.title = nil
         self.label = label()
-        self.target = .value { coordinator in
+        // Captured once into the main-actor push closure; SwiftUI only requires Hashable.
+        nonisolated(unsafe) let value = value
+        self.target = .value(value.map(AnyHashable.init)) { coordinator in
             if let value {
                 coordinator.push(value: value)
             }
         }
     }
 
-    public init<P: Hashable>(
+    nonisolated public init<P: Hashable>(
         _ title: String,
         value: P?
     ) where LabelView == Text, Destination == Never {
         self.title = title
         self.label = nil
-        self.target = .value { coordinator in
+        // Captured once into the main-actor push closure; SwiftUI only requires Hashable.
+        nonisolated(unsafe) let value = value
+        self.target = .value(value.map(AnyHashable.init)) { coordinator in
             if let value {
                 coordinator.push(value: value)
             }
@@ -397,9 +403,13 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         var props = WidgetProperties()
         props.title = title
         modifiers.applying(to: &props, environment: environment)
+        if case .value(let value?, _) = target, let isSelected = environment.listIsSelected {
+            props.isSelected = isSelected(value)
+        }
 
         let isDisabled = props.isDisabled ?? false
         let coordinator = environment.navigationCoordinator
+        let selectInList = environment.listSelectValue
         let linkTarget = target
         let linkTitle = title
 
@@ -407,12 +417,14 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
             nil
         } else {
             {
-                guard let coordinator else { return }
                 switch linkTarget {
                 case .destination(let build):
-                    coordinator.pushDestination(title: linkTitle, build: build)
-                case .value(let pushValue):
-                    pushValue(coordinator)
+                    coordinator?.pushDestination(title: linkTitle, build: build)
+                case .value(let value, let pushValue):
+                    // In a List(selection:) (e.g. a NavigationSplitView sidebar) the value is the
+                    // row's selection, as in SwiftUI; elsewhere it is pushed onto the stack.
+                    if let value, let selectInList, selectInList(value) { return }
+                    if let coordinator { pushValue(coordinator) }
                 }
             }
         }

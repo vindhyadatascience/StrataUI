@@ -80,9 +80,9 @@ public struct Button<LabelView: View>: _BuiltinView {
     public let systemImage: String?
     public let role: ButtonRole?
     public let action: @MainActor () -> Void
-    private let customLabel: LabelView?
+    nonisolated(unsafe) private let customLabel: LabelView?
 
-    public init(
+    nonisolated public init(
         role: ButtonRole? = nil,
         action: @escaping @MainActor () -> Void,
         @ViewBuilder label: () -> LabelView
@@ -94,7 +94,7 @@ public struct Button<LabelView: View>: _BuiltinView {
         self.customLabel = label()
     }
 
-    public init(
+    nonisolated public init(
         _ title: String,
         role: ButtonRole? = nil,
         action: @escaping @MainActor () -> Void
@@ -106,7 +106,7 @@ public struct Button<LabelView: View>: _BuiltinView {
         self.customLabel = nil
     }
 
-    public init(
+    nonisolated public init(
         _ title: String,
         systemImage: String,
         role: ButtonRole? = nil,
@@ -169,15 +169,15 @@ public struct Toggle<LabelView: View>: _BuiltinView {
 
     public let title: String
     private let isOn: Binding<Bool>
-    private let customLabel: LabelView?
+    nonisolated(unsafe) private let customLabel: LabelView?
 
-    public init(_ title: String, isOn: Binding<Bool>) where LabelView == Text {
+    nonisolated public init(_ title: String, isOn: Binding<Bool>) where LabelView == Text {
         self.title = title
         self.isOn = isOn
         self.customLabel = nil
     }
 
-    public init(isOn: Binding<Bool>, @ViewBuilder label: () -> LabelView) {
+    nonisolated public init(isOn: Binding<Bool>, @ViewBuilder label: () -> LabelView) {
         self.title = ""
         self.isOn = isOn
         self.customLabel = label()
@@ -225,12 +225,12 @@ public struct TextField: _BuiltinView {
     public let placeholder: String
     private let text: Binding<String>
 
-    public init(_ placeholder: String, text: Binding<String>) {
+    nonisolated public init(_ placeholder: String, text: Binding<String>) {
         self.placeholder = placeholder
         self.text = text
     }
 
-    public init(_ title: String, text: Binding<String>, prompt: Text?) {
+    nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?) {
         self.placeholder = prompt?.content ?? title
         self.text = text
     }
@@ -263,17 +263,17 @@ public struct TextField: _BuiltinView {
 public struct Label<Title: View, Icon: View>: View {
     public let title: String
     public let systemImage: String
-    private let titleView: Title
-    private let iconView: Icon
+    nonisolated(unsafe) private let titleView: Title
+    nonisolated(unsafe) private let iconView: Icon
 
-    public init(_ title: String, systemImage: String) where Title == Text, Icon == Image {
+    nonisolated public init(_ title: String, systemImage: String) where Title == Text, Icon == Image {
         self.title = title
         self.systemImage = systemImage
         self.titleView = Text(title)
         self.iconView = Image(systemName: systemImage)
     }
 
-    public init(@ViewBuilder title: () -> Title, @ViewBuilder icon: () -> Icon) {
+    nonisolated public init(@ViewBuilder title: () -> Title, @ViewBuilder icon: () -> Icon) {
         self.title = ""
         self.systemImage = ""
         self.titleView = title()
@@ -299,28 +299,28 @@ public struct ProgressView: _BuiltinView {
     public let total: Double?
     private let customLabel: AnyView?
 
-    public init(_ title: String? = nil) {
+    nonisolated public init(_ title: String? = nil) {
         self.title = title
         self.value = nil
         self.total = nil
         self.customLabel = nil
     }
 
-    public init(_ title: String? = nil, value: Double?, total: Double = 1.0) {
+    nonisolated public init(_ title: String? = nil, value: Double?, total: Double = 1.0) {
         self.title = title
         self.value = value
         self.total = total
         self.customLabel = nil
     }
 
-    public init<L: View>(@ViewBuilder label: () -> L) {
+    nonisolated public init<L: View>(@ViewBuilder label: () -> L) {
         self.title = nil
         self.value = nil
         self.total = nil
         self.customLabel = AnyView(label())
     }
 
-    public init<L: View>(value: Double?, total: Double = 1.0, @ViewBuilder label: () -> L) {
+    nonisolated public init<L: View>(value: Double?, total: Double = 1.0, @ViewBuilder label: () -> L) {
         self.title = nil
         self.value = value
         self.total = total
@@ -410,15 +410,15 @@ public struct Spacer: _BuiltinView {
 public struct Color: Equatable, Hashable, Sendable {
     public let value: ColorValue
 
-    public init(_ value: ColorValue) {
+    nonisolated public init(_ value: ColorValue) {
         self.value = value
     }
 
-    public init(red: Double, green: Double, blue: Double, opacity: Double = 1.0) {
+    nonisolated public init(red: Double, green: Double, blue: Double, opacity: Double = 1.0) {
         self.value = .rgba(red: red, green: green, blue: blue, opacity: opacity)
     }
 
-    public init(white: Double, opacity: Double = 1.0) {
+    nonisolated public init(white: Double, opacity: Double = 1.0) {
         self.value = .rgba(red: white, green: white, blue: white, opacity: opacity)
     }
 
@@ -432,7 +432,7 @@ public struct Color: Equatable, Hashable, Sendable {
         public var linearGreen: Float { green }
         public var linearBlue: Float { blue }
 
-        public init(red: Float, green: Float, blue: Float, opacity: Float = 1.0) {
+        nonisolated public init(red: Float, green: Float, blue: Float, opacity: Float = 1.0) {
             self.red = red
             self.green = green
             self.blue = blue

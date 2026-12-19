@@ -173,8 +173,20 @@ public sealed class HarnessApp : StrataWinUIApplication
         // Render the window's host, not the Swift root: RenderTargetBitmap excludes an element's
         // own Margin (where SwiftUI .padding lands) and the root's alignment within the window.
         UIElement target = _window?.RootHost ?? (UIElement)root;
+        // While a dialog or flyout is open, capture it instead: popups render outside RootHost.
+        // A ContentDialog's popup also holds a full-window smoke layer; capture the dialog box.
+        var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot).Where(p => p.Child is not null).ToList();
+        var dialogBox = popups.SelectMany(p => VisualTreeDump.Walk(p.Child)).OfType<FrameworkElement>()
+            .FirstOrDefault(e => e.Name == "BackgroundElement" && e.ActualWidth > 0);
+        var flyout = popups.Select(p => p.Child).OfType<FlyoutPresenter>().FirstOrDefault();
+        if (dialogBox is not null) target = dialogBox;
+        else if (flyout is not null) target = flyout;
         var bitmap = new RenderTargetBitmap();
         await bitmap.RenderAsync(target);
+        if (bitmap.PixelWidth == 0 && target != _window?.RootHost && _window?.RootHost is { } host)
+        {
+            await bitmap.RenderAsync(host); // some popups (flyouts) don't render on their own
+        }
         // The window draws on a transparent Mica backdrop, so flatten onto the theme's window
         // background; otherwise light-on-transparent text is invisible in the PNG.
         var pixels = FlattenOnto((await bitmap.GetPixelsAsync()).ToArray(), root.ActualTheme);
@@ -246,10 +258,35 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
             .Where(p => p.Child is not null)
             .SelectMany(p => VisualTreeDump.Walk(p.Child)));
 
+    /// <summary>The open ContentDialog, if any (it lives in the popup layer, not the Strata tree).</summary>
+    public ContentDialog? OpenDialog() =>
+        AllIncludingPopups().OfType<ContentDialog>().FirstOrDefault();
+
+    public bool PopupHasText(string text) =>
+        VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)
+            .Where(p => p.Child is not null)
+            .SelectMany(p => VisualTreeDump.Walk(p.Child))
+            .Any(d => VisualTreeDump.TextOf(d) == text || d is TextBlock { Text: var t } && t == text);
+
+    /// <summary>Closes open popups the way light dismiss (a click outside) does.</summary>
+    public async Task LightDismissAsync()
+    {
+        foreach (var p in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) p.IsOpen = false;
+        await Task.Delay(400);
+    }
+
     public bool HasText(string text) =>
         All().Any(e => VisualTreeDump.TextOf(e) is { } t && t.Contains(text, StringComparison.Ordinal));
 
     public TextBlock? TextBlockWith(string text) => Find<TextBlock>(t => t.Text == text);
+
+    /// <summary>An element's bounds in the Strata root's coordinate space.</summary>
+    public Windows.Foundation.Rect BoundsOf(FrameworkElement element) =>
+        element.TransformToVisual(Root).TransformBounds(
+            new Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+    public Windows.Foundation.Rect? BoundsOfText(string text) =>
+        TextBlockWith(text) is { } tb ? BoundsOf(tb) : null;
 
     /// <summary>Walks up from an element to the Strata-created element directly inside its stack.</summary>
     public FrameworkElement? StackChildOf(FrameworkElement? element)
@@ -272,6 +309,27 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
         else
         {
             failures.Add($"{description} exposes no UI Automation Invoke pattern");
+        }
+        await Task.Delay(150);
+    }
+
+    /// <summary>Sets a text input's value as typing would (UI Automation Value pattern when exposed).</summary>
+    public async Task SetTextAsync(UIElement element, string value, string description)
+    {
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(element);
+        if (peer?.GetPattern(PatternInterface.Value) is IValueProvider valueProvider)
+        {
+            valueProvider.SetValue(value);
+        }
+        else if (element is TextBox textBox)
+        {
+            // An AutoSuggestBox's template TextBox has no Value peer; editing it directly still
+            // reaches the box as user input (only setting AutoSuggestBox.Text is programmatic).
+            textBox.Text = value;
+        }
+        else
+        {
+            failures.Add($"{description} exposes no UI Automation Value pattern");
         }
         await Task.Delay(150);
     }
@@ -401,6 +459,7 @@ public static class VisualTreeDump
         ComboBox c => c.Header as string,
         ContentControl c when c.Content is string s => s,
         ContentControl c when c.Content is TextBlock tb => tb.Text,
+        FrameworkElement f when Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(f) is { Length: > 0 } name => name,
         _ => null,
     };
 

@@ -1,0 +1,43 @@
+# Layout evaluation cases (`layout.*`)
+
+Platform-neutral cases for SwiftUI stack layout along the main axis: `Spacer`, flexible views
+and compression. Each case states what SwiftUI renders. Every backend is scored against the
+same expectation. All cases live in one view, `StrataSpacerDemoView`
+(`Examples/StrataNativeDemo/StrataNativeDemo.swift`):
+
+| Target | Session export | How to run |
+| --- | --- | --- |
+| WinUI 3 (desktop) | `strata_demo_create_winui_spacer_session` | `StrataWinUI.Harness --scenario spacer` (automated; measures positions) |
+| Android phone / tablet / desktop | `strata_demo_create_android_spacer_session` | `Examples/AndroidDemo`: `StrataJniBridge.createSession("strata_demo_create_android_spacer_session")` |
+
+Every case sits inside `VStack(alignment: .leading, spacing: 16) { ... }.padding(16)`. A
+"row" below is that VStack's content width.
+
+| Case | SwiftUI source | Expected (all form factors) |
+| --- | --- | --- |
+| `layout.spacer.push-trailing` | `HStack { Text("Leading"); Spacer(); Text("Trailing") }` | "Leading" starts at the row's leading edge, "Trailing" ends at its trailing edge. |
+| `layout.spacer.center-between` | `HStack { Spacer(); Text("Centered by spacers"); Spacer() }` | The text is centered in the row: the two Spacers split the free space equally. |
+| `layout.flexible.textfield-fills-row` | `HStack { Text("Name"); TextField("Flexible field", text:) }` | The field starts after the label and fills the rest of the row. |
+| `layout.flexible.equal-max-width` | `HStack { Button("Half A"){}.frame(maxWidth: .infinity); Button("Half B"){}.frame(maxWidth: .infinity) }` | The two buttons have equal widths that together fill the row (minus spacing). |
+| `layout.spacer.min-length` | `HStack(spacing: 0) { Text("Cramped label that is wide"); Spacer(minLength: 40); Text("B") }.frame(width: 160)` | The row stays within 160pt. There's a gap of at least 40pt before "B", and the long label wraps onto more lines instead of pushing "B" out. |
+| `layout.spacer.push-footer` | `VStack { Text("Top"); Spacer(); Text("Footer") }.frame(height: 160)` | "Footer" sits at the bottom of the 160pt box, so its bottom is 160pt below the top of "Top". |
+
+Also implied by the cases above, and checked on WinUI:
+- A stack containing a `Spacer` takes all the length offered **along its axis only**. An HStack
+  with a Spacer is full-width but not full-height.
+- A window centers content that isn't greedy. A screen whose root VStack has a Spacer fills the
+  window's height.
+
+## Scorecard
+
+| Case | WinUI 3 | Android phone | Android tablet | Android desktop |
+| --- | --- | --- | --- | --- |
+| `layout.spacer.push-trailing` | pass | not run | not run | not run |
+| `layout.spacer.center-between` | pass | not run | not run | not run |
+| `layout.flexible.textfield-fills-row` | pass | not run | not run | not run |
+| `layout.flexible.equal-max-width` | pass | not run | not run | not run |
+| `layout.spacer.min-length` | pass | not run | not run | not run |
+| `layout.spacer.push-footer` | pass | not run | not run | not run |
+
+WinUI results come from the live harness on Windows 11 (`StrataStackLayoutPanel`). The Android
+columns are for the macOS session, which has the emulator and devices.

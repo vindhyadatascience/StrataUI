@@ -7,7 +7,7 @@ public struct ModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    let content: Content
+    nonisolated(unsafe) let content: Content
     let transform: @MainActor (inout ModifierContext) -> Void
 
     func _reconcile(
@@ -36,7 +36,7 @@ public struct EnvironmentModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    let content: Content
+    nonisolated(unsafe) let content: Content
     let transform: @MainActor (inout EnvironmentValues) -> Void
 
     func _reconcile(
@@ -65,7 +65,7 @@ public struct ExplicitIDView<Content: View, ID: Hashable>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    let content: Content
+    nonisolated(unsafe) let content: Content
     let explicitID: ID
 
     func _reconcile(
@@ -92,7 +92,7 @@ public struct OnAppearView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    let content: Content
+    nonisolated(unsafe) let content: Content
     let action: @MainActor () -> Void
 
     func _reconcile(
@@ -123,7 +123,7 @@ public struct OnDisappearView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    let content: Content
+    nonisolated(unsafe) let content: Content
     let action: (@MainActor () -> Void)?
 
     func _reconcile(
@@ -151,7 +151,7 @@ public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    let content: Content
+    nonisolated(unsafe) let content: Content
     let value: Value
     let action: @MainActor (_ oldValue: Value, _ newValue: Value) -> Void
 
