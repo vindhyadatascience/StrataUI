@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -98,13 +97,14 @@ private fun StrataRenderNode(
     bridge: StrataEventBridge,
 ) {
     val node = store.nodes[handle] ?: return
-    val baseModifier = node.toComposeModifier()
+    val colorScheme = MaterialTheme.colorScheme
+    val baseModifier = node.toComposeModifier(colorScheme)
 
     when (node.kind) {
         "text" -> Text(
             text = node.text.orEmpty(),
             modifier = baseModifier,
-            color = node.foregroundColor ?: Color.Unspecified,
+            color = node.foregroundColor?.resolve(colorScheme) ?: Color.Unspecified,
             fontSize = node.fontSizeSp?.sp ?: MaterialTheme.typography.bodyMedium.fontSize,
             fontWeight = if (node.isBold) FontWeight.Bold else null,
             fontStyle = if (node.isItalic) FontStyle.Italic else null,
@@ -307,10 +307,12 @@ private fun StrataRenderNode(
                 )
             } else {
                 Icon(
-                    imageVector = resolveMaterialIcon(node.materialIcon ?: "info"),
+                    imageVector = resolveMaterialIcon(node.materialIcon ?: "help_outline"),
                     contentDescription = node.accessibilityLabel ?: node.title,
                     modifier = baseModifier,
-                    tint = node.foregroundColor ?: node.tintColor ?: LocalContentColor.current,
+                    tint = node.foregroundColor?.resolve(colorScheme)
+                        ?: node.tintColor?.resolve(colorScheme)
+                        ?: LocalContentColor.current,
                 )
             }
         }
@@ -333,7 +335,7 @@ private fun StrataRenderNode(
         }
 
         "linearGradient" -> {
-            val colors = node.gradientStops.map { it.color }.ifEmpty { listOf(Color.Transparent, Color.Transparent) }
+            val colors = node.gradientStops.map { it.color.resolve(colorScheme) }.ifEmpty { listOf(Color.Transparent, Color.Transparent) }
             val sx = node.gradientStartX ?: 0f
             val sy = node.gradientStartY ?: 0.5f
             val ex = node.gradientEndX ?: 1f
@@ -354,7 +356,7 @@ private fun StrataRenderNode(
         }
 
         "radialGradient" -> {
-            val colors = node.gradientStops.map { it.color }.ifEmpty { listOf(Color.Transparent, Color.Transparent) }
+            val colors = node.gradientStops.map { it.color.resolve(colorScheme) }.ifEmpty { listOf(Color.Transparent, Color.Transparent) }
             Box(
                 modifier = baseModifier
                     .defaultMinSize(minWidth = 24.dp, minHeight = 16.dp)
@@ -373,7 +375,7 @@ private fun StrataRenderNode(
                 val strokeObj = cmd.optJSONObject("stroke")
                 val payload = fillObj ?: strokeObj ?: continue
                 val isStroke = strokeObj != null
-                val color = parseCanvasColor(payload.optJSONObject("color"))
+                val color = parseCanvasColor(payload.optJSONObject("color"), colorScheme)
                 val lineWidth = payload.optDouble("lineWidth", 1.0).toFloat()
                 val pathArr = payload.optJSONArray("path") ?: continue
                 val path = Path()
@@ -449,10 +451,13 @@ private fun StrataRenderNode(
                 }
             }
         }
-        "divider" -> HorizontalDivider(modifier = baseModifier)
+        "divider" -> HorizontalDivider(
+            modifier = baseModifier,
+            color = (node.foregroundColor ?: node.fillColor)?.resolve(colorScheme) ?: DividerDefaults.color,
+        )
         "spacer" -> Spacer(modifier = baseModifier.defaultMinSize(minWidth = 8.dp, minHeight = 8.dp))
         "color" -> {
-            val colorBg = node.fillColor ?: node.backgroundColor ?: Color.Transparent
+            val colorBg = (node.fillColor ?: node.backgroundColor)?.resolve(colorScheme) ?: Color.Transparent
             Box(
                 modifier = baseModifier
                     .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
@@ -469,12 +474,13 @@ private fun StrataRenderNode(
             var shapeMod = baseModifier
                 .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
                 .clip(shape)
-            val fill = node.fillColor ?: node.backgroundColor
+            val fill = (node.fillColor ?: node.backgroundColor)?.resolve(colorScheme)
             if (fill != null) {
                 shapeMod = shapeMod.background(fill, shape)
             }
-            if (node.strokeColor != null && node.strokeWidthDp != null && node.strokeWidthDp > 0f) {
-                shapeMod = shapeMod.border(node.strokeWidthDp.dp, node.strokeColor, shape)
+            val stroke = node.strokeColor?.resolve(colorScheme)
+            if (stroke != null && node.strokeWidthDp != null && node.strokeWidthDp > 0f) {
+                shapeMod = shapeMod.border(node.strokeWidthDp.dp, stroke, shape)
             }
             Box(modifier = shapeMod)
         }
@@ -970,7 +976,7 @@ private fun StrataRenderNode(
     }
 }
 
-private fun StrataWidgetNode.toComposeModifier(): Modifier {
+private fun StrataWidgetNode.toComposeModifier(colorScheme: ColorScheme): Modifier {
     var mod: Modifier = Modifier
     if (fillMaxWidth) {
         mod = mod.fillMaxWidth()
@@ -1006,22 +1012,23 @@ private fun StrataWidgetNode.toComposeModifier(): Modifier {
     }
     if (shadowRadiusDp != null && shadowRadiusDp > 0f) {
         val shape = RoundedCornerShape((cornerRadiusDp ?: 0f).dp)
+        val resolvedShadow = shadowColor?.resolve(colorScheme) ?: Color.Black
         mod = mod.shadow(
             elevation = shadowRadiusDp.dp,
             shape = shape,
-            ambientColor = shadowColor ?: Color.Black,
-            spotColor = shadowColor ?: Color.Black,
+            ambientColor = resolvedShadow,
+            spotColor = resolvedShadow,
         )
     }
     cornerRadiusDp?.let { r ->
         mod = mod.clip(RoundedCornerShape(r.dp))
     }
     backgroundColor?.let { bg ->
-        mod = mod.background(bg)
+        mod = mod.background(bg.resolve(colorScheme))
     }
     if (borderColor != null && borderWidthDp != null && borderWidthDp > 0f) {
         val shape = RoundedCornerShape((cornerRadiusDp ?: 0f).dp)
-        mod = mod.border(borderWidthDp.dp, borderColor, shape)
+        mod = mod.border(borderWidthDp.dp, borderColor.resolve(colorScheme), shape)
     }
     if (opacity < 1f) {
         mod = mod.alpha(opacity)
@@ -1038,42 +1045,16 @@ private fun StrataWidgetNode.toComposeModifier(): Modifier {
     return mod
 }
 
-private fun parseCanvasColor(obj: JSONObject?): Color {
+private fun parseCanvasColor(obj: JSONObject?, colorScheme: ColorScheme): Color {
     if (obj == null) return Color.Black
-    return Color(
+    val fallback = Color(
         red = obj.optDouble("red", 0.0).toFloat().coerceIn(0f, 1f),
         green = obj.optDouble("green", 0.0).toFloat().coerceIn(0f, 1f),
         blue = obj.optDouble("blue", 0.0).toFloat().coerceIn(0f, 1f),
         alpha = obj.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f),
     )
-}
-
-private fun resolveMaterialIcon(name: String): ImageVector = when (name) {
-    "add" -> Icons.Rounded.Add
-    "remove" -> Icons.Rounded.Remove
-    "search" -> Icons.Rounded.Search
-    "settings" -> Icons.Rounded.Settings
-    "menu" -> Icons.Rounded.Menu
-    "chevron_left" -> Icons.Rounded.ChevronLeft
-    "chevron_right" -> Icons.Rounded.ChevronRight
-    "close" -> Icons.Rounded.Close
-    "check" -> Icons.Rounded.Check
-    "delete" -> Icons.Rounded.Delete
-    "share" -> Icons.Rounded.Share
-    "description" -> Icons.Rounded.Description
-    "folder" -> Icons.Rounded.Folder
-    "refresh" -> Icons.Rounded.Refresh
-    "info" -> Icons.Rounded.Info
-    "warning" -> Icons.Rounded.Warning
-    "account_circle" -> Icons.Rounded.AccountCircle
-    "star" -> Icons.Rounded.Star
-    "star_border" -> Icons.Rounded.StarBorder
-    "format_list_bulleted" -> Icons.AutoMirrored.Rounded.List
-    "grid_view" -> Icons.Rounded.GridView
-    "bar_chart" -> Icons.Rounded.BarChart
-    "tune" -> Icons.Rounded.Tune
-    "home" -> Icons.Rounded.Home
-    else -> Icons.Rounded.Info
+    val semantic = if (obj.has("semantic") && !obj.isNull("semantic")) obj.optString("semantic") else null
+    return StrataColor(fallback = fallback, semantic = semantic).resolve(colorScheme)
 }
 
 internal fun filterAlertActionChildren(node: StrataWidgetNode, store: StrataStore): List<Long> {

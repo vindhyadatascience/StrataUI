@@ -1,11 +1,38 @@
 package dev.strataui.android
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import org.json.JSONObject
+
+/**
+ * Theme-aware wire color carrying both the light-theme RGBA fallback and an optional
+ * `ColorValue.Semantic` token so Jetpack Compose resolves theme-dependent styles
+ * against the active [MaterialTheme.colorScheme] in Light and Dark Mode.
+ */
+data class StrataColor(
+    val fallback: Color,
+    val semantic: String? = null,
+) {
+    fun resolve(colorScheme: ColorScheme): Color = when (semantic) {
+        "primary" -> colorScheme.onSurface.copy(alpha = fallback.alpha)
+        "secondary" -> colorScheme.onSurfaceVariant
+        "tertiary" -> {
+            val alpha = if (fallback.alpha < 0.4f) fallback.alpha.coerceIn(0.25f, 1f) else 0.65f
+            colorScheme.onSurfaceVariant.copy(alpha = alpha)
+        }
+        "accent" -> colorScheme.primary.copy(alpha = fallback.alpha)
+        "background" -> colorScheme.surface.copy(alpha = fallback.alpha)
+        "secondaryBackground" -> colorScheme.surfaceVariant.copy(alpha = fallback.alpha)
+        "tertiaryBackground" -> colorScheme.surfaceContainerHigh.copy(alpha = fallback.alpha)
+        "material" -> colorScheme.surfaceContainer.copy(alpha = fallback.alpha.coerceIn(0f, 1f))
+        "separator" -> colorScheme.outlineVariant
+        else -> fallback
+    }
+}
 
 data class StrataInsets(
     val top: Float = 0f,
@@ -15,7 +42,7 @@ data class StrataInsets(
 )
 
 data class StrataGradientStop(
-    val color: Color,
+    val color: StrataColor,
     val location: Float,
 )
 
@@ -61,17 +88,17 @@ data class StrataWidgetNode(
     val isItalic: Boolean = false,
     val isMonospaced: Boolean = false,
     val lineLimit: Int? = null,
-    val foregroundColor: Color? = null,
-    val backgroundColor: Color? = null,
-    val fillColor: Color? = null,
-    val tintColor: Color? = null,
-    val borderColor: Color? = null,
+    val foregroundColor: StrataColor? = null,
+    val backgroundColor: StrataColor? = null,
+    val fillColor: StrataColor? = null,
+    val tintColor: StrataColor? = null,
+    val borderColor: StrataColor? = null,
     val borderWidthDp: Float? = null,
     val shapeKind: String? = null,
-    val strokeColor: Color? = null,
+    val strokeColor: StrataColor? = null,
     val strokeWidthDp: Float? = null,
     val cornerRadiusDp: Float? = null,
-    val shadowColor: Color? = null,
+    val shadowColor: StrataColor? = null,
     val shadowRadiusDp: Float? = null,
     val opacity: Float = 1f,
     val isDisabled: Boolean = false,
@@ -284,13 +311,17 @@ class StrataStore {
         )
     }
 
-    private fun parseColor(obj: JSONObject?): Color? {
+    private fun parseColor(obj: JSONObject?): StrataColor? {
         if (obj == null) return null
-        return Color(
+        val fallback = Color(
             red = obj.optDouble("r", 0.0).toFloat().coerceIn(0f, 1f),
             green = obj.optDouble("g", 0.0).toFloat().coerceIn(0f, 1f),
             blue = obj.optDouble("b", 0.0).toFloat().coerceIn(0f, 1f),
             alpha = obj.optDouble("a", 1.0).toFloat().coerceIn(0f, 1f),
+        )
+        return StrataColor(
+            fallback = fallback,
+            semantic = obj.optStringOrNull("semantic"),
         )
     }
 

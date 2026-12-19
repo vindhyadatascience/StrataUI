@@ -1,7 +1,13 @@
 package dev.strataui.android
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -381,5 +387,168 @@ class StrataStoreTest {
         val alertNode = store.nodes[30L]
         assertNotNull(alertNode)
         assertEquals(listOf(32L, 33L), filterAlertActionChildren(alertNode!!, store))
+    }
+
+    @Test
+    fun resolvesEverySemanticSymbolMaterialIconAndFallsBackToHelpOutline() {
+        val allSymbolMaterialNames = listOf(
+            "account_balance", "account_circle", "add", "alarm", "archive",
+            "arrow_back", "arrow_downward", "arrow_forward", "arrow_upward", "assignment",
+            "attach_file", "auto_awesome", "backspace", "bar_chart", "battery_full",
+            "bolt", "bookmark", "bookmark_border", "brush", "build",
+            "calendar_today", "call", "cancel", "chat_bubble_outline", "check",
+            "check_box", "check_box_outline_blank", "check_circle", "checklist", "chevron_left",
+            "chevron_right", "circle", "close", "cloud", "content_copy",
+            "content_cut", "content_paste", "create_new_folder", "credit_card", "crop",
+            "dark_mode", "delete", "description", "desktop_windows", "directions_car",
+            "download", "drafts", "edit", "error_outline", "expand_less",
+            "expand_more", "favorite", "favorite_border", "filter_list", "flag",
+            "flight", "folder", "format_align_left", "format_bold", "format_italic",
+            "format_list_bulleted", "format_size", "format_underlined", "forum", "fullscreen",
+            "fullscreen_exit", "grid_view", "group", "headphones", "help_outline",
+            "history", "home", "image", "inbox", "info",
+            "inventory_2", "key", "keyboard", "lan", "language",
+            "laptop", "layers", "library_books", "light_mode", "lightbulb",
+            "link", "local_fire_department", "lock", "lock_open", "mail",
+            "map", "menu", "menu_book", "mic", "mic_off",
+            "more_horiz", "movie", "music_note", "near_me", "notifications",
+            "notifications_off", "open_in_new", "palette", "pause", "person",
+            "person_add", "photo_camera", "photo_library", "pie_chart", "place",
+            "play_arrow", "podcasts", "power_settings_new", "print", "push_pin",
+            "qr_code", "radio_button_unchecked", "redo", "refresh", "remove",
+            "repeat", "rotate_right", "save", "schedule", "search",
+            "sell", "send", "settings", "share", "shield",
+            "shopping_bag", "shopping_cart", "show_chart", "shuffle", "skip_next",
+            "skip_previous", "smartphone", "speaker", "sports_esports", "star",
+            "star_border", "sticky_note_2", "stop", "storage", "swap_vert",
+            "sync", "text_fields", "thumb_down", "thumb_up", "timer",
+            "tune", "tv", "undo", "upload", "videocam",
+            "view_in_ar", "visibility", "visibility_off", "volume_off", "volume_up",
+            "warning", "wifi", "zoom_in", "zoom_out",
+        )
+
+        val fallbackIcon = Icons.AutoMirrored.Rounded.HelpOutline
+        for (name in allSymbolMaterialNames) {
+            val resolved = resolveMaterialIcon(name)
+            if (name == "help_outline") {
+                assertEquals(fallbackIcon, resolved)
+            } else {
+                assertNotEquals("Expected mapped icon for $name, got HelpOutline fallback", fallbackIcon, resolved)
+            }
+        }
+        assertEquals(fallbackIcon, resolveMaterialIcon("nonexistent_material_icon"))
+    }
+
+    @Test
+    fun parsesAndResolvesThemeDependentSemanticColorsInLightAndDarkSchemes() {
+        val store = StrataStore()
+        val batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 40,
+              "widget": {
+                "kind": "text",
+                "text": "Secondary",
+                "foreground": { "r": 0.0, "g": 0.0, "b": 0.0, "a": 0.7, "semantic": "secondary" }
+              }
+            },
+            {
+              "op": "create",
+              "handle": 41,
+              "widget": {
+                "kind": "text",
+                "text": "Tertiary",
+                "foreground": { "r": 0.0, "g": 0.0, "b": 0.0, "a": 0.45, "semantic": "tertiary" }
+              }
+            },
+            {
+              "op": "create",
+              "handle": 42,
+              "widget": {
+                "kind": "shape",
+                "shapeKind": "roundedRectangle",
+                "fillColor": { "r": 0.98, "g": 0.98, "b": 0.99, "a": 1.0, "semantic": "background" }
+              }
+            },
+            {
+              "op": "create",
+              "handle": 43,
+              "widget": {
+                "kind": "shape",
+                "shapeKind": "roundedRectangle",
+                "fillColor": { "r": 0.94, "g": 0.94, "b": 0.96, "a": 1.0, "semantic": "secondaryBackground" }
+              }
+            },
+            {
+              "op": "create",
+              "handle": 44,
+              "widget": {
+                "kind": "shape",
+                "shapeKind": "roundedRectangle",
+                "fillColor": { "r": 0.94, "g": 0.94, "b": 0.96, "a": 0.85, "semantic": "material" }
+              }
+            },
+            {
+              "op": "create",
+              "handle": 45,
+              "widget": {
+                "kind": "shape",
+                "shapeKind": "rectangle",
+                "fillColor": { "r": 0.5, "g": 0.5, "b": 0.52, "a": 0.35, "semantic": "separator" }
+              }
+            },
+            {
+              "op": "create",
+              "handle": 46,
+              "widget": {
+                "kind": "shape",
+                "shapeKind": "rectangle",
+                "fillColor": { "r": 0.1, "g": 0.45, "b": 0.95, "a": 1.0 }
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+
+        store.applyMutationBatchJson(batch)
+        val light = lightColorScheme()
+        val dark = darkColorScheme()
+
+        val secondary = store.nodes[40L]!!.foregroundColor!!
+        assertEquals("secondary", secondary.semantic)
+        assertEquals(light.onSurfaceVariant, secondary.resolve(light))
+        assertEquals(dark.onSurfaceVariant, secondary.resolve(dark))
+        assertTrue("Dark secondary text must be light", secondary.resolve(dark).luminance() > 0.5f)
+        assertTrue("Light secondary text must be dark", secondary.resolve(light).luminance() < 0.4f)
+
+        val tertiary = store.nodes[41L]!!.foregroundColor!!
+        assertEquals("tertiary", tertiary.semantic)
+        assertTrue(tertiary.resolve(dark).alpha < 0.8f)
+        assertEquals(dark.onSurfaceVariant.red, tertiary.resolve(dark).red, 0.001f)
+
+        val bg = store.nodes[42L]!!.fillColor!!
+        assertEquals(light.surface, bg.resolve(light))
+        assertEquals(dark.surface, bg.resolve(dark))
+        assertTrue("Dark background must be dark", bg.resolve(dark).luminance() < 0.2f)
+
+        val secondaryBg = store.nodes[43L]!!.fillColor!!
+        assertEquals(light.surfaceVariant, secondaryBg.resolve(light))
+        assertEquals(dark.surfaceVariant, secondaryBg.resolve(dark))
+        assertTrue("Dark secondary background must be dark", secondaryBg.resolve(dark).luminance() < 0.25f)
+
+        val material = store.nodes[44L]!!.fillColor!!
+        assertEquals(0.85f, material.resolve(dark).alpha, 0.001f)
+        assertTrue("Dark material must be dark", material.resolve(dark).copy(alpha = 1f).luminance() < 0.25f)
+
+        val separator = store.nodes[45L]!!.fillColor!!
+        assertEquals(light.outlineVariant, separator.resolve(light))
+        assertEquals(dark.outlineVariant, separator.resolve(dark))
+
+        val fixed = store.nodes[46L]!!.fillColor!!
+        assertNull(fixed.semantic)
+        assertEquals(fixed.resolve(light), fixed.resolve(dark))
     }
 }

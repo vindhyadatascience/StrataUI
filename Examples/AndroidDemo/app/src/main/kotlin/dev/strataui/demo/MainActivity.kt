@@ -26,7 +26,10 @@ class MainActivity : ComponentActivity() {
 
         // Load Swift's libStrataApp.so + libstrata_jni.so on the Android Main Looper thread.
         StrataJniBridge.loadNativeLibraries("StrataApp")
-        val sessionId = StrataJniBridge.createSession("strata_demo_create_android_showcase_session")
+        val sessionFactory = intent?.getStringExtra("session")
+            ?.takeIf { it.isNotBlank() }
+            ?: "strata_demo_create_android_showcase_session"
+        val sessionId = StrataJniBridge.createSession(sessionFactory)
         val nativeBridge = StrataJniBridge(sessionId, store)
         nativeBridge.syncInitialTree()
         bridge = nativeBridge

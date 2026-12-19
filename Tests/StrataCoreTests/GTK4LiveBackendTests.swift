@@ -62,6 +62,32 @@ struct GTK4LiveBackendTests {
         #expect(shapeCSS.contains("linear-gradient(to bottom,"))
     }
 
+    @Test("GTK4StyleRenderer maps theme-dependent semantic colors to libadwaita named CSS colors")
+    func semanticThemeColorsMapToAdwaitaCSS() {
+        #expect(GTK4StyleRenderer.cssColor(.primary) == "@window_fg_color")
+        #expect(GTK4StyleRenderer.cssColor(.secondary) == "alpha(@window_fg_color, 0.55)")
+        #expect(GTK4StyleRenderer.cssColor(.tertiary) == "alpha(@window_fg_color, 0.38)")
+        #expect(GTK4StyleRenderer.cssColor(.accentColor) == "@accent_color")
+        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().resolvedColorValue!) == "@window_bg_color")
+        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().secondary.resolvedColorValue!) == "@view_bg_color")
+        #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().tertiary.resolvedColorValue!) == "@card_bg_color")
+        #expect(GTK4StyleRenderer.cssColor(Material.thinMaterial.resolvedColorValue!) == "alpha(@headerbar_bg_color, 0.85)")
+        #expect(GTK4StyleRenderer.cssColor(SeparatorShapeStyle().resolvedColorValue!) == "@borders")
+
+        // Fixed RGB colors stay literal rgba(...)
+        #expect(GTK4StyleRenderer.cssColor(.blue).hasPrefix("rgba("))
+
+        var cardProps = WidgetProperties()
+        cardProps.foregroundColor = .secondary
+        cardProps.backgroundColor = BackgroundStyle().secondary.resolvedColorValue
+        cardProps.borderColor = SeparatorShapeStyle().resolvedColorValue
+        cardProps.borderWidth = 1
+        let css = GTK4StyleRenderer.cssRules(for: cardProps, handle: WidgetHandle(rawValue: 99))
+        #expect(css.contains("color: alpha(@window_fg_color, 0.55);"))
+        #expect(css.contains("background-color: @view_bg_color;"))
+        #expect(css.contains("border: 1px solid @borders;"))
+    }
+
     #if os(Linux)
     @Test("Live GTK4 + libadwaita widgets mount, emit GObject signals, and patch state end-to-end")
     func liveGTK4SignalRoundTrip() {
@@ -398,6 +424,35 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveImageHasTexture(for: imageHandle) == true)
         #expect(backend.liveScrollAllowsHorizontal(for: scrollHandle) == true)
         #expect(backend.liveWidgetTypeName(for: menuHandle) == "GtkMenuButton")
+    }
+
+    @Test("Live GTK4 mounts theme-dependent semantic styles cleanly under Light and Dark AdwStyleManager")
+    func liveGTK4SemanticThemeStyles() {
+        struct SemanticGTKThemeView: View {
+            var body: some View {
+                VStack(spacing: 8) {
+                    Text("Primary")
+                    Text("Secondary").foregroundStyle(.secondary)
+                    Text("Tertiary").foregroundStyle(.tertiary)
+                    RoundedRectangle(cornerRadius: 8).fill(.background)
+                    RoundedRectangle(cornerRadius: 8).fill(.background.secondary)
+                    RoundedRectangle(cornerRadius: 8).fill(.thinMaterial)
+                    Rectangle().fill(.separator)
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(SemanticGTKThemeView())
+
+        let root = backend.currentRoot!
+        let children = backend.children(of: root)
+        #expect(children.count == 7)
+        #expect(backend.liveLabelText(for: children[1]) == "Secondary")
+        #expect(backend.liveLabelText(for: children[2]) == "Tertiary")
     }
     #endif
 }

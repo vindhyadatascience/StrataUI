@@ -30,7 +30,7 @@ public enum GTK4StyleRenderer {
             declarations.append("font-style: italic;")
         }
 
-        if let fg = properties.foregroundColor, fg.semantic != .primary {
+        if let fg = properties.foregroundColor, fg.semantic != .primary || fg.opacity < 0.999 {
             declarations.append("color: \(cssColor(fg));")
         }
 
@@ -85,11 +85,37 @@ public enum GTK4StyleRenderer {
         }
     }
 
-    private static func cssColor(_ color: ColorValue) -> String {
-        let r = Int((color.red * 255).rounded())
-        let g = Int((color.green * 255).rounded())
-        let b = Int((color.blue * 255).rounded())
-        return "rgba(\(r), \(g), \(b), \(color.opacity))"
+    /// Resolves a `ColorValue` to GTK4 / libadwaita CSS. Theme-dependent semantic colors map to
+    /// libadwaita named colors (`@window_fg_color`, `@window_bg_color`, `@view_bg_color`,
+    /// `@card_bg_color`, `@headerbar_bg_color`, `@accent_color`, `@borders`) so widgets follow
+    /// Light and Dark Mode live via `AdwStyleManager`.
+    public static func cssColor(_ color: ColorValue) -> String {
+        switch color.semantic {
+        case .primary:
+            return color.opacity < 0.999 ? "alpha(@window_fg_color, \(color.opacity))" : "@window_fg_color"
+        case .secondary:
+            return "alpha(@window_fg_color, 0.55)"
+        case .tertiary:
+            let alpha = color.opacity < 0.4 ? color.opacity : 0.38
+            return "alpha(@window_fg_color, \(alpha))"
+        case .accent:
+            return color.opacity < 0.999 ? "alpha(@accent_color, \(color.opacity))" : "@accent_color"
+        case .background:
+            return color.opacity < 0.999 ? "alpha(@window_bg_color, \(color.opacity))" : "@window_bg_color"
+        case .secondaryBackground:
+            return color.opacity < 0.999 ? "alpha(@view_bg_color, \(color.opacity))" : "@view_bg_color"
+        case .tertiaryBackground:
+            return color.opacity < 0.999 ? "alpha(@card_bg_color, \(color.opacity))" : "@card_bg_color"
+        case .material:
+            return "alpha(@headerbar_bg_color, \(color.opacity))"
+        case .separator:
+            return "@borders"
+        default:
+            let r = Int((color.red * 255).rounded())
+            let g = Int((color.green * 255).rounded())
+            let b = Int((color.blue * 255).rounded())
+            return "rgba(\(r), \(g), \(b), \(color.opacity))"
+        }
     }
 
     private static func cssGradientDirection(start: UnitPoint?, end: UnitPoint?) -> String {

@@ -362,6 +362,56 @@ struct StrataAndroidBridgeTests {
         #expect(hidden.accessibilityHidden == true)
     }
 
+    @Test("Android wire protocol tags theme-dependent semantic colors while omitting semantic on fixed colors")
+    func themeDependentSemanticColorWireTokens() throws {
+        struct ThemeWireView: View {
+            var body: some View {
+                VStack {
+                    Text("Primary")
+                    Text("Secondary").foregroundStyle(.secondary)
+                    Text("Tertiary").foregroundStyle(.tertiary)
+                    RoundedRectangle(cornerRadius: 8).fill(.background)
+                    RoundedRectangle(cornerRadius: 8).fill(.background.secondary)
+                    RoundedRectangle(cornerRadius: 8).fill(.background.tertiary)
+                    RoundedRectangle(cornerRadius: 8).fill(.thinMaterial)
+                    Rectangle().fill(.separator)
+                    Rectangle().fill(.blue)
+                }
+            }
+        }
+
+        let sessionID = StrataAndroidSessionRegistry.shared.createSession {
+            ThemeWireView()
+        }
+        defer { strata_android_destroy_session(sessionID) }
+
+        let ptr = try #require(strata_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        strata_android_string_free(ptr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let primaryText = try #require(widgets.first { $0.text == "Primary" })
+        #expect(primaryText.foreground == nil)
+
+        let secondaryText = try #require(widgets.first { $0.text == "Secondary" })
+        #expect(secondaryText.foreground?.semantic == "secondary")
+
+        let tertiaryText = try #require(widgets.first { $0.text == "Tertiary" })
+        #expect(tertiaryText.foreground?.semantic == "tertiary")
+
+        let shapes = widgets.filter { $0.kind == "shape" }
+        #expect(shapes.count == 6)
+        #expect(shapes[0].fillColor?.semantic == "background")
+        #expect(shapes[1].fillColor?.semantic == "secondaryBackground")
+        #expect(shapes[2].fillColor?.semantic == "tertiaryBackground")
+        #expect(shapes[3].fillColor?.semantic == "material")
+        #expect(shapes[3].fillColor?.a == 0.85)
+        #expect(shapes[4].fillColor?.semantic == "separator")
+        #expect(shapes[5].fillColor?.semantic == nil)
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through StrataAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {
