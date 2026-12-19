@@ -42,7 +42,6 @@ The host renders the SwiftUI surface below. Each item is checked in a real WinUI
 
 Tracked in beads under `strata-637` (WinUI 3 element & design coverage):
 
-- `strata-637.5`: gradient direction (`startPoint`/`endPoint`) and shadows are not sent.
 - `strata-637.7`: picker, text field and list styles, `.tint`, `.badge`, and image rendering modes are not sent.
 - `strata-637.9`: animations, transitions and drag & drop are not sent.
 - `strata-637.17`: `Table` has no virtualized row window, column visibility or keyboard selection.
