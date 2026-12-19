@@ -64,6 +64,83 @@ public final class GTK4ColorSchemeObserver {
         strata_adw_style_manager_set_color_scheme(mode)
     }
 }
+
+/// Event-driven bridge between Swift's `libdispatch` main queue and GLib's `GMainLoop`.
+///
+/// Whenever async Swift work (`.task`, `AsyncImage`, `Task { @MainActor in ... }`) lands on
+/// `libdispatch`'s main queue while GLib owns the OS main thread, the background `eventfd`
+/// watcher invokes `strata_schedule_idle` (`g_idle_add`) to wake GLib with zero polling and
+/// drain the main queue + flush reconciled GTK widgets on the GTK main thread.
+@MainActor
+public final class GTK4MainQueueBridge {
+    private final class Box: @unchecked Sendable {
+        weak var reconciler: Reconciler?
+        var stopped = false
+        init(_ reconciler: Reconciler) { self.reconciler = reconciler }
+    }
+
+    private nonisolated(unsafe) var watcherBox: Unmanaged<Box>?
+
+    public init(reconciler: Reconciler) {
+        let box = Box(reconciler)
+        let retained = Unmanaged.passRetained(box)
+        self.watcherBox = retained
+
+        StrataUIThread.setWakeupCallback({ raw in
+            guard let raw else { return }
+            let box = Unmanaged<Box>.fromOpaque(raw).takeUnretainedValue()
+            let idleRef = Unmanaged.passRetained(box).toOpaque()
+            _ = strata_schedule_idle({ idleRaw in
+                guard let idleRaw else { return }
+                let idleBox = Unmanaged<Box>.fromOpaque(idleRaw).takeRetainedValue()
+                MainActor.assumeIsolated {
+                    guard !idleBox.stopped else { return }
+                    StrataUIThread.drainMainQueue()
+                    idleBox.reconciler?.flushIfNeeded()
+                }
+            }, idleRef)
+        }, userdata: retained.toOpaque())
+    }
+
+    /// Schedules a single GLib idle drain/flush pass (useful for tests pumping `GMainContext`).
+    public func scheduleIdleFlush() {
+        guard let watcherBox else { return }
+        let box = watcherBox.takeUnretainedValue()
+        let idleRef = Unmanaged.passRetained(box).toOpaque()
+        _ = strata_schedule_idle({ idleRaw in
+            guard let idleRaw else { return }
+            let idleBox = Unmanaged<Box>.fromOpaque(idleRaw).takeRetainedValue()
+            MainActor.assumeIsolated {
+                guard !idleBox.stopped else { return }
+                StrataUIThread.drainMainQueue()
+                idleBox.reconciler?.flushIfNeeded()
+            }
+        }, idleRef)
+    }
+
+    /// Pumps all currently queued GLib main-context idle/event sources without blocking.
+    public static func iteratePendingMainLoopEvents() {
+        strata_glib_iterate_pending()
+    }
+
+    public func stop() {
+        guard let retained = watcherBox else { return }
+        retained.takeUnretainedValue().stopped = true
+        // Synchronously joins the watcher thread before releasing `watcherBox`.
+        StrataUIThread.setWakeupCallback(nil, userdata: nil)
+        retained.release()
+        watcherBox = nil
+    }
+
+    deinit {
+        if let retained = watcherBox {
+            retained.takeUnretainedValue().stopped = true
+            StrataUIThread.setWakeupCallback(nil, userdata: nil)
+            retained.release()
+            watcherBox = nil
+        }
+    }
+}
 #endif
 
 /// Native Linux desktop application host built on `AdwApplication` + `AdwApplicationWindow`.
@@ -100,6 +177,7 @@ public final class GTK4AppHost {
         var retainedReconciler: Reconciler?
         var retainedBackend: GTK4AdwaitaBackend?
         var retainedThemeObserver: GTK4ColorSchemeObserver?
+        var retainedWakeupBridge: GTK4MainQueueBridge?
 
         let box = GTKActivationBox {
             let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
@@ -112,6 +190,7 @@ public final class GTK4AppHost {
                 strata_adw_window_set_content(window, rootPtr)
             }
 
+            let wakeupBridge = GTK4MainQueueBridge(reconciler: reconciler)
             reconciler.mount(rootView())
             let themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
             strata_window_present(window)
@@ -119,7 +198,8 @@ public final class GTK4AppHost {
             retainedBackend = backend
             retainedReconciler = reconciler
             retainedThemeObserver = themeObserver
-            _ = (retainedBackend, retainedReconciler, retainedThemeObserver)
+            retainedWakeupBridge = wakeupBridge
+            _ = (retainedBackend, retainedReconciler, retainedThemeObserver, retainedWakeupBridge)
         }
 
         let rawBox = Unmanaged.passRetained(box).toOpaque()
@@ -132,6 +212,7 @@ public final class GTK4AppHost {
         }, rawBox)
 
         let exitCode = strata_adw_app_run(app)
+        retainedWakeupBridge?.stop()
         retainedThemeObserver?.stop()
         Unmanaged<GTKActivationBox>.fromOpaque(rawBox).release()
         return exitCode

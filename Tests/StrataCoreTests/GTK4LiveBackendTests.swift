@@ -219,5 +219,46 @@ struct GTK4LiveBackendTests {
         GTK4ColorSchemeObserver.setAdwaitaColorSchemeOverride(-1)
         #expect(backend.liveLabelText(for: labelHandle) == "GTK Theme: light")
     }
+
+    @Test("GTK4MainQueueBridge drains async .task updates via g_idle_add into a live GtkLabel")
+    func liveGTK4AsyncTaskWakeupBridge() async {
+        struct AsyncGTKView: View {
+            @State private var status = "Loading..."
+
+            var body: some View {
+                Text("Async: \(status)")
+                    .task {
+                        try? await Task.sleep(for: .milliseconds(25))
+                        status = "Ready"
+                    }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        let wakeupBridge = GTK4MainQueueBridge(reconciler: reconciler)
+        defer {
+            wakeupBridge.stop()
+            reconciler.unmount()
+        }
+
+        reconciler.mount(AsyncGTKView())
+        let labelHandle = backend.currentRoot!
+        #expect(backend.liveLabelText(for: labelHandle) == "Async: Loading...")
+
+        // Wait for async .task completion and pump GLib's idle queue with zero user input
+        for _ in 0..<40 {
+            wakeupBridge.scheduleIdleFlush()
+            GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+            if backend.liveLabelText(for: labelHandle) == "Async: Ready" {
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+
+        #expect(backend.liveLabelText(for: labelHandle) == "Async: Ready")
+    }
     #endif
 }
