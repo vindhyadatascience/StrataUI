@@ -13,9 +13,41 @@ internal static class Program
     [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong strata_demo_create_winui_session();
 
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern uint strata_winui_abi_version();
+
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint strata_winui_drain_batch(ulong sessionId);
+
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint strata_winui_dispatch_event(
+        ulong sessionId,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string eventJson
+    );
+
+    [DllImport("StrataApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void strata_winui_destroy_session(ulong sessionId);
+
+    private const string LoadOnWorkerFirstFlag = "--load-on-worker-first";
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint mode);
+
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
+        // Fail fast instead of blocking on a Windows crash dialog if the native side ever traps.
+        const uint SEM_FAILCRITICALERRORS = 0x0001, SEM_NOGPFAULTERRORBOX = 0x0002;
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+
+        if (args.Contains(LoadOnWorkerFirstFlag))
+        {
+            return RunLoadOnWorkerFirstScenario();
+        }
+
+        // Documented host contract: load the Swift DLL on the UI thread before anything else.
+        StrataWinUINativeBridge.Preload();
+
         var store = new StrataWinUIStore();
         ulong sessionId = strata_demo_create_winui_session();
         Assert(sessionId > 0, $"Expected positive WinUI session ID, got {sessionId}");
@@ -79,10 +111,110 @@ internal static class Program
                 store.Nodes[pickerNode.Handle].SelectedIndex == 2,
                 $"Expected Picker selectedIndex 2, got {store.Nodes[pickerNode.Handle].SelectedIndex}"
             );
+
+            // 4. Off-UI-thread calls must fail cleanly instead of crashing the process.
+            var clickJson = $"{{\"type\":\"click\",\"handle\":{buttonNode.Handle}}}";
+            nint workerDrain = 1, workerDiff = 1;
+            ulong workerSession = 1;
+            Exception? bridgeError = null;
+            RunOnWorker(() =>
+            {
+                workerDrain = strata_winui_drain_batch(sessionId);
+                workerDiff = strata_winui_dispatch_event(sessionId, clickJson);
+                strata_winui_destroy_session(sessionId); // must be a no-op off-thread
+                workerSession = strata_demo_create_winui_session();
+                try { bridge.SendClick(buttonNode.Handle); }
+                catch (InvalidOperationException ex) { bridgeError = ex; }
+            });
+            Assert(workerDrain == nint.Zero, "drain_batch from a worker thread should return NULL");
+            Assert(workerDiff == nint.Zero, "dispatch_event from a worker thread should return NULL");
+            Assert(workerSession == 0, $"create_session from a worker thread should return 0, got {workerSession}");
+            Assert(bridgeError is not null, "Bridge call from a worker thread should throw InvalidOperationException");
+
+            // 5. The session survives the rejected worker calls and still works on the UI thread.
+            Assert(
+                store.Nodes[textNode.Handle].Text == "Count: 2",
+                $"Worker-thread click must not have applied; expected 'Count: 2', got '{store.Nodes[textNode.Handle].Text}'"
+            );
+            bridge.SendClick(buttonNode.Handle);
+            Assert(
+                store.Nodes[textNode.Handle].Text == "Count: 3",
+                $"Expected 'Count: 3' after UI-thread click, got '{store.Nodes[textNode.Handle].Text}'"
+            );
         }
+
+        // 6. Regression: a host that loads the DLL on a worker thread first used to crash the whole
+        //    process (0xC000001D Illegal Instruction) on its next UI-thread call. Load order is
+        //    per-process, so run that scenario in a child process.
+        RunChildScenario(LoadOnWorkerFirstFlag);
 
         Console.WriteLine("PASS: Live Swift StrataApp.dll <-> StrataWinUINativeBridge P/Invoke integration verified!");
         return 0;
+    }
+
+    /// Child-process scenario: the DLL is first loaded on a worker thread, so the Swift runtime
+    /// treats that worker as its main thread. UI-thread calls must now be rejected cleanly.
+    private static int RunLoadOnWorkerFirstScenario()
+    {
+        uint workerAbi = 0;
+        RunOnWorker(() => workerAbi = strata_winui_abi_version());
+        Assert(workerAbi == StrataWinUINativeBridge.ExpectedAbiVersion, $"Worker-thread ABI probe returned {workerAbi}");
+
+        ulong sessionId = strata_demo_create_winui_session();
+        Assert(sessionId == 0, $"create_session after a worker-thread load should return 0, got {sessionId}");
+        Assert(strata_winui_drain_batch(1) == nint.Zero, "drain_batch after a worker-thread load should return NULL");
+
+        Console.WriteLine("PASS (child): worker-first DLL load is rejected cleanly instead of crashing.");
+        return 0;
+    }
+
+    private static void RunChildScenario(string flag)
+    {
+        var self = Environment.ProcessPath
+            ?? throw new InvalidOperationException("Cannot locate the integration test executable");
+        var psi = new System.Diagnostics.ProcessStartInfo(self, flag)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        if (self.EndsWith("dotnet.exe", StringComparison.OrdinalIgnoreCase) ||
+            self.EndsWith("dotnet", StringComparison.Ordinal))
+        {
+            psi.ArgumentList.Clear();
+            psi.Arguments = $"\"{typeof(Program).Assembly.Location}\" {flag}";
+        }
+        using var child = System.Diagnostics.Process.Start(psi)
+            ?? throw new InvalidOperationException("Failed to start child scenario");
+        var stdout = child.StandardOutput.ReadToEndAsync();
+        var stderr = child.StandardError.ReadToEndAsync();
+        if (!child.WaitForExit(60_000))
+        {
+            child.Kill(entireProcessTree: true);
+            throw new InvalidOperationException($"Child scenario {flag} timed out");
+        }
+        Console.Write(stdout.Result);
+        Console.Error.Write(stderr.Result);
+        Assert(
+            child.ExitCode == 0,
+            $"Child scenario {flag} exited with 0x{child.ExitCode:X8} (0xC000001D = Swift runtime trap)"
+        );
+    }
+
+    private static void RunOnWorker(Action action)
+    {
+        Exception? error = null;
+        var worker = new Thread(() =>
+        {
+            try { action(); }
+            catch (Exception ex) { error = ex; }
+        });
+        worker.Start();
+        worker.Join();
+        if (error is not null)
+        {
+            throw new InvalidOperationException("Worker-thread action failed", error);
+        }
     }
 
     private static StrataWinUIWidgetNode? FindNode(

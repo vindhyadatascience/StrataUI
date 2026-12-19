@@ -65,7 +65,7 @@ jobs:
           BIN_PATH=$(swift build --show-bin-path)
           test -x "$BIN_PATH/GTK4Demo"
           CC_FLAGS=$(pkg-config --cflags libadwaita-1 | tr ' ' '\n' | sed '/^$/d; s/^/-Xcc /' | tr '\n' ' ')
-          swiftc -typecheck -module-alias SwiftUI=StrataUI -I "$BIN_PATH" -I "$BIN_PATH/Modules" -I Sources/CGTK4Adwaita $CC_FLAGS Examples/DropInSwiftUISample/DropInSampleView.swift
+          swiftc -typecheck -module-alias SwiftUI=StrataUI -I "$BIN_PATH" -I "$BIN_PATH/Modules" -I Sources/CGTK4Adwaita -I Sources/CStrataRuntimeShims/include $CC_FLAGS Examples/DropInSwiftUISample/DropInSampleView.swift
       - name: Live Swift .so <-> strata_jni.c end-to-end integration test
         run: |
           swift build --product StrataApp
@@ -106,10 +106,12 @@ jobs:
       - name: Verify -module-alias SwiftUI=StrataUI on Windows
         run: |
           $binDir = (swift build --scratch-path C:\strata\build --show-bin-path).Trim()
-          swiftc -typecheck -module-alias SwiftUI=StrataUI -I "$binDir" -I (Join-Path $binDir "Modules") Examples/DropInSwiftUISample/DropInSampleView.swift
+          swiftc -typecheck -module-alias SwiftUI=StrataUI -I "$binDir" -I (Join-Path $binDir "Modules") -I Sources/CStrataRuntimeShims/include Examples/DropInSwiftUISample/DropInSampleView.swift
       - name: Test WinUI 3 Host Core (xUnit)
         run: dotnet test Sources/StrataWinUI/WinUIHost/StrataWinUI.Core.Tests/StrataWinUI.Core.Tests.csproj --verbosity normal
       - name: Live Swift DLL <-> StrataWinUI.Core P/Invoke end-to-end integration test
+        # A native trap goes through .NET's fail-fast path, which can wait on a crash dialog; never hang the runner.
+        timeout-minutes: 10
         run: |
           swift build --scratch-path C:\strata\build --product StrataApp
           $binDir = (swift build --scratch-path C:\strata\build --show-bin-path).Trim()
@@ -118,16 +120,38 @@ jobs:
           }
           $env:PATH = "$binDir;$env:PATH"
           dotnet run --project Sources/StrataWinUI/WinUIHost/StrataWinUI.IntegrationTest/StrataWinUI.IntegrationTest.csproj
+      - name: Live Swift DLL <-> strata_jni.c end-to-end integration test (Windows)
+        timeout-minutes: 10
+        run: |
+          swift build --scratch-path C:\strata\build --product StrataApp
+          $binDir = (swift build --scratch-path C:\strata\build --show-bin-path).Trim()
+          clang -Wall -Wextra -Werror `
+            -ITests/NativeIntegration/mock_jni `
+            -ISources/StrataAndroid/include `
+            Tests/NativeIntegration/android_jni_integration_test.c `
+            Sources/StrataAndroid/Android/src/main/cpp/strata_jni.c `
+            -L"$binDir" -lStrataApp `
+            -o (Join-Path $binDir "android_jni_integration_test.exe")
+          if ($LASTEXITCODE -ne 0) { throw "clang failed with exit code $LASTEXITCODE" }
+          $env:PATH = "$binDir;$env:PATH"
+          & (Join-Path $binDir "android_jni_integration_test.exe")
+          if ($LASTEXITCODE -ne 0) { throw "JNI integration test failed with exit code $LASTEXITCODE" }
       - name: Build WinUI 3 Host against Windows App SDK (Microsoft.UI.Xaml)
         run: dotnet build Sources/StrataWinUI/WinUIHost/StrataWinUI.Host/StrataWinUI.Host.csproj -p:Platform=x64 -p:Configuration=Debug
       - name: Validate swift-winrt projection pipeline against Microsoft.WindowsAppSDK .winmd metadata
         run: |
-          $sdkRoot = Join-Path $HOME ".nuget/packages/microsoft.windowsappsdk"
-          $sdkPkg = Get-ChildItem -Path $sdkRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1
-          if (-not $sdkPkg) {
-            throw "Restored Microsoft.WindowsAppSDK NuGet package not found under $sdkRoot"
+          # Use the exact version the Host pins. Picking the "newest" cached folder breaks on machines
+          # that also have Windows App SDK 2.x, whose meta-package contains no .winmd files.
+          $hostProj = [xml](Get-Content -Raw Sources/StrataWinUI/WinUIHost/StrataWinUI.Host/StrataWinUI.Host.csproj)
+          $sdkVersion = ($hostProj.Project.ItemGroup.PackageReference | Where-Object { $_.Include -eq "Microsoft.WindowsAppSDK" }).Version
+          if (-not $sdkVersion) {
+            throw "Microsoft.WindowsAppSDK PackageReference not found in StrataWinUI.Host.csproj"
           }
-          & Tools/winui-projections/generate-winrt.ps1 -WindowsAppSDKPath $sdkPkg.FullName -DryRun
+          $sdkPkg = Join-Path $HOME ".nuget/packages/microsoft.windowsappsdk/$sdkVersion"
+          if (-not (Test-Path $sdkPkg)) {
+            throw "Restored Microsoft.WindowsAppSDK $sdkVersion not found at $sdkPkg"
+          }
+          & Tools/winui-projections/generate-winrt.ps1 -WindowsAppSDKPath $sdkPkg -DryRun
 
   android-compose:
     name: Android Compose & NDK JNI (Gradle + JUnit)

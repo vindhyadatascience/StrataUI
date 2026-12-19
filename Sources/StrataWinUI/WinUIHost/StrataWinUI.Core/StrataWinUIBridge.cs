@@ -16,6 +16,16 @@ public interface IStrataWinUIEventSink
 /// <summary>
 /// Single-hop P/Invoke bridge into a Swift-compiled StrataWinUI DLL (`strata_winui_*` C-ABI).
 /// Every WinUI 3 interaction sends one JSON event and receives back the minimal diff batch JSON.
+/// <para>
+/// Thread affinity: a bridge must be created and used on the WinUI UI thread that owns the session.
+/// Calls from any other thread throw <see cref="InvalidOperationException"/>; the native library
+/// would otherwise return NULL (see the threading contract in <c>strata_winui.h</c>).
+/// </para>
+/// <para>
+/// Load order: the Swift runtime treats whichever thread first loads the native library as its
+/// main thread. Call <see cref="Preload"/> on the UI thread at startup (for example in the
+/// <c>App</c> constructor) before any background work can touch the library.
+/// </para>
 /// </summary>
 public sealed class StrataWinUINativeBridge : IStrataWinUIEventSink, IDisposable
 {
@@ -24,12 +34,22 @@ public sealed class StrataWinUINativeBridge : IStrataWinUIEventSink, IDisposable
 
     private readonly ulong _sessionId;
     private readonly StrataWinUIStore _store;
+    private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
     private bool _disposed;
 
     public StrataWinUINativeBridge(ulong sessionId, StrataWinUIStore store)
     {
         _sessionId = sessionId;
         _store = store;
+    }
+
+    /// <summary>
+    /// Loads the native Strata library on the calling thread, which must be the WinUI UI thread.
+    /// Safe to call more than once; it only matters that the first load happens on the UI thread.
+    /// </summary>
+    public static void Preload()
+    {
+        NativeLibrary.Load(NativeLib, typeof(StrataWinUINativeBridge).Assembly, searchPath: null);
     }
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
@@ -52,6 +72,7 @@ public sealed class StrataWinUINativeBridge : IStrataWinUIEventSink, IDisposable
 
     public void SyncInitialTree()
     {
+        VerifyThread();
         var abi = strata_winui_abi_version();
         if (abi != ExpectedAbiVersion)
         {
@@ -85,11 +106,22 @@ public sealed class StrataWinUINativeBridge : IStrataWinUIEventSink, IDisposable
     private void Dispatch(object payload)
     {
         if (_disposed) return;
+        VerifyThread();
         var eventJson = JsonSerializer.Serialize(payload);
         var diffJson = ConsumeOwnedUtf8(strata_winui_dispatch_event(_sessionId, eventJson));
         if (diffJson is not null)
         {
             _store.ApplyMutationBatchJson(diffJson);
+        }
+    }
+
+    private void VerifyThread()
+    {
+        if (Environment.CurrentManagedThreadId != _ownerThreadId)
+        {
+            throw new InvalidOperationException(
+                "StrataWinUINativeBridge was called off the WinUI UI thread that created it. " +
+                "Marshal the call with DispatcherQueue.TryEnqueue.");
         }
     }
 
@@ -109,6 +141,7 @@ public sealed class StrataWinUINativeBridge : IStrataWinUIEventSink, IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        VerifyThread();
         _disposed = true;
         strata_winui_destroy_session(_sessionId);
     }

@@ -1,0 +1,76 @@
+import CStrataRuntimeShims
+import Foundation
+
+/// Non-trapping main-actor gate for C-ABI entry points called by a foreign host
+/// (the .NET WinUI 3 host via P/Invoke, or the Android NDK JNI shim).
+///
+/// Why this exists: `MainActor.assumeIsolated` traps (illegal instruction, process killed with no
+/// Swift message) when the current thread is not the one the Swift runtime considers "main".
+/// When StrataCore is loaded as a DLL/.so into a .NET or ART process, the runtime decides which
+/// thread is "main" from whichever thread first loads the Swift runtime libraries, not from the
+/// thread the host's UI framework runs on. A host that calls into the library from a
+/// worker thread, or first loads it from one, would otherwise crash the whole process.
+///
+/// Swift 6 also inserts its own dynamic isolation checks inside StrataCore (for example around
+/// observation-tracking closures), so skipping the check only at the entry point is not enough:
+/// the runtime's main thread must be the host's UI thread. This gate checks that without
+/// trapping, returns `nil` when it is not, and logs a one-time diagnostic telling the host how to
+/// fix its load order.
+public enum StrataUIThread {
+    /// Whether the calling context is isolated to the main actor, as the Swift runtime itself
+    /// decides (the same decision `MainActor.assumeIsolated` makes before trapping).
+    ///
+    /// Uses `swift_task_isCurrentExecutorWithFlags(..., MustNotAssert)`, so it never traps: it is
+    /// `true` inside main-actor tasks, or outside any task on the runtime's main thread. On
+    /// Windows, that thread is the one that loaded `swiftCore.dll` (`thread_is_main()` compares
+    /// `GetCurrentThreadId()` with an ID captured at runtime initialization). Foundation's
+    /// `Thread.isMainThread` is not a substitute there: it can disagree in both directions.
+    public static var isMainActorContext: Bool {
+        let executor = MainActor.sharedUnownedExecutor
+        guard MemoryLayout<UnownedSerialExecutor>.size == 2 * MemoryLayout<UInt>.size else {
+            return Thread.isMainThread
+        }
+        let words = unsafeBitCast(executor, to: (UnsafeRawPointer?, UInt).self)
+        switch strata_runtime_is_current_executor(words.0, words.1) {
+        case 1: return true
+        case 0: return false
+        default:
+            // Darwin: the runtime's main thread is pthread_main_np, which Foundation also uses.
+            return Thread.isMainThread
+        }
+    }
+
+    /// Runs `body` on the main actor if the calling thread is the Swift main thread.
+    /// Returns `nil` (and logs once) from any other thread instead of trapping.
+    ///
+    /// Use this instead of `MainActor.assumeIsolated` in `@_cdecl` entry points.
+    public static func withUIThread<T: Sendable>(
+        _ entryPoint: StaticString = #function,
+        _ body: @MainActor () -> T
+    ) -> T? {
+        guard isMainActorContext else {
+            reportRejectedCall(entryPoint)
+            return nil
+        }
+        return MainActor.assumeIsolated(body)
+    }
+
+    private static let diagnosticLock = NSLock()
+    nonisolated(unsafe) private static var didReportRejection = false
+
+    private static func reportRejectedCall(_ entryPoint: StaticString) {
+        diagnosticLock.lock()
+        let shouldReport = !didReportRejection
+        didReportRejection = true
+        diagnosticLock.unlock()
+        guard shouldReport else { return }
+        let message = """
+        StrataUI: \(entryPoint) was called from a thread the Swift runtime does not treat as the \
+        main thread, so the call was ignored (returned NULL/0). Call Strata only from the UI thread, \
+        and make sure the UI thread is the first thread to load the Strata library (on Windows, \
+        call StrataWinUINativeBridge.Preload() at startup before any background work touches it).
+
+        """
+        FileHandle.standardError.write(Data(message.utf8))
+    }
+}

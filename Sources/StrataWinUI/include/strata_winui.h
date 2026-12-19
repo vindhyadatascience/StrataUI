@@ -7,16 +7,27 @@
 extern "C" {
 #endif
 
+/// Threading contract:
+/// Session creation, `strata_winui_drain_batch`, `strata_winui_dispatch_event` and `strata_winui_destroy_session`
+/// must run on the thread the Swift runtime treats as its main thread. Inside a foreign host,
+/// that is whichever thread first loaded the Swift runtime libraries, so the host must load this
+/// library on the WinUI 3 UI thread before any background thread touches it. Calls from any other thread
+/// do nothing and return NULL (or 0 for session creation) instead of crashing, and a one-time
+/// diagnostic is written to stderr. `strata_winui_abi_version` and `strata_winui_string_free` may be called
+/// from any thread, but they also load the library if it is not loaded yet.
+
 /// Returns the StrataWinUI wire protocol ABI version (currently 1).
 uint32_t strata_winui_abi_version(void);
 
 /// Drains pending WinUI 3 widget mutations for `session_id` as a UTF-8 JSON string.
 /// Caller must free non-NULL return values with `strata_winui_string_free`.
+/// Returns NULL for an unknown session or when called off the owning UI thread.
 char *strata_winui_drain_batch(uint64_t session_id);
 
 /// Dispatches an inbound UI event JSON from WinUI 3 to Swift, flushes reconciled state,
 /// and returns the minimal resulting diff batch JSON in one single call.
 /// Caller must free non-NULL return values with `strata_winui_string_free`.
+/// Returns NULL on a decode failure or when called off the owning UI thread.
 char *strata_winui_dispatch_event(uint64_t session_id, const char *event_json);
 
 /// Tears down the Swift reconciler session and frees associated native resources.

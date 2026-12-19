@@ -20,3 +20,7 @@ DerivedData/
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# .NET (WinUI 3 host) build outputs
+**/WinUIHost/**/bin/
+**/WinUIHost/**/obj/

@@ -26,7 +26,14 @@ var packageTargets: [Target] = [
     // state/observation tracking, layout solver, and headless MockBackend.
     .target(
         name: "StrataCore",
+        dependencies: ["CStrataRuntimeShims"],
         path: "Sources/StrataCore"
+    ),
+    // Tiny C shim exposing the Swift runtime's non-trapping executor-isolation query, used by
+    // `StrataUIThread` to reject off-thread C-ABI calls instead of crashing the host process.
+    .target(
+        name: "CStrataRuntimeShims",
+        path: "Sources/CStrataRuntimeShims"
     ),
     // Shared Layer-2 Adaptive Foundation for StrataCore (Windows/Linux/Android/headless):
     // PlatformCapabilities, AdaptiveShell, AdaptiveTable, AdaptiveActionBar.

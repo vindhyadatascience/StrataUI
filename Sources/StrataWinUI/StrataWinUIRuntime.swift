@@ -87,9 +87,9 @@ public func strata_winui_abi_version() -> UInt32 {
 
 @_cdecl("strata_winui_drain_batch")
 public func strata_winui_drain_batch(_ sessionID: UInt64) -> UnsafeMutablePointer<CChar>? {
-    let json: String? = MainActor.assumeIsolated {
+    let json: String? = StrataUIThread.withUIThread {
         StrataWinUISessionRegistry.shared.drainBatchJSON(sessionID: sessionID)
-    }
+    } ?? nil
     return json.map(allocateWinUICString)
 }
 
@@ -100,18 +100,18 @@ public func strata_winui_dispatch_event(
 ) -> UnsafeMutablePointer<CChar>? {
     guard let eventJSON else { return nil }
     let jsonStr = String(cString: eventJSON)
-    let diff: String? = MainActor.assumeIsolated {
+    let diff: String? = StrataUIThread.withUIThread {
         StrataWinUISessionRegistry.shared.dispatchEventJSON(
             sessionID: sessionID,
             eventJSON: jsonStr
         )
-    }
+    } ?? nil
     return diff.map(allocateWinUICString)
 }
 
 @_cdecl("strata_winui_destroy_session")
 public func strata_winui_destroy_session(_ sessionID: UInt64) {
-    MainActor.assumeIsolated {
+    _ = StrataUIThread.withUIThread {
         StrataWinUISessionRegistry.shared.destroySession(id: sessionID)
     }
 }
