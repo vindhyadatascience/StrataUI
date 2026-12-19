@@ -57,6 +57,11 @@ nonisolated private func buildViews() -> Int {
     keep(Text("Base").alert("Title", isPresented: flag) { Button("OK") {} })
     keep(Text("Base").sheet(isPresented: flag) { Text("Sheet") })
     keep(ErrorType().button)
+    // Added on main in "Wave A" (strata-7f4.7/.8/.9) and Pass 7.
+    keep(List(Row.allCases) { Text($0.rawValue) })
+    keep(List(Row.allCases, id: \.self) { Text($0.rawValue) })
+    keep(Text(0.25, format: .percent))
+    keep(Color(red: 1, green: 0, blue: 0))
     return built
 }
 
@@ -65,6 +70,6 @@ struct NonisolatedViewInitTests {
     @Test func viewsBuildOutsideTheMainActor() async {
         // Run off the main actor to prove construction needs no isolation.
         let count = await Task.detached { buildViews() }.value
-        #expect(count == 34)
+        #expect(count == 38)
     }
 }

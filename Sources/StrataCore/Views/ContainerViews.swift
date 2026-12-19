@@ -217,7 +217,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = content()
     }
 
-    public init<Data: RandomAccessCollection, RowContent: View>(
+    nonisolated public init<Data: RandomAccessCollection, RowContent: View>(
         _ data: Data,
         @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
     ) where SelectionValue == Never, Data.Element: Identifiable, Content == ForEach<Data, Data.Element.ID, RowContent> {
@@ -225,7 +225,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, content: rowContent)
     }
 
-    public init<Data: RandomAccessCollection, ID: Hashable, RowContent: View>(
+    nonisolated public init<Data: RandomAccessCollection, ID: Hashable, RowContent: View>(
         _ data: Data,
         id: KeyPath<Data.Element, ID>,
         @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
@@ -234,7 +234,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, id: id, content: rowContent)
     }
 
-    public init<Data: RandomAccessCollection, RowContent: View>(
+    nonisolated public init<Data: RandomAccessCollection, RowContent: View>(
         _ data: Data,
         selection: Binding<SelectionValue?>,
         @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
@@ -243,7 +243,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, content: rowContent)
     }
 
-    public init<Data: RandomAccessCollection, ID: Hashable, RowContent: View>(
+    nonisolated public init<Data: RandomAccessCollection, ID: Hashable, RowContent: View>(
         _ data: Data,
         id: KeyPath<Data.Element, ID>,
         selection: Binding<SelectionValue?>,
@@ -253,7 +253,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, id: id, content: rowContent)
     }
 
-    public init<Data: RandomAccessCollection, RowContent: View>(
+    nonisolated public init<Data: RandomAccessCollection, RowContent: View>(
         _ data: Data,
         selection: Binding<Set<SelectionValue>>,
         @ViewBuilder rowContent: @escaping @MainActor (Data.Element) -> RowContent
@@ -262,7 +262,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, content: rowContent)
     }
 
-    public init<Data: RandomAccessCollection, ID: Hashable, RowContent: View>(
+    nonisolated public init<Data: RandomAccessCollection, ID: Hashable, RowContent: View>(
         _ data: Data,
         id: KeyPath<Data.Element, ID>,
         selection: Binding<Set<SelectionValue>>,
@@ -272,7 +272,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, id: id, content: rowContent)
     }
 
-    public init<C: MutableCollection & RandomAccessCollection, RowContent: View>(
+    nonisolated public init<C: MutableCollection & RandomAccessCollection, RowContent: View>(
         _ data: Binding<C>,
         @ViewBuilder rowContent: @escaping (Binding<C.Element>) -> RowContent
     ) where SelectionValue == Never, C.Element: Identifiable, Content == ForEach<[_IndexedBindingElement<C.Index, C.Element.ID>], C.Element.ID, RowContent> {
@@ -280,7 +280,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, content: rowContent)
     }
 
-    public init<C: MutableCollection & RandomAccessCollection, ID: Hashable, RowContent: View>(
+    nonisolated public init<C: MutableCollection & RandomAccessCollection, ID: Hashable, RowContent: View>(
         _ data: Binding<C>,
         id: KeyPath<C.Element, ID>,
         @ViewBuilder rowContent: @escaping (Binding<C.Element>) -> RowContent

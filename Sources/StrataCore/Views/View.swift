@@ -236,7 +236,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         self.content = content
     }
 
-    public init<C: MutableCollection & RandomAccessCollection>(
+    nonisolated public init<C: MutableCollection & RandomAccessCollection>(
         _ data: Binding<C>,
         id: KeyPath<C.Element, ID>,
         @ViewBuilder content: @escaping (Binding<C.Element>) -> Content
@@ -271,7 +271,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         }
     }
 
-    public init<C: MutableCollection & RandomAccessCollection>(
+    nonisolated public init<C: MutableCollection & RandomAccessCollection>(
         _ data: Binding<C>,
         @ViewBuilder content: @escaping (Binding<C.Element>) -> Content
     ) where Data == [_IndexedBindingElement<C.Index, ID>], C.Element: Identifiable, C.Element.ID == ID {

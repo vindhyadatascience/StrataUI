@@ -410,15 +410,15 @@ public struct Spacer: _BuiltinView {
 public struct Color: Equatable, Hashable, Sendable {
     public let value: ColorValue
 
-    public init(_ value: ColorValue) {
+    nonisolated public init(_ value: ColorValue) {
         self.value = value
     }
 
-    public init(red: Double, green: Double, blue: Double, opacity: Double = 1.0) {
+    nonisolated public init(red: Double, green: Double, blue: Double, opacity: Double = 1.0) {
         self.value = .rgba(red: red, green: green, blue: blue, opacity: opacity)
     }
 
-    public init(white: Double, opacity: Double = 1.0) {
+    nonisolated public init(white: Double, opacity: Double = 1.0) {
         self.value = .rgba(red: white, green: white, blue: white, opacity: opacity)
     }
 

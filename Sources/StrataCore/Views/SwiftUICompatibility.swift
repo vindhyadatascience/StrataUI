@@ -1683,19 +1683,19 @@ public struct ScrollGeometry: Equatable, Sendable {
 public struct Namespace: Sendable {
     public struct ID: Equatable, Hashable, Sendable {
         private let rawID: UUID
-        public init() { self.rawID = UUID() }
+        nonisolated public init() { self.rawID = UUID() }
     }
 
     public let wrappedValue: ID
 
-    public init() {
+    nonisolated public init() {
         self.wrappedValue = ID()
     }
 }
 
 public struct MatchedGeometryProperties: OptionSet, Equatable, Hashable, Sendable {
     public let rawValue: UInt32
-    public init(rawValue: UInt32) { self.rawValue = rawValue }
+    nonisolated public init(rawValue: UInt32) { self.rawValue = rawValue }
     public static let position = MatchedGeometryProperties(rawValue: 1 << 0)
     public static let size = MatchedGeometryProperties(rawValue: 1 << 1)
     public static let frame: MatchedGeometryProperties = [.position, .size]
@@ -1712,7 +1712,7 @@ public struct Glass: Equatable, Hashable, Sendable {
     public let tintColor: Color?
     public let isInteractive: Bool
 
-    public init(variant: Variant = .regular, tintColor: Color? = nil, isInteractive: Bool = false) {
+    nonisolated public init(variant: Variant = .regular, tintColor: Color? = nil, isInteractive: Bool = false) {
         self.variant = variant
         self.tintColor = tintColor
         self.isInteractive = isInteractive
@@ -2130,9 +2130,9 @@ public struct NavigationBarItem: Sendable {
 }
 
 public struct NavigationView<Content: View>: View {
-    public let content: Content
+    nonisolated(unsafe) public let content: Content
 
-    public init(@ViewBuilder content: () -> Content) {
+    nonisolated public init(@ViewBuilder content: () -> Content) {
         self.content = content()
     }
 

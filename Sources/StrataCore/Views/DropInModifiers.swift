@@ -138,7 +138,7 @@ public struct Transaction: Equatable, Hashable, Sendable {
     public var animation: Animation?
     public var disablesAnimations: Bool
 
-    public init(animation: Animation? = nil) {
+    nonisolated public init(animation: Animation? = nil) {
         self.animation = animation
         self.disablesAnimations = false
     }
