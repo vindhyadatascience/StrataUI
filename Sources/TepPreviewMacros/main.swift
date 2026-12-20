@@ -25,8 +25,9 @@ import Android
 private let input = __acrt_iob_func(0)
 private let output = __acrt_iob_func(1)
 #else
-private let input = stdin
-private let output = stdout
+// Avoid referencing mutable C globals `stdin`/`stdout` (rejected under Swift 6 on Linux glibc).
+private let input = fdopen(0, "rb")
+private let output = fdopen(1, "wb")
 #endif
 
 /// The newest protocol version this plugin speaks; version 5 added `expandMacroResult`.
