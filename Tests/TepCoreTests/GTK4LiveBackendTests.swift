@@ -183,6 +183,55 @@ struct GTK4LiveBackendTests {
         #expect(parts.content == [contentHandle])
     }
 
+    @Test("GTK4StyleRenderer emits radial-gradient, text-shadow, GTK accelerators, and lazy grid track plans")
+    func styleRendererRadialGradientTextShadowAcceleratorAndLazyGridPlan() {
+        var radialProps = WidgetProperties()
+        radialProps.gradientStops = [
+            GradientStop(color: ColorValue.red, location: 0),
+            GradientStop(color: ColorValue.blue, location: 1),
+        ]
+        let radialCSS = GTK4StyleRenderer.cssRules(for: radialProps, handle: WidgetHandle(rawValue: 70), kind: .radialGradient)
+        #expect(radialCSS.contains("radial-gradient("))
+
+        var textShadowProps = WidgetProperties()
+        textShadowProps.shadowRadius = 4
+        textShadowProps.shadowX = 1
+        textShadowProps.shadowY = 2
+        textShadowProps.shadowColor = .black
+        let textShadowCSS = GTK4StyleRenderer.cssRules(for: textShadowProps, handle: WidgetHandle(rawValue: 71), kind: .text)
+        #expect(textShadowCSS.contains("text-shadow: 1px 2px 4px"))
+        let boxShadowCSS = GTK4StyleRenderer.cssRules(for: textShadowProps, handle: WidgetHandle(rawValue: 72), kind: .vStack)
+        #expect(boxShadowCSS.contains("box-shadow: 1px 2px 4px"))
+
+        let accel = GTK4StyleRenderer.gtkAccelerator(
+            for: KeyboardShortcutDescriptor(key: "r", modifiers: [.command, .shift])
+        )
+        #expect(accel == "<Control><Shift>r")
+        let returnAccel = GTK4StyleRenderer.gtkAccelerator(
+            for: KeyboardShortcutDescriptor(key: "\r", modifiers: .command)
+        )
+        #expect(returnAccel == "<Control>Return")
+
+        let adaptivePlan = GTK4StyleRenderer.lazyGridTrackPlan(
+            specs: ["adaptive:80:160"],
+            fallbackCount: nil,
+            availableSize: 300,
+            spacing: 8
+        )
+        #expect(adaptivePlan.trackCount == 3)
+        #expect(adaptivePlan.isHomogeneous == true)
+
+        let fixedPlan = GTK4StyleRenderer.lazyGridTrackPlan(
+            specs: ["fixed:90", "flexible:10:10000"],
+            fallbackCount: nil,
+            availableSize: 300,
+            spacing: 8
+        )
+        #expect(fixedPlan.trackCount == 2)
+        #expect(fixedPlan.fixedTrackSizes == [90, nil])
+        #expect(fixedPlan.isHomogeneous == false)
+    }
+
     #if os(Linux)
     @Test("Live GTK4 + libadwaita widgets mount, emit GObject signals, and patch state end-to-end")
     func liveGTK4SignalRoundTrip() {
@@ -236,7 +285,8 @@ struct GTK4LiveBackendTests {
 
         #expect(backend.liveWidgetTypeName(for: labelHandle) == "GtkLabel")
         #expect(backend.liveWidgetTypeName(for: buttonHandle) == "GtkButton")
-        #expect(backend.liveWidgetTypeName(for: switchHandle) == "GtkSwitch")
+        #expect(backend.liveWidgetTypeName(for: switchHandle) == "GtkBox")
+        #expect(backend.liveToggleLabelText(for: switchHandle) == "Active")
         #expect(backend.liveWidgetTypeName(for: entryHandle) == "GtkEntry")
 
         #expect(backend.liveLabelText(for: labelHandle) == "Count: 0 | off | init")
@@ -1041,6 +1091,439 @@ struct GTK4LiveBackendTests {
         #expect(backend.livePopoverIsVisible(for: contextHost) == false)
         backend.emitNativeContextMenuOpen(for: contextHost)
         #expect(backend.livePopoverIsVisible(for: contextHost) == true)
+    }
+
+    @Test("Live GTK4 layout: axis-aware Spacer, stack alignment, label wrap/lineLimit, TextField hexpand, fill align, and overflow clip")
+    func liveGTK4LayoutSpacersAlignmentWrapAndOverflow() {
+        struct LayoutView: View {
+            @State private var query = ""
+            var body: some View {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .bottom) {
+                        Text("Left")
+                        Spacer(minLength: 24)
+                        Text("Right")
+                    }
+                    Spacer(minLength: 32)
+                    Text("Long wrapping text line")
+                        .lineLimit(2)
+                    TextField("Search", text: $query)
+                    Text("Stretched")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack {
+                        Text("Rounded card")
+                    }
+                    .cornerRadius(12)
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(LayoutView())
+
+        let root = backend.currentRoot!
+        let rows = backend.children(of: root)
+        #expect(rows.count == 6)
+
+        // HStack spacer expands horizontally only; children use bottom valign (3)
+        let hStack = rows[0]
+        let hKids = backend.children(of: hStack)
+        #expect(hKids.count == 3)
+        #expect(backend.liveWidgetHExpand(for: hKids[1]) == true)
+        #expect(backend.liveWidgetVExpand(for: hKids[1]) == false)
+        #expect(backend.liveWidgetWidthRequest(for: hKids[1]) == 24)
+        #expect(backend.liveWidgetVAlignCode(for: hKids[0]) == 3)
+
+        // VStack spacer expands vertically only with height_request == minLength
+        let vSpacer = rows[1]
+        #expect(backend.liveWidgetHExpand(for: vSpacer) == false)
+        #expect(backend.liveWidgetVExpand(for: vSpacer) == true)
+        #expect(backend.liveWidgetHeightRequest(for: vSpacer) == 32)
+
+        // Label wrap + lineLimit + VStack leading cross-axis alignment (1)
+        let wrappedLabel = rows[2]
+        #expect(backend.liveLabelWrap(for: wrappedLabel) == true)
+        #expect(backend.liveLabelLines(for: wrappedLabel) == 2)
+        #expect(backend.liveWidgetHAlignCode(for: wrappedLabel) == 1)
+
+        // TextField defaults to hexpand=true
+        let textField = rows[3]
+        #expect(backend.liveWidgetHExpand(for: textField) == true)
+
+        // maxWidth: .infinity uses GTK_ALIGN_FILL (0)
+        let stretched = rows[4]
+        #expect(backend.liveWidgetHExpand(for: stretched) == true)
+        #expect(backend.liveWidgetHAlignCode(for: stretched) == 0)
+
+        // Rounded container clips overflow via GTK_OVERFLOW_HIDDEN (not invalid CSS overflow)
+        let card = rows[5]
+        #expect(backend.liveWidgetOverflowHidden(for: card) == true)
+        #expect(backend.liveWidgetOverflowHidden(for: wrappedLabel) == false)
+    }
+
+    @Test("Live GTK4 Grid/GridRow and LazyVGrid attach children to real GtkGrid tracks")
+    func liveGTK4GridAndLazyVGridPlacement() {
+        struct GridsView: View {
+            var body: some View {
+                VStack {
+                    Grid(horizontalSpacing: 10, verticalSpacing: 6) {
+                        GridRow {
+                            Text("A1")
+                            Text("B1")
+                        }
+                        Divider()
+                        GridRow {
+                            Text("A2")
+                            Text("B2")
+                        }
+                    }
+                    LazyVGrid(columns: [
+                        GridItem(.flexible()),
+                        GridItem(.flexible()),
+                        GridItem(.flexible())
+                    ], spacing: 8) {
+                        Text("0")
+                        Text("1")
+                        Text("2")
+                        Text("3")
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 80))], spacing: 8) {
+                        Text("X0")
+                        Text("X1")
+                        Text("X2")
+                        Text("X3")
+                    }
+                    .frame(width: 300)
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(GridsView())
+
+        let root = backend.currentRoot!
+        let sections = backend.children(of: root)
+        #expect(sections.count == 3)
+
+        // 1. Static Grid with GridRows + spanning Divider
+        let gridHandle = sections[0]
+        #expect(backend.liveWidgetTypeName(for: gridHandle) == "GtkGrid")
+        #expect(backend.liveGridChildCount(for: gridHandle) == 5)
+        let gridRows = backend.children(of: gridHandle)
+        let row0Cells = backend.children(of: gridRows[0])
+        let dividerHandle = gridRows[1]
+        let row2Cells = backend.children(of: gridRows[2])
+
+        let posA1 = backend.liveGridQueryChild(row0Cells[0], in: gridHandle)
+        let posB1 = backend.liveGridQueryChild(row0Cells[1], in: gridHandle)
+        let posDiv = backend.liveGridQueryChild(dividerHandle, in: gridHandle)
+        let posA2 = backend.liveGridQueryChild(row2Cells[0], in: gridHandle)
+        let posB2 = backend.liveGridQueryChild(row2Cells[1], in: gridHandle)
+
+        #expect(posA1?.col == 0 && posA1?.row == 0 && posA1?.width == 1)
+        #expect(posB1?.col == 1 && posB1?.row == 0 && posB1?.width == 1)
+        #expect(posDiv?.col == 0 && posDiv?.row == 1 && posDiv?.width == 2)
+        #expect(posA2?.col == 0 && posA2?.row == 2 && posA2?.width == 1)
+        #expect(posB2?.col == 1 && posB2?.row == 2 && posB2?.width == 1)
+
+        // 2. LazyVGrid with 3 flexible columns
+        let flexGrid = sections[1]
+        #expect(backend.liveWidgetTypeName(for: flexGrid) == "GtkGrid")
+        let flexKids = backend.children(of: flexGrid)
+        #expect(backend.liveGridQueryChild(flexKids[0], in: flexGrid)?.col == 0)
+        #expect(backend.liveGridQueryChild(flexKids[2], in: flexGrid)?.col == 2)
+        let pos3 = backend.liveGridQueryChild(flexKids[3], in: flexGrid)
+        #expect(pos3?.col == 0 && pos3?.row == 1)
+
+        // 3. LazyVGrid with adaptive(minimum: 80) in 300pt width -> 3 columns
+        let adaptiveGrid = sections[2]
+        let adaptiveKids = backend.children(of: adaptiveGrid)
+        let posX3 = backend.liveGridQueryChild(adaptiveKids[3], in: adaptiveGrid)
+        #expect(posX3?.col == 0 && posX3?.row == 1)
+    }
+
+    @Test("Live GTK4 Table supports sortable headers, row selection highlight, keyboard navigation, and column customization")
+    func liveGTK4TableSortSelectionKeyboardNavAndColumnCustomization() {
+        struct Entry: Identifiable {
+            let id: Int
+            let name: String
+            let size: Int
+        }
+
+        struct InteractiveTableView: View {
+            let rows = [
+                Entry(id: 1, name: "Charlie", size: 30),
+                Entry(id: 2, name: "Alpha", size: 10),
+                Entry(id: 3, name: "Bravo", size: 20),
+            ]
+            @State private var selection: Int? = nil
+            @State private var sortOrder: [TableSortDescriptor<Entry>] = []
+            @State private var customization = TableColumnCustomization<Entry>()
+
+            var body: some View {
+                VStack {
+                    Text("Selected: \(selection.map(String.init) ?? "none")")
+                    Table(rows, selection: $selection, sortOrder: $sortOrder, columnCustomization: $customization) {
+                        TableColumn("Name", value: \.name)
+                            .customizationID("name")
+                        TableColumn("Size", value: \.size) { item in
+                            Text("\(item.size) KB")
+                        }
+                        .width(min: 80)
+                        .customizationID("size")
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(InteractiveTableView())
+
+        let root = backend.currentRoot!
+        let children = backend.children(of: root)
+        let statusLabel = children[0]
+        let tableHandle = children[1]
+
+        // 1. Sortable headers start unsorted, click toggles ▲ then ▼
+        #expect(backend.liveTableHeaderButtonLabels(for: tableHandle) == ["Name", "Size"])
+        backend.emitNativeTableHeaderSort(for: tableHandle, columnIndex: 0)
+        #expect(backend.liveTableHeaderButtonLabels(for: tableHandle) == ["Name ▲", "Size"])
+        let sortedFirstRowCells = backend.children(of: backend.children(of: tableHandle)[0])
+        #expect(backend.liveLabelText(for: sortedFirstRowCells[0]) == "Alpha")
+
+        backend.emitNativeTableHeaderSort(for: tableHandle, columnIndex: 0)
+        #expect(backend.liveTableHeaderButtonLabels(for: tableHandle) == ["Name ▼", "Size"])
+        let descFirstRowCells = backend.children(of: backend.children(of: tableHandle)[0])
+        #expect(backend.liveLabelText(for: descFirstRowCells[0]) == "Charlie")
+
+        // 2. Row click selects row and adds accent highlight
+        let rowHandles = backend.children(of: tableHandle)
+        backend.emitNativeTableRowClick(for: rowHandles[0])
+        #expect(backend.liveLabelText(for: statusLabel) == "Selected: 1")
+        #expect(backend.liveTableRowHasSelectedStyle(for: backend.children(of: tableHandle)[0]) == true)
+
+        // 3. Keyboard Down arrow moves selection to next row (Bravo -> id 3), End moves to last (Alpha -> id 2)
+        #expect(backend.emitNativeTableKeyPress(for: tableHandle, keyval: 0xFF54) == true)
+        #expect(backend.liveLabelText(for: statusLabel) == "Selected: 3")
+        #expect(backend.emitNativeTableKeyPress(for: tableHandle, keyval: 0xFF57) == true)
+        #expect(backend.liveLabelText(for: statusLabel) == "Selected: 2")
+        #expect(backend.emitNativeTableKeyPress(for: tableHandle, keyval: 0xFF50) == true)
+        #expect(backend.liveLabelText(for: statusLabel) == "Selected: 1")
+
+        // 4. Column visibility customization toggles Size column off and back on
+        backend.emitNativeTableColumnToggle(for: tableHandle, columnID: "size")
+        #expect(backend.liveTableHeaderButtonLabels(for: tableHandle) == ["Name ▼"])
+        backend.emitNativeTableColumnToggle(for: tableHandle, columnID: "size")
+        #expect(backend.liveTableHeaderButtonLabels(for: tableHandle) == ["Name ▼", "Size"])
+    }
+
+    @Test("Live GTK4 accessibility sets label, description, dynamic value, widget name, and recursive hidden")
+    func liveGTK4AccessibilityPropertiesAndRecursiveHidden() {
+        struct A11yView: View {
+            @State private var volume = 40
+            var body: some View {
+                VStack {
+                    Button("Raise") { volume += 10 }
+                        .accessibilityLabel("Volume control")
+                        .accessibilityHint("Increases playback volume")
+                        .accessibilityValue("\(volume)%")
+                        .accessibilityIdentifier("vol_btn")
+                    VStack {
+                        Text("Decorative text")
+                        Button("Decorative button") {}
+                    }
+                    .accessibilityHidden(true)
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(A11yView())
+
+        let root = backend.currentRoot!
+        let items = backend.children(of: root)
+        let btn = items[0]
+        let hiddenGroup = items[1]
+        let hiddenKids = backend.children(of: hiddenGroup)
+
+        #expect(backend.liveAccessibilityLabel(for: btn) == "Volume control")
+        #expect(backend.liveAccessibilityDescription(for: btn) == "Increases playback volume")
+        #expect(backend.liveAccessibilityValue(for: btn) == "40%")
+        #expect(backend.liveAccessibilityIdentifier(for: btn) == "vol_btn")
+        #expect(backend.liveAccessibilityHidden(for: btn) == false)
+
+        backend.emitNativeClick(for: btn)
+        #expect(backend.liveAccessibilityValue(for: btn) == "50%")
+
+        #expect(backend.liveAccessibilityHidden(for: hiddenGroup) == true)
+        #expect(backend.liveAccessibilityHidden(for: hiddenKids[0]) == true)
+        #expect(backend.liveAccessibilityHidden(for: hiddenKids[1]) == true)
+    }
+
+    @Test("Live GTK4 controls: segmented/inline Picker, GtkPicture Image, TextEditor, Stepper, DisclosureGroup, SplitView, and List selection")
+    func liveGTK4ControlsPickerStylesPictureTextEditorStepperDisclosureSplitAndList() {
+        let png1x1 = Data([
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+            0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41,
+            0x54, 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0,
+            0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99,
+            0x3D, 0x1D, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
+            0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ])
+
+        struct RichControlsView: View {
+            let png: Data
+            @State private var seg = "a"
+            @State private var radio = "one"
+            @State private var notes = "Initial"
+            @State private var stepVal = 2
+            @State private var expanded = false
+            @State private var splitVis: NavigationSplitViewVisibility = .detailOnly
+
+            var body: some View {
+                VStack {
+                    Text("State: \(seg)|\(radio)|\(notes)|\(stepVal)|\(expanded ? "open" : "closed")")
+                    Picker("Seg", selection: $seg) {
+                        Text("A").tag("a")
+                        Text("B").tag("b")
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("Radio", selection: $radio) {
+                        Text("One").tag("one")
+                        Text("Two").tag("two")
+                    }
+                    .pickerStyle(.inline)
+                    Image(data: png)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                    TextEditor(text: $notes)
+                    Stepper("Count: \(stepVal)", value: $stepVal, in: 0...10)
+                    DisclosureGroup("Details", isExpanded: $expanded) {
+                        Text("Inner body")
+                    }
+                    NavigationSplitView(columnVisibility: $splitVis) {
+                        Text("Sidebar")
+                    } content: {
+                        Text("Middle")
+                    } detail: {
+                        Text("Detail")
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(RichControlsView(png: png1x1))
+
+        let root = backend.currentRoot!
+        let kids = backend.children(of: root)
+        #expect(kids.count == 8)
+
+        let summary = kids[0]
+        let segPicker = kids[1]
+        let radioPicker = kids[2]
+        let picture = kids[3]
+        let editor = kids[4]
+        let stepper = kids[5]
+        let disclosure = kids[6]
+        let splitView = kids[7]
+
+        #expect(backend.liveWidgetTypeName(for: segPicker) == "GtkBox")
+        #expect(backend.livePickerChildCount(for: segPicker) == 2)
+        #expect(backend.liveWidgetTypeName(for: radioPicker) == "GtkBox")
+        #expect(backend.livePickerChildCount(for: radioPicker) == 2)
+        #expect(backend.liveWidgetTypeName(for: picture) == "GtkPicture")
+        #expect(backend.liveImageHasTexture(for: picture) == true)
+        #expect(backend.liveImageContentFit(for: picture) == "cover")
+        #expect(backend.liveWidgetTypeName(for: editor) == "GtkTextView")
+        #expect(backend.liveTextEditorText(for: editor) == "Initial")
+        #expect(backend.liveStepperValue(for: stepper) == 2.0)
+        #expect(backend.liveDisclosureExpanded(for: disclosure) == false)
+        #expect(backend.liveSplitViewCollapsed(for: splitView) == true)
+
+        backend.emitNativePickerOptionSelect(for: segPicker, index: 1)
+        backend.emitNativePickerOptionSelect(for: radioPicker, index: 1)
+        backend.emitNativeTextEditorEdit(for: editor, text: "Updated")
+        backend.emitNativeStepperValue(for: stepper, value: 5.0)
+        backend.emitNativeDisclosureToggle(for: disclosure, expanded: true)
+
+        #expect(backend.liveLabelText(for: summary) == "State: b|two|Updated|5|open")
+        #expect(backend.liveDisclosureExpanded(for: disclosure) == true)
+    }
+
+    @Test("Live GTK4 shortcuts, drag/drop controllers, long-press, keyPress, and withAnimation batch CSS")
+    func liveGTK4ShortcutsGesturesDragDropAndBatchAnimation() {
+        struct MotionAndInputView: View {
+            @State private var longPresses = 0
+            @State private var keyHits = 0
+            @State private var highlighted = false
+
+            var body: some View {
+                VStack {
+                    Text("LP: \(longPresses) | Keys: \(keyHits) | Hi: \(highlighted ? "yes" : "no")")
+                    Button("Refresh") {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            highlighted.toggle()
+                        }
+                    }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    Text("Drag me")
+                        .draggable("payload-42")
+                        .onLongPressGesture {
+                            longPresses += 1
+                        }
+                    Text("Drop zone")
+                        .dropDestination(for: String.self) { _, _ in true }
+                        .onKeyPress { _ in
+                            keyHits += 1
+                            return .handled
+                        }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(MotionAndInputView())
+
+        let root = backend.currentRoot!
+        let kids = backend.children(of: root)
+        let status = kids[0]
+        let btn = kids[1]
+        let longPressWrapper = kids[2]
+        let dragTextNode = backend.children(of: longPressWrapper)[0]
+        let keyPressWrapper = kids[3]
+        let dropWrapper = backend.children(of: keyPressWrapper)[0]
+
+        #expect(backend.liveShortcutAccel(for: btn) == "<Control><Shift>r")
+        #expect(backend.liveDragPayload(for: dragTextNode) == "payload-42")
+        #expect(backend.liveHasDropTarget(for: dropWrapper) == true)
+
+        backend.emitNativeLongPress(for: longPressWrapper)
+        #expect(backend.emitNativeKeyPress(for: keyPressWrapper, keyval: 0x0061) == true) // 'a'
+        backend.emitNativeClick(for: btn)
+
+        #expect(backend.liveLabelText(for: status) == "LP: 1 | Keys: 1 | Hi: yes")
     }
 
     private func findFirstWidget(
