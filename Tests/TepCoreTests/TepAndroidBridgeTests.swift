@@ -755,6 +755,68 @@ struct TepAndroidBridgeTests {
         #expect(widgets.contains { $0.kind == "vSplitView" })
     }
 
+    @Test("tepui_android_set_size_class syncs horizontal/vertical size classes live without losing @State and wire encodes helpText")
+    func androidSizeClassSyncAndHelpText() throws {
+        struct AdaptiveProbe: View {
+            @Environment(\.horizontalSizeClass) private var hClass
+            @Environment(\.verticalSizeClass) private var vClass
+            @State private var count = 0
+
+            var body: some View {
+                VStack {
+                    Text("Size: \(hClass == .regular ? "R" : "C")/\(vClass == .regular ? "R" : "C") Count:\(count)")
+                    Button("Bump") { count += 1 }
+                        .help("Increment counter")
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession(
+            environment: {
+                var env = EnvironmentValues()
+                env.horizontalSizeClass = .compact
+                env.verticalSizeClass = .regular
+                return env
+            }()
+        ) {
+            AdaptiveProbe()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let initialPtr = try #require(tepui_android_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        tepui_android_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+        let buttonMutation = try #require(initialBatch.mutations.first { $0.widget?.kind == "button" })
+        #expect(buttonMutation.widget?.helpText == "Increment counter")
+        #expect(initialBatch.mutations.contains { $0.widget?.text == "Size: C/R Count:0" })
+
+        // Bump @State before resizing
+        let clickEvent = try String(
+            decoding: JSONEncoder().encode(WireInboundEvent(type: .click, handle: try #require(buttonMutation.handle))),
+            as: UTF8.self
+        )
+        let clickPtr = try #require(clickEvent.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        let clickJSON = String(cString: clickPtr)
+        tepui_android_string_free(clickPtr)
+        let clickBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(clickJSON.utf8))
+        #expect(clickBatch.mutations.contains { $0.widget?.text == "Size: C/R Count:1" })
+
+        // Resize to tablet/desktop (regular x regular) -> @State Count:1 must survive!
+        let regularPtr = try #require(tepui_android_set_size_class(sessionID, 1, 1))
+        let regularJSON = String(cString: regularPtr)
+        tepui_android_string_free(regularPtr)
+        let regularBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(regularJSON.utf8))
+        #expect(regularBatch.mutations.contains { $0.widget?.text == "Size: R/R Count:1" })
+
+        // Resize to phone landscape (regular x compact)
+        let landscapePtr = try #require(tepui_android_set_size_class(sessionID, 1, 0))
+        let landscapeJSON = String(cString: landscapePtr)
+        tepui_android_string_free(landscapePtr)
+        let landscapeBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(landscapeJSON.utf8))
+        #expect(landscapeBatch.mutations.contains { $0.widget?.text == "Size: R/C Count:1" })
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through TepAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {

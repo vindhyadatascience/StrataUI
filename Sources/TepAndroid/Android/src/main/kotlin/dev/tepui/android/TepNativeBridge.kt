@@ -14,6 +14,7 @@ interface TepEventBridge {
     fun onFocusChanged(handle: Long, isFocused: Boolean)
     fun onDrop(handle: Long, items: List<String>) {}
     fun onHoverChanged(handle: Long, isHovering: Boolean) {}
+    fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
 }
 
 /**
@@ -68,6 +69,7 @@ class TepJniBridge(
     external fun nativeDrainBatch(sessionId: Long): String?
     external fun nativeDispatchEvent(sessionId: Long, eventJson: String): String?
     external fun nativeSetColorScheme(sessionId: Long, isDark: Boolean): String?
+    external fun nativeSetSizeClass(sessionId: Long, horizontalRegular: Boolean, verticalRegular: Boolean): String?
     external fun nativeDestroySession(sessionId: Long)
     external fun nativeSetWakeupCallback(callback: Runnable?)
 
@@ -93,6 +95,15 @@ class TepJniBridge(
      */
     fun setColorScheme(isDark: Boolean) {
         nativeSetColorScheme(sessionId, isDark)?.let(store::applyMutationBatchJson)
+    }
+
+    /**
+     * Syncs the host window's adaptive size classes into Swift's
+     * `@Environment(\.horizontalSizeClass)` and `@Environment(\.verticalSizeClass)`
+     * and applies any resulting widget mutations to [store].
+     */
+    override fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {
+        nativeSetSizeClass(sessionId, horizontalRegular, verticalRegular)?.let(store::applyMutationBatchJson)
     }
 
     /**

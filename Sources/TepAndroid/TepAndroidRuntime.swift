@@ -100,6 +100,24 @@ public final class TepAndroidSessionRegistry {
         return json
     }
 
+    public func setSizeClassesJSON(
+        sessionID: UInt64,
+        horizontalIsRegular: Bool,
+        verticalIsRegular: Bool
+    ) -> String? {
+        guard let session = sessions[sessionID] else { return nil }
+        TepUIThread.drainMainQueue()
+        session.reconciler.setSizeClasses(
+            horizontal: horizontalIsRegular ? .regular : .compact,
+            vertical: verticalIsRegular ? .regular : .compact
+        )
+        guard let data = try? session.backend.drainEncodedBatchJSON(),
+              let json = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return json
+    }
+
     public func destroySession(id: UInt64) {
         if let session = sessions.removeValue(forKey: id) {
             session.reconciler.unmount()
@@ -154,6 +172,22 @@ public func tepui_android_set_color_scheme(
         TepAndroidSessionRegistry.shared.setColorSchemeJSON(
             sessionID: sessionID,
             isDark: isDark != 0
+        )
+    } ?? nil
+    return diff.map(allocateCString)
+}
+
+@_cdecl("tepui_android_set_size_class")
+public func tepui_android_set_size_class(
+    _ sessionID: UInt64,
+    _ horizontalRegular: Int32,
+    _ verticalRegular: Int32
+) -> UnsafeMutablePointer<CChar>? {
+    let diff: String? = TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.setSizeClassesJSON(
+            sessionID: sessionID,
+            horizontalIsRegular: horizontalRegular != 0,
+            verticalIsRegular: verticalRegular != 0
         )
     } ?? nil
     return diff.map(allocateCString)

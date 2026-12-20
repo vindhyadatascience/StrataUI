@@ -16,6 +16,7 @@ typedef uint32_t (*tepui_abi_version_fn)(void);
 typedef char *(*tepui_drain_batch_fn)(uint64_t);
 typedef char *(*tepui_dispatch_event_fn)(uint64_t, const char *);
 typedef char *(*tepui_set_color_scheme_fn)(uint64_t, int32_t);
+typedef char *(*tepui_set_size_class_fn)(uint64_t, int32_t, int32_t);
 typedef void (*tepui_destroy_session_fn)(uint64_t);
 typedef void (*tepui_set_wakeup_callback_fn)(tepui_android_wakeup_callback_t, void *);
 typedef void (*tepui_string_free_fn)(char *);
@@ -26,6 +27,7 @@ static tepui_abi_version_fn g_fn_abi_version = NULL;
 static tepui_drain_batch_fn g_fn_drain_batch = NULL;
 static tepui_dispatch_event_fn g_fn_dispatch_event = NULL;
 static tepui_set_color_scheme_fn g_fn_set_color_scheme = NULL;
+static tepui_set_size_class_fn g_fn_set_size_class = NULL;
 static tepui_destroy_session_fn g_fn_destroy_session = NULL;
 static tepui_set_wakeup_callback_fn g_fn_set_wakeup_callback = NULL;
 static tepui_string_free_fn g_fn_string_free = NULL;
@@ -75,6 +77,8 @@ static int tepui_bind_library_name(const char *lib_name) {
         (tepui_dispatch_event_fn)dlsym(handle, "tepui_android_dispatch_event");
     tepui_set_color_scheme_fn color_scheme_fn =
         (tepui_set_color_scheme_fn)dlsym(handle, "tepui_android_set_color_scheme");
+    tepui_set_size_class_fn size_class_fn =
+        (tepui_set_size_class_fn)dlsym(handle, "tepui_android_set_size_class");
     tepui_destroy_session_fn destroy_fn =
         (tepui_destroy_session_fn)dlsym(handle, "tepui_android_destroy_session");
     tepui_set_wakeup_callback_fn wakeup_fn =
@@ -92,6 +96,7 @@ static int tepui_bind_library_name(const char *lib_name) {
     g_fn_drain_batch = drain_fn;
     g_fn_dispatch_event = dispatch_fn;
     g_fn_set_color_scheme = color_scheme_fn;
+    g_fn_set_size_class = size_class_fn;
     g_fn_destroy_session = destroy_fn;
     g_fn_set_wakeup_callback = wakeup_fn;
     g_fn_string_free = free_fn;
@@ -112,6 +117,10 @@ static char *call_dispatch_event(uint64_t session_id, const char *event_json) {
 
 static char *call_set_color_scheme(uint64_t session_id, int32_t is_dark) {
     return g_fn_set_color_scheme ? g_fn_set_color_scheme(session_id, is_dark) : NULL;
+}
+
+static char *call_set_size_class(uint64_t session_id, int32_t horizontal_regular, int32_t vertical_regular) {
+    return g_fn_set_size_class ? g_fn_set_size_class(session_id, horizontal_regular, vertical_regular) : NULL;
 }
 
 static void call_destroy_session(uint64_t session_id) {
@@ -271,6 +280,10 @@ static char *call_set_color_scheme(uint64_t session_id, int32_t is_dark) {
     return tepui_android_set_color_scheme(session_id, is_dark);
 }
 
+static char *call_set_size_class(uint64_t session_id, int32_t horizontal_regular, int32_t vertical_regular) {
+    return tepui_android_set_size_class(session_id, horizontal_regular, vertical_regular);
+}
+
 static void call_destroy_session(uint64_t session_id) {
     tepui_android_destroy_session(session_id);
 }
@@ -342,6 +355,28 @@ Java_dev_tepui_android_TepJniBridge_nativeSetColorScheme(
 ) {
     (void)thiz;
     char *diff_json = call_set_color_scheme((uint64_t)session_id, is_dark ? 1 : 0);
+    if (!diff_json) {
+        return NULL;
+    }
+    jstring result = (*env)->NewStringUTF(env, diff_json);
+    call_string_free(diff_json);
+    return result;
+}
+
+JNIEXPORT jstring JNICALL
+Java_dev_tepui_android_TepJniBridge_nativeSetSizeClass(
+    JNIEnv *env,
+    jobject thiz,
+    jlong session_id,
+    jboolean horizontal_regular,
+    jboolean vertical_regular
+) {
+    (void)thiz;
+    char *diff_json = call_set_size_class(
+        (uint64_t)session_id,
+        horizontal_regular ? 1 : 0,
+        vertical_regular ? 1 : 0
+    );
     if (!diff_json) {
         return NULL;
     }

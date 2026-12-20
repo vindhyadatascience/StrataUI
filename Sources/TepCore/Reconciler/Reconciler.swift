@@ -41,6 +41,26 @@ public final class Reconciler {
         }
     }
 
+    /// Dynamically updates `@Environment(\.horizontalSizeClass)` and
+    /// `@Environment(\.verticalSizeClass)` when the host window resizes or rotates,
+    /// re-reconciling the live tree in place without losing `@State`.
+    public func setSizeClasses(
+        horizontal: UserInterfaceSizeClass,
+        vertical: UserInterfaceSizeClass
+    ) {
+        guard rootEnvironment.horizontalSizeClass != horizontal
+                || rootEnvironment.verticalSizeClass != vertical else {
+            return
+        }
+        rootEnvironment.horizontalSizeClass = horizontal
+        rootEnvironment.verticalSizeClass = vertical
+        if let rootNode {
+            rootNode.environment = rootEnvironment
+            rootNode.markDirty()
+            flushIfNeeded()
+        }
+    }
+
     /// Mounts a root SwiftUI view onto the backend, creating its live native widget tree.
     public func mount<V: View>(_ rootView: V) {
         if let existing = rootNode {

@@ -862,4 +862,70 @@ class TepStoreTest {
         assertEquals(0.25f, stops[1].first, 0.001f)
         assertEquals(1.0f, stops[2].first, 0.001f)
     }
+
+    @Test
+    fun desktopTier1ShortcutsTableKeyboardAdaptiveBreakpointsAndHelpText() {
+        val store = TepStore()
+        val batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            { "op": "create", "handle": 200, "widget": { "kind": "vstack", "commandMenuRole": "bar" } },
+            { "op": "create", "handle": 201, "widget": { "kind": "menu", "title": "File", "commandMenuRole": "menu" } },
+            { "op": "create", "handle": 202, "widget": { "kind": "button", "title": "Save", "helpText": "Save document", "acceleratorKey": "s", "acceleratorModifiers": ["Ctrl"] } },
+            { "op": "create", "handle": 203, "widget": { "kind": "button", "title": "Refresh", "acceleratorKey": "r", "acceleratorModifiers": [] } },
+            { "op": "create", "handle": 204, "widget": { "kind": "button", "title": "Disabled", "isDisabled": true, "acceleratorKey": "d", "acceleratorModifiers": ["Ctrl"] } },
+            { "op": "create", "handle": 205, "widget": { "kind": "navigationStack", "canGoBack": true } },
+            { "op": "create", "handle": 206, "widget": { "kind": "sheet", "isPresented": true } },
+            { "op": "setChildren", "handle": 201, "children": [202, 203, 204] },
+            { "op": "setChildren", "handle": 200, "children": [201, 205, 206] },
+            { "op": "setRoot", "handle": 200 }
+          ]
+        }
+        """.trimIndent()
+
+        store.applyMutationBatchJson(batch)
+
+        assertEquals("Save document", store.nodes[202L]?.helpText)
+
+        // Ctrl+S matches both when unfocused and when a text input is focused
+        assertEquals(202L, matchShortcutNode(store, "s", ctrlOrMeta = true, shift = false, alt = false, isTextInputFocused = false))
+        assertEquals(202L, matchShortcutNode(store, "s", ctrlOrMeta = true, shift = false, alt = false, isTextInputFocused = true))
+        // Unmodified 'r' matches when unfocused, but is blocked when typing inside a TextField
+        assertEquals(203L, matchShortcutNode(store, "r", ctrlOrMeta = false, shift = false, alt = false, isTextInputFocused = false))
+        assertNull(matchShortcutNode(store, "r", ctrlOrMeta = false, shift = false, alt = false, isTextInputFocused = true))
+        // Disabled shortcut is never triggered
+        assertNull(matchShortcutNode(store, "d", ctrlOrMeta = true, shift = false, alt = false, isTextInputFocused = false))
+
+        assertEquals(206L, findDismissableModalHandle(store))
+        assertEquals(205L, findPoppableNavigationStackHandle(store))
+
+        // Android KeyCode & meta mask helpers for Activity.onProvideKeyboardShortcuts
+        assertEquals(android.view.KeyEvent.KEYCODE_S, wireKeyToAndroidKeyCode("s"))
+        assertEquals(android.view.KeyEvent.KEYCODE_ENTER, wireKeyToAndroidKeyCode("return"))
+        assertEquals(
+            android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_SHIFT_ON,
+            wireModifiersToAndroidMetaState(listOf("Ctrl", "Shift")),
+        )
+
+        // Table keyboard navigation (table.keyboard: row 0 -> Down -> Down -> End -> Home)
+        assertEquals(0, computeTableNextFocusIndex(-1, 1000, "down"))
+        assertEquals(1, computeTableNextFocusIndex(0, 1000, "down"))
+        assertEquals(2, computeTableNextFocusIndex(1, 1000, "down"))
+        assertEquals(999, computeTableNextFocusIndex(2, 1000, "end"))
+        assertEquals(998, computeTableNextFocusIndex(999, 1000, "up"))
+        assertEquals(0, computeTableNextFocusIndex(998, 1000, "home"))
+        assertEquals(-1, computeTableNextFocusIndex(0, 0, "down"))
+
+        // Adaptive TabView chrome breakpoints (phone <600, tablet 600..<1360, desktop >=1360)
+        assertEquals(TepTabChromeMode.BottomBar, resolveTabChromeMode(360f, "automatic"))
+        assertEquals(TepTabChromeMode.NavigationRail, resolveTabChromeMode(860f, "automatic"))
+        assertEquals(TepTabChromeMode.PermanentDrawer, resolveTabChromeMode(1360f, "automatic"))
+        assertEquals(TepTabChromeMode.BottomBar, resolveTabChromeMode(1440f, "tabBarOnly"))
+
+        // Window size class sync breakpoints
+        assertEquals(false to true, resolveWindowSizeClasses(360f, 800f))
+        assertEquals(true to true, resolveWindowSizeClasses(860f, 800f))
+        assertEquals(true to false, resolveWindowSizeClasses(832f, 384f))
+    }
 }

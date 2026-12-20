@@ -3,6 +3,8 @@ package dev.tepui.demo
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyboardShortcutGroup
+import android.view.Menu
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -40,6 +42,7 @@ import androidx.lifecycle.ViewModelProvider
 import dev.tepui.android.TepComposeHost
 import dev.tepui.android.TepJniBridge
 import dev.tepui.android.TepStore
+import dev.tepui.android.buildAndroidKeyboardShortcutGroups
 
 internal data class DemoScenario(
     val title: String,
@@ -230,6 +233,17 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         applyIntentSession(intent, forceSwitch = true)
+    }
+
+    override fun onProvideKeyboardShortcuts(
+        data: MutableList<KeyboardShortcutGroup>?,
+        menu: Menu?,
+        deviceId: Int,
+    ) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        if (::sessionViewModel.isInitialized) {
+            data?.addAll(buildAndroidKeyboardShortcutGroups(sessionViewModel.store))
+        }
     }
 
     private fun applyIntentSession(intent: Intent?, forceSwitch: Boolean) {

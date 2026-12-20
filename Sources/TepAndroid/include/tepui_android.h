@@ -38,6 +38,13 @@ char *tepui_android_dispatch_event(uint64_t session_id, const char *event_json);
 /// Must be called on the Android Main Looper thread.
 char *tepui_android_set_color_scheme(uint64_t session_id, int32_t is_dark);
 
+/// Updates the session's live `@Environment(\.horizontalSizeClass)` and
+/// `@Environment(\.verticalSizeClass)` (`!= 0` for `.regular`, `0` for `.compact`)
+/// and returns the minimal resulting diff batch JSON.
+/// Caller must free non-NULL return values with `tepui_android_string_free`.
+/// Must be called on the Android Main Looper thread.
+char *tepui_android_set_size_class(uint64_t session_id, int32_t horizontal_regular, int32_t vertical_regular);
+
 /// Tears down the Swift reconciler session and frees associated native resources.
 void tepui_android_destroy_session(uint64_t session_id);
 

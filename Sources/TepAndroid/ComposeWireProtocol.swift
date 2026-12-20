@@ -129,6 +129,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityValue: String?
     public let accessibilityHidden: Bool?
     public let accessibilityIdentifier: String?
+    public let helpText: String?
     public let navigationTitle: String?
     public let canGoBack: Bool?
     public let navigationDepth: Int?
@@ -261,6 +262,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityValue = p.accessibilityValue
         self.accessibilityHidden = p.accessibilityHidden
         self.accessibilityIdentifier = p.accessibilityIdentifier
+        self.helpText = p.helpText
         self.navigationTitle = p.navigationTitle
         self.canGoBack = p.canGoBack
         self.navigationDepth = p.navigationDepth
