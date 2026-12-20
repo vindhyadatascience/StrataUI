@@ -1335,3 +1335,136 @@ public func tepui_demo_create_android_dropin_session() -> UInt64 {
     } ?? 0
 }
 #endif
+
+private struct ModernCardBadgeKey: ContainerValueKey {
+    static let defaultValue: String = "Standard"
+}
+
+private extension ContainerValues {
+    var modernCardBadge: String {
+        get { self[ModernCardBadgeKey.self] }
+        set { self[ModernCardBadgeKey.self] = newValue }
+    }
+}
+
+/// Interactive demo exercising Pass 9 modern SwiftUI APIs on Android Compose Material 3:
+/// chained shape fill+stroke, lineSpacing, Color.mix/sRGB, Optional: View, and iOS 18
+/// custom container views (Group(sections:) + ContainerValues).
+public struct TepModernSwiftUIDemoView: View {
+    @State private var showBanner = true
+    @State private var highlightCount = 0
+
+    public init() {}
+
+    private var optionalBanner: Text? {
+        showBanner
+            ? Text("Optional<Text> banner active (taps: \(highlightCount))")
+            : nil
+    }
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Modern SwiftUI & Pass 9")
+                    .font(.title2)
+                    .bold()
+
+                Text("Chained Fill + Stroke Shapes & Color.mix")
+                    .font(.headline)
+
+                HStack(spacing: 14) {
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(Color.blue.mix(with: .purple, by: 0.4))
+                        .stroke(Color.orange, lineWidth: 3)
+                        .frame(width: 72, height: 52)
+                    Circle()
+                        .stroke(Color.red, lineWidth: 4)
+                        .fill(Color(.sRGB, red: 0.98, green: 0.82, blue: 0.22, opacity: 1.0))
+                        .frame(width: 52, height: 52)
+                    RoundedRectangle(cornerRadius: 12)
+                        .inset(by: 2)
+                        .fill(Color.teal)
+                        .stroke(Color.blue, lineWidth: 2)
+                        .frame(width: 72, height: 52)
+                }
+
+                Text("Paragraph Line Spacing (10pt)")
+                    .font(.headline)
+
+                Text(AttributedString("This multi-line paragraph uses SwiftUI .lineSpacing(10) mapped directly onto Jetpack Compose Text(lineHeight) so long-form copy breathes cleanly on mobile screens."))
+                    .lineSpacing(10)
+                    .padding(12)
+                    .background(Color.blue.opacity(0.10))
+                    .cornerRadius(10)
+
+                HStack(spacing: 10) {
+                    Button(showBanner ? "Hide Optional" : "Show Optional") {
+                        showBanner.toggle()
+                    }
+                    .buttonStyle(.borderedProminent)
+
+                    Button("Count +1") {
+                        highlightCount += 1
+                    }
+                    .buttonStyle(.bordered)
+                }
+
+                optionalBanner
+                    .padding(10)
+                    .background(Color.green.opacity(0.16))
+                    .cornerRadius(8)
+
+                Text("iOS 18 Custom Container Sections")
+                    .font(.headline)
+
+                Group(sections: TupleView(
+                    Section("Pinned Cards") {
+                        Text("Chained Shapes").containerValue(\.modernCardBadge, "Live")
+                        Text("Custom Sections").containerValue(\.modernCardBadge, "iOS 18")
+                    },
+                    Section("Accessibility") {
+                        ForEach(0..<2) { idx in
+                            Text("Row \(idx + 1) with semantics").containerValue(\.modernCardBadge, "A11y")
+                        }
+                    }
+                )) { sections in
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(sections) { section in
+                            VStack(alignment: .leading, spacing: 6) {
+                                section.header
+                                    .font(.subheadline)
+                                    .bold()
+                                ForEach(section.content) { subview in
+                                    HStack {
+                                        subview
+                                        Spacer()
+                                        Text(subview.containerValues.modernCardBadge)
+                                            .font(.caption)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 3)
+                                            .background(Color.purple.opacity(0.16))
+                                            .cornerRadius(6)
+                                    }
+                                    .padding(10)
+                                    .background(Color.gray.opacity(0.10))
+                                    .cornerRadius(8)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+    }
+}
+
+/// Creates a live Android Compose session hosting `TepModernSwiftUIDemoView`.
+@_cdecl("tepui_demo_create_android_modern_session")
+public func tepui_demo_create_android_modern_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            TepModernSwiftUIDemoView()
+        }
+    } ?? 0
+}

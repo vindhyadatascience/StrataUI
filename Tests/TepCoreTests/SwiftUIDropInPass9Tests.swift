@@ -64,6 +64,27 @@ struct SwiftUIDropInPass9Tests {
         let absent: Text? = nil
         reconciler.mount(absent)
         #expect(!backend.widgets.values.contains { $0.descriptor.kind == .text && $0.descriptor.properties.text == "Hello Optional" })
+
+        struct ToggleOptionalView: View {
+            @State var visible = true
+            var optionalText: Text? { visible ? Text("Banner Live") : nil }
+            var body: some View {
+                VStack {
+                    Button("Toggle") { visible.toggle() }
+                    optionalText.padding(8)
+                }
+            }
+        }
+
+        reconciler.mount(ToggleOptionalView())
+        #expect(backend.widgets.values.contains { $0.descriptor.kind == .text && $0.descriptor.properties.text == "Banner Live" })
+
+        let toggleBtn = backend.widgets.values.first { $0.descriptor.kind == .button }!
+        backend.tap(toggleBtn.handle)
+        #expect(!backend.widgets.values.contains { $0.descriptor.kind == .text && $0.descriptor.properties.text == "Banner Live" })
+
+        backend.tap(toggleBtn.handle)
+        #expect(backend.widgets.values.contains { $0.descriptor.kind == .text && $0.descriptor.properties.text == "Banner Live" })
     }
 
     @Test("FilledShapeView.stroke and StrokedShapeView.fill emit both fill and stroke properties")
@@ -305,6 +326,168 @@ struct SwiftUIDropInPass9Tests {
         cv.pass9CardAccent = .orange
         #expect(cv.pass9CardPinned == true)
         #expect(cv.pass9CardAccent == .orange)
+    }
+    #endif
+
+    @Test("iOS 18 Tab, TabRole.search, TabSection, Button(role: .close/.confirm), and ToolbarSpacer work at runtime")
+    @MainActor
+    func modernTabsButtonRolesAndToolbarSpacer() {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+
+        var closed = false
+        var confirmed = false
+
+        reconciler.mount(VStack {
+            TabView {
+                Tab("Wishlist", systemImage: "rainbow") {
+                    Text("Wishlist Content")
+                }
+                .badge(3)
+                TabSection("More") {
+                    Tab("Goals", systemImage: "star") {
+                        Text("Goals Content")
+                    }
+                    Tab(role: .search) {
+                        Text("Search Content")
+                    }
+                }
+            }
+
+            Button(role: .close) { closed = true }
+            Button(role: .confirm) { confirmed = true }
+            ToolbarSpacer(.flexible)
+        })
+
+        let tabWidget = backend.widgets.values.first { $0.descriptor.kind == .tabView }
+        #expect(tabWidget != nil)
+        #expect(tabWidget?.descriptor.properties.options == ["Wishlist", "Goals", "Search"])
+        #expect(tabWidget?.descriptor.properties.tabIcons == ["rainbow", "star", "magnifyingglass"])
+        #expect(tabWidget?.descriptor.properties.tabBadges == ["3", "", ""])
+
+        let closeButton = backend.widgets.values.first {
+            $0.descriptor.kind == .button && $0.descriptor.properties.title == "Close"
+        }
+        let confirmButton = backend.widgets.values.first {
+            $0.descriptor.kind == .button && $0.descriptor.properties.title == "Confirm"
+        }
+        #expect(closeButton?.descriptor.properties.systemImage == "xmark")
+        #expect(confirmButton?.descriptor.properties.systemImage == "checkmark")
+        if let closeButton { backend.tap(closeButton.handle) }
+        if let confirmButton { backend.tap(confirmButton.handle) }
+        #expect(closed == true)
+        #expect(confirmed == true)
+    }
+
+    @Test("Custom Shape default body, scoped animation, MeshGradient, ScrollTransition, PickerStyle structs, ShareLink preview, and search environment work")
+    @MainActor
+    func customShapeMeshGradientScrollTransitionAndSearchEnvironment() {
+        struct ProgressBarShape: Shape, Animatable {
+            var progress: Double
+            nonisolated func path(in rect: CGRect) -> Path {
+                var p = Path()
+                p.addRoundedRect(
+                    in: CGRect(x: rect.minX, y: rect.minY, width: rect.width * progress, height: rect.height),
+                    cornerSize: CGSize(width: 4, height: 4),
+                    style: .circular
+                )
+                return p
+            }
+        }
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+
+        var presented = true
+        let binding = Binding(get: { presented }, set: { presented = $0 })
+        var picked = 0
+        let pickBinding = Binding(get: { picked }, set: { picked = $0 })
+
+        reconciler.mount(VStack {
+            ProgressBarShape(progress: 0.5)
+                .fill(Color.blue)
+                .animation(.snappy) { content in
+                    content.opacity(0.9)
+                }
+
+            MeshGradient(
+                width: 2,
+                height: 2,
+                points: [SIMD2(0, 0), SIMD2(1, 0), SIMD2(0, 1), SIMD2(1, 1)],
+                colors: [.blue, .purple, .orange, .pink]
+            )
+            .mask { RoundedRectangle(cornerRadius: 8) }
+
+            Text(LocalizedStringKey("Details"), comment: "Section heading")
+                .font(.footnote.smallCaps().width(.condensed))
+                .fontWidth(.expanded)
+                .accessibilityLabel(Text("Details Label"))
+                .accessibilityHint(Text("Details Hint"))
+                .accessibilityValue(Text("Ready"))
+                .contentTransition(.symbolEffect)
+                .transition(.asymmetric(insertion: AnyTransition(.symbolEffect(.drawOn)), removal: .opacity))
+                .draggable(42)
+                .visualEffect { content, _ in content.opacity(1.0) }
+                .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                    content
+                        .scaleEffect(1.0 - 0.1 * abs(phase.value))
+                        .rotation3DEffect(.degrees(15 * phase.value), axis: (0, 1, 0))
+                }
+                .scrollTargetLayout()
+                .scrollTargetBehavior(.viewAligned)
+                .scrollClipDisabled()
+                .toolbarVisibility(.visible, for: .automatic)
+                .confirmationDialog("Delete?", isPresented: binding, presenting: "Item A") { item in
+                    Button("Delete \(item)", role: .destructive) {}
+                } message: { item in
+                    Text("Remove \(item)?")
+                }
+
+            Picker("Mode", selection: pickBinding) {
+                Text("One").tag(0)
+                Text("Two").tag(1)
+            }
+            .pickerStyle(SegmentedPickerStyle())
+
+            ShareLink(item: "https://example.com", preview: SharePreview("Example Link", icon: Image(systemName: "link")))
+        })
+
+        let textWidget = backend.widgets.values.first {
+            $0.descriptor.kind == .text && $0.descriptor.properties.text == "Details"
+        }
+        #expect(textWidget?.descriptor.properties.accessibilityLabel == "Details Label")
+        #expect(textWidget?.descriptor.properties.accessibilityHint == "Details Hint")
+        #expect(textWidget?.descriptor.properties.accessibilityValue == "Ready")
+        #expect(textWidget?.descriptor.properties.dragPayload == "42")
+
+        let pickerWidget = backend.widgets.values.first { $0.descriptor.kind == .picker }
+        #expect(pickerWidget?.descriptor.properties.pickerStyleName == "segmented")
+
+        let shareWidget = backend.widgets.values.first {
+            $0.descriptor.kind == .button && $0.descriptor.properties.title == "Example Link"
+        }
+        #expect(shareWidget?.descriptor.properties.systemImage == "square.and.arrow.up")
+
+        var env = EnvironmentValues()
+        #expect(env.isSearching == false)
+        env.isSearching = true
+        #expect(env.isSearching == true)
+        var dismissed = false
+        env.dismissSearch = DismissSearchAction { dismissed = true }
+        env.dismissSearch()
+        #expect(dismissed == true)
+    }
+
+    #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+    @Test("Non-Apple LocalizedStringResource works with Text, Label, Button, and String(localized:)")
+    @MainActor
+    func nonAppleLocalizedStringResource() {
+        let resource: LocalizedStringResource = "Explore Peaks"
+        #expect(String(localized: resource) == "Explore Peaks")
+        let label = Label(resource, systemImage: "mountain.2")
+        #expect(label.title == "Explore Peaks")
+        let text = Text(resource)
+        #expect(text.content == "Explore Peaks")
     }
     #endif
 }

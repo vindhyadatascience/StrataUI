@@ -351,6 +351,15 @@ while let header = readExactly(8) {
         let expansions: [String]
         if typeName == "EntryMacro" {
             expansions = expandEntryMacro(role: role, declSource: declSource, lexicalContext: lexicalContext)
+        } else if typeName == "AnimatableMacro", role == "extension" {
+            let extSyntax = req["extendedTypeSyntax"] as? [String: Any]
+            let extendedType = (extSyntax?["source"] as? String ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !extendedType.isEmpty {
+                expansions = ["extension \(extendedType): Animatable {}"]
+            } else {
+                expansions = []
+            }
         } else {
             expansions = []
         }

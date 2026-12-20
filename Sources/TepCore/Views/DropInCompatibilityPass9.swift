@@ -1020,6 +1020,18 @@ public struct AccessibilityFocusState<Value: Hashable>: StatePropertyInstallable
 }
 
 public extension View {
+    nonisolated func accessibilityLabel(_ label: Text) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.accessibilityLabel = label.content }
+    }
+
+    nonisolated func accessibilityHint(_ hint: Text) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.accessibilityHint = hint.content }
+    }
+
+    nonisolated func accessibilityValue(_ value: Text) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.accessibilityValue = value.content }
+    }
+
     nonisolated func accessibilityLabeledPair<ID: Hashable>(
         role: AccessibilityLabeledPairRole,
         id: ID,
@@ -1306,5 +1318,756 @@ public extension View {
     nonisolated func navigationTransition(_ style: NavigationTransition) -> Self {
         _ = style
         return self
+    }
+
+    /// Scoped animation modifier (SwiftUI iOS 17+): applies `body` to a placeholder representing `self`.
+    @MainActor
+    func animation<V: View>(
+        _ animation: Animation?,
+        @ViewBuilder body: (PlaceholderContentView<Self>) -> V
+    ) -> ModifierView<V> {
+        let content = body(PlaceholderContentView(self))
+        return ModifierView(content: content) { $0.animationName = animation?.name }
+    }
+
+    nonisolated func fontWidth(_ width: Font.Width?) -> Self {
+        _ = width
+        return self
+    }
+
+    /// Generic `Transferable`/custom-payload `.draggable` overload for non-String/URL drag sources.
+    @_disfavoredOverload
+    nonisolated func draggable<T>(_ payload: @autoclosure @escaping () -> T) -> ModifierView<Self> {
+        let description = String(describing: payload())
+        return ModifierView(content: self) { $0.dragPayload = description }
+    }
+
+    @_disfavoredOverload
+    nonisolated func draggable<T, V: View>(
+        _ payload: @autoclosure @escaping () -> T,
+        @ViewBuilder preview: () -> V
+    ) -> ModifierView<Self> {
+        _ = preview
+        let description = String(describing: payload())
+        return ModifierView(content: self) { $0.dragPayload = description }
+    }
+}
+
+// MARK: - Default Custom Shape Body, Animatable, PlaceholderContentView, Font.Width & LocalizedStringResource
+
+public struct _CustomShapeView<S: Shape>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let shape: S
+
+    public init(shape: S) {
+        self.shape = shape
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.shapeKind = shape.shapeKind
+        props.cornerRadius = shape.shapeCornerRadius
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .shape, properties: props)
+        )
+    }
+}
+
+public struct EmptyAnimatableData: Equatable, Hashable, Sendable {
+    nonisolated public init() {}
+    nonisolated public static var zero: EmptyAnimatableData { EmptyAnimatableData() }
+}
+
+public protocol Animatable {
+    associatedtype AnimatableData = EmptyAnimatableData
+    var animatableData: AnimatableData { get set }
+}
+
+public extension Animatable where AnimatableData == EmptyAnimatableData {
+    var animatableData: EmptyAnimatableData {
+        get { EmptyAnimatableData() }
+        set {}
+    }
+}
+
+public struct PlaceholderContentView<Value>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    private let content: AnyView
+
+    @MainActor
+    public init<V: View>(_ view: V) {
+        self.content = AnyView(view)
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let childIdentity = node.identity.appending(.slot(0))
+        let existing = node.childrenByIdentity[childIdentity]
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: existing,
+            identity: childIdentity,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+public extension Font {
+    struct Width: Equatable, Hashable, Sendable {
+        public let value: CGFloat
+        nonisolated public init(_ value: CGFloat) { self.value = value }
+
+        nonisolated public static let compressed = Width(-0.5)
+        nonisolated public static let condensed = Width(-0.25)
+        nonisolated public static let standard = Width(0.0)
+        nonisolated public static let expanded = Width(0.25)
+    }
+
+    nonisolated func smallCaps() -> Font { self }
+    nonisolated func lowercaseSmallCaps() -> Font { self }
+    nonisolated func uppercaseSmallCaps() -> Font { self }
+    nonisolated func width(_ width: Font.Width) -> Font {
+        _ = width
+        return self
+    }
+}
+
+#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+/// Cross-platform `LocalizedStringResource` compatibility type for non-Apple SwiftUI targets.
+public struct LocalizedStringResource: ExpressibleByStringLiteral, ExpressibleByStringInterpolation, Equatable, Hashable, Sendable {
+    public let key: String
+    public let defaultValue: String.LocalizationValue
+    public let table: String?
+    public let locale: Locale
+    public let bundle: BundleDescription
+
+    public enum BundleDescription: Equatable, Hashable, Sendable {
+        case main
+        case forClass(String)
+        case atURL(URL)
+    }
+
+    nonisolated public init(
+        _ keyAndValue: String.LocalizationValue,
+        table: String? = nil,
+        locale: Locale = .current,
+        bundle: BundleDescription = .main,
+        comment: StaticString? = nil
+    ) {
+        _ = comment
+        self.key = keyAndValue.key
+        self.defaultValue = keyAndValue
+        self.table = table
+        self.locale = locale
+        self.bundle = bundle
+    }
+
+    nonisolated public init(
+        _ key: StaticString,
+        defaultValue: String.LocalizationValue,
+        table: String? = nil,
+        locale: Locale = .current,
+        bundle: BundleDescription = .main,
+        comment: StaticString? = nil
+    ) {
+        _ = comment
+        self.key = "\(key)"
+        self.defaultValue = defaultValue
+        self.table = table
+        self.locale = locale
+        self.bundle = bundle
+    }
+
+    nonisolated public init(stringLiteral value: String) {
+        self.init(String.LocalizationValue(stringLiteral: value))
+    }
+
+    nonisolated public init(stringInterpolation: String.LocalizationValue.StringInterpolation) {
+        self.init(String.LocalizationValue(stringInterpolation: stringInterpolation))
+    }
+}
+
+public extension String {
+    nonisolated init(localized resource: LocalizedStringResource) {
+        self = resource.defaultValue.key
+    }
+}
+#endif
+
+public extension Text {
+    nonisolated init(_ resource: LocalizedStringResource) {
+        self.init(String(localized: resource))
+    }
+}
+
+public struct SharePreview<PreviewImage, PreviewIcon> {
+    public let title: String
+
+    nonisolated public init(_ title: String, image: PreviewImage, icon: PreviewIcon) {
+        _ = (image, icon)
+        self.title = title
+    }
+
+    nonisolated public init(_ title: String, image: PreviewImage) where PreviewIcon == Never {
+        _ = image
+        self.title = title
+    }
+
+    nonisolated public init(_ title: String, icon: PreviewIcon) where PreviewImage == Never {
+        _ = icon
+        self.title = title
+    }
+
+    nonisolated public init(_ title: String) where PreviewImage == Never, PreviewIcon == Never {
+        self.title = title
+    }
+
+    nonisolated public init(_ title: Text, image: PreviewImage, icon: PreviewIcon) {
+        _ = (image, icon)
+        self.title = title.content
+    }
+
+    nonisolated public init(_ title: Text, image: PreviewImage) where PreviewIcon == Never {
+        _ = image
+        self.title = title.content
+    }
+
+    nonisolated public init(_ title: LocalizedStringResource, image: PreviewImage, icon: PreviewIcon) {
+        _ = (image, icon)
+        self.title = String(localized: title)
+    }
+
+    nonisolated public init(_ title: LocalizedStringResource, image: PreviewImage) where PreviewIcon == Never {
+        _ = image
+        self.title = String(localized: title)
+    }
+
+    nonisolated public init(_ title: LocalizedStringResource, icon: PreviewIcon) where PreviewImage == Never {
+        _ = icon
+        self.title = String(localized: title)
+    }
+
+    nonisolated public init(_ title: LocalizedStringResource) where PreviewImage == Never, PreviewIcon == Never {
+        self.title = String(localized: title)
+    }
+}
+
+// MARK: - Mask, MeshGradient, VisualEffect, ScrollTransition & ScrollTargetBehavior
+
+public struct MeshGradient: View, ShapeStyle, Sendable {
+    public let width: Int
+    public let height: Int
+    public let points: [SIMD2<Float>]
+    public let colors: [Color]
+    public let background: Color
+    public let smoothsColors: Bool
+    public let colorSpace: Gradient.ColorSpace
+
+    nonisolated public init(
+        width: Int,
+        height: Int,
+        points: [SIMD2<Float>],
+        colors: [Color],
+        background: Color = .clear,
+        smoothsColors: Bool = true,
+        colorSpace: Gradient.ColorSpace = .device
+    ) {
+        self.width = width
+        self.height = height
+        self.points = points
+        self.colors = colors
+        self.background = background
+        self.smoothsColors = smoothsColors
+        self.colorSpace = colorSpace
+    }
+
+    nonisolated public var resolvedColorValue: ColorValue? {
+        colors.first?.value ?? background.value
+    }
+
+    public var body: some View {
+        LinearGradient(
+            colors: colors.isEmpty ? [background] : colors,
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+}
+
+public protocol VisualEffect: Sendable {}
+
+public struct EmptyVisualEffect: VisualEffect, Sendable {
+    nonisolated public init() {}
+
+    nonisolated public func opacity(_ opacity: Double) -> EmptyVisualEffect {
+        _ = opacity
+        return self
+    }
+
+    nonisolated public func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> EmptyVisualEffect {
+        _ = (s, anchor)
+        return self
+    }
+
+    nonisolated public func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> EmptyVisualEffect {
+        _ = (x, y, anchor)
+        return self
+    }
+
+    nonisolated public func scaleEffect(_ scale: CGSize, anchor: UnitPoint = .center) -> EmptyVisualEffect {
+        _ = (scale, anchor)
+        return self
+    }
+
+    nonisolated public func offset(x: CGFloat = 0, y: CGFloat = 0) -> EmptyVisualEffect {
+        _ = (x, y)
+        return self
+    }
+
+    nonisolated public func offset(_ offset: CGSize) -> EmptyVisualEffect {
+        _ = offset
+        return self
+    }
+
+    nonisolated public func blur(radius: CGFloat, opaque: Bool = false) -> EmptyVisualEffect {
+        _ = (radius, opaque)
+        return self
+    }
+
+    nonisolated public func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> EmptyVisualEffect {
+        _ = (angle, anchor)
+        return self
+    }
+
+    nonisolated public func rotation3DEffect(
+        _ angle: Angle,
+        axis: (x: CGFloat, y: CGFloat, z: CGFloat),
+        anchor: UnitPoint = .center,
+        anchorZ: CGFloat = 0,
+        perspective: CGFloat = 1
+    ) -> EmptyVisualEffect {
+        _ = (angle, axis, anchor, anchorZ, perspective)
+        return self
+    }
+
+    nonisolated public func saturation(_ amount: Double) -> EmptyVisualEffect {
+        _ = amount
+        return self
+    }
+
+    nonisolated public func brightness(_ amount: Double) -> EmptyVisualEffect {
+        _ = amount
+        return self
+    }
+
+    nonisolated public func contrast(_ amount: Double) -> EmptyVisualEffect {
+        _ = amount
+        return self
+    }
+
+    nonisolated public func grayscale(_ amount: Double) -> EmptyVisualEffect {
+        _ = amount
+        return self
+    }
+
+    nonisolated public func hueRotation(_ angle: Angle) -> EmptyVisualEffect {
+        _ = angle
+        return self
+    }
+}
+
+public enum ScrollTransitionPhase: Equatable, Hashable, Sendable {
+    case topLeading
+    case identity
+    case bottomTrailing
+
+    nonisolated public var isIdentity: Bool {
+        self == .identity
+    }
+
+    nonisolated public var value: Double {
+        switch self {
+        case .topLeading: return -1.0
+        case .identity: return 0.0
+        case .bottomTrailing: return 1.0
+        }
+    }
+}
+
+public struct ScrollTransitionConfiguration: Sendable {
+    public let name: String
+
+    nonisolated public init(_ name: String) {
+        self.name = name
+    }
+
+    nonisolated public static let interactive = ScrollTransitionConfiguration("interactive")
+    nonisolated public static let animated = ScrollTransitionConfiguration("animated")
+    nonisolated public static let identity = ScrollTransitionConfiguration("identity")
+
+    nonisolated public static func interactive(timingCurve: UnitCurve) -> ScrollTransitionConfiguration {
+        _ = timingCurve
+        return .interactive
+    }
+
+    nonisolated public static func animated(_ animation: Animation = .default) -> ScrollTransitionConfiguration {
+        _ = animation
+        return .animated
+    }
+
+    nonisolated public func animation(_ animation: Animation) -> ScrollTransitionConfiguration {
+        _ = animation
+        return self
+    }
+
+    nonisolated public func threshold(_ threshold: Threshold) -> ScrollTransitionConfiguration {
+        _ = threshold
+        return self
+    }
+
+    public struct Threshold: Sendable {
+        nonisolated public static let visible = Threshold()
+        nonisolated public static let hidden = Threshold()
+        nonisolated public static let centered = Threshold()
+        nonisolated public static func visible(_ amount: Double) -> Threshold {
+            _ = amount
+            return Threshold()
+        }
+    }
+}
+
+public struct UnitCurve: Sendable {
+    nonisolated public static let linear = UnitCurve()
+    nonisolated public static let easeInOut = UnitCurve()
+    nonisolated public static let easeIn = UnitCurve()
+    nonisolated public static let easeOut = UnitCurve()
+    nonisolated public static let circularEaseInOut = UnitCurve()
+}
+
+public protocol ScrollTargetBehavior: Sendable {}
+
+public struct PagingScrollTargetBehavior: ScrollTargetBehavior, Sendable {
+    nonisolated public init() {}
+}
+
+public struct ViewAlignedScrollTargetBehavior: ScrollTargetBehavior, Sendable {
+    public enum LimitBehavior: Sendable {
+        case automatic
+        case always
+        case alwaysByOne
+        case alwaysByFew
+        case never
+    }
+
+    public let limitBehavior: LimitBehavior
+
+    nonisolated public init(limitBehavior: LimitBehavior = .automatic) {
+        self.limitBehavior = limitBehavior
+    }
+}
+
+public extension ScrollTargetBehavior where Self == PagingScrollTargetBehavior {
+    nonisolated static var paging: PagingScrollTargetBehavior { PagingScrollTargetBehavior() }
+}
+
+public extension ScrollTargetBehavior where Self == ViewAlignedScrollTargetBehavior {
+    nonisolated static var viewAligned: ViewAlignedScrollTargetBehavior { ViewAlignedScrollTargetBehavior() }
+
+    nonisolated static func viewAligned(
+        limitBehavior: ViewAlignedScrollTargetBehavior.LimitBehavior
+    ) -> ViewAlignedScrollTargetBehavior {
+        ViewAlignedScrollTargetBehavior(limitBehavior: limitBehavior)
+    }
+}
+
+public extension View {
+    nonisolated func mask<Mask: View>(
+        alignment: Alignment = .center,
+        @ViewBuilder _ mask: () -> Mask
+    ) -> Self {
+        _ = (alignment, mask)
+        return self
+    }
+
+    @_disfavoredOverload
+    nonisolated func mask<Mask: View>(_ mask: Mask) -> Self {
+        _ = mask
+        return self
+    }
+
+    nonisolated func visualEffect(
+        _ effect: @escaping @Sendable (EmptyVisualEffect, GeometryProxy) -> some VisualEffect
+    ) -> Self {
+        _ = effect
+        return self
+    }
+
+    nonisolated func scrollTransition(
+        _ configuration: ScrollTransitionConfiguration = .interactive,
+        axis: Axis? = nil,
+        transition: @escaping @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> some VisualEffect
+    ) -> Self {
+        _ = (configuration, axis, transition)
+        return self
+    }
+
+    nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> Self {
+        _ = isEnabled
+        return self
+    }
+
+    nonisolated func scrollTargetBehavior(_ behavior: some ScrollTargetBehavior) -> Self {
+        _ = behavior
+        return self
+    }
+
+    nonisolated func scrollClipDisabled(_ disabled: Bool = true) -> Self {
+        _ = disabled
+        return self
+    }
+
+    nonisolated func rotation3DEffect(
+        _ angle: Angle,
+        axis: (x: CGFloat, y: CGFloat, z: CGFloat),
+        anchor: UnitPoint = .center,
+        anchorZ: CGFloat = 0,
+        perspective: CGFloat = 1
+    ) -> Self {
+        _ = (angle, axis, anchor, anchorZ, perspective)
+        return self
+    }
+}
+
+public extension ContentTransition {
+    nonisolated static let symbolEffect = ContentTransition(name: "symbolEffect")
+}
+
+// MARK: - Localized Text(comment:) & Transition / SymbolEffectTransition
+
+public extension Text {
+    nonisolated init(
+        _ key: LocalizedStringKey,
+        tableName: String? = nil,
+        bundle: Bundle? = nil,
+        comment: StaticString? = nil
+    ) {
+        _ = (tableName, bundle, comment)
+        self.init(key.stringValue)
+    }
+}
+
+public protocol Transition: Sendable {
+    var transitionName: String { get }
+}
+
+public extension Transition {
+    var transitionName: String { String(describing: Self.self) }
+}
+
+public struct TransitionSymbolEffect: Equatable, Hashable, Sendable {
+    public let name: String
+    nonisolated public init(_ name: String) { self.name = name }
+
+    nonisolated public static let appear = TransitionSymbolEffect("appear")
+    nonisolated public static let disappear = TransitionSymbolEffect("disappear")
+    nonisolated public static let drawOn = TransitionSymbolEffect("drawOn")
+    nonisolated public static let drawOff = TransitionSymbolEffect("drawOff")
+    nonisolated public static let automatic = TransitionSymbolEffect("automatic")
+}
+
+public struct SymbolEffectTransition: Transition, Equatable, Hashable, Sendable {
+    public let effect: TransitionSymbolEffect
+    public var transitionName: String { "symbolEffect(\(effect.name))" }
+
+    nonisolated public init(_ effect: TransitionSymbolEffect) {
+        self.effect = effect
+    }
+}
+
+public extension Transition where Self == SymbolEffectTransition {
+    nonisolated static var symbolEffect: SymbolEffectTransition {
+        SymbolEffectTransition(.automatic)
+    }
+
+    nonisolated static func symbolEffect(_ effect: TransitionSymbolEffect) -> SymbolEffectTransition {
+        SymbolEffectTransition(effect)
+    }
+}
+
+public extension AnyTransition {
+    nonisolated init<T: Transition>(_ transition: T) {
+        self.init(name: transition.transitionName)
+    }
+}
+
+// MARK: - ToolbarSpacer, toolbarVisibility, PickerStyle structs & LocalizedStringResource Label/Picker/Button
+
+public enum ToolbarSpacerSizing: Equatable, Hashable, Sendable {
+    case fixed
+    case flexible
+}
+
+/// SwiftUI iOS 26 toolbar spacer separating grouped toolbar controls.
+public struct ToolbarSpacer: View, ToolbarContent {
+    public let sizing: ToolbarSpacerSizing
+    public let placement: ToolbarItemPlacement
+
+    nonisolated public init(
+        _ sizing: ToolbarSpacerSizing = .flexible,
+        placement: ToolbarItemPlacement = .automatic
+    ) {
+        self.sizing = sizing
+        self.placement = placement
+    }
+
+    public var body: some View {
+        if sizing == .flexible {
+            Spacer()
+        } else {
+            EmptyView()
+        }
+    }
+}
+
+public protocol _ConcretePickerStyle: Sendable {
+    var pickerStyleDescriptor: PickerStyleDescriptor { get }
+}
+
+public struct DefaultPickerStyle: _ConcretePickerStyle, Sendable {
+    nonisolated public init() {}
+    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .automatic }
+}
+
+public struct SegmentedPickerStyle: _ConcretePickerStyle, Sendable {
+    nonisolated public init() {}
+    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .segmented }
+}
+
+public struct MenuPickerStyle: _ConcretePickerStyle, Sendable {
+    nonisolated public init() {}
+    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .menu }
+}
+
+public struct InlinePickerStyle: _ConcretePickerStyle, Sendable {
+    nonisolated public init() {}
+    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .inline }
+}
+
+public struct WheelPickerStyle: _ConcretePickerStyle, Sendable {
+    nonisolated public init() {}
+    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .automatic }
+}
+
+public struct PalettePickerStyle: _ConcretePickerStyle, Sendable {
+    nonisolated public init() {}
+    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .segmented }
+}
+
+public extension View {
+    nonisolated func toolbarVisibility(
+        _ visibility: Visibility,
+        for bars: ToolbarPlacement...
+    ) -> Self {
+        _ = (visibility, bars)
+        return self
+    }
+
+    nonisolated func pickerStyle<S: _ConcretePickerStyle>(_ style: S) -> ModifierView<Self> {
+        let name = style.pickerStyleDescriptor.name
+        return ModifierView(content: self) { $0.pickerStyleName = name }
+    }
+}
+
+public extension Label where Title == Text, Icon == Image {
+    nonisolated init(_ title: LocalizedStringResource, systemImage: String) {
+        self.init(String(localized: title), systemImage: systemImage)
+    }
+
+    nonisolated init(_ title: LocalizedStringResource, image: String) {
+        self.init(title: { Text(String(localized: title)) }, icon: { Image(image) })
+    }
+}
+
+public extension Picker {
+    nonisolated init(
+        _ title: LocalizedStringResource,
+        selection: Binding<SelectionValue>,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(String(localized: title), selection: selection, content: content)
+    }
+}
+
+public extension Button where LabelView == Text {
+    nonisolated init(
+        _ title: LocalizedStringResource,
+        role: ButtonRole? = nil,
+        action: @escaping @MainActor () -> Void
+    ) {
+        self.init(String(localized: title), role: role, action: action)
+    }
+}
+
+public extension Button where LabelView == TepCore.Label<Text, Image> {
+    nonisolated init(
+        _ title: LocalizedStringResource,
+        systemImage: String,
+        role: ButtonRole? = nil,
+        action: @escaping @MainActor () -> Void
+    ) {
+        self.init(String(localized: title), systemImage: systemImage, role: role, action: action)
+    }
+}
+
+// MARK: - Search Environment Keys (\.isSearching, \.dismissSearch)
+
+private struct IsSearchingEnvironmentKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+public struct DismissSearchAction: Sendable {
+    private let action: @MainActor @Sendable () -> Void
+
+    nonisolated public init(_ action: @escaping @MainActor @Sendable () -> Void = {}) {
+        self.action = action
+    }
+
+    @MainActor
+    public func callAsFunction() {
+        action()
+    }
+}
+
+private struct DismissSearchEnvironmentKey: EnvironmentKey {
+    static let defaultValue = DismissSearchAction()
+}
+
+public extension EnvironmentValues {
+    var isSearching: Bool {
+        get { self[IsSearchingEnvironmentKey.self] }
+        set { self[IsSearchingEnvironmentKey.self] = newValue }
+    }
+
+    var dismissSearch: DismissSearchAction {
+        get { self[DismissSearchEnvironmentKey.self] }
+        set { self[DismissSearchEnvironmentKey.self] = newValue }
     }
 }

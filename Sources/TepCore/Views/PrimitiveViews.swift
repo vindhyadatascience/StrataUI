@@ -70,6 +70,8 @@ public struct Text: _BuiltinView {
 public enum ButtonRole: String, Equatable, Hashable, Sendable {
     case destructive
     case cancel
+    case close
+    case confirm
 }
 
 public struct Button<LabelView: View>: _BuiltinView {
@@ -114,6 +116,30 @@ public struct Button<LabelView: View>: _BuiltinView {
     ) where LabelView == TepCore.Label<Text, Image> {
         self.title = title
         self.systemImage = systemImage
+        self.role = role
+        self.action = action
+        self.customLabel = nil
+    }
+
+    /// Role-inferred label button (SwiftUI iOS 26+): e.g. `Button(role: .close) { ... }` or `Button(role: .confirm) { ... }`.
+    nonisolated public init(
+        role: ButtonRole,
+        action: @escaping @MainActor () -> Void
+    ) where LabelView == EmptyView {
+        switch role {
+        case .close:
+            self.title = "Close"
+            self.systemImage = "xmark"
+        case .confirm:
+            self.title = "Confirm"
+            self.systemImage = "checkmark"
+        case .cancel:
+            self.title = "Cancel"
+            self.systemImage = nil
+        case .destructive:
+            self.title = "Delete"
+            self.systemImage = "trash"
+        }
         self.role = role
         self.action = action
         self.customLabel = nil

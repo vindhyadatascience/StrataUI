@@ -183,6 +183,40 @@ public struct ShareLink<LabelView: View>: _BuiltinView {
         self.customLabel = label()
     }
 
+    @_disfavoredOverload
+    nonisolated public init<Item, PreviewImage, PreviewIcon>(
+        item: Item,
+        preview: SharePreview<PreviewImage, PreviewIcon>
+    ) where LabelView == Text {
+        self.title = preview.title.isEmpty ? "Share" : preview.title
+        self.itemDescription = String(describing: item)
+        self.customLabel = nil
+    }
+
+    @_disfavoredOverload
+    nonisolated public init<Item, PreviewImage, PreviewIcon>(
+        _ title: String,
+        item: Item,
+        preview: SharePreview<PreviewImage, PreviewIcon>
+    ) where LabelView == Text {
+        _ = preview
+        self.title = title
+        self.itemDescription = String(describing: item)
+        self.customLabel = nil
+    }
+
+    @_disfavoredOverload
+    nonisolated public init<Item, PreviewImage, PreviewIcon>(
+        item: Item,
+        preview: SharePreview<PreviewImage, PreviewIcon>,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        _ = preview
+        self.title = "Share"
+        self.itemDescription = String(describing: item)
+        self.customLabel = label()
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,

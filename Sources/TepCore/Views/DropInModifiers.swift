@@ -225,6 +225,12 @@ public enum ToolbarItemPlacement: String, Equatable, Hashable, Sendable {
     case status
     case bottomBar
     case keyboard
+
+    nonisolated public static let largeTitle: ToolbarItemPlacement = .principal
+    nonisolated public static let title: ToolbarItemPlacement = .principal
+    nonisolated public static let subtitle: ToolbarItemPlacement = .principal
+    nonisolated public static let topBarLeading: ToolbarItemPlacement = .navigationBarLeading
+    nonisolated public static let topBarTrailing: ToolbarItemPlacement = .navigationBarTrailing
 }
 
 public struct ToolbarItem<Content: View>: _BuiltinView {

@@ -650,6 +650,41 @@ public extension View {
         )
     }
 
+    func confirmationDialog<Actions: View, T>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        presenting data: T?,
+        @ViewBuilder actions: @escaping @MainActor (T) -> Actions
+    ) -> ConfirmationDialogPresentationView<Self, OptionalView<Actions>, EmptyView> {
+        ConfirmationDialogPresentationView(
+            content: self,
+            title: title,
+            titleVisibility: titleVisibility,
+            isPresented: isPresented,
+            actions: { OptionalView(data.map(actions)) },
+            message: { EmptyView() }
+        )
+    }
+
+    func confirmationDialog<Actions: View, Message: View, T>(
+        _ title: String,
+        isPresented: Binding<Bool>,
+        titleVisibility: Visibility = .automatic,
+        presenting data: T?,
+        @ViewBuilder actions: @escaping @MainActor (T) -> Actions,
+        @ViewBuilder message: @escaping @MainActor (T) -> Message
+    ) -> ConfirmationDialogPresentationView<Self, OptionalView<Actions>, OptionalView<Message>> {
+        ConfirmationDialogPresentationView(
+            content: self,
+            title: title,
+            titleVisibility: titleVisibility,
+            isPresented: isPresented,
+            actions: { OptionalView(data.map(actions)) },
+            message: { OptionalView(data.map(message)) }
+        )
+    }
+
     func contextMenu<MenuItems: View>(
         @ViewBuilder menuItems: () -> MenuItems
     ) -> ContextMenuPresentationView<Self, MenuItems> {

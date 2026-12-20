@@ -17,6 +17,9 @@
 #else
 @_exported import TepCore
 @_exported import TepAdaptive
+#if canImport(Observation)
+@_exported import Observation
+#endif
 
 #if os(Android)
 @_exported import TepAndroid

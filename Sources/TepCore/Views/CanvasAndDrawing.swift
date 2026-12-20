@@ -149,7 +149,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         elements.append(.rect(rect))
     }
 
-    public mutating func addRoundedRect(in rect: LayoutRect, cornerSize: LayoutSize) {
+    nonisolated public mutating func addRoundedRect(in rect: LayoutRect, cornerSize: LayoutSize) {
         elements.append(.roundedRect(rect, cornerRadius: (cornerSize.width + cornerSize.height) / 2.0))
     }
 
@@ -222,7 +222,12 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         addRect(LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)))
     }
 
-    public mutating func addRoundedRect(in rect: CGRect, cornerSize: CGSize) {
+    nonisolated public mutating func addRoundedRect(
+        in rect: CGRect,
+        cornerSize: CGSize,
+        style: RoundedCornerStyle = .circular
+    ) {
+        _ = style
         addRoundedRect(
             in: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)),
             cornerSize: LayoutSize(width: Double(cornerSize.width), height: Double(cornerSize.height))

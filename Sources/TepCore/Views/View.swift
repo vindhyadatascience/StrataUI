@@ -36,9 +36,32 @@ extension Never: View {
     }
 }
 
-extension Optional: View where Wrapped: View {
+extension Optional: View, _BuiltinView where Wrapped: View {
     public var body: OptionalView<Wrapped> {
         OptionalView(self)
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        if let wrapped = self {
+            let childIdentity = node.identity.appending(.branch(true))
+            let existing = node.childrenByIdentity[childIdentity]
+            let childNode = reconciler.reconcile(
+                view: wrapped,
+                existing: existing,
+                identity: childIdentity,
+                environment: environment,
+                modifiers: modifiers,
+                parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [childNode])
+        } else {
+            reconciler.replaceChildren(of: node, with: [])
+        }
     }
 }
 

@@ -538,3 +538,272 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
         )
     }
 }
+
+// MARK: - SwiftUI iOS 18 Tab, TabRole & TabSection
+
+public struct TabRole: Equatable, Hashable, Sendable {
+    public let rawValue: String
+    nonisolated public init(_ rawValue: String) { self.rawValue = rawValue }
+
+    nonisolated public static let search = TabRole("search")
+}
+
+/// SwiftUI iOS 18 declarative tab content (`Tab("Home", systemImage: "house") { ... }`,
+/// `Tab("Home", systemImage: "house", value: AppTab.home) { ... }`, `Tab(role: .search) { ... }`).
+/// Conforms to `_SelectionEntryProvider` so `TabView` renders it directly as a native tab
+/// across Android Compose Material 3, WinUI 3, and GTK4/libadwaita.
+public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView, _SelectionEntryProvider {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let title: String
+    public let systemImage: String?
+    public let role: TabRole?
+    nonisolated(unsafe) public let value: Value?
+    nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) public let customLabel: LabelView?
+    public let badgeText: String?
+
+    nonisolated public init(
+        _ title: String,
+        systemImage: String,
+        value: Value,
+        role: TabRole? = nil,
+        @ViewBuilder content: () -> Content
+    ) where LabelView == EmptyView {
+        self.title = title
+        self.systemImage = systemImage
+        self.role = role
+        self.value = value
+        self.content = content()
+        self.customLabel = nil
+        self.badgeText = nil
+    }
+
+    nonisolated public init(
+        _ title: String,
+        systemImage: String,
+        role: TabRole? = nil,
+        @ViewBuilder content: () -> Content
+    ) where Value == Never, LabelView == EmptyView {
+        self.title = title
+        self.systemImage = systemImage
+        self.role = role
+        self.value = nil
+        self.content = content()
+        self.customLabel = nil
+        self.badgeText = nil
+    }
+
+    nonisolated public init(
+        _ title: String,
+        image: String,
+        value: Value,
+        role: TabRole? = nil,
+        @ViewBuilder content: () -> Content
+    ) where LabelView == EmptyView {
+        self.title = title
+        self.systemImage = image
+        self.role = role
+        self.value = value
+        self.content = content()
+        self.customLabel = nil
+        self.badgeText = nil
+    }
+
+    nonisolated public init(
+        _ title: String,
+        image: String,
+        role: TabRole? = nil,
+        @ViewBuilder content: () -> Content
+    ) where Value == Never, LabelView == EmptyView {
+        self.title = title
+        self.systemImage = image
+        self.role = role
+        self.value = nil
+        self.content = content()
+        self.customLabel = nil
+        self.badgeText = nil
+    }
+
+    nonisolated public init(
+        value: Value,
+        role: TabRole? = nil,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        let builtLabel = label()
+        let extracted: _ExtractedLabel = if let provider = builtLabel as? any _LabelDescriptorProvider {
+            provider._extractLabel()
+        } else {
+            _ExtractedLabel(title: role == .search ? "Search" : "", systemImage: role == .search ? "magnifyingglass" : nil)
+        }
+        self.title = extracted.title
+        self.systemImage = extracted.systemImage
+        self.role = role
+        self.value = value
+        self.content = content()
+        self.customLabel = builtLabel
+        self.badgeText = nil
+    }
+
+    nonisolated public init(
+        role: TabRole? = nil,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder label: () -> LabelView
+    ) where Value == Never {
+        let builtLabel = label()
+        let extracted: _ExtractedLabel = if let provider = builtLabel as? any _LabelDescriptorProvider {
+            provider._extractLabel()
+        } else {
+            _ExtractedLabel(title: role == .search ? "Search" : "", systemImage: role == .search ? "magnifyingglass" : nil)
+        }
+        self.title = extracted.title
+        self.systemImage = extracted.systemImage
+        self.role = role
+        self.value = nil
+        self.content = content()
+        self.customLabel = builtLabel
+        self.badgeText = nil
+    }
+
+    nonisolated public init(
+        value: Value,
+        role: TabRole,
+        @ViewBuilder content: () -> Content
+    ) where LabelView == EmptyView {
+        self.title = role == .search ? "Search" : role.rawValue.capitalized
+        self.systemImage = role == .search ? "magnifyingglass" : nil
+        self.role = role
+        self.value = value
+        self.content = content()
+        self.customLabel = nil
+        self.badgeText = nil
+    }
+
+    nonisolated public init(
+        role: TabRole,
+        @ViewBuilder content: () -> Content
+    ) where Value == Never, LabelView == EmptyView {
+        self.title = role == .search ? "Search" : role.rawValue.capitalized
+        self.systemImage = role == .search ? "magnifyingglass" : nil
+        self.role = role
+        self.value = nil
+        self.content = content()
+        self.customLabel = nil
+        self.badgeText = nil
+    }
+
+    nonisolated private init(
+        title: String,
+        systemImage: String?,
+        role: TabRole?,
+        value: Value?,
+        content: Content,
+        customLabel: LabelView?,
+        badgeText: String?
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.role = role
+        self.value = value
+        self.content = content
+        self.customLabel = customLabel
+        self.badgeText = badgeText
+    }
+
+    nonisolated public func badge(_ label: String?) -> Tab<Value, Content, LabelView> {
+        Tab(
+            title: title,
+            systemImage: systemImage,
+            role: role,
+            value: value,
+            content: content,
+            customLabel: customLabel,
+            badgeText: label
+        )
+    }
+
+    nonisolated public func badge(_ count: Int) -> Tab<Value, Content, LabelView> {
+        badge(count > 0 ? "\(count)" : nil)
+    }
+
+    nonisolated public func customizationID(_ id: String) -> Tab<Value, Content, LabelView> {
+        _ = id
+        return self
+    }
+
+    func _collectSelectionEntries() -> [_SelectionEntry] {
+        let boxedTag: AnyHashable? = if let value { AnyHashable(value) } else { nil }
+        let builtContent = content
+        return [
+            _SelectionEntry(
+                title: title,
+                systemImage: systemImage,
+                badgeText: badgeText,
+                tag: boxedTag,
+                hasTabItem: true,
+                buildView: { AnyView(builtContent) }
+            )
+        ]
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+public struct TabSection<Header: View, Content: View, Footer: View>: _BuiltinView, _SelectionEntryProvider {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let title: String?
+    nonisolated(unsafe) public let content: Content
+
+    nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where Header == EmptyView, Footer == EmptyView {
+        self.title = title
+        self.content = content()
+    }
+
+    nonisolated public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header) where Footer == EmptyView {
+        _ = header
+        self.title = nil
+        self.content = content()
+    }
+
+    func _collectSelectionEntries() -> [_SelectionEntry] {
+        _extractEntries(from: content)
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}

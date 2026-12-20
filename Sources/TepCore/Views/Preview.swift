@@ -49,4 +49,12 @@ public macro Previewable() = #externalMacro(module: "TepPreviewMacros", type: "P
 @attached(peer, names: prefixed(__Key_))
 public macro Entry() = #externalMacro(module: "TepPreviewMacros", type: "EntryMacro")
 
+/// Synthesizes `Animatable` conformance for custom views and shapes (SwiftUI iOS 26+).
+@attached(extension, conformances: Animatable)
+public macro Animatable() = #externalMacro(module: "TepPreviewMacros", type: "AnimatableMacro")
+
+/// Marks a stored property to be excluded from `@Animatable` synthesis (SwiftUI iOS 26+).
+@attached(peer)
+public macro AnimatableIgnored() = #externalMacro(module: "TepPreviewMacros", type: "AnimatableIgnoredMacro")
+
 #endif

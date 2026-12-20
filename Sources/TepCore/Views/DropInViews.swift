@@ -769,6 +769,13 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
 }
 
 public extension Shape {
+    nonisolated var shapeKind: String { "custom" }
+    nonisolated var shapeCornerRadius: Double? { nil }
+
+    var body: _CustomShapeView<Self> {
+        _CustomShapeView(shape: self)
+    }
+
     func fill<S: ShapeStyle>(_ content: S) -> FilledShapeView<Self> {
         FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
     }
