@@ -476,6 +476,12 @@ struct TepCLITests {
         #expect(FileManager.default.fileExists(atPath: "\(tempDir.path)/Sources/WeatherDeskUI/ContentView.swift"))
         #expect(FileManager.default.fileExists(atPath: "\(tempDir.path)/Sources/WeatherDeskBridge/Bridge.swift"))
         #expect(FileManager.default.fileExists(atPath: "\(tempDir.path)/Sources/WeatherDesk/AppMain.swift"))
+        #expect(FileManager.default.fileExists(atPath: "\(tempDir.path)/AGENTS.md"))
+
+        let agents = try String(contentsOfFile: "\(tempDir.path)/AGENTS.md", encoding: .utf8)
+        #expect(agents.contains("Sources/WeatherDeskUI/"))
+        #expect(agents.contains("WeatherDeskBridge"))
+        #expect(agents.contains("canImport(SwiftUI)"))
 
         let pkg = try String(contentsOfFile: "\(tempDir.path)/Package.swift", encoding: .utf8)
         #expect(pkg.contains("-module-alias"))

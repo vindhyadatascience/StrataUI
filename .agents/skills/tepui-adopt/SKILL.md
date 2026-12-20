@@ -1,0 +1,246 @@
+---
+name: tepui-adopt
+description: Adopt, build, test, and package cross-platform native SwiftUI apps with TepUI across Apple (real SwiftUI), Android (Jetpack Compose Material 3), Windows (WinUI 3), and Linux (GTK4 + libadwaita). Use when scaffolding a TepUI app, migrating an existing SwiftUI codebase, consolidating a Skip/Android UI fork onto a single unbranched SwiftUI codebase, designing @Environment service boundaries for non-UI Apple frameworks, or debugging TepUI cross-compilation and packaging.
+---
+
+# Adopting & Building with TepUI
+
+TepUI compiles **real Swift 6.4 SwiftUI views** natively across Apple (zero-wrapper Apple `SwiftUI`), Android (single-hop JNI → Jetpack Compose Material 3), Windows 10/11 (single-hop C-ABI/P/Invoke → WinUI 3), and Linux (pure-Swift GTK4 + libadwaita).
+
+Your goal as an agent adopting TepUI is to keep the **UI layer minimally branched, idiomatic SwiftUI** and push platform differences into thin, injectable service boundaries rather than `#if` view forks.
+
+---
+
+## 1. Core Architectural Rules
+
+1. **Keep SwiftUI views unbranched.**
+   - Write standard `import SwiftUI` views. Do **not** scatter `#if os(Android)`, `#if os(Windows)`, `#if os(Linux)`, or `#if SKIP` throughout view bodies.
+   - When layout or chrome should differ across mobile vs. desktop, prefer `TepAdaptive` (`AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `AdaptiveCommandMenu`, `PlatformCapabilities`) and standard `@Environment(\.horizontalSizeClass)` over `#if os(...)`.
+2. **Never use `#if canImport(SwiftUI)` to guard Apple-only code.**
+   - With TepUI's `SwiftUI` shim or `-module-alias SwiftUI=TepUI`, `canImport(SwiftUI)` is `true` on Android, Windows, and Linux!
+   - Guard Apple-only imports/APIs with `#if canImport(UIKit)`, `#if canImport(AppKit)`, or `#if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)`.
+3. **Separate UI from non-UI Apple frameworks via `@Environment` + `@Entry`.**
+   - In real production SwiftUI apps, ~99% of UI code compiles directly with TepUI; the real cross-platform boundaries are non-UI Apple frameworks (`Security`/Keychain, `CryptoKit`, `AuthenticationServices`, `LocalAuthentication`, `SwiftData`/`CoreData`, `CloudKit`, `StoreKit`, `FoundationModels`, Firebase, `AppKit`/`UIKit` host glue).
+   - Define small `Sendable` service protocols in a pure-Swift core/UI module, expose them via `@Entry` on `EnvironmentValues` (supported on all TepUI platforms via `TepPreviewMacros`), and inject platform implementations at the app entry point (`AppMain.swift` / `Bridge.swift`).
+4. **Never add ugly `#if` workarounds for missing standard SwiftUI APIs without checking first.**
+   - Check TepUI's `docs/PlatformMappings.md` and `docs/conformance/README.md`.
+   - If a standard SwiftUI type/modifier is genuinely missing in TepUI, prefer using an equivalent supported SwiftUI API temporarily and filing a concise upstream issue/PR in TepUI rather than forking entire screens.
+
+---
+
+## 2. Choosing the Right `Package.swift` Import Strategy
+
+Pick **one** strategy per target:
+
+### Strategy A — Drop-In `SwiftUI` & `Combine` Shim Products (Recommended for Libraries & Existing Apps)
+Use when targets are reusable SwiftPM libraries (no `.unsafeFlags` required):
+
+```swift
+.target(
+    name: "MySharedUI",
+    dependencies: [
+        .product(name: "SwiftUI", package: "TepUI", condition: .when(platforms: [.android, .windows, .linux])),
+        .product(name: "Combine", package: "TepUI", condition: .when(platforms: [.android, .windows, .linux])),
+    ]
+)
+```
+
+> **Important when cross-compiling from macOS:** Set `TEPUI_SWIFTUI_SHIM=1` in the environment when running `swift build` on macOS for Android/Linux/Windows targets so TepUI's `Package.swift` exposes the non-Apple `SwiftUI` and `Combine` shim products (`tepui build` and `tepui package` set this automatically).
+
+### Strategy B — `-module-alias SwiftUI=TepUI` (Best for Top-Level App Packages / `tepui init`)
+Use for top-level app packages that are not depended on by versioned downstream packages:
+
+```swift
+.target(
+    name: "MyAppUI",
+    dependencies: [
+        .product(name: "TepUI", package: "TepUI", condition: .when(platforms: [.android, .windows, .linux])),
+        .product(name: "TepCombine", package: "TepUI", condition: .when(platforms: [.android, .windows, .linux])),
+    ],
+    swiftSettings: [
+        .unsafeFlags(
+            ["-module-alias", "SwiftUI=TepUI", "-module-alias", "Combine=TepCombine"],
+            .when(platforms: [.android, .windows, .linux])
+        ),
+    ]
+)
+```
+
+**Never** pass `-module-alias SwiftUI=TepUI` on Apple targets (macOS/iOS should compile directly against Apple's real `SwiftUI` with zero wrapper).
+
+### Strategy C — Direct `import TepUI` (Greenfield Adaptive Apps)
+Import `TepUI` directly when you want `TepAdaptive` (`AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `PlatformCapabilities`) on every platform including Apple (where `TepUI` re-exports real Apple `SwiftUI` plus Apple-native `TepAdaptive` views).
+
+---
+
+## 3. Recommended Module Layout for a Multiplatform App
+
+Structure the app into 4 clean layers so shared UI stays completely free of platform SDK dependencies:
+
+```text
+Package.swift
+Sources/
+  MyAppCore/        # Pure Swift models + Sendable service protocols (no UIKit/AppKit/Android)
+  MyAppUI/          # 100% unmodified `import SwiftUI` views using @Environment service protocols
+  MyAppBridge/      # Dynamic library (.so / .dll) exporting @_cdecl session entry points for Android & WinUI 3
+  MyApp/            # Apple SwiftUI @main App + Linux GTK4 @main launcher
+```
+
+### Example: Isolating Non-UI Platform Services with `@Entry`
+
+```swift
+// In MyAppCore (pure Swift)
+public protocol SecureStorageService: Sendable {
+    func readToken(forKey key: String) async throws -> String?
+    func writeToken(_ value: String, forKey key: String) async throws
+}
+
+public struct InMemorySecureStorage: SecureStorageService {
+    public init() {}
+    public func readToken(forKey key: String) async throws -> String? { nil }
+    public func writeToken(_ value: String, forKey key: String) async throws {}
+}
+
+// In MyAppUI (unmodified `import SwiftUI`)
+import SwiftUI
+import MyAppCore
+
+public extension EnvironmentValues {
+    @Entry var secureStorage: any SecureStorageService = InMemorySecureStorage()
+}
+```
+
+Inject the real Keychain implementation on Apple, Android Keystore implementation on Android, Windows Credential Locker on Windows, and Secret Service / libsecret on Linux at the host root with `.environment(\.secureStorage, platformStorage)`.
+
+### C-ABI Entry Points (`MyAppBridge`)
+
+Android (`TepAndroid`) and Windows (`TepWinUI`) host apps load a single dynamic library and invoke a `@_cdecl` session factory:
+
+```swift
+#if os(Android)
+import TepCore
+import TepAndroid
+import MyAppUI
+
+@_cdecl("tepui_app_create_android_session")
+public func tepui_app_create_android_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            ContentView()
+        }
+    } ?? 0
+}
+#elseif os(Windows)
+import TepCore
+import TepWinUI
+import MyAppUI
+
+@_cdecl("tepui_app_create_winui_session")
+public func tepui_app_create_winui_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            ContentView()
+        }
+    } ?? 0
+}
+#endif
+```
+
+---
+
+## 4. Incremental Migration from an Existing SwiftUI or Skip Android App
+
+Do **not** attempt a big-bang rewrite. Follow this phased sequence:
+
+1. **Audit non-UI imports first.**
+   - List every non-`SwiftUI`/non-`Foundation` import in the UI target (`UIKit`, `AppKit`, `Security`, `CryptoKit`, `SwiftData`, `AuthenticationServices`, `Firebase*`, etc.).
+   - Move non-UI logic into service protocols injected via `@Environment` (`@Entry`).
+2. **Audit `#if` guards.**
+   - Replace `#if canImport(SwiftUI)` with `#if canImport(UIKit)` / `#if canImport(AppKit)` / `#if os(...)` where Apple-only APIs are used.
+   - Delete `#if SKIP` UI workarounds as each screen moves onto TepUI.
+3. **Compile the shared UI module against Android ARM64 early.**
+   - Use `tepui build --target android --arch arm64 --target-name MyAppUI` (or `TEPUI_SWIFTUI_SHIM=1 swift build --swift-sdk aarch64-unknown-linux-android28 --target MyAppUI`) as a fast compiler feedback loop.
+   - Fix any remaining non-UI platform imports or Swift 6 concurrency warnings until the shared UI target compiles cleanly with zero errors.
+4. **Embed incrementally in an existing Android Compose / Skip app.**
+   - Add the `tepui-android` AAR/module and staged `jniLibs/<abi>/*.so` (`libMyAppBridge.so` + Swift Android runtime `.so`s + `libc++_shared.so`).
+   - Host individual TepUI screens directly inside existing Jetpack Compose routes via `TepComposeHost(sessionFactory = "tepui_app_create_android_session")` (or per-screen factory symbols).
+   - Migrate screen-by-screen or tab-by-tab until the entire UI runs from one shared SwiftUI codebase, then retire duplicated Skip UI branches.
+5. **Expand to Windows & Linux desktop.**
+   - Wire the same `ContentView()` into `TepWinUISessionRegistry` (WinUI 3) and `TepGTK` (GTK4 + libadwaita), adding `NavigationSplitView` / `.commands` / `Table` or `TepAdaptive` where desktop density helps.
+
+---
+
+## 5. `tepui` CLI Workflow
+
+Run `tepui doctor` first to inspect installed SDKs and tools on the current host.
+
+```bash
+# 1. Inspect host toolchains, SE-0387 SDKs, Android NDK, NSIS, Xcode, GTK4
+tepui doctor
+tepui targets
+tepui sdk list
+
+# 2. Scaffold a new multiplatform SwiftUI app (includes Package.swift, UI, Bridge, and AGENTS.md)
+tepui init MyApp --bundle-id com.example.myapp
+
+# 3. Install cross-compilation SDKs (if missing)
+tepui sdk install android
+tepui sdk install linux
+
+# 4. Cross-compile for target platforms
+tepui build --target android --arch arm64 --product MyAppBridge --swift-toolchain 6.4.4
+tepui build --target linux --arch arm64 --product MyApp
+tepui build --target windows --arch x86_64 --product MyAppBridge
+
+# 5. One-command build, stage, install, and launch on macOS or attached Android device
+tepui run --target macos --product MyApp
+tepui run --target android --arch arm64 --product MyAppBridge --project AndroidApp --swift-toolchain 6.4.4
+
+# 6. Package distributable artifacts (add --dry-run to inspect commands first)
+tepui package --target macos --arch universal --format dmg --product MyApp
+tepui package --target android --arch arm64 --format apk --project AndroidApp --product MyAppBridge --swift-toolchain 6.4.4
+tepui package --target linux --arch x86_64 --format appimage --product MyApp
+tepui package --target windows --arch x86_64 --format nsis --product MyAppBridge
+```
+
+---
+
+## 6. Fast Headless UI Testing (`MockBackend`)
+
+You can test SwiftUI state transitions, button taps, text entry, search (`@Environment(\.isSearching)` / `\.dismissSearch`), navigation, sheets, and alerts on macOS, Linux, or Windows in milliseconds without a simulator or emulator:
+
+```swift
+import Testing
+@testable import TepCore
+
+@Test("Counter increments on tap")
+@MainActor
+func counterIncrements() {
+    let backend = MockBackend(autoFlush: true)
+    let reconciler = Reconciler(backend: backend)
+    reconciler.mount(CounterView())
+
+    let button = backend.widgets.values.first {
+        $0.descriptor.kind == .button && $0.descriptor.properties.title == "Increment"
+    }!
+    backend.tap(button.handle)
+
+    #expect(backend.widgets.values.contains {
+        $0.descriptor.kind == .text && $0.descriptor.properties.text == "Count: 1"
+    })
+}
+```
+
+---
+
+## 7. Common Pitfalls & Quick Fixes
+
+| Symptom | Cause | Fix |
+| :--- | :--- | :--- |
+| `no such module 'SwiftUI'` during Android/Linux/Windows cross-build from macOS | `TEPUI_SWIFTUI_SHIM=1` not set when using Strategy A (`SwiftUI` product) | Set `TEPUI_SWIFTUI_SHIM=1` (or use `tepui build` / `tepui package`, which sets it automatically) |
+| Apple-only API fails on Android/Linux/Windows inside `#if canImport(SwiftUI)` | `canImport(SwiftUI)` is `true` on all TepUI targets | Change guard to `#if canImport(UIKit)` / `#if canImport(AppKit)` / `#if os(macOS) \|\| os(iOS)` |
+| `View` property or closure triggers Swift 6 actor-isolation error | `View`, `@State`, and `View.body` are `@MainActor`-isolated in Swift 6 | Mark view helper methods `@MainActor`; keep pure data models `Sendable`; avoid `nonisolated` access to `@State` |
+| Missing `libc++_shared.so` or `UnsatisfiedLinkError` on Android launch | Swift Android runtime `.so`s or NDK `libc++_shared.so` not staged into `jniLibs/<abi>` | Use `tepui package --target android` / `tepui run --target android` (auto-stages all runtime `.so`s) or run `stage-swift-libs.sh` |
+| `@Observable` or `Observation` missing on non-Apple target | Explicit `import Observation` omitted on a model file | `TepUI` re-exports `Observation` automatically; in pure non-UI targets, add `import Observation` |
+| `#Preview` macros fail to compile | Target compiled without TepUI macro plugin | Depend on `TepUI` (or `SwiftUI` shim product), which brings `TepPreviewMacros` automatically with zero `swift-syntax` dependency |
+| `String(localized:)` / `LocalizedStringResource` fails on non-Apple | Missing `TepCore`/`SwiftUI` import in non-UI file | Import `TepCore` or `SwiftUI` shim (TepCore provides non-Apple `String(localized:)` and `LocalizedStringResource` polyfills) |

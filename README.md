@@ -76,6 +76,7 @@ See **[docs/GettingStarted.md](docs/GettingStarted.md)** for `Package.swift` set
 ## Documentation
 
 - **[Getting Started & Migration Guide](docs/GettingStarted.md)** — `Package.swift` setup, drop-in `SwiftUI` shim, `-module-alias SwiftUI=TepUI`, and platform launch guides
+- **[AI Agent Adoption Guide](docs/AgentAdoptionGuide.md)** & **[`tepui-adopt` Agent Skill](.agents/skills/tepui-adopt/SKILL.md)** — Drop-in `AGENTS.md` template, portable agent skill, `@Environment` service-boundary patterns, and incremental Skip/Android consolidation playbook
 - **[Packaging & Distribution Recipes](docs/Packaging.md)** — `SwiftBundler`, Linux Flatpak & AppImage, Windows MSIX & unpackaged self-contained ZIP, and Android AAR / APK / AAB ([Packaging/](Packaging/))
 - [RFC-0001: Architecture & Design](docs/RFC-0001-Architecture.md)
 - [RFC-0002: Harmonious Android / Jetpack Compose Architecture (`TepAndroid`)](docs/RFC-0002-Android-Compose.md)

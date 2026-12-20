@@ -255,12 +255,45 @@ public enum TepScaffolder {
         ```
         """
 
+        let agentsMD = """
+        # Agent Instructions — \(name) (TepUI)
+
+        This project uses **TepUI** to compile one shared SwiftUI UI codebase (`Sources/\(name)UI/`) natively across Apple (real SwiftUI), Android (Jetpack Compose Material 3), Windows 10/11 (WinUI 3), and Linux (GTK4 + libadwaita).
+
+        ## Core Rules
+        - **Keep `Sources/\(name)UI/` unbranched vanilla `import SwiftUI`.** Avoid `#if os(...)` or `#if SKIP` forks inside views; use `TepAdaptive` (`AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `PlatformCapabilities`) or `@Environment(\\.horizontalSizeClass)` when mobile and desktop layouts should differ.
+        - **Never use `#if canImport(SwiftUI)` to guard Apple-only code.** With TepUI, `canImport(SwiftUI)` is `true` on Android, Windows, and Linux. Guard Apple-only APIs with `#if canImport(UIKit)`, `#if canImport(AppKit)`, or `#if os(macOS) || os(iOS)`.
+        - **Isolate non-UI platform SDKs behind `@Environment` protocols.** Keep Keychain (`Security`), `AuthenticationServices`, `LocalAuthentication`, persistence, and platform glue behind `Sendable` protocol interfaces exposed via `@Entry` on `EnvironmentValues`, injected at `Sources/\(name)/AppMain.swift` and `Sources/\(name)Bridge/Bridge.swift`.
+        - **Respect Swift 6 concurrency.** `View`, `@State`, and `View.body` are `@MainActor`-isolated; keep models and service protocols `Sendable`.
+
+        ## Common Commands
+        ```bash
+        # Check installed toolchains & cross-compilation SDKs
+        tepui doctor
+
+        # Build & test natively on host
+        swift build
+        swift test
+
+        # Cross-compile shared UI & native bridge for Android ARM64
+        tepui build --target android --arch arm64 --product \(name)Bridge
+
+        # Package distributable artifacts (add --dry-run to inspect steps)
+        tepui package --target macos --arch universal --format dmg --product \(name) --dry-run
+        tepui package --target windows --arch x86_64 --format nsis --product \(name)Bridge --dry-run
+        tepui package --target linux --arch x86_64 --format appimage --product \(name) --dry-run
+        ```
+
+        For full migration guidance (including consolidating existing SwiftUI or Skip Android apps), see TepUI's `docs/AgentAdoptionGuide.md` and `.agents/skills/tepui-adopt/SKILL.md`.
+        """
+
         return [
             TepPackageFileWrite(path: "\(root)/Package.swift", contents: packageSwift),
             TepPackageFileWrite(path: "\(root)/Sources/\(name)UI/ContentView.swift", contents: contentViewSwift),
             TepPackageFileWrite(path: "\(root)/Sources/\(name)Bridge/Bridge.swift", contents: bridgeSwift),
             TepPackageFileWrite(path: "\(root)/Sources/\(name)/AppMain.swift", contents: appMainSwift),
             TepPackageFileWrite(path: "\(root)/README.md", contents: readme),
+            TepPackageFileWrite(path: "\(root)/AGENTS.md", contents: agentsMD),
         ]
     }
 

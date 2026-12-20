@@ -2,6 +2,8 @@
 
 TepUI lets you write standard SwiftUI once and ship genuinely native apps across **macOS/iOS (Apple SwiftUI)**, **Android (Jetpack Compose Material 3)**, **Windows 10/11 (WinUI 3)**, and **Linux (GTK4 + libadwaita)**.
 
+> **Using an AI coding agent or migrating an existing SwiftUI / Skip codebase?** See **[AgentAdoptionGuide.md](AgentAdoptionGuide.md)** and install the portable **[`tepui-adopt` Agent Skill](../.agents/skills/tepui-adopt/SKILL.md)**.
+
 ---
 
 ## 1. Prerequisites
