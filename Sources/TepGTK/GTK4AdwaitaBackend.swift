@@ -1675,9 +1675,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func emitNativeDialogClose(for handle: WidgetHandle) {
         guard let dialog = presentedDialogs[handle] else { return }
         tepui_adw_dialog_simulate_close(dialog)
-        if let stillOpen = presentedDialogs[handle] {
-            // Headless libadwaita 1.5 floating dialogs may defer the "closed" signal until
-            // window unmap/animation finishes; force-close and fire the native close callback.
+        if let stillOpen = presentedDialogs[handle],
+           let hostPtr = nativePointers[handle],
+           tepui_widget_has_realized_root(hostPtr) == 0 {
+            // Headless libadwaita 1.5 floating dialogs (no realized parent window) may defer the
+            // "closed" signal; force-close and fire the native close callback synchronously.
             tepui_adw_dialog_force_close(stillOpen)
             if presentedDialogs[handle] != nil {
                 handleNativePresentationClosed(handle)
@@ -2665,10 +2667,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let sig = presentedAlertResponseSignals.removeValue(forKey: handle) {
             tepui_disconnect_handler(dialog, sig)
         }
+        tepui_adw_dialog_force_close(dialog)
         if liveWidgets[handle]?.kind == .sheet {
             tepui_adw_dialog_set_child(dialog, nil)
         }
-        tepui_adw_dialog_force_close(dialog)
         tepui_adw_dialog_unref(dialog)
         presentedAlertButtonMap.removeValue(forKey: handle)
         presentedAlertOrderedLabels.removeValue(forKey: handle)

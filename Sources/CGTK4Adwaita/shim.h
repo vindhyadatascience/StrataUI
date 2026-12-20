@@ -1335,6 +1335,11 @@ static inline void tepui_adw_dialog_set_child(GtkWidget *dialog, GtkWidget *chil
     adw_dialog_set_child(ADW_DIALOG(dialog), child);
 }
 
+static inline gboolean tepui_widget_has_realized_root(GtkWidget *w) {
+    if (!w) return FALSE;
+    return (gtk_widget_get_root(w) != NULL && gtk_widget_get_realized(w)) ? TRUE : FALSE;
+}
+
 static inline void tepui_adw_dialog_present(GtkWidget *dialog, GtkWidget *parent) {
     if (!dialog) return;
     GtkRoot *root = parent ? gtk_widget_get_root(parent) : NULL;
@@ -2655,6 +2660,10 @@ static inline gboolean tepui_widget_get_overflow_hidden(GtkWidget *w) {
 
 static inline GtkWidget *tepui_harness_window_new(const char *title, int width, int height) {
     adw_init();
+    GtkSettings *settings = gtk_settings_get_default();
+    if (settings) {
+        g_object_set(settings, "gtk-enable-animations", FALSE, NULL);
+    }
     GtkWidget *win = adw_window_new();
     if (!win) return NULL;
     gtk_window_set_title(GTK_WINDOW(win), title ? title : "TepUI GTK4 Harness");
