@@ -309,6 +309,19 @@ struct TepWinUIBridgeTests {
         #expect(sorted.sortColumnIndex == 1 && sorted.sortAscending == false)
         #expect(payload(.tabView) { $0.tabViewStyleName = "tabBarOnly" }.tabViewStyle == "tabBarOnly")
         #expect(payload(.tabView) { $0.tabViewStyleName = "sidebarAdaptable" }.tabViewStyle == "sidebarAdaptable")
+        #expect(payload(.text) { $0.lineSpacing = 8 }.lineSpacing == 8)
+
+        let combinedShape = payload(.shape) {
+            $0.shapeKind = "roundedRectangle"
+            $0.cornerRadius = 12
+            $0.color = Color.blue.value
+            $0.strokeColor = Color.orange.value
+            $0.strokeWidth = 3
+        }
+        #expect(combinedShape.fillHex != nil)
+        #expect(combinedShape.strokeHex != nil)
+        #expect(combinedShape.strokeWidth == 3)
+        #expect(combinedShape.cornerRadius == 12)
     }
 
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)

@@ -897,6 +897,12 @@ public sealed partial class TepWinUIRenderer
                     tb.TextWrapping = TextWrapping.Wrap;
                     tb.TextTrimming = TextTrimming.CharacterEllipsis;
                     if (node.LineLimit is int lines) tb.MaxLines = lines;
+                    if (node.LineSpacing is double ls && ls > 0)
+                    {
+                        var baseSize = node.FontSize ?? (tb.FontSize > 0 ? tb.FontSize : 14.0);
+                        tb.LineHeight = baseSize + ls;
+                        tb.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+                    }
                     if (node.TextAlignment is string ta)
                     {
                         tb.TextAlignment = ta switch

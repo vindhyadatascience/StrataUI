@@ -376,12 +376,18 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         childMods.searchText = text.wrappedValue
         childMods.searchPrompt = prompt
 
+        var childEnv = environment
+        childEnv.isSearching = !text.wrappedValue.isEmpty
+        childEnv.dismissSearch = DismissSearchAction {
+            binding.wrappedValue = ""
+        }
+
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,
             existing: node.childrenByIdentity[childID],
             identity: childID,
-            environment: environment,
+            environment: childEnv,
             modifiers: childMods,
             parent: node
         )

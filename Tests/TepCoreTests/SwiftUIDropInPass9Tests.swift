@@ -478,6 +478,48 @@ struct SwiftUIDropInPass9Tests {
         #expect(dismissed == true)
     }
 
+    @Test("Live .searchable drives @Environment(\\.isSearching) and @Environment(\\.dismissSearch)")
+    @MainActor
+    func searchableDrivesIsSearchingAndDismissSearch() {
+        struct SearchChildView: View {
+            @Environment(\.isSearching) var isSearching
+            @Environment(\.dismissSearch) var dismissSearch
+
+            var body: some View {
+                VStack {
+                    Text(isSearching ? "Searching Active" : "Idle")
+                    Button("Clear Search") {
+                        dismissSearch()
+                    }
+                }
+            }
+        }
+
+        struct SearchHostView: View {
+            @State var query = ""
+            var body: some View {
+                SearchChildView()
+                    .searchable(text: $query, prompt: "Filter")
+            }
+        }
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(SearchHostView())
+
+        #expect(backend.widgets.values.contains { $0.descriptor.kind == .text && $0.descriptor.properties.text == "Idle" })
+
+        let searchBar = backend.widgets.values.first { $0.descriptor.kind == .searchBar }!
+        backend.enterText(searchBar.handle, text: "swift")
+        #expect(backend.widgets.values.contains { $0.descriptor.kind == .text && $0.descriptor.properties.text == "Searching Active" })
+
+        let clearButton = backend.widgets.values.first {
+            $0.descriptor.kind == .button && $0.descriptor.properties.title == "Clear Search"
+        }!
+        backend.tap(clearButton.handle)
+        #expect(backend.widgets.values.contains { $0.descriptor.kind == .text && $0.descriptor.properties.text == "Idle" })
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Non-Apple LocalizedStringResource works with Text, Label, Button, and String(localized:)")
     @MainActor

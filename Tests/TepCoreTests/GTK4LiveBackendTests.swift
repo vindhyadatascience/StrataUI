@@ -130,6 +130,24 @@ struct GTK4LiveBackendTests {
         let framedCSS = GTK4StyleRenderer.cssRules(for: framedProps, handle: WidgetHandle(rawValue: 104))
         #expect(framedCSS.contains("padding: 8px 8px 8px 8px;"))
 
+        // lineSpacing emits unitless CSS line-height and chained fill+stroke emits both background-color and border
+        var spacedProps = WidgetProperties()
+        spacedProps.font = Font(pointSize: 16)
+        spacedProps.lineSpacing = 8
+        let spacedCSS = GTK4StyleRenderer.cssRules(for: spacedProps, handle: WidgetHandle(rawValue: 105), kind: .text)
+        #expect(spacedCSS.contains("line-height: 1.50;"))
+
+        var combinedShapeProps = WidgetProperties()
+        combinedShapeProps.shapeKind = "roundedRectangle"
+        combinedShapeProps.cornerRadius = 10
+        combinedShapeProps.color = Color.blue.value
+        combinedShapeProps.strokeColor = Color.orange.value
+        combinedShapeProps.strokeWidth = 3
+        let shapeCSS = GTK4StyleRenderer.cssRules(for: combinedShapeProps, handle: WidgetHandle(rawValue: 106), kind: .shape)
+        #expect(shapeCSS.contains("background-color:"))
+        #expect(shapeCSS.contains("border: 3px solid"))
+        #expect(shapeCSS.contains("border-radius: 10px;"))
+
         // Table column widths resolve to fixed vs flexible GTK4 column specs
         var tableProps = WidgetProperties()
         tableProps.columnTitles = ["Name", "Size"]

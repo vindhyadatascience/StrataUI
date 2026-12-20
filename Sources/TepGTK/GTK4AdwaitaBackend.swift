@@ -34,6 +34,11 @@ public enum GTK4StyleRenderer {
         if properties.isItalic == true {
             declarations.append("font-style: italic;")
         }
+        if let lineSpacing = properties.lineSpacing, lineSpacing > 0 {
+            let basePt = max(properties.font?.pointSize ?? 14.0, 1.0)
+            let ratio = (basePt + lineSpacing) / basePt
+            declarations.append(String(format: "line-height: %.2f;", ratio))
+        }
 
         if let fg = properties.foregroundColor, fg.semantic != .primary || fg.opacity < 0.999 {
             declarations.append("color: \(cssColor(fg));")

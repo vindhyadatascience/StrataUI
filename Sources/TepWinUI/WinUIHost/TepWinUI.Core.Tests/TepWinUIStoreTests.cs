@@ -295,4 +295,32 @@ public sealed class TepWinUIStoreTests
 
         Assert.Equal("iVBORw0KGgo=", store.Nodes[23].ImageDataBase64);
     }
+
+    [Fact]
+    public void ParsesTextLineSpacing()
+    {
+        var store = new TepWinUIStore();
+        const string batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 30,
+              "widget": {
+                "kind": "text",
+                "nativeControl": "Microsoft.UI.Xaml.Controls.TextBlock",
+                "text": "Spaced Copy",
+                "fontSize": 16.0,
+                "lineSpacing": 8.0
+              }
+            }
+          ]
+        }
+        """;
+
+        store.ApplyMutationBatchJson(batch);
+
+        Assert.Equal(8.0, store.Nodes[30].LineSpacing);
+    }
 }

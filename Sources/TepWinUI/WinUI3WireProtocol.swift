@@ -110,6 +110,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let fluentFontFamily: String?
     public let isItalic: Bool?
     public let lineLimit: Int?
+    public let lineSpacing: Double?
     public let foregroundHex: String?
     public let backgroundHex: String?
     public let fillHex: String?
@@ -253,6 +254,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.fluentFontFamily = p.font.map { WinUI3StyleRenderer.fluentFontFamily(for: $0.design) }
         self.isItalic = p.isItalic
         self.lineLimit = p.lineLimit
+        self.lineSpacing = p.lineSpacing
         self.foregroundHex = p.foregroundColor.flatMap {
             $0.semantic == .primary ? nil : WinUI3StyleRenderer.fluentColorSpec($0)
         }
