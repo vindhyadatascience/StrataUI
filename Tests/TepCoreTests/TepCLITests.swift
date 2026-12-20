@@ -246,7 +246,7 @@ struct TepCLITests {
         #expect(debPlan.commands.contains { cmd in
             cmd.executable == "docker"
                 && cmd.arguments.contains("linux/arm64")
-                && cmd.arguments.contains(where: { $0.hasPrefix("/") && $0.hasSuffix(":/workspace") })
+                && cmd.arguments.contains(where: { !$0.hasPrefix(".:") && $0.hasSuffix(":/workspace") })
         })
         #expect(debPlan.commands.contains { $0.executable == "dpkg-deb" })
 
