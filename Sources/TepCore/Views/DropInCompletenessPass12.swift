@@ -492,7 +492,68 @@ public extension Scene {
     }
 }
 
-// MARK: - Legacy Drag & Drop (`DropDelegate`, `.onDrag`, `.onDrop`)
+// MARK: - Legacy Drag & Drop (`NSItemProvider` shim on non-Apple, `DropDelegate`, `.onDrag`, `.onDrop`)
+
+#if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
+public final class NSItemProvider: @unchecked Sendable {
+    public var registeredTypeIdentifiers: [String]
+    public var suggestedName: String?
+    private let stringPayload: String?
+    private let urlPayload: URL?
+    private let dataPayload: Data?
+
+    nonisolated public init() {
+        self.registeredTypeIdentifiers = []
+        self.stringPayload = nil
+        self.urlPayload = nil
+        self.dataPayload = nil
+    }
+
+    nonisolated public init(object: String) {
+        self.registeredTypeIdentifiers = [UTType.plainText.identifier, UTType.utf8PlainText.identifier]
+        self.stringPayload = object
+        self.urlPayload = URL(string: object)
+        self.dataPayload = object.data(using: .utf8)
+    }
+
+    nonisolated public init?(contentsOf fileURL: URL?) {
+        guard let fileURL else { return nil }
+        self.registeredTypeIdentifiers = [UTType.fileURL.identifier, UTType.url.identifier]
+        self.stringPayload = fileURL.absoluteString
+        self.urlPayload = fileURL
+        self.dataPayload = try? Data(contentsOf: fileURL)
+    }
+
+    nonisolated public init(item: (any Sendable)?, typeIdentifier: String?) {
+        self.registeredTypeIdentifiers = typeIdentifier.map { [$0] } ?? []
+        self.stringPayload = item as? String
+        self.urlPayload = item as? URL
+        self.dataPayload = item as? Data
+    }
+
+    nonisolated public func hasItemConformingToTypeIdentifier(_ typeIdentifier: String) -> Bool {
+        registeredTypeIdentifiers.contains(typeIdentifier)
+    }
+
+    nonisolated public func loadItem(
+        forTypeIdentifier typeIdentifier: String,
+        options: [AnyHashable: Any]? = nil,
+        completionHandler: (@Sendable (Any?, (any Error)?) -> Void)?
+    ) {
+        _ = (typeIdentifier, options)
+        let payload: Any? = urlPayload ?? stringPayload ?? dataPayload
+        completionHandler?(payload, nil)
+    }
+
+    nonisolated public func loadDataRepresentation(
+        forTypeIdentifier typeIdentifier: String,
+        completionHandler: @escaping @Sendable (Data?, (any Error)?) -> Void
+    ) {
+        _ = typeIdentifier
+        completionHandler(dataPayload, nil)
+    }
+}
+#endif
 
 public enum DropOperation: Equatable, Hashable, Sendable {
     case cancel
@@ -561,6 +622,14 @@ public extension DropDelegate {
     func dropExited(info: DropInfo) { _ = info }
 }
 
+private func _makeStringItemProvider(_ value: String) -> NSItemProvider {
+    #if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+    return NSItemProvider(object: value as NSString)
+    #else
+    return NSItemProvider(object: value)
+    #endif
+}
+
 public extension View {
     func onDrag(_ data: @escaping () -> NSItemProvider) -> ModifierView<Self> {
         _ = data
@@ -580,7 +649,7 @@ public extension View {
         return DropDestinationModifierView(
             content: self,
             onDrop: { items, point in
-                let providers = items.map { NSItemProvider(object: $0 as NSString) }
+                let providers = items.map(_makeStringItemProvider)
                 let info = DropInfo(
                     location: CGPoint(x: point.x, y: point.y),
                     types: identifiers,
@@ -605,7 +674,7 @@ public extension View {
         return DropDestinationModifierView(
             content: self,
             onDrop: { items, _ in
-                let providers = items.map { NSItemProvider(object: $0 as NSString) }
+                let providers = items.map(_makeStringItemProvider)
                 return action(providers)
             },
             isTargeted: targetCallback
@@ -624,7 +693,7 @@ public extension View {
         return DropDestinationModifierView(
             content: self,
             onDrop: { items, point in
-                let providers = items.map { NSItemProvider(object: $0 as NSString) }
+                let providers = items.map(_makeStringItemProvider)
                 return action(providers, CGPoint(x: point.x, y: point.y))
             },
             isTargeted: targetCallback
@@ -634,6 +703,11 @@ public extension View {
 
 // MARK: - App Delegate Adaptors (Drop-In Source Compatibility)
 
+public protocol TepApplicationDelegateInitializable: AnyObject {
+    init()
+}
+
+#if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
 @propertyWrapper
 @MainActor @preconcurrency
 public struct UIApplicationDelegateAdaptor<DelegateType: NSObject>: Sendable where DelegateType: Sendable {
@@ -653,3 +727,32 @@ public struct NSApplicationDelegateAdaptor<DelegateType: NSObject>: Sendable whe
         self.wrappedValue = delegateType.init()
     }
 }
+#else
+@propertyWrapper
+@MainActor @preconcurrency
+public struct UIApplicationDelegateAdaptor<DelegateType: AnyObject>: @unchecked Sendable {
+    public let wrappedValue: DelegateType
+
+    public init(_ delegateType: DelegateType.Type = DelegateType.self) where DelegateType: TepApplicationDelegateInitializable {
+        self.wrappedValue = delegateType.init()
+    }
+
+    public init(wrappedValue: DelegateType) {
+        self.wrappedValue = wrappedValue
+    }
+}
+
+@propertyWrapper
+@MainActor @preconcurrency
+public struct NSApplicationDelegateAdaptor<DelegateType: AnyObject>: @unchecked Sendable {
+    public let wrappedValue: DelegateType
+
+    public init(_ delegateType: DelegateType.Type = DelegateType.self) where DelegateType: TepApplicationDelegateInitializable {
+        self.wrappedValue = delegateType.init()
+    }
+
+    public init(wrappedValue: DelegateType) {
+        self.wrappedValue = wrappedValue
+    }
+}
+#endif

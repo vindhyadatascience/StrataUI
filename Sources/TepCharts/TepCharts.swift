@@ -89,14 +89,6 @@ public struct ChartContentBuilder {
         EmptyChartContent()
     }
 
-    nonisolated public static func buildBlock<C: ChartContent>(_ content: C) -> C {
-        content
-    }
-
-    nonisolated public static func buildBlock(_ components: any ChartContent...) -> AnyChartContent {
-        AnyChartContent(components.flatMap(\._tepChartEntries))
-    }
-
     nonisolated public static func buildPartialBlock<C: ChartContent>(first: C) -> AnyChartContent {
         AnyChartContent(first._tepChartEntries)
     }
@@ -465,12 +457,12 @@ public struct Chart<Content: ChartContent>: View {
     public let entries: [TepChartMarkEntry]
     public var configuration: TepChartConfiguration
 
-    nonisolated public init(@ChartContentBuilder content: () -> Content) {
+    public init(@ChartContentBuilder content: () -> Content) {
         self.entries = content()._tepChartEntries
         self.configuration = TepChartConfiguration()
     }
 
-    nonisolated public init<Data: RandomAccessCollection>(
+    public init<Data: RandomAccessCollection>(
         _ data: Data,
         @ChartContentBuilder content: (Data.Element) -> Content
     ) where Data.Element: Identifiable {
@@ -478,7 +470,7 @@ public struct Chart<Content: ChartContent>: View {
         self.configuration = TepChartConfiguration()
     }
 
-    nonisolated public init<Data: RandomAccessCollection, ID: Hashable>(
+    public init<Data: RandomAccessCollection, ID: Hashable>(
         _ data: Data,
         id: KeyPath<Data.Element, ID>,
         @ChartContentBuilder content: (Data.Element) -> Content
@@ -488,7 +480,7 @@ public struct Chart<Content: ChartContent>: View {
         self.configuration = TepChartConfiguration()
     }
 
-    nonisolated init(entries: [TepChartMarkEntry], configuration: TepChartConfiguration) {
+    init(entries: [TepChartMarkEntry], configuration: TepChartConfiguration) {
         self.entries = entries
         self.configuration = configuration
     }
@@ -497,47 +489,47 @@ public struct Chart<Content: ChartContent>: View {
         TepChartCanvasView(entries: entries, configuration: configuration)
     }
 
-    nonisolated public func chartXAxis(_ visibility: Visibility) -> Chart<Content> {
+    public func chartXAxis(_ visibility: Visibility) -> Chart<Content> {
         var copy = self
         copy.configuration.showXAxis = (visibility != .hidden)
         return copy
     }
 
-    nonisolated public func chartYAxis(_ visibility: Visibility) -> Chart<Content> {
+    public func chartYAxis(_ visibility: Visibility) -> Chart<Content> {
         var copy = self
         copy.configuration.showYAxis = (visibility != .hidden)
         return copy
     }
 
-    nonisolated public func chartXAxis<A: ChartAxisContent>(@ChartAxisContentBuilder content: () -> A) -> Chart<Content> {
+    public func chartXAxis<A: ChartAxisContent>(@ChartAxisContentBuilder content: () -> A) -> Chart<Content> {
         _ = content
         return self
     }
 
-    nonisolated public func chartYAxis<A: ChartAxisContent>(@ChartAxisContentBuilder content: () -> A) -> Chart<Content> {
+    public func chartYAxis<A: ChartAxisContent>(@ChartAxisContentBuilder content: () -> A) -> Chart<Content> {
         _ = content
         return self
     }
 
-    nonisolated public func chartLegend(_ visibility: Visibility) -> Chart<Content> {
+    public func chartLegend(_ visibility: Visibility) -> Chart<Content> {
         var copy = self
         copy.configuration.showLegend = (visibility != .hidden)
         return copy
     }
 
-    nonisolated public func chartXScale(domain: ClosedRange<Double>) -> Chart<Content> {
+    public func chartXScale(domain: ClosedRange<Double>) -> Chart<Content> {
         var copy = self
         copy.configuration.xDomain = domain
         return copy
     }
 
-    nonisolated public func chartYScale(domain: ClosedRange<Double>) -> Chart<Content> {
+    public func chartYScale(domain: ClosedRange<Double>) -> Chart<Content> {
         var copy = self
         copy.configuration.yDomain = domain
         return copy
     }
 
-    nonisolated public func chartForegroundStyleScale(_ mapping: KeyValuePairs<String, Color>) -> Chart<Content> {
+    public func chartForegroundStyleScale(_ mapping: KeyValuePairs<String, Color>) -> Chart<Content> {
         var copy = self
         for (k, v) in mapping {
             copy.configuration.foregroundStyleMapping[k] = v
@@ -545,19 +537,19 @@ public struct Chart<Content: ChartContent>: View {
         return copy
     }
 
-    nonisolated public func chartXAxisLabel(_ label: String) -> Chart<Content> {
+    public func chartXAxisLabel(_ label: String) -> Chart<Content> {
         var copy = self
         copy.configuration.xAxisLabel = label
         return copy
     }
 
-    nonisolated public func chartYAxisLabel(_ label: String) -> Chart<Content> {
+    public func chartYAxisLabel(_ label: String) -> Chart<Content> {
         var copy = self
         copy.configuration.yAxisLabel = label
         return copy
     }
 
-    nonisolated public func chartOverlay<V: View>(
+    public func chartOverlay<V: View>(
         alignment: Alignment = .center,
         @ViewBuilder content: (ChartProxy) -> V
     ) -> Chart<Content> {
