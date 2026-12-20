@@ -118,6 +118,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let cornerRadius: Double?
     public let shadowColor: WireRGBA?
     public let shadowRadius: Double?
+    public let shadowX: Double?
+    public let shadowY: Double?
     public let opacity: Double?
     public let isDisabled: Bool?
     public let isFocused: Bool?
@@ -248,6 +250,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.cornerRadius = p.cornerRadius
         self.shadowColor = p.shadowColor.map(WireRGBA.init)
         self.shadowRadius = p.shadowRadius
+        self.shadowX = p.shadowX
+        self.shadowY = p.shadowY
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
         self.isFocused = p.isFocused

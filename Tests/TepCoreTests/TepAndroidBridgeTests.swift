@@ -694,6 +694,67 @@ struct TepAndroidBridgeTests {
         #expect(hoverResp.contains("Hover: true"))
     }
 
+    @Test("Android wire encodes shadowX/shadowY, shapeKind, stepped Slider, ScrollView(.both), and split views")
+    func androidWireEncodesShadowOffsetsSteppedSliderAndSplits() throws {
+        struct WireFixProbe: View {
+            @State private var slider = 20.0
+            var body: some View {
+                VStack {
+                    Text("Drop Shadow")
+                        .shadow(color: .black, radius: 6, x: 3, y: 5)
+                    Circle()
+                        .fill(Color.blue)
+                        .frame(width: 48, height: 48)
+                        .shadow(color: .black, radius: 4, x: 1, y: 2)
+                    Slider(value: $slider, in: 0...100, step: 10)
+                    ScrollView([.horizontal, .vertical]) {
+                        Text("Both axes")
+                    }
+                    HSplitView {
+                        Text("Left")
+                        Text("Right")
+                    }
+                    VSplitView {
+                        Text("Top")
+                        Text("Bottom")
+                    }
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            WireFixProbe()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let rawPtr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: rawPtr)
+        tepui_android_string_free(rawPtr)
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let text = try #require(widgets.first { $0.text == "Drop Shadow" })
+        #expect(text.shadowRadius == 6)
+        #expect(text.shadowX == 3)
+        #expect(text.shadowY == 5)
+
+        let circle = try #require(widgets.first { $0.kind == "shape" && $0.shapeKind == "circle" })
+        #expect(circle.shadowRadius == 4)
+        #expect(circle.shadowX == 1)
+        #expect(circle.shadowY == 2)
+
+        let slider = try #require(widgets.first { $0.kind == "slider" })
+        #expect(slider.stepValue == 10)
+        #expect(slider.rangeLower == 0)
+        #expect(slider.rangeUpper == 100)
+
+        let scroll = try #require(widgets.first { $0.kind == "scrollView" })
+        #expect(scroll.scrollAxes == "both")
+
+        #expect(widgets.contains { $0.kind == "hSplitView" })
+        #expect(widgets.contains { $0.kind == "vSplitView" })
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through TepAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {

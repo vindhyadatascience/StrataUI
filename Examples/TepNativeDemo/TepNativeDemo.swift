@@ -105,6 +105,16 @@ public func tepui_demo_create_winui_layout_session() -> UInt64 {
     } ?? 0
 }
 
+/// Creates a live Android Jetpack Compose session hosting `TepLayoutDemoView` and returns its session ID.
+@_cdecl("tepui_demo_create_android_layout_session")
+public func tepui_demo_create_android_layout_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            TepLayoutDemoView()
+        }
+    } ?? 0
+}
+
 /// Rich multi-screen TepUI showcase exercising tabs, navigation push/pop, live system
 /// Dark Mode (`@Environment(\.colorScheme)`), async `.task`, Material 3 / Fluent controls,
 /// frame & alignment layout, shapes, gradients, in-memory PNG bitmaps, and vector `Canvas`.

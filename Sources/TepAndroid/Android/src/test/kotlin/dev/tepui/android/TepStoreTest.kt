@@ -768,4 +768,98 @@ class TepStoreTest {
         assertEquals(androidx.compose.ui.Alignment.BottomEnd, resolveFrameAlignment("trailing", "bottom"))
         assertEquals(androidx.compose.ui.Alignment.CenterStart, resolveFrameAlignment("leading", "center"))
     }
+
+    @Test
+    fun parsesShadowOffsetsStepFlagsAndComputesSliderStepsAndGradientStops() {
+        val store = TepStore()
+        val batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 100,
+              "widget": {
+                "kind": "shape",
+                "shapeKind": "circle",
+                "shadowRadius": 6.0,
+                "shadowX": 2.5,
+                "shadowY": 4.0,
+                "shadowColor": { "r": 0.0, "g": 0.0, "b": 0.0, "a": 0.4 }
+              }
+            },
+            {
+              "op": "create",
+              "handle": 101,
+              "widget": {
+                "kind": "slider",
+                "doubleValue": 20.0,
+                "rangeLower": 0.0,
+                "rangeUpper": 100.0,
+                "stepValue": 10.0
+              }
+            },
+            {
+              "op": "create",
+              "handle": 102,
+              "widget": {
+                "kind": "slider",
+                "doubleValue": 0.5,
+                "rangeLower": 0.0,
+                "rangeUpper": 1.0
+              }
+            },
+            {
+              "op": "create",
+              "handle": 103,
+              "widget": {
+                "kind": "radialGradient",
+                "gradientStartX": 0.5,
+                "gradientStartY": 0.5,
+                "rangeLower": 10.0,
+                "rangeUpper": 80.0,
+                "gradientStops": [
+                  { "color": { "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 }, "location": 0.0 },
+                  { "color": { "r": 0.0, "g": 1.0, "b": 0.0, "a": 1.0 }, "location": 0.25 },
+                  { "color": { "r": 0.0, "g": 0.0, "b": 1.0, "a": 1.0 }, "location": 1.0 }
+                ]
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+
+        store.applyMutationBatchJson(batch)
+
+        val circle = store.nodes[100L]!!
+        assertEquals("circle", circle.shapeKind)
+        assertEquals(6f, circle.shadowRadiusDp)
+        assertEquals(2.5f, circle.shadowXDp)
+        assertEquals(4f, circle.shadowYDp)
+        assertEquals(androidx.compose.foundation.shape.CircleShape, resolveTepShape("circle", null))
+        assertEquals(androidx.compose.foundation.shape.CircleShape, resolveTepShape("capsule", null))
+        assertEquals(androidx.compose.ui.graphics.RectangleShape, resolveTepShape("rectangle", null))
+        assertNotEquals(androidx.compose.foundation.shape.CircleShape, resolveTepShape("ellipse", null))
+
+        val stepped = store.nodes[101L]!!
+        assertTrue(stepped.hasStepValue)
+        assertTrue(stepped.hasRangeUpper)
+        assertEquals(9, computeSliderSteps(stepped.rangeLower, stepped.rangeUpper, stepped.stepValue))
+
+        val continuous = store.nodes[102L]!!
+        assertFalse(continuous.hasStepValue)
+        assertEquals(0, computeSliderSteps(continuous.rangeLower, continuous.rangeUpper, null))
+        assertEquals(0, computeSliderSteps(0.0, 10.0, 0.0))
+        assertEquals(0, computeSliderSteps(0.0, 10.0, 20.0))
+
+        val radial = store.nodes[103L]!!
+        assertTrue(radial.hasRangeUpper)
+        assertEquals(10.0, radial.rangeLower, 0.001)
+        assertEquals(80.0, radial.rangeUpper, 0.001)
+        val stops = buildGradientColorStops(radial.gradientStops, lightColorScheme())
+        assertEquals(3, stops.size)
+        assertEquals(0.0f, stops[0].first, 0.001f)
+        assertEquals(0.25f, stops[1].first, 0.001f)
+        assertEquals(1.0f, stops[2].first, 0.001f)
+    }
 }

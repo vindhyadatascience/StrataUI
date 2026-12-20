@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -64,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
@@ -495,10 +497,16 @@ private fun TepRenderNode(
             } else {
                 SliderDefaults.colors()
             }
+            val sliderSteps = computeSliderSteps(
+                rangeLower = node.rangeLower,
+                rangeUpper = node.rangeUpper,
+                stepValue = if (node.hasStepValue) node.stepValue else null,
+            )
             Slider(
                 value = node.doubleValue.toFloat(),
                 onValueChange = { bridge.onDoubleChanged(handle, it.toDouble()) },
                 valueRange = node.rangeLower.toFloat()..node.rangeUpper.toFloat(),
+                steps = sliderSteps,
                 enabled = !node.isDisabled,
                 colors = sliderColors,
                 modifier = baseModifier.fillMaxWidth(),
@@ -626,7 +634,7 @@ private fun TepRenderNode(
         }
 
         "linearGradient" -> {
-            val colors = node.gradientStops.map { it.color.resolve(colorScheme) }.ifEmpty { listOf(Color.Transparent, Color.Transparent) }
+            val colorStops = buildGradientColorStops(node.gradientStops, colorScheme)
             val sx = node.gradientStartX ?: 0f
             val sy = node.gradientStartY ?: 0.5f
             val ex = node.gradientEndX ?: 1f
@@ -635,9 +643,10 @@ private fun TepRenderNode(
                 modifier = baseModifier
                     .defaultMinSize(minWidth = 24.dp, minHeight = 16.dp)
                     .drawBehind {
+                        if (size.minDimension <= 0f) return@drawBehind
                         drawRect(
                             brush = Brush.linearGradient(
-                                colors = colors,
+                                colorStops = colorStops,
                                 start = Offset(sx * size.width, sy * size.height),
                                 end = Offset(ex * size.width, ey * size.height),
                             ),
@@ -647,19 +656,36 @@ private fun TepRenderNode(
         }
 
         "radialGradient" -> {
-            val colors = node.gradientStops.map { it.color.resolve(colorScheme) }.ifEmpty { listOf(Color.Transparent, Color.Transparent) }
+            val cx = node.gradientStartX ?: 0.5f
+            val cy = node.gradientStartY ?: 0.5f
+            val startR = node.rangeLower.toFloat().coerceAtLeast(0f)
+            val endR = if (node.hasRangeUpper && node.rangeUpper > 0.0) node.rangeUpper.toFloat() else null
             Box(
                 modifier = baseModifier
                     .defaultMinSize(minWidth = 24.dp, minHeight = 16.dp)
-                    .background(Brush.radialGradient(colors)),
+                    .drawBehind {
+                        if (size.minDimension <= 0f) return@drawBehind
+                        val radiusPx = (endR?.dp?.toPx() ?: (size.minDimension / 2f)).coerceAtLeast(1f)
+                        val startFrac = if (endR != null && endR > 0f) (startR / endR).coerceIn(0f, 0.99f) else 0f
+                        val stops = buildGradientColorStops(node.gradientStops, colorScheme, startFraction = startFrac)
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colorStops = stops,
+                                center = Offset(cx * size.width, cy * size.height),
+                                radius = radiusPx,
+                            ),
+                        )
+                    },
             )
         }
 
         "canvas" -> Canvas(
             modifier = baseModifier.defaultMinSize(minWidth = 100.dp, minHeight = 100.dp),
         ) {
+            if (size.minDimension <= 0f) return@Canvas
             val raw = node.canvasCommandsJson ?: return@Canvas
             val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return@Canvas
+            val scale = density
             for (i in 0 until arr.length()) {
                 val cmd = arr.optJSONObject(i) ?: continue
                 val fillObj = cmd.optJSONObject("fill")
@@ -667,26 +693,26 @@ private fun TepRenderNode(
                 val payload = fillObj ?: strokeObj ?: continue
                 val isStroke = strokeObj != null
                 val color = parseCanvasColor(payload.optJSONObject("color"), colorScheme)
-                val lineWidth = payload.optDouble("lineWidth", 1.0).toFloat()
+                val lineWidth = payload.optDouble("lineWidth", 1.0).toFloat() * scale
                 val pathArr = payload.optJSONArray("path") ?: continue
                 val path = Path()
                 var hasPathOps = false
                 for (j in 0 until pathArr.length()) {
                     val el = pathArr.optJSONObject(j) ?: continue
                     el.optJSONObject("move")?.optJSONObject("to")?.let { pt ->
-                        path.moveTo(pt.optDouble("x").toFloat(), pt.optDouble("y").toFloat())
+                        path.moveTo(pt.optDouble("x").toFloat() * scale, pt.optDouble("y").toFloat() * scale)
                         hasPathOps = true
                     }
                     el.optJSONObject("line")?.optJSONObject("to")?.let { pt ->
-                        path.lineTo(pt.optDouble("x").toFloat(), pt.optDouble("y").toFloat())
+                        path.lineTo(pt.optDouble("x").toFloat() * scale, pt.optDouble("y").toFloat() * scale)
                         hasPathOps = true
                     }
                     el.optJSONObject("rect")?.optJSONObject("_0")?.let { r ->
                         val o = r.optJSONObject("origin")
                         val s = r.optJSONObject("size")
                         if (o != null && s != null) {
-                            val topLeft = Offset(o.optDouble("x").toFloat(), o.optDouble("y").toFloat())
-                            val rectSize = Size(s.optDouble("width").toFloat(), s.optDouble("height").toFloat())
+                            val topLeft = Offset(o.optDouble("x").toFloat() * scale, o.optDouble("y").toFloat() * scale)
+                            val rectSize = Size(s.optDouble("width").toFloat() * scale, s.optDouble("height").toFloat() * scale)
                             if (isStroke) {
                                 drawRect(color = color, topLeft = topLeft, size = rectSize, style = Stroke(width = lineWidth))
                             } else {
@@ -698,8 +724,8 @@ private fun TepRenderNode(
                         val o = r.optJSONObject("origin")
                         val s = r.optJSONObject("size")
                         if (o != null && s != null) {
-                            val topLeft = Offset(o.optDouble("x").toFloat(), o.optDouble("y").toFloat())
-                            val ovalSize = Size(s.optDouble("width").toFloat(), s.optDouble("height").toFloat())
+                            val topLeft = Offset(o.optDouble("x").toFloat() * scale, o.optDouble("y").toFloat() * scale)
+                            val ovalSize = Size(s.optDouble("width").toFloat() * scale, s.optDouble("height").toFloat() * scale)
                             if (isStroke) {
                                 drawOval(color = color, topLeft = topLeft, size = ovalSize, style = Stroke(width = lineWidth))
                             } else {
@@ -799,11 +825,11 @@ private fun TepRenderNode(
         }
 
         "shape" -> {
-            val shape = when (node.shapeKind) {
-                "circle", "capsule" -> CircleShape
-                "roundedRectangle" -> RoundedCornerShape((node.cornerRadiusDp ?: 8f).dp)
-                else -> RectangleShape
-            }
+            val shape = resolveTepShape(
+                shapeKind = node.shapeKind,
+                cornerRadiusDp = node.cornerRadiusDp,
+                defaultRoundedCornerDp = 8f,
+            )
             var shapeMod = baseModifier
                 .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
                 .clip(shape)
@@ -1022,7 +1048,7 @@ private fun TepRenderNode(
             }
         }
 
-        "vStack", "form", "vSplitView", "swipeActions" -> {
+        "vStack", "form", "swipeActions" -> {
             if (node.kind == "vStack" && node.commandMenuRole == "bar") {
                 val parts = partitionCommandMenuHostChildren(node.children, store)
                 Column(modifier = baseModifier.fillMaxSize()) {
@@ -1102,7 +1128,7 @@ private fun TepRenderNode(
             }
         }
 
-        "hStack", "gridRow", "hSplitView", "inspector", "lazyHGrid" -> {
+        "hStack", "gridRow", "lazyHGrid" -> {
             val hasMinSpacer = node.children.any { id ->
                 val c = store.nodes[id]
                 c?.kind == "spacer" && (c.minLengthDp ?: 0f) > 0f
@@ -1160,12 +1186,91 @@ private fun TepRenderNode(
             node.children.forEach { child -> TepRenderNode(child, store, bridge) }
         }
 
-        "scrollView" -> if (node.scrollAxes == "horizontal") {
-            Row(modifier = baseModifier.horizontalScroll(rememberScrollState())) {
+        "hSplitView" -> Row(modifier = baseModifier.fillMaxSize()) {
+            val first = node.children.getOrNull(0)
+            val second = node.children.getOrNull(1)
+            if (first != null) {
+                Box(modifier = Modifier.weight(0.35f).fillMaxHeight()) {
+                    TepRenderNode(first, store, bridge)
+                }
+            }
+            if (first != null && second != null) {
+                VerticalDivider()
+            }
+            if (second != null) {
+                Box(modifier = Modifier.weight(0.65f).fillMaxHeight()) {
+                    TepRenderNode(second, store, bridge)
+                }
+            }
+        }
+
+        "vSplitView" -> Column(modifier = baseModifier.fillMaxSize()) {
+            val top = node.children.getOrNull(0)
+            val bottom = node.children.getOrNull(1)
+            if (top != null) {
+                Box(modifier = Modifier.weight(0.5f).fillMaxWidth()) {
+                    TepRenderNode(top, store, bridge)
+                }
+            }
+            if (top != null && bottom != null) {
+                HorizontalDivider()
+            }
+            if (bottom != null) {
+                Box(modifier = Modifier.weight(0.5f).fillMaxWidth()) {
+                    TepRenderNode(bottom, store, bridge)
+                }
+            }
+        }
+
+        "inspector" -> Row(modifier = baseModifier.fillMaxSize()) {
+            val content = node.children.getOrNull(0)
+            val panel = node.children.getOrNull(1)
+            if (content != null) {
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    TepRenderNode(content, store, bridge)
+                }
+            }
+            if (node.isPresented && panel != null) {
+                VerticalDivider()
+                Surface(
+                    tonalElevation = 1.dp,
+                    modifier = Modifier.width(260.dp).fillMaxHeight(),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                        TepRenderNode(panel, store, bridge)
+                    }
+                }
+            }
+        }
+
+        "nativeHost" -> Box(modifier = baseModifier) {
+            if (node.children.isNotEmpty()) {
+                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            } else {
+                node.nativeViewType?.takeIf { it.isNotEmpty() }?.let { typeName ->
+                    Text(
+                        text = typeName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        "scrollView" -> when (node.scrollAxes) {
+            "horizontal" -> Row(modifier = baseModifier.horizontalScroll(rememberScrollState())) {
                 node.children.forEach { child -> TepRenderNode(child, store, bridge) }
             }
-        } else {
-            Column(modifier = baseModifier.verticalScroll(rememberScrollState())) {
+            "both" -> Box(
+                modifier = baseModifier
+                    .verticalScroll(rememberScrollState())
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                Column {
+                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                }
+            }
+            else -> Column(modifier = baseModifier.verticalScroll(rememberScrollState())) {
                 node.children.forEach { child -> TepRenderNode(child, store, bridge) }
             }
         }
@@ -1842,25 +1947,28 @@ private fun TepWidgetNode.toComposeModifier(
     }
     fun applyDecorations(m: Modifier): Modifier {
         var decorated = m
+        val decorationShape = resolveTepShape(
+            shapeKind = shapeKind,
+            cornerRadiusDp = cornerRadiusDp,
+            defaultRoundedCornerDp = if (shapeKind == "roundedRectangle") 8f else 0f,
+        )
         if (!skipBoxShadow && shadowRadiusDp != null && shadowRadiusDp > 0f) {
-            val shape = RoundedCornerShape((cornerRadiusDp ?: 0f).dp)
             val resolvedShadow = shadowColor?.resolve(colorScheme) ?: Color.Black
             decorated = decorated.shadow(
                 elevation = shadowRadiusDp.dp,
-                shape = shape,
+                shape = decorationShape,
                 ambientColor = resolvedShadow,
                 spotColor = resolvedShadow,
             )
         }
-        cornerRadiusDp?.let { r ->
-            decorated = decorated.clip(RoundedCornerShape(r.dp))
+        if (shapeKind == "circle" || shapeKind == "capsule" || shapeKind == "ellipse" || cornerRadiusDp != null) {
+            decorated = decorated.clip(decorationShape)
         }
         backgroundColor?.let { bg ->
             decorated = decorated.background(bg.resolve(colorScheme))
         }
         if (borderColor != null && borderWidthDp != null && borderWidthDp > 0f) {
-            val shape = RoundedCornerShape((cornerRadiusDp ?: 0f).dp)
-            decorated = decorated.border(borderWidthDp.dp, borderColor.resolve(colorScheme), shape)
+            decorated = decorated.border(borderWidthDp.dp, borderColor.resolve(colorScheme), decorationShape)
         }
         return decorated
     }
@@ -1900,9 +2008,10 @@ private fun TepWidgetNode.toComposeModifier(
     }
     if (accessibilityHidden) {
         mod = mod.clearAndSetSemantics {}
-    } else if (accessibilityLabel != null || accessibilityValue != null || accessibilityIdentifier != null) {
+    } else if (accessibilityLabel != null || accessibilityHint != null || accessibilityValue != null || accessibilityIdentifier != null) {
         mod = mod.semantics {
             accessibilityLabel?.let { contentDescription = it }
+            accessibilityHint?.let { hint -> onClick(label = hint, action = null) }
             accessibilityValue?.let { stateDescription = it }
             accessibilityIdentifier?.let { testTag = it }
         }
@@ -2028,6 +2137,36 @@ internal fun formatShortcutHint(key: String?, modifiers: List<String>): String? 
         else -> if (raw.length == 1) raw.uppercase() else raw
     }
     return (modifiers + formattedKey).joinToString("+")
+}
+
+internal fun computeSliderSteps(
+    rangeLower: Double,
+    rangeUpper: Double,
+    stepValue: Double?,
+): Int {
+    if (stepValue == null || stepValue <= 0.0) return 0
+    val span = rangeUpper - rangeLower
+    if (span <= stepValue) return 0
+    return kotlin.math.round(span / stepValue).toInt().minus(1).coerceIn(0, 1000)
+}
+
+internal fun buildGradientColorStops(
+    stops: List<TepGradientStop>,
+    colorScheme: ColorScheme,
+    startFraction: Float = 0f,
+): Array<Pair<Float, Color>> {
+    if (stops.isEmpty()) {
+        return arrayOf(0f to Color.Transparent, 1f to Color.Transparent)
+    }
+    if (stops.size == 1) {
+        val c = stops[0].color.resolve(colorScheme)
+        return arrayOf(0f to c, 1f to c)
+    }
+    val mapped = stops.map { stop ->
+        val loc = (startFraction + stop.location.coerceIn(0f, 1f) * (1f - startFraction)).coerceIn(0f, 1f)
+        loc to stop.color.resolve(colorScheme)
+    }
+    return mapped.toTypedArray()
 }
 
 internal fun parseAnimationDurationMs(animationName: String?): Int {
@@ -2238,5 +2377,25 @@ private fun ColumnScope.TepMenuItems(
                 )
             }
         }
+    }
+}
+
+private val TepEllipseShape = GenericShape { size, _ ->
+    addOval(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+}
+
+internal fun resolveTepShape(
+    shapeKind: String?,
+    cornerRadiusDp: Float?,
+    defaultRoundedCornerDp: Float = 0f,
+): androidx.compose.ui.graphics.Shape = when (shapeKind) {
+    "circle", "capsule" -> CircleShape
+    "ellipse" -> TepEllipseShape
+    "roundedRectangle" -> RoundedCornerShape((cornerRadiusDp ?: defaultRoundedCornerDp).dp)
+    "rectangle" -> RectangleShape
+    else -> if (cornerRadiusDp != null && cornerRadiusDp > 0f) {
+        RoundedCornerShape(cornerRadiusDp.dp)
+    } else {
+        RoundedCornerShape(defaultRoundedCornerDp.dp)
     }
 }
