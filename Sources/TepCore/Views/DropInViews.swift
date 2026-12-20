@@ -1158,7 +1158,67 @@ public struct GeometryReader<Content: View>: _BuiltinView {
     }
 }
 
-public struct ViewThatFits<Content: View>: View {
+private struct ViewportSizeKey: EnvironmentKey {
+    static let defaultValue: CGSize = CGSize(width: 1024, height: 768)
+}
+
+public extension EnvironmentValues {
+    /// Current viewport size used by size-aware containers (`ViewThatFits`, custom `Layout`).
+    var viewportSize: CGSize {
+        get { self[ViewportSizeKey.self] }
+        set { self[ViewportSizeKey.self] = newValue }
+    }
+}
+
+@MainActor
+private func _estimateIdealTreeSize(
+    handle: WidgetHandle,
+    backend: MockBackend
+) -> LayoutSize {
+    guard let widget = backend.widgets[handle] else { return .zero }
+    let props = widget.descriptor.properties
+    let paddingH = Double((props.padding?.leading ?? 0) + (props.padding?.trailing ?? 0))
+    let paddingV = Double((props.padding?.top ?? 0) + (props.padding?.bottom ?? 0))
+
+    if let w = props.frame?.width, w.isFinite, let h = props.frame?.height, h.isFinite {
+        return LayoutSize(width: w + paddingH, height: h + paddingV)
+    }
+
+    let childSizes = widget.children.map { _estimateIdealTreeSize(handle: $0, backend: backend) }
+    var natural: LayoutSize
+    switch widget.descriptor.kind {
+    case .hStack, .gridRow:
+        let gap = props.spacing ?? 8
+        let totalW = childSizes.reduce(0.0) { $0 + $1.width } + gap * Double(max(0, childSizes.count - 1))
+        let maxH = childSizes.map(\.height).max() ?? 0
+        natural = LayoutSize(width: totalW, height: maxH)
+    case .vStack, .form, .list, .section:
+        let gap = props.spacing ?? 8
+        let maxW = childSizes.map(\.width).max() ?? 0
+        let totalH = childSizes.reduce(0.0) { $0 + $1.height } + gap * Double(max(0, childSizes.count - 1))
+        natural = LayoutSize(width: maxW, height: totalH)
+    case .zStack, .group:
+        let maxW = childSizes.map(\.width).max() ?? 0
+        let maxH = childSizes.map(\.height).max() ?? 0
+        natural = LayoutSize(width: maxW, height: maxH)
+    default:
+        natural = DefaultMetricEstimator.estimate(descriptor: widget.descriptor, proposal: .unspecified)
+    }
+
+    if let w = props.frame?.width, w.isFinite { natural.width = w }
+    else if let minW = props.frame?.minWidth, minW.isFinite { natural.width = max(natural.width, minW) }
+    if let h = props.frame?.height, h.isFinite { natural.height = h }
+    else if let minH = props.frame?.minHeight, minH.isFinite { natural.height = max(natural.height, minH) }
+
+    return LayoutSize(width: natural.width + paddingH, height: natural.height + paddingV)
+}
+
+/// Size-aware `ViewThatFits`: measures each candidate subview's ideal size against the available
+/// container dimensions along `axes` and mounts the first candidate that fits (or falls back to the last).
+public struct ViewThatFits<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
     public let axes: Axis.Set
     nonisolated(unsafe) public let content: Content
 
@@ -1167,7 +1227,57 @@ public struct ViewThatFits<Content: View>: View {
         self.content = content()
     }
 
-    public var body: some View {
-        Group { content }
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let candidates = _extractSubviewsCollection(from: content)
+        guard !candidates.isEmpty else {
+            reconciler.replaceChildren(of: node, with: [])
+            return
+        }
+
+        let availW: Double = {
+            if let w = modifiers.frame?.width, w.isFinite { return w }
+            if let mw = modifiers.frame?.maxWidth, mw.isFinite { return mw }
+            return Double(environment.viewportSize.width)
+        }()
+        let availH: Double = {
+            if let h = modifiers.frame?.height, h.isFinite { return h }
+            if let mh = modifiers.frame?.maxHeight, mh.isFinite { return mh }
+            return Double(environment.viewportSize.height)
+        }()
+
+        var chosenIndex = candidates.count - 1
+        for (idx, candidate) in candidates.enumerated() {
+            let probeBackend = MockBackend(autoFlush: true)
+            let probeReconciler = Reconciler(backend: probeBackend)
+            probeReconciler.mount(EnvironmentModifierView(content: candidate) { $0 = environment })
+            let ideal: LayoutSize
+            if let rootHandle = probeBackend.rootHandle {
+                ideal = _estimateIdealTreeSize(handle: rootHandle, backend: probeBackend)
+            } else {
+                ideal = .zero
+            }
+            let fitsH = !axes.contains(.horizontal) || ideal.width <= availW + 0.5
+            let fitsV = !axes.contains(.vertical) || ideal.height <= availH + 0.5
+            if fitsH && fitsV {
+                chosenIndex = idx
+                break
+            }
+        }
+
+        let childID = node.identity.appending(.slot(chosenIndex))
+        let childNode = reconciler.reconcile(
+            view: candidates[chosenIndex],
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
     }
 }

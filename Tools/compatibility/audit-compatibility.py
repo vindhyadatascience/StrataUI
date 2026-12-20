@@ -168,6 +168,7 @@ def parse_conformance_passes(repo_root: Path) -> dict[str, dict[str, bool]]:
 def evaluate_theoretical_surface(repo_root: Path, surface: dict) -> dict:
     core_text = read_all_text(list((repo_root / "Sources" / "TepCore").rglob("*.swift")))
     core_text += "\n" + read_all_text(list((repo_root / "Sources" / "TepCombine").rglob("*.swift")))
+    core_text += "\n" + read_all_text(list((repo_root / "Sources" / "TepCoreGraphics").rglob("*.swift")))
     gtk_text = read_all_text(
         list((repo_root / "Sources" / "TepGTK").rglob("*.swift"))
         + list((repo_root / "Sources" / "CGTK4Adwaita").rglob("*.h"))

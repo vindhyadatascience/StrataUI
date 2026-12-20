@@ -32,8 +32,11 @@ public final class ViewNode {
     /// Stored closure to re-reconcile this node when its own `@State` or tracked `@Observable` changes.
     var reevaluateSelf: (@MainActor () -> Void)?
 
-    /// Stored previous value for `.onChange(of:)` modifiers.
+    /// Stored previous value for `.onChange(of:)` and `.onPreferenceChange(_:)` modifiers.
     var previousObservedValue: Any?
+
+    /// Upward preference values emitted by `.preference(key:value:)` on this node.
+    var preferences: [ObjectIdentifier: Any] = [:]
 
     /// Tracks whether `.onAppear` has already fired for this node's lifetime.
     var hasAppeared: Bool = false

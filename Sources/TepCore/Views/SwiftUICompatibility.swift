@@ -355,9 +355,27 @@ public struct LayoutSubview: @unchecked Sendable {
     public var spacing: ViewSpacing = ViewSpacing()
     public var containerValues: ContainerValues = ContainerValues()
     private var values: [ObjectIdentifier: Any] = [:]
+    private let measureHandler: ((ProposedViewSize) -> CGSize)?
+    private let placeHandler: ((CGPoint, UnitPoint, ProposedViewSize) -> Void)?
 
     nonisolated public init(id: Int = 0) {
         self.id = id
+        self.measureHandler = nil
+        self.placeHandler = nil
+    }
+
+    nonisolated internal init(
+        id: Int,
+        priority: Double = 0,
+        containerValues: ContainerValues = ContainerValues(),
+        measure: @escaping (ProposedViewSize) -> CGSize,
+        place: @escaping (CGPoint, UnitPoint, ProposedViewSize) -> Void
+    ) {
+        self.id = id
+        self.priority = priority
+        self.containerValues = containerValues
+        self.measureHandler = measure
+        self.placeHandler = place
     }
 
     public subscript<K: LayoutValueKey>(key: K.Type) -> K.Value {
@@ -366,7 +384,10 @@ public struct LayoutSubview: @unchecked Sendable {
     }
 
     public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize {
-        proposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
+        if let measureHandler {
+            return measureHandler(proposal)
+        }
+        return proposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
     }
 
     public func dimensions(in proposal: ProposedViewSize) -> ViewDimensions {
@@ -379,7 +400,7 @@ public struct LayoutSubview: @unchecked Sendable {
         anchor: UnitPoint = .topLeading,
         proposal: ProposedViewSize
     ) {
-        _ = (position, anchor, proposal)
+        placeHandler?(position, anchor, proposal)
     }
 }
 
@@ -438,27 +459,224 @@ public extension Layout where Cache == Void {
     func makeCache(subviews: Self.Subviews) -> Void { () }
 }
 
+public enum _LayoutContainerFastPath: Sendable {
+    case hStack(alignment: VerticalAlignment, spacing: Double?)
+    case vStack(alignment: HorizontalAlignment, spacing: Double?)
+    case zStack(alignment: Alignment)
+}
+
 public extension Layout {
     func updateCache(_ cache: inout Self.Cache, subviews: Self.Subviews) {}
 
     @MainActor
     func callAsFunction<V: View>(@ViewBuilder content: () -> V) -> AnyLayoutContainer<V> {
-        AnyLayoutContainer(content: content())
+        AnyLayoutContainer(
+            content: content(),
+            fastPath: _fastPath(for: self),
+            sizeThatFits: { proposal, subviews in
+                var cache = self.makeCache(subviews: subviews)
+                return self.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
+            },
+            placeSubviews: { bounds, proposal, subviews in
+                var cache = self.makeCache(subviews: subviews)
+                self.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
+            }
+        )
     }
 }
 
-public struct AnyLayoutContainer<Content: View>: View {
+private func _fastPath<L: Layout>(for layout: L) -> _LayoutContainerFastPath? {
+    if let h = layout as? HStackLayout {
+        return .hStack(alignment: h.alignment, spacing: h.spacing.map(Double.init))
+    }
+    if let v = layout as? VStackLayout {
+        return .vStack(alignment: v.alignment, spacing: v.spacing.map(Double.init))
+    }
+    if let z = layout as? ZStackLayout {
+        return .zStack(alignment: z.alignment)
+    }
+    return nil
+}
+
+public struct AnyLayoutContainer<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
     nonisolated(unsafe) public let content: Content
+    internal let fastPath: _LayoutContainerFastPath?
+    nonisolated(unsafe) internal let sizeThatFitsClosure: ((ProposedViewSize, LayoutSubviews) -> CGSize)?
+    nonisolated(unsafe) internal let placeSubviewsClosure: ((CGRect, ProposedViewSize, LayoutSubviews) -> Void)?
 
     nonisolated public init(content: Content) {
         self.content = content
+        self.fastPath = .hStack(alignment: .center, spacing: 8)
+        self.sizeThatFitsClosure = nil
+        self.placeSubviewsClosure = nil
     }
 
-    public var body: some View {
-        HStack(spacing: 8) {
-            content
-        }
+    nonisolated internal init(
+        content: Content,
+        fastPath: _LayoutContainerFastPath?,
+        sizeThatFits: @escaping (ProposedViewSize, LayoutSubviews) -> CGSize,
+        placeSubviews: @escaping (CGRect, ProposedViewSize, LayoutSubviews) -> Void
+    ) {
+        self.content = content
+        self.fastPath = fastPath
+        self.sizeThatFitsClosure = sizeThatFits
+        self.placeSubviewsClosure = placeSubviews
     }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        // Fast path for canonical HStackLayout / VStackLayout / ZStackLayout -> native stack widget.
+        if let fastPath {
+            var props = WidgetProperties()
+            let kind: WidgetKind
+            switch fastPath {
+            case .hStack(let alignment, let spacing):
+                kind = .hStack
+                props.verticalAlignment = alignment
+                props.spacing = spacing ?? 8
+            case .vStack(let alignment, let spacing):
+                kind = .vStack
+                props.horizontalAlignment = alignment
+                props.spacing = spacing ?? 8
+            case .zStack(let alignment):
+                kind = .zStack
+                props.alignment = alignment
+            }
+            modifiers.applying(to: &props, environment: environment)
+            _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: kind, properties: props))
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: content,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+            return
+        }
+
+        // Real 2-pass custom `Layout` execution: extract subviews, measure via backend,
+        // run `sizeThatFits` + `placeSubviews`, and position children at computed coordinates.
+        let extracted = _extractSubviewsCollection(from: content)
+        var childNodes: [ViewNode] = []
+        childNodes.reserveCapacity(extracted.count)
+        for (idx, subview) in extracted.enumerated() {
+            let childID = node.identity.appending(.slot(idx))
+            let childNode = reconciler.reconcile(
+                view: subview,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            childNodes.append(childNode)
+        }
+
+        let availW: Double? = {
+            if let w = modifiers.frame?.width, w.isFinite { return w }
+            if let mw = modifiers.frame?.maxWidth, mw.isFinite { return mw }
+            return Double(environment.viewportSize.width)
+        }()
+        let availH: Double? = {
+            if let h = modifiers.frame?.height, h.isFinite { return h }
+            if let mh = modifiers.frame?.maxHeight, mh.isFinite { return mh }
+            return Double(environment.viewportSize.height)
+        }()
+        let proposalW: CGFloat? = availW.map { CGFloat($0) }
+        let proposalH: CGFloat? = availH.map { CGFloat($0) }
+        let proposal = ProposedViewSize(width: proposalW, height: proposalH)
+
+        var placedOrigins: [Int: (origin: CGPoint, size: CGSize)] = [:]
+        var layoutProxies: [LayoutSubview] = []
+        layoutProxies.reserveCapacity(childNodes.count)
+
+        for (idx, childNode) in childNodes.enumerated() {
+            let handles = childNode.collectWidgetHandles()
+            let subviewValues = extracted[idx].containerValues
+            let proxy = LayoutSubview(
+                id: idx,
+                containerValues: subviewValues,
+                measure: { subProposal in
+                    guard let first = handles.first else {
+                        return subProposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
+                    }
+                    let measured = reconciler.backend.measureWidget(first, proposal: subProposal)
+                    return CGSize(width: measured.width, height: measured.height)
+                },
+                place: { point, anchor, subProposal in
+                    let measuredSize: CGSize
+                    if let first = handles.first {
+                        let m = reconciler.backend.measureWidget(first, proposal: subProposal)
+                        measuredSize = CGSize(width: m.width, height: m.height)
+                    } else {
+                        measuredSize = subProposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
+                    }
+                    let origin = CGPoint(
+                        x: point.x - measuredSize.width * CGFloat(anchor.x),
+                        y: point.y - measuredSize.height * CGFloat(anchor.y)
+                    )
+                    placedOrigins[idx] = (origin, measuredSize)
+                }
+            )
+            layoutProxies.append(proxy)
+        }
+
+        let subviewsCollection = LayoutSubviews(layoutProxies)
+        let fittedSize = sizeThatFitsClosure?(proposal, subviewsCollection)
+            ?? proposal.replacingUnspecifiedDimensions(by: CGSize(width: 100, height: 40))
+        let bounds = CGRect(origin: .zero, size: fittedSize)
+        placeSubviewsClosure?(bounds, proposal, subviewsCollection)
+
+        // Apply placed offsets directly onto each child's root widget descriptor.
+        for (idx, childNode) in childNodes.enumerated() {
+            guard let placement = placedOrigins[idx],
+                  let leafNode = _firstWidgetNode(in: childNode),
+                  let handle = leafNode.widgetHandle,
+                  var desc = leafNode.lastDescriptor else {
+                continue
+            }
+            desc.properties.offsetX = Double(placement.origin.x)
+            desc.properties.offsetY = Double(placement.origin.y)
+            if desc != leafNode.lastDescriptor {
+                leafNode.lastDescriptor = desc
+                reconciler.backend.updateWidget(handle, descriptor: desc)
+            }
+        }
+
+        var containerProps = WidgetProperties()
+        containerProps.alignment = .topLeading
+        var containerFrame = modifiers.frame ?? FrameConstraints(alignment: .topLeading)
+        if containerFrame.width == nil && fittedSize.width > 0 {
+            containerFrame.width = Double(fittedSize.width)
+        }
+        if containerFrame.height == nil && fittedSize.height > 0 {
+            containerFrame.height = Double(fittedSize.height)
+        }
+        containerProps.frame = containerFrame
+        modifiers.applying(to: &containerProps, environment: environment)
+        containerProps.frame = containerFrame
+        _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .zStack, properties: containerProps))
+        reconciler.attachChildren(childNodes, to: node)
+    }
+}
+
+@MainActor
+private func _firstWidgetNode(in node: ViewNode) -> ViewNode? {
+    if node.widgetHandle != nil { return node }
+    for child in node.children {
+        if let found = _firstWidgetNode(in: child) { return found }
+    }
+    return nil
 }
 
 public struct HStackLayout: Layout, Sendable {
@@ -539,10 +757,12 @@ public struct ZStackLayout: Layout, Sendable {
 }
 
 public struct AnyLayout {
+    private let fastPath: _LayoutContainerFastPath?
     private let _sizeThatFits: (ProposedViewSize, LayoutSubviews) -> CGSize
     private let _placeSubviews: (CGRect, ProposedViewSize, LayoutSubviews) -> Void
 
     nonisolated public init<L: Layout>(_ layout: L) {
+        self.fastPath = _fastPath(for: layout)
         self._sizeThatFits = { proposal, subviews in
             var cache = layout.makeCache(subviews: subviews)
             return layout.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
@@ -555,7 +775,12 @@ public struct AnyLayout {
 
     @MainActor
     public func callAsFunction<V: View>(@ViewBuilder content: () -> V) -> AnyLayoutContainer<V> {
-        AnyLayoutContainer(content: content())
+        AnyLayoutContainer(
+            content: content(),
+            fastPath: fastPath,
+            sizeThatFits: _sizeThatFits,
+            placeSubviews: _placeSubviews
+        )
     }
 }
 
@@ -986,17 +1211,29 @@ public extension View {
         return ModifierView(content: self) { $0.onSubmit = action }
     }
 
-    func preference<K: PreferenceKey>(key: K.Type = K.self, value: K.Value) -> Self {
-        _ = (key, value)
-        return self
+    func preference<K: PreferenceKey>(key: K.Type = K.self, value: K.Value) -> PreferenceValueModifierView<Self, K> {
+        PreferenceValueModifierView(content: self, value: value)
     }
 
     func onPreferenceChange<K: PreferenceKey>(
         _ key: K.Type = K.self,
         perform action: @escaping @MainActor (K.Value) -> Void
-    ) -> Self where K.Value: Equatable {
-        _ = (key, action)
-        return self
+    ) -> OnPreferenceChangeModifierView<Self, K> where K.Value: Equatable {
+        OnPreferenceChangeModifierView(content: self, action: action)
+    }
+
+    func backgroundPreferenceValue<K: PreferenceKey, V: View>(
+        _ key: K.Type = K.self,
+        @ViewBuilder _ transform: @escaping @MainActor (K.Value) -> V
+    ) -> BackgroundPreferenceValueModifierView<Self, K, V> {
+        BackgroundPreferenceValueModifierView(content: self, transform: transform)
+    }
+
+    func overlayPreferenceValue<K: PreferenceKey, V: View>(
+        _ key: K.Type = K.self,
+        @ViewBuilder _ transform: @escaping @MainActor (K.Value) -> V
+    ) -> OverlayPreferenceValueModifierView<Self, K, V> {
+        OverlayPreferenceValueModifierView(content: self, transform: transform)
     }
 
     func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> Self {
@@ -1048,14 +1285,12 @@ public extension View {
         return self
     }
 
-    func focusedSceneValue<T>(_ keyPath: WritableKeyPath<FocusedValues, T?>, _ value: T?) -> Self {
-        _ = (keyPath, value)
-        return self
+    func focusedSceneValue<T>(_ keyPath: WritableKeyPath<FocusedValues, T?>, _ value: T?) -> FocusedValueModifierView<Self, T> {
+        FocusedValueModifierView(content: self, keyPath: keyPath, value: value)
     }
 
-    func focusedValue<T>(_ keyPath: WritableKeyPath<FocusedValues, T?>, _ value: T?) -> Self {
-        _ = (keyPath, value)
-        return self
+    func focusedValue<T>(_ keyPath: WritableKeyPath<FocusedValues, T?>, _ value: T?) -> FocusedValueModifierView<Self, T> {
+        FocusedValueModifierView(content: self, keyPath: keyPath, value: value)
     }
 }
 
@@ -1478,6 +1713,57 @@ public struct FocusedValues {
     }
 }
 
+@MainActor
+public final class FocusedValuesStore {
+    public static let shared = FocusedValuesStore()
+    public var values: FocusedValues = FocusedValues()
+    private init() {}
+}
+
+public struct FocusedValueModifierView<Content: View, Value>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) public let content: Content
+    nonisolated(unsafe) public let keyPath: WritableKeyPath<FocusedValues, Value?>
+    nonisolated(unsafe) public let value: Value?
+
+    nonisolated public init(
+        content: Content,
+        keyPath: WritableKeyPath<FocusedValues, Value?>,
+        value: Value?
+    ) {
+        self.content = content
+        self.keyPath = keyPath
+        self.value = value
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let kp = keyPath
+        FocusedValuesStore.shared.values[keyPath: kp] = value
+        if node.cleanupActions.isEmpty {
+            node.cleanupActions.append {
+                FocusedValuesStore.shared.values[keyPath: kp] = nil
+            }
+        }
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
 @propertyWrapper
 public struct FocusedValue<Value> {
     nonisolated(unsafe) private let keyPath: KeyPath<FocusedValues, Value?>
@@ -1485,7 +1771,9 @@ public struct FocusedValue<Value> {
         self.keyPath = keyPath
     }
     @MainActor
-    public var wrappedValue: Value? { nil }
+    public var wrappedValue: Value? {
+        FocusedValuesStore.shared.values[keyPath: keyPath]
+    }
 }
 
 @propertyWrapper
@@ -1496,8 +1784,12 @@ public struct FocusedBinding<Value> {
     }
     @MainActor
     public var wrappedValue: Value? {
-        get { nil }
-        nonmutating set {}
+        get { FocusedValuesStore.shared.values[keyPath: keyPath]?.wrappedValue }
+        nonmutating set {
+            if let newValue {
+                FocusedValuesStore.shared.values[keyPath: keyPath]?.wrappedValue = newValue
+            }
+        }
     }
 }
 

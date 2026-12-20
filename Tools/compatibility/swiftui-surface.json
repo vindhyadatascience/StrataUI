@@ -193,13 +193,15 @@
       "symbol": "@FocusedValue",
       "domain": "State & Data Flow",
       "kind": "propertyWrapper",
-      "core_regex": "struct FocusedValue<"
+      "core_regex": "struct FocusedValue<",
+      "pure_core_l3": true
     },
     {
       "symbol": "@FocusedBinding",
       "domain": "State & Data Flow",
       "kind": "propertyWrapper",
-      "core_regex": "struct FocusedBinding<"
+      "core_regex": "struct FocusedBinding<",
+      "pure_core_l3": true
     },
     {
       "symbol": "@Namespace",
@@ -211,7 +213,8 @@
       "symbol": "PreferenceKey",
       "domain": "State & Data Flow",
       "kind": "protocol",
-      "core_regex": "protocol PreferenceKey\\b"
+      "core_regex": "protocol PreferenceKey\\b",
+      "pure_core_l3": true
     },
     {
       "symbol": ".task",
@@ -345,19 +348,22 @@
       "symbol": "Layout",
       "domain": "Layout & Geometry",
       "kind": "protocol",
-      "core_regex": "protocol Layout\\b"
+      "core_regex": "protocol Layout\\b",
+      "pure_core_l3": true
     },
     {
       "symbol": "AnyLayout",
       "domain": "Layout & Geometry",
       "kind": "struct",
-      "core_regex": "struct AnyLayout\\b"
+      "core_regex": "struct AnyLayout\\b",
+      "pure_core_l3": true
     },
     {
       "symbol": "ViewThatFits",
       "domain": "Layout & Geometry",
       "kind": "view",
-      "core_regex": "struct ViewThatFits<"
+      "core_regex": "struct ViewThatFits<",
+      "pure_core_l3": true
     },
     {
       "symbol": "CGAffineTransform",
@@ -515,7 +521,8 @@
       "symbol": "OutlineGroup",
       "domain": "Structural Containers",
       "kind": "view",
-      "core_regex": "struct OutlineGroup<"
+      "core_regex": "struct OutlineGroup<",
+      "widget_kind": "disclosureGroup"
     },
     {
       "symbol": "Table",
@@ -614,7 +621,8 @@
       "symbol": "Tab / TabSection",
       "domain": "Navigation & Chrome",
       "kind": "view",
-      "core_regex": "struct Tab<"
+      "core_regex": "struct Tab<",
+      "widget_kind": "tabView"
     },
     {
       "symbol": ".toolbar",
@@ -684,7 +692,8 @@
       "symbol": ".fullScreenCover",
       "domain": "Presentations & Menus",
       "kind": "modifier",
-      "core_regex": "func fullScreenCover<"
+      "core_regex": "func fullScreenCover<",
+      "widget_kind": "sheet"
     },
     {
       "symbol": ".popover",
@@ -864,19 +873,22 @@
       "symbol": "MultiDatePicker",
       "domain": "Controls & Inputs",
       "kind": "view",
-      "core_regex": "struct MultiDatePicker\\b"
+      "core_regex": "struct MultiDatePicker\\b",
+      "widget_kind": "datePicker"
     },
     {
       "symbol": "PasteButton",
       "domain": "Controls & Inputs",
       "kind": "view",
-      "core_regex": "struct PasteButton\\b"
+      "core_regex": "struct PasteButton\\b",
+      "widget_kind": "button"
     },
     {
       "symbol": "RenameButton",
       "domain": "Controls & Inputs",
       "kind": "view",
-      "core_regex": "struct RenameButton\\b"
+      "core_regex": "struct RenameButton\\b",
+      "widget_kind": "button"
     },
     {
       "symbol": "Image",
@@ -988,7 +1000,8 @@
       "symbol": "ImageRenderer",
       "domain": "Drawing, Media & Animation",
       "kind": "class",
-      "core_regex": "class ImageRenderer<"
+      "core_regex": "class ImageRenderer<",
+      "pure_core_l3": true
     },
     {
       "symbol": ".font / Font",
@@ -1103,7 +1116,11 @@
       "symbol": ".toggleStyle / ToggleStyle",
       "domain": "Styling & Modifiers",
       "kind": "modifier",
-      "core_regex": "protocol ToggleStyle\\b"
+      "core_regex": "protocol ToggleStyle\\b",
+      "wire_prop": "toggleStyleName",
+      "gtk_regex": "\\btoggleStyleName\\b",
+      "android_regex": "\\btoggleStyle\\b",
+      "winui_regex": "\\bToggleStyle\\b"
     },
     {
       "symbol": ".progressViewStyle / ProgressViewStyle",
@@ -1115,9 +1132,12 @@
       "symbol": ".tabViewStyle",
       "domain": "Styling & Modifiers",
       "kind": "modifier",
-      "core_regex": "func tabViewStyle\\(",
+      "core_regex": "func tabViewStyle[<(]",
       "wire_prop": "tabViewStyleName",
-      "conformance": "navigation"
+      "conformance": "navigation",
+      "gtk_regex": "\\btabViewStyleName\\b",
+      "android_regex": "\\btabViewStyle\\b",
+      "winui_regex": "\\bTabViewStyle\\b"
     },
     {
       "symbol": "ViewModifier",

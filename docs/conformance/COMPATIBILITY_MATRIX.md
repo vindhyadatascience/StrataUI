@@ -1,6 +1,6 @@
 # TepUI Cross-Platform Compatibility Matrix (Theoretical × Empirical)
 
-> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-20 21:57 UTC**.
+> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-20 22:32 UTC**.
 >
 > **How to read this report:** TepUI tracks compatibility on **two complementary axes**:
 > 1. **Theoretical Surface Coverage** — all 165 canonical SwiftUI types, property wrappers, modifiers, scenes, and services in `Tools/compatibility/swiftui-surface.json`, objectively graded **L0–L4** per backend by introspecting `TepCore`, `TepGTK`, `TepAndroid`, `TepWinUI`, and `docs/conformance/*.md`.
@@ -21,9 +21,9 @@
 | Platform | Theoretical ≥L1 (Compiles) | Theoretical ≥L3 (Native) | Theoretical L4 (Harness) | Empirical ≥L1 (Weighted) | Empirical ≥L3 (Weighted) | Empirical L4 (Weighted) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Apple SwiftUI** (macOS/iOS) | 100.0% | 100.0% | 100.0% | **100.0%** | **100.0%** | **100.0%** |
-| **Linux** (GTK4 + libadwaita) | 95.8% | 78.8% | 46.1% | **99.9%** | **98.4%** | **84.7%** |
-| **Windows** (WinUI 3) | 95.8% | 78.8% | 46.1% | **99.9%** | **98.4%** | **84.7%** |
-| **Android** (Jetpack Compose M3) | 95.8% | 78.8% | 46.1% | **99.9%** | **98.4%** | **84.7%** |
+| **Linux** (GTK4 + libadwaita) | 100.0% | 88.5% | 46.7% | **100.0%** | **99.2%** | **84.8%** |
+| **Windows** (WinUI 3) | 100.0% | 88.5% | 46.7% | **100.0%** | **99.2%** | **84.8%** |
+| **Android** (Jetpack Compose M3) | 100.0% | 88.5% | 46.7% | **100.0%** | **99.2%** | **84.8%** |
 
 *Empirical weights derived from **4,426 SwiftUI call sites** across **15 apps** (**449 Swift files**, **365 portable** without Apple-proprietary framework imports).*
 
@@ -31,15 +31,15 @@
 
 | Domain | Symbols | GTK4 ≥L1 / ≥L3 / L4 | WinUI 3 ≥L1 / ≥L3 / L4 | Compose M3 ≥L1 / ≥L3 / L4 | L0 Missing |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **App & Scenes** | 12 | 10 / 7 / 5 | 10 / 7 / 5 | 10 / 7 / 5 | 2 |
-| **State & Data Flow** | 19 | 19 / 15 / 3 | 19 / 15 / 3 | 19 / 15 / 3 | 0 |
-| **Layout & Geometry** | 25 | 24 / 18 / 13 | 24 / 18 / 13 | 24 / 18 / 13 | 1 |
-| **Structural Containers** | 14 | 13 / 13 / 8 | 13 / 13 / 8 | 13 / 13 / 8 | 1 |
-| **Navigation & Chrome** | 16 | 16 / 15 / 11 | 16 / 15 / 11 | 16 / 15 / 11 | 0 |
-| **Presentations & Menus** | 10 | 10 / 9 / 7 | 10 / 9 / 7 | 10 / 9 / 7 | 0 |
-| **Controls & Inputs** | 18 | 16 / 15 / 7 | 16 / 15 / 7 | 16 / 15 / 7 | 2 |
-| **Drawing, Media & Animation** | 16 | 16 / 9 / 7 | 16 / 9 / 7 | 16 / 9 / 7 | 0 |
-| **Styling & Modifiers** | 19 | 18 / 14 / 11 | 18 / 14 / 11 | 18 / 14 / 11 | 1 |
+| **App & Scenes** | 12 | 12 / 7 / 5 | 12 / 7 / 5 | 12 / 7 / 5 | 0 |
+| **State & Data Flow** | 19 | 19 / 18 / 3 | 19 / 18 / 3 | 19 / 18 / 3 | 0 |
+| **Layout & Geometry** | 25 | 25 / 22 / 13 | 25 / 22 / 13 | 25 / 22 / 13 | 0 |
+| **Structural Containers** | 14 | 14 / 14 / 8 | 14 / 14 / 8 | 14 / 14 / 8 | 0 |
+| **Navigation & Chrome** | 16 | 16 / 16 / 11 | 16 / 16 / 11 | 16 / 16 / 11 | 0 |
+| **Presentations & Menus** | 10 | 10 / 10 / 7 | 10 / 10 / 7 | 10 / 10 / 7 | 0 |
+| **Controls & Inputs** | 18 | 18 / 18 / 7 | 18 / 18 / 7 | 18 / 18 / 7 | 0 |
+| **Drawing, Media & Animation** | 16 | 16 / 10 / 7 | 16 / 10 / 7 | 16 / 10 / 7 | 0 |
+| **Styling & Modifiers** | 19 | 19 / 16 / 12 | 19 / 16 / 12 | 19 / 16 / 12 | 0 |
 | **Accessibility, Input & Services** | 16 | 16 / 15 / 4 | 16 / 15 / 4 | 16 / 15 / 4 | 0 |
 
 ## 3. Empirical Real-World Corpus Audit (15 Apps)
@@ -100,26 +100,13 @@
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | `.ignoresSafeArea` | 3 | 10 | L1 | L1 | L1 |
 | `@Namespace` | 2 | 9 | L1 | L1 | L1 |
-| `ViewThatFits` | 3 | 5 | L1 | L1 | L1 |
-| `Tab / TabSection` | 1 | 9 | L1 | L1 | L1 |
 | `SidebarCommands` | 3 | 3 | L1 | L1 | L1 |
-| `Layout` | 2 | 4 | L1 | L1 | L1 |
-| `PreferenceKey` | 2 | 4 | L1 | L1 | L1 |
-| `AnyLayout` | 1 | 5 | L1 | L1 | L1 |
 | `.progressViewStyle / ProgressViewStyle` | 1 | 4 | L1 | L1 | L1 |
 | `.containerRelativeFrame` | 1 | 3 | L1 | L1 | L1 |
-| `.toggleStyle / ToggleStyle` | 1 | 2 | L1 | L1 | L1 |
-| `@FocusedValue` | 1 | 2 | L1 | L1 | L1 |
-| `@FocusedBinding` | 1 | 2 | L1 | L1 | L1 |
 | `.glassEffect (Liquid Glass)` | 1 | 2 | L1 | L1 | L1 |
 | `Settings` | 1 | 1 | L1 | L1 | L1 |
-
-### 5.2 L0 Missing SwiftUI Symbols Observed in Corpus
-
-| Symbol | Apps | Calls |
-| :--- | :---: | :---: |
-| `CGAffineTransform` | 1 | 2 |
-| `.tabViewStyle` | 1 | 1 |
+| `TimelineView` | 1 | 1 | L1 | L1 | L1 |
+| `.blur / .blendMode / .mask` | 1 | 1 | L1 | L1 | L1 |
 
 ### 5.3 Top Live `swiftc` Error Clusters on Portable Subsets
 
@@ -173,9 +160,9 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | App & Scenes | `App` | protocol | L4 | L4 | L4 | L4 |
 | App & Scenes | `WindowGroup` | scene | L4 | L4 | L4 | L4 |
 | App & Scenes | `Settings` | scene | L4 | L1 | L1 | L1 |
-| App & Scenes | `DocumentGroup` | scene | L4 | L0 | L0 | L0 |
+| App & Scenes | `DocumentGroup` | scene | L4 | L1 | L1 | L1 |
 | App & Scenes | `Window` | scene | L4 | L1 | L1 | L1 |
-| App & Scenes | `MenuBarExtra` | scene | L4 | L0 | L0 | L0 |
+| App & Scenes | `MenuBarExtra` | scene | L4 | L1 | L1 | L1 |
 | App & Scenes | `Commands` | protocol | L4 | L4 | L4 | L4 |
 | App & Scenes | `CommandMenu` | scene | L4 | L4 | L4 | L4 |
 | App & Scenes | `CommandGroup` | scene | L4 | L4 | L4 | L4 |
@@ -192,10 +179,10 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | State & Data Flow | `@AppStorage` | propertyWrapper | L4 | L3 | L3 | L3 |
 | State & Data Flow | `@SceneStorage` | propertyWrapper | L4 | L3 | L3 | L3 |
 | State & Data Flow | `@FocusState` | propertyWrapper | L4 | L3 | L3 | L3 |
-| State & Data Flow | `@FocusedValue` | propertyWrapper | L4 | L1 | L1 | L1 |
-| State & Data Flow | `@FocusedBinding` | propertyWrapper | L4 | L1 | L1 | L1 |
+| State & Data Flow | `@FocusedValue` | propertyWrapper | L4 | L3 | L3 | L3 |
+| State & Data Flow | `@FocusedBinding` | propertyWrapper | L4 | L3 | L3 | L3 |
 | State & Data Flow | `@Namespace` | propertyWrapper | L4 | L1 | L1 | L1 |
-| State & Data Flow | `PreferenceKey` | protocol | L4 | L1 | L1 | L1 |
+| State & Data Flow | `PreferenceKey` | protocol | L4 | L3 | L3 | L3 |
 | State & Data Flow | `.task` | modifier | L4 | L3 | L3 | L3 |
 | State & Data Flow | `.onAppear` | modifier | L4 | L3 | L3 | L3 |
 | State & Data Flow | `.onDisappear` | modifier | L4 | L3 | L3 | L3 |
@@ -213,10 +200,10 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Layout & Geometry | `LazyVStack` | view | L4 | L3 | L3 | L3 |
 | Layout & Geometry | `LazyHStack` | view | L4 | L3 | L3 | L3 |
 | Layout & Geometry | `GeometryReader` | view | L4 | L3 | L3 | L3 |
-| Layout & Geometry | `Layout` | protocol | L4 | L1 | L1 | L1 |
-| Layout & Geometry | `AnyLayout` | struct | L4 | L1 | L1 | L1 |
-| Layout & Geometry | `ViewThatFits` | view | L4 | L1 | L1 | L1 |
-| Layout & Geometry | `CGAffineTransform` | struct | L4 | L0 | L0 | L0 |
+| Layout & Geometry | `Layout` | protocol | L4 | L3 | L3 | L3 |
+| Layout & Geometry | `AnyLayout` | struct | L4 | L3 | L3 | L3 |
+| Layout & Geometry | `ViewThatFits` | view | L4 | L3 | L3 | L3 |
+| Layout & Geometry | `CGAffineTransform` | struct | L4 | L3 | L3 | L3 |
 | Layout & Geometry | `.frame` | modifier | L4 | L4 | L4 | L4 |
 | Layout & Geometry | `.padding` | modifier | L4 | L4 | L4 | L4 |
 | Layout & Geometry | `.overlay` | modifier | L4 | L4 | L4 | L4 |
@@ -235,7 +222,7 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Structural Containers | `Group` | view | L4 | L4 | L4 | L4 |
 | Structural Containers | `GroupBox` | view | L4 | L3 | L3 | L3 |
 | Structural Containers | `DisclosureGroup` | view | L4 | L3 | L3 | L3 |
-| Structural Containers | `OutlineGroup` | view | L4 | L0 | L0 | L0 |
+| Structural Containers | `OutlineGroup` | view | L4 | L3 | L3 | L3 |
 | Structural Containers | `Table` | view | L4 | L4 | L4 | L4 |
 | Structural Containers | `ContentUnavailableView` | view | L4 | L4 | L4 | L4 |
 | Structural Containers | `HSplitView / VSplitView` | view | L4 | L3 | L3 | L3 |
@@ -248,7 +235,7 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Navigation & Chrome | `.navigationDestination` | modifier | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `.navigationTitle` | modifier | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `TabView` | view | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `Tab / TabSection` | view | L4 | L1 | L1 | L1 |
+| Navigation & Chrome | `Tab / TabSection` | view | L4 | L3 | L3 | L3 |
 | Navigation & Chrome | `.toolbar` | modifier | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `ToolbarItem` | struct | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `.searchable` | modifier | L4 | L4 | L4 | L4 |
@@ -257,7 +244,7 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Navigation & Chrome | `.swipeActions` | modifier | L4 | L3 | L3 | L3 |
 | Navigation & Chrome | `.badge` | modifier | L4 | L4 | L4 | L4 |
 | Presentations & Menus | `.sheet` | modifier | L4 | L4 | L4 | L4 |
-| Presentations & Menus | `.fullScreenCover` | modifier | L4 | L1 | L1 | L1 |
+| Presentations & Menus | `.fullScreenCover` | modifier | L4 | L3 | L3 | L3 |
 | Presentations & Menus | `.popover` | modifier | L4 | L4 | L4 | L4 |
 | Presentations & Menus | `.alert` | modifier | L4 | L4 | L4 | L4 |
 | Presentations & Menus | `.confirmationDialog` | modifier | L4 | L4 | L4 | L4 |
@@ -281,9 +268,9 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Controls & Inputs | `ProgressView` | view | L4 | L3 | L3 | L3 |
 | Controls & Inputs | `Gauge` | view | L4 | L3 | L3 | L3 |
 | Controls & Inputs | `Link` | view | L4 | L3 | L3 | L3 |
-| Controls & Inputs | `MultiDatePicker` | view | L4 | L0 | L0 | L0 |
-| Controls & Inputs | `PasteButton` | view | L4 | L1 | L1 | L1 |
-| Controls & Inputs | `RenameButton` | view | L4 | L0 | L0 | L0 |
+| Controls & Inputs | `MultiDatePicker` | view | L4 | L3 | L3 | L3 |
+| Controls & Inputs | `PasteButton` | view | L4 | L3 | L3 | L3 |
+| Controls & Inputs | `RenameButton` | view | L4 | L3 | L3 | L3 |
 | Drawing, Media & Animation | `Image` | view | L4 | L4 | L4 | L4 |
 | Drawing, Media & Animation | `AsyncImage` | view | L4 | L3 | L3 | L3 |
 | Drawing, Media & Animation | `Color` | view | L4 | L4 | L4 | L4 |
@@ -299,7 +286,7 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Drawing, Media & Animation | `PhaseAnimator / KeyframeAnimator` | view | L4 | L1 | L1 | L1 |
 | Drawing, Media & Animation | `.matchedGeometryEffect` | modifier | L4 | L1 | L1 | L1 |
 | Drawing, Media & Animation | `.visualEffect / .scrollTransition` | modifier | L4 | L1 | L1 | L1 |
-| Drawing, Media & Animation | `ImageRenderer` | class | L4 | L1 | L1 | L1 |
+| Drawing, Media & Animation | `ImageRenderer` | class | L4 | L3 | L3 | L3 |
 | Styling & Modifiers | `.font / Font` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `.foregroundStyle / .foregroundColor` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `.tint` | modifier | L4 | L4 | L4 | L4 |
@@ -311,9 +298,9 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Styling & Modifiers | `.pickerStyle` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `.textFieldStyle` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `.listStyle` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.toggleStyle / ToggleStyle` | modifier | L4 | L1 | L1 | L1 |
+| Styling & Modifiers | `.toggleStyle / ToggleStyle` | modifier | L4 | L3 | L3 | L3 |
 | Styling & Modifiers | `.progressViewStyle / ProgressViewStyle` | modifier | L4 | L1 | L1 | L1 |
-| Styling & Modifiers | `.tabViewStyle` | modifier | L4 | L0 | L0 | L0 |
+| Styling & Modifiers | `.tabViewStyle` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `ViewModifier` | protocol | L4 | L3 | L3 | L3 |
 | Styling & Modifiers | `Material (.ultraThinMaterial, etc.)` | struct | L4 | L3 | L3 | L3 |
 | Styling & Modifiers | `.scaleEffect / .rotationEffect / .offset` | modifier | L4 | L3 | L3 | L3 |
