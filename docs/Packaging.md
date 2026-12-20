@@ -39,10 +39,15 @@ swift run tepui package --target windows --arch x86_64 --format nsis \
   --product TepApp --app-name TepDemo --version 1.0.0 \
   --icon Assets/TepUI.ico --out dist/windows
 
-# Linux .deb or AppImage (native or via --container swift:6.4.2-noble)
+# Linux .deb, AppImage, or Flatpak (native or via --container swift:6.4.2-noble)
+# Automatically stages the compiled binary + Swift runtime .so libraries while keeping GTK4/libadwaita dynamic
 swift run tepui package --target linux --arch arm64 --format deb \
   --product GTK4Demo --app-name TepDemo --icon Assets/linux/tepui-512.png \
-  --container swift:6.4.2-noble --out dist/linux
+  --out dist/linux
+
+swift run tepui package --target linux --arch arm64 --format flatpak \
+  --product GTK4Demo --app-name TepDemo --bundle-id org.tepui.Demo \
+  --out dist/linux
 ```
 
 ---

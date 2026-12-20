@@ -39,7 +39,7 @@ public enum GTK4StyleRenderer {
             declarations.append("color: \(cssColor(fg));")
         }
 
-        if let bg = properties.backgroundColor ?? properties.color {
+        if let bg = properties.backgroundColor ?? (kind == .colorPicker ? nil : properties.color) {
             declarations.append("background-color: \(cssColor(bg));")
         }
 
@@ -450,6 +450,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var toggleLabels: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var stepperSpins: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var stepperLabels: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var colorPickerLabels: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var colorPickerButtons: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var syncingColorPickerHandles: Set<WidgetHandle> = []
     private var tabSwitcherBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var tabContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var commandMenuBarBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -565,6 +568,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         toggleLabels.removeValue(forKey: handle)
         let stepSpin = stepperSpins.removeValue(forKey: handle)
         stepperLabels.removeValue(forKey: handle)
+        colorPickerLabels.removeValue(forKey: handle)
+        colorPickerButtons.removeValue(forKey: handle)
         pickerKinds.removeValue(forKey: handle)
         tableFocusedRow.removeValue(forKey: handle)
         tableColumnMenuButtons.removeValue(forKey: handle)
@@ -727,8 +732,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
             hCodes.reserveCapacity(children.count)
             vCodes.reserveCapacity(children.count)
             for childHandle in children {
-                let childFrame = liveWidgets[childHandle]?.properties.frame
-                hCodes.append(childFrame?.maxWidth == .infinity ? 0 : defaultH)
+                let childDesc = liveWidgets[childHandle]
+                let childFrame = childDesc?.properties.frame
+                let fillContainerH: Bool = if zAlign == .center, childFrame == nil, let kind = childDesc?.kind {
+                    switch kind {
+                    case .vStack, .zStack, .list, .table, .form, .scrollView: true
+                    default: false
+                    }
+                } else {
+                    false
+                }
+                hCodes.append((childFrame?.maxWidth == .infinity || fillContainerH) ? 0 : defaultH)
                 vCodes.append(childFrame?.maxHeight == .infinity ? 0 : defaultV)
             }
             childPtrs.withUnsafeBufferPointer { ptrBuf in
@@ -2063,7 +2077,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if descriptor.properties.frame?.maxWidth == .infinity { return true }
         switch descriptor.kind {
         case .spacer, .divider, .textField, .secureField, .textEditor, .searchBar,
-             .slider, .progress, .gauge, .list, .table, .tableRow, .scrollView,
+             .slider, .progress, .gauge, .colorPicker, .list, .table, .tableRow, .scrollView,
              .navigationStack, .navigationSplitView, .toolbar, .tabView, .grid,
              .lazyVGrid, .lazyHGrid, .contentUnavailable, .hStack, .vStack,
              .hSplitView, .vSplitView, .form, .section, .groupBox, .disclosureGroup,
@@ -2192,6 +2206,62 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         stepperLabels[handle] = lbl
         stepperSpins[handle] = spin
+    }
+
+    private func ensureColorPickerStructure(
+        for handle: WidgetHandle,
+        outerBox: UnsafeMutablePointer<GtkWidget>,
+        props: WidgetProperties
+    ) {
+        if colorPickerButtons[handle] != nil && colorPickerLabels[handle] != nil {
+            return
+        }
+        let withAlpha: gboolean = (props.isOn ?? true) ? 1 : 0
+        let rawCtx = callbackContexts[handle].map { Unmanaged.passUnretained($0).toOpaque() }
+        guard let lbl = gtk_label_new(props.title ?? ""),
+              let btn = tepui_color_dialog_button_new(withAlpha, { raw, hexPtr in
+                  guard let raw, let hexPtr else { return }
+                  let hex = String(cString: hexPtr)
+                  let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                  MainActor.assumeIsolated {
+                      box.backend?.handleNativeColorChange(box.handle, hex: hex)
+                  }
+              }, rawCtx) else { return }
+        tepui_label_set_alignment(lbl, 0)
+        gtk_widget_set_hexpand(lbl, 1)
+        tepui_widget_set_align(btn, 3, 2)
+        let items: [UnsafeMutablePointer<GtkWidget>?] = [lbl, btn]
+        items.withUnsafeBufferPointer { buf in
+            tepui_box_clear_and_append(outerBox, buf.baseAddress, Int32(buf.count))
+        }
+        colorPickerLabels[handle] = lbl
+        colorPickerButtons[handle] = btn
+    }
+
+    private func handleNativeColorChange(_ handle: WidgetHandle, hex: String) {
+        guard !syncingColorPickerHandles.contains(handle) else { return }
+        if let prev = liveWidgets[handle]?.properties.color,
+           let parsed = ColorValue.fromHex(hex),
+           abs(prev.red - parsed.red) < 0.005,
+           abs(prev.green - parsed.green) < 0.005,
+           abs(prev.blue - parsed.blue) < 0.005,
+           abs(prev.opacity - parsed.opacity) < 0.005 {
+            return
+        }
+        textHandlers[handle]?(hex)
+    }
+
+    public func liveColorPickerHex(for handle: WidgetHandle) -> String? {
+        guard let btn = colorPickerButtons[handle],
+              let dup = tepui_color_dialog_button_dup_hex(btn) else { return nil }
+        let hex = String(cString: dup)
+        g_free(dup)
+        return hex
+    }
+
+    public func emitNativeColorChange(for handle: WidgetHandle, red: Double, green: Double, blue: Double, opacity: Double = 1.0) {
+        guard let btn = colorPickerButtons[handle] else { return }
+        tepui_color_dialog_button_set_rgba(btn, red, green, blue, opacity)
     }
 
     private func layoutGrid(
@@ -3225,6 +3295,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if let spin = stepperSpins[handle], let val = props.doubleValue {
                 tepui_spin_button_set_value(spin, val)
             }
+        case .colorPicker:
+            ensureColorPickerStructure(for: handle, outerBox: ptr, props: props)
+            if let lbl = colorPickerLabels[handle] {
+                let title = props.title ?? ""
+                tepui_label_set_text(lbl, title)
+                tepui_widget_set_visible(lbl, title.isEmpty ? 0 : 1)
+            }
+            if let btn = colorPickerButtons[handle], let c = props.color {
+                syncingColorPickerHandles.insert(handle)
+                tepui_color_dialog_button_set_rgba(btn, c.red, c.green, c.blue, c.opacity)
+                syncingColorPickerHandles.remove(handle)
+            }
         case .disclosureGroup:
             tepui_expander_set_expanded(ptr, (props.isExpanded ?? true) ? 1 : 0)
         case .contentUnavailable:
@@ -3398,8 +3480,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
                 tepui_label_set_alignment(ptr, labelCode)
             }
-            // Expanded axes must use GTK_ALIGN_FILL (0) so the widget stretches across the free space.
-            let hCode: Int32 = if expandH {
+            // Expanded axes (and naturally horizontally-filling controls when only height is constrained)
+            // must use GTK_ALIGN_FILL (0) so the widget stretches across the free space.
+            let hCode: Int32 = if expandH || (finiteW <= 0 && shouldFillHorizontallyInVStack(descriptor)) {
                 0
             } else {
                 switch align.horizontal {
@@ -3408,7 +3491,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 case .trailing, .listRowSeparatorTrailing: 3
                 }
             }
-            let vCode: Int32 = if expandV {
+            let vCode: Int32 = if expandV || (finiteH <= 0 && (descriptor.kind == .scrollView || descriptor.kind == .list || descriptor.kind == .table || descriptor.kind == .textEditor)) {
                 0
             } else {
                 switch align.vertical {

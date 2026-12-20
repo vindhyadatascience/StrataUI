@@ -1923,6 +1923,63 @@ struct GTK4LiveBackendTests {
         #expect(backend.descriptor(for: borderedImage!)?.properties.borderWidth == 2)
     }
 
+    @Test("Live GTK4 ColorPicker GtkColorDialogButton, TextEditor height-frame fill, and ZStack background container fill (strata-ymu)")
+    func liveGTK4ColorPickerTextEditorAndBackgroundZStack() {
+        struct DemoControlsView: View {
+            @State private var accent: Color = .blue
+            @State private var notes: String = "Shared SwiftUI notes"
+
+            var body: some View {
+                VStack(alignment: .leading, spacing: 8) {
+                    ColorPicker("Accent", selection: $accent)
+                    Text("RGB: \(Int((accent.value.red * 255).rounded())),\(Int((accent.value.green * 255).rounded())),\(Int((accent.value.blue * 255).rounded()))")
+                    GroupBox("Notes") {
+                        TextEditor(text: $notes)
+                            .frame(height: 80)
+                    }
+                    VStack(alignment: .leading) {
+                        Text("Preview Row")
+                    }
+                    .background {
+                        RoundedRectangle(cornerRadius: 8).fill(.clear)
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(DemoControlsView())
+
+        let root = backend.currentRoot!
+        let picker = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .colorPicker
+        }
+        #expect(picker != nil)
+        let pickerCSS = GTK4StyleRenderer.cssRules(
+            for: backend.descriptor(for: picker!)!.properties,
+            handle: picker!,
+            kind: .colorPicker
+        )
+        #expect(!pickerCSS.contains("background-color:"))
+        #expect(backend.liveColorPickerHex(for: picker!)?.hasPrefix("#") == true)
+
+        backend.emitNativeColorChange(for: picker!, red: 1.0, green: 0.0, blue: 0.0, opacity: 1.0)
+        let rgbLabel = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .text &&
+                (backend.descriptor(for: $0)?.properties.text?.hasPrefix("RGB:") ?? false)
+        }
+        #expect(rgbLabel != nil)
+        #expect(backend.liveLabelText(for: rgbLabel!) == "RGB: 255,0,0")
+
+        let editor = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .textEditor
+        }
+        #expect(editor != nil)
+        #expect(backend.liveTextEditorText(for: editor!) == "Shared SwiftUI notes")
+    }
+
     private func findFirstWidget(
         in backend: GTK4AdwaitaBackend,
         root: WidgetHandle,

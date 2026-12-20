@@ -248,7 +248,10 @@ struct TepCLITests {
                 && cmd.arguments.contains("linux/arm64")
                 && cmd.arguments.contains(where: { $0.hasPrefix("/") && $0.hasSuffix(":/workspace") })
         })
-        #expect(debPlan.commands.contains { $0.executable == "dpkg-deb" })
+        #expect(debPlan.commands.contains { $0.executable == "dpkg-deb" && $0.arguments.contains("--root-owner-group") })
+        #expect(debPlan.generatedFiles.contains {
+            $0.path.hasSuffix("/usr/bin/tepdemo") && $0.executable && $0.contents.contains("LD_LIBRARY_PATH=\"/usr/lib/tepdemo:")
+        })
 
         let appImagePlan = try TepPackagePlanner.plan(
             options: TepPackageOptions(
@@ -262,8 +265,25 @@ struct TepCLITests {
             host: linuxHost
         )
         #expect(appImagePlan.outputArtifactPath == "/tmp/dist/TepDemo-x86_64.AppImage")
-        #expect(appImagePlan.generatedFiles.contains { $0.path.hasSuffix("/AppRun") && $0.executable })
+        #expect(appImagePlan.generatedFiles.contains {
+            $0.path.hasSuffix("/AppRun") && $0.executable && $0.contents.contains("LD_LIBRARY_PATH=\"$HERE/usr/lib:")
+        })
         #expect(appImagePlan.commands.contains { $0.executable == "appimagetool" })
+
+        let flatpakPlan = try TepPackagePlanner.plan(
+            options: TepPackageOptions(
+                targetOS: .linux,
+                arch: .arm64,
+                format: .flatpak,
+                product: "GTK4Demo",
+                appName: "TepDemo",
+                bundleID: "org.tepui.Demo",
+                outputDir: "/tmp/dist"
+            ),
+            host: linuxHost
+        )
+        #expect(flatpakPlan.generatedFiles.contains { $0.path.hasSuffix("/org.tepui.Demo.flatpak.yml") && $0.contents.contains("org.gnome.Platform") })
+        #expect(flatpakPlan.commands.contains { $0.executable == "flatpak-builder" })
 
         // 5. CLI dry-run smoke test for `tepui package`
         let runner = MockRunner(outputs: [:], files: [], env: [:])
