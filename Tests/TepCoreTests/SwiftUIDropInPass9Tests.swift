@@ -634,6 +634,8 @@ struct SwiftUIDropInPass9Tests {
                 .fill(Color.indigo)
                 .searchPresentationToolbarBehavior(.avoidHidingContent)
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                .presentationCompactAdaptation(.sheet)
+                .presentationCompactAdaptation(horizontal: .popover, vertical: .sheet)
 
             angular
 

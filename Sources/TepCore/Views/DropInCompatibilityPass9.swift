@@ -2441,6 +2441,24 @@ public struct PresentationBackgroundInteraction: Equatable, Hashable, Sendable {
     }
 }
 
+public struct PresentationAdaptation: Equatable, Hashable, Sendable {
+    public let rawValue: String
+
+    nonisolated public init(_ rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    nonisolated public static let automatic = PresentationAdaptation("automatic")
+    nonisolated public static let none = PresentationAdaptation("none")
+    nonisolated public static let popover = PresentationAdaptation("popover")
+    nonisolated public static let sheet = PresentationAdaptation("sheet")
+    nonisolated public static let fullScreenCover = PresentationAdaptation("fullScreenCover")
+}
+
+public extension DynamicProperty {
+    nonisolated mutating func update() {}
+}
+
 public extension View {
     nonisolated func searchPresentationToolbarBehavior(
         _ behavior: SearchPresentationToolbarBehavior
@@ -2453,6 +2471,21 @@ public extension View {
         _ interaction: PresentationBackgroundInteraction
     ) -> Self {
         _ = interaction
+        return self
+    }
+
+    nonisolated func presentationCompactAdaptation(
+        _ adaptation: PresentationAdaptation
+    ) -> Self {
+        _ = adaptation
+        return self
+    }
+
+    nonisolated func presentationCompactAdaptation(
+        horizontal horizontalAdaptation: PresentationAdaptation,
+        vertical verticalAdaptation: PresentationAdaptation
+    ) -> Self {
+        _ = (horizontalAdaptation, verticalAdaptation)
         return self
     }
 }

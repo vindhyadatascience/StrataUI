@@ -96,8 +96,12 @@ If you already maintain an Android app built with Skip (or handwritten Jetpack C
 2. **Add `TepAndroid` (`tepui-android`) and your native Swift bridge (`libMyAppBridge.so`)** alongside existing Kotlin/Compose screens.
 3. **Host shared SwiftUI screens inside existing Compose routes** using `TepComposeHost(sessionFactory = "tepui_app_create_<feature>_session")`.
 4. **Move one feature/tab at a time** from transpiled `#if SKIP` views to your unmodified shared SwiftUI target (`MyAppUI`), deleting `#if SKIP` UI branches as each screen switches over.
-5. **Reuse Android platform adapters** (Auth, Keystore, Billing, Intents) by exposing small C/JNI callbacks or service bridges into your `@Environment` service protocols—keeping all UI in SwiftUI and all Android SDK glue in one small adapter layer.
-6. **Once screens are consolidated**, the exact same `MyAppUI` target compiles directly for **Windows 10/11 (WinUI 3)** and **Linux (GTK4 + libadwaita)** with minimal additional glue.
+5. **Fix three common `#if` guard traps inherited from Skip codebases:**
+   - Replace `#if !SKIP` around Apple-only imports (`Security`, `SwiftData`, `CryptoKit`, `AuthenticationServices`, `CoreGraphics`, `ImageIO`, `WebKit`, `StoreKit`, `OSLog`, `Network`) with `#if canImport(<Module>)` or `#if os(macOS) || os(iOS)`—under TepUI, `#if !SKIP` is `true` on Android, Windows, and Linux!
+   - Replace `#if os(macOS) ... #else import UIKit #endif` with `#elseif canImport(UIKit)` so non-Apple platforms don't fall into the `UIKit` branch.
+   - Guard any remaining Skip-transpiled Kotlin escapes (`ComposeView`, `androidx.compose.*`, `android.util.Log`) with `#if SKIP` rather than `#if os(Android)` while migrating incrementally.
+6. **Reuse Android platform adapters** (Auth, Keystore, Billing, Intents) by exposing small C/JNI callbacks or service bridges into your `@Environment` service protocols—keeping all UI in SwiftUI and all Android SDK glue in one small adapter layer.
+7. **Once screens are consolidated**, the exact same `MyAppUI` target compiles directly for **Windows 10/11 (WinUI 3)** and **Linux (GTK4 + libadwaita)** with minimal additional glue.
 
 ---
 
