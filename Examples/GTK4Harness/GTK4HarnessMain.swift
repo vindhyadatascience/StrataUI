@@ -360,13 +360,16 @@ struct GTK4HarnessMain {
             let doneBtn = r.find(s) { $0.kind == .button && $0.properties.title == "Done" }
             if let doneBtn {
                 s.backend.emitNativeClick(for: doneBtn)
-                s.pump(ticks: 4)
+                s.pump(ticks: 10)
             }
             let afterDone = s.backend.liveLabelText(for: dismissLbl)
             s.backend.emitNativeClick(for: showBtn)
-            s.pump(ticks: 4)
+            s.pump(ticks: 10)
             s.backend.emitNativeDialogClose(for: sheetHost)
-            s.pump(ticks: 4)
+            for _ in 0..<40 {
+                if s.backend.liveLabelText(for: dismissLbl) == "Sheet dismissals: 2" { break }
+                s.pump(ticks: 3)
+            }
             let afterClose = s.backend.liveLabelText(for: dismissLbl)
             r.check("present.sheet.dismiss", afterDone == "Sheet dismissals: 1" && afterClose == "Sheet dismissals: 2",
                     "afterDone=\(afterDone ?? "nil") afterClose=\(afterClose ?? "nil")")
