@@ -2,7 +2,7 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-#if canImport(CoreGraphics)
+#if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(CoreGraphics)
 import CoreGraphics
 #else
 @_exported import TepCoreGraphics
@@ -263,7 +263,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.isDecorative = true
     }
 
-    #if canImport(CoreGraphics)
+    #if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(CoreGraphics)
     nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
         _ = (scale, orientation)
         self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))

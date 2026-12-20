@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(UniformTypeIdentifiers)
+#if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(UniformTypeIdentifiers)
 @_exported import UniformTypeIdentifiers
 #else
 @_exported import TepUniformTypeIdentifiers

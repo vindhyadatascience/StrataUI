@@ -2884,7 +2884,7 @@ public final class ImageRenderer<Content: View>: ObservableObject {
         return TepRasterImageEncoder.encodePNG(rgba: Data(rgba), width: w, height: h)
     }
 
-    #if !canImport(CoreGraphics)
+    #if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
     public var cgImage: CGImage? {
         let w = max(1, Int((proposedSize.width ?? 1).rounded(.up)))
         let h = max(1, Int((proposedSize.height ?? 1).rounded(.up)))

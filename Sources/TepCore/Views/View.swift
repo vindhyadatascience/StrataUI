@@ -2,8 +2,10 @@
 #if os(Linux) && canImport(FoundationNetworking)
 @_exported import FoundationNetworking
 #endif
-#if canImport(CoreGraphics)
+#if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(CoreGraphics)
 @_exported import CoreGraphics
+#elseif !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
+@_exported import TepCoreGraphics
 #endif
 #if canImport(Observation)
 @_exported import Observation
