@@ -320,6 +320,7 @@ private fun TepRenderNode(
                     color = node.foregroundColor?.resolve(colorScheme) ?: Color.Unspecified,
                     fontSize = resolvedFontSize,
                     lineHeight = resolvedLineHeight,
+                    softWrap = !node.fixedSizeHorizontal,
                     fontWeight = if (node.isBold) FontWeight.Bold else null,
                     fontStyle = if (node.isItalic) FontStyle.Italic else null,
                     fontFamily = if (node.isMonospaced) FontFamily.Monospace else null,
@@ -2548,6 +2549,18 @@ private fun TepWidgetNode.toComposeModifier(
             min = minHeightDp?.dp ?: androidx.compose.ui.unit.Dp.Unspecified,
             max = maxHeightDp?.dp ?: androidx.compose.ui.unit.Dp.Unspecified,
         )
+    }
+    if (aspectRatio != null && aspectRatio > 0f) {
+        mod = mod.aspectRatio(
+            ratio = aspectRatio,
+            matchHeightConstraintsFirst = heightDp != null && widthDp == null,
+        )
+    }
+    if (fixedSizeHorizontal) {
+        mod = mod.wrapContentWidth(unbounded = true)
+    }
+    if (fixedSizeVertical) {
+        mod = mod.wrapContentHeight(unbounded = true)
     }
     fun applyDecorations(m: Modifier): Modifier {
         var decorated = m

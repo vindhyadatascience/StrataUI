@@ -865,6 +865,17 @@ public sealed partial class TepWinUIRenderer
                 }
                 if (node.Width is double w) fe.Width = w;
                 if (node.Height is double h) fe.Height = h;
+                if (node.AspectRatio is double aspectRatio && aspectRatio > 0)
+                {
+                    if (node.Width is double aw && node.Height is null)
+                    {
+                        fe.Height = aw / aspectRatio;
+                    }
+                    else if (node.Height is double ah && node.Width is null)
+                    {
+                        fe.Width = ah * aspectRatio;
+                    }
+                }
                 if (node.MinWidth is double minW) fe.MinWidth = minW;
                 if (node.MaxWidth is double maxW) fe.MaxWidth = maxW;
                 if (node.MinHeight is double minH) fe.MinHeight = minH;
@@ -872,8 +883,20 @@ public sealed partial class TepWinUIRenderer
                 // A node's own HorizontalAlignment/VerticalAlignment describe how a stack aligns its
                 // children (ApplyChildAlignment), never the node itself. frame(max…: .infinity) also
                 // stretches outside stacks (ScrollView content, Border children), which that pass skips.
-                if (node.FillMaxWidth) fe.HorizontalAlignment = HorizontalAlignment.Stretch;
-                if (node.FillMaxHeight) fe.VerticalAlignment = VerticalAlignment.Stretch;
+                if (node.FillMaxWidth && !node.FixedSizeHorizontal) fe.HorizontalAlignment = HorizontalAlignment.Stretch;
+                if (node.FillMaxHeight && !node.FixedSizeVertical) fe.VerticalAlignment = VerticalAlignment.Stretch;
+                if (node.RotationDegrees is not null || node.ScaleX is not null || node.ScaleY is not null || node.OffsetX is not null || node.OffsetY is not null)
+                {
+                    fe.RenderTransformOrigin = new Point(0.5, 0.5);
+                    fe.RenderTransform = new CompositeTransform
+                    {
+                        Rotation = node.RotationDegrees ?? 0,
+                        ScaleX = node.ScaleX ?? 1,
+                        ScaleY = node.ScaleY ?? 1,
+                        TranslateX = node.OffsetX ?? 0,
+                        TranslateY = node.OffsetY ?? 0,
+                    };
+                }
                 if (!string.IsNullOrEmpty(node.TooltipText))
                 {
                     ToolTipService.SetToolTip(fe, node.TooltipText);
@@ -922,8 +945,16 @@ public sealed partial class TepWinUIRenderer
                     tb.FontStyle = node.IsItalic ? FontStyle.Italic : FontStyle.Normal;
                     // SwiftUI Text wraps when width is constrained and truncates with an ellipsis
                     // only past lineLimit; WinUI's TextBlock defaults to a single clipped line.
-                    tb.TextWrapping = TextWrapping.Wrap;
-                    tb.TextTrimming = TextTrimming.CharacterEllipsis;
+                    if (node.FixedSizeHorizontal)
+                    {
+                        tb.TextWrapping = TextWrapping.NoWrap;
+                        tb.TextTrimming = TextTrimming.None;
+                    }
+                    else
+                    {
+                        tb.TextWrapping = TextWrapping.Wrap;
+                        tb.TextTrimming = TextTrimming.CharacterEllipsis;
+                    }
                     if (node.LineLimit is int lines) tb.MaxLines = lines;
                     if (node.LineSpacing is double ls && ls > 0)
                     {

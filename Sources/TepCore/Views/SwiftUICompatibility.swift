@@ -640,13 +640,18 @@ public extension View {
         OverlayModifierView(content: self, alignment: alignment, overlayContent: overlay)
     }
 
-    func fixedSize() -> Self {
-        self
+    func fixedSize() -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.fixedSizeHorizontal = true
+            $0.fixedSizeVertical = true
+        }
     }
 
-    func fixedSize(horizontal: Bool, vertical: Bool) -> Self {
-        _ = (horizontal, vertical)
-        return self
+    func fixedSize(horizontal: Bool, vertical: Bool) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.fixedSizeHorizontal = horizontal
+            $0.fixedSizeVertical = vertical
+        }
     }
 
     func autocorrectionDisabled(_ disable: Bool = true) -> Self {
@@ -2013,14 +2018,22 @@ public extension View {
         }
     }
 
-    func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> Self {
-        _ = (aspectRatio, contentMode)
-        return self
+    func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            if let aspectRatio, aspectRatio > 0 {
+                $0.aspectRatio = Double(aspectRatio)
+            }
+            $0.aspectRatioContentMode = contentMode == .fill ? "fill" : "fit"
+        }
     }
 
-    func aspectRatio(_ aspectRatio: CGSize, contentMode: ContentMode) -> Self {
-        _ = (aspectRatio, contentMode)
-        return self
+    func aspectRatio(_ aspectRatio: CGSize, contentMode: ContentMode) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            if aspectRatio.width > 0 && aspectRatio.height > 0 {
+                $0.aspectRatio = Double(aspectRatio.width / aspectRatio.height)
+            }
+            $0.aspectRatioContentMode = contentMode == .fill ? "fill" : "fit"
+        }
     }
 
     func clipped(antialiased: Bool = false) -> Self {

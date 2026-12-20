@@ -494,6 +494,10 @@ public struct ModifierContext {
     public var scaleY: Double?
     public var offsetX: Double?
     public var offsetY: Double?
+    public var aspectRatio: Double?
+    public var aspectRatioContentMode: String?
+    public var fixedSizeHorizontal: Bool?
+    public var fixedSizeVertical: Bool?
 
     public init() {}
 
@@ -557,5 +561,9 @@ public struct ModifierContext {
         if let scaleY { properties.scaleY = scaleY }
         if let offsetX { properties.offsetX = offsetX }
         if let offsetY { properties.offsetY = offsetY }
+        if let aspectRatio { properties.aspectRatio = aspectRatio }
+        if let aspectRatioContentMode { properties.aspectRatioContentMode = aspectRatioContentMode }
+        if let fixedSizeHorizontal { properties.fixedSizeHorizontal = fixedSizeHorizontal }
+        if let fixedSizeVertical { properties.fixedSizeVertical = fixedSizeVertical }
     }
 }

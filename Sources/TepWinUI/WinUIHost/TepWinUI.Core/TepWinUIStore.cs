@@ -126,7 +126,16 @@ public sealed record TepWinUIWidgetNode(
     string? CanvasCommandsJson = null,
     string? ImageDataBase64 = null,
     IReadOnlyList<ulong>? Children = null,
-    string? ToggleStyle = null
+    string? ToggleStyle = null,
+    double? AspectRatio = null,
+    string? AspectRatioContentMode = null,
+    bool FixedSizeHorizontal = false,
+    bool FixedSizeVertical = false,
+    double? RotationDegrees = null,
+    double? ScaleX = null,
+    double? ScaleY = null,
+    double? OffsetX = null,
+    double? OffsetY = null
 )
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
@@ -398,7 +407,16 @@ public sealed class TepWinUIStore
             CanvasCommandsJson: canvasCommandsJson,
             ImageDataBase64: GetString(el, "imageDataBase64"),
             Children: existingChildren,
-            ToggleStyle: GetString(el, "toggleStyle")
+            ToggleStyle: GetString(el, "toggleStyle"),
+            AspectRatio: GetDouble(el, "aspectRatio"),
+            AspectRatioContentMode: GetString(el, "aspectRatioContentMode"),
+            FixedSizeHorizontal: GetBool(el, "fixedSizeHorizontal") ?? false,
+            FixedSizeVertical: GetBool(el, "fixedSizeVertical") ?? false,
+            RotationDegrees: GetDouble(el, "rotationDegrees"),
+            ScaleX: GetDouble(el, "scaleX"),
+            ScaleY: GetDouble(el, "scaleY"),
+            OffsetX: GetDouble(el, "offsetX"),
+            OffsetY: GetDouble(el, "offsetY")
         );
     }
 

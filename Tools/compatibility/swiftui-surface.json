@@ -408,13 +408,21 @@
       "symbol": ".aspectRatio",
       "domain": "Layout & Geometry",
       "kind": "modifier",
-      "core_regex": "func aspectRatio\\("
+      "core_regex": "func aspectRatio\\(",
+      "wire_prop": "aspectRatio",
+      "gtk_regex": "\\baspectRatio\\b",
+      "android_regex": "\\baspectRatio\\b",
+      "winui_regex": "\\bAspectRatio\\b"
     },
     {
       "symbol": ".fixedSize",
       "domain": "Layout & Geometry",
       "kind": "modifier",
-      "core_regex": "func fixedSize\\("
+      "core_regex": "func fixedSize\\(",
+      "wire_prop": "fixedSizeHorizontal",
+      "gtk_regex": "\\bfixedSizeHorizontal\\b",
+      "android_regex": "\\bfixedSizeHorizontal\\b",
+      "winui_regex": "\\bFixedSizeHorizontal\\b"
     },
     {
       "symbol": ".layoutPriority",
@@ -1132,7 +1140,11 @@
       "symbol": ".scaleEffect / .rotationEffect / .offset",
       "domain": "Styling & Modifiers",
       "kind": "modifier",
-      "core_regex": "func scaleEffect\\("
+      "core_regex": "func scaleEffect\\(",
+      "wire_prop": "rotationDegrees",
+      "gtk_regex": "\\brotationDegrees\\b",
+      "android_regex": "\\brotationDegrees\\b",
+      "winui_regex": "\\bRotationDegrees\\b"
     },
     {
       "symbol": ".blur / .blendMode / .mask",

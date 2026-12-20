@@ -96,6 +96,15 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// Image.resizable() and .aspectRatio(contentMode:) ("fit" / "fill").
     public let imageResizable: Bool?
     public let imageContentMode: String?
+    public let aspectRatio: Double?
+    public let aspectRatioContentMode: String?
+    public let fixedSizeHorizontal: Bool?
+    public let fixedSizeVertical: Bool?
+    public let rotationDegrees: Double?
+    public let scaleX: Double?
+    public let scaleY: Double?
+    public let offsetX: Double?
+    public let offsetY: Double?
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
@@ -320,6 +329,15 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.gradientStops = p.gradientStops?.map(WinUIGradientStopPayload.init)
         self.canvasCommands = p.canvasCommands
         self.imageDataBase64 = p.imageData?.base64EncodedString()
+        self.aspectRatio = p.aspectRatio
+        self.aspectRatioContentMode = p.aspectRatioContentMode
+        self.fixedSizeHorizontal = p.fixedSizeHorizontal
+        self.fixedSizeVertical = p.fixedSizeVertical
+        self.rotationDegrees = p.rotationDegrees
+        self.scaleX = p.scaleX
+        self.scaleY = p.scaleY
+        self.offsetX = p.offsetX
+        self.offsetY = p.offsetY
     }
 
     static func wireAlignment(_ a: HorizontalAlignment) -> String {

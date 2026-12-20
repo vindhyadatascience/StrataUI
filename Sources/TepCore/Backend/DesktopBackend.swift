@@ -229,6 +229,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var scaleY: Double?
     public var offsetX: Double?
     public var offsetY: Double?
+    public var aspectRatio: Double?
+    public var aspectRatioContentMode: String?
+    public var fixedSizeHorizontal: Bool?
+    public var fixedSizeVertical: Bool?
 
     public init() {}
 }

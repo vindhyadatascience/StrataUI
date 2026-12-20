@@ -185,6 +185,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let scaleY: Double?
     public let offsetX: Double?
     public let offsetY: Double?
+    public let aspectRatio: Double?
+    public let aspectRatioContentMode: String?
+    public let fixedSizeHorizontal: Bool?
+    public let fixedSizeVertical: Bool?
 
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
@@ -330,6 +334,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.scaleY = p.scaleY
         self.offsetX = p.offsetX
         self.offsetY = p.offsetY
+        self.aspectRatio = p.aspectRatio
+        self.aspectRatioContentMode = p.aspectRatioContentMode
+        self.fixedSizeHorizontal = p.fixedSizeHorizontal
+        self.fixedSizeVertical = p.fixedSizeVertical
     }
 
     static func androidAcceleratorModifiers(from modifiers: EventModifiers) -> [String] {

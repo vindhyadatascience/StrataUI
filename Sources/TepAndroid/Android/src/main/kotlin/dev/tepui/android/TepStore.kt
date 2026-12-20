@@ -175,6 +175,10 @@ data class TepWidgetNode(
     val scaleY: Float? = null,
     val offsetXDp: Float? = null,
     val offsetYDp: Float? = null,
+    val aspectRatio: Float? = null,
+    val aspectRatioContentMode: String? = null,
+    val fixedSizeHorizontal: Boolean = false,
+    val fixedSizeVertical: Boolean = false,
     val children: List<Long> = emptyList(),
 )
 
@@ -445,6 +449,10 @@ class TepStore {
             scaleY = if (obj.has("scaleY")) obj.optDouble("scaleY").toFloat() else null,
             offsetXDp = if (obj.has("offsetX")) obj.optDouble("offsetX").toFloat() else null,
             offsetYDp = if (obj.has("offsetY")) obj.optDouble("offsetY").toFloat() else null,
+            aspectRatio = if (obj.has("aspectRatio")) obj.optDouble("aspectRatio").toFloat() else null,
+            aspectRatioContentMode = obj.optStringOrNull("aspectRatioContentMode"),
+            fixedSizeHorizontal = obj.optBoolean("fixedSizeHorizontal", false),
+            fixedSizeVertical = obj.optBoolean("fixedSizeVertical", false),
             children = existingChildren,
         )
     }

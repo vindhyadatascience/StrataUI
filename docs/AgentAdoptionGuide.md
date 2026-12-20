@@ -106,7 +106,18 @@ If you already maintain an Android app built with Skip (or handwritten Jetpack C
 
 ---
 
-## 5. Related Documentation
+## 5. Extending UIKit / AppKit Compatibility Without Bloating TepUI
+
+When an existing Apple app relies on UIKit or AppKit types beyond TepUI's built-in high-value shims (`UIImage`/`NSImage`, `UIColor`/`NSColor`, `UIFont`/`NSFont`, `UIBezierPath`/`NSBezierPath`, `UIPasteboard`/`NSPasteboard`, haptics, `UIApplication.open`/`NSWorkspace.open`, `UIAccessibility`), follow this 4-tier decision path:
+
+1. **App-local extensible shim target (for niche helper APIs):** Create a tiny target inside your own app package (e.g., `MyAppUIKitShims` or `MyAppAppKitShims`) that `@_exported import TepUIKit` (or `TepAppKit`) and adds only the extra extensions or helper classes your app calls inside `#if !canImport(UIKit)` / `#if !canImport(AppKit)`. Legacy single-platform targets can alias `-module-alias UIKit=MyAppUIKitShims` locally without polluting `#if canImport(UIKit)` across the rest of your package graph.
+2. **1-line declarative SwiftUI replacement (preferred for system pickers/actions):** Replace `NSOpenPanel`/`NSSavePanel`/`UIDocumentPickerViewController` with `.fileImporter`/`.fileExporter`, `UIActivityViewController`/`NSSharingServicePicker` with `ShareLink`, `UIApplication.open`/`NSWorkspace.open` with `@Environment(\.openURL)`, and haptics with `.sensoryFeedback(_:trigger:)`.
+3. **`@Entry` service protocol (for non-UI OS frameworks):** Keep `Security`, `CloudKit`, `GameKit`, `CoreBluetooth`, `AVFoundation`, `TipKit`, `AppIntents`, and `StoreKit` behind small Swift protocols injected via `@Entry`, with Apple implementations under `#if os(macOS) || os(iOS)` and no-op/platform-native implementations elsewhere.
+4. **Custom native widgets (`TepNativeViewRepresentable`):** Keep `UIViewRepresentable`/`NSViewRepresentable` on Apple and pair them with `TepNativeViewRepresentable` for Android `AndroidView`/`@Composable`, WinUI 3 `UIElement`, and GTK4 `GtkWidget` escape hatches.
+
+---
+
+## 6. Related Documentation
 
 - [`.agents/skills/tepui-adopt/SKILL.md`](../.agents/skills/tepui-adopt/SKILL.md) — Portable Agent Skill (concise reference for AI coding agents)
 - [`docs/GettingStarted.md`](GettingStarted.md) — Prerequisites, `Package.swift` import strategies, and platform launch setup

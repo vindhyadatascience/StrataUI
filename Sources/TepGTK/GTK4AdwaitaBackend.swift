@@ -103,6 +103,24 @@ public enum GTK4StyleRenderer {
             declarations.append("transition: opacity 250ms ease-in-out;")
         }
 
+        var transformParts: [String] = []
+        if properties.offsetX != nil || properties.offsetY != nil {
+            let ox = properties.offsetX ?? 0
+            let oy = properties.offsetY ?? 0
+            transformParts.append("translate(\(ox)px, \(oy)px)")
+        }
+        if let deg = properties.rotationDegrees, abs(deg) > 0.0001 {
+            transformParts.append("rotate(\(deg)deg)")
+        }
+        if properties.scaleX != nil || properties.scaleY != nil {
+            let sx = properties.scaleX ?? 1.0
+            let sy = properties.scaleY ?? 1.0
+            transformParts.append("scale(\(sx), \(sy))")
+        }
+        if !transformParts.isEmpty {
+            declarations.append("transform: \(transformParts.joined(separator: " "));")
+        }
+
         let cls = cssClass(for: handle)
         var blocks: [String] = []
         if !declarations.isEmpty {
@@ -3183,6 +3201,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             tepui_label_set_text(ptr, displayText)
             tepui_label_set_line_limit(ptr, Int32(props.lineLimit ?? 0))
+            if props.fixedSizeHorizontal == true || props.fixedSizeVertical == true {
+                tepui_label_set_fixed_size(
+                    ptr,
+                    props.fixedSizeHorizontal == true ? 1 : 0,
+                    props.fixedSizeVertical == true ? 1 : 0
+                )
+            }
             let textAlignCode: Int32 = switch props.textAlignment ?? .leading {
             case .center: 1
             case .trailing: 2
@@ -3413,7 +3438,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .image:
             let typeName = String(cString: tepui_widget_get_type_name(ptr))
             if typeName == "GtkPicture" {
-                let fitCode: Int32 = switch props.imageContentMode {
+                let fitCode: Int32 = switch props.imageContentMode ?? props.aspectRatioContentMode {
                 case "fill": 1
                 case "fit": 0
                 default: 0
@@ -3550,13 +3575,20 @@ public final class GTK4AdwaitaBackend: TepBackend {
             )
         }
         if let frame = props.frame {
-            let finiteW = (frame.width ?? frame.minWidth).flatMap { $0.isFinite ? Int32($0.rounded()) : nil } ?? -1
-            let finiteH = (frame.height ?? frame.minHeight).flatMap { $0.isFinite ? Int32($0.rounded()) : nil } ?? -1
+            var finiteW = (frame.width ?? frame.minWidth).flatMap { $0.isFinite ? Int32($0.rounded()) : nil } ?? -1
+            var finiteH = (frame.height ?? frame.minHeight).flatMap { $0.isFinite ? Int32($0.rounded()) : nil } ?? -1
+            if let ratio = props.aspectRatio, ratio > 0 {
+                if finiteW > 0 && finiteH <= 0 {
+                    finiteH = max(1, Int32((Double(finiteW) / ratio).rounded()))
+                } else if finiteH > 0 && finiteW <= 0 {
+                    finiteW = max(1, Int32((Double(finiteH) * ratio).rounded()))
+                }
+            }
             if finiteW > 0 || finiteH > 0 {
                 tepui_widget_set_size_request(ptr, finiteW, finiteH)
             }
-            let expandH = frame.maxWidth == .infinity
-            let expandV = frame.maxHeight == .infinity
+            let expandH = frame.maxWidth == .infinity && props.fixedSizeHorizontal != true
+            let expandV = frame.maxHeight == .infinity && props.fixedSizeVertical != true
             if expandH || expandV {
                 tepui_widget_set_expand(ptr, expandH ? 1 : 0, expandV ? 1 : 0)
             } else if finiteW > 0 && (descriptor.kind == .textField || descriptor.kind == .secureField) {
@@ -3592,6 +3624,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             tepui_widget_set_align(ptr, hCode, vCode)
+        }
+        if props.fixedSizeHorizontal == true {
+            gtk_widget_set_hexpand(ptr, 0)
+        }
+        if props.fixedSizeVertical == true {
+            gtk_widget_set_vexpand(ptr, 0)
         }
 
         // Accessibility (a11y.*): GtkAccessible properties, identifier, and recursive hidden state.

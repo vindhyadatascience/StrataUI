@@ -1768,6 +1768,18 @@ static inline void tepui_label_set_line_limit(GtkWidget *w, int limit) {
     }
 }
 
+static inline void tepui_label_set_fixed_size(GtkWidget *w, int horizontal, int vertical) {
+    if (!w || !GTK_IS_LABEL(w)) return;
+    if (horizontal) {
+        gtk_label_set_wrap(GTK_LABEL(w), FALSE);
+        gtk_label_set_ellipsize(GTK_LABEL(w), PANGO_ELLIPSIZE_NONE);
+        gtk_widget_set_hexpand(w, FALSE);
+    }
+    if (vertical) {
+        gtk_widget_set_vexpand(w, FALSE);
+    }
+}
+
 static inline gboolean tepui_label_get_wrap(GtkWidget *w) {
     return (w && GTK_IS_LABEL(w)) ? gtk_label_get_wrap(GTK_LABEL(w)) : FALSE;
 }

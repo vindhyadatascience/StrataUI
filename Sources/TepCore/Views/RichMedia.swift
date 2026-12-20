@@ -134,6 +134,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public let contentMode: ContentMode?
     nonisolated public let accessibilityLabelText: String?
     nonisolated public let isDecorative: Bool
+    nonisolated public var explicitAspectRatio: Double? = nil
 
     nonisolated public var systemName: String {
         if case .systemSymbol(let name) = source { return name }
@@ -315,7 +316,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         isResizable: Bool,
         contentMode: ContentMode?,
         accessibilityLabelText: String?,
-        isDecorative: Bool
+        isDecorative: Bool,
+        explicitAspectRatio: Double? = nil
     ) {
         self.source = source
         self.rawData = rawData
@@ -323,6 +325,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.contentMode = contentMode
         self.accessibilityLabelText = accessibilityLabelText
         self.isDecorative = isDecorative
+        self.explicitAspectRatio = explicitAspectRatio
     }
 
     public enum Interpolation: String, Equatable, Hashable, Sendable {
@@ -339,7 +342,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
             isResizable: true,
             contentMode: contentMode,
             accessibilityLabelText: accessibilityLabelText,
-            isDecorative: isDecorative
+            isDecorative: isDecorative,
+            explicitAspectRatio: explicitAspectRatio
         )
     }
 
@@ -354,26 +358,29 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     }
 
     nonisolated public func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> Image {
-        _ = aspectRatio
-        return Image(
+        Image(
             source: source,
             rawData: rawData,
             isResizable: isResizable,
             contentMode: contentMode,
             accessibilityLabelText: accessibilityLabelText,
-            isDecorative: isDecorative
+            isDecorative: isDecorative,
+            explicitAspectRatio: aspectRatio.flatMap { $0 > 0 ? Double($0) : nil } ?? explicitAspectRatio
         )
     }
 
     nonisolated public func aspectRatio(_ aspectRatio: CGSize, contentMode: ContentMode) -> Image {
-        _ = aspectRatio
+        let ratio = (aspectRatio.width > 0 && aspectRatio.height > 0)
+            ? Double(aspectRatio.width / aspectRatio.height)
+            : explicitAspectRatio
         return Image(
             source: source,
             rawData: rawData,
             isResizable: isResizable,
             contentMode: contentMode,
             accessibilityLabelText: accessibilityLabelText,
-            isDecorative: isDecorative
+            isDecorative: isDecorative,
+            explicitAspectRatio: ratio
         )
     }
 
@@ -391,6 +398,12 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         props.imageSource = source
         props.imageData = rawData
         props.imageContentMode = contentMode?.rawValue
+        if let explicitAspectRatio {
+            props.aspectRatio = explicitAspectRatio
+        }
+        if let contentMode {
+            props.aspectRatioContentMode = contentMode == .fill ? "fill" : "fit"
+        }
         props.isOn = isResizable
         if let accessibilityLabelText {
             props.accessibilityLabel = accessibilityLabelText

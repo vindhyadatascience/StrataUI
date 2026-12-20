@@ -977,6 +977,7 @@ def main() -> int:
     manifest = json.loads((repo_root / "Tools" / "compatibility" / "corpus-manifest.json").read_text())
 
     theoretical = evaluate_theoretical_surface(repo_root, surface)
+    out_json = repo_root / args.out_json
     empirical = None
     if args.empirical:
         scratch = Path(args.scratch_path) if args.scratch_path else (repo_root / ".build")
@@ -989,13 +990,48 @@ def main() -> int:
             swiftc_bin=args.swiftc or None,
             scratch_path=scratch,
         )
+    elif out_json.exists():
+        try:
+            prev = json.loads(out_json.read_text(encoding="utf-8"))
+            if isinstance(prev.get("empirical"), dict):
+                empirical = prev["empirical"]
+                level_by_sym = {e["symbol"]: e["levels"] for e in theoretical["entries"]}
+                usage = empirical.get("symbol_usage", [])
+                for row in usage:
+                    if row.get("symbol") in level_by_sym:
+                        row["levels"] = level_by_sym[row["symbol"]]
+                total_weight = sum(row.get("calls", 0) for row in usage) or 1
+                weighted = {}
+                for b in ("apple", "gtk4", "winui", "android"):
+                    w_ge_l1 = sum(row["calls"] for row in usage if row["levels"][b] != "L0")
+                    w_ge_l3 = sum(row["calls"] for row in usage if row["levels"][b] in ("L3", "L4"))
+                    w_l4 = sum(row["calls"] for row in usage if row["levels"][b] == "L4")
+                    weighted[b] = {
+                        "total_call_sites": total_weight,
+                        "pct_ge_l1": round(100.0 * w_ge_l1 / total_weight, 1),
+                        "pct_ge_l3": round(100.0 * w_ge_l3 / total_weight, 1),
+                        "pct_l4": round(100.0 * w_l4 / total_weight, 1),
+                    }
+                empirical["weighted_readiness"] = weighted
+                compile_blockers = [r for r in usage if r["levels"]["gtk4"] == "L0"]
+                shim_upgrades = [
+                    r for r in usage
+                    if r["levels"]["gtk4"] in ("L1", "L2")
+                    or r["levels"]["android"] in ("L1", "L2")
+                    or r["levels"]["winui"] in ("L1", "L2")
+                ]
+                compile_blockers.sort(key=lambda r: (r["apps"] * r["calls"], r["calls"]), reverse=True)
+                shim_upgrades.sort(key=lambda r: (r["apps"] * r["calls"], r["calls"]), reverse=True)
+                empirical["compile_blockers"] = compile_blockers[:20]
+                empirical["shim_upgrades"] = shim_upgrades[:20]
+        except Exception:
+            empirical = None
 
     md = render_markdown(theoretical, empirical)
     out_md = repo_root / args.out_md
     out_md.parent.mkdir(parents=True, exist_ok=True)
     out_md.write_text(md, encoding="utf-8")
 
-    out_json = repo_root / args.out_json
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(
         json.dumps(
