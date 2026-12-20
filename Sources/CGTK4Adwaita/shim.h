@@ -44,6 +44,10 @@ static inline void tepui_detach_from_parent(GtkWidget *w) {
             adw_dialog_set_child(ADW_DIALOG(parent), NULL);
             return;
         }
+    } else if (gtk_widget_get_ancestor(w, ADW_TYPE_DIALOG) != NULL &&
+               adw_dialog_get_child(ADW_DIALOG(gtk_widget_get_ancestor(w, ADW_TYPE_DIALOG))) == w) {
+        adw_dialog_set_child(ADW_DIALOG(gtk_widget_get_ancestor(w, ADW_TYPE_DIALOG)), NULL);
+        return;
     } else if (ADW_IS_STATUS_PAGE(parent)) {
         if (adw_status_page_get_child(ADW_STATUS_PAGE(parent)) == w) {
             adw_status_page_set_child(ADW_STATUS_PAGE(parent), NULL);
@@ -1339,12 +1343,19 @@ static inline void tepui_adw_dialog_present(GtkWidget *dialog, GtkWidget *parent
 
 static inline void tepui_adw_dialog_force_close(GtkWidget *dialog) {
     if (!dialog) return;
+    g_object_ref(G_OBJECT(dialog));
     adw_dialog_force_close(ADW_DIALOG(dialog));
+    g_object_unref(G_OBJECT(dialog));
 }
 
 static inline void tepui_adw_dialog_simulate_close(GtkWidget *dialog) {
     if (!dialog) return;
+    g_object_ref(G_OBJECT(dialog));
     adw_dialog_close(ADW_DIALOG(dialog));
+    while (g_main_context_pending(NULL)) {
+        g_main_context_iteration(NULL, FALSE);
+    }
+    g_object_unref(G_OBJECT(dialog));
 }
 
 static inline void tepui_adw_dialog_unref(GtkWidget *dialog) {
@@ -1436,8 +1447,10 @@ static inline gulong tepui_adw_alert_dialog_connect_response(GtkWidget *dialog, 
 
 static inline void tepui_adw_alert_dialog_emit_response(GtkWidget *dialog, const char *id) {
     if (!dialog || !id) return;
+    g_object_ref(G_OBJECT(dialog));
     g_signal_emit_by_name(G_OBJECT(dialog), "response", id);
     adw_dialog_force_close(ADW_DIALOG(dialog));
+    g_object_unref(G_OBJECT(dialog));
 }
 
 static inline void tepui_on_popover_closed(GtkPopover *popover, gpointer user_data) {

@@ -3,7 +3,7 @@ import TepGTK
 import Testing
 @testable import TepCore
 
-@Suite("GTK4 + libadwaita Live Backend & Styling")
+@Suite("GTK4 + libadwaita Live Backend & Styling", .serialized)
 @MainActor
 struct GTK4LiveBackendTests {
 

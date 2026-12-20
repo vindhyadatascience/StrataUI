@@ -1675,6 +1675,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func emitNativeDialogClose(for handle: WidgetHandle) {
         guard let dialog = presentedDialogs[handle] else { return }
         tepui_adw_dialog_simulate_close(dialog)
+        if let stillOpen = presentedDialogs[handle] {
+            // Headless libadwaita 1.5 floating dialogs may defer the "closed" signal until
+            // window unmap/animation finishes; force-close and fire the native close callback.
+            tepui_adw_dialog_force_close(stillOpen)
+            if presentedDialogs[handle] != nil {
+                handleNativePresentationClosed(handle)
+            }
+        }
     }
 
     /// Returns whether a `.popover` or `.contextMenu`'s `GtkPopover` is currently visible.
