@@ -21,6 +21,8 @@ Every case sits inside `VStack(alignment: .leading, spacing: 16) { ... }.padding
 | `layout.flexible.equal-max-width` | `HStack { Button("Half A"){}.frame(maxWidth: .infinity); Button("Half B"){}.frame(maxWidth: .infinity) }` | The two buttons have equal widths that together fill the row (minus spacing). |
 | `layout.spacer.min-length` | `HStack(spacing: 0) { Text("Cramped label that is wide"); Spacer(minLength: 40); Text("B") }.frame(width: 160)` | The row stays within 160pt. There's a gap of at least 40pt before "B", and the long label wraps onto more lines instead of pushing "B" out. |
 | `layout.spacer.push-footer` | `VStack { Text("Top"); Spacer(); Text("Footer") }.frame(height: 160)` | "Footer" sits at the bottom of the 160pt box, so its bottom is 160pt below the top of "Top". |
+| `layout.frame.center` | `Text("Framed center").padding(8).frame(width: 220, height: 60)` | The frame is 220×60 with the padding inside it, and the text is centered in it. |
+| `layout.frame.alignment` | `Text("Framed leading").frame(width: 220, height: 40, alignment: .leading)` | The text starts at the frame's leading edge and is centered vertically. |
 
 Also implied by the cases above, and checked on WinUI:
 - A stack containing a `Spacer` takes all the length offered **along its axis only**. An HStack
@@ -38,6 +40,8 @@ Also implied by the cases above, and checked on WinUI:
 | `layout.flexible.equal-max-width` | pass | pass (verified on device) | not run | not run |
 | `layout.spacer.min-length` | pass | pass (verified on device) | not run | not run |
 | `layout.spacer.push-footer` | pass | pass (verified on device) | not run | not run |
+| `layout.frame.center` | pass | not run | not run | not run |
+| `layout.frame.alignment` | pass | not run | not run | not run |
 
 WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). The Android
 columns are for the macOS session, which has the emulator and devices.

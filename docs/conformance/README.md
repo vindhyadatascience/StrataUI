@@ -24,6 +24,7 @@ entry point, so the same view runs on every target.
 | [Accessibility](accessibility.md) | `a11y.*` (`.accessibilityValue`, `.accessibilityHidden`) | `TepAccessibilityDemoView` | `a11y` |
 | [Menu commands](commands.md) | `commands.*` (`.commands`, `CommandMenu`, `CommandGroup`) | `TepCommandsDemoApp` | `commands` |
 | [Styles, tint, badges, images](styles.md) | `styles.*` (`.pickerStyle`, `.textFieldStyle`, `.listStyle`, `.tint`, `.badge`, `Image` modes) | `TepStylesDemoView` | `styles` |
+| [Animation, transitions, drag and drop](animation.md) | `motion.*` (`withAnimation`, `.animation(_:value:)`, `.transition`, `.draggable`, `.dropDestination`) | `TepMotionDemoView` | `motion` |
 
 The Showcase (`showcase`) and the counter demo (`demo`) are broader smoke scenarios.
 

@@ -191,6 +191,8 @@ public extension View {
         ModifierView(content: self) {
             // Modifiers apply outermost first: a background already set wraps this padding.
             $0.paddingInsideBackground = $0.backgroundColor != nil
+            // Likewise a fixed-size frame already set is outside this padding.
+            $0.paddingInsideFrame = $0.frame?.width != nil || $0.frame?.height != nil
             $0.padding = insets
         }
     }

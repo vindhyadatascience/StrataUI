@@ -11,6 +11,8 @@ public interface ITepWinUIEventSink
     void SendDoubleChanged(ulong handle, double value);
     void SendSelectionChanged(ulong handle, int index);
     void SendFocusChanged(ulong handle, bool isFocused);
+    void SendDrop(ulong handle, IReadOnlyList<string> items) { }
+    void SendHoverChanged(ulong handle, bool isHovered) { }
 }
 
 /// <summary>
@@ -163,6 +165,14 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
 
     public void SendFocusChanged(ulong handle, bool isFocused) =>
         Dispatch(new { type = "focusChanged", handle, boolValue = isFocused });
+
+    /// <summary>Items dropped on a .dropDestination view (text, URLs or file paths).</summary>
+    public void SendDrop(ulong handle, IReadOnlyList<string> items) =>
+        Dispatch(new { type = "drop", handle, textValues = items });
+
+    /// <summary>A drag entered or left a .dropDestination view (its isTargeted binding).</summary>
+    public void SendHoverChanged(ulong handle, bool isHovered) =>
+        Dispatch(new { type = "hoverChanged", handle, boolValue = isHovered });
 
     private void Dispatch(object payload)
     {

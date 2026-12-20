@@ -423,6 +423,7 @@ public final class Reconciler {
 public struct ModifierContext {
     public var padding: EdgeInsets?
     public var paddingInsideBackground: Bool?
+    public var paddingInsideFrame: Bool?
     public var toolbarPlacement: String?
     public var frame: FrameConstraints?
     public var font: Font?
@@ -471,6 +472,7 @@ public struct ModifierContext {
     public func applying(to properties: inout WidgetProperties, environment: EnvironmentValues) {
         if let padding { properties.padding = padding }
         if let paddingInsideBackground { properties.paddingInsideBackground = paddingInsideBackground }
+        if let paddingInsideFrame { properties.paddingInsideFrame = paddingInsideFrame }
         if let toolbarPlacement { properties.toolbarPlacement = toolbarPlacement }
         if let frame { properties.frame = frame }
         let resolvedFont = font ?? environment.font

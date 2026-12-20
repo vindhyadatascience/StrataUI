@@ -50,6 +50,7 @@ public sealed partial class TepWinUIRenderer
         _store.ChildrenChanged += OnChildrenChanged;
         _store.RootChanged += OnRootChanged;
         _store.BatchApplied += OnBatchApplied;
+        _store.BatchStarting += OnBatchStarting;
     }
 
     public UIElement? CurrentRootElement =>
@@ -61,6 +62,7 @@ public sealed partial class TepWinUIRenderer
         _elements[node.Handle] = element;
         ApplyProperties(node, element);
         SyncDecoration(node, attached: false);
+        PrepareInsertionTransition(node);
     }
 
     private void OnNodeUpdated(TepWinUIWidgetNode node)
@@ -77,6 +79,7 @@ public sealed partial class TepWinUIRenderer
         if (_elements.TryGetValue(handle, out var destroyed) && destroyed is NavigationView tabs) _adaptiveTabViews.Remove(tabs);
         _elements.Remove(handle);
         _decorations.Remove(handle);
+        _tables.Remove(handle);
     }
 
     private void OnChildrenChanged(ulong parentHandle, IReadOnlyList<ulong> childHandles)
@@ -97,6 +100,12 @@ public sealed partial class TepWinUIRenderer
             {
                 childElements.Add(childEl);
             }
+        }
+
+        if (parentNode.Kind == "table" && _tables.TryGetValue(parentHandle, out var tableParts))
+        {
+            SyncPanelChildren(tableParts.Rows, childElements); // rows scroll under the header
+            return;
         }
 
         switch (parentEl)
@@ -133,17 +142,17 @@ public sealed partial class TepWinUIRenderer
                 break;
 
             case Panel panel:
-                panel.Children.Clear();
+            {
+                var desired = new List<UIElement>(childElements.Count + 1);
                 if (parentNode.Kind == "navigationStack")
                 {
                     // Title row (back button + navigation title), filled in by SyncNavigationTitles.
-                    panel.Children.Add(NavigationHeaderFor(parentHandle));
+                    desired.Add(NavigationHeaderFor(parentHandle));
                 }
-                foreach (var child in childElements)
-                {
-                    panel.Children.Add(child);
-                }
+                desired.AddRange(childElements);
+                SyncPanelChildren(panel, desired);
                 break;
+            }
 
             case ScrollViewer scroller:
                 scroller.Content = childElements.FirstOrDefault();
@@ -226,6 +235,7 @@ public sealed partial class TepWinUIRenderer
         SyncAccessibilityHidden();
         SyncCommandMenus();
         SyncBadges();
+        FinishAnimatedBatch();
     }
 
     private readonly Dictionary<(ulong, bool), bool> _greedyMemo = new();
@@ -697,8 +707,10 @@ public sealed partial class TepWinUIRenderer
             case "vSplitView":
             case "form":
             case "section":
-            case "list":
             case "table":
+                return CreateTable(handle);
+
+            case "list":
             case "contextMenu":
             case "swipeActions":
                 return new StackPanel { Orientation = Orientation.Vertical };
@@ -814,6 +826,7 @@ public sealed partial class TepWinUIRenderer
         _isApplyingProperties = true;
         try
         {
+            PrepareAnimatedChange(node, element);
             element.Opacity = node.Opacity;
 
             if (element is FrameworkElement fe)
@@ -854,6 +867,7 @@ public sealed partial class TepWinUIRenderer
                 if (!string.IsNullOrEmpty(node.AccessibilityValue)) AutomationProperties.SetItemStatus(fe, node.AccessibilityValue);
                 else fe.ClearValue(AutomationProperties.ItemStatusProperty);
                 ApplyTint(fe, node.TintHex);
+                SyncDragAndDrop(node, fe);
             }
 
             if (element is Control control)

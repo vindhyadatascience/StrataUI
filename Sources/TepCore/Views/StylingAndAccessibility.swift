@@ -172,10 +172,21 @@ public extension Shape {
 public final class AnimationContext {
     public static let shared = AnimationContext()
     public private(set) var currentAnimation: Animation?
+    /// The animation of the last `withAnimation` / `withTransaction` since the backend last
+    /// flushed: the state changes it wrapped re-render in the next batch, which that animation
+    /// applies to (backends read it with `takePendingBatchAnimation()`).
+    public private(set) var pendingBatchAnimation: Animation?
 
-    fileprivate func perform<Result>(_ animation: Animation?, _ body: () throws -> Result) rethrows -> Result {
+    /// Returns and clears the animation for the batch being flushed.
+    public func takePendingBatchAnimation() -> Animation? {
+        defer { pendingBatchAnimation = nil }
+        return pendingBatchAnimation
+    }
+
+    func perform<Result>(_ animation: Animation?, _ body: () throws -> Result) rethrows -> Result {
         let previous = currentAnimation
         currentAnimation = animation
+        if let animation { pendingBatchAnimation = animation }
         defer { currentAnimation = previous }
         return try body()
     }

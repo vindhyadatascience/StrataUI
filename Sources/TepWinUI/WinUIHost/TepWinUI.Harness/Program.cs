@@ -141,7 +141,7 @@ public sealed class HarnessApp : TepWinUIApplication
             await Task.Delay(500);
             Directory.CreateDirectory(_options.OutDir);
 
-            var ctx = new HarnessContext(root, failures, stage => CaptureAsync(root, stage));
+            var ctx = new HarnessContext(root, failures, stage => CaptureAsync(root, stage), _window?.Renderer);
             foreach (var u in _unsupported) failures.Add(u);
             await CaptureAsync(root, "initial");
             await scenario.Check(ctx);
@@ -237,9 +237,10 @@ public sealed class HarnessApp : TepWinUIApplication
 }
 
 /// <summary>Helpers that scenario checks use to find, drive, and assert on live WinUI elements.</summary>
-public sealed class HarnessContext(FrameworkElement root, List<string> failures, Func<string, Task>? capture = null)
+public sealed class HarnessContext(FrameworkElement root, List<string> failures, Func<string, Task>? capture = null, TepWinUI.Host.TepWinUIRenderer? renderer = null)
 {
     public FrameworkElement Root { get; } = root;
+    public TepWinUI.Host.TepWinUIRenderer? Renderer { get; } = renderer;
 
     public IEnumerable<DependencyObject> All() => VisualTreeDump.Walk(Root);
 
@@ -296,6 +297,28 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
             if (VisualTreeHelper.GetParent(e) is Panel) return e;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Presses and releases a key as the keyboard would (SendInput), to the focused element. Sent
+    /// only while this process's window is in the foreground, so keys never reach another app.
+    /// </summary>
+    public async Task PressKeyAsync(Windows.System.VirtualKey key)
+    {
+        var foreground = NativeInput.GetForegroundWindow();
+        NativeInput.GetWindowThreadProcessId(foreground, out var pid);
+        if (pid != (uint)Environment.ProcessId)
+        {
+            failures.Add($"key {key}: the harness window is not in the foreground, so the key was not sent");
+            return;
+        }
+        var inputs = new[]
+        {
+            NativeInput.Key((ushort)key, up: false),
+            NativeInput.Key((ushort)key, up: true),
+        };
+        NativeInput.SendInput((uint)inputs.Length, inputs, System.Runtime.InteropServices.Marshal.SizeOf<NativeInput.INPUT>());
+        await Task.Delay(150);
     }
 
     /// <summary>Invokes any element that exposes the UI Automation Invoke pattern.</summary>
@@ -491,5 +514,75 @@ public static class VisualTreeDump
         if (node is ButtonBase or ToggleSwitch) return;
         var count = VisualTreeHelper.GetChildrenCount(node);
         for (var i = 0; i < count; i++) Append(VisualTreeHelper.GetChild(node, i), depth + 1, sb);
+    }
+}
+
+internal static class NativeInput
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern nint GetForegroundWindow();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(nint hWnd, out uint processId);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    public static extern uint SendInput(uint count, INPUT[] inputs, int size);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    public struct INPUT
+    {
+        public uint Type;
+        public InputUnion U;
+    }
+
+    // Sized for the largest member (MOUSEINPUT) so Marshal.SizeOf<INPUT> matches the OS.
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
+    public struct InputUnion
+    {
+        [System.Runtime.InteropServices.FieldOffset(0)] public KEYBDINPUT Keyboard;
+        [System.Runtime.InteropServices.FieldOffset(0)] public MOUSEINPUT Mouse;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    public struct KEYBDINPUT
+    {
+        public ushort VirtualKey;
+        public ushort ScanCode;
+        public uint Flags;
+        public uint Time;
+        public nint ExtraInfo;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    public struct MOUSEINPUT
+    {
+        public int X;
+        public int Y;
+        public uint MouseData;
+        public uint Flags;
+        public uint Time;
+        public nint ExtraInfo;
+    }
+
+    private const uint InputKeyboard = 1;
+    private const uint KeyUp = 0x0002;
+    private const uint ExtendedKey = 0x0001;
+
+    public static INPUT Key(ushort virtualKey, bool up)
+    {
+        // Arrows, Home/End, Page Up/Down are extended keys.
+        var extended = virtualKey is >= 0x21 and <= 0x28;
+        return new INPUT
+        {
+            Type = InputKeyboard,
+            U = new InputUnion
+            {
+                Keyboard = new KEYBDINPUT
+                {
+                    VirtualKey = virtualKey,
+                    Flags = (up ? KeyUp : 0) | (extended ? ExtendedKey : 0),
+                },
+            },
+        };
     }
 }

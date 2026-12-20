@@ -101,6 +101,8 @@ public final class WinUI3Backend: TepBackend {
     private var textHandlers: [WidgetHandle: @MainActor (String) -> Void] = [:]
     private var doubleHandlers: [WidgetHandle: @MainActor (Double) -> Void] = [:]
     private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
+    private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
 
     public init() {}
@@ -133,6 +135,8 @@ public final class WinUI3Backend: TepBackend {
         textHandlers.removeValue(forKey: handle)
         doubleHandlers.removeValue(forKey: handle)
         focusHandlers.removeValue(forKey: handle)
+        dropHandlers.removeValue(forKey: handle)
+        hoverHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
         #if os(Windows) && canImport(WinUI)
@@ -176,6 +180,14 @@ public final class WinUI3Backend: TepBackend {
         focusHandlers[handle] = handler
     }
 
+    public func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {
+        dropHandlers[handle] = handler
+    }
+
+    public func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
+        hoverHandlers[handle] = handler
+    }
+
     public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
         selectionHandlers[handle] = handler
     }
@@ -206,7 +218,8 @@ public final class WinUI3Backend: TepBackend {
     public func drainEncodedBatchJSON() throws -> Data {
         let batch = WinUIMutationBatch(
             abiVersion: TepWinUIABI.version,
-            mutations: drainMutationBatch().map(WinUIMutationOp.init)
+            mutations: drainMutationBatch().map(WinUIMutationOp.init),
+            animationName: AnimationContext.shared.takePendingBatchAnimation()?.name
         )
         return try JSONEncoder().encode(batch)
     }
@@ -227,6 +240,10 @@ public final class WinUI3Backend: TepBackend {
             if let value = event.intValue { selectionHandlers[handle]?(value) }
         case .focusChanged:
             if let value = event.boolValue { focusHandlers[handle]?(value) }
+        case .drop:
+            _ = dropHandlers[handle]?(event.textValues ?? [])
+        case .hoverChanged:
+            if let value = event.boolValue { hoverHandlers[handle]?(value) }
         }
     }
 

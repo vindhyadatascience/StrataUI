@@ -61,6 +61,10 @@ public static class Scenarios
 
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_styles_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_motion_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_table_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -80,6 +84,8 @@ public static class Scenarios
         ["a11y"] = new Scenario("a11y", tepui_demo_create_winui_a11y_session, CheckAccessibilityAsync),
         ["commands"] = new Scenario("commands", tepui_demo_create_winui_commands_session, CheckCommandsAsync),
         ["styles"] = new Scenario("styles", () => { WriteSampleImage(); return tepui_demo_create_winui_styles_session(); }, CheckStylesAsync),
+        ["table"] = new Scenario("table", tepui_demo_create_winui_table_session, CheckTableAsync),
+        ["motion"] = new Scenario("motion", tepui_demo_create_winui_motion_session, CheckMotionAsync),
         ["presentation"] = new Scenario("presentation", tepui_demo_create_winui_presentation_session, CheckPresentationAsync),
     };
 
@@ -859,6 +865,154 @@ public static class Scenarios
     /// TepStylesDemoView: picker, text field and list styles, .tint, .badge and Image content
     /// modes (strata-637.7, docs/conformance/styles.md).
     /// </summary>
+    private static async Task CheckTableAsync(HarnessContext ctx)
+    {
+        IEnumerable<string> RowNames() => ctx.TepElements().OfType<TextBlock>().Select(t => t.Text).Where(t => t.StartsWith("Item "));
+        var scroller = ctx.Find<ScrollViewer>(s => s.Content is StackPanel p && p.Children.OfType<TepWinUI.Host.TepTapGestureHost>().Any());
+
+        // table.window: 1,000 rows, of which only a window is materialized; the scroll range is the whole table.
+        var materialized = RowNames().Count();
+        ctx.Expect(materialized is > 0 and <= 60 && RowNames().Contains("Item 0"),
+            $"table.window: only a window of the 1,000 rows should be materialized (found {materialized})");
+        ctx.Expect(scroller is not null && scroller.ExtentHeight > 900 * 25,
+            $"table.window: the scroll range should cover all 1,000 rows (extent {scroller?.ExtentHeight:F0})");
+
+        // Scrolling to the middle moves the window there.
+        if (scroller is not null)
+        {
+            scroller.ChangeView(null, scroller.ExtentHeight / 2, null, disableAnimation: true);
+            for (var i = 0; i < 20 && !RowNames().Contains("Item 500"); i++) await Task.Delay(100);
+            ctx.Expect(RowNames().Contains("Item 500") && !RowNames().Contains("Item 0") && RowNames().Count() <= 60,
+                $"table.window: scrolling to the middle should materialize rows around 500 (rows {RowNames().FirstOrDefault()}…{RowNames().LastOrDefault()})");
+            var item500 = ctx.TextBlockWith("Item 500");
+            ctx.Expect(item500 is not null && ctx.BoundsOf(item500) is var b500 && b500.Top >= ctx.BoundsOf(scroller).Top - 1 && b500.Bottom <= ctx.BoundsOf(scroller).Bottom + 1,
+                "table.window: the rows materialized for the middle should be the ones in view");
+            scroller.ChangeView(null, 0, null, disableAnimation: true);
+            for (var i = 0; i < 20 && !RowNames().Contains("Item 0"); i++) await Task.Delay(100);
+        }
+
+        // table.keyboard: Down moves the selection one row, End goes to the last row.
+        var first = ctx.Find<TepWinUI.Host.TepTapGestureHost>(r => r.Tag is int i && i == 0);
+        if (first is not null)
+        {
+            await ctx.InvokeAsync(first, "row 0");
+            ctx.ExpectText("Selected: 0");
+            first.Focus(FocusState.Keyboard);
+            await Task.Delay(100);
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.Down);
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.Down);
+            await Task.Delay(300);
+            ctx.ExpectText("Selected: 2");
+            var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ctx.Root.XamlRoot) as FrameworkElement;
+            ctx.Expect(focused is TepWinUI.Host.TepTapGestureHost { Tag: 2 },
+                $"table.keyboard: focus should follow the selection to row 2 (focused {focused?.GetType().Name} {focused?.Tag})");
+            await ctx.PressKeyAsync(Windows.System.VirtualKey.End);
+            for (var i = 0; i < 20 && ctx.TextBlockWith("Selected: 999") is null; i++) await Task.Delay(100);
+            ctx.ExpectText("Selected: 999");
+            await Task.Delay(500);
+            ctx.Expect(RowNames().Contains("Item 999"), "table.keyboard: End should scroll the last row into view");
+        }
+        else ctx.Expect(false, "table.keyboard: row 0 missing");
+
+        // table.columns: "Kind" starts hidden; the header's column menu shows it.
+        var headerKind = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Kind");
+        ctx.Expect(headerKind is null && ctx.TextBlockWith("Odd") is null && ctx.TextBlockWith("Even") is null,
+            "table.columns: .defaultVisibility(.hidden) should hide the Kind column");
+        var header = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Name");
+        var headerGrid = header is null ? null : VisualTreeHelper.GetParent(header) as Grid;
+        var menu = headerGrid?.ContextFlyout as MenuFlyout;
+        var items = menu?.Items.OfType<ToggleMenuFlyoutItem>().ToList() ?? new();
+        ctx.Expect(items.Select(i => $"{i.Text}:{i.IsChecked}").SequenceEqual(new[] { "Name:True", "Size:True", "Kind:False" }),
+            $"table.columns: the header's column menu should list Name, Size (shown) and Kind (hidden) (was [{string.Join(", ", items.Select(i => $"{i.Text}:{i.IsChecked}"))}])");
+        if (items.FirstOrDefault(i => i.Text == "Kind") is { } kindItem)
+        {
+            var peer = new Microsoft.UI.Xaml.Automation.Peers.ToggleMenuFlyoutItemAutomationPeer(kindItem);
+            peer.Toggle();
+            for (var i = 0; i < 20 && ctx.TextBlockWith("Odd") is null; i++) await Task.Delay(100);
+            ctx.Expect(ctx.TepElements().OfType<Button>().Any(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Kind") && ctx.TextBlockWith("Odd") is not null,
+                "table.columns: checking Kind in the column menu should show the column");
+        }
+
+        // table.width: .width(90) makes Size 90 wide; Name takes the rest (the header was rebuilt above).
+        await Task.Delay(300);
+        header = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Name");
+        var sizeHeader = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Size");
+        ctx.Expect(sizeHeader is not null && Math.Abs(sizeHeader.ActualWidth - 90) <= 1 && header is not null && header.ActualWidth > 120,
+            $"table.width: .width(90) should make Size 90 wide (was {sizeHeader?.ActualWidth:F0}; Name {header?.ActualWidth:F0})");
+        await ctx.CaptureAsync("table");
+    }
+
+    private static async Task CheckMotionAsync(HarnessContext ctx)
+    {
+        // motion.animation-modifier: .animation(_:value:) fades the opacity change over 1 s.
+        await ctx.InvokeButtonAsync("Dim");
+        await Task.Delay(400);
+        var fading = ctx.TextBlockWith("Fading text");
+        var midway = fading is null ? -1 : AncestorsAndSelf(fading).Select(e => e.Opacity).Aggregate(1.0, (p, o) => p * o);
+        await Task.Delay(1000);
+        fading = ctx.TextBlockWith("Fading text");
+        var settled = fading is null ? -1 : AncestorsAndSelf(fading).Select(e => e.Opacity).Aggregate(1.0, (p, o) => p * o);
+        ctx.Expect(midway is > 0.35 and < 0.95 && Math.Abs(settled - 0.3) < 0.01,
+            $"motion.animation-modifier: .animation(.easeInOut(duration: 1), value:) should fade to 0.3 over 1 s (opacity {midway:F2} at 0.4 s, {settled:F2} after)");
+
+        // motion.with-animation: views that move because of withAnimation slide (implicit Offset
+        // animation), then go back to snapping once it has run.
+        await ctx.InvokeButtonAsync("Details");
+        await Task.Delay(150);
+        var details = ctx.TextBlockWith("Details panel");
+        var footer = ctx.TextBlockWith("Footer");
+        bool Slides(UIElement? e) => e is not null && AncestorsAndSelf(e).Any(a =>
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(a).ImplicitAnimations?.ContainsKey("Offset") == true);
+        ctx.Expect(details is not null, "motion.with-animation: withAnimation { showDetails.toggle() } should insert the details");
+        ctx.Expect(Slides(footer), "motion.with-animation: the footer should slide to its new place under withAnimation");
+        await Task.Delay(1500);
+        ctx.Expect(!Slides(ctx.TextBlockWith("Footer")), "motion.with-animation: after the animation the footer should snap again (no implicit Offset left)");
+
+        // motion.transition: an unanimated change has no transition; removing the details under
+        // withAnimation keeps it drawing (hide animation) while it scales out.
+        await ctx.InvokeButtonAsync("Details");
+        await Task.Delay(100);
+        ctx.Expect(ctx.TextBlockWith("Details panel") is null, "motion.transition: toggling again should remove the details");
+        await Task.Delay(1500);
+
+        // motion.drag-source / motion.drop-destination
+        var dragMe = ctx.TextBlockWith("Drag me");
+        ctx.Expect(dragMe is not null && AncestorsAndSelf(dragMe).OfType<FrameworkElement>().Any(e => e.CanDrag),
+            "motion.drag-source: .draggable should make the view draggable (CanDrag)");
+        var zoneText = ctx.TextBlockWith("Dropped: nothing");
+        // AllowDrop is inherited, so the zone is the element that sets it; the label inherits it.
+        var zone = zoneText is null ? null : AncestorsAndSelf(zoneText).OfType<FrameworkElement>()
+            .FirstOrDefault(e => e.ReadLocalValue(UIElement.AllowDropProperty) is bool allow && allow);
+        ctx.Expect(zone is not null && zoneText!.AllowDrop, "motion.drop-destination: .dropDestination should make the view, label included, accept drops (AllowDrop)");
+        if (zone is not null && zoneText is not null)
+        {
+            var zb = ctx.BoundsOf(VisualTreeHelper.GetParent(zoneText) as FrameworkElement ?? zoneText);
+            var tb = ctx.BoundsOf(zoneText);
+            ctx.Expect(Math.Abs((zb.Top + zb.Bottom) / 2 - (tb.Top + tb.Bottom) / 2) < 2 && Math.Abs((zb.Left + zb.Right) / 2 - (tb.Left + tb.Right) / 2) < 2 && Math.Abs(zb.Width - 220) < 1,
+                $"motion.drop-destination: the zone text should be centered in its 220x60 frame (frame {zb}, text {tb})");
+        }
+        if (zone is not null && ctx.Renderer?.HandleOf(zone) is ulong zoneHandle)
+        {
+            ctx.Renderer.DeliverDrop(zoneHandle, new[] { "hello", "world" });
+            await Task.Delay(300);
+            ctx.Expect(ctx.TextBlockWith("Dropped: hello,world") is not null,
+                "motion.drop-destination: dropped items should reach the action (\"Dropped: hello,world\")");
+        }
+        else
+        {
+            ctx.Expect(false, "motion.drop-destination: the drop zone should map back to its node");
+        }
+        await ctx.CaptureAsync("motion");
+    }
+
+    private static IEnumerable<UIElement> AncestorsAndSelf(DependencyObject start)
+    {
+        for (var e = start; e is not null; e = VisualTreeHelper.GetParent(e))
+        {
+            if (e is UIElement u) yield return u;
+        }
+    }
+
     private static async Task CheckStylesAsync(HarnessContext ctx)
     {
         // styles.picker-segmented: a SelectorBar with the options, selecting one updates the binding.
@@ -1099,6 +1253,26 @@ public static class Scenarios
                 $"push-footer: 'Footer' should end 160 below 'Top' starts (was {footer.Bottom - top.Top:F0})");
         }
         else ctx.Expect(false, "push-footer: texts missing");
+
+        // layout.frame.center / layout.frame.alignment: a Text in a fixed frame sits at the
+        // frame's alignment, and padding before the frame is inside its size.
+        FrameworkElement? FrameOf(string text) => VisualTreeHelper.GetParent(ctx.TextBlockWith(text)) as Border;
+        if (FrameOf("Framed center") is { } centerBox && ctx.BoundsOfText("Framed center") is { } ct)
+        {
+            var b = ctx.BoundsOf(centerBox);
+            ctx.Expect(Math.Abs(b.Width - 220) <= 1 && Math.Abs(b.Height - 60) <= 1,
+                $"frame.center: .padding(8).frame(width: 220, height: 60) should be 220x60 with the padding inside (was {b.Width:F0}x{b.Height:F0})");
+            ctx.Expect(Math.Abs((b.Left + b.Right) / 2 - (ct.Left + ct.Right) / 2) <= 1 && Math.Abs((b.Top + b.Bottom) / 2 - (ct.Top + ct.Bottom) / 2) <= 1,
+                $"frame.center: the text should be centered in its frame (frame {b}, text {ct})");
+        }
+        else ctx.Expect(false, "frame.center: the framed text should be laid out in a frame box");
+        if (FrameOf("Framed leading") is { } leadBox && ctx.BoundsOfText("Framed leading") is { } lt)
+        {
+            var b = ctx.BoundsOf(leadBox);
+            ctx.Expect(Math.Abs(lt.Left - b.Left) <= 1 && Math.Abs((b.Top + b.Bottom) / 2 - (lt.Top + lt.Bottom) / 2) <= 1 && Math.Abs(b.Width - 220) <= 1,
+                $"frame.alignment: alignment: .leading should put the text at the frame's leading edge, vertically centered (frame {b}, text {lt})");
+        }
+        else ctx.Expect(false, "frame.alignment: the framed text should be laid out in a frame box");
 
         return Task.CompletedTask;
     }

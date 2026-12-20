@@ -55,11 +55,76 @@ public struct TableSortDescriptor<RowValue>: Equatable {
     }
 }
 
+/// Which columns of a `Table(…, columnCustomization:)` the user has shown or hidden, keyed by each
+/// column's `.customizationID`. Store it in `@State` (or `@SceneStorage`) to keep the choice.
+public struct TableColumnCustomization<RowValue>: Equatable, Sendable {
+    private var visibilityByID: [String: Visibility] = [:]
+
+    nonisolated public init() {}
+
+    /// The column's visibility as customized; `.automatic` means the column's default.
+    public subscript(visibility id: String) -> Visibility {
+        get { visibilityByID[id] ?? .automatic }
+        set { visibilityByID[id] = newValue == .automatic ? nil : newValue }
+    }
+
+    public mutating func resetVisibility() { visibilityByID = [:] }
+}
+
+/// A column the user can show or hide (sent to backends for their column menu).
+public struct TableColumnState: Hashable, Sendable {
+    public let id: String
+    public let title: String
+    public let isVisible: Bool
+}
+
 @MainActor
 public struct TableColumn<RowValue> {
     public let title: String
     let cellView: @MainActor (RowValue) -> AnyView
     nonisolated(unsafe) let comparator: ((RowValue, RowValue) -> Bool)?
+    /// `.customizationID(_:)`: lets `TableColumnCustomization` show or hide the column.
+    public var customizationID: String?
+    /// `.defaultVisibility(_:)`: shown unless customized otherwise.
+    public var defaultVisibility: Visibility = .automatic
+    /// `.width(_:)` / `.width(min:ideal:max:)`: the column's width (nil shares the free width).
+    public var width: Double?
+    public var minWidth: Double?
+    public var maxWidth: Double?
+
+    nonisolated public func customizationID(_ id: String) -> TableColumn {
+        var column = self
+        column.customizationID = id
+        return column
+    }
+
+    nonisolated public func defaultVisibility(_ visibility: Visibility) -> TableColumn {
+        var column = self
+        column.defaultVisibility = visibility
+        return column
+    }
+
+    nonisolated public func width(_ width: CGFloat) -> TableColumn {
+        var column = self
+        column.width = Double(width)
+        return column
+    }
+
+    nonisolated public func width(min: CGFloat? = nil, ideal: CGFloat? = nil, max: CGFloat? = nil) -> TableColumn {
+        var column = self
+        column.minWidth = min.map(Double.init)
+        column.width = ideal.map(Double.init)
+        column.maxWidth = max.map(Double.init)
+        return column
+    }
+
+    /// Shown, given the table's customization (only a column with a customizationID can be customized).
+    func isVisible(in customization: TableColumnCustomization<RowValue>?) -> Bool {
+        if let customizationID, let customization, customization[visibility: customizationID] != .automatic {
+            return customization[visibility: customizationID] != .hidden
+        }
+        return defaultVisibility != .hidden
+    }
 
     nonisolated public init<Content: View>(
         _ title: String,
@@ -120,6 +185,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
     public let columns: [TableColumn<RowValue>]
     private let selectionMode: SelectionMode
     private let sortOrder: Binding<[TableSortDescriptor<RowValue>]>?
+    private let columnCustomization: Binding<TableColumnCustomization<RowValue>>?
     public let visibleRange: Range<Int>?
     public let defaultWindowSize: Int
 
@@ -127,6 +193,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         _ rows: [RowValue],
         selection: Binding<RowValue.ID?>? = nil,
         sortOrder: Binding<[TableSortDescriptor<RowValue>]>? = nil,
+        columnCustomization: Binding<TableColumnCustomization<RowValue>>? = nil,
         visibleRange: Range<Int>? = nil,
         defaultWindowSize: Int = 50,
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
@@ -134,6 +201,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         self.rows = rows
         self.selectionMode = selection.map { .single($0) } ?? .none
         self.sortOrder = sortOrder
+        self.columnCustomization = columnCustomization
         self.visibleRange = visibleRange
         self.defaultWindowSize = max(1, defaultWindowSize)
         self.columns = columns()
@@ -143,6 +211,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         _ rows: [RowValue],
         selection: Binding<Set<RowValue.ID>>,
         sortOrder: Binding<[TableSortDescriptor<RowValue>]>? = nil,
+        columnCustomization: Binding<TableColumnCustomization<RowValue>>? = nil,
         visibleRange: Range<Int>? = nil,
         defaultWindowSize: Int = 50,
         @TableColumnBuilder<RowValue> columns: () -> [TableColumn<RowValue>]
@@ -150,6 +219,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         self.rows = rows
         self.selectionMode = .multiple(selection)
         self.sortOrder = sortOrder
+        self.columnCustomization = columnCustomization
         self.visibleRange = visibleRange
         self.defaultWindowSize = max(1, defaultWindowSize)
         self.columns = columns()
@@ -169,7 +239,11 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
     }
 
     /// Computes the clamped virtualized slice of rows to materialize into live widgets.
-    public var materializedRange: Range<Int> {
+    public var materializedRange: Range<Int> { materializedRange(windowStart: 0) }
+
+    /// The slice to materialize: `visibleRange` if given, else `defaultWindowSize` rows from
+    /// `windowStart`, which the backend moves as the table scrolls ("window:<start>").
+    func materializedRange(windowStart: Int) -> Range<Int> {
         let total = rows.count
         guard total > 0 else { return 0..<0 }
         if let visibleRange {
@@ -177,7 +251,9 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
             let hi = min(max(lo, visibleRange.upperBound), total)
             return lo..<hi
         }
-        return 0..<min(total, defaultWindowSize)
+        let size = min(total, defaultWindowSize)
+        let start = min(max(0, windowStart), total - size)
+        return start..<(start + size)
     }
 
     func _reconcile(
@@ -187,35 +263,59 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         let orderedRows = effectiveRows
-        let range = materializedRange
+        let window = (node.stateBackings[tableWindowSlot] as? TableWindowState) ?? {
+            let state = TableWindowState()
+            node.stateBackings[tableWindowSlot] = state
+            return state
+        }()
+        let range = materializedRange(windowStart: window.start)
+        window.start = range.lowerBound
+        let customization = columnCustomization?.wrappedValue
+        let shownColumns = columns.filter { $0.isVisible(in: customization) }
         var props = WidgetProperties()
-        props.columnTitles = columns.map(\.title)
+        props.columnTitles = shownColumns.map(\.title)
+        props.tableColumnWidths = shownColumns.map { $0.width ?? 0 }
+        props.tableColumnMinWidths = shownColumns.map { $0.minWidth ?? 0 }
+        if columnCustomization != nil {
+            props.tableColumnStates = columns.compactMap { column in
+                column.customizationID.map {
+                    TableColumnState(id: $0, title: column.title, isVisible: column.isVisible(in: customization))
+                }
+            }
+        }
         props.totalRowCount = orderedRows.count
         props.visibleRowStart = range.lowerBound
         props.visibleRowEnd = range.upperBound
+        switch selectionMode {
+        case .none: break
+        case .single: props.tableSelectionMode = "single"
+        case .multiple: props.tableSelectionMode = "multiple"
+        }
 
         if let primarySort = sortOrder?.wrappedValue.first {
-            props.sortColumnIndex = columns.firstIndex(where: { $0.title == primarySort.columnTitle })
+            props.sortColumnIndex = shownColumns.firstIndex(where: { $0.title == primarySort.columnTitle })
             props.sortAscending = (primarySort.order == .forward)
         }
         modifiers.applying(to: &props, environment: environment)
 
         let visibleRows = Array(orderedRows[range])
 
+        // selectionChanged carries a row index into the whole (sorted) table: single selection
+        // selects it, multiple selection toggles it.
         let tableSelectionHandler: (@MainActor (Int) -> Void)?
         switch selectionMode {
         case .none:
             tableSelectionHandler = nil
         case .single(let binding):
-            tableSelectionHandler = { visibleIdx in
-                if visibleIdx >= 0 && visibleIdx < visibleRows.count {
-                    binding.wrappedValue = visibleRows[visibleIdx].id
+            tableSelectionHandler = { index in
+                if orderedRows.indices.contains(index) {
+                    binding.wrappedValue = orderedRows[index].id
                 }
             }
         case .multiple(let binding):
-            tableSelectionHandler = { visibleIdx in
-                guard visibleIdx >= 0 && visibleIdx < visibleRows.count else { return }
-                let rowID = visibleRows[visibleIdx].id
+            tableSelectionHandler = { index in
+                guard orderedRows.indices.contains(index) else { return }
+                let rowID = orderedRows[index].id
                 var next = binding.wrappedValue
                 if next.contains(rowID) {
                     next.remove(rowID)
@@ -226,9 +326,41 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
             }
         }
 
+        // Backend commands (textChanged): "window:<first row>" as the table scrolls,
+        // "select:<row>" to select exactly that row (arrow keys), "column:<customizationID>"
+        // to show or hide a column from the column menu.
+        let selection = selectionMode
+        let customizationBinding = columnCustomization
+        let allColumns = columns
+        let commandHandler: @MainActor (String) -> Void = { [weak node] command in
+            let parts = command.split(separator: ":", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { return }
+            switch parts[0] {
+            case "window":
+                guard let start = Int(parts[1]), let node, start != window.start else { return }
+                window.start = start
+                node.markDirty()
+            case "select":
+                guard let index = Int(parts[1]), orderedRows.indices.contains(index) else { return }
+                switch selection {
+                case .none: break
+                case .single(let binding): binding.wrappedValue = orderedRows[index].id
+                case .multiple(let binding): binding.wrappedValue = [orderedRows[index].id]
+                }
+            case "column":
+                guard let customizationBinding,
+                      let column = allColumns.first(where: { $0.customizationID == parts[1] }) else { return }
+                var next = customizationBinding.wrappedValue
+                next[visibility: parts[1]] = column.isVisible(in: next) ? .hidden : .visible
+                customizationBinding.wrappedValue = next
+            default:
+                break
+            }
+        }
+
         // Column header sort action on table widget (doubleChanged carries column index to toggle sort)
         let sortBinding = sortOrder
-        let cols = columns
+        let cols = shownColumns
         let columnSortHandler: (@MainActor (Double) -> Void)? = if let sortBinding {
             { @MainActor rawIdx in
                 let colIdx = Int(rawIdx.rounded())
@@ -248,6 +380,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .table, properties: props),
+            textChanged: commandHandler,
             doubleChanged: columnSortHandler,
             selectionChanged: tableSelectionHandler
         )
@@ -281,7 +414,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
 
             let rowView = _TableRowView(
                 row: row,
-                columns: columns,
+                columns: shownColumns,
                 isSelected: isRowSelected,
                 onSelect: onSelect
             )
@@ -299,6 +432,15 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         reconciler.attachChildren(rowNodes, to: node)
     }
 }
+
+/// The first row of a Table's materialized window, kept on its node across re-renders.
+@MainActor
+private final class TableWindowState {
+    var start = 0
+}
+
+/// `ViewNode.stateBackings` key for a Table's window (outside the `@State` slot range).
+private let tableWindowSlot = -0x7AB1E
 
 private struct _TableRowView<RowValue>: _BuiltinView {
     typealias Body = Never

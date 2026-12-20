@@ -67,9 +67,20 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let nativeViewType: String?
     public let padding: WinUIInsetsPayload?
     public let paddingInsideBackground: Bool?
+    /// The padding is inside the fixed-size frame (`.padding(8).frame(width: 220)`).
+    public let paddingInsideFrame: Bool?
+    /// Where the view sits inside a frame larger than itself: `.frame(…, alignment:)`.
+    public let frameHorizontalAlignment: String?
+    public let frameVerticalAlignment: String?
     public let toolbarPlacement: String?
     /// "bar" for the stack hosting a window's `.commands`, "menu" for each of its menus.
     public let commandMenuRole: String?
+    /// .animation(_:value:) on this view, and its .transition (opacity, scale, slide, identity).
+    public let animationName: String?
+    public let transitionName: String?
+    /// .draggable(payload) text, and .dropDestination (the view accepts drops).
+    public let dragPayload: String?
+    public let acceptsDrop: Bool?
     /// .pickerStyle / .textFieldStyle / .listStyle names (automatic, menu, segmented, inline, plain,
     /// roundedBorder, inset, insetGrouped, grouped, sidebar).
     public let pickerStyle: String?
@@ -140,6 +151,19 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// For `table`: the sorted column and direction.
     public let sortColumnIndex: Int?
     public let sortAscending: Bool?
+    /// For `table`: per shown column, its width (0 = shares the free width) and minimum width.
+    public let tableColumnWidths: [Double]?
+    public let tableColumnMinWidths: [Double]?
+    /// For `table` with `columnCustomization:`: each customizable column as "id", "title", shown.
+    public let tableColumnIDs: [String]?
+    public let tableColumnTitles: [String]?
+    public let tableColumnShown: [Bool]?
+    /// For `table`: "single" | "multiple" selection.
+    public let tableSelectionMode: String?
+    /// For `table`: rows in the whole table, and the materialized window [start, end).
+    public let totalRowCount: Int?
+    public let visibleRowStart: Int?
+    public let visibleRowEnd: Int?
     public let options: [String]?
     public let tabGlyphs: [String]?
     public let tabFluentIcons: [String]?
@@ -183,6 +207,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.nativeViewType = p.nativeViewType
         self.padding = p.padding.map(WinUIInsetsPayload.init)
         self.paddingInsideBackground = p.paddingInsideBackground
+        self.paddingInsideFrame = p.paddingInsideFrame
+        self.frameHorizontalAlignment = p.frame.map { Self.wireAlignment($0.alignment.horizontal) }
+        self.frameVerticalAlignment = p.frame.map { Self.wireAlignment($0.alignment.vertical) }
         self.toolbarPlacement = p.toolbarPlacement
         self.pickerStyle = p.pickerStyleName
         self.textFieldStyle = p.textFieldStyleName
@@ -192,6 +219,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         if case .named(let name)? = p.imageSource { self.imageName = name } else { self.imageName = nil }
         self.imageResizable = p.imageSource == nil ? nil : (p.isOn ?? false)
         self.imageContentMode = p.imageContentMode
+        self.animationName = p.animationName
+        self.transitionName = p.transitionName
+        self.dragPayload = p.dragPayload
+        self.acceptsDrop = p.acceptsDrop
         self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
@@ -265,6 +296,15 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.gridHorizontalSpacing = p.gridHorizontalSpacing
         self.sortColumnIndex = p.sortColumnIndex
         self.sortAscending = p.sortAscending
+        self.tableColumnWidths = p.tableColumnWidths
+        self.tableColumnMinWidths = p.tableColumnMinWidths
+        self.tableColumnIDs = p.tableColumnStates?.map(\.id)
+        self.tableColumnTitles = p.tableColumnStates?.map(\.title)
+        self.tableColumnShown = p.tableColumnStates?.map(\.isVisible)
+        self.tableSelectionMode = p.tableSelectionMode
+        self.totalRowCount = p.totalRowCount
+        self.visibleRowStart = p.visibleRowStart
+        self.visibleRowEnd = p.visibleRowEnd
         self.options = p.options
         self.tabGlyphs = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentGlyph }
         self.tabFluentIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).fluentIconSpec ?? "" }
@@ -335,10 +375,13 @@ public struct WinUIMutationOp: Codable, Equatable, Sendable {
 public struct WinUIMutationBatch: Codable, Equatable, Sendable {
     public let abiVersion: UInt32
     public let mutations: [WinUIMutationOp]
+    /// The `withAnimation` animation these mutations came from, if any (Animation.name).
+    public let animationName: String?
 
-    public init(abiVersion: UInt32 = 1, mutations: [WinUIMutationOp]) {
+    public init(abiVersion: UInt32 = 1, mutations: [WinUIMutationOp], animationName: String? = nil) {
         self.abiVersion = abiVersion
         self.mutations = mutations
+        self.animationName = animationName
     }
 }
 
@@ -350,6 +393,10 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case doubleChanged
         case selectionChanged
         case focusChanged
+        /// Items dropped on a .dropDestination view (textValues).
+        case drop
+        /// A drag entered (true) or left (false) a .dropDestination view (isTargeted).
+        case hoverChanged
     }
 
     public let type: EventType
@@ -358,6 +405,7 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let textValue: String?
     public let doubleValue: Double?
     public let intValue: Int?
+    public let textValues: [String]?
 
     public init(
         type: EventType,
@@ -365,8 +413,10 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         boolValue: Bool? = nil,
         textValue: String? = nil,
         doubleValue: Double? = nil,
-        intValue: Int? = nil
+        intValue: Int? = nil,
+        textValues: [String]? = nil
     ) {
+        self.textValues = textValues
         self.type = type
         self.handle = handle
         self.boolValue = boolValue
