@@ -1,5 +1,6 @@
 // swift-tools-version: 6.2
 import Foundation
+import CompilerPluginSupport
 import PackageDescription
 
 let includeSwiftUIShim: Bool = {
@@ -9,6 +10,16 @@ let includeSwiftUIShim: Bool = {
     return ProcessInfo.processInfo.environment["TEPUI_SWIFTUI_SHIM"] == "1"
     #endif
 }()
+
+// `#Preview` / `@Previewable` outside Apple platforms (strata-7f4.16): a macro plugin that expands
+// to nothing and speaks the compiler's plugin protocol itself, so it needs no swift-syntax. Apple
+// builds get the macros from SwiftUI.
+var tepCoreDependencies: [Target.Dependency] = ["CTepRuntimeShims"]
+var tepCoreSwiftSettings: [SwiftSetting] = []
+if includeSwiftUIShim {
+    tepCoreDependencies.append("TepPreviewMacros")
+    tepCoreSwiftSettings.append(.define("TEPUI_PREVIEW_MACROS"))
+}
 
 var tepGTKDependencies: [Target.Dependency] = ["TepCore"]
 #if os(Linux)
@@ -43,8 +54,9 @@ var packageTargets: [Target] = [
     // state/observation tracking, layout solver, and headless MockBackend.
     .target(
         name: "TepCore",
-        dependencies: ["CTepRuntimeShims"],
-        path: "Sources/TepCore"
+        dependencies: tepCoreDependencies,
+        path: "Sources/TepCore",
+        swiftSettings: tepCoreSwiftSettings
     ),
     // Tiny C shim exposing the Swift runtime's non-trapping executor-isolation query, used by
     // `TepUIThread` to reject off-thread C-ABI calls instead of crashing the host process.
@@ -135,6 +147,12 @@ var packageTargets: [Target] = [
 ]
 
 if includeSwiftUIShim {
+    packageTargets.append(
+        .macro(
+            name: "TepPreviewMacros",
+            path: "Sources/TepPreviewMacros"
+        )
+    )
     packageTargets.append(
         .target(
             name: "SwiftUI",

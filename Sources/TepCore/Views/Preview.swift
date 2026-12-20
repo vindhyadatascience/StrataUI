@@ -1,0 +1,46 @@
+// `#Preview` and `@Previewable` for builds outside Apple platforms (strata-7f4.16). Apple builds
+// get them from SwiftUI. Previews only run in Xcode, so here they type-check and expand to nothing.
+#if TEPUI_PREVIEW_MACROS
+
+/// Names the trait sets `PreviewTrait` takes, as in SwiftUI (`PreviewTrait<Preview.ViewTraits>`).
+public struct Preview: Sendable {
+    public enum ViewTraits: Sendable {}
+}
+
+/// A preview trait such as `.sizeThatFitsLayout` or `.landscapeLeft`. Recorded, never applied.
+public struct PreviewTrait<T>: Sendable {
+    public let name: String
+
+    nonisolated init(_ name: String) {
+        self.name = name
+    }
+}
+
+public extension PreviewTrait where T == Preview.ViewTraits {
+    static var defaultLayout: Self { Self("defaultLayout") }
+    static var sizeThatFitsLayout: Self { Self("sizeThatFitsLayout") }
+    static func fixedLayout(width: CGFloat, height: CGFloat) -> Self { Self("fixedLayout(\(width), \(height))") }
+    static var portrait: Self { Self("portrait") }
+    static var portraitUpsideDown: Self { Self("portraitUpsideDown") }
+    static var landscapeLeft: Self { Self("landscapeLeft") }
+    static var landscapeRight: Self { Self("landscapeRight") }
+}
+
+@freestanding(declaration)
+public macro Preview<Content: View>(
+    _ name: String? = nil,
+    @ViewBuilder body: @escaping @MainActor () -> Content
+) = #externalMacro(module: "TepPreviewMacros", type: "PreviewMacro")
+
+@freestanding(declaration)
+public macro Preview<Content: View>(
+    _ name: String? = nil,
+    traits: PreviewTrait<Preview.ViewTraits>,
+    _ additionalTraits: PreviewTrait<Preview.ViewTraits>...,
+    @ViewBuilder body: @escaping @MainActor () -> Content
+) = #externalMacro(module: "TepPreviewMacros", type: "PreviewMacro")
+
+@attached(peer)
+public macro Previewable() = #externalMacro(module: "TepPreviewMacros", type: "PreviewableMacro")
+
+#endif
