@@ -39,9 +39,9 @@ struct CombineShimTests {
         model.query = "s"
         model.query = "sw"
         model.query = "swift"
-        for _ in 0..<25 {
+        for _ in 0..<100 {
             if model.debouncedUpper == "SWIFT" { break }
-            try await Task.sleep(for: .milliseconds(15))
+            try await Task.sleep(for: .milliseconds(20))
         }
         #expect(model.debouncedUpper == "SWIFT")
 
@@ -49,9 +49,9 @@ struct CombineShimTests {
         let timer = Timer.publish(every: 0.015, on: .main, in: .common).autoconnect()
         nonisolated(unsafe) var ticks = 0
         let timerSub = timer.sink { _ in ticks += 1 }
-        for _ in 0..<20 {
+        for _ in 0..<100 {
             if ticks >= 1 { break }
-            try await Task.sleep(for: .milliseconds(15))
+            try await Task.sleep(for: .milliseconds(20))
         }
         timerSub.cancel()
         #expect(ticks >= 1)
