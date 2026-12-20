@@ -425,4 +425,90 @@ struct TepCLITests {
         #expect(FileManager.default.fileExists(atPath: "\(tempOut.path)/SampleApp-win-x64.nsi"))
         #expect(FileManager.default.fileExists(atPath: "\(tempOut.path)/.tepui-stage/windows-win-x64/SampleApp/tepui-app.json"))
     }
+
+    @Test("tepui init scaffolds a cross-platform SwiftUI project and guards non-empty directories")
+    func initScaffoldsCrossPlatformProject() throws {
+        #expect(TepInitOptions.sanitizeIdentifier("my cool-app") == "MyCoolApp")
+        #expect(TepInitOptions.sanitizeIdentifier("123demo") == "App123demo")
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tepui-init-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        var output: [String] = []
+        var errors: [String] = []
+        let cli = TepCLI(
+            host: TepHostPlatform(os: .macos, arch: .arm64),
+            runner: MockRunner(outputs: [:], files: [], env: [:]),
+            writeOut: { output.append($0) },
+            writeErr: { errors.append($0) }
+        )
+
+        let code = cli.run(arguments: [
+            "init", "WeatherDesk",
+            "--dir", tempDir.path,
+            "--bundle-id", "dev.example.weatherdesk",
+            "--tepui-path", "../TepUI",
+        ])
+        #expect(code == 0)
+        #expect(errors.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: "\(tempDir.path)/Package.swift"))
+        #expect(FileManager.default.fileExists(atPath: "\(tempDir.path)/Sources/WeatherDeskUI/ContentView.swift"))
+        #expect(FileManager.default.fileExists(atPath: "\(tempDir.path)/Sources/WeatherDeskBridge/Bridge.swift"))
+        #expect(FileManager.default.fileExists(atPath: "\(tempDir.path)/Sources/WeatherDesk/AppMain.swift"))
+
+        let pkg = try String(contentsOfFile: "\(tempDir.path)/Package.swift", encoding: .utf8)
+        #expect(pkg.contains("-module-alias"))
+        #expect(pkg.contains("SwiftUI=TepUI"))
+        #expect(pkg.contains("Combine=TepCombine"))
+        #expect(pkg.contains("WeatherDeskBridge"))
+
+        // Second init without --force must fail cleanly
+        let secondCode = cli.run(arguments: ["init", "WeatherDesk", "--dir", tempDir.path])
+        #expect(secondCode == 1)
+
+        // With --force it succeeds
+        let forcedCode = cli.run(arguments: ["init", "WeatherDesk", "--dir", tempDir.path, "--force"])
+        #expect(forcedCode == 0)
+    }
+
+    @Test("tepui run plans Android adb install+launch and macOS swift run")
+    func runPlansAndroidAndMacOSLaunch() throws {
+        let macHost = TepHostPlatform(os: .macos, arch: .arm64)
+        let androidPlan = try TepRunPlanner.plan(
+            options: TepRunOptions(
+                targetOS: .android,
+                arch: .arm64,
+                configuration: "debug",
+                product: "TepApp",
+                projectDir: "Examples/AndroidDemo",
+                outputDir: "dist",
+                deviceSerial: "ABC123",
+                applicationID: "dev.tepui.demo",
+                sessionFactory: "tepui_demo_create_android_dropin_session",
+                dryRun: true
+            ),
+            host: macHost
+        )
+        #expect(androidPlan.packagePlan?.format == .apk)
+        #expect(androidPlan.launchCommands.count == 2)
+        #expect(androidPlan.launchCommands[0].arguments.contains("-s"))
+        #expect(androidPlan.launchCommands[0].arguments.contains("ABC123"))
+        #expect(androidPlan.launchCommands[0].arguments.contains("install"))
+        #expect(androidPlan.launchCommands[1].arguments.contains("dev.tepui.demo/.MainActivity"))
+        #expect(androidPlan.launchCommands[1].arguments.contains("tepui_demo_create_android_dropin_session"))
+
+        let macPlan = try TepRunPlanner.plan(
+            options: TepRunOptions(
+                targetOS: .macos,
+                product: "CounterDemo",
+                dryRun: true
+            ),
+            host: macHost
+        )
+        #expect(macPlan.packagePlan == nil)
+        #expect(macPlan.launchCommands.count == 1)
+        #expect(macPlan.launchCommands[0].executable == "swift")
+        #expect(macPlan.launchCommands[0].arguments == ["run", "-c", "debug", "CounterDemo"])
+    }
 }

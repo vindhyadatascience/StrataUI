@@ -36,6 +36,10 @@ public struct TepCLI {
         case "-V", "--version", "version":
             writeOut("tepui \(Self.version)")
             return 0
+        case "init":
+            return runInit(arguments: rest)
+        case "run":
+            return runLaunch(arguments: rest)
         case "targets":
             return runTargets()
         case "doctor":
@@ -315,6 +319,130 @@ public struct TepCLI {
         }
     }
 
+    private func runInit(arguments: [String]) -> Int32 {
+        guard let appName = arguments.first, !appName.hasPrefix("-") else {
+            writeErr("usage: tepui init <AppName> [--dir <path>] [--tepui-path <local-path>] [--bundle-id <id>] [--force]")
+            return 2
+        }
+        let flags = Array(arguments.dropFirst())
+        let options = TepInitOptions(
+            appName: appName,
+            outputDirectory: value(forFlag: "--dir", in: flags),
+            bundleID: value(forFlag: "--bundle-id", in: flags),
+            tepuiLocalPath: value(forFlag: "--tepui-path", in: flags),
+            force: flags.contains("--force")
+        )
+        do {
+            let result = try TepScaffolder.scaffold(options: options)
+            writeOut("Scaffolded TepUI app '\(options.appName)' in \(result.rootDirectory):")
+            for file in result.writtenFiles {
+                writeOut("  [write] \(file)")
+            }
+            return 0
+        } catch {
+            writeErr("error: \(error)")
+            return 1
+        }
+    }
+
+    private func runLaunch(arguments: [String]) -> Int32 {
+        guard let targetRaw = value(forFlag: "--target", in: arguments) else {
+            writeErr("error: missing --target <android|macos>")
+            return 2
+        }
+        guard let targetOS = TepTargetOS.parse(targetRaw) else {
+            writeErr("error: unknown target OS '\(targetRaw)'")
+            return 2
+        }
+        let arch: TepArch
+        if let archRaw = value(forFlag: "--arch", in: arguments) {
+            guard let parsed = TepArch.parse(archRaw) else {
+                writeErr("error: unknown architecture '\(archRaw)' (expected arm64, x86_64, or universal)")
+                return 2
+            }
+            arch = parsed
+        } else {
+            arch = targetOS.defaultArch
+        }
+
+        let options = TepRunOptions(
+            targetOS: targetOS,
+            arch: arch,
+            configuration: value(forFlag: "--configuration", in: arguments) ?? value(forFlag: "-c", in: arguments) ?? "debug",
+            product: value(forFlag: "--product", in: arguments) ?? "TepApp",
+            packagePath: value(forFlag: "--package-path", in: arguments) ?? ".",
+            projectDir: value(forFlag: "--project", in: arguments),
+            outputDir: value(forFlag: "--out", in: arguments) ?? ".build/tepui-run",
+            swiftToolchain: value(forFlag: "--swift-toolchain", in: arguments),
+            deviceSerial: value(forFlag: "--device", in: arguments),
+            applicationID: value(forFlag: "--application-id", in: arguments) ?? "dev.tepui.demo",
+            activityName: value(forFlag: "--activity", in: arguments) ?? ".MainActivity",
+            sessionFactory: value(forFlag: "--session", in: arguments),
+            dryRun: arguments.contains("--dry-run")
+        )
+
+        let plan: TepRunPlan
+        do {
+            plan = try TepRunPlanner.plan(options: options, host: host)
+        } catch {
+            writeErr("error: \(error)")
+            return 2
+        }
+
+        if options.dryRun {
+            if let pkgPlan = plan.packagePlan {
+                writeOut("[dry-run] Package: \(pkgPlan.outputArtifactPath)")
+                for cmd in pkgPlan.commands {
+                    writeOut("  [run] \(cmd.description)\n        \(cmd.displayString)")
+                }
+            }
+            for cmd in plan.launchCommands {
+                writeOut("  [run] \(cmd.description)\n        \(cmd.displayString)")
+            }
+            return 0
+        }
+
+        if let pkgPlan = plan.packagePlan {
+            let pkgOptions = TepPackageOptions(
+                targetOS: options.targetOS,
+                arch: options.arch,
+                format: pkgPlan.format,
+                configuration: options.configuration,
+                product: options.product,
+                appName: options.product,
+                outputDir: options.outputDir,
+                projectDir: options.projectDir ?? "Examples/AndroidDemo",
+                packagePath: options.packagePath,
+                swiftToolchain: options.swiftToolchain,
+                dryRun: false
+            )
+            do {
+                try TepPackager.execute(plan: pkgPlan, options: pkgOptions, runner: runner, log: writeOut)
+            } catch {
+                writeErr("error: \(error)")
+                return 1
+            }
+        }
+
+        for cmd in plan.launchCommands {
+            writeOut("==> \(cmd.description)")
+            let result = runner.run(
+                executable: cmd.executable,
+                arguments: cmd.arguments,
+                environment: cmd.environment,
+                workingDirectory: cmd.workingDirectory
+            )
+            if !result.stdout.isEmpty {
+                writeOut(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            if !result.succeeded {
+                writeErr(result.stderr.isEmpty ? "command failed with exit code \(result.exitCode)" : result.stderr)
+                return result.exitCode
+            }
+        }
+        return 0
+    }
+
     private func value(forFlag flag: String, in arguments: [String]) -> String? {
         for index in arguments.indices {
             if arguments[index] == flag, index + 1 < arguments.count {
@@ -335,6 +463,14 @@ public struct TepCLI {
       tepui <subcommand> [options]
 
     SUBCOMMANDS:
+      init <AppName>           Scaffold a ready-to-build cross-platform SwiftUI app
+                               Flags: --dir <path> --tepui-path <local-path>
+                                      --bundle-id <id> --force
+      run --target <os>        Build/package and launch on macOS or an attached Android device
+                               Flags: --arch <arm64|x86_64> -c <debug|release>
+                                      --product <name> --project <android-gradle-dir>
+                                      --device <adb-serial> --session <cdecl>
+                                      --swift-toolchain <6.4.4> --dry-run
       targets                  List all 11 supported target triples (x86_64 + arm64)
       doctor [--json]          Check Swift toolchain, SE-0387 SDKs, NDK, NSIS, Xcode, GTK4
       sdk list                 Show available and installed Swift cross-compilation SDKs

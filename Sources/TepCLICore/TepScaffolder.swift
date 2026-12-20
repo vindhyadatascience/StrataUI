@@ -1,0 +1,441 @@
+import Foundation
+
+// MARK: - Project Scaffolder (`tepui init`)
+
+public struct TepInitOptions: Equatable, Sendable {
+    public let appName: String
+    public let outputDirectory: String
+    public let bundleID: String
+    public let tepuiLocalPath: String?
+    public let force: Bool
+
+    public init(
+        appName: String,
+        outputDirectory: String? = nil,
+        bundleID: String? = nil,
+        tepuiLocalPath: String? = nil,
+        force: Bool = false
+    ) {
+        let sanitized = Self.sanitizeIdentifier(appName)
+        self.appName = sanitized
+        self.outputDirectory = outputDirectory ?? sanitized
+        self.bundleID = bundleID ?? "dev.tepui.\(sanitized.lowercased())"
+        self.tepuiLocalPath = tepuiLocalPath
+        self.force = force
+    }
+
+    public static func sanitizeIdentifier(_ raw: String) -> String {
+        let parts = raw
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+        let joined = parts.map { part in
+            part.prefix(1).uppercased() + part.dropFirst()
+        }.joined()
+        if joined.isEmpty { return "TepSampleApp" }
+        if joined.first?.isNumber == true { return "App\(joined)" }
+        return joined
+    }
+}
+
+public struct TepInitResult: Equatable, Sendable {
+    public let rootDirectory: String
+    public let writtenFiles: [String]
+}
+
+public enum TepInitError: Error, CustomStringConvertible {
+    case directoryNotEmpty(String)
+
+    public var description: String {
+        switch self {
+        case .directoryNotEmpty(let path):
+            return "Directory '\(path)' already exists and is not empty (pass --force to overwrite)."
+        }
+    }
+}
+
+public enum TepScaffolder {
+    public static func planFiles(options: TepInitOptions) -> [TepPackageFileWrite] {
+        let name = options.appName
+        let root = options.outputDirectory
+        let tepuiPackageDecl: String
+        let tepuiPackageName: String
+        if let localPath = options.tepuiLocalPath {
+            let escaped = localPath.replacingOccurrences(of: "\\", with: "\\\\")
+            tepuiPackageDecl = ".package(path: \"\(escaped)\")"
+            tepuiPackageName = URL(fileURLWithPath: localPath).lastPathComponent
+        } else {
+            tepuiPackageDecl = ".package(url: \"https://github.com/vindhyadatascience/TepUI.git\", branch: \"main\")"
+            tepuiPackageName = "TepUI"
+        }
+
+        let packageSwift = """
+        // swift-tools-version: 6.2
+        import PackageDescription
+
+        let package = Package(
+            name: "\(name)",
+            platforms: [
+                .macOS(.v14),
+                .iOS(.v17),
+            ],
+            products: [
+                .library(name: "\(name)UI", targets: ["\(name)UI"]),
+                .library(name: "\(name)Bridge", type: .dynamic, targets: ["\(name)Bridge"]),
+                .executable(name: "\(name)", targets: ["\(name)"]),
+            ],
+            dependencies: [
+                \(tepuiPackageDecl),
+            ],
+            targets: [
+                // 100% unmodified `import SwiftUI` shared UI module:
+                // - Apple platforms compile directly against Apple's SwiftUI & Combine.
+                // - Android, Windows, and Linux compile against TepUI & TepCombine via module aliases.
+                .target(
+                    name: "\(name)UI",
+                    dependencies: [
+                        .product(name: "TepUI", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
+                        .product(name: "TepCombine", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
+                    ],
+                    swiftSettings: [
+                        .unsafeFlags(
+                            ["-module-alias", "SwiftUI=TepUI", "-module-alias", "Combine=TepCombine"],
+                            .when(platforms: [.android, .windows, .linux])
+                        ),
+                    ]
+                ),
+                // Native dynamic library exporting C-ABI session entry points for Android JNI & WinUI 3 P/Invoke.
+                .target(
+                    name: "\(name)Bridge",
+                    dependencies: [
+                        "\(name)UI",
+                        .product(name: "TepCore", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
+                        .product(name: "TepAndroid", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .linux])),
+                        .product(name: "TepWinUI", package: "\(tepuiPackageName)", condition: .when(platforms: [.windows])),
+                    ]
+                ),
+                .executableTarget(
+                    name: "\(name)",
+                    dependencies: [
+                        "\(name)UI",
+                        .product(name: "TepGTK", package: "\(tepuiPackageName)", condition: .when(platforms: [.linux])),
+                    ]
+                ),
+            ]
+        )
+        """
+
+        let contentViewSwift = """
+        import Foundation
+        import SwiftUI
+
+        /// Unmodified vanilla SwiftUI view shared across Apple (macOS/iOS), Android (Compose Material 3),
+        /// Windows (WinUI 3), and Linux (GTK4 + libadwaita).
+        public struct ContentView: View {
+            @State private var count = 0
+            @State private var note = ""
+            @State private var alertsEnabled = true
+
+            public init() {}
+
+            public var body: some View {
+                NavigationSplitView {
+                    List {
+                        Label("Overview", systemImage: "house")
+                        Label("Settings", systemImage: "gear")
+                    }
+                    .navigationTitle("\(name)")
+                } detail: {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Welcome to \(name)")
+                            .font(.title2)
+                            .bold()
+                        Text("Count: \\(count)")
+                            .font(.headline)
+                        HStack(spacing: 12) {
+                            Button("Increment") {
+                                count += 1
+                            }
+                            .buttonStyle(.borderedProminent)
+                            Button("Reset") {
+                                count = 0
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        TextField("Quick note", text: $note)
+                            .textFieldStyle(.roundedBorder)
+                        Toggle("Notifications", isOn: $alertsEnabled)
+                        Spacer()
+                    }
+                    .padding(16)
+                }
+            }
+        }
+        """
+
+        let bridgeSwift = """
+        #if os(Android)
+        import TepCore
+        import TepAndroid
+        import \(name)UI
+
+        @_cdecl("tepui_app_create_android_session")
+        public func tepui_app_create_android_session() -> UInt64 {
+            TepUIThread.withUIThread {
+                TepAndroidSessionRegistry.shared.createSession {
+                    ContentView()
+                }
+            } ?? 0
+        }
+        #elseif os(Windows)
+        import TepCore
+        import TepWinUI
+        import \(name)UI
+
+        @_cdecl("tepui_app_create_winui_session")
+        public func tepui_app_create_winui_session() -> UInt64 {
+            TepUIThread.withUIThread {
+                TepWinUISessionRegistry.shared.createSession {
+                    ContentView()
+                }
+            } ?? 0
+        }
+        #else
+        public enum \(name)BridgeInfo {
+            public static let bundleID = "\(options.bundleID)"
+        }
+        #endif
+        """
+
+        let appMainSwift = """
+        #if os(macOS) || os(iOS)
+        import SwiftUI
+        import \(name)UI
+
+        @main
+        struct \(name)App: App {
+            var body: some Scene {
+                WindowGroup("\(name)") {
+                    ContentView()
+                }
+            }
+        }
+        #else
+        import Foundation
+        import \(name)UI
+
+        @main
+        struct \(name)Launcher {
+            static func main() {
+                print("\(name) initialized (use TepGTK on Linux, TepAndroid on Android, or TepWinUI on Windows).")
+            }
+        }
+        #endif
+        """
+
+        let readme = """
+        # \(name)
+
+        Cross-platform native SwiftUI app scaffolded with `tepui init`.
+
+        - **Bundle ID:** `\(options.bundleID)`
+        - **Shared UI:** `Sources/\(name)UI/ContentView.swift` (unmodified `import SwiftUI`)
+
+        ## Quick Commands
+
+        ```bash
+        # Build & run natively on macOS
+        swift build
+        tepui run --target macos --product \(name)
+
+        # Cross-compile shared library for Android ARM64
+        tepui build --target android --arch arm64 --product \(name)Bridge
+
+        # Package macOS universal .app/.dmg
+        tepui package --target macos --arch universal --format dmg --product \(name)
+        ```
+        """
+
+        return [
+            TepPackageFileWrite(path: "\(root)/Package.swift", contents: packageSwift),
+            TepPackageFileWrite(path: "\(root)/Sources/\(name)UI/ContentView.swift", contents: contentViewSwift),
+            TepPackageFileWrite(path: "\(root)/Sources/\(name)Bridge/Bridge.swift", contents: bridgeSwift),
+            TepPackageFileWrite(path: "\(root)/Sources/\(name)/AppMain.swift", contents: appMainSwift),
+            TepPackageFileWrite(path: "\(root)/README.md", contents: readme),
+        ]
+    }
+
+    public static func scaffold(options: TepInitOptions) throws -> TepInitResult {
+        let fm = FileManager.default
+        let root = options.outputDirectory
+        if fm.fileExists(atPath: root), !options.force {
+            let contents = (try? fm.contentsOfDirectory(atPath: root)) ?? []
+            if !contents.isEmpty {
+                throw TepInitError.directoryNotEmpty(root)
+            }
+        }
+
+        let files = planFiles(options: options)
+        var written: [String] = []
+        for file in files {
+            let url = URL(fileURLWithPath: file.path)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(file.contents.utf8).write(to: url)
+            written.append(file.path)
+        }
+        return TepInitResult(rootDirectory: root, writtenFiles: written)
+    }
+}
+
+// MARK: - One-Command Run Planner (`tepui run`)
+
+public struct TepRunOptions: Equatable, Sendable {
+    public let targetOS: TepTargetOS
+    public let arch: TepArch
+    public let configuration: String
+    public let product: String
+    public let packagePath: String
+    public let projectDir: String?
+    public let outputDir: String
+    public let swiftToolchain: String?
+    public let deviceSerial: String?
+    public let applicationID: String
+    public let activityName: String
+    public let sessionFactory: String?
+    public let dryRun: Bool
+
+    public init(
+        targetOS: TepTargetOS,
+        arch: TepArch? = nil,
+        configuration: String = "debug",
+        product: String = "TepApp",
+        packagePath: String = ".",
+        projectDir: String? = nil,
+        outputDir: String = ".build/tepui-run",
+        swiftToolchain: String? = nil,
+        deviceSerial: String? = nil,
+        applicationID: String = "dev.tepui.demo",
+        activityName: String = ".MainActivity",
+        sessionFactory: String? = nil,
+        dryRun: Bool = false
+    ) {
+        self.targetOS = targetOS
+        self.arch = arch ?? targetOS.defaultArch
+        self.configuration = configuration
+        self.product = product
+        self.packagePath = packagePath
+        self.projectDir = projectDir
+        self.outputDir = outputDir
+        self.swiftToolchain = swiftToolchain
+        self.deviceSerial = deviceSerial
+        self.applicationID = applicationID
+        self.activityName = activityName
+        self.sessionFactory = sessionFactory
+        self.dryRun = dryRun
+    }
+}
+
+public struct TepRunPlan: Equatable, Sendable {
+    public let targetOS: TepTargetOS
+    public let packagePlan: TepPackagePlan?
+    public let launchCommands: [TepPlannedCommand]
+}
+
+public enum TepRunError: Error, CustomStringConvertible {
+    case unsupportedTarget(TepTargetOS)
+
+    public var description: String {
+        switch self {
+        case .unsupportedTarget(let os):
+            return "`tepui run` currently supports --target android and --target macos (got '\(os.rawValue)')."
+        }
+    }
+}
+
+public enum TepRunPlanner {
+    public static func discoverAdbPath(
+        runner: any TepCommandRunner = FoundationCommandRunner()
+    ) -> String {
+        if let androidHome = TepDoctor.discoverAndroidHome(runner: runner) {
+            let candidate = URL(fileURLWithPath: androidHome)
+                .appendingPathComponent("platform-tools/adb").path
+            if runner.fileExists(atPath: candidate) {
+                return candidate
+            }
+        }
+        return "adb"
+    }
+
+    public static func plan(
+        options: TepRunOptions,
+        host: TepHostPlatform = .current,
+        runner: any TepCommandRunner = FoundationCommandRunner()
+    ) throws -> TepRunPlan {
+        switch options.targetOS {
+        case .android:
+            let projectDir = options.projectDir ?? "Examples/AndroidDemo"
+            let pkgOptions = TepPackageOptions(
+                targetOS: .android,
+                arch: options.arch,
+                format: .apk,
+                configuration: options.configuration,
+                product: options.product,
+                appName: options.product,
+                outputDir: options.outputDir,
+                projectDir: projectDir,
+                packagePath: options.packagePath,
+                swiftToolchain: options.swiftToolchain,
+                dryRun: options.dryRun
+            )
+            let pkgPlan = try TepPackagePlanner.plan(options: pkgOptions, host: host)
+            let adb = discoverAdbPath(runner: runner)
+            var adbPrefix: [String] = []
+            if let serial = options.deviceSerial, !serial.isEmpty {
+                adbPrefix += ["-s", serial]
+            }
+
+            let installCmd = TepPlannedCommand(
+                executable: adb,
+                arguments: adbPrefix + ["install", "-r", pkgPlan.outputArtifactPath],
+                description: "Install APK onto Android device via adb"
+            )
+
+            var startArgs = adbPrefix + [
+                "shell", "am", "start", "-W", "-S",
+                "-n", "\(options.applicationID)/\(options.activityName)",
+            ]
+            if let session = options.sessionFactory, !session.isEmpty {
+                startArgs += ["--es", "session", session]
+            }
+            let launchCmd = TepPlannedCommand(
+                executable: adb,
+                arguments: startArgs,
+                description: "Launch \(options.applicationID)/\(options.activityName) on Android device"
+            )
+            return TepRunPlan(
+                targetOS: .android,
+                packagePlan: pkgPlan,
+                launchCommands: [installCmd, launchCmd]
+            )
+
+        case .macos:
+            var args = ["run", "-c", options.configuration]
+            if options.packagePath != "." {
+                args += ["--package-path", options.packagePath]
+            }
+            args.append(options.product)
+            let runCmd = TepPlannedCommand(
+                executable: "swift",
+                arguments: args,
+                description: "Build and run \(options.product) on macOS"
+            )
+            return TepRunPlan(
+                targetOS: .macos,
+                packagePlan: nil,
+                launchCommands: [runCmd]
+            )
+
+        default:
+            throw TepRunError.unsupportedTarget(options.targetOS)
+        }
+    }
+}
