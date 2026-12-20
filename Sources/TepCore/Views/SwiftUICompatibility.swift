@@ -668,14 +668,18 @@ public extension View {
         self
     }
 
-    func offset(x: CGFloat = 0, y: CGFloat = 0) -> Self {
-        _ = (x, y)
-        return self
+    func offset(x: CGFloat = 0, y: CGFloat = 0) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.offsetX = Double(x)
+            $0.offsetY = Double(y)
+        }
     }
 
-    func offset(_ offset: CGSize) -> Self {
-        _ = offset
-        return self
+    func offset(_ offset: CGSize) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.offsetX = Double(offset.width)
+            $0.offsetY = Double(offset.height)
+        }
     }
 
     func textSelection(_ selection: TextSelection) -> Self {
@@ -854,14 +858,20 @@ public extension View {
         return self
     }
 
-    func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> Self {
-        _ = (s, anchor)
-        return self
+    func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> ModifierView<Self> {
+        _ = anchor
+        return ModifierView(content: self) {
+            $0.scaleX = Double(s)
+            $0.scaleY = Double(s)
+        }
     }
 
-    func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> Self {
-        _ = (x, y, anchor)
-        return self
+    func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> ModifierView<Self> {
+        _ = anchor
+        return ModifierView(content: self) {
+            $0.scaleX = Double(x)
+            $0.scaleY = Double(y)
+        }
     }
 
     func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> Self {
@@ -2268,9 +2278,10 @@ public extension View {
         return self.padding(edges, 16)
     }
 
-    func textInputAutocapitalization(_ autocapitalization: TextInputAutocapitalization?) -> Self {
-        _ = autocapitalization
-        return self
+    func textInputAutocapitalization(_ autocapitalization: TextInputAutocapitalization?) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.autocapitalization = autocapitalization?.rawValue
+        }
     }
 
     func previewLayout(_ value: PreviewLayout) -> Self {

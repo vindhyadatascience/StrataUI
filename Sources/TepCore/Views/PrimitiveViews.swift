@@ -119,6 +119,51 @@ public struct Button<LabelView: View>: _BuiltinView {
         self.customLabel = nil
     }
 
+    /// Swift 6 `.defaultIsolation(MainActor.self)` compatibility: allows passing non-`@Sendable`
+    /// stored `() -> Void` closures directly into `Button(action:)` from `@MainActor` views.
+    @_disfavoredOverload
+    @MainActor public init(
+        role: ButtonRole? = nil,
+        action: @escaping () -> Void,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        nonisolated(unsafe) let callback = action
+        self.title = nil
+        self.systemImage = nil
+        self.role = role
+        self.action = { callback() }
+        self.customLabel = label()
+    }
+
+    @_disfavoredOverload
+    @MainActor public init(
+        _ title: String,
+        role: ButtonRole? = nil,
+        action: @escaping () -> Void
+    ) where LabelView == Text {
+        nonisolated(unsafe) let callback = action
+        self.title = title
+        self.systemImage = nil
+        self.role = role
+        self.action = { callback() }
+        self.customLabel = nil
+    }
+
+    @_disfavoredOverload
+    @MainActor public init(
+        _ title: String,
+        systemImage: String,
+        role: ButtonRole? = nil,
+        action: @escaping () -> Void
+    ) where LabelView == TepCore.Label<Text, Image> {
+        nonisolated(unsafe) let callback = action
+        self.title = title
+        self.systemImage = systemImage
+        self.role = role
+        self.action = { callback() }
+        self.customLabel = nil
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
@@ -223,15 +268,30 @@ public struct TextField: _BuiltinView {
     public var body: Never { fatalError() }
 
     public let placeholder: String
+    public let isMultiline: Bool
     private let text: Binding<String>
 
     nonisolated public init(_ placeholder: String, text: Binding<String>) {
         self.placeholder = placeholder
+        self.isMultiline = false
         self.text = text
     }
 
     nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?) {
         self.placeholder = prompt?.content ?? title
+        self.isMultiline = false
+        self.text = text
+    }
+
+    nonisolated public init(_ placeholder: String, text: Binding<String>, axis: Axis) {
+        self.placeholder = placeholder
+        self.isMultiline = (axis == .vertical)
+        self.text = text
+    }
+
+    nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?, axis: Axis) {
+        self.placeholder = prompt?.content ?? title
+        self.isMultiline = (axis == .vertical)
         self.text = text
     }
 
@@ -244,6 +304,9 @@ public struct TextField: _BuiltinView {
         var props = WidgetProperties()
         props.placeholder = placeholder
         props.text = text.wrappedValue
+        if isMultiline {
+            props.isMultiline = true
+        }
         modifiers.applying(to: &props, environment: environment)
         let binding = text
         _ = reconciler.upsertWidget(

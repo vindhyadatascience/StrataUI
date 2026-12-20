@@ -1,0 +1,319 @@
+import Foundation
+#if canImport(FoundationNetworking)
+@_exported import FoundationNetworking
+#endif
+
+// Pass 8 SwiftUI drop-in compatibility types & modifiers surfaced by real-app Android ARM64
+// cross-compilation trials (`strata-ajo`). Kept in a dedicated file to stay cleanly additive.
+
+// MARK: - Keyboard Type & Autocapitalization
+
+public enum UIKeyboardType: String, Equatable, Hashable, Sendable {
+    case `default`
+    case asciiCapable
+    case numbersAndPunctuation
+    case URL
+    case numberPad
+    case phonePad
+    case namePhonePad
+    case emailAddress
+    case decimalPad
+    case twitter
+    case webSearch
+    case asciiCapableNumberPad
+}
+
+public enum UITextAutocapitalizationType: String, Equatable, Hashable, Sendable {
+    case none
+    case words
+    case sentences
+    case allCharacters
+
+    nonisolated var wireName: String {
+        switch self {
+        case .none: return "never"
+        case .words: return "words"
+        case .sentences: return "sentences"
+        case .allCharacters: return "characters"
+        }
+    }
+}
+
+// MARK: - Presentation, Redaction, Visual & Table/Window Style Types
+
+public struct RedactionReasons: OptionSet, Hashable, Sendable {
+    public let rawValue: Int
+    nonisolated public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let placeholder = RedactionReasons(rawValue: 1 << 0)
+    public static let privacy = RedactionReasons(rawValue: 1 << 1)
+}
+
+public enum ToolbarTitleDisplayMode: String, Equatable, Hashable, Sendable {
+    case automatic
+    case inline
+    case inlineLarge
+    case large
+}
+
+public enum MenuActionDismissBehavior: String, Equatable, Hashable, Sendable {
+    case automatic
+    case enabled
+    case disabled
+}
+
+public enum BadgeProminence: String, Equatable, Hashable, Sendable {
+    case standard
+    case increased
+    case decreased
+}
+
+public enum SensoryFeedback: Equatable, Hashable, Sendable {
+    case success
+    case warning
+    case error
+    case selection
+    case increase
+    case decrease
+    case start
+    case stop
+    case alignment
+    case levelChange
+    case impact(weight: ImpactWeight = .medium, intensity: Double = 1.0)
+
+    public enum ImpactWeight: String, Equatable, Hashable, Sendable {
+        case light, medium, heavy, soft, rigid
+    }
+}
+
+public extension Image {
+    enum Scale: String, Equatable, Hashable, Sendable {
+        case small
+        case medium
+        case large
+    }
+}
+
+public protocol TableStyle: Sendable {}
+public struct AutomaticTableStyle: TableStyle { nonisolated public init() {} }
+public struct InsetTableStyle: TableStyle { nonisolated public init() {} }
+public struct BorderedTableStyle: TableStyle { nonisolated public init() {} }
+public extension TableStyle where Self == AutomaticTableStyle {
+    static var automatic: AutomaticTableStyle { AutomaticTableStyle() }
+}
+public extension TableStyle where Self == InsetTableStyle {
+    static var inset: InsetTableStyle { InsetTableStyle() }
+}
+public extension TableStyle where Self == BorderedTableStyle {
+    static var bordered: BorderedTableStyle { BorderedTableStyle() }
+}
+
+public protocol WindowStyle: Sendable {}
+public struct AutomaticWindowStyle: WindowStyle { nonisolated public init() {} }
+public struct HiddenTitleBarWindowStyle: WindowStyle { nonisolated public init() {} }
+public struct PlainWindowStyle: WindowStyle { nonisolated public init() {} }
+public extension WindowStyle where Self == AutomaticWindowStyle {
+    static var automatic: AutomaticWindowStyle { AutomaticWindowStyle() }
+}
+public extension WindowStyle where Self == HiddenTitleBarWindowStyle {
+    static var hiddenTitleBar: HiddenTitleBarWindowStyle { HiddenTitleBarWindowStyle() }
+}
+public extension WindowStyle where Self == PlainWindowStyle {
+    static var plain: PlainWindowStyle { PlainWindowStyle() }
+}
+
+// MARK: - View & Scene Modifiers
+
+public extension View {
+    nonisolated func keyboardType(_ type: UIKeyboardType) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.keyboardType = type.rawValue
+        }
+    }
+
+    nonisolated func autocapitalization(_ style: UITextAutocapitalizationType) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.autocapitalization = style.wireName
+        }
+    }
+
+    nonisolated func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> ModifierView<Self> {
+        _ = anchor
+        return ModifierView(content: self) {
+            $0.rotationDegrees = angle.degrees
+        }
+    }
+
+    func fullScreenCover<CoverContent: View>(
+        isPresented: Binding<Bool>,
+        onDismiss: (@MainActor () -> Void)? = nil,
+        @ViewBuilder content: @escaping @MainActor () -> CoverContent
+    ) -> SheetPresentationView<Self, CoverContent> {
+        sheet(isPresented: isPresented, onDismiss: onDismiss, content: content)
+    }
+
+    func fullScreenCover<Item: Identifiable, CoverContent: View>(
+        item: Binding<Item?>,
+        onDismiss: (@MainActor () -> Void)? = nil,
+        @ViewBuilder content: @escaping @MainActor (Item) -> CoverContent
+    ) -> SheetItemPresentationView<Self, Item, CoverContent> {
+        sheet(item: item, onDismiss: onDismiss, content: content)
+    }
+
+    nonisolated func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> Self {
+        _ = hidesBackButton
+        return self
+    }
+
+    nonisolated func navigationBarHidden(_ hidden: Bool) -> Self {
+        _ = hidden
+        return self
+    }
+
+    nonisolated func toolbarTitleDisplayMode(_ mode: ToolbarTitleDisplayMode) -> Self {
+        _ = mode
+        return self
+    }
+
+    nonisolated func imageScale(_ scale: Image.Scale) -> Self {
+        _ = scale
+        return self
+    }
+
+    nonisolated func layoutPriority(_ value: Double) -> Self {
+        _ = value
+        return self
+    }
+
+    nonisolated func redacted(reason: RedactionReasons) -> Self {
+        _ = reason
+        return self
+    }
+
+    nonisolated func unredacted() -> Self {
+        self
+    }
+
+    nonisolated func privacySensitive(_ sensitive: Bool = true) -> Self {
+        _ = sensitive
+        return self
+    }
+
+    nonisolated func selectionDisabled(_ isDisabled: Bool = true) -> Self {
+        _ = isDisabled
+        return self
+    }
+
+    nonisolated func tableColumnHeaders(_ visibility: Visibility) -> Self {
+        _ = visibility
+        return self
+    }
+
+    nonisolated func tableStyle<S: TableStyle>(_ style: S) -> Self {
+        _ = style
+        return self
+    }
+
+    nonisolated func alternatingRowBackgrounds(_ behavior: Visibility = .visible) -> Self {
+        _ = behavior
+        return self
+    }
+
+    nonisolated func blur(radius: CGFloat, opaque: Bool = false) -> Self {
+        _ = (radius, opaque)
+        return self
+    }
+
+    nonisolated func grayscale(_ amount: Double) -> Self {
+        _ = amount
+        return self
+    }
+
+    nonisolated func brightness(_ amount: Double) -> Self {
+        _ = amount
+        return self
+    }
+
+    nonisolated func contrast(_ amount: Double) -> Self {
+        _ = amount
+        return self
+    }
+
+    nonisolated func saturation(_ amount: Double) -> Self {
+        _ = amount
+        return self
+    }
+
+    nonisolated func colorInvert() -> Self {
+        self
+    }
+
+    nonisolated func compositingGroup() -> Self {
+        self
+    }
+
+    nonisolated func drawingGroup(opaque: Bool = false, colorMode: Int = 0) -> Self {
+        _ = (opaque, colorMode)
+        return self
+    }
+
+    nonisolated func sensoryFeedback<T: Equatable>(_ feedback: SensoryFeedback, trigger: T) -> Self {
+        _ = (feedback, trigger)
+        return self
+    }
+
+    nonisolated func menuActionDismissBehavior(_ behavior: MenuActionDismissBehavior) -> Self {
+        _ = behavior
+        return self
+    }
+
+    nonisolated func backgroundStyle<S: ShapeStyle>(_ style: S) -> Self {
+        _ = style
+        return self
+    }
+
+    nonisolated func fileDialogConfirmationLabel(_ label: String) -> Self {
+        _ = label
+        return self
+    }
+
+    nonisolated func fileDialogMessage(_ message: String) -> Self {
+        _ = message
+        return self
+    }
+
+    nonisolated func accessibilityInputLabels(_ inputLabels: [String]) -> Self {
+        _ = inputLabels
+        return self
+    }
+
+    nonisolated func defaultFocus<Value: Hashable>(_ binding: FocusState<Value>.Binding, _ value: Value) -> Self {
+        _ = (binding, value)
+        return self
+    }
+
+    nonisolated func focusSection() -> Self {
+        self
+    }
+
+    nonisolated func badgeProminence(_ prominence: BadgeProminence) -> Self {
+        _ = prominence
+        return self
+    }
+
+    nonisolated func presentationBackground<S: ShapeStyle>(_ style: S) -> Self {
+        _ = style
+        return self
+    }
+
+    nonisolated func presentationCornerRadius(_ radius: CGFloat?) -> Self {
+        _ = radius
+        return self
+    }
+}
+
+public extension Scene {
+    nonisolated func windowStyle<S: WindowStyle>(_ style: S) -> Self {
+        _ = style
+        return self
+    }
+}

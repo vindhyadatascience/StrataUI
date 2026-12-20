@@ -88,6 +88,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
@@ -425,18 +427,26 @@ private fun TepRenderNode(
         "textField" -> {
             val focusMod = rememberTepTextInputFocusModifier(handle, node.isFocused, bridge)
             val fieldMod = (if (node.widthDp != null) baseModifier else baseModifier.fillMaxWidth()).then(focusMod)
+            val kbOptions = resolveTepKeyboardOptions(
+                keyboardType = node.keyboardType,
+                autocapitalization = node.autocapitalization,
+                isMultiline = node.isMultiline,
+            )
+            val singleLine = !node.isMultiline
+            val maxLines = if (node.isMultiline) (node.lineLimit ?: Int.MAX_VALUE) else 1
             if (node.textFieldStyle == "plain") {
                 val textValue = node.text.orEmpty()
                 BasicTextField(
                     value = textValue,
                     onValueChange = { bridge.onTextChanged(handle, it) },
                     enabled = !node.isDisabled,
-                    singleLine = true,
+                    singleLine = singleLine,
+                    maxLines = maxLines,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = node.foregroundColor?.resolve(colorScheme) ?: colorScheme.onSurface,
                     ),
                     cursorBrush = SolidColor(node.tintColor?.resolve(colorScheme) ?: colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardOptions = kbOptions,
                     keyboardActions = KeyboardActions(onDone = { bridge.onClick(handle) }),
                     modifier = fieldMod.heightIn(min = 48.dp),
                     decorationBox = { inner ->
@@ -463,8 +473,9 @@ private fun TepRenderNode(
                     onValueChange = { bridge.onTextChanged(handle, it) },
                     placeholder = node.placeholder?.let { { Text(it) } },
                     enabled = !node.isDisabled,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    singleLine = singleLine,
+                    maxLines = maxLines,
+                    keyboardOptions = kbOptions,
                     keyboardActions = KeyboardActions(onDone = { bridge.onClick(handle) }),
                     modifier = fieldMod,
                 )
@@ -2522,21 +2533,39 @@ private fun TepWidgetNode.toComposeModifier(
     } else {
         applySemantics(applyDecorations(applyPadding(mod)))
     }
-    if (transitionName != null && transitionProgress < 0.999f) {
+    if (offsetXDp != null || offsetYDp != null) {
+        mod = mod.offset(x = (offsetXDp ?: 0f).dp, y = (offsetYDp ?: 0f).dp)
+    }
+    val hasExplicitTransform = rotationDegrees != null || scaleX != null || scaleY != null
+    val hasActiveTransition = transitionName != null && transitionProgress < 0.999f
+    if (hasActiveTransition || hasExplicitTransform) {
         mod = mod.graphicsLayer {
-            when (transitionName) {
-                "scale" -> {
-                    scaleX = transitionProgress
-                    scaleY = transitionProgress
-                    alpha = effectiveOpacity * transitionProgress
+            val baseScaleX = scaleX ?: 1f
+            val baseScaleY = scaleY ?: 1f
+            rotationZ = rotationDegrees ?: 0f
+            if (hasActiveTransition) {
+                when (transitionName) {
+                    "scale" -> {
+                        this.scaleX = baseScaleX * transitionProgress
+                        this.scaleY = baseScaleY * transitionProgress
+                        alpha = effectiveOpacity * transitionProgress
+                    }
+                    "slide" -> {
+                        this.scaleX = baseScaleX
+                        this.scaleY = baseScaleY
+                        translationX = -48f * (1f - transitionProgress)
+                        alpha = effectiveOpacity * transitionProgress
+                    }
+                    else -> {
+                        this.scaleX = baseScaleX
+                        this.scaleY = baseScaleY
+                        alpha = effectiveOpacity * transitionProgress
+                    }
                 }
-                "slide" -> {
-                    translationX = -48f * (1f - transitionProgress)
-                    alpha = effectiveOpacity * transitionProgress
-                }
-                else -> {
-                    alpha = effectiveOpacity * transitionProgress
-                }
+            } else {
+                this.scaleX = baseScaleX
+                this.scaleY = baseScaleY
+                alpha = effectiveOpacity
             }
         }
     } else if (effectiveOpacity < 1f) {
@@ -2908,6 +2937,34 @@ private fun ColumnScope.TepMenuItems(
 
 private val TepEllipseShape = GenericShape { size, _ ->
     addOval(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+}
+
+internal fun resolveTepKeyboardOptions(
+    keyboardType: String?,
+    autocapitalization: String?,
+    isMultiline: Boolean = false,
+): KeyboardOptions {
+    val kbType = when (keyboardType) {
+        "numberPad", "asciiCapableNumberPad" -> KeyboardType.Number
+        "decimalPad" -> KeyboardType.Decimal
+        "emailAddress" -> KeyboardType.Email
+        "URL", "webSearch" -> KeyboardType.Uri
+        "phonePad", "namePhonePad" -> KeyboardType.Phone
+        "asciiCapable" -> KeyboardType.Ascii
+        else -> KeyboardType.Text
+    }
+    val cap = when (autocapitalization) {
+        "never" -> KeyboardCapitalization.None
+        "words" -> KeyboardCapitalization.Words
+        "sentences" -> KeyboardCapitalization.Sentences
+        "characters" -> KeyboardCapitalization.Characters
+        else -> KeyboardCapitalization.Unspecified
+    }
+    return KeyboardOptions(
+        capitalization = cap,
+        keyboardType = kbType,
+        imeAction = if (isMultiline) ImeAction.Default else ImeAction.Done,
+    )
 }
 
 internal fun resolveTepShape(

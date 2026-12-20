@@ -928,4 +928,64 @@ class TepStoreTest {
         assertEquals(true to true, resolveWindowSizeClasses(860f, 800f))
         assertEquals(true to false, resolveWindowSizeClasses(832f, 384f))
     }
+
+    @Test
+    fun parsesKeyboardOptionsMultilineAndGraphicsLayerTransforms() {
+        val store = TepStore()
+        val batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 300,
+              "widget": {
+                "kind": "textField",
+                "placeholder": "Amount",
+                "keyboardType": "decimalPad",
+                "autocapitalization": "never",
+                "isMultiline": true,
+                "lineLimit": 4
+              }
+            },
+            {
+              "op": "create",
+              "handle": 301,
+              "widget": {
+                "kind": "text",
+                "text": "Transformed",
+                "rotationDegrees": 15.0,
+                "scaleX": 1.25,
+                "scaleY": 0.9,
+                "offsetX": 8.0,
+                "offsetY": -4.0
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+
+        store.applyMutationBatchJson(batch)
+
+        val field = store.nodes[300L]!!
+        assertEquals("decimalPad", field.keyboardType)
+        assertEquals("never", field.autocapitalization)
+        assertTrue(field.isMultiline)
+        val kb = resolveTepKeyboardOptions(field.keyboardType, field.autocapitalization, field.isMultiline)
+        assertEquals(androidx.compose.ui.text.input.KeyboardType.Decimal, kb.keyboardType)
+        assertEquals(androidx.compose.ui.text.input.KeyboardCapitalization.None, kb.capitalization)
+        assertEquals(androidx.compose.ui.text.input.ImeAction.Default, kb.imeAction)
+
+        val emailKb = resolveTepKeyboardOptions("emailAddress", "words", isMultiline = false)
+        assertEquals(androidx.compose.ui.text.input.KeyboardType.Email, emailKb.keyboardType)
+        assertEquals(androidx.compose.ui.text.input.KeyboardCapitalization.Words, emailKb.capitalization)
+        assertEquals(androidx.compose.ui.text.input.ImeAction.Done, emailKb.imeAction)
+
+        val tx = store.nodes[301L]!!
+        assertEquals(15f, tx.rotationDegrees)
+        assertEquals(1.25f, tx.scaleX)
+        assertEquals(0.9f, tx.scaleY)
+        assertEquals(8f, tx.offsetXDp)
+        assertEquals(-4f, tx.offsetYDp)
+    }
 }

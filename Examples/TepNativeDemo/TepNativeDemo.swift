@@ -2,6 +2,9 @@ import Foundation
 import TepCore
 import TepWinUI
 import TepAndroid
+#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+import DropInSwiftUISample
+#endif
 
 /// Interactive SwiftUI view mounted inside the live `TepApp` dynamic library
 /// to verify end-to-end native integration across:
@@ -1313,3 +1316,16 @@ public func tepui_demo_create_android_table_session() -> UInt64 {
         }
     } ?? 0
 }
+
+#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+/// Creates a live Android Compose session hosting the unmodified `import SwiftUI`
+/// `DropInSampleView` (zero TepUI imports, zero `#if` guards).
+@_cdecl("tepui_demo_create_android_dropin_session")
+public func tepui_demo_create_android_dropin_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            DropInSampleView()
+        }
+    } ?? 0
+}
+#endif

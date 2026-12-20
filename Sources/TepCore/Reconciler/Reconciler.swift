@@ -485,6 +485,13 @@ public struct ModifierContext {
     public var accessibilityIdentifier: String?
     public var helpText: String?
     public var dragPayload: String?
+    public var keyboardType: String?
+    public var autocapitalization: String?
+    public var rotationDegrees: Double?
+    public var scaleX: Double?
+    public var scaleY: Double?
+    public var offsetX: Double?
+    public var offsetY: Double?
 
     public init() {}
 
@@ -539,5 +546,12 @@ public struct ModifierContext {
         if let accessibilityIdentifier { properties.accessibilityIdentifier = accessibilityIdentifier }
         if let helpText { properties.helpText = helpText }
         if let dragPayload { properties.dragPayload = dragPayload }
+        if let keyboardType { properties.keyboardType = keyboardType }
+        if let autocapitalization { properties.autocapitalization = autocapitalization }
+        if let rotationDegrees { properties.rotationDegrees = rotationDegrees }
+        if let scaleX { properties.scaleX = scaleX }
+        if let scaleY { properties.scaleY = scaleY }
+        if let offsetX { properties.offsetX = offsetX }
+        if let offsetY { properties.offsetY = offsetY }
     }
 }

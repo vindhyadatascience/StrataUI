@@ -70,6 +70,7 @@ internal val TepDemoScenarios = listOf(
     DemoScenario("Styles", "Button, TextField & control style variants", "tepui_demo_create_android_styles_session"),
     DemoScenario("Motion & DnD", "Animations, transitions & drag-and-drop", "tepui_demo_create_android_motion_session"),
     DemoScenario("Table", "Virtualized 1,000-row sortable multi-column Table", "tepui_demo_create_android_table_session"),
+    DemoScenario("Drop-In SwiftUI", "Unmodified `import SwiftUI` DropInSampleView", "tepui_demo_create_android_dropin_session"),
 )
 
 internal const val DefaultDemoSessionFactory = "tepui_demo_create_android_showcase_session"

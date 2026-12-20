@@ -219,6 +219,14 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var isPresented: Bool?
     public var alertTitle: String?
     public var alertMessage: String?
+    public var keyboardType: String?
+    public var autocapitalization: String?
+    public var isMultiline: Bool?
+    public var rotationDegrees: Double?
+    public var scaleX: Double?
+    public var scaleY: Double?
+    public var offsetX: Double?
+    public var offsetY: Double?
 
     public init() {}
 }

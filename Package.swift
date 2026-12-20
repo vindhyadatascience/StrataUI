@@ -19,6 +19,13 @@ var tepCoreSwiftSettings: [SwiftSetting] = []
 if includeSwiftUIShim {
     tepCoreDependencies.append("TepPreviewMacros")
     tepCoreSwiftSettings.append(.define("TEPUI_PREVIEW_MACROS"))
+} else {
+    tepCoreDependencies.append(
+        .target(name: "TepPreviewMacros", condition: .when(platforms: [.android, .windows, .linux]))
+    )
+    tepCoreSwiftSettings.append(
+        .define("TEPUI_PREVIEW_MACROS", .when(platforms: [.android, .windows, .linux]))
+    )
 }
 
 var tepGTKDependencies: [Target.Dependency] = ["TepCore"]
@@ -28,10 +35,11 @@ tepGTKDependencies.append(.target(name: "CGTK4Adwaita", condition: .when(platfor
 
 var dropInSampleDependencies: [Target.Dependency] = [
     .target(name: "TepUI", condition: .when(platforms: [.android, .windows, .linux])),
+    .target(name: "TepCombine", condition: .when(platforms: [.android, .windows, .linux])),
 ]
 var dropInSampleSwiftSettings: [SwiftSetting] = [
     .unsafeFlags(
-        ["-module-alias", "SwiftUI=TepUI"],
+        ["-module-alias", "SwiftUI=TepUI", "-module-alias", "Combine=TepCombine"],
         .when(platforms: [.android, .windows, .linux])
     ),
 ]
@@ -143,8 +151,17 @@ var packageTargets: [Target] = [
     // and `tepui_demo_create_*`) for end-to-end P/Invoke (Windows) and JNI (Linux/Android) tests.
     .target(
         name: "TepApp",
-        dependencies: ["TepCore", "TepWinUI", "TepAndroid"],
+        dependencies: [
+            "TepCore",
+            "TepWinUI",
+            "TepAndroid",
+            .target(name: "DropInSwiftUISample", condition: .when(platforms: [.android, .windows, .linux])),
+        ],
         path: "Examples/TepNativeDemo"
+    ),
+    .macro(
+        name: "TepPreviewMacros",
+        path: "Sources/TepPreviewMacros"
     ),
     .testTarget(
         name: "TepCoreTests",
@@ -154,12 +171,6 @@ var packageTargets: [Target] = [
 ]
 
 if includeSwiftUIShim {
-    packageTargets.append(
-        .macro(
-            name: "TepPreviewMacros",
-            path: "Sources/TepPreviewMacros"
-        )
-    )
     packageTargets.append(
         .target(
             name: "SwiftUI",
@@ -200,6 +211,7 @@ packageTargets.append(
 
 var packageProducts: [Product] = [
     .library(name: "TepUI", targets: ["TepUI"]),
+    .library(name: "TepCombine", targets: ["TepCombine"]),
     .library(name: "TepCore", targets: ["TepCore"]),
     .library(name: "TepAdaptive", targets: ["TepAdaptive"]),
     .library(name: "TepWinUI", targets: ["TepWinUI"]),

@@ -175,6 +175,14 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let commandMenuRole: String?
     public let acceleratorKey: String?
     public let acceleratorModifiers: [String]?
+    public let keyboardType: String?
+    public let autocapitalization: String?
+    public let isMultiline: Bool?
+    public let rotationDegrees: Double?
+    public let scaleX: Double?
+    public let scaleY: Double?
+    public let offsetX: Double?
+    public let offsetY: Double?
 
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
@@ -310,6 +318,14 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.acceleratorModifiers = p.keyboardShortcut.map {
             Self.androidAcceleratorModifiers(from: $0.modifiers)
         }
+        self.keyboardType = p.keyboardType
+        self.autocapitalization = p.autocapitalization
+        self.isMultiline = p.isMultiline
+        self.rotationDegrees = p.rotationDegrees
+        self.scaleX = p.scaleX
+        self.scaleY = p.scaleY
+        self.offsetX = p.offsetX
+        self.offsetY = p.offsetY
     }
 
     static func androidAcceleratorModifiers(from modifiers: EventModifiers) -> [String] {

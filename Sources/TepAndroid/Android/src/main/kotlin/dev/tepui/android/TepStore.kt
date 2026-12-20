@@ -165,6 +165,14 @@ data class TepWidgetNode(
     val commandMenuRole: String? = null,
     val acceleratorKey: String? = null,
     val acceleratorModifiers: List<String> = emptyList(),
+    val keyboardType: String? = null,
+    val autocapitalization: String? = null,
+    val isMultiline: Boolean = false,
+    val rotationDegrees: Float? = null,
+    val scaleX: Float? = null,
+    val scaleY: Float? = null,
+    val offsetXDp: Float? = null,
+    val offsetYDp: Float? = null,
     val children: List<Long> = emptyList(),
 )
 
@@ -425,6 +433,14 @@ class TepStore {
             commandMenuRole = obj.optStringOrNull("commandMenuRole"),
             acceleratorKey = obj.optStringOrNull("acceleratorKey"),
             acceleratorModifiers = acceleratorModifiers,
+            keyboardType = obj.optStringOrNull("keyboardType"),
+            autocapitalization = obj.optStringOrNull("autocapitalization"),
+            isMultiline = obj.optBoolean("isMultiline", false),
+            rotationDegrees = if (obj.has("rotationDegrees")) obj.optDouble("rotationDegrees").toFloat() else null,
+            scaleX = if (obj.has("scaleX")) obj.optDouble("scaleX").toFloat() else null,
+            scaleY = if (obj.has("scaleY")) obj.optDouble("scaleY").toFloat() else null,
+            offsetXDp = if (obj.has("offsetX")) obj.optDouble("offsetX").toFloat() else null,
+            offsetYDp = if (obj.has("offsetY")) obj.optDouble("offsetY").toFloat() else null,
             children = existingChildren,
         )
     }

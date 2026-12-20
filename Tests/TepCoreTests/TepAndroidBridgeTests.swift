@@ -817,6 +817,85 @@ struct TepAndroidBridgeTests {
         #expect(landscapeBatch.mutations.contains { $0.widget?.text == "Size: R/C Count:1" })
     }
 
+    @Test("Pass 8 Android wire encodes keyboardType, autocapitalization, multiline TextField(axis:), transforms, fullScreenCover, and non-Sendable Button callbacks")
+    func pass8DropInModifiersAndTransformsEncodeOnAndroidWire() throws {
+        struct Pass8Probe: View {
+            @State private var amount = ""
+            @State private var notes = ""
+            @State private var showCover = false
+            let onConfirm: () -> Void
+
+            var body: some View {
+                VStack {
+                    TextField("Amount", text: $amount)
+                        .keyboardType(.decimalPad)
+                        .textInputAutocapitalization(.never)
+                    TextField("Notes", text: $notes, axis: .vertical)
+                        .autocapitalization(.words)
+                        .lineLimit(4)
+                    Text("Rotated Badge")
+                        .rotationEffect(.degrees(15))
+                        .scaleEffect(x: 1.2, y: 0.9)
+                        .offset(x: 8, y: -4)
+                        .redacted(reason: .placeholder)
+                        .privacySensitive()
+                        .layoutPriority(1)
+                        .blur(radius: 0)
+                        .sensoryFeedback(.success, trigger: showCover)
+                    Button(action: onConfirm) {
+                        Text("Confirm")
+                    }
+                    .focusSection()
+                }
+                .navigationBarBackButtonHidden(true)
+                .toolbarTitleDisplayMode(.inline)
+                .fullScreenCover(isPresented: $showCover) {
+                    Text("Cover Body")
+                }
+            }
+        }
+
+        var confirmed = false
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            Pass8Probe { confirmed = true }
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let rawPtr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: rawPtr)
+        tepui_android_string_free(rawPtr)
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let amountField = try #require(widgets.first { $0.placeholder == "Amount" })
+        #expect(amountField.keyboardType == "decimalPad")
+        #expect(amountField.autocapitalization == "never")
+        #expect(amountField.isMultiline == nil)
+
+        let notesField = try #require(widgets.first { $0.placeholder == "Notes" })
+        #expect(notesField.isMultiline == true)
+        #expect(notesField.autocapitalization == "words")
+        #expect(notesField.lineLimit == 4)
+
+        let rotated = try #require(widgets.first { $0.text == "Rotated Badge" })
+        #expect(abs((rotated.rotationDegrees ?? 0) - 15) < 0.001)
+        #expect(rotated.scaleX == 1.2)
+        #expect(rotated.scaleY == 0.9)
+        #expect(rotated.offsetX == 8)
+        #expect(rotated.offsetY == -4)
+
+        #expect(widgets.contains { $0.kind == "sheet" })
+
+        let confirmButton = try #require(batch.mutations.first { $0.widget?.kind == "button" })
+        let clickEvent = try String(
+            decoding: JSONEncoder().encode(WireInboundEvent(type: .click, handle: try #require(confirmButton.handle))),
+            as: UTF8.self
+        )
+        let clickPtr = try #require(clickEvent.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        tepui_android_string_free(clickPtr)
+        #expect(confirmed == true)
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through TepAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {
