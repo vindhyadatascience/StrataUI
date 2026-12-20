@@ -34,16 +34,17 @@ Also implied by the cases above, and checked on WinUI:
 
 | Case | WinUI 3 | Android phone | Android tablet | Android desktop |
 | --- | --- | --- | --- | --- |
-| `layout.spacer.push-trailing` | pass | pass (verified on device) | not run | not run |
-| `layout.spacer.center-between` | pass | pass (verified on device) | not run | not run |
-| `layout.flexible.textfield-fills-row` | pass | pass (verified on device) | not run | not run |
-| `layout.flexible.equal-max-width` | pass | pass (verified on device) | not run | not run |
-| `layout.spacer.min-length` | pass | pass (verified on device) | not run | not run |
-| `layout.spacer.push-footer` | pass | pass (verified on device) | not run | not run |
-| `layout.frame.center` | pass | pass (verified on device) | not run | not run |
-| `layout.frame.alignment` | pass | pass (verified on device) | not run | not run |
+| `layout.spacer.push-trailing` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.spacer.center-between` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.flexible.textfield-fills-row` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.flexible.equal-max-width` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.spacer.min-length` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.spacer.push-footer` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.frame.center` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.frame.alignment` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
 
-WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). Android phone
-results are verified live on Galaxy A17. On Linux GTK4, `paddingInsideFrame` and fixed-frame
-`GtkLabel` `xalign` alignment (`layout.frame.center` / `layout.frame.alignment`) are verified live
-under Xvfb in `GTK4LiveBackendTests`.
+WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). Android phone,
+tablet (`w860dp-h800dp`), and desktop (`w1280dp-h800dp`) results are verified in CI by
+`TepComposeConformanceTest` (Robolectric + Compose UI Test) and live on Galaxy A17. On Linux
+GTK4, `paddingInsideFrame` and fixed-frame `GtkLabel` `xalign` alignment (`layout.frame.center` /
+`layout.frame.alignment`) are verified live under Xvfb in `GTK4LiveBackendTests`.

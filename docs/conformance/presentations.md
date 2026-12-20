@@ -31,12 +31,12 @@ Per-form-factor expectations, where SwiftUI itself differs:
 
 | Case | WinUI 3 | Android phone | Android tablet | Android desktop |
 | --- | --- | --- | --- | --- |
-| `present.inline-free` | pass | pass (verified on device) | not run | not run |
-| `present.alert.actions` | pass | pass (verified on device; `Status: deleted`) | not run | not run |
-| `present.alert.escape` | pass | pass (verified on device; Back dismisses & reopens) | not run | not run |
-| `present.confirmation.many-choices` | pass | pass (verified on device; bottom sheet → `Status: Green`) | not run | not run |
-| `present.sheet.dismiss` | pass | pass (verified on device; `Done` + Back → `Sheet dismissals: 2`) | not run | not run |
-| `present.popover.anchor` | pass | pass (verified on device; bottom sheet → `Popover: closed` on Back) | not run | not run |
+| `present.inline-free` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `present.alert.actions` | pass | pass (device + Robolectric `w360dp`; `Status: deleted`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `present.alert.escape` | pass | pass (device + Robolectric `w360dp`; Esc/Back dismisses) | pass (Robolectric `w860dp`; Esc dismisses) | pass (Robolectric `w1280dp`; Esc dismisses) |
+| `present.confirmation.many-choices` | pass | pass (device + Robolectric `w360dp`; bottom sheet) | pass (Robolectric `w860dp`; centered dialog) | pass (Robolectric `w1280dp`; centered dialog) |
+| `present.sheet.dismiss` | pass | pass (device + Robolectric `w360dp`; bottom sheet + Esc) | pass (verified at 832dp + Robolectric `w860dp`; centered dialog + Esc) | pass (Robolectric `w1280dp`; centered dialog <= 560dp + Esc) |
+| `present.popover.anchor` | pass | pass (device + Robolectric `w360dp`; bottom sheet + Esc) | pass (verified at 832dp + Robolectric `w860dp`; anchored popup + Esc) | pass (Robolectric `w1280dp`; anchored popup <= 420dp + Esc) |
 
 Notes for Android:
 - Presentation nodes register a dismiss click action in TepCore, and `TepComposeHost` filters the alert message `Text` out of action buttons via `filterAlertActionChildren`, so `present.alert.actions`, `present.alert.escape`, `present.confirmation.many-choices`, `present.sheet.dismiss`, and `present.popover.anchor` all pass live on Android phone.

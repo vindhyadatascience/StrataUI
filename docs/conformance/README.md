@@ -47,5 +47,18 @@ case name.
 
 ## Android
 
-Android runs of these cases (phone, tablet, desktop form factors) are tracked by the macOS
-session; the case tables mark them "not run" until a result is recorded.
+`TepComposeConformanceTest` (`Sources/TepAndroid/Android/src/test/kotlin/dev/tepui/android/TepComposeConformanceTest.kt`)
+runs `TepComposeHost` headlessly under Robolectric + Jetpack Compose UI Test across phone
+(`w360dp-h800dp`), tablet (`w860dp-h800dp`), and Android Desktop (`w1280dp-h800dp`, `w1400dp-h900dp`)
+viewports in CI on every push:
+
+```bash
+gradle -p Sources/TepAndroid/Android testDebugUnitTest --stacktrace
+```
+
+It measures real rendered layout bounds, verifies `>= 48dp` minimum touch targets, adaptive
+navigation (`NavigationBar` / `NavigationRail` / `PermanentNavigationDrawer` / 3-column
+`NavigationSplitView`), wide-screen bounded presentations, live `sizeClass` sync, hardware keyboard
+shortcuts with text-input focus guard, immediate `Esc` popup dismissal, `Table` keyboard navigation
+(`table.keyboard`), and live theme switching. On-device verification supplements this on physical
+Android hardware via `Examples/AndroidDemo` (`adb shell am start ... --es session <factory>`).

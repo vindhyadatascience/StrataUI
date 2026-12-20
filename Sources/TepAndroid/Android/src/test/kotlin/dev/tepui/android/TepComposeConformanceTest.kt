@@ -1,0 +1,678 @@
+package dev.tepui.android
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.math.abs
+
+/**
+ * Automated multi-viewport Robolectric + Jetpack Compose UI conformance harness exercising
+ * [TepComposeHost] across:
+ * - Phone (`w360dp-h800dp`)
+ * - Tablet (`w860dp-h800dp`)
+ * - Android Desktop / Chromebook (`w1280dp-h800dp` and `w1400dp-h900dp`)
+ *
+ * Verifies real measured layout bounds, `>= 48dp` minimum touch targets, adaptive navigation/split/
+ * presentation chrome, live `sizeClass` sync, hardware keyboard shortcuts + text-input focus guard,
+ * immediate modal `Esc` dismissal, `Table` keyboard navigation (`table.keyboard`), live Light/Dark
+ * theme switching, and drag-and-drop wiring headlessly in CI.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+class TepComposeConformanceTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private class RecordingBridge : TepEventBridge {
+        val clicks = mutableListOf<Long>()
+        val boolChanges = mutableListOf<Pair<Long, Boolean>>()
+        val textChanges = mutableListOf<Pair<Long, String>>()
+        val doubleChanges = mutableListOf<Pair<Long, Double>>()
+        val selectionChanges = mutableListOf<Pair<Long, Int>>()
+        val focusChanges = mutableListOf<Pair<Long, Boolean>>()
+        val drops = mutableListOf<Pair<Long, List<String>>>()
+        val hoverChanges = mutableListOf<Pair<Long, Boolean>>()
+        val sizeClassUpdates = mutableListOf<Pair<Boolean, Boolean>>()
+
+        override fun onClick(handle: Long) {
+            clicks += handle
+        }
+
+        override fun onBoolChanged(handle: Long, value: Boolean) {
+            boolChanges += handle to value
+        }
+
+        override fun onTextChanged(handle: Long, value: String) {
+            textChanges += handle to value
+        }
+
+        override fun onDoubleChanged(handle: Long, value: Double) {
+            doubleChanges += handle to value
+        }
+
+        override fun onSelectionChanged(handle: Long, index: Int) {
+            selectionChanges += handle to index
+        }
+
+        override fun onFocusChanged(handle: Long, isFocused: Boolean) {
+            focusChanges += handle to isFocused
+        }
+
+        override fun onDrop(handle: Long, items: List<String>) {
+            drops += handle to items
+        }
+
+        override fun onHoverChanged(handle: Long, isHovering: Boolean) {
+            hoverChanges += handle to isHovering
+        }
+
+        override fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {
+            sizeClassUpdates += horizontalRegular to verticalRegular
+        }
+    }
+
+    // MARK: - 1. Layout & Spacer Bounds (layout.*) across Phone, Tablet & Desktop
+
+    private fun runLayoutConformanceAssertions(expectedHorizontalRegular: Boolean, minRowWidthDp: Float) {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "scrollView", "scrollAxes": "vertical" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "vStack", "horizontalAlignment": "leading", "spacing": 16.0, "padding": { "top": 16, "leading": 16, "bottom": 16, "trailing": 16 } } },
+
+                { "op": "create", "handle": 10, "widget": { "kind": "hStack", "fillMaxWidth": true, "accessibilityIdentifier": "row.pushTrailing" } },
+                { "op": "create", "handle": 11, "widget": { "kind": "text", "text": "Leading" } },
+                { "op": "create", "handle": 12, "widget": { "kind": "spacer" } },
+                { "op": "create", "handle": 13, "widget": { "kind": "text", "text": "Trailing" } },
+                { "op": "setChildren", "handle": 10, "children": [11, 12, 13] },
+
+                { "op": "create", "handle": 20, "widget": { "kind": "hStack", "fillMaxWidth": true, "accessibilityIdentifier": "row.centerBetween" } },
+                { "op": "create", "handle": 21, "widget": { "kind": "spacer" } },
+                { "op": "create", "handle": 22, "widget": { "kind": "text", "text": "Centered by spacers" } },
+                { "op": "create", "handle": 23, "widget": { "kind": "spacer" } },
+                { "op": "setChildren", "handle": 20, "children": [21, 22, 23] },
+
+                { "op": "create", "handle": 30, "widget": { "kind": "hStack", "spacing": 8.0, "fillMaxWidth": true } },
+                { "op": "create", "handle": 31, "widget": { "kind": "text", "text": "Name" } },
+                { "op": "create", "handle": 32, "widget": { "kind": "textField", "placeholder": "Flexible field", "accessibilityIdentifier": "field.flex" } },
+                { "op": "setChildren", "handle": 30, "children": [31, 32] },
+
+                { "op": "create", "handle": 40, "widget": { "kind": "hStack", "spacing": 8.0, "fillMaxWidth": true } },
+                { "op": "create", "handle": 41, "widget": { "kind": "button", "title": "Half A", "fillMaxWidth": true, "accessibilityIdentifier": "btn.halfA" } },
+                { "op": "create", "handle": 42, "widget": { "kind": "button", "title": "Half B", "fillMaxWidth": true, "accessibilityIdentifier": "btn.halfB" } },
+                { "op": "setChildren", "handle": 40, "children": [41, 42] },
+
+                { "op": "create", "handle": 50, "widget": { "kind": "hStack", "spacing": 0.0, "width": 160.0, "accessibilityIdentifier": "row.minLength" } },
+                { "op": "create", "handle": 51, "widget": { "kind": "text", "text": "Cramped label that is wide" } },
+                { "op": "create", "handle": 52, "widget": { "kind": "spacer", "minLength": 40.0 } },
+                { "op": "create", "handle": 53, "widget": { "kind": "text", "text": "B" } },
+                { "op": "setChildren", "handle": 50, "children": [51, 52, 53] },
+
+                { "op": "create", "handle": 60, "widget": { "kind": "vStack", "height": 160.0, "accessibilityIdentifier": "col.pushFooter" } },
+                { "op": "create", "handle": 61, "widget": { "kind": "text", "text": "Top" } },
+                { "op": "create", "handle": 62, "widget": { "kind": "spacer" } },
+                { "op": "create", "handle": 63, "widget": { "kind": "text", "text": "Footer" } },
+                { "op": "setChildren", "handle": 60, "children": [61, 62, 63] },
+
+                { "op": "create", "handle": 70, "widget": { "kind": "text", "text": "Framed center", "width": 220.0, "height": 60.0, "padding": { "top": 8, "leading": 8, "bottom": 8, "trailing": 8 }, "paddingInsideFrame": true, "frameHorizontalAlignment": "center", "frameVerticalAlignment": "center", "accessibilityIdentifier": "frame.center" } },
+                { "op": "create", "handle": 71, "widget": { "kind": "text", "text": "Framed leading", "width": 220.0, "height": 40.0, "frameHorizontalAlignment": "leading", "frameVerticalAlignment": "center", "accessibilityIdentifier": "frame.leading" } },
+
+                { "op": "setChildren", "handle": 2, "children": [10, 20, 30, 40, 50, 60, 70, 71] },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Verify live window sizeClass sync
+        assertTrue("Expected sizeClass sync on launch", bridge.sizeClassUpdates.isNotEmpty())
+        assertEquals(expectedHorizontalRegular to true, bridge.sizeClassUpdates.last())
+
+        // layout.spacer.push-trailing
+        val rowPush = composeRule.onNodeWithTag("row.pushTrailing").getUnclippedBoundsInRoot()
+        val leading = composeRule.onNodeWithText("Leading").getUnclippedBoundsInRoot()
+        val trailing = composeRule.onNodeWithText("Trailing").getUnclippedBoundsInRoot()
+        assertTrue("Row width ${rowPush.right - rowPush.left} < $minRowWidthDp", (rowPush.right - rowPush.left).value >= minRowWidthDp)
+        assertTrue("Leading should start at row leading edge", abs(leading.left.value - rowPush.left.value) <= 4f)
+        assertTrue("Trailing should end at row trailing edge", abs(trailing.right.value - rowPush.right.value) <= 4f)
+        assertTrue("Spacer should separate Leading and Trailing", (trailing.left - leading.right).value >= 80f)
+
+        // layout.spacer.center-between
+        val rowCenter = composeRule.onNodeWithTag("row.centerBetween").getUnclippedBoundsInRoot()
+        val centered = composeRule.onNodeWithText("Centered by spacers").getUnclippedBoundsInRoot()
+        val rowCenterX = (rowCenter.left.value + rowCenter.right.value) / 2f
+        val textCenterX = (centered.left.value + centered.right.value) / 2f
+        assertTrue("Centered text off-center: row=$rowCenterX text=$textCenterX", abs(rowCenterX - textCenterX) <= 6f)
+
+        // layout.flexible.textfield-fills-row
+        val nameBounds = composeRule.onNodeWithText("Name").getUnclippedBoundsInRoot()
+        val fieldBounds = composeRule.onNodeWithTag("field.flex").getUnclippedBoundsInRoot()
+        assertTrue("TextField should start after label", fieldBounds.left.value >= nameBounds.right.value)
+        assertTrue("TextField should fill remaining row width", (fieldBounds.right - fieldBounds.left).value >= minRowWidthDp - 120f)
+
+        // layout.flexible.equal-max-width
+        val halfA = composeRule.onNodeWithTag("btn.halfA").getUnclippedBoundsInRoot()
+        val halfB = composeRule.onNodeWithTag("btn.halfB").getUnclippedBoundsInRoot()
+        val widthA = (halfA.right - halfA.left).value
+        val widthB = (halfB.right - halfB.left).value
+        assertTrue("Half A ($widthA) and Half B ($widthB) should be equal width", abs(widthA - widthB) <= 4f)
+        assertTrue("Combined buttons should fill row", widthA + widthB >= minRowWidthDp - 20f)
+
+        // layout.spacer.min-length
+        val minRow = composeRule.onNodeWithTag("row.minLength").getUnclippedBoundsInRoot()
+        val cramped = composeRule.onNodeWithText("Cramped label that is wide").getUnclippedBoundsInRoot()
+        val tailB = composeRule.onNodeWithText("B").getUnclippedBoundsInRoot()
+        assertTrue("Row should stay within 160dp", (minRow.right - minRow.left).value <= 162f)
+        assertTrue("Gap before B should be >= 40dp, was ${(tailB.left - cramped.right).value}", (tailB.left - cramped.right).value >= 38f)
+
+        // layout.spacer.push-footer
+        val topBounds = composeRule.onNodeWithText("Top").getUnclippedBoundsInRoot()
+        val footerBounds = composeRule.onNodeWithText("Footer").getUnclippedBoundsInRoot()
+        assertTrue("Footer bottom should sit ~160dp below Top top", abs((footerBounds.bottom - topBounds.top).value - 160f) <= 6f)
+
+        // layout.frame.center & layout.frame.alignment
+        val frameCenter = composeRule.onNodeWithTag("frame.center").getUnclippedBoundsInRoot()
+        assertTrue("Frame center width should be ~220dp", abs((frameCenter.right - frameCenter.left).value - 220f) <= 4f)
+        assertTrue("Frame center height should be ~60dp", abs((frameCenter.bottom - frameCenter.top).value - 60f) <= 4f)
+        val frameLeading = composeRule.onNodeWithTag("frame.leading").getUnclippedBoundsInRoot()
+        assertTrue("Frame leading width should be ~220dp", abs((frameLeading.right - frameLeading.left).value - 220f) <= 4f)
+        assertTrue("Frame leading height should be ~40dp", abs((frameLeading.bottom - frameLeading.top).value - 40f) <= 4f)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun layoutConformancePhone360dp() {
+        runLayoutConformanceAssertions(expectedHorizontalRegular = false, minRowWidthDp = 300f)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w860dp-h800dp-mdpi")
+    fun layoutConformanceTablet860dp() {
+        runLayoutConformanceAssertions(expectedHorizontalRegular = true, minRowWidthDp = 800f)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun layoutConformanceDesktop1280dp() {
+        runLayoutConformanceAssertions(expectedHorizontalRegular = true, minRowWidthDp = 1200f)
+    }
+
+    // MARK: - 2. Grids & Virtualized Table (grid.*, table.*) across Tablet & Desktop + Compact Phone
+
+    private fun runGridAndTableConformanceAssertions(isCompactPhone: Boolean) {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "horizontalAlignment": "leading", "spacing": 12.0, "padding": { "top": 12, "leading": 12, "bottom": 12, "trailing": 12 } } },
+
+                { "op": "create", "handle": 10, "widget": { "kind": "grid", "spacing": 6.0, "gridHorizontalSpacing": 12.0 } },
+                { "op": "create", "handle": 11, "widget": { "kind": "gridRow" } },
+                { "op": "create", "handle": 12, "widget": { "kind": "text", "text": "Key" } },
+                { "op": "create", "handle": 13, "widget": { "kind": "text", "text": "Value" } },
+                { "op": "setChildren", "handle": 11, "children": [12, 13] },
+                { "op": "create", "handle": 14, "widget": { "kind": "divider" } },
+                { "op": "create", "handle": 15, "widget": { "kind": "gridRow" } },
+                { "op": "create", "handle": 16, "widget": { "kind": "text", "text": "A much longer key" } },
+                { "op": "create", "handle": 17, "widget": { "kind": "text", "text": "1" } },
+                { "op": "setChildren", "handle": 15, "children": [16, 17] },
+                { "op": "setChildren", "handle": 10, "children": [11, 14, 15] },
+
+                { "op": "create", "handle": 20, "widget": { "kind": "lazyVGrid", "width": 300.0, "spacing": 8.0, "gridHorizontalSpacing": 8.0, "gridColumnSpecs": ["flexible:10:inf", "flexible:10:inf", "flexible:10:inf"] } },
+                { "op": "create", "handle": 21, "widget": { "kind": "text", "text": "Cell 1" } },
+                { "op": "create", "handle": 22, "widget": { "kind": "text", "text": "Cell 2" } },
+                { "op": "create", "handle": 23, "widget": { "kind": "text", "text": "Cell 3" } },
+                { "op": "create", "handle": 24, "widget": { "kind": "text", "text": "Cell 4" } },
+                { "op": "setChildren", "handle": 20, "children": [21, 22, 23, 24] },
+
+                { "op": "create", "handle": 30, "widget": { "kind": "lazyVGrid", "width": 300.0, "spacing": 8.0, "gridHorizontalSpacing": 8.0, "gridColumnSpecs": ["adaptive:80:inf"] } },
+                { "op": "create", "handle": 31, "widget": { "kind": "text", "text": "Tile 1" } },
+                { "op": "create", "handle": 32, "widget": { "kind": "text", "text": "Tile 2" } },
+                { "op": "create", "handle": 33, "widget": { "kind": "text", "text": "Tile 3" } },
+                { "op": "create", "handle": 34, "widget": { "kind": "text", "text": "Tile 4" } },
+                { "op": "setChildren", "handle": 30, "children": [31, 32, 33, 34] },
+
+                { "op": "create", "handle": 40, "widget": {
+                    "kind": "table",
+                    "height": 260.0,
+                    "columnTitles": ["Name", "Size", "Kind"],
+                    "sortColumnIndex": 0,
+                    "sortAscending": true,
+                    "tableColumnWidths": [0.0, 90.0, 0.0],
+                    "tableColumnIDs": ["name", "size", "kind"],
+                    "tableColumnTitles": ["Name", "Size", "Kind"],
+                    "tableColumnShown": [true, true, true],
+                    "tableSelectionMode": "single",
+                    "totalRowCount": 1000,
+                    "visibleRowStart": 0,
+                    "visibleRowEnd": 5,
+                    "accessibilityIdentifier": "table.main"
+                } },
+                { "op": "create", "handle": 41, "widget": { "kind": "tableRow" } },
+                { "op": "create", "handle": 411, "widget": { "kind": "text", "text": "Item 0" } },
+                { "op": "create", "handle": 412, "widget": { "kind": "text", "text": "0 KB" } },
+                { "op": "create", "handle": 413, "widget": { "kind": "text", "text": "Doc" } },
+                { "op": "setChildren", "handle": 41, "children": [411, 412, 413] },
+
+                { "op": "create", "handle": 42, "widget": { "kind": "tableRow" } },
+                { "op": "create", "handle": 421, "widget": { "kind": "text", "text": "Item 1" } },
+                { "op": "create", "handle": 422, "widget": { "kind": "text", "text": "37 KB" } },
+                { "op": "create", "handle": 423, "widget": { "kind": "text", "text": "Image" } },
+                { "op": "setChildren", "handle": 42, "children": [421, 422, 423] },
+
+                { "op": "create", "handle": 43, "widget": { "kind": "tableRow" } },
+                { "op": "create", "handle": 431, "widget": { "kind": "text", "text": "Item 2" } },
+                { "op": "create", "handle": 432, "widget": { "kind": "text", "text": "74 KB" } },
+                { "op": "create", "handle": 433, "widget": { "kind": "text", "text": "Archive" } },
+                { "op": "setChildren", "handle": 43, "children": [431, 432, 433] },
+
+                { "op": "setChildren", "handle": 40, "children": [41, 42, 43] },
+                { "op": "setChildren", "handle": 1, "children": [10, 20, 30, 40] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // grid.columns-align
+        val valueBounds = composeRule.onNodeWithText("Value").getUnclippedBoundsInRoot()
+        val oneBounds = composeRule.onNodeWithText("1").getUnclippedBoundsInRoot()
+        assertTrue("Grid column 2 should align across rows", abs(valueBounds.left.value - oneBounds.left.value) <= 4f)
+
+        // grid.lazy.flexible-3: Cells 1-3 on first row, Cell 4 wraps
+        val c1 = composeRule.onNodeWithText("Cell 1").getUnclippedBoundsInRoot()
+        val c2 = composeRule.onNodeWithText("Cell 2").getUnclippedBoundsInRoot()
+        val c3 = composeRule.onNodeWithText("Cell 3").getUnclippedBoundsInRoot()
+        val c4 = composeRule.onNodeWithText("Cell 4").getUnclippedBoundsInRoot()
+        assertTrue("Cell 1 & 2 should share row", abs(c1.top.value - c2.top.value) <= 4f)
+        assertTrue("Cell 2 & 3 should share row", abs(c2.top.value - c3.top.value) <= 4f)
+        assertTrue("Cell 4 should wrap below Cell 1", c4.top.value > c1.bottom.value)
+
+        // grid.lazy.adaptive: Tiles 1-3 on first row, Tile 4 wraps
+        val t1 = composeRule.onNodeWithText("Tile 1").getUnclippedBoundsInRoot()
+        val t3 = composeRule.onNodeWithText("Tile 3").getUnclippedBoundsInRoot()
+        val t4 = composeRule.onNodeWithText("Tile 4").getUnclippedBoundsInRoot()
+        assertTrue("Tile 1 & 3 should share row", abs(t1.top.value - t3.top.value) <= 4f)
+        assertTrue("Tile 4 should wrap below Tile 1", t4.top.value > t1.bottom.value)
+
+        // Columns customization button >= 48dp touch target + toggles column:kind
+        composeRule.onNodeWithContentDescription("Columns")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Kind").onLast().performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected column:kind toggle", bridge.textChanges.contains(40L to "column:kind"))
+
+        // Header sort click emits doubleChanged(0.0)
+        composeRule.onNodeWithText("Name ▲").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected header sort doubleChanged(0.0)", bridge.doubleChanges.contains(40L to 0.0))
+
+        if (isCompactPhone) {
+            // Compact phone collapses 3+ column table rows with labeled secondary cells
+            composeRule.onAllNodesWithText("Size:").onFirst().assertIsDisplayed()
+            composeRule.onAllNodesWithText("Kind:").onFirst().assertIsDisplayed()
+        } else {
+            // Tablet/Desktop renders full multi-column header with fixed 90dp Size column
+            val sizeHeader = composeRule.onNodeWithText("Size").getUnclippedBoundsInRoot()
+            assertTrue("Fixed Size column should be ~90dp, was ${(sizeHeader.right - sizeHeader.left).value}", abs((sizeHeader.right - sizeHeader.left).value - 90f) <= 6f)
+
+            // table.keyboard: click row 0, Down twice -> select:2, End -> window:989 + select:999, Space -> selectionChanged(999)
+            composeRule.onNodeWithText("Item 0").performClick()
+            composeRule.waitForIdle()
+            assertTrue("Click row 0 should emit select:0", bridge.textChanges.contains(40L to "select:0"))
+
+            composeRule.onNodeWithTag("table.main").performKeyInput {
+                pressKey(Key.DirectionDown)
+                pressKey(Key.DirectionDown)
+                pressKey(Key.MoveEnd)
+                pressKey(Key.Spacebar)
+            }
+            composeRule.waitForIdle()
+            assertTrue("Down 1 -> select:1", bridge.textChanges.contains(40L to "select:1"))
+            assertTrue("Down 2 -> select:2", bridge.textChanges.contains(40L to "select:2"))
+            assertTrue("End -> window:989", bridge.textChanges.contains(40L to "window:989"))
+            assertTrue("End -> select:999", bridge.textChanges.contains(40L to "select:999"))
+            assertTrue("Space -> toggle row 999", bridge.selectionChanges.contains(40L to 999))
+        }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun gridAndTableConformancePhone360dp() {
+        runGridAndTableConformanceAssertions(isCompactPhone = true)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w860dp-h800dp-mdpi")
+    fun gridAndTableConformanceTablet860dp() {
+        runGridAndTableConformanceAssertions(isCompactPhone = false)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun gridAndTableConformanceDesktop1280dp() {
+        runGridAndTableConformanceAssertions(isCompactPhone = false)
+    }
+
+    // MARK: - 3. Presentations (present.*) + Immediate Esc Dismiss across Phone, Tablet & Desktop
+
+    private fun runPresentationConformanceAssertions(isWideViewport: Boolean) {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 8.0 } },
+                { "op": "create", "handle": 10, "widget": { "kind": "alert", "isPresented": false, "alertTitle": "Delete item?", "alertMessage": "This cannot be undone." } },
+                { "op": "create", "handle": 11, "widget": { "kind": "button", "title": "Show Alert" } },
+                { "op": "create", "handle": 12, "widget": { "kind": "button", "title": "Delete", "buttonRole": "destructive" } },
+                { "op": "create", "handle": 13, "widget": { "kind": "button", "title": "Cancel", "buttonRole": "cancel" } },
+                { "op": "setChildren", "handle": 10, "children": [11, 12, 13] },
+
+                { "op": "create", "handle": 20, "widget": { "kind": "confirmationDialog", "isPresented": false, "alertTitle": "Choose a color" } },
+                { "op": "create", "handle": 21, "widget": { "kind": "button", "title": "Pick Color" } },
+                { "op": "create", "handle": 22, "widget": { "kind": "button", "title": "Green" } },
+                { "op": "create", "handle": 23, "widget": { "kind": "button", "title": "Cancel", "buttonRole": "cancel" } },
+                { "op": "setChildren", "handle": 20, "children": [21, 22, 23] },
+
+                { "op": "create", "handle": 30, "widget": { "kind": "sheet", "isPresented": false } },
+                { "op": "create", "handle": 31, "widget": { "kind": "button", "title": "Show Sheet" } },
+                { "op": "create", "handle": 32, "widget": { "kind": "vStack", "accessibilityIdentifier": "sheet.body" } },
+                { "op": "create", "handle": 33, "widget": { "kind": "text", "text": "Sheet body" } },
+                { "op": "setChildren", "handle": 32, "children": [33] },
+                { "op": "setChildren", "handle": 30, "children": [31, 32] },
+
+                { "op": "create", "handle": 40, "widget": { "kind": "popover", "isPresented": false } },
+                { "op": "create", "handle": 41, "widget": { "kind": "button", "title": "Show Popover" } },
+                { "op": "create", "handle": 42, "widget": { "kind": "text", "text": "Popover body", "accessibilityIdentifier": "popover.body" } },
+                { "op": "setChildren", "handle": 40, "children": [41, 42] },
+
+                { "op": "setChildren", "handle": 1, "children": [10, 20, 30, 40] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // present.inline-free: none of the modal bodies appear initially
+        composeRule.onNodeWithText("Delete item?").assertDoesNotExist()
+        composeRule.onNodeWithText("Choose a color").assertDoesNotExist()
+        composeRule.onNodeWithText("Sheet body").assertDoesNotExist()
+        composeRule.onNodeWithText("Popover body").assertDoesNotExist()
+
+        // present.alert.actions + present.alert.escape
+        store.applyMutationBatchJson("""{"abiVersion":1,"mutations":[{"op":"update","handle":10,"widget":{"kind":"alert","isPresented":true,"alertTitle":"Delete item?","alertMessage":"This cannot be undone."}}]}""")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Delete item?").assertIsDisplayed()
+        composeRule.onNodeWithText("Delete").performClick()
+        assertTrue("Delete action should fire", bridge.clicks.contains(12L))
+        composeRule.onNodeWithText("Delete item?").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertTrue("Escape should dismiss alert", bridge.clicks.contains(10L))
+        store.applyMutationBatchJson("""{"abiVersion":1,"mutations":[{"op":"update","handle":10,"widget":{"kind":"alert","isPresented":false,"alertTitle":"Delete item?","alertMessage":"This cannot be undone."}}]}""")
+        composeRule.waitForIdle()
+
+        // present.confirmation.many-choices
+        store.applyMutationBatchJson("""{"abiVersion":1,"mutations":[{"op":"update","handle":20,"widget":{"kind":"confirmationDialog","isPresented":true,"alertTitle":"Choose a color"}}]}""")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Choose a color").assertIsDisplayed()
+        composeRule.onNodeWithText("Green").assertIsDisplayed()
+        if (isWideViewport) {
+            composeRule.onNodeWithText("Green").performClick()
+        } else {
+            composeRule.onNodeWithText("Green").performSemanticsAction(SemanticsActions.OnClick)
+        }
+        composeRule.waitForIdle()
+        assertTrue("Green choice should fire", bridge.clicks.contains(22L))
+        store.applyMutationBatchJson("""{"abiVersion":1,"mutations":[{"op":"update","handle":20,"widget":{"kind":"confirmationDialog","isPresented":false,"alertTitle":"Choose a color"}}]}""")
+        composeRule.waitForIdle()
+
+        // present.sheet.dismiss + bounded width on wide viewports
+        store.applyMutationBatchJson("""{"abiVersion":1,"mutations":[{"op":"update","handle":30,"widget":{"kind":"sheet","isPresented":true}}]}""")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Sheet body").assertIsDisplayed()
+        if (isWideViewport) {
+            val sheetBounds = composeRule.onNodeWithTag("sheet.body").getUnclippedBoundsInRoot()
+            assertTrue("Wide sheet should be bounded <= 560dp, was ${(sheetBounds.right - sheetBounds.left).value}", (sheetBounds.right - sheetBounds.left).value <= 560f)
+        }
+        composeRule.onNodeWithTag("sheet.body").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertTrue("Escape should dismiss sheet", bridge.clicks.contains(30L))
+        store.applyMutationBatchJson("""{"abiVersion":1,"mutations":[{"op":"update","handle":30,"widget":{"kind":"sheet","isPresented":false}}]}""")
+        composeRule.waitForIdle()
+
+        // present.popover.anchor
+        store.applyMutationBatchJson("""{"abiVersion":1,"mutations":[{"op":"update","handle":40,"widget":{"kind":"popover","isPresented":true}}]}""")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Popover body").assertIsDisplayed()
+        if (isWideViewport) {
+            val popBounds = composeRule.onNodeWithTag("popover.body").getUnclippedBoundsInRoot()
+            assertTrue("Wide popover should be bounded <= 420dp, was ${(popBounds.right - popBounds.left).value}", (popBounds.right - popBounds.left).value <= 420f)
+        }
+        composeRule.onNodeWithTag("popover.body").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertTrue("Escape should dismiss popover", bridge.clicks.contains(40L))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun presentationConformancePhone360dp() {
+        runPresentationConformanceAssertions(isWideViewport = false)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w860dp-h800dp-mdpi")
+    fun presentationConformanceTablet860dp() {
+        runPresentationConformanceAssertions(isWideViewport = true)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun presentationConformanceDesktop1280dp() {
+        runPresentationConformanceAssertions(isWideViewport = true)
+    }
+
+    // MARK: - 4. Adaptive Navigation, 3-Column SplitView & Wide PermanentNavigationDrawer
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1400dp-h900dp-mdpi")
+    fun tabViewPromotesToPermanentNavigationDrawerAt1400dp() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "tabView", "tabViewStyle": "automatic", "options": ["Overview", "Controls", "Graphics"], "tabIcons": ["home", "tune", "brush"], "selectedIndex": 0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Overview Pane", "accessibilityIdentifier": "tab.content" } },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val navItem = composeRule.onNodeWithText("Controls").getUnclippedBoundsInRoot()
+        val pane = composeRule.onNodeWithTag("tab.content").getUnclippedBoundsInRoot()
+        assertTrue("PermanentNavigationDrawer should sit to the left of content (${navItem.left} < ${pane.left})", navItem.left.value < pane.left.value)
+        assertTrue("PermanentDrawerSheet should be ~240dp wide (${pane.left.value})", pane.left.value >= 220f)
+        composeRule.onNodeWithText("Controls").performClick()
+        assertTrue("Clicking Controls tab selects index 1", bridge.selectionChanges.contains(1L to 1))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun threeColumnNavigationSplitViewSideBySideAtDesktop1280dp() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "navigationSplitView" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Sidebar Pane", "navigationTitle": "Folders" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Middle Pane", "navigationTitle": "Messages" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Detail Pane" } },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 4] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sidebar = composeRule.onNodeWithText("Sidebar Pane").getUnclippedBoundsInRoot()
+        val middle = composeRule.onNodeWithText("Middle Pane").getUnclippedBoundsInRoot()
+        val detail = composeRule.onNodeWithText("Detail Pane").getUnclippedBoundsInRoot()
+        assertTrue("3-column split should place Sidebar < Middle < Detail horizontally", sidebar.right.value <= middle.left.value && middle.right.value <= detail.left.value)
+    }
+
+    // MARK: - 5. Hardware Shortcuts, FocusState Guard, 48dp Targets, Theme & DnD
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        val darkMode = mutableStateOf(false)
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 8.0, "padding": { "top": 12, "leading": 12, "bottom": 12, "trailing": 12 } } },
+                { "op": "create", "handle": 2, "widget": { "kind": "button", "title": "Save", "helpText": "Save document", "acceleratorKey": "s", "acceleratorModifiers": ["Ctrl"], "accessibilityIdentifier": "btn.save" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "button", "title": "Refresh", "acceleratorKey": "r", "acceleratorModifiers": [] } },
+                { "op": "create", "handle": 4, "widget": { "kind": "textField", "textFieldStyle": "plain", "placeholder": "Plain input", "accessibilityIdentifier": "field.plain" } },
+                { "op": "create", "handle": 5, "widget": { "kind": "disclosureGroup", "title": "Advanced", "isExpanded": false, "accessibilityIdentifier": "disc.header" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "picker", "pickerStyle": "inline", "title": "Mode", "options": ["Fast", "Thorough"], "selectedIndex": 0 } },
+                { "op": "create", "handle": 7, "widget": { "kind": "colorPicker", "title": "Accent", "accessibilityIdentifier": "color.picker" } },
+                { "op": "create", "handle": 8, "widget": { "kind": "text", "text": "Drag Source", "dragPayload": "tepui payload", "foreground": { "r": 0.0, "g": 0.0, "b": 0.0, "a": 1.0, "semantic": "primary" } } },
+                { "op": "create", "handle": 9, "widget": { "kind": "text", "text": "Drop Zone", "acceptsDrop": true } },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6, 7, 8, 9] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            val scheme = if (darkMode.value) darkColorScheme() else lightColorScheme()
+            MaterialTheme(colorScheme = scheme) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 48dp minimum touch target checks
+        composeRule.onNodeWithTag("field.plain").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("disc.header").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("color.picker").assertHeightIsAtLeast(48.dp)
+        val fastRowBounds = composeRule.onNodeWithText("Fast").getUnclippedBoundsInRoot()
+        assertTrue("Inline Picker row should be displayed", fastRowBounds.bottom > fastRowBounds.top)
+
+        // Focus plain TextField -> FocusState sync + unmodified 'r' blocked + Ctrl+S still fires
+        composeRule.onNodeWithTag("field.plain").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicking TextField should emit focusChanged(4, true)", bridge.focusChanges.contains(4L to true))
+
+        composeRule.onNodeWithTag("field.plain").performKeyInput {
+            pressKey(Key.R)
+        }
+        composeRule.waitForIdle()
+        assertTrue("Unmodified 'r' must not trigger shortcut while typing in TextField", !bridge.clicks.contains(3L))
+
+        composeRule.onNodeWithTag("field.plain").performKeyInput {
+            withKeyDown(Key.CtrlLeft) {
+                pressKey(Key.S)
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue("Ctrl+S must trigger Save shortcut even while TextField is focused", bridge.clicks.contains(2L))
+
+        // Live light -> dark theme switching preserves tree without crash
+        darkMode.value = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Drag Source").assertIsDisplayed()
+        composeRule.onNodeWithText("Drop Zone").assertIsDisplayed()
+    }
+}

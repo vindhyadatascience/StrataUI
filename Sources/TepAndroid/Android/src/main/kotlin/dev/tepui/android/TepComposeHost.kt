@@ -438,10 +438,12 @@ private fun TepRenderNode(
                     cursorBrush = SolidColor(node.tintColor?.resolve(colorScheme) ?: colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { bridge.onClick(handle) }),
-                    modifier = fieldMod.heightIn(min = 48.dp).padding(vertical = 8.dp),
+                    modifier = fieldMod.heightIn(min = 48.dp),
                     decorationBox = { inner ->
                         Box(
-                            modifier = Modifier.heightIn(min = 32.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .padding(vertical = 8.dp),
                             contentAlignment = Alignment.CenterStart,
                         ) {
                             if (textValue.isEmpty() && !node.placeholder.isNullOrEmpty()) {
@@ -2121,7 +2123,10 @@ private fun TepRenderNode(
                             }
                         }
                     } else {
-                        ModalBottomSheet(onDismissRequest = { bridge.onClick(handle) }) {
+                        ModalBottomSheet(
+                            onDismissRequest = { bridge.onClick(handle) },
+                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                        ) {
                             val escMod = rememberImmediateEscModifier(handle, bridge)
                             Box(modifier = escMod) {
                                 TepRenderNode(sheetChild, store, bridge)
@@ -2156,7 +2161,10 @@ private fun TepRenderNode(
                             }
                         }
                     } else {
-                        ModalBottomSheet(onDismissRequest = { bridge.onClick(handle) }) {
+                        ModalBottomSheet(
+                            onDismissRequest = { bridge.onClick(handle) },
+                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                        ) {
                             val escMod = rememberImmediateEscModifier(handle, bridge)
                             Box(modifier = escMod) {
                                 TepRenderNode(popoverChild, store, bridge)
@@ -2273,7 +2281,10 @@ private fun TepRenderNode(
                             }
                         }
                     } else {
-                        ModalBottomSheet(onDismissRequest = { bridge.onClick(handle) }) {
+                        ModalBottomSheet(
+                            onDismissRequest = { bridge.onClick(handle) },
+                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                        ) {
                             val escMod = rememberImmediateEscModifier(handle, bridge)
                             ConfirmationDialogBody(escMod)
                         }
@@ -2494,10 +2505,22 @@ private fun TepWidgetNode.toComposeModifier(
             bottom = p.bottom.dp,
         )
     }
+    fun applySemantics(m: Modifier): Modifier = when {
+        accessibilityHidden -> m.clearAndSetSemantics {}
+        accessibilityLabel != null || accessibilityHint != null || accessibilityValue != null || accessibilityIdentifier != null -> {
+            m.semantics {
+                accessibilityLabel?.let { contentDescription = it }
+                accessibilityHint?.let { hint -> onClick(label = hint, action = null) }
+                accessibilityValue?.let { stateDescription = it }
+                accessibilityIdentifier?.let { testTag = it }
+            }
+        }
+        else -> m
+    }
     mod = if (paddingInsideBackground || paddingInsideFrame) {
-        applyPadding(applyDecorations(mod))
+        applyPadding(applySemantics(applyDecorations(mod)))
     } else {
-        applyDecorations(applyPadding(mod))
+        applySemantics(applyDecorations(applyPadding(mod)))
     }
     if (transitionName != null && transitionProgress < 0.999f) {
         mod = mod.graphicsLayer {
@@ -2518,16 +2541,6 @@ private fun TepWidgetNode.toComposeModifier(
         }
     } else if (effectiveOpacity < 1f) {
         mod = mod.alpha(effectiveOpacity)
-    }
-    if (accessibilityHidden) {
-        mod = mod.clearAndSetSemantics {}
-    } else if (accessibilityLabel != null || accessibilityHint != null || accessibilityValue != null || accessibilityIdentifier != null) {
-        mod = mod.semantics {
-            accessibilityLabel?.let { contentDescription = it }
-            accessibilityHint?.let { hint -> onClick(label = hint, action = null) }
-            accessibilityValue?.let { stateDescription = it }
-            accessibilityIdentifier?.let { testTag = it }
-        }
     }
     return mod
 }
