@@ -2057,6 +2057,50 @@ struct GTK4LiveBackendTests {
         #expect(field != nil)
     }
 
+    @Test("Apple FocusCookbook APIs: LayoutDirection, isFocused env, defaultFocus, focusEffectDisabled, KeyPress alias, SceneStorage<Data?>, Shape.inset, LocalizedStringKey modifiers (strata-0q3)")
+    func liveGTK4FocusCookbookParityAPIs() {
+        struct FocusParityView: View {
+            @Environment(\.layoutDirection) private var layoutDirection
+            @Environment(\.isFocused) private var isFocused
+            @SceneStorage("fc.model") private var savedData: Data?
+            @FocusState private var activeField: String?
+
+            var body: some View {
+                NavigationStack {
+                    VStack(alignment: .leading) {
+                        Text("Dir: \(layoutDirection == .rightToLeft ? "RTL" : "LTR") Focused: \(isFocused ? "Y" : "N") Data: \(savedData?.count ?? 0)")
+                        NavigationLink(LocalizedStringKey("Dessert"), value: "dessert")
+                        ContainerRelativeShape()
+                            .inset(by: -2)
+                            .strokeBorder(AnyShapeStyle(.selection), lineWidth: 2)
+                    }
+                    .navigationTitle(LocalizedStringKey("Categories"))
+                    .accessibilityLabel(LocalizedStringKey("Recipe categories"))
+                    .defaultFocus($activeField, "search")
+                    .focusEffectDisabled()
+                    .onKeyPress(characters: .alphanumerics) { (_: KeyPress) -> KeyPress.Result in
+                        .handled
+                    }
+                    .containerShape(.rect(cornerRadius: 20))
+                }
+                .environment(\.layoutDirection, .rightToLeft)
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(FocusParityView().environment(\.layoutDirection, .rightToLeft))
+
+        let root = backend.currentRoot!
+        let dirLabel = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .text &&
+                (backend.descriptor(for: $0)?.properties.text?.hasPrefix("Dir:") ?? false)
+        }
+        #expect(dirLabel != nil)
+        #expect(backend.liveLabelText(for: dirLabel!) == "Dir: RTL Focused: N Data: 0")
+    }
+
     private func findFirstWidget(
         in backend: GTK4AdwaitaBackend,
         root: WidgetHandle,

@@ -416,6 +416,13 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         }
     }
 
+    nonisolated public init<P: Hashable>(
+        _ titleKey: LocalizedStringKey,
+        value: P?
+    ) where LabelView == Text, Destination == Never {
+        self.init(titleKey.stringValue, value: value)
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,

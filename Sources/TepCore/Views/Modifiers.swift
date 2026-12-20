@@ -277,6 +277,10 @@ public extension View {
         ModifierView(content: self) { $0.navigationTitle = title }
     }
 
+    func navigationTitle(_ titleKey: LocalizedStringKey) -> ModifierView<Self> {
+        navigationTitle(titleKey.stringValue)
+    }
+
     func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.keyboardShortcut = KeyboardShortcutDescriptor(key: String(key.character), modifiers: modifiers)
@@ -285,6 +289,10 @@ public extension View {
 
     func accessibilityLabel(_ label: String) -> ModifierView<Self> {
         ModifierView(content: self) { $0.accessibilityLabel = label }
+    }
+
+    func accessibilityLabel(_ labelKey: LocalizedStringKey) -> ModifierView<Self> {
+        accessibilityLabel(labelKey.stringValue)
     }
 
     func help(_ text: String) -> ModifierView<Self> {

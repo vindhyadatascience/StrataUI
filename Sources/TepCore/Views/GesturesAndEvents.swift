@@ -6,6 +6,9 @@ import Foundation
 // MARK: - KeyPress Types
 
 public struct KeyPressEvent: Equatable, Hashable, Sendable {
+    public typealias Result = KeyPressResult
+    public typealias Phases = KeyPressPhases
+
     public let key: KeyEquivalent
     public let characters: String
     public let modifiers: EventModifiers
@@ -20,6 +23,8 @@ public struct KeyPressEvent: Equatable, Hashable, Sendable {
         self.modifiers = modifiers
     }
 }
+
+public typealias KeyPress = KeyPressEvent
 
 public enum KeyPressResult: Equatable, Hashable, Sendable {
     case handled
@@ -297,6 +302,26 @@ public extension View {
         return KeyPressModifierView(content: self) { event in
             keys.contains(event.key) ? action(event) : .ignored
         }
+    }
+
+    func onKeyPress(
+        characters: CharacterSet,
+        phases: KeyPressPhases = .down,
+        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
+    ) -> KeyPressModifierView<Self> {
+        _ = phases
+        return KeyPressModifierView(content: self) { event in
+            let matches = event.characters.unicodeScalars.contains { characters.contains($0) }
+            return matches ? action(event) : .ignored
+        }
+    }
+
+    func onKeyPress(
+        phases: KeyPressPhases,
+        action: @escaping @MainActor (KeyPressEvent) -> KeyPressResult
+    ) -> KeyPressModifierView<Self> {
+        _ = phases
+        return KeyPressModifierView(content: self, action: action)
     }
 
     func draggable(_ payload: String) -> ModifierView<Self> {
