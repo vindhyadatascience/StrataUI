@@ -436,6 +436,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// Active `withAnimation` batch animation name during a reconciler flush.
     private var activeBatchAnimationName: String?
     private var tableFocusedRow: [WidgetHandle: Int] = [:]
+    private var deferringNativeDialogClose: Bool = false
+    private var pendingDeferredDialogCloses: [WidgetHandle] = []
 
     #if os(Linux) && canImport(CGTK4Adwaita)
     var nativePointers: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -1674,15 +1676,24 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// Simulates native user dismissal (Escape / close) of an active `AdwDialog` (`.sheet`).
     public func emitNativeDialogClose(for handle: WidgetHandle) {
         guard let dialog = presentedDialogs[handle] else { return }
+        deferringNativeDialogClose = true
+        pendingDeferredDialogCloses.removeAll(where: { $0 == handle })
         tepui_adw_dialog_simulate_close(dialog)
-        if let stillOpen = presentedDialogs[handle],
-           let hostPtr = nativePointers[handle],
-           tepui_widget_has_realized_root(hostPtr) == 0 {
-            // Headless libadwaita 1.5 floating dialogs (no realized parent window) may defer the
-            // "closed" signal; force-close and fire the native close callback synchronously.
+        deferringNativeDialogClose = false
+        let closedHandles = pendingDeferredDialogCloses
+        pendingDeferredDialogCloses.removeAll()
+        for closed in closedHandles {
+            finishNativePresentationClosed(closed)
+        }
+        if let stillOpen = presentedDialogs[handle] {
+            // If libadwaita deferred "closed" past the simulate-close call, force-close cleanly
+            // and finalize after the C call returns so no widget is destroyed mid-signal.
+            deferringNativeDialogClose = true
             tepui_adw_dialog_force_close(stillOpen)
+            deferringNativeDialogClose = false
+            pendingDeferredDialogCloses.removeAll()
             if presentedDialogs[handle] != nil {
-                handleNativePresentationClosed(handle)
+                finishNativePresentationClosed(handle)
             }
         }
     }
@@ -2420,6 +2431,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
     private func handleNativePresentationClosed(_ handle: WidgetHandle) {
         guard !programmaticallyClosingPresentations.contains(handle) else { return }
+        if deferringNativeDialogClose {
+            if !pendingDeferredDialogCloses.contains(handle) {
+                pendingDeferredDialogCloses.append(handle)
+            }
+            return
+        }
+        finishNativePresentationClosed(handle)
+    }
+
+    private func finishNativePresentationClosed(_ handle: WidgetHandle) {
         if let dialog = presentedDialogs.removeValue(forKey: handle) {
             if let sig = presentedDialogClosedSignals.removeValue(forKey: handle) {
                 tepui_disconnect_handler(dialog, sig)

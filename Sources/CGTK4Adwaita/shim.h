@@ -1346,9 +1346,21 @@ static inline void tepui_adw_dialog_present(GtkWidget *dialog, GtkWidget *parent
     adw_dialog_present(ADW_DIALOG(dialog), root ? parent : NULL);
 }
 
+static inline void tepui_adw_dialog_clear_focus(GtkWidget *dialog) {
+    if (!dialog) return;
+    GtkRoot *root = gtk_widget_get_root(dialog);
+    if (root && GTK_IS_ROOT(root)) {
+        GtkWidget *focus = gtk_root_get_focus(root);
+        if (focus && GTK_IS_WIDGET(focus) && (focus == dialog || gtk_widget_is_ancestor(focus, dialog))) {
+            gtk_root_set_focus(root, NULL);
+        }
+    }
+}
+
 static inline void tepui_adw_dialog_force_close(GtkWidget *dialog) {
     if (!dialog) return;
     g_object_ref(G_OBJECT(dialog));
+    tepui_adw_dialog_clear_focus(dialog);
     adw_dialog_force_close(ADW_DIALOG(dialog));
     g_object_unref(G_OBJECT(dialog));
 }
@@ -1356,6 +1368,7 @@ static inline void tepui_adw_dialog_force_close(GtkWidget *dialog) {
 static inline void tepui_adw_dialog_simulate_close(GtkWidget *dialog) {
     if (!dialog) return;
     g_object_ref(G_OBJECT(dialog));
+    tepui_adw_dialog_clear_focus(dialog);
     if (!adw_dialog_close(ADW_DIALOG(dialog))) {
         adw_dialog_force_close(ADW_DIALOG(dialog));
     }
