@@ -182,10 +182,17 @@ public final class GTK4AppHost {
 
         let box = GTKActivationBox {
             let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+            let window = tepui_adw_window_new(app, self.title, Int32(self.defaultWidth), Int32(self.defaultHeight))
             var initialEnv = EnvironmentValues()
             initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
+            initialEnv.clipboard = GTK4Clipboard()
+            initialEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: window)
+            initialEnv.openURL = OpenURLAction { url in
+                url.absoluteString.withCString { cURI in
+                    tepui_gtk_open_uri(window, cURI)
+                }
+            }
             let reconciler = Reconciler(backend: backend, environment: initialEnv)
-            let window = tepui_adw_window_new(app, self.title, Int32(self.defaultWidth), Int32(self.defaultHeight))
 
             backend.onRootChanged = { rootPtr in
                 tepui_adw_window_set_content(window, rootPtr)
@@ -195,6 +202,14 @@ public final class GTK4AppHost {
             reconciler.mount(rootView())
             let themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
             tepui_window_present(window)
+
+            if let exitStr = ProcessInfo.processInfo.environment["TEPUI_AUTO_EXIT_MS"],
+               let delayMs = UInt32(exitStr), delayMs > 0 {
+                let shotPath = ProcessInfo.processInfo.environment["TEPUI_AUTO_SCREENSHOT_PATH"] ?? ""
+                shotPath.withCString { cPath in
+                    tepui_adw_app_schedule_auto_exit(app, window, guint(delayMs), cPath)
+                }
+            }
 
             retainedBackend = backend
             retainedReconciler = reconciler
@@ -238,6 +253,57 @@ public final class GTK4AppHost {
 }
 
 #if os(Linux) && canImport(CGTK4Adwaita)
+/// Weak-linked C entry point called automatically by `TepCore`'s `App.main()` on Linux
+/// whenever `TepGTK` is linked into the executable, so unmodified `@main struct MyApp: App`
+/// launches a live GTK4 + libadwaita window with zero platform boilerplate.
+@_cdecl("tepui_gtk4_bootstrap_launcher")
+public func tepui_gtk4_bootstrap_launcher() {
+    MainActor.assumeIsolated {
+        GTK4AppHost.installAsDefaultLauncher()
+    }
+}
+
+/// Native GTK4 clipboard backed by `GdkClipboard` with an immediate local mirror for deterministic
+/// synchronous `getString()` reads (including under headless Xvfb).
+@MainActor
+public final class GTK4Clipboard: TepClipboard {
+    private var cached: String?
+
+    public init() {}
+
+    public func setString(_ value: String) {
+        cached = value
+        value.withCString { _ = tepui_gtk_clipboard_set_text($0) }
+    }
+
+    public func getString() -> String? {
+        cached
+    }
+}
+
+/// Native GTK4 open/save file dialog backed by `GtkFileDialog` (GTK 4.10+).
+@MainActor
+public final class GTK4FileDialogHandler: FileDialogHandler {
+    private let parentWindow: UnsafeMutablePointer<GtkWidget>?
+
+    public init(parentWindow: UnsafeMutablePointer<GtkWidget>? = nil) {
+        self.parentWindow = parentWindow
+    }
+
+    public func present(_ request: FileDialogRequest) -> Result<URL, any Error> {
+        let isSave: gboolean = request.mode == .save ? 1 : 0
+        let rawPath: UnsafeMutablePointer<CChar>? = (request.defaultFilename ?? "").withCString { cName in
+            tepui_gtk_file_dialog_run(parentWindow, isSave, cName)
+        }
+        guard let rawPath else {
+            return .failure(FileDialogError.cancelled)
+        }
+        let path = String(cString: rawPath)
+        g_free(rawPath)
+        return .success(URL(fileURLWithPath: path))
+    }
+}
+
 /// Live realized `AdwWindow` session for headless/Xvfb conformance verification (`GTK4Harness`).
 ///
 /// Mounts any SwiftUI view into a real GTK4 + libadwaita window, pumps `GMainLoop` until layout

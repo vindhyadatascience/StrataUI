@@ -703,14 +703,12 @@ public extension View {
         return self
     }
 
-    func onDelete(perform action: (@MainActor (IndexSet) -> Void)?) -> Self {
-        _ = action
-        return self
+    func onDelete(perform action: (@MainActor (IndexSet) -> Void)?) -> OnDeleteModifierView<Self> {
+        OnDeleteModifierView(content: self, action: action)
     }
 
-    func onMove(perform action: (@MainActor (IndexSet, Int) -> Void)?) -> Self {
-        _ = action
-        return self
+    func onMove(perform action: (@MainActor (IndexSet, Int) -> Void)?) -> OnMoveModifierView<Self> {
+        OnMoveModifierView(content: self, action: action)
     }
 
     /// SwiftUI 0-argument `.onChange(of:initial:_:)` overload.
@@ -2294,7 +2292,117 @@ public extension View {
     }
 }
 
-// MARK: - SwiftUI Collection IndexSet Helpers (.onDelete / .onMove)
+// MARK: - SwiftUI Collection IndexSet Helpers (.onDelete / .onMove) & EditButton
+
+/// Standard SwiftUI `EditButton` that toggles `@Environment(\.editMode)` between `.inactive` and `.active`.
+public struct EditButton: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated public init() {}
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let nodeID = node.nodeID
+        let binding = environment.editMode
+        environment.defaultEditModeStorage.observe(nodeID: nodeID) { [weak node] in
+            node?.markDirty()
+        }
+        let editing = binding?.wrappedValue.isEditing == true
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(
+                into: node,
+                reconciler: reconciler,
+                environment: node.environment,
+                modifiers: modifiers
+            )
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
+        var props = WidgetProperties()
+        props.title = editing ? "Done" : "Edit"
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .button, properties: props),
+            action: {
+                if let binding {
+                    binding.wrappedValue = binding.wrappedValue.isEditing ? .inactive : .active
+                }
+            }
+        )
+    }
+}
+
+public struct OnDeleteModifierView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) public let content: Content
+    public let action: (@MainActor (IndexSet) -> Void)?
+
+    nonisolated public init(content: Content, action: (@MainActor (IndexSet) -> Void)?) {
+        self.content = content
+        self.action = action
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var childEnv = environment
+        childEnv.listOnDelete = action
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: childEnv,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+public struct OnMoveModifierView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) public let content: Content
+    public let action: (@MainActor (IndexSet, Int) -> Void)?
+
+    nonisolated public init(content: Content, action: (@MainActor (IndexSet, Int) -> Void)?) {
+        self.content = content
+        self.action = action
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var childEnv = environment
+        childEnv.listOnMove = action
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: childEnv,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
 
 public extension RangeReplaceableCollection where Self: MutableCollection, Index == Int {
     mutating func remove(atOffsets offsets: IndexSet) {

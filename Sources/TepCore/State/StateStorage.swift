@@ -61,6 +61,46 @@ public struct OpenURLAction: @unchecked Sendable {
     }
 }
 
+/// SwiftUI `EditMode` indicating whether a `List` or screen is in editing mode.
+public enum EditMode: Hashable, Sendable {
+    case inactive
+    case transient
+    case active
+
+    public var isEditing: Bool {
+        self != .inactive
+    }
+}
+
+final class _EditModeStorage: @unchecked Sendable {
+    var mode: EditMode = .inactive {
+        didSet {
+            guard oldValue != mode else { return }
+            let callbacks = Array(observers.values)
+            for cb in callbacks {
+                MainActor.assumeIsolated { cb() }
+            }
+        }
+    }
+    private var observers: [UInt64: @MainActor () -> Void] = [:]
+
+    nonisolated init() {}
+
+    @MainActor
+    func observe(nodeID: UInt64, onChange: @escaping @MainActor () -> Void) {
+        observers[nodeID] = onChange
+    }
+
+    @MainActor
+    func removeObserver(nodeID: UInt64) {
+        observers.removeValue(forKey: nodeID)
+    }
+}
+
+private struct EditModeKey: EnvironmentKey {
+    static let defaultValue: Binding<EditMode>? = nil
+}
+
 // MARK: - EnvironmentKey & EnvironmentValues
 
 public protocol EnvironmentKey {
@@ -109,8 +149,31 @@ public struct EnvironmentValues {
     /// Whether a value is the current selection of the enclosing `List(selection:)`.
     var listIsSelected: (@MainActor (AnyHashable) -> Bool)? = nil
     var autoDismissOnButtonAction: (@MainActor () -> Void)? = nil
+    var listOnDelete: (@MainActor (IndexSet) -> Void)? = nil
+    var listOnMove: (@MainActor (IndexSet, Int) -> Void)? = nil
+    let defaultEditModeStorage: _EditModeStorage
 
-    public init() {}
+    public init() {
+        self.defaultEditModeStorage = _EditModeStorage()
+    }
+
+    /// Binding to the active `EditMode` for `EditButton` and editable `List`/`ForEach` rows.
+    @MainActor
+    public var editMode: Binding<EditMode>? {
+        get {
+            if let explicit = self[EditModeKey.self] {
+                return explicit
+            }
+            let box = defaultEditModeStorage
+            return Binding<EditMode>(
+                get: { box.mode },
+                set: { box.mode = $0 }
+            )
+        }
+        set {
+            self[EditModeKey.self] = newValue
+        }
+    }
 
     public subscript<K: EnvironmentKey>(key: K.Type) -> K.Value {
         get {

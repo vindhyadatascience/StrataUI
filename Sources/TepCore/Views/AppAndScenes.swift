@@ -1,3 +1,6 @@
+import Foundation
+import CTepRuntimeShims
+
 // Desktop-first SwiftUI App, Scene, WindowGroup, Settings, Commands, and KeyboardShortcut types.
 
 // MARK: - KeyEquivalent & KeyboardShortcut
@@ -530,7 +533,46 @@ extension TupleScene: _SceneContentProvider {
 @MainActor
 private protocol _PrimaryWindowScene {}
 
-extension WindowGroup: _PrimaryWindowScene {}
+@MainActor
+private protocol _SceneTitleProvider {
+    func _extractPrimarySceneTitle() -> String?
+}
+
+extension Scene {
+    func _resolvePrimarySceneTitle() -> String? {
+        if let provider = self as? _SceneTitleProvider {
+            return provider._extractPrimarySceneTitle()
+        }
+        if Body.self == Never.self {
+            return nil
+        }
+        return body._resolvePrimarySceneTitle()
+    }
+}
+
+extension WindowGroup: _PrimaryWindowScene, _SceneTitleProvider {
+    func _extractPrimarySceneTitle() -> String? {
+        guard let t = title, !t.isEmpty else { return nil }
+        return t
+    }
+}
+
+extension Window: _SceneTitleProvider {
+    func _extractPrimarySceneTitle() -> String? {
+        title.isEmpty ? nil : title
+    }
+}
+
+extension TupleScene: _SceneTitleProvider {
+    func _extractPrimarySceneTitle() -> String? {
+        for scene in repeat each scenes {
+            if let t = scene._resolvePrimarySceneTitle(), !t.isEmpty {
+                return t
+            }
+        }
+        return nil
+    }
+}
 
 /// Reconcilable root view that hosts a SwiftUI `App` struct so `@State`, `@StateObject`,
 /// `@ObservedObject`, `@AppStorage`, `@SceneStorage`, and `@Observable` properties declared on
@@ -594,20 +636,26 @@ public extension App {
     /// Standard SwiftUI `@main` entry point.
     ///
     /// Registers `Self` with `TepAppLauncher` and invokes the installed platform runner
-    /// (for example `GTK4AppHost` on Linux), or performs a single headless mount on `MockBackend`
-    /// when no interactive runner is installed.
+    /// (auto-bootstrapping `GTK4AppHost` on Linux when `TepGTK` is linked and a display is
+    /// available), or performs a single headless mount on `MockBackend` when running headless
+    /// or inside unit tests.
     static func main() {
-        TepAppLauncher.register(Self.self)
-        let title = TepAppLauncher.registeredAppTitle ?? String(describing: Self.self)
+        let appInstance = Self()
+        let sceneTitle = appInstance.body._resolvePrimarySceneTitle()
+        TepAppLauncher.register(Self.self, title: sceneTitle)
+        let title = sceneTitle ?? TepAppLauncher.registeredAppTitle ?? String(describing: Self.self)
         let factory: @MainActor () -> AnyView = {
             AnyView(AppSceneView(Self()))
+        }
+        if TepAppLauncher.runner == nil && TepAppLauncher.shouldAutoBootstrapPlatformRunner {
+            _ = TepAppLauncher.bootstrapDefaultLauncherIfAvailable()
         }
         if let runner = TepAppLauncher.runner {
             runner(factory, title)
         } else {
             let backend = MockBackend(autoFlush: true)
             let reconciler = Reconciler(backend: backend)
-            reconciler.mount(app: Self())
+            reconciler.mount(app: appInstance)
         }
     }
 }
@@ -618,6 +666,32 @@ public enum TepAppLauncher {
     public static var runner: (@MainActor (_ rootFactory: @escaping @MainActor () -> AnyView, _ title: String) -> Void)?
     public private(set) static var registeredAppFactory: (@MainActor () -> AnyView)?
     public private(set) static var registeredAppTitle: String?
+
+    /// Returns `true` when `App.main()` should auto-bootstrap the linked desktop runner
+    /// (for example `GTK4AppHost` on Linux). Disabled under `TEPUI_HEADLESS=1` or test runners.
+    public static var shouldAutoBootstrapPlatformRunner: Bool {
+        let env = ProcessInfo.processInfo.environment
+        if env["TEPUI_HEADLESS"] == "1" { return false }
+        if env["XCTestConfigurationFilePath"] != nil { return false }
+        if let exe = CommandLine.arguments.first {
+            if exe.hasSuffix(".xctest") || exe.contains("test-runner") || exe.contains("TepCoreTests") {
+                return false
+            }
+        }
+        #if os(Linux)
+        if (env["DISPLAY"] ?? "").isEmpty && (env["WAYLAND_DISPLAY"] ?? "").isEmpty {
+            return false
+        }
+        #endif
+        return true
+    }
+
+    /// Invokes the weak-linked platform launcher bootstrapper (e.g. `TepGTK`'s
+    /// `tepui_gtk4_bootstrap_launcher`) if present in the current binary.
+    @discardableResult
+    public static func bootstrapDefaultLauncherIfAvailable() -> Bool {
+        tepui_runtime_bootstrap_default_launcher() != 0
+    }
 
     public static func register<A: App>(_ appType: A.Type, title: String? = nil) {
         registeredAppTitle = title ?? String(describing: appType)

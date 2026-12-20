@@ -2747,4 +2747,114 @@ static inline const char *tepui_widget_text_preview(GtkWidget *w) {
     return "";
 }
 
+// MARK: - Desktop Services (GtkUriLauncher, GdkClipboard, GtkFileDialog, Auto-Exit Smoke Helper)
+
+static inline void tepui_gtk_open_uri(GtkWidget *parent_window, const char *uri) {
+    if (!uri || uri[0] == '\0') return;
+    GtkUriLauncher *launcher = gtk_uri_launcher_new(uri);
+    if (!launcher) return;
+    GtkWindow *win = (parent_window && GTK_IS_WINDOW(parent_window)) ? GTK_WINDOW(parent_window) : NULL;
+    gtk_uri_launcher_launch(launcher, win, NULL, NULL, NULL);
+    g_object_unref(launcher);
+}
+
+static inline gboolean tepui_gtk_clipboard_set_text(const char *text) {
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return FALSE;
+    GdkClipboard *cb = gdk_display_get_clipboard(display);
+    if (!cb) return FALSE;
+    gdk_clipboard_set_text(cb, text ? text : "");
+    return TRUE;
+}
+
+typedef struct {
+    gboolean done;
+    char *path;
+} tepui_file_dialog_state;
+
+static inline void tepui_on_file_dialog_open_done(GObject *source, GAsyncResult *res, gpointer user_data) {
+    tepui_file_dialog_state *st = (tepui_file_dialog_state *)user_data;
+    GError *err = NULL;
+    GFile *file = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), res, &err);
+    if (err) {
+        g_error_free(err);
+    }
+    if (file) {
+        st->path = g_file_get_path(file);
+        g_object_unref(file);
+    }
+    st->done = TRUE;
+}
+
+static inline void tepui_on_file_dialog_save_done(GObject *source, GAsyncResult *res, gpointer user_data) {
+    tepui_file_dialog_state *st = (tepui_file_dialog_state *)user_data;
+    GError *err = NULL;
+    GFile *file = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), res, &err);
+    if (err) {
+        g_error_free(err);
+    }
+    if (file) {
+        st->path = g_file_get_path(file);
+        g_object_unref(file);
+    }
+    st->done = TRUE;
+}
+
+static inline char *tepui_gtk_file_dialog_run(GtkWidget *parent_window, gboolean is_save, const char *default_name) {
+    GtkFileDialog *dialog = gtk_file_dialog_new();
+    if (!dialog) return NULL;
+    if (default_name && default_name[0] != '\0') {
+        gtk_file_dialog_set_initial_name(dialog, default_name);
+    }
+    GtkWindow *win = (parent_window && GTK_IS_WINDOW(parent_window)) ? GTK_WINDOW(parent_window) : NULL;
+    tepui_file_dialog_state st = { FALSE, NULL };
+    if (is_save) {
+        gtk_file_dialog_save(dialog, win, NULL, tepui_on_file_dialog_save_done, &st);
+    } else {
+        gtk_file_dialog_open(dialog, win, NULL, tepui_on_file_dialog_open_done, &st);
+    }
+    while (!st.done) {
+        g_main_context_iteration(NULL, TRUE);
+    }
+    g_object_unref(dialog);
+    return st.path;
+}
+
+typedef struct {
+    AdwApplication *app;
+    GtkWidget *window;
+    char *screenshot_path;
+} tepui_auto_exit_ctx;
+
+static inline gboolean tepui_on_auto_exit_timeout(gpointer user_data) {
+    tepui_auto_exit_ctx *ctx = (tepui_auto_exit_ctx *)user_data;
+    if (ctx) {
+        if (ctx->screenshot_path && ctx->screenshot_path[0] != '\0' && ctx->window) {
+            tepui_harness_snapshot_png(ctx->window, ctx->screenshot_path);
+        }
+        if (ctx->app) {
+            g_application_quit(G_APPLICATION(ctx->app));
+        }
+        if (ctx->screenshot_path) {
+            g_free(ctx->screenshot_path);
+        }
+        g_free(ctx);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static inline void tepui_adw_app_schedule_auto_exit(
+    AdwApplication *app,
+    GtkWidget *window,
+    guint delay_ms,
+    const char *screenshot_path
+) {
+    if (!app || delay_ms == 0) return;
+    tepui_auto_exit_ctx *ctx = (tepui_auto_exit_ctx *)g_malloc0(sizeof(tepui_auto_exit_ctx));
+    ctx->app = app;
+    ctx->window = window;
+    ctx->screenshot_path = (screenshot_path && screenshot_path[0] != '\0') ? g_strdup(screenshot_path) : NULL;
+    g_timeout_add(delay_ms, tepui_on_auto_exit_timeout, ctx);
+}
+
 #endif // TEPUI_CGTK4_ADWAITA_SHIM_H

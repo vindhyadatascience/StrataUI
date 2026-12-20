@@ -31,6 +31,11 @@ void tepui_runtime_drain_main_queue(void);
 /// Passing `NULL` stops and joins the watcher thread before returning so no further callbacks fire.
 void tepui_runtime_set_wakeup_callback(tepui_wakeup_callback_t callback, void *userdata);
 
+/// Attempts to bootstrap the linked native desktop launcher (e.g. `GTK4AppHost` on Linux)
+/// before `App.main()` falls back to headless `MockBackend`. Returns 1 if a platform
+/// bootstrapper was linked and invoked, 0 otherwise.
+int32_t tepui_runtime_bootstrap_default_launcher(void);
+
 #ifdef __cplusplus
 }
 #endif

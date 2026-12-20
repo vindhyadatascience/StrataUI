@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 // Rich cross-platform Image (SF Symbols, named assets, file paths, raw Data)
 // and structured-concurrency AsyncImage with pluggable ImageLoader.
@@ -163,7 +166,25 @@ public struct DefaultURLImageLoader: ImageLoader {
             return try Data(contentsOf: url)
         }
         #if canImport(FoundationNetworking)
-        throw ImageLoaderError.invalidResponse
+        let (data, response): (Data, URLResponse?) = try await withCheckedThrowingContinuation { continuation in
+            let task = URLSession.shared.dataTask(with: url) { data, response, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                guard let data else {
+                    continuation.resume(throwing: ImageLoaderError.noData)
+                    return
+                }
+                continuation.resume(returning: (data, response))
+            }
+            task.resume()
+        }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw ImageLoaderError.invalidResponse
+        }
+        guard !data.isEmpty else { throw ImageLoaderError.noData }
+        return data
         #else
         let (data, _) = try await URLSession.shared.data(from: url)
         guard !data.isEmpty else { throw ImageLoaderError.noData }

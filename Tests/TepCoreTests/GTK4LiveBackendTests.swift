@@ -1526,6 +1526,118 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveLabelText(for: status) == "LP: 1 | Keys: 1 | Hi: yes")
     }
 
+    @Test("Live GTK4 drop-in runtime: App.main() bootstrap, WindowGroup title, GTK4Clipboard, and interactive List EditButton/onDelete/onMove")
+    func liveGTK4DropInRuntimeAndListEditing() {
+        defer { TepAppLauncher.reset() }
+
+        // 1. Weak-linked GTK4 bootstrap installs GTK4AppHost as default runner on Linux
+        TepAppLauncher.reset()
+        #expect(TepAppLauncher.runner == nil)
+        #expect(TepAppLauncher.bootstrapDefaultLauncherIfAvailable() == true)
+        #expect(TepAppLauncher.runner != nil)
+
+        // 2. WindowGroup title propagates into App.main() launcher
+        struct TitledLinuxApp: App {
+            var body: some Scene {
+                WindowGroup("Linux Notes") {
+                    Text("Body")
+                }
+            }
+        }
+        var capturedTitle: String?
+        TepAppLauncher.runner = { _, title in
+            capturedTitle = title
+        }
+        TitledLinuxApp.main()
+        #expect(capturedTitle == "Linux Notes")
+        #expect(TepAppLauncher.registeredAppTitle == "Linux Notes")
+        TepAppLauncher.reset()
+
+        // 3. GTK4Clipboard round-trip on live display
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let clipboard = GTK4Clipboard()
+        clipboard.setString("TepUI GTK4")
+        #expect(clipboard.getString() == "TepUI GTK4")
+
+        // 4. Interactive EditButton + ForEach .onDelete / .onMove
+        struct EditableListView: View {
+            @State private var items = ["Alpha", "Beta", "Gamma"]
+
+            var body: some View {
+                VStack {
+                    EditButton()
+                    Text("Order: \(items.joined(separator: ","))")
+                    List {
+                        ForEach(items, id: \.self) { item in
+                            Text(item)
+                        }
+                        .onDelete { offsets in
+                            items.remove(atOffsets: offsets)
+                        }
+                        .onMove { from, to in
+                            items.move(fromOffsets: from, toOffset: to)
+                        }
+                    }
+                }
+            }
+        }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(EditableListView())
+        let root = backend.currentRoot!
+
+        let orderLabel = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .text &&
+                (backend.descriptor(for: $0)?.properties.text?.hasPrefix("Order:") ?? false)
+        }
+        let editBtn = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Edit"
+        }
+        #expect(orderLabel != nil)
+        #expect(editBtn != nil)
+        #expect(backend.liveLabelText(for: orderLabel!) == "Order: Alpha,Beta,Gamma")
+
+        // Initially not editing: no Delete buttons
+        let deleteBefore = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Delete"
+        }
+        #expect(deleteBefore == nil)
+
+        // Click Edit -> enters edit mode, button label flips to Done, reveals ↓ and Delete
+        backend.emitNativeClick(for: editBtn!)
+        #expect(backend.liveButtonLabel(for: editBtn!) == "Done")
+
+        // Move row 0 ("Alpha") down -> Beta,Alpha,Gamma
+        let moveDownBtn = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "↓"
+        }
+        #expect(moveDownBtn != nil)
+        backend.emitNativeClick(for: moveDownBtn!)
+        #expect(backend.liveLabelText(for: orderLabel!) == "Order: Beta,Alpha,Gamma")
+
+        // Delete row 0 ("Beta") -> Alpha,Gamma
+        let deleteBtn = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Delete"
+        }
+        #expect(deleteBtn != nil)
+        backend.emitNativeClick(for: deleteBtn!)
+        #expect(backend.liveLabelText(for: orderLabel!) == "Order: Alpha,Gamma")
+
+        // Click Done -> exits edit mode, Delete buttons vanish
+        backend.emitNativeClick(for: editBtn!)
+        #expect(backend.liveButtonLabel(for: editBtn!) == "Edit")
+        let deleteAfter = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Delete"
+        }
+        #expect(deleteAfter == nil)
+    }
+
     private func findFirstWidget(
         in backend: GTK4AdwaitaBackend,
         root: WidgetHandle,
