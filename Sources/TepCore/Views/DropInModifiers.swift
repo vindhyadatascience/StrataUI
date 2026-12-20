@@ -132,6 +132,9 @@ public struct Animation: Equatable, Hashable, Sendable {
     public static func smooth(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {
         Animation(name: "smooth(\(duration),\(extraBounce))")
     }
+    public static func bouncy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {
+        Animation(name: "bouncy(\(duration),\(extraBounce))")
+    }
 
     nonisolated public func delay(_ delay: Double) -> Animation {
         _ = delay

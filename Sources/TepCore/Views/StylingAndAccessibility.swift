@@ -215,12 +215,36 @@ public final class AnimationContext {
     }
 }
 
+public struct AnimationCompletionCriteria: Equatable, Hashable, Sendable {
+    public let rawValue: String
+
+    nonisolated public init(_ rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    nonisolated public static let logicallyComplete = AnimationCompletionCriteria("logicallyComplete")
+    nonisolated public static let removed = AnimationCompletionCriteria("removed")
+}
+
 @MainActor
 public func withAnimation<Result>(
     _ animation: Animation? = .default,
     _ body: () throws -> Result
 ) rethrows -> Result {
     try AnimationContext.shared.perform(animation, body)
+}
+
+@MainActor
+public func withAnimation<Result>(
+    _ animation: Animation? = .default,
+    completionCriteria: AnimationCompletionCriteria = .logicallyComplete,
+    _ body: () throws -> Result,
+    completion: @escaping @MainActor () -> Void
+) rethrows -> Result {
+    _ = completionCriteria
+    let result = try AnimationContext.shared.perform(animation, body)
+    completion()
+    return result
 }
 
 // MARK: - Live Styling, Animation & Accessibility View Modifiers

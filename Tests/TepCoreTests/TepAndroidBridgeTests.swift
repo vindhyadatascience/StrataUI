@@ -926,6 +926,48 @@ struct TepAndroidBridgeTests {
         #expect(shapeWidget.strokeWidth == 2)
     }
 
+    @Test("Android wire protocol encodes toggleStyle (.checkbox/.button), segmented pickerStyle, and ButtonRole (.close/.confirm)")
+    func androidWireEncodesToggleStyleAndModernButtonRoles() throws {
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            VStack {
+                Toggle("Agree", isOn: Binding.constant(true))
+                    .toggleStyle(.checkbox)
+                Toggle("Starred", isOn: Binding.constant(false))
+                    .toggleStyle(.button)
+                Picker("View", selection: Binding.constant(0)) {
+                    Text("Grid").tag(0)
+                    Text("List").tag(1)
+                }
+                .pickerStyle(SegmentedPickerStyle())
+                Button(role: .close) {}
+                Button(role: .confirm) {}
+            }
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let rawPtr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: rawPtr)
+        tepui_android_string_free(rawPtr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let checkboxToggle = try #require(widgets.first { $0.kind == "toggle" && $0.title == "Agree" })
+        #expect(checkboxToggle.toggleStyle == "checkbox")
+
+        let buttonToggle = try #require(widgets.first { $0.kind == "toggle" && $0.title == "Starred" })
+        #expect(buttonToggle.toggleStyle == "button")
+
+        let segmentedPicker = try #require(widgets.first { $0.kind == "picker" })
+        #expect(segmentedPicker.pickerStyle == "segmented")
+
+        let closeBtn = try #require(widgets.first { $0.kind == "button" && $0.buttonRole == "close" })
+        #expect(closeBtn.title == "Close")
+
+        let confirmBtn = try #require(widgets.first { $0.kind == "button" && $0.buttonRole == "confirm" })
+        #expect(confirmBtn.title == "Confirm")
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through TepAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {

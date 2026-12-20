@@ -73,6 +73,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let isExpanded: Bool?
     public let buttonRole: String?
     public let buttonStyle: String?
+    public let toggleStyle: String?
     public let pickerStyle: String?
     public let textFieldStyle: String?
     public let listStyle: String?
@@ -203,6 +204,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isExpanded = p.isExpanded
         self.buttonRole = p.buttonRole
         self.buttonStyle = p.buttonStyleName
+        self.toggleStyle = p.toggleStyleName
         self.pickerStyle = p.pickerStyleName
         self.textFieldStyle = p.textFieldStyleName
         self.listStyle = p.listStyleName

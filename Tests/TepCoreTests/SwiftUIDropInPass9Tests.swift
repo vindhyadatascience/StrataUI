@@ -532,4 +532,144 @@ struct SwiftUIDropInPass9Tests {
         #expect(text.content == "Explore Peaks")
     }
     #endif
+
+    @Test("withAnimation completion, Spring, PhaseAnimator, and KeyframeAnimator compile and render")
+    @MainActor
+    func modernAnimationCompletionPhaseAndKeyframeAnimators() {
+        struct MotionValues {
+            var scale = 1.0
+            var offsetY = 0.0
+            var angle = Angle.zero
+        }
+
+        var bodyAnimation: Animation?
+        var completed = false
+        withAnimation(.bouncy(duration: 0.4, extraBounce: 0.1), completionCriteria: .logicallyComplete) {
+            bodyAnimation = AnimationContext.shared.currentAnimation
+        } completion: {
+            completed = true
+        }
+        #expect(bodyAnimation == .bouncy(duration: 0.4, extraBounce: 0.1))
+        #expect(completed == true)
+
+        let springAnim = Animation.spring(.bouncy(duration: 0.6, extraBounce: 0.1), blendDuration: 0.05)
+        #expect(springAnim.name.hasPrefix("spring("))
+        let responseSpring = Spring(response: 0.4, dampingRatio: 0.75)
+        #expect(abs(responseSpring.duration - 0.4) < 0.001)
+        #expect(abs(responseSpring.bounce - 0.25) < 0.001)
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        let trigger = 1
+
+        reconciler.mount(VStack {
+            PhaseAnimator([false, true], trigger: trigger) { active in
+                Text(active ? "Active" : "Initial Phase")
+            } animation: { active in
+                active ? .bouncy : .smooth
+            }
+
+            Text("Phased Badge")
+                .phaseAnimator([0, 1, 2], trigger: trigger) { content, phase in
+                    content.offset(y: Double(phase) * -10)
+                } animation: { _ in .snappy }
+
+            Text("Keyframed Badge")
+                .keyframeAnimator(initialValue: MotionValues(), trigger: trigger) { content, value in
+                    content
+                        .rotationEffect(value.angle)
+                        .scaleEffect(value.scale)
+                        .offset(y: value.offsetY)
+                } keyframes: { _ in
+                    KeyframeTrack(\.scale) {
+                        MoveKeyframe(0.8)
+                        LinearKeyframe(1.0, duration: 0.2)
+                        SpringKeyframe(1.2, duration: 0.4, spring: .bouncy)
+                    }
+                    KeyframeTrack(\.offsetY) {
+                        CubicKeyframe(-20.0, duration: 0.3)
+                        CubicKeyframe(0.0, duration: 0.3)
+                    }
+                    KeyframeTrack(\.angle) {
+                        CubicKeyframe(.zero, duration: 0.2)
+                        CubicKeyframe(.degrees(12), duration: 0.2)
+                    }
+                }
+        })
+
+        let texts = Set(backend.widgets.values.compactMap {
+            $0.descriptor.kind == .text ? $0.descriptor.properties.text : nil
+        })
+        #expect(texts.contains("Initial Phase"))
+        #expect(texts.contains("Phased Badge"))
+        #expect(texts.contains("Keyframed Badge"))
+    }
+
+    @Test("UnevenRoundedRectangle, AngularGradient, ControlGroup, presentation/search behaviors, and window/refresh actions")
+    @MainActor
+    func unevenRoundedRectangleAngularGradientControlGroupAndActions() async {
+        let uneven = UnevenRoundedRectangle(
+            topLeadingRadius: 16,
+            bottomLeadingRadius: 4,
+            bottomTrailingRadius: 8,
+            topTrailingRadius: 12
+        )
+        #expect(uneven.shapeCornerRadius == 16)
+        let insetUneven = uneven.inset(by: 4)
+        #expect(insetUneven.cornerRadii == RectangleCornerRadii(
+            topLeading: 12,
+            bottomLeading: 0,
+            bottomTrailing: 4,
+            topTrailing: 8
+        ))
+
+        let angular = AngularGradient(colors: [.red, .blue, .green], center: .center, startAngle: .zero, endAngle: .degrees(360))
+        #expect(angular.resolvedColorValue == Color.red.value)
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+
+        reconciler.mount(VStack {
+            uneven
+                .fill(Color.indigo)
+                .searchPresentationToolbarBehavior(.avoidHidingContent)
+                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+
+            angular
+
+            ControlGroup("Actions") {
+                Button("Cut") {}
+                Button("Copy") {}
+            }
+            .controlGroupStyle(.navigation)
+        })
+
+        let shapeWidget = backend.widgets.values.first { $0.descriptor.kind == .shape }
+        #expect(shapeWidget?.descriptor.properties.cornerRadius == 16)
+        #expect(backend.widgets.values.contains { $0.descriptor.kind == .linearGradient })
+
+        let buttonTitles = Set(backend.widgets.values.compactMap {
+            $0.descriptor.kind == .button ? $0.descriptor.properties.title : nil
+        })
+        #expect(buttonTitles.contains("Cut"))
+        #expect(buttonTitles.contains("Copy"))
+
+        var env = EnvironmentValues()
+        var dismissedIDs: [String] = []
+        env.dismissWindow = DismissWindowAction { id, _ in
+            dismissedIDs.append(id ?? "current")
+        }
+        env.dismissWindow()
+        env.dismissWindow(id: "inspector")
+        #expect(dismissedIDs == ["current", "inspector"])
+
+        actor Counter {
+            var count = 0
+            func increment() { count += 1 }
+        }
+        let counter = Counter()
+        env.refresh = RefreshAction { await counter.increment() }
+        await env.refresh?()
+        #expect(await counter.count == 1)
+    }
 }

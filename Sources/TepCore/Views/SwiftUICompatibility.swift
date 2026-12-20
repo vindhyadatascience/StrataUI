@@ -1664,9 +1664,14 @@ public extension ToggleStyle where Self == ButtonToggleStyle {
 }
 
 public extension View {
-    func toggleStyle<S: ToggleStyle>(_ style: S) -> Self {
-        _ = style
-        return self
+    nonisolated func toggleStyle<S: ToggleStyle>(_ style: S) -> ModifierView<Self> {
+        let styleName: String = switch style {
+        case is CheckboxToggleStyle: "checkbox"
+        case is ButtonToggleStyle: "button"
+        case is SwitchToggleStyle: "switch"
+        default: "automatic"
+        }
+        return ModifierView(content: self) { $0.toggleStyleName = styleName }
     }
 
     func gridColumnAlignment(_ guide: HorizontalAlignment) -> Self {

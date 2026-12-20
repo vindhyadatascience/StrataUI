@@ -202,6 +202,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var lineSpacing: Double?
     public var textAlignment: TextAlignment?
     public var buttonStyleName: String?
+    public var toggleStyleName: String?
     public var textFieldStyleName: String?
     public var pickerStyleName: String?
     public var listStyleName: String?

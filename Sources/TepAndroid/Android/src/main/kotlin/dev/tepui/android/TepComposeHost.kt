@@ -394,40 +394,102 @@ private fun TepRenderNode(
                     modifier = baseModifier,
                     content = content,
                 )
-                else -> Button(
-                    onClick = { bridge.onClick(handle) },
-                    enabled = !node.isDisabled,
-                    colors = filledColors,
-                    modifier = baseModifier,
-                    content = content,
-                )
+                else -> when (node.buttonRole) {
+                    "close" -> FilledTonalButton(
+                        onClick = { bridge.onClick(handle) },
+                        enabled = !node.isDisabled,
+                        modifier = baseModifier,
+                        content = content,
+                    )
+                    "cancel" -> OutlinedButton(
+                        onClick = { bridge.onClick(handle) },
+                        enabled = !node.isDisabled,
+                        colors = outlinedColors,
+                        modifier = baseModifier,
+                        content = content,
+                    )
+                    else -> Button(
+                        onClick = { bridge.onClick(handle) },
+                        enabled = !node.isDisabled,
+                        colors = filledColors,
+                        modifier = baseModifier,
+                        content = content,
+                    )
+                }
             }
         }
 
         "toggle" -> {
             val tint = node.tintColor?.resolve(colorScheme)
-            val switchColors = if (tint != null) {
-                SwitchDefaults.colors(
-                    checkedTrackColor = tint,
-                    checkedThumbColor = Color.White,
-                    checkedBorderColor = tint,
-                )
-            } else {
-                SwitchDefaults.colors()
-            }
-            val rowMod = if (node.widthDp != null) baseModifier else baseModifier.fillMaxWidth()
-            Row(
-                modifier = rowMod,
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(node.title.orEmpty())
-                Switch(
-                    checked = node.isOn,
-                    enabled = !node.isDisabled,
-                    colors = switchColors,
-                    onCheckedChange = { bridge.onBoolChanged(handle, it) },
-                )
+            when (node.toggleStyle) {
+                "checkbox" -> {
+                    val checkboxColors = if (tint != null) {
+                        CheckboxDefaults.colors(checkedColor = tint)
+                    } else {
+                        CheckboxDefaults.colors()
+                    }
+                    Row(
+                        modifier = baseModifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = !node.isDisabled) { bridge.onBoolChanged(handle, !node.isOn) }
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = node.isOn,
+                            enabled = !node.isDisabled,
+                            colors = checkboxColors,
+                            onCheckedChange = { bridge.onBoolChanged(handle, it) },
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(node.title.orEmpty())
+                    }
+                }
+                "button" -> {
+                    FilterChip(
+                        selected = node.isOn,
+                        enabled = !node.isDisabled,
+                        onClick = { bridge.onBoolChanged(handle, !node.isOn) },
+                        label = { Text(node.title.orEmpty()) },
+                        leadingIcon = if (node.isOn) {
+                            {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        modifier = baseModifier,
+                    )
+                }
+                else -> {
+                    val switchColors = if (tint != null) {
+                        SwitchDefaults.colors(
+                            checkedTrackColor = tint,
+                            checkedThumbColor = Color.White,
+                            checkedBorderColor = tint,
+                        )
+                    } else {
+                        SwitchDefaults.colors()
+                    }
+                    val rowMod = if (node.widthDp != null) baseModifier else baseModifier.fillMaxWidth()
+                    Row(
+                        modifier = rowMod,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(node.title.orEmpty())
+                        Switch(
+                            checked = node.isOn,
+                            enabled = !node.isDisabled,
+                            colors = switchColors,
+                            onCheckedChange = { bridge.onBoolChanged(handle, it) },
+                        )
+                    }
+                }
             }
         }
 
@@ -507,15 +569,15 @@ private fun TepRenderNode(
         "picker" -> {
             when (node.pickerStyle) {
                 "segmented" -> {
-                    Row(
+                    SingleChoiceSegmentedButtonRow(
                         modifier = baseModifier,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         node.options.forEachIndexed { idx, opt ->
-                            FilterChip(
+                            SegmentedButton(
                                 selected = idx == node.selectedIndex,
                                 enabled = !node.isDisabled,
                                 onClick = { bridge.onSelectionChanged(handle, idx) },
+                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = node.options.size),
                                 label = { Text(opt) },
                             )
                         }

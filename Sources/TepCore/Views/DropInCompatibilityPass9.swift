@@ -2045,3 +2045,739 @@ public extension EnvironmentValues {
         set { self[DismissSearchEnvironmentKey.self] = newValue }
     }
 }
+
+// MARK: - Spring, PhaseAnimator & KeyframeAnimator (SwiftUI iOS 17+)
+
+public struct Spring: Equatable, Hashable, Sendable {
+    public let duration: Double
+    public let bounce: Double
+    public let response: Double
+    public let dampingRatio: Double
+
+    nonisolated public init(duration: TimeInterval = 0.5, bounce: Double = 0.0) {
+        self.duration = duration
+        self.bounce = bounce
+        self.response = duration
+        self.dampingRatio = max(0.0, 1.0 - bounce)
+    }
+
+    nonisolated public init(response: Double, dampingRatio: Double = 0.825) {
+        self.duration = response
+        self.bounce = max(-1.0, 1.0 - dampingRatio)
+        self.response = response
+        self.dampingRatio = dampingRatio
+    }
+
+    nonisolated public static var smooth: Spring { Spring(duration: 0.5, bounce: 0.0) }
+    nonisolated public static var snappy: Spring { Spring(duration: 0.5, bounce: 0.15) }
+    nonisolated public static var bouncy: Spring { Spring(duration: 0.5, bounce: 0.3) }
+
+    nonisolated public static func smooth(duration: TimeInterval = 0.5, extraBounce: Double = 0.0) -> Spring {
+        Spring(duration: duration, bounce: extraBounce)
+    }
+
+    nonisolated public static func snappy(duration: TimeInterval = 0.5, extraBounce: Double = 0.0) -> Spring {
+        Spring(duration: duration, bounce: 0.15 + extraBounce)
+    }
+
+    nonisolated public static func bouncy(duration: TimeInterval = 0.5, extraBounce: Double = 0.0) -> Spring {
+        Spring(duration: duration, bounce: 0.3 + extraBounce)
+    }
+}
+
+public extension Animation {
+    nonisolated static func spring(_ spring: Spring, blendDuration: TimeInterval = 0.0) -> Animation {
+        Animation(name: "spring(\(spring.duration),\(spring.bounce),\(blendDuration))")
+    }
+}
+
+public struct PhaseAnimator<Phase: Equatable, Content: View>: View {
+    nonisolated(unsafe) public let phases: [Phase]
+    nonisolated(unsafe) private let contentBuilder: (Phase) -> Content
+    nonisolated(unsafe) private let animationBuilder: (Phase) -> Animation?
+
+    nonisolated public init<C: Sequence>(
+        _ phases: C,
+        @ViewBuilder content: @escaping (Phase) -> Content,
+        animation: @escaping (Phase) -> Animation? = { _ in .default }
+    ) where C.Element == Phase {
+        self.phases = Array(phases)
+        self.contentBuilder = content
+        self.animationBuilder = animation
+    }
+
+    nonisolated public init<C: Sequence>(
+        _ phases: C,
+        trigger: some Equatable,
+        @ViewBuilder content: @escaping (Phase) -> Content,
+        animation: @escaping (Phase) -> Animation? = { _ in .default }
+    ) where C.Element == Phase {
+        _ = trigger
+        self.phases = Array(phases)
+        self.contentBuilder = content
+        self.animationBuilder = animation
+    }
+
+    public var body: some View {
+        if let firstPhase = phases.first {
+            contentBuilder(firstPhase)
+                .animation(animationBuilder(firstPhase))
+        } else {
+            EmptyView()
+        }
+    }
+}
+
+public protocol KeyframeTrackContent<Value> {
+    associatedtype Value
+}
+
+public struct LinearKeyframe<Value>: KeyframeTrackContent {
+    public let to: Value
+    public let duration: TimeInterval
+    public let timingCurve: UnitCurve
+
+    nonisolated public init(
+        _ to: Value,
+        duration: TimeInterval,
+        timingCurve: UnitCurve = .linear
+    ) {
+        self.to = to
+        self.duration = duration
+        self.timingCurve = timingCurve
+    }
+}
+
+public struct SpringKeyframe<Value>: KeyframeTrackContent {
+    public let to: Value
+    public let duration: TimeInterval?
+    public let spring: Spring
+    public let startVelocity: Value?
+
+    nonisolated public init(
+        _ to: Value,
+        duration: TimeInterval? = nil,
+        spring: Spring = .smooth,
+        startVelocity: Value? = nil
+    ) {
+        self.to = to
+        self.duration = duration
+        self.spring = spring
+        self.startVelocity = startVelocity
+    }
+}
+
+public struct CubicKeyframe<Value>: KeyframeTrackContent {
+    public let to: Value
+    public let duration: TimeInterval
+    public let startVelocity: Value?
+    public let endVelocity: Value?
+
+    nonisolated public init(
+        _ to: Value,
+        duration: TimeInterval,
+        startVelocity: Value? = nil,
+        endVelocity: Value? = nil
+    ) {
+        self.to = to
+        self.duration = duration
+        self.startVelocity = startVelocity
+        self.endVelocity = endVelocity
+    }
+}
+
+public struct MoveKeyframe<Value>: KeyframeTrackContent {
+    public let to: Value
+
+    nonisolated public init(_ to: Value) {
+        self.to = to
+    }
+}
+
+public struct _CombinedKeyframeTrackContent<First: KeyframeTrackContent, Second: KeyframeTrackContent>: KeyframeTrackContent where First.Value == Second.Value {
+    public typealias Value = First.Value
+    public let first: First
+    public let second: Second
+
+    nonisolated public init(_ first: First, _ second: Second) {
+        self.first = first
+        self.second = second
+    }
+}
+
+public struct _OptionalKeyframeTrackContent<Wrapped: KeyframeTrackContent, Value>: KeyframeTrackContent where Wrapped.Value == Value {
+    public let wrapped: Wrapped?
+
+    nonisolated public init(_ wrapped: Wrapped?) {
+        self.wrapped = wrapped
+    }
+}
+
+public enum _ConditionalKeyframeTrackContent<First: KeyframeTrackContent, Second: KeyframeTrackContent>: KeyframeTrackContent where First.Value == Second.Value {
+    public typealias Value = First.Value
+    case first(First)
+    case second(Second)
+}
+
+@resultBuilder
+public struct KeyframeTrackContentBuilder<Value> {
+    nonisolated public static func buildExpression<K: KeyframeTrackContent>(
+        _ expression: K
+    ) -> K where K.Value == Value {
+        expression
+    }
+
+    nonisolated public static func buildPartialBlock<K: KeyframeTrackContent>(
+        first: K
+    ) -> K where K.Value == Value {
+        first
+    }
+
+    nonisolated public static func buildPartialBlock<K0: KeyframeTrackContent, K1: KeyframeTrackContent>(
+        accumulated: K0,
+        next: K1
+    ) -> _CombinedKeyframeTrackContent<K0, K1> where K0.Value == Value, K1.Value == Value {
+        _CombinedKeyframeTrackContent(accumulated, next)
+    }
+
+    nonisolated public static func buildOptional<K: KeyframeTrackContent>(
+        _ content: K?
+    ) -> _OptionalKeyframeTrackContent<K, Value> where K.Value == Value {
+        _OptionalKeyframeTrackContent(content)
+    }
+
+    nonisolated public static func buildEither<First: KeyframeTrackContent, Second: KeyframeTrackContent>(
+        first: First
+    ) -> _ConditionalKeyframeTrackContent<First, Second> where First.Value == Value, Second.Value == Value {
+        .first(first)
+    }
+
+    nonisolated public static func buildEither<First: KeyframeTrackContent, Second: KeyframeTrackContent>(
+        second: Second
+    ) -> _ConditionalKeyframeTrackContent<First, Second> where First.Value == Value, Second.Value == Value {
+        .second(second)
+    }
+}
+
+public protocol Keyframes {
+    associatedtype Value
+}
+
+public struct KeyframeTrack<Root, TrackValue, Content: KeyframeTrackContent>: Keyframes where Content.Value == TrackValue {
+    public typealias Value = Root
+
+    public let keyPath: WritableKeyPath<Root, TrackValue>?
+    public let content: Content
+
+    nonisolated public init(
+        _ keyPath: WritableKeyPath<Root, TrackValue>,
+        @KeyframeTrackContentBuilder<TrackValue> content: () -> Content
+    ) {
+        self.keyPath = keyPath
+        self.content = content()
+    }
+
+    nonisolated public init(
+        @KeyframeTrackContentBuilder<Root> content: () -> Content
+    ) where TrackValue == Root {
+        self.keyPath = nil
+        self.content = content()
+    }
+}
+
+public struct _CombinedKeyframes<First: Keyframes, Second: Keyframes>: Keyframes where First.Value == Second.Value {
+    public typealias Value = First.Value
+    public let first: First
+    public let second: Second
+
+    nonisolated public init(_ first: First, _ second: Second) {
+        self.first = first
+        self.second = second
+    }
+}
+
+@resultBuilder
+public struct KeyframesBuilder<Value> {
+    nonisolated public static func buildExpression<K: Keyframes>(
+        _ expression: K
+    ) -> K where K.Value == Value {
+        expression
+    }
+
+    nonisolated public static func buildPartialBlock<K: Keyframes>(
+        first: K
+    ) -> K where K.Value == Value {
+        first
+    }
+
+    nonisolated public static func buildPartialBlock<K0: Keyframes, K1: Keyframes>(
+        accumulated: K0,
+        next: K1
+    ) -> _CombinedKeyframes<K0, K1> where K0.Value == Value, K1.Value == Value {
+        _CombinedKeyframes(accumulated, next)
+    }
+}
+
+public struct KeyframeAnimator<Value, KeyframePath: Keyframes, Content: View>: View where KeyframePath.Value == Value {
+    nonisolated(unsafe) public let initialValue: Value
+    nonisolated public let repeating: Bool
+    nonisolated(unsafe) private let contentBuilder: (Value) -> Content
+    nonisolated(unsafe) private let keyframesBuilder: (Value) -> KeyframePath
+
+    nonisolated public init(
+        initialValue: Value,
+        repeating: Bool = true,
+        @ViewBuilder content: @escaping (Value) -> Content,
+        @KeyframesBuilder<Value> keyframes: @escaping (Value) -> KeyframePath
+    ) {
+        self.initialValue = initialValue
+        self.repeating = repeating
+        self.contentBuilder = content
+        self.keyframesBuilder = keyframes
+    }
+
+    nonisolated public init(
+        initialValue: Value,
+        trigger: some Equatable,
+        @ViewBuilder content: @escaping (Value) -> Content,
+        @KeyframesBuilder<Value> keyframes: @escaping (Value) -> KeyframePath
+    ) {
+        _ = trigger
+        self.initialValue = initialValue
+        self.repeating = false
+        self.contentBuilder = content
+        self.keyframesBuilder = keyframes
+    }
+
+    public var body: some View {
+        let _ = keyframesBuilder(initialValue)
+        contentBuilder(initialValue)
+    }
+}
+
+public extension View {
+    func phaseAnimator<Phase: Equatable, Content: View>(
+        _ phases: some Sequence<Phase>,
+        @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Phase) -> Content,
+        animation: @escaping (Phase) -> Animation? = { _ in .default }
+    ) -> PhaseAnimator<Phase, Content> {
+        let placeholder = PlaceholderContentView<Self>(self)
+        return PhaseAnimator(phases, content: { phase in
+            content(placeholder, phase)
+        }, animation: animation)
+    }
+
+    func phaseAnimator<Phase: Equatable, Content: View>(
+        _ phases: some Sequence<Phase>,
+        trigger: some Equatable,
+        @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Phase) -> Content,
+        animation: @escaping (Phase) -> Animation? = { _ in .default }
+    ) -> PhaseAnimator<Phase, Content> {
+        let placeholder = PlaceholderContentView<Self>(self)
+        return PhaseAnimator(phases, trigger: trigger, content: { phase in
+            content(placeholder, phase)
+        }, animation: animation)
+    }
+
+    func keyframeAnimator<Value, Content: View, Tracks: Keyframes>(
+        initialValue: Value,
+        repeating: Bool = true,
+        @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Value) -> Content,
+        @KeyframesBuilder<Value> keyframes: @escaping (Value) -> Tracks
+    ) -> KeyframeAnimator<Value, Tracks, Content> where Tracks.Value == Value {
+        let placeholder = PlaceholderContentView<Self>(self)
+        return KeyframeAnimator(
+            initialValue: initialValue,
+            repeating: repeating,
+            content: { value in content(placeholder, value) },
+            keyframes: keyframes
+        )
+    }
+
+    func keyframeAnimator<Value, Content: View, Tracks: Keyframes>(
+        initialValue: Value,
+        trigger: some Equatable,
+        @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Value) -> Content,
+        @KeyframesBuilder<Value> keyframes: @escaping (Value) -> Tracks
+    ) -> KeyframeAnimator<Value, Tracks, Content> where Tracks.Value == Value {
+        let placeholder = PlaceholderContentView<Self>(self)
+        return KeyframeAnimator(
+            initialValue: initialValue,
+            trigger: trigger,
+            content: { value in content(placeholder, value) },
+            keyframes: keyframes
+        )
+    }
+}
+
+// MARK: - Search & Presentation Behaviors, UnevenRoundedRectangle, AngularGradient, ControlGroup & Actions
+
+public struct SearchPresentationToolbarBehavior: Equatable, Hashable, Sendable {
+    public let rawValue: String
+
+    nonisolated public init(_ rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    nonisolated public static let automatic = SearchPresentationToolbarBehavior("automatic")
+    nonisolated public static let avoidHidingContent = SearchPresentationToolbarBehavior("avoidHidingContent")
+}
+
+public struct PresentationBackgroundInteraction: Equatable, Hashable, Sendable {
+    public let rawValue: String
+    public let detent: PresentationDetent?
+
+    nonisolated public init(_ rawValue: String, detent: PresentationDetent? = nil) {
+        self.rawValue = rawValue
+        self.detent = detent
+    }
+
+    nonisolated public static let automatic = PresentationBackgroundInteraction("automatic")
+    nonisolated public static let enabled = PresentationBackgroundInteraction("enabled")
+    nonisolated public static let disabled = PresentationBackgroundInteraction("disabled")
+
+    nonisolated public static func enabled(upThrough detent: PresentationDetent) -> PresentationBackgroundInteraction {
+        PresentationBackgroundInteraction("enabledUpThrough", detent: detent)
+    }
+}
+
+public extension View {
+    nonisolated func searchPresentationToolbarBehavior(
+        _ behavior: SearchPresentationToolbarBehavior
+    ) -> Self {
+        _ = behavior
+        return self
+    }
+
+    nonisolated func presentationBackgroundInteraction(
+        _ interaction: PresentationBackgroundInteraction
+    ) -> Self {
+        _ = interaction
+        return self
+    }
+}
+
+public struct RectangleCornerRadii: Equatable, Hashable, Sendable {
+    public var topLeading: CGFloat
+    public var bottomLeading: CGFloat
+    public var bottomTrailing: CGFloat
+    public var topTrailing: CGFloat
+
+    nonisolated public init(
+        topLeading: CGFloat = 0,
+        bottomLeading: CGFloat = 0,
+        bottomTrailing: CGFloat = 0,
+        topTrailing: CGFloat = 0
+    ) {
+        self.topLeading = topLeading
+        self.bottomLeading = bottomLeading
+        self.bottomTrailing = bottomTrailing
+        self.topTrailing = topTrailing
+    }
+}
+
+public struct UnevenRoundedRectangle: Shape, InsettableShape, _BuiltinView, Equatable, Sendable {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated public let cornerRadii: RectangleCornerRadii
+    nonisolated public let style: RoundedCornerStyle
+
+    nonisolated public var shapeKind: String { "roundedRectangle" }
+    nonisolated public var shapeCornerRadius: Double? {
+        Double(max(cornerRadii.topLeading, cornerRadii.bottomLeading, cornerRadii.bottomTrailing, cornerRadii.topTrailing))
+    }
+
+    nonisolated public init(
+        cornerRadii: RectangleCornerRadii,
+        style: RoundedCornerStyle = .continuous
+    ) {
+        self.cornerRadii = cornerRadii
+        self.style = style
+    }
+
+    nonisolated public init(
+        topLeadingRadius: CGFloat = 0,
+        bottomLeadingRadius: CGFloat = 0,
+        bottomTrailingRadius: CGFloat = 0,
+        topTrailingRadius: CGFloat = 0,
+        style: RoundedCornerStyle = .continuous
+    ) {
+        self.cornerRadii = RectangleCornerRadii(
+            topLeading: topLeadingRadius,
+            bottomLeading: bottomLeadingRadius,
+            bottomTrailing: bottomTrailingRadius,
+            topTrailing: topTrailingRadius
+        )
+        self.style = style
+    }
+
+    nonisolated public func inset(by amount: CGFloat) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            cornerRadii: RectangleCornerRadii(
+                topLeading: max(0, cornerRadii.topLeading - amount),
+                bottomLeading: max(0, cornerRadii.bottomLeading - amount),
+                bottomTrailing: max(0, cornerRadii.bottomTrailing - amount),
+                topTrailing: max(0, cornerRadii.topTrailing - amount)
+            ),
+            style: style
+        )
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.shapeKind = shapeKind
+        props.cornerRadius = shapeCornerRadius
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .shape, properties: props)
+        )
+    }
+}
+
+public struct AngularGradient: _BuiltinView, ShapeStyle, Equatable, Sendable {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated public let gradient: Gradient
+    nonisolated public let center: UnitPoint
+    nonisolated public let startAngle: Angle
+    nonisolated public let endAngle: Angle
+
+    nonisolated public var resolvedColorValue: ColorValue? {
+        gradient.stops.first?.color
+    }
+
+    nonisolated public init(
+        gradient: Gradient,
+        center: UnitPoint = .center,
+        startAngle: Angle = .zero,
+        endAngle: Angle = .degrees(360)
+    ) {
+        self.gradient = gradient
+        self.center = center
+        self.startAngle = startAngle
+        self.endAngle = endAngle
+    }
+
+    nonisolated public init(
+        gradient: Gradient,
+        center: UnitPoint,
+        angle: Angle = .zero
+    ) {
+        self.gradient = gradient
+        self.center = center
+        self.startAngle = angle
+        self.endAngle = Angle(degrees: angle.degrees + 360)
+    }
+
+    nonisolated public init(
+        colors: [Color],
+        center: UnitPoint = .center,
+        startAngle: Angle = .zero,
+        endAngle: Angle = .degrees(360)
+    ) {
+        self.gradient = Gradient(colors: colors)
+        self.center = center
+        self.startAngle = startAngle
+        self.endAngle = endAngle
+    }
+
+    nonisolated public init(
+        colors: [Color],
+        center: UnitPoint,
+        angle: Angle = .zero
+    ) {
+        self.gradient = Gradient(colors: colors)
+        self.center = center
+        self.startAngle = angle
+        self.endAngle = Angle(degrees: angle.degrees + 360)
+    }
+
+    nonisolated public init(
+        stops: [GradientStop],
+        center: UnitPoint = .center,
+        startAngle: Angle = .zero,
+        endAngle: Angle = .degrees(360)
+    ) {
+        self.gradient = Gradient(stops: stops)
+        self.center = center
+        self.startAngle = startAngle
+        self.endAngle = endAngle
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.gradientStops = gradient.stops
+        props.gradientStart = center
+        props.gradientEnd = UnitPoint(x: 1, y: 1)
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .linearGradient, properties: props)
+        )
+    }
+}
+
+public protocol ControlGroupStyle: Sendable {}
+
+public struct AutomaticControlGroupStyle: ControlGroupStyle, Sendable {
+    nonisolated public init() {}
+}
+
+public struct NavigationControlGroupStyle: ControlGroupStyle, Sendable {
+    nonisolated public init() {}
+}
+
+public struct MenuControlGroupStyle: ControlGroupStyle, Sendable {
+    nonisolated public init() {}
+}
+
+public struct CompactMenuControlGroupStyle: ControlGroupStyle, Sendable {
+    nonisolated public init() {}
+}
+
+public struct PaletteControlGroupStyle: ControlGroupStyle, Sendable {
+    nonisolated public init() {}
+}
+
+public extension ControlGroupStyle where Self == AutomaticControlGroupStyle {
+    nonisolated static var automatic: AutomaticControlGroupStyle { AutomaticControlGroupStyle() }
+}
+
+public extension ControlGroupStyle where Self == NavigationControlGroupStyle {
+    nonisolated static var navigation: NavigationControlGroupStyle { NavigationControlGroupStyle() }
+}
+
+public extension ControlGroupStyle where Self == MenuControlGroupStyle {
+    nonisolated static var menu: MenuControlGroupStyle { MenuControlGroupStyle() }
+}
+
+public extension ControlGroupStyle where Self == CompactMenuControlGroupStyle {
+    nonisolated static var compactMenu: CompactMenuControlGroupStyle { CompactMenuControlGroupStyle() }
+}
+
+public extension ControlGroupStyle where Self == PaletteControlGroupStyle {
+    nonisolated static var palette: PaletteControlGroupStyle { PaletteControlGroupStyle() }
+}
+
+public struct ControlGroup<Content: View>: View {
+    nonisolated(unsafe) public let content: Content
+
+    nonisolated public init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    nonisolated public init<Label: View>(
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder label: () -> Label
+    ) {
+        _ = label
+        self.content = content()
+    }
+
+    nonisolated public init<S: StringProtocol>(
+        _ title: S,
+        @ViewBuilder content: () -> Content
+    ) {
+        _ = title
+        self.content = content()
+    }
+
+    nonisolated public init<S: StringProtocol>(
+        _ title: S,
+        systemImage: String,
+        @ViewBuilder content: () -> Content
+    ) {
+        _ = (title, systemImage)
+        self.content = content()
+    }
+
+    public var body: some View {
+        HStack(spacing: 8) {
+            content
+        }
+    }
+}
+
+public extension View {
+    nonisolated func controlGroupStyle<S: ControlGroupStyle>(_ style: S) -> Self {
+        _ = style
+        return self
+    }
+}
+
+// MARK: - DismissWindowAction & RefreshAction Environment Keys
+
+public struct DismissWindowAction: Sendable {
+    private let handler: @MainActor @Sendable (_ id: String?, _ value: AnyHashable?) -> Void
+
+    nonisolated public init(
+        _ handler: @escaping @MainActor @Sendable (_ id: String?, _ value: AnyHashable?) -> Void = { _, _ in }
+    ) {
+        self.handler = handler
+    }
+
+    @MainActor
+    public func callAsFunction() {
+        handler(nil, nil)
+    }
+
+    @MainActor
+    public func callAsFunction(id: String) {
+        handler(id, nil)
+    }
+
+    @MainActor
+    public func callAsFunction<D: Hashable>(value: D) {
+        handler(nil, AnyHashable(value))
+    }
+
+    @MainActor
+    public func callAsFunction<D: Hashable>(id: String, value: D) {
+        handler(id, AnyHashable(value))
+    }
+}
+
+public struct RefreshAction: Sendable {
+    private let handler: @Sendable () async -> Void
+
+    nonisolated public init(_ handler: @escaping @Sendable () async -> Void = {}) {
+        self.handler = handler
+    }
+
+    public func callAsFunction() async {
+        await handler()
+    }
+}
+
+private struct DismissWindowEnvironmentKey: EnvironmentKey {
+    static let defaultValue = DismissWindowAction()
+}
+
+private struct RefreshEnvironmentKey: EnvironmentKey {
+    static let defaultValue: RefreshAction? = nil
+}
+
+public extension EnvironmentValues {
+    var dismissWindow: DismissWindowAction {
+        get { self[DismissWindowEnvironmentKey.self] }
+        set { self[DismissWindowEnvironmentKey.self] = newValue }
+    }
+
+    var refresh: RefreshAction? {
+        get { self[RefreshEnvironmentKey.self] }
+        set { self[RefreshEnvironmentKey.self] = newValue }
+    }
+}

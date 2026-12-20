@@ -1033,4 +1033,51 @@ class TepStoreTest {
         assertNotNull(shapeNode.strokeColor)
         assertEquals(2f, shapeNode.strokeWidthDp)
     }
+
+    @Test
+    fun parsesToggleStyleAndModernButtonRoles() {
+        val store = TepStore()
+        val batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 410,
+              "widget": {
+                "kind": "toggle",
+                "title": "Accept Terms",
+                "isOn": true,
+                "toggleStyle": "checkbox"
+              }
+            },
+            {
+              "op": "create",
+              "handle": 411,
+              "widget": {
+                "kind": "toggle",
+                "title": "Pinned",
+                "isOn": false,
+                "toggleStyle": "button"
+              }
+            },
+            {
+              "op": "create",
+              "handle": 412,
+              "widget": {
+                "kind": "button",
+                "title": "Close",
+                "buttonRole": "close"
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+
+        store.applyMutationBatchJson(batch)
+
+        assertEquals("checkbox", store.nodes[410L]?.toggleStyle)
+        assertEquals("button", store.nodes[411L]?.toggleStyle)
+        assertEquals("close", store.nodes[412L]?.buttonRole)
+    }
 }

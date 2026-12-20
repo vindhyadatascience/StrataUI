@@ -1353,6 +1353,10 @@ private extension ContainerValues {
 public struct TepModernSwiftUIDemoView: View {
     @State private var showBanner = true
     @State private var highlightCount = 0
+    @State private var selectedSegment = 0
+    @State private var checkEnabled = true
+    @State private var chipEnabled = true
+    @State private var roleStatus = "Idle"
 
     public init() {}
 
@@ -1365,9 +1369,49 @@ public struct TepModernSwiftUIDemoView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Modern SwiftUI & Pass 9")
+                Text("Modern SwiftUI & M3 Parity")
                     .font(.title2)
                     .bold()
+
+                MeshGradient(
+                    width: 2,
+                    height: 2,
+                    points: [SIMD2(0, 0), SIMD2(1, 0), SIMD2(0, 1), SIMD2(1, 1)],
+                    colors: [.blue, .purple, .teal, .orange]
+                )
+                .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34)
+                .cornerRadius(10)
+
+                Text("SegmentedPickerStyle & ToggleStyles")
+                    .font(.headline)
+
+                Picker("View Mode", selection: $selectedSegment) {
+                    Text("Grid").tag(0)
+                    Text("List").tag(1)
+                    Text("Cards").tag(2)
+                }
+                .pickerStyle(SegmentedPickerStyle())
+                .frame(maxWidth: .infinity)
+
+                HStack(spacing: 12) {
+                    Toggle("Checkbox", isOn: $checkEnabled)
+                        .toggleStyle(.checkbox)
+                    Toggle("Filter Chip", isOn: $chipEnabled)
+                        .toggleStyle(.button)
+                }
+
+                HStack(spacing: 10) {
+                    Button(role: .confirm) {
+                        roleStatus = "Confirmed"
+                    }
+                    Button(role: .close) {
+                        roleStatus = "Closed"
+                    }
+                    Spacer()
+                    Text("Role: \(roleStatus)")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
 
                 Text("Chained Fill + Stroke Shapes & Color.mix")
                     .font(.headline)
