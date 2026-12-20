@@ -324,6 +324,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var nextID: UInt64 = 1
     private var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
+    private var parentMap: [WidgetHandle: WidgetHandle] = [:]
     private var rootHandle: WidgetHandle?
 
     private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
@@ -351,6 +352,30 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var commandMenuBarBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var commandMenuContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var tableHeaderBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var searchBarEntries: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var searchBarContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var toolbarTopBars: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var toolbarTopSeparators: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var toolbarLeadingBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var toolbarPrincipalBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var toolbarTrailingBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var toolbarContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var toolbarBottomSeparators: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var toolbarBottomBars: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var navStackHeaderBars: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var navStackTitleLabels: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var navStackBackButtons: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var navStackSeparators: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var navStackContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var navStackBackSignalIDs: [WidgetHandle: gulong] = [:]
+    private var presentedDialogs: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var presentedDialogClosedSignals: [WidgetHandle: gulong] = [:]
+    private var presentedAlertResponseSignals: [WidgetHandle: gulong] = [:]
+    private var presentedAlertButtonMap: [WidgetHandle: [String: WidgetHandle]] = [:]
+    private var presentedAlertOrderedLabels: [WidgetHandle: [(id: String, label: String)]] = [:]
+    private var presentedPopovers: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var presentedPopoverClosedSignals: [WidgetHandle: gulong] = [:]
+    private var programmaticallyClosingPresentations: Set<WidgetHandle> = []
     var onRootChanged: ((UnsafeMutablePointer<GtkWidget>?) -> Void)?
     #endif
 
@@ -382,17 +407,30 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
+        let oldNavTitle = liveWidgets[handle]?.properties.navigationTitle
         liveWidgets[handle] = descriptor
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive, let ptr = nativePointers[handle] {
             applyNativeProperties(descriptor, handle: handle, to: ptr)
+            if descriptor.kind == .sheet || descriptor.kind == .popover ||
+                descriptor.kind == .alert || descriptor.kind == .confirmationDialog {
+                syncPresentation(for: handle)
+            }
+            if descriptor.properties.navigationTitle != oldNavTitle {
+                refreshAncestorNavigationChrome(from: handle)
+            }
         }
         #endif
     }
 
     public func destroyWidget(_ handle: WidgetHandle) {
-        liveWidgets.removeValue(forKey: handle)
-        childMap.removeValue(forKey: handle)
+        let kind = liveWidgets.removeValue(forKey: handle)?.kind
+        if let oldChildren = childMap.removeValue(forKey: handle) {
+            for child in oldChildren where parentMap[child] == handle {
+                parentMap.removeValue(forKey: child)
+            }
+        }
+        parentMap.removeValue(forKey: handle)
         actions.removeValue(forKey: handle)
         boolHandlers.removeValue(forKey: handle)
         textHandlers.removeValue(forKey: handle)
@@ -402,7 +440,38 @@ public final class GTK4AdwaitaBackend: TepBackend {
         hoverHandlers.removeValue(forKey: handle)
 
         #if os(Linux) && canImport(CGTK4Adwaita)
+        dismissPresentedDialog(for: handle, programmatic: true)
+        if let pop = presentedPopovers.removeValue(forKey: handle) {
+            programmaticallyClosingPresentations.insert(handle)
+            if let sig = presentedPopoverClosedSignals.removeValue(forKey: handle) {
+                tepui_disconnect_handler(pop, sig)
+            }
+            tepui_popover_unparent(pop)
+            programmaticallyClosingPresentations.remove(handle)
+        }
+        let searchEntry = searchBarEntries.removeValue(forKey: handle)
+        searchBarContentBoxes.removeValue(forKey: handle)
+        if let backBtn = navStackBackButtons.removeValue(forKey: handle),
+           let backSig = navStackBackSignalIDs.removeValue(forKey: handle) {
+            tepui_disconnect_handler(backBtn, backSig)
+        }
+        navStackHeaderBars.removeValue(forKey: handle)
+        navStackTitleLabels.removeValue(forKey: handle)
+        navStackSeparators.removeValue(forKey: handle)
+        navStackContentBoxes.removeValue(forKey: handle)
+        toolbarTopBars.removeValue(forKey: handle)
+        toolbarTopSeparators.removeValue(forKey: handle)
+        toolbarLeadingBoxes.removeValue(forKey: handle)
+        toolbarPrincipalBoxes.removeValue(forKey: handle)
+        toolbarTrailingBoxes.removeValue(forKey: handle)
+        toolbarContentBoxes.removeValue(forKey: handle)
+        toolbarBottomSeparators.removeValue(forKey: handle)
+        toolbarBottomBars.removeValue(forKey: handle)
+
         if let ptr = nativePointers.removeValue(forKey: handle) {
+            if kind == .contextMenu {
+                tepui_detach_context_menu_gesture(ptr)
+            }
             if let id = clickSignalIDs.removeValue(forKey: handle) {
                 tepui_disconnect_handler(ptr, id)
             }
@@ -410,7 +479,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_disconnect_handler(ptr, id)
             }
             if let id = textSignalIDs.removeValue(forKey: handle) {
-                tepui_disconnect_handler(ptr, id)
+                tepui_disconnect_handler(searchEntry ?? ptr, id)
             }
             if let id = doubleSignalIDs.removeValue(forKey: handle) {
                 tepui_disconnect_handler(ptr, id)
@@ -431,7 +500,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public func setChildren(_ children: [WidgetHandle], of parent: WidgetHandle) {
+        if let oldChildren = childMap[parent] {
+            for child in oldChildren where parentMap[child] == parent {
+                parentMap.removeValue(forKey: child)
+            }
+        }
         childMap[parent] = children
+        for child in children {
+            parentMap[child] = parent
+        }
         #if os(Linux) && canImport(CGTK4Adwaita)
         guard isLiveDisplayActive,
               let parentPtr = nativePointers[parent],
@@ -459,7 +536,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 gtk_widget_set_hexpand(newBar, 1)
                 gtk_widget_set_hexpand(newContent, 1)
                 gtk_widget_set_vexpand(newContent, 1)
-                var layout: [UnsafeMutablePointer<GtkWidget>?] = [newBar, sep, newContent]
+                let layout: [UnsafeMutablePointer<GtkWidget>?] = [newBar, sep, newContent]
                 layout.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
                 }
@@ -530,11 +607,87 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tableItems.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
-        case .vStack, .hStack, .grid, .gridRow, .lazyVGrid, .lazyHGrid, .tableRow, .form, .group, .section, .navigationStack, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions, .inspector:
+        case .zStack:
+            let zAlign = descriptor.properties.alignment ?? .center
+            let defaultH: Int32 = switch zAlign.horizontal {
+            case .leading, .listRowSeparatorLeading: 1
+            case .center: 2
+            case .trailing, .listRowSeparatorTrailing: 3
+            }
+            let defaultV: Int32 = switch zAlign.vertical {
+            case .top, .firstTextBaseline: 1
+            case .center: 2
+            case .bottom, .lastTextBaseline: 3
+            }
+            var hCodes: [Int32] = []
+            var vCodes: [Int32] = []
+            hCodes.reserveCapacity(children.count)
+            vCodes.reserveCapacity(children.count)
+            for childHandle in children {
+                let childFrame = liveWidgets[childHandle]?.properties.frame
+                hCodes.append(childFrame?.maxWidth == .infinity ? 0 : defaultH)
+                vCodes.append(childFrame?.maxHeight == .infinity ? 0 : defaultV)
+            }
+            childPtrs.withUnsafeBufferPointer { ptrBuf in
+                hCodes.withUnsafeBufferPointer { hBuf in
+                    vCodes.withUnsafeBufferPointer { vBuf in
+                        tepui_overlay_clear_and_set(
+                            parentPtr,
+                            ptrBuf.baseAddress,
+                            Int32(ptrBuf.count),
+                            hBuf.baseAddress,
+                            vBuf.baseAddress
+                        )
+                    }
+                }
+            }
+        case .searchBar:
+            ensureSearchBarStructure(for: parent, outerBox: parentPtr)
+            if let contentBox = searchBarContentBoxes[parent] {
+                childPtrs.withUnsafeBufferPointer { buf in
+                    tepui_box_clear_and_append(contentBox, buf.baseAddress, Int32(buf.count))
+                }
+            }
+        case .navigationStack:
+            ensureNavigationStackStructure(for: parent, outerBox: parentPtr)
+            if let contentBox = navStackContentBoxes[parent] {
+                childPtrs.withUnsafeBufferPointer { buf in
+                    tepui_box_clear_and_append(contentBox, buf.baseAddress, Int32(buf.count))
+                }
+            }
+            updateNavigationStackHeader(for: parent)
+        case .contentUnavailable:
+            if childPtrs.isEmpty {
+                tepui_status_page_set_child(parentPtr, nil)
+            } else if let customBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8) {
+                tepui_widget_set_align(customBox, 2, 2)
+                childPtrs.withUnsafeBufferPointer { buf in
+                    tepui_box_clear_and_append(customBox, buf.baseAddress, Int32(buf.count))
+                }
+                tepui_status_page_set_child(parentPtr, customBox)
+                let title = descriptor.properties.title ?? ""
+                let icon = descriptor.properties.systemImage ?? ""
+                if title.isEmpty && icon.isEmpty {
+                    tepui_status_page_configure_optional(parentPtr, "", descriptor.properties.subtitle ?? "", nil)
+                }
+            }
+        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
+            // Only the base view (child[0]) lives inline in the host container;
+            // presented content / alert actions / context menu items live in native modals.
+            var baseOnly: [UnsafeMutablePointer<GtkWidget>?] = []
+            if let first = childPtrs.first ?? nil {
+                baseOnly.append(first)
+            }
+            baseOnly.withUnsafeBufferPointer { buf in
+                tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
+            }
+            syncPresentation(for: parent)
+        case .vStack, .hStack, .grid, .gridRow, .lazyVGrid, .lazyHGrid, .tableRow, .form, .group, .section, .swipeActions, .inspector:
             childPtrs.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
         case .toolbar:
+            ensureToolbarStructure(for: parent, outerBox: parentPtr)
             var leading: [UnsafeMutablePointer<GtkWidget>?] = []
             var principal: [UnsafeMutablePointer<GtkWidget>?] = []
             var trailing: [UnsafeMutablePointer<GtkWidget>?] = []
@@ -554,9 +707,35 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     content.append(ptr)
                 }
             }
-            let ordered = leading + principal + trailing + content + bottom
-            ordered.withUnsafeBufferPointer { buf in
-                tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
+            if let leadingBox = toolbarLeadingBoxes[parent],
+               let principalBox = toolbarPrincipalBoxes[parent],
+               let trailingBox = toolbarTrailingBoxes[parent],
+               let topBar = toolbarTopBars[parent],
+               let topSep = toolbarTopSeparators[parent],
+               let contentBox = toolbarContentBoxes[parent],
+               let bottomSep = toolbarBottomSeparators[parent],
+               let bottomBar = toolbarBottomBars[parent] {
+                leading.withUnsafeBufferPointer { buf in
+                    tepui_box_clear_and_append(leadingBox, buf.baseAddress, Int32(buf.count))
+                }
+                principal.withUnsafeBufferPointer { buf in
+                    tepui_box_clear_and_append(principalBox, buf.baseAddress, Int32(buf.count))
+                }
+                trailing.withUnsafeBufferPointer { buf in
+                    tepui_box_clear_and_append(trailingBox, buf.baseAddress, Int32(buf.count))
+                }
+                content.withUnsafeBufferPointer { buf in
+                    tepui_box_clear_and_append(contentBox, buf.baseAddress, Int32(buf.count))
+                }
+                bottom.withUnsafeBufferPointer { buf in
+                    tepui_box_clear_and_append(bottomBar, buf.baseAddress, Int32(buf.count))
+                }
+                let hasTop = !leading.isEmpty || !principal.isEmpty || !trailing.isEmpty
+                let hasBottom = !bottom.isEmpty
+                tepui_widget_set_visible(topBar, hasTop ? 1 : 0)
+                tepui_widget_set_visible(topSep, hasTop ? 1 : 0)
+                tepui_widget_set_visible(bottomSep, hasBottom ? 1 : 0)
+                tepui_widget_set_visible(bottomBar, hasBottom ? 1 : 0)
             }
         case .tabView:
             if let contentBox = tabContentBoxes[parent] {
@@ -595,11 +774,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .navigationSplitView:
             let sidebar = childPtrs.count > 0 ? childPtrs[0] : nil
             let detail = childPtrs.count > 1 ? childPtrs[1] : nil
-            let detailTitle = children.count > 1 ? liveWidgets[children[1]]?.properties.navigationTitle : nil
-            tepui_split_view_set_panes(parentPtr, sidebar, "Sidebar", detail, detailTitle ?? "Detail")
+            let sidebarTitle = children.count > 0 ? resolvedNavigationTitle(for: children[0]) : nil
+            let detailTitle = children.count > 1 ? resolvedNavigationTitle(for: children[1]) : nil
+            tepui_split_view_set_panes(parentPtr, sidebar, sidebarTitle ?? "Sidebar", detail, detailTitle ?? "Detail")
         default:
             break
         }
+        // Children arriving under wrapper containers (.toolbar, .searchBar, .group, etc.)
+        // may carry a .navigationTitle for an ancestor NavigationStack / NavigationSplitView.
+        refreshAncestorNavigationChrome(from: parent)
         #endif
     }
 
@@ -695,12 +878,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
               let ctx = callbackContexts[handle] else {
             return
         }
+        let targetPtr: UnsafeMutablePointer<GtkWidget>
+        if kind == .searchBar {
+            ensureSearchBarStructure(for: handle, outerBox: ptr)
+            targetPtr = searchBarEntries[handle] ?? ptr
+        } else {
+            targetPtr = ptr
+        }
         if let oldID = textSignalIDs.removeValue(forKey: handle) {
-            tepui_disconnect_handler(ptr, oldID)
+            tepui_disconnect_handler(targetPtr, oldID)
         }
         if handler != nil {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
-            let signalID = tepui_connect_editable_changed(ptr, { raw, cStr in
+            let signalID = tepui_connect_editable_changed(targetPtr, { raw, cStr in
                 guard let raw else { return }
                 let text = cStr.map { String(cString: $0) } ?? ""
                 let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
@@ -829,7 +1019,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public func liveEntryText(for handle: WidgetHandle) -> String? {
-        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .textField else { return nil }
+        guard let kind = liveWidgets[handle]?.kind else { return nil }
+        if kind == .searchBar, let entry = searchBarEntries[handle] {
+            return String(cString: tepui_entry_get_text(entry))
+        }
+        guard let ptr = nativePointers[handle], kind == .textField || kind == .secureField else { return nil }
         return String(cString: tepui_entry_get_text(ptr))
     }
 
@@ -847,8 +1041,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
-    /// Mutates the live `GtkEntry` as a user edit (emitting `"changed"`).
+    /// Mutates the live `GtkEntry` / `GtkSearchEntry` as a user edit (emitting `"changed"`).
     public func emitNativeTextEdit(for handle: WidgetHandle, text: String) {
+        if liveWidgets[handle]?.kind == .searchBar, let entry = searchBarEntries[handle] {
+            tepui_entry_set_text(entry, text)
+            return
+        }
         if let ptr = nativePointers[handle] {
             tepui_entry_set_text(ptr, text)
         }
@@ -942,6 +1140,206 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard let ptr = nativePointers[handle] else { return nil }
         return Int(tepui_widget_get_width_request(ptr))
     }
+
+    /// Returns `true` when the live GTK4 widget is attached to a parent in the GTK widget tree.
+    public func liveWidgetHasNativeParent(for handle: WidgetHandle) -> Bool {
+        guard let ptr = nativePointers[handle] else { return false }
+        return tepui_widget_has_parent(ptr) != 0
+    }
+
+    /// Returns the number of live children (base + overlays) attached to a `GtkOverlay` (`ZStack`).
+    public func liveOverlayChildCount(for handle: WidgetHandle) -> Int? {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .zStack else { return nil }
+        return Int(tepui_overlay_child_count(ptr))
+    }
+
+    /// Returns the live `GtkSearchEntry` placeholder text for a `.searchBar` widget.
+    public func liveSearchPlaceholder(for handle: WidgetHandle) -> String? {
+        guard let entry = searchBarEntries[handle] else { return nil }
+        return String(cString: tepui_search_entry_get_placeholder(entry))
+    }
+
+    /// Returns the number of live content children attached beneath the `GtkSearchEntry` of a `.searchBar`.
+    public func liveSearchContentChildCount(for handle: WidgetHandle) -> Int? {
+        guard let contentBox = searchBarContentBoxes[handle] else { return nil }
+        return Int(tepui_box_child_count(contentBox))
+    }
+
+    /// Returns the type name of the inner search entry for a `.searchBar`.
+    public func liveSearchEntryTypeName(for handle: WidgetHandle) -> String? {
+        guard let entry = searchBarEntries[handle] else { return nil }
+        return String(cString: tepui_widget_get_type_name(entry))
+    }
+
+    /// Returns whether the top horizontal toolbar (`GtkCenterBox`) is visible for a `.toolbar`.
+    public func liveToolbarHasTopBar(for handle: WidgetHandle) -> Bool? {
+        guard let topBar = toolbarTopBars[handle] else { return nil }
+        return tepui_widget_get_visible(topBar) != 0
+    }
+
+    /// Returns the child counts in the leading, principal, and trailing slots of a `.toolbar`'s `GtkCenterBox`.
+    public func liveToolbarTopSlotCounts(for handle: WidgetHandle) -> (leading: Int, principal: Int, trailing: Int)? {
+        guard let leading = toolbarLeadingBoxes[handle],
+              let principal = toolbarPrincipalBoxes[handle],
+              let trailing = toolbarTrailingBoxes[handle] else { return nil }
+        return (
+            leading: Int(tepui_box_child_count(leading)),
+            principal: Int(tepui_box_child_count(principal)),
+            trailing: Int(tepui_box_child_count(trailing))
+        )
+    }
+
+    /// Returns the count of visible items in a `.toolbar`'s bottom horizontal bar (0 when hidden).
+    public func liveToolbarBottomCount(for handle: WidgetHandle) -> Int? {
+        guard let bottomBar = toolbarBottomBars[handle] else { return nil }
+        guard tepui_widget_get_visible(bottomBar) != 0 else { return 0 }
+        return Int(tepui_box_child_count(bottomBar))
+    }
+
+    /// Returns `true` when a `.toolbar`'s bottom bar is laid out horizontally.
+    public func liveToolbarBottomIsHorizontal(for handle: WidgetHandle) -> Bool? {
+        guard let bottomBar = toolbarBottomBars[handle] else { return nil }
+        return tepui_box_is_horizontal(bottomBar) != 0
+    }
+
+    /// Returns the title currently displayed in a `.navigationStack`'s inline `AdwHeaderBar`.
+    public func liveNavStackTitle(for handle: WidgetHandle) -> String? {
+        guard let lbl = navStackTitleLabels[handle] else { return nil }
+        return String(cString: tepui_label_get_text(lbl))
+    }
+
+    /// Returns whether a `.navigationStack`'s inline `AdwHeaderBar` is visible.
+    public func liveNavStackHeaderVisible(for handle: WidgetHandle) -> Bool? {
+        guard let hb = navStackHeaderBars[handle] else { return nil }
+        return tepui_widget_get_visible(hb) != 0
+    }
+
+    /// Returns whether a `.navigationStack`'s Back button is visible.
+    public func liveNavStackBackButtonVisible(for handle: WidgetHandle) -> Bool? {
+        guard let btn = navStackBackButtons[handle] else { return nil }
+        return tepui_widget_get_visible(btn) != 0
+    }
+
+    /// Clicks the live Back button in a `.navigationStack`'s inline `AdwHeaderBar`.
+    public func emitNativeNavStackBack(for handle: WidgetHandle) {
+        if let btn = navStackBackButtons[handle] {
+            tepui_simulate_button_click(btn)
+        }
+    }
+
+    /// Returns the configured title on an `AdwStatusPage` (`ContentUnavailableView`).
+    public func liveStatusPageTitle(for handle: WidgetHandle) -> String? {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .contentUnavailable else { return nil }
+        return String(cString: tepui_status_page_get_title(ptr))
+    }
+
+    /// Returns `true` when an `AdwStatusPage` has custom child views attached via `adw_status_page_set_child`.
+    public func liveStatusPageHasCustomChild(for handle: WidgetHandle) -> Bool? {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .contentUnavailable else { return nil }
+        return tepui_status_page_get_child(ptr) != nil
+    }
+
+    /// Returns the sidebar page title of a live `AdwNavigationSplitView`.
+    public func liveSplitViewSidebarTitle(for handle: WidgetHandle) -> String? {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .navigationSplitView else { return nil }
+        return String(cString: tepui_split_view_get_sidebar_title(ptr))
+    }
+
+    /// Returns the content/detail page title of a live `AdwNavigationSplitView`.
+    public func liveSplitViewContentTitle(for handle: WidgetHandle) -> String? {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .navigationSplitView else { return nil }
+        return String(cString: tepui_split_view_get_content_title(ptr))
+    }
+
+    /// Returns the number of inline GTK children inside a presentation/box host (excluding attached popovers).
+    public func liveHostInlineChildCount(for handle: WidgetHandle) -> Int? {
+        guard let ptr = nativePointers[handle] else { return nil }
+        return Int(tepui_box_child_count(ptr))
+    }
+
+    /// Returns the GTK/libadwaita GObject type name of the active modal dialog or popover for a presentation host.
+    public func livePresentationTypeName(for handle: WidgetHandle) -> String? {
+        if let dialog = presentedDialogs[handle] {
+            return String(cString: tepui_widget_get_type_name(dialog))
+        }
+        if let pop = presentedPopovers[handle] {
+            return String(cString: tepui_widget_get_type_name(pop))
+        }
+        return nil
+    }
+
+    /// Returns `true` when a `.sheet`, `.alert`, or `.confirmationDialog` currently has an active `AdwDialog` / `AdwAlertDialog`.
+    public func livePresentationIsDialogOpen(for handle: WidgetHandle) -> Bool {
+        presentedDialogs[handle] != nil
+    }
+
+    /// Returns the heading of an active `AdwAlertDialog`.
+    public func liveAlertHeading(for handle: WidgetHandle) -> String? {
+        guard let dialog = presentedDialogs[handle] else { return nil }
+        return String(cString: tepui_adw_alert_dialog_get_heading(dialog))
+    }
+
+    /// Returns the body text of an active `AdwAlertDialog`.
+    public func liveAlertBody(for handle: WidgetHandle) -> String? {
+        guard let dialog = presentedDialogs[handle] else { return nil }
+        return String(cString: tepui_adw_alert_dialog_get_body(dialog))
+    }
+
+    /// Returns the ordered button labels of an active `AdwAlertDialog` (cancel first, destructive last).
+    public func liveAlertResponseLabels(for handle: WidgetHandle) -> [String] {
+        (presentedAlertOrderedLabels[handle] ?? []).map(\.label)
+    }
+
+    /// Returns the default response ID of an active `AdwAlertDialog` (empty if none).
+    public func liveAlertDefaultResponse(for handle: WidgetHandle) -> String? {
+        guard let dialog = presentedDialogs[handle] else { return nil }
+        return String(cString: tepui_adw_alert_dialog_get_default_response(dialog))
+    }
+
+    /// Simulates choosing a named action button on an active `AdwAlertDialog` / confirmation dialog.
+    public func emitNativeAlertChoice(for handle: WidgetHandle, label: String) {
+        guard let dialog = presentedDialogs[handle],
+              let entry = presentedAlertOrderedLabels[handle]?.first(where: { $0.label == label }) else {
+            return
+        }
+        tepui_adw_alert_dialog_emit_response(dialog, entry.id)
+    }
+
+    /// Simulates pressing Escape on an active `AdwAlertDialog` (dismisses without firing action buttons).
+    public func emitNativeAlertEscape(for handle: WidgetHandle) {
+        guard let dialog = presentedDialogs[handle] else { return }
+        tepui_adw_alert_dialog_emit_response(dialog, "__tepui_escape__")
+    }
+
+    /// Simulates native user dismissal (Escape / close) of an active `AdwDialog` (`.sheet`).
+    public func emitNativeDialogClose(for handle: WidgetHandle) {
+        guard let dialog = presentedDialogs[handle] else { return }
+        tepui_adw_dialog_simulate_close(dialog)
+    }
+
+    /// Returns whether a `.popover` or `.contextMenu`'s `GtkPopover` is currently visible.
+    public func livePopoverIsVisible(for handle: WidgetHandle) -> Bool? {
+        guard let pop = presentedPopovers[handle] else { return nil }
+        return tepui_popover_is_open(pop) != 0
+    }
+
+    /// Returns whether a `.popover` or `.contextMenu`'s `GtkPopover` currently has a child attached.
+    public func livePopoverHasChild(for handle: WidgetHandle) -> Bool? {
+        guard let pop = presentedPopovers[handle] else { return nil }
+        return tepui_popover_get_child(pop) != nil
+    }
+
+    /// Simulates light-dismissing an open `GtkPopover` (`.popover`).
+    public func emitNativePopoverDismiss(for handle: WidgetHandle) {
+        guard let pop = presentedPopovers[handle] else { return }
+        tepui_popover_simulate_close(pop)
+    }
+
+    /// Simulates right-clicking a `.contextMenu` host widget to open its `GtkPopover`.
+    public func emitNativeContextMenuOpen(for handle: WidgetHandle) {
+        guard let ptr = nativePointers[handle] else { return }
+        tepui_simulate_context_menu_open(ptr)
+    }
     #endif
 
     // MARK: - Signal Handlers
@@ -970,6 +1368,452 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard !isApplyingProperties else { return }
         selectionHandlers[handle]?(index)
     }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    private func handleNativePresentationClosed(_ handle: WidgetHandle) {
+        guard !programmaticallyClosingPresentations.contains(handle) else { return }
+        if let dialog = presentedDialogs.removeValue(forKey: handle) {
+            if let sig = presentedDialogClosedSignals.removeValue(forKey: handle) {
+                tepui_disconnect_handler(dialog, sig)
+            }
+            if let sig = presentedAlertResponseSignals.removeValue(forKey: handle) {
+                tepui_disconnect_handler(dialog, sig)
+            }
+            if liveWidgets[handle]?.kind == .sheet {
+                tepui_adw_dialog_set_child(dialog, nil)
+            }
+            tepui_adw_dialog_unref(dialog)
+        }
+        presentedAlertButtonMap.removeValue(forKey: handle)
+        presentedAlertOrderedLabels.removeValue(forKey: handle)
+        actions[handle]?()
+    }
+
+    private func handleNativeAlertResponse(_ handle: WidgetHandle, responseID: String) {
+        guard !programmaticallyClosingPresentations.contains(handle) else { return }
+        programmaticallyClosingPresentations.insert(handle)
+        let btnHandle = presentedAlertButtonMap[handle]?[responseID]
+        // Clear dialog tracking before invoking Swift actions so re-entrant reconcile is clean.
+        if let dialog = presentedDialogs.removeValue(forKey: handle) {
+            if let sig = presentedDialogClosedSignals.removeValue(forKey: handle) {
+                tepui_disconnect_handler(dialog, sig)
+            }
+            if let sig = presentedAlertResponseSignals.removeValue(forKey: handle) {
+                tepui_disconnect_handler(dialog, sig)
+            }
+            tepui_adw_dialog_unref(dialog)
+        }
+        presentedAlertButtonMap.removeValue(forKey: handle)
+        presentedAlertOrderedLabels.removeValue(forKey: handle)
+        programmaticallyClosingPresentations.remove(handle)
+
+        if let btnHandle {
+            actions[btnHandle]?()
+        } else {
+            actions[handle]?()
+        }
+    }
+
+    private func ensureSearchBarStructure(for handle: WidgetHandle, outerBox: UnsafeMutablePointer<GtkWidget>) {
+        if searchBarEntries[handle] != nil && searchBarContentBoxes[handle] != nil {
+            return
+        }
+        guard let entry = gtk_search_entry_new(),
+              let contentBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0) else {
+            return
+        }
+        gtk_widget_set_hexpand(entry, 1)
+        gtk_widget_set_hexpand(contentBox, 1)
+        gtk_widget_set_vexpand(contentBox, 1)
+        let parts: [UnsafeMutablePointer<GtkWidget>?] = [entry, contentBox]
+        parts.withUnsafeBufferPointer { buf in
+            tepui_box_clear_and_append(outerBox, buf.baseAddress, Int32(buf.count))
+        }
+        searchBarEntries[handle] = entry
+        searchBarContentBoxes[handle] = contentBox
+    }
+
+    private func ensureToolbarStructure(for handle: WidgetHandle, outerBox: UnsafeMutablePointer<GtkWidget>) {
+        if toolbarTopBars[handle] != nil && toolbarContentBoxes[handle] != nil && toolbarBottomBars[handle] != nil {
+            return
+        }
+        guard let topBar = tepui_center_box_new(),
+              let leadingBox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6),
+              let principalBox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6),
+              let trailingBox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6),
+              let topSep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),
+              let contentBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0),
+              let bottomSep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),
+              let bottomBar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6) else {
+            return
+        }
+        tepui_widget_add_css_class(topBar, "toolbar")
+        tepui_apply_margins(topBar, 4, 4, 8, 8)
+        gtk_widget_set_hexpand(topBar, 1)
+        tepui_center_box_set_slots(topBar, leadingBox, principalBox, trailingBox)
+
+        gtk_widget_set_hexpand(contentBox, 1)
+        gtk_widget_set_vexpand(contentBox, 1)
+
+        tepui_widget_add_css_class(bottomBar, "toolbar")
+        tepui_apply_margins(bottomBar, 4, 4, 8, 8)
+        gtk_widget_set_hexpand(bottomBar, 1)
+
+        tepui_widget_set_visible(topBar, 0)
+        tepui_widget_set_visible(topSep, 0)
+        tepui_widget_set_visible(bottomSep, 0)
+        tepui_widget_set_visible(bottomBar, 0)
+
+        let layout: [UnsafeMutablePointer<GtkWidget>?] = [topBar, topSep, contentBox, bottomSep, bottomBar]
+        layout.withUnsafeBufferPointer { buf in
+            tepui_box_clear_and_append(outerBox, buf.baseAddress, Int32(buf.count))
+        }
+        toolbarTopBars[handle] = topBar
+        toolbarTopSeparators[handle] = topSep
+        toolbarLeadingBoxes[handle] = leadingBox
+        toolbarPrincipalBoxes[handle] = principalBox
+        toolbarTrailingBoxes[handle] = trailingBox
+        toolbarContentBoxes[handle] = contentBox
+        toolbarBottomSeparators[handle] = bottomSep
+        toolbarBottomBars[handle] = bottomBar
+    }
+
+    private func ensureNavigationStackStructure(for handle: WidgetHandle, outerBox: UnsafeMutablePointer<GtkWidget>) {
+        if navStackHeaderBars[handle] != nil && navStackContentBoxes[handle] != nil {
+            return
+        }
+        guard let headerBar = tepui_inline_header_bar_new(),
+              let titleLabel = gtk_label_new(""),
+              let backBtn = tepui_icon_button_new("go-previous-symbolic", "Back"),
+              let sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),
+              let contentBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0) else {
+            return
+        }
+        tepui_widget_add_css_class(titleLabel, "title-3")
+        tepui_header_bar_set_title_widget(headerBar, titleLabel)
+        tepui_header_bar_pack_start(headerBar, backBtn)
+        tepui_widget_set_visible(backBtn, 0)
+        tepui_widget_set_visible(headerBar, 0)
+        tepui_widget_set_visible(sep, 0)
+
+        gtk_widget_set_hexpand(headerBar, 1)
+        gtk_widget_set_hexpand(contentBox, 1)
+        gtk_widget_set_vexpand(contentBox, 1)
+
+        if let ctx = callbackContexts[handle] {
+            let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
+            let sigID = tepui_connect_clicked(backBtn, { raw in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated {
+                    box.backend?.handleNativeClick(box.handle)
+                }
+            }, rawCtx)
+            navStackBackSignalIDs[handle] = sigID
+        }
+
+        let layout: [UnsafeMutablePointer<GtkWidget>?] = [headerBar, sep, contentBox]
+        layout.withUnsafeBufferPointer { buf in
+            tepui_box_clear_and_append(outerBox, buf.baseAddress, Int32(buf.count))
+        }
+        navStackHeaderBars[handle] = headerBar
+        navStackTitleLabels[handle] = titleLabel
+        navStackBackButtons[handle] = backBtn
+        navStackSeparators[handle] = sep
+        navStackContentBoxes[handle] = contentBox
+    }
+
+    private func updateNavigationStackHeader(for handle: WidgetHandle) {
+        guard let headerBar = navStackHeaderBars[handle],
+              let titleLabel = navStackTitleLabels[handle],
+              let backBtn = navStackBackButtons[handle],
+              let sep = navStackSeparators[handle] else {
+            return
+        }
+        let props = liveWidgets[handle]?.properties
+        let canGoBack = props?.canGoBack == true
+        let childTitle = (childMap[handle] ?? []).lazy.compactMap { self.resolvedNavigationTitle(for: $0) }.first
+        let title = (props?.navigationTitle?.isEmpty == false ? props?.navigationTitle : nil) ?? childTitle ?? ""
+        tepui_label_set_text(titleLabel, title)
+        tepui_widget_set_visible(backBtn, canGoBack ? 1 : 0)
+        let showHeader = canGoBack || !title.isEmpty
+        tepui_widget_set_visible(headerBar, showHeader ? 1 : 0)
+        tepui_widget_set_visible(sep, showHeader ? 1 : 0)
+    }
+
+    private func resolvedNavigationTitle(for handle: WidgetHandle, depth: Int = 0) -> String? {
+        guard depth < 12, let descriptor = liveWidgets[handle] else { return nil }
+        if let title = descriptor.properties.navigationTitle, !title.isEmpty {
+            return title
+        }
+        switch descriptor.kind {
+        case .navigationStack, .navigationSplitView, .tabView:
+            return nil
+        default:
+            for child in childMap[handle] ?? [] {
+                if let found = resolvedNavigationTitle(for: child, depth: depth + 1) {
+                    return found
+                }
+            }
+            return nil
+        }
+    }
+
+    private func refreshAncestorNavigationChrome(from handle: WidgetHandle) {
+        var current = parentMap[handle]
+        var hops = 0
+        while let ancestor = current, hops < 16 {
+            hops += 1
+            guard let kind = liveWidgets[ancestor]?.kind else { break }
+            if kind == .navigationStack {
+                updateNavigationStackHeader(for: ancestor)
+                break
+            } else if kind == .navigationSplitView,
+                      let splitPtr = nativePointers[ancestor] {
+                let kids = childMap[ancestor] ?? []
+                let sidebarTitle = kids.count > 0 ? resolvedNavigationTitle(for: kids[0]) : nil
+                let detailTitle = kids.count > 1 ? resolvedNavigationTitle(for: kids[1]) : nil
+                tepui_split_view_update_titles(splitPtr, sidebarTitle ?? "Sidebar", detailTitle ?? "Detail")
+                break
+            }
+            current = parentMap[ancestor]
+        }
+    }
+
+    private func collectButtonHandles(from handles: [WidgetHandle]) -> [WidgetHandle] {
+        var result: [WidgetHandle] = []
+        for h in handles {
+            if liveWidgets[h]?.kind == .button {
+                result.append(h)
+            } else if let kids = childMap[h], !kids.isEmpty {
+                result.append(contentsOf: collectButtonHandles(from: kids))
+            }
+        }
+        return result
+    }
+
+    private func extractFirstText(in handles: [WidgetHandle]) -> String? {
+        for h in handles {
+            if let text = liveWidgets[h]?.properties.text, !text.isEmpty {
+                return text
+            }
+            if let kids = childMap[h], !kids.isEmpty, let nested = extractFirstText(in: kids) {
+                return nested
+            }
+        }
+        return nil
+    }
+
+    private func dismissPresentedDialog(for handle: WidgetHandle, programmatic: Bool) {
+        guard let dialog = presentedDialogs.removeValue(forKey: handle) else {
+            presentedAlertButtonMap.removeValue(forKey: handle)
+            presentedAlertOrderedLabels.removeValue(forKey: handle)
+            return
+        }
+        if programmatic {
+            programmaticallyClosingPresentations.insert(handle)
+        }
+        if let sig = presentedDialogClosedSignals.removeValue(forKey: handle) {
+            tepui_disconnect_handler(dialog, sig)
+        }
+        if let sig = presentedAlertResponseSignals.removeValue(forKey: handle) {
+            tepui_disconnect_handler(dialog, sig)
+        }
+        if liveWidgets[handle]?.kind == .sheet {
+            tepui_adw_dialog_set_child(dialog, nil)
+        }
+        tepui_adw_dialog_force_close(dialog)
+        tepui_adw_dialog_unref(dialog)
+        presentedAlertButtonMap.removeValue(forKey: handle)
+        presentedAlertOrderedLabels.removeValue(forKey: handle)
+        if programmatic {
+            programmaticallyClosingPresentations.remove(handle)
+        }
+    }
+
+    private func syncPresentation(for handle: WidgetHandle) {
+        guard let descriptor = liveWidgets[handle],
+              let hostPtr = nativePointers[handle] else {
+            return
+        }
+        let children = childMap[handle] ?? []
+        switch descriptor.kind {
+        case .sheet:
+            let isPresented = descriptor.properties.isPresented == true
+            guard isPresented, children.count >= 2, let sheetPtr = nativePointers[children[1]] else {
+                dismissPresentedDialog(for: handle, programmatic: true)
+                return
+            }
+            if let existing = presentedDialogs[handle] {
+                tepui_adw_dialog_set_child(existing, sheetPtr)
+                return
+            }
+            let title = resolvedNavigationTitle(for: children[1]) ?? ""
+            guard let dialog = title.withCString({ tepui_adw_dialog_new($0, 480, 360) }) else { return }
+            tepui_adw_dialog_set_child(dialog, sheetPtr)
+            if let ctx = callbackContexts[handle] {
+                let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
+                let closedSig = tepui_adw_dialog_connect_closed(dialog, { raw in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativePresentationClosed(box.handle)
+                    }
+                }, rawCtx)
+                presentedDialogClosedSignals[handle] = closedSig
+            }
+            presentedDialogs[handle] = dialog
+            tepui_adw_dialog_present(dialog, hostPtr)
+
+        case .alert, .confirmationDialog:
+            let isPresented = descriptor.properties.isPresented == true
+            guard isPresented, children.count >= 2 else {
+                dismissPresentedDialog(for: handle, programmatic: true)
+                return
+            }
+            if presentedDialogs[handle] != nil {
+                return
+            }
+            let heading = descriptor.properties.alertTitle ?? ""
+            let trailingChildren = Array(children.dropFirst())
+            let fallbackBody = extractFirstText(in: trailingChildren) ?? ""
+            let body = descriptor.properties.alertMessage ?? fallbackBody
+            guard let dialog = heading.withCString({ hPtr in
+                body.withCString { bPtr in
+                    tepui_adw_alert_dialog_new(hPtr, bPtr)
+                }
+            }) else { return }
+
+            let actionButtons = collectButtonHandles(from: trailingChildren)
+            // GNOME HIG order: cancel buttons first, regular actions next, destructive actions last.
+            let cancelButtons = actionButtons.filter { liveWidgets[$0]?.properties.buttonRole == "cancel" }
+            let normalButtons = actionButtons.filter {
+                let role = liveWidgets[$0]?.properties.buttonRole
+                return role != "cancel" && role != "destructive"
+            }
+            let destructiveButtons = actionButtons.filter { liveWidgets[$0]?.properties.buttonRole == "destructive" }
+            let orderedButtons = cancelButtons + normalButtons + destructiveButtons
+
+            var btnMap: [String: WidgetHandle] = [:]
+            var orderedEntries: [(id: String, label: String)] = []
+            if orderedButtons.isEmpty {
+                let okID = "__tepui_ok__"
+                tepui_adw_alert_dialog_add_response(dialog, okID, "OK", 0)
+                orderedEntries.append((id: okID, label: "OK"))
+            } else {
+                for btnHandle in orderedButtons {
+                    let id = "btn-\(btnHandle.rawValue)"
+                    let props = liveWidgets[btnHandle]?.properties
+                    let label = props?.title ?? extractFirstText(in: childMap[btnHandle] ?? []) ?? "OK"
+                    let appearance: Int32
+                    if props?.buttonRole == "destructive" {
+                        appearance = 2
+                    } else if props?.buttonStyleName == "borderedProminent" || props?.buttonStyleName == "glassProminent" {
+                        appearance = 1
+                    } else {
+                        appearance = 0
+                    }
+                    id.withCString { idPtr in
+                        label.withCString { lblPtr in
+                            tepui_adw_alert_dialog_add_response(dialog, idPtr, lblPtr, appearance)
+                        }
+                    }
+                    btnMap[id] = btnHandle
+                    orderedEntries.append((id: id, label: label))
+                }
+            }
+            // Escape emits "__tepui_escape__" so it dismisses isPresented without firing any action button.
+            tepui_adw_alert_dialog_set_close_response(dialog, "__tepui_escape__")
+
+            if let ctx = callbackContexts[handle] {
+                let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
+                let respSig = tepui_adw_alert_dialog_connect_response(dialog, { raw, cResp in
+                    guard let raw else { return }
+                    let resp = cResp.map { String(cString: $0) } ?? ""
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativeAlertResponse(box.handle, responseID: resp)
+                    }
+                }, rawCtx)
+                presentedAlertResponseSignals[handle] = respSig
+
+                let closedSig = tepui_adw_dialog_connect_closed(dialog, { raw in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativePresentationClosed(box.handle)
+                    }
+                }, rawCtx)
+                presentedDialogClosedSignals[handle] = closedSig
+            }
+
+            presentedDialogs[handle] = dialog
+            presentedAlertButtonMap[handle] = btnMap
+            presentedAlertOrderedLabels[handle] = orderedEntries
+            tepui_adw_dialog_present(dialog, hostPtr)
+
+        case .popover:
+            let pop: UnsafeMutablePointer<GtkWidget>
+            if let existing = presentedPopovers[handle] {
+                pop = existing
+            } else if let created = tepui_popover_new_for_parent(hostPtr) {
+                if let ctx = callbackContexts[handle] {
+                    let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
+                    let closedSig = tepui_popover_connect_closed(created, { raw in
+                        guard let raw else { return }
+                        let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                        MainActor.assumeIsolated {
+                            box.backend?.handleNativePresentationClosed(box.handle)
+                        }
+                    }, rawCtx)
+                    presentedPopoverClosedSignals[handle] = closedSig
+                }
+                presentedPopovers[handle] = created
+                pop = created
+            } else {
+                return
+            }
+
+            let isPresented = descriptor.properties.isPresented == true
+            if isPresented, children.count >= 2, let popChild = nativePointers[children[1]] {
+                tepui_popover_set_child(pop, popChild)
+                tepui_popover_popup(pop)
+            } else {
+                programmaticallyClosingPresentations.insert(handle)
+                tepui_popover_popdown(pop)
+                tepui_popover_set_child(pop, nil)
+                programmaticallyClosingPresentations.remove(handle)
+            }
+
+        case .contextMenu:
+            let pop: UnsafeMutablePointer<GtkWidget>
+            if let existing = presentedPopovers[handle] {
+                pop = existing
+            } else if let created = tepui_popover_new_for_parent(hostPtr) {
+                tepui_attach_context_menu_gesture(hostPtr, created)
+                presentedPopovers[handle] = created
+                pop = created
+            } else {
+                return
+            }
+            let menuHandles = Array(children.dropFirst())
+            if menuHandles.count == 1, let onlyChild = nativePointers[menuHandles[0]] {
+                tepui_popover_set_child(pop, onlyChild)
+            } else if menuHandles.count > 1, let menuBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4) {
+                let menuPtrs: [UnsafeMutablePointer<GtkWidget>?] = menuHandles.map { nativePointers[$0] }
+                menuPtrs.withUnsafeBufferPointer { buf in
+                    tepui_box_clear_and_append(menuBox, buf.baseAddress, Int32(buf.count))
+                }
+                tepui_popover_set_child(pop, menuBox)
+            } else {
+                tepui_popover_set_child(pop, nil)
+            }
+
+        default:
+            break
+        }
+    }
+    #endif
 
     // MARK: - Live Linux GTK4 + libadwaita C Interop
 
@@ -1041,8 +1885,29 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .menu:
             return tepui_menu_button_new(descriptor.properties.title ?? "Menu")
         case .contentUnavailable:
-            return adw_status_page_new()
-        case .vStack, .grid, .lazyVGrid, .table, .form, .section, .group, .navigationStack, .toolbar, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions:
+            let page = adw_status_page_new()
+            if let page {
+                gtk_widget_set_hexpand(page, 1)
+                gtk_widget_set_vexpand(page, 1)
+            }
+            return page
+        case .navigationStack, .toolbar:
+            let box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)
+            if let box {
+                gtk_widget_set_hexpand(box, 1)
+                gtk_widget_set_vexpand(box, 1)
+            }
+            return box
+        case .searchBar:
+            let box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6)
+            if let box {
+                gtk_widget_set_hexpand(box, 1)
+                gtk_widget_set_vexpand(box, 1)
+            }
+            return box
+        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
+            return gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)
+        case .vStack, .grid, .lazyVGrid, .table, .form, .section, .group, .swipeActions:
             let spacing = Int32(descriptor.properties.spacing ?? 8)
             return gtk_box_new(GTK_ORIENTATION_VERTICAL, spacing)
         case .tabView:
@@ -1056,8 +1921,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return gtk_paned_new(GTK_ORIENTATION_HORIZONTAL)
         case .vSplitView:
             return gtk_paned_new(GTK_ORIENTATION_VERTICAL)
-        case .searchBar:
-            return gtk_search_entry_new()
         case .zStack:
             return gtk_overlay_new()
         case .scrollView:
@@ -1122,12 +1985,26 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if props.textFieldStyleName == "plain" {
                 tepui_widget_add_css_class(ptr, "flat")
             }
-        case .secureField, .searchBar:
+        case .secureField:
             let current = String(cString: tepui_entry_get_text(ptr))
             let desired = props.text ?? ""
             if current != desired {
                 tepui_entry_set_text(ptr, desired)
             }
+        case .searchBar:
+            ensureSearchBarStructure(for: handle, outerBox: ptr)
+            if let entry = searchBarEntries[handle] {
+                let current = String(cString: tepui_entry_get_text(entry))
+                let desired = props.text ?? props.searchText ?? ""
+                if current != desired {
+                    tepui_entry_set_text(entry, desired)
+                }
+                let prompt = props.searchPrompt ?? props.placeholder ?? ""
+                tepui_search_entry_set_placeholder(entry, prompt)
+            }
+        case .navigationStack:
+            ensureNavigationStackStructure(for: handle, outerBox: ptr)
+            updateNavigationStackHeader(for: handle)
         case .picker:
             let options = props.options ?? []
             if lastDropdownOptions[handle] != options {
@@ -1175,8 +2052,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .disclosureGroup:
             tepui_expander_set_expanded(ptr, (props.isExpanded ?? true) ? 1 : 0)
         case .contentUnavailable:
-            let icon = Self.freedesktopIconName(for: props.systemImage ?? "info.circle")
-            tepui_status_page_configure(ptr, props.title ?? "", props.subtitle ?? "", icon)
+            let title = props.title ?? ""
+            let rawIcon = props.systemImage ?? ""
+            let hasCustomChildren = !(childMap[handle] ?? []).isEmpty
+            if title.isEmpty && rawIcon.isEmpty && hasCustomChildren {
+                tepui_status_page_configure_optional(ptr, "", props.subtitle ?? "", nil)
+            } else {
+                let icon = rawIcon.isEmpty ? nil : Self.freedesktopIconName(for: rawIcon)
+                tepui_status_page_configure_optional(ptr, title, props.subtitle ?? "", icon)
+            }
         case .image:
             if let rawData = props.imageData, !rawData.isEmpty {
                 rawData.withUnsafeBytes { rawBuf in
@@ -1226,7 +2110,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
                 gtk_widget_set_hexpand(newContent, 1)
                 gtk_widget_set_vexpand(newContent, 1)
-                var pair: [UnsafeMutablePointer<GtkWidget>?] = [newSwitcher, newContent]
+                let pair: [UnsafeMutablePointer<GtkWidget>?] = [newSwitcher, newContent]
                 pair.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(ptr, buf.baseAddress, Int32(buf.count))
                 }
