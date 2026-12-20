@@ -114,6 +114,19 @@ static inline void tepui_label_set_alignment(GtkWidget *w, int align_code) {
     }
 }
 
+static inline float tepui_label_get_xalign(GtkWidget *widget) {
+    if (!widget) return 0.0f;
+    return gtk_label_get_xalign(GTK_LABEL(widget));
+}
+
+static inline int tepui_widget_get_width_request(GtkWidget *widget) {
+    if (!widget) return -1;
+    int width = -1;
+    int height = -1;
+    gtk_widget_get_size_request(widget, &width, &height);
+    return width;
+}
+
 static inline void tepui_button_apply_style(GtkWidget *w, gboolean prominent, gboolean destructive) {
     if (!w) return;
     if (destructive) {

@@ -1,5 +1,7 @@
 package dev.tepui.android
 
+import android.content.ClipData
+import android.content.ClipDescription
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.animation.animateContentSize
@@ -14,6 +16,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.draganddrop.dragAndDropSource
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -33,6 +38,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
+import androidx.compose.ui.draganddrop.mimeTypes
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -130,13 +140,65 @@ private fun TepRenderNode(
     }
     val hasFixedFrame = node.widthDp != null || node.heightDp != null
     val usesTextGlyphShadow = node.kind == "text" && node.backgroundColor == null && (node.shadowRadiusDp ?: 0f) > 0f
-    val baseModifier = node.toComposeModifier(
+    var baseModifier = node.toComposeModifier(
         colorScheme = colorScheme,
         effectiveOpacity = animatedAlpha,
         transitionName = node.transitionName,
         transitionProgress = transitionProgress.value,
         skipBoxShadow = usesTextGlyphShadow,
     )
+    node.dragPayload?.takeIf { it.isNotEmpty() }?.let { payload ->
+        baseModifier = baseModifier.dragAndDropSource {
+            detectTapGestures(
+                onLongPress = {
+                    startTransfer(
+                        DragAndDropTransferData(
+                            clipData = ClipData.newPlainText("tepui", payload),
+                        )
+                    )
+                }
+            )
+        }
+    }
+    if (node.acceptsDrop) {
+        val dropTarget = remember(handle) {
+            object : DragAndDropTarget {
+                override fun onEntered(event: DragAndDropEvent) {
+                    bridge.onHoverChanged(handle, true)
+                }
+
+                override fun onExited(event: DragAndDropEvent) {
+                    bridge.onHoverChanged(handle, false)
+                }
+
+                override fun onEnded(event: DragAndDropEvent) {
+                    bridge.onHoverChanged(handle, false)
+                }
+
+                override fun onDrop(event: DragAndDropEvent): Boolean {
+                    val clipData = event.toAndroidDragEvent().clipData ?: return false
+                    val items = buildList {
+                        for (i in 0 until clipData.itemCount) {
+                            val item = clipData.getItemAt(i)
+                            val value = item.text?.toString() ?: item.uri?.toString()
+                            if (!value.isNullOrEmpty()) add(value)
+                        }
+                    }
+                    bridge.onHoverChanged(handle, false)
+                    if (items.isEmpty()) return false
+                    bridge.onDrop(handle, items)
+                    return true
+                }
+            }
+        }
+        baseModifier = baseModifier.dragAndDropTarget(
+            shouldStartDragAndDrop = { event ->
+                val types = event.mimeTypes()
+                types.isEmpty() || types.any { it.startsWith("text/") || it == ClipDescription.MIMETYPE_TEXT_PLAIN }
+            },
+            target = dropTarget,
+        )
+    }
 
     when (node.kind) {
         "text" -> {

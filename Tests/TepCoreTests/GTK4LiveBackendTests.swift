@@ -122,6 +122,34 @@ struct GTK4LiveBackendTests {
         animatedProps.animationName = Animation.linear(duration: 1.0).name
         let animCSS = GTK4StyleRenderer.cssRules(for: animatedProps, handle: WidgetHandle(rawValue: 103))
         #expect(animCSS.contains("transition: opacity 1000ms linear, background-color 1000ms linear, color 1000ms linear;"))
+
+        // paddingInsideFrame emits CSS padding inside the fixed frame
+        var framedProps = WidgetProperties()
+        framedProps.padding = EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
+        framedProps.paddingInsideFrame = true
+        let framedCSS = GTK4StyleRenderer.cssRules(for: framedProps, handle: WidgetHandle(rawValue: 104))
+        #expect(framedCSS.contains("padding: 8px 8px 8px 8px;"))
+
+        // Table column widths resolve to fixed vs flexible GTK4 column specs
+        var tableProps = WidgetProperties()
+        tableProps.columnTitles = ["Name", "Size"]
+        tableProps.tableColumnWidths = [0, 90]
+        let cols = GTK4StyleRenderer.tableColumnLayout(for: tableProps)
+        #expect(cols.count == 2)
+        #expect(cols[0] == GTK4StyleRenderer.TableColumnSpec(title: "Name", fixedWidth: nil, isExpand: true))
+        #expect(cols[1] == GTK4StyleRenderer.TableColumnSpec(title: "Size", fixedWidth: 90, isExpand: false))
+
+        // Drop and hover handlers round-trip on GTK4AdwaitaBackend
+        let gtk = GTK4AdwaitaBackend(enableLiveDisplay: false)
+        var dropped: [String] = []
+        var hovered = false
+        let h = WidgetHandle(rawValue: 77)
+        gtk.setDropReceived({ dropped = $0; return true }, for: h)
+        gtk.setHoverChanged({ hovered = $0 }, for: h)
+        gtk.dispatchHoverChange(true, on: h)
+        #expect(hovered == true)
+        #expect(gtk.dispatchDrop(["tepui payload"], on: h) == true)
+        #expect(dropped == ["tepui payload"])
     }
 
     @Test("GTK4StyleRenderer partitions .commands host children into command menus and window content")
@@ -550,6 +578,58 @@ struct GTK4LiveBackendTests {
         let root = backend.currentRoot!
         #expect(backend.liveCommandMenuBarIsHorizontal(for: root) == true)
         #expect(backend.liveCommandMenuBarCount(for: root) == 2)
+    }
+
+    @Test("Live GTK4 aligns fixed-frame labels and sizes Table header + fixed-width columns")
+    func liveGTK4FrameAlignmentAndTableColumns() {
+        struct TableItem: Identifiable {
+            let id: Int
+            let name: String
+            let size: String
+        }
+
+        struct FrameAndTableView: View {
+            let items = [TableItem(id: 0, name: "Item 0", size: "0 KB")]
+            var body: some View {
+                VStack {
+                    Text("Framed center")
+                        .padding(8)
+                        .frame(width: 220, height: 60)
+                    Text("Framed leading")
+                        .frame(width: 220, height: 40, alignment: .leading)
+                    Table(items) {
+                        TableColumn("Name", value: \.name)
+                        TableColumn("Size", value: \.size)
+                            .width(90)
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(FrameAndTableView())
+
+        let root = backend.currentRoot!
+        let children = backend.children(of: root)
+        #expect(children.count == 3)
+
+        let centerLabel = children[0]
+        let leadingLabel = children[1]
+        let tableHandle = children[2]
+
+        #expect(backend.liveLabelXAlign(for: centerLabel) == 0.5)
+        #expect(backend.liveLabelXAlign(for: leadingLabel) == 0.0)
+        #expect(backend.liveWidgetWidthRequest(for: centerLabel) == 220)
+        #expect(backend.liveTableHeaderCount(for: tableHandle) == 2)
+
+        let rows = backend.children(of: tableHandle)
+        #expect(rows.count == 1)
+        let cells = backend.children(of: rows[0])
+        #expect(cells.count == 2)
+        #expect(backend.liveWidgetWidthRequest(for: cells[1]) == 90)
     }
     #endif
 }

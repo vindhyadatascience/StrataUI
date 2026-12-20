@@ -38,7 +38,8 @@ public enum GTK4StyleRenderer {
             declarations.append("background-color: \(cssColor(bg));")
         }
 
-        if properties.paddingInsideBackground == true, let padding = properties.padding {
+        if (properties.paddingInsideBackground == true || properties.paddingInsideFrame == true),
+           let padding = properties.padding {
             let t = Int(padding.top.rounded())
             let r = Int(padding.trailing.rounded())
             let b = Int(padding.bottom.rounded())
@@ -118,6 +119,32 @@ public enum GTK4StyleRenderer {
             return "hidden"
         default:
             return "trailing"
+        }
+    }
+
+    /// Resolved GTK4 table column layout descriptor (fixed pixel width or flexible hexpand).
+    public struct TableColumnSpec: Equatable, Sendable {
+        public let title: String
+        public let fixedWidth: Int?
+        public let isExpand: Bool
+
+        public init(title: String, fixedWidth: Int?, isExpand: Bool) {
+            self.title = title
+            self.fixedWidth = fixedWidth
+            self.isExpand = isExpand
+        }
+    }
+
+    /// Computes column header titles and widths from `WidgetProperties` for GTK4 `Table` rendering.
+    public static func tableColumnLayout(for properties: WidgetProperties) -> [TableColumnSpec] {
+        let titles = properties.columnTitles ?? []
+        let widths = properties.tableColumnWidths ?? []
+        return titles.enumerated().map { idx, title in
+            let rawW = idx < widths.count ? widths[idx] : 0
+            if rawW > 0 {
+                return TableColumnSpec(title: title, fixedWidth: Int(rawW.rounded()), isExpand: false)
+            }
+            return TableColumnSpec(title: title, fixedWidth: nil, isExpand: true)
         }
     }
 
@@ -304,6 +331,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var textHandlers: [WidgetHandle: @MainActor (String) -> Void] = [:]
     private var doubleHandlers: [WidgetHandle: @MainActor (Double) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
+    private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
+    private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
 
     /// Suppresses GTK signal re-entrancy while programmatically mutating widget properties.
     private var isApplyingProperties: Bool = false
@@ -321,6 +350,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var tabContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var commandMenuBarBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var commandMenuContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    private var tableHeaderBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     var onRootChanged: ((UnsafeMutablePointer<GtkWidget>?) -> Void)?
     #endif
 
@@ -368,6 +398,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         textHandlers.removeValue(forKey: handle)
         doubleHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
+        dropHandlers.removeValue(forKey: handle)
+        hoverHandlers.removeValue(forKey: handle)
 
         #if os(Linux) && canImport(CGTK4Adwaita)
         if let ptr = nativePointers.removeValue(forKey: handle) {
@@ -393,6 +425,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tabContentBoxes.removeValue(forKey: handle)
         commandMenuBarBoxes.removeValue(forKey: handle)
         commandMenuContentBoxes.removeValue(forKey: handle)
+        tableHeaderBoxes.removeValue(forKey: handle)
         callbackContexts.removeValue(forKey: handle)
         #endif
     }
@@ -454,7 +487,50 @@ public final class GTK4AdwaitaBackend: TepBackend {
             contentPtrs.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(contentBox, buf.baseAddress, Int32(buf.count))
             }
-        case .vStack, .hStack, .grid, .gridRow, .lazyVGrid, .lazyHGrid, .table, .tableRow, .form, .group, .section, .navigationStack, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions, .inspector:
+        case .table:
+            let specs = GTK4StyleRenderer.tableColumnLayout(for: descriptor.properties)
+            var tableItems: [UnsafeMutablePointer<GtkWidget>?] = []
+            if !specs.isEmpty, let headerBox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12) {
+                tepui_widget_add_css_class(headerBox, "heading")
+                var headerLabels: [UnsafeMutablePointer<GtkWidget>?] = []
+                for spec in specs {
+                    if let lbl = gtk_label_new(spec.title) {
+                        tepui_label_set_alignment(lbl, 0)
+                        if let w = spec.fixedWidth {
+                            tepui_widget_set_size_request(lbl, Int32(w), -1)
+                        } else {
+                            gtk_widget_set_hexpand(lbl, 1)
+                        }
+                        headerLabels.append(lbl)
+                    }
+                }
+                headerLabels.withUnsafeBufferPointer { buf in
+                    tepui_box_clear_and_append(headerBox, buf.baseAddress, Int32(buf.count))
+                }
+                tableHeaderBoxes[parent] = headerBox
+                tableItems.append(headerBox)
+                if let sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL) {
+                    tableItems.append(sep)
+                }
+            }
+            for rowHandle in children {
+                let rowCells = childMap[rowHandle] ?? []
+                for (cellIdx, cellHandle) in rowCells.enumerated() where cellIdx < specs.count {
+                    if let cellPtr = nativePointers[cellHandle] {
+                        if let w = specs[cellIdx].fixedWidth {
+                            tepui_widget_set_size_request(cellPtr, Int32(w), -1)
+                            gtk_widget_set_hexpand(cellPtr, 0)
+                        } else {
+                            gtk_widget_set_hexpand(cellPtr, 1)
+                        }
+                    }
+                }
+                tableItems.append(nativePointers[rowHandle])
+            }
+            tableItems.withUnsafeBufferPointer { buf in
+                tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
+            }
+        case .vStack, .hStack, .grid, .gridRow, .lazyVGrid, .lazyHGrid, .tableRow, .form, .group, .section, .navigationStack, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions, .inspector:
             childPtrs.withUnsafeBufferPointer { buf in
                 tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
@@ -689,6 +765,23 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
     }
 
+    public func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {
+        dropHandlers[handle] = handler
+    }
+
+    public func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
+        hoverHandlers[handle] = handler
+    }
+
+    @discardableResult
+    public func dispatchDrop(_ items: [String], on handle: WidgetHandle) -> Bool {
+        dropHandlers[handle]?(items) ?? false
+    }
+
+    public func dispatchHoverChange(_ isHovering: Bool, on handle: WidgetHandle) {
+        hoverHandlers[handle]?(isHovering)
+    }
+
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
         guard let descriptor = liveWidgets[handle] else {
             return .zero
@@ -830,6 +923,24 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func liveCommandMenuBarIsHorizontal(for handle: WidgetHandle) -> Bool? {
         guard let barBox = commandMenuBarBoxes[handle] else { return nil }
         return tepui_box_is_horizontal(barBox) != 0
+    }
+
+    /// Returns the number of rendered column headers for a live GTK4 `Table`, or `nil` if unset.
+    public func liveTableHeaderCount(for handle: WidgetHandle) -> Int? {
+        guard let headerBox = tableHeaderBoxes[handle] else { return nil }
+        return Int(tepui_box_child_count(headerBox))
+    }
+
+    /// Returns the horizontal `xalign` (0.0 leading, 0.5 center, 1.0 trailing) of a live `GtkLabel`.
+    public func liveLabelXAlign(for handle: WidgetHandle) -> Float? {
+        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .text else { return nil }
+        return tepui_label_get_xalign(ptr)
+    }
+
+    /// Returns the explicit width size request of a live GTK4 widget, or `-1` if flexible.
+    public func liveWidgetWidthRequest(for handle: WidgetHandle) -> Int? {
+        guard let ptr = nativePointers[handle] else { return nil }
+        return Int(tepui_widget_get_width_request(ptr))
     }
     #endif
 
@@ -1174,7 +1285,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let help = props.helpText, !help.isEmpty {
             gtk_widget_set_tooltip_text(ptr, help)
         }
-        if let padding = props.padding, props.paddingInsideBackground != true {
+        if let padding = props.padding, props.paddingInsideBackground != true && props.paddingInsideFrame != true {
             tepui_apply_margins(
                 ptr,
                 Int32(padding.top),
@@ -1197,6 +1308,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 )
             }
             let align = frame.alignment
+            if descriptor.kind == .text && props.textAlignment == nil && (finiteW > 0 || finiteH > 0) {
+                let labelCode: Int32 = switch align.horizontal {
+                case .leading, .listRowSeparatorLeading: 0
+                case .center: 1
+                case .trailing, .listRowSeparatorTrailing: 2
+                }
+                tepui_label_set_alignment(ptr, labelCode)
+            }
             let hCode: Int32 = switch align.horizontal {
             case .leading, .listRowSeparatorLeading: 1
             case .center: 2

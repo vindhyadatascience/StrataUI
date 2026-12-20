@@ -6,8 +6,8 @@ struct SemanticSymbolTests {
     private let placeholder = "\u{E946}"
 
     @Test func coversCommonSymbols() {
-        #expect(SemanticSymbol.table.count >= 650)
-        for name in ["tray", "heart", "bell", "calendar", "person.2", "envelope", "play", "photo", "cart", "lock", "fork.knife", "cup.and.saucer", "birthday.cake", "wifi.slash", "terminal", "flask", "atom", "touchid", "storefront", "server.rack", "puzzlepiece", "mountain.2", "curlybraces", "brain", "airplane.departure", "wallet.pass", "macwindow", "command", "arrow.triangle.branch", "paintpalette", "chart.xyaxis.line", "graduationcap", "trophy", "stethoscope", "cloud.sun", "faceid"] {
+        #expect(SemanticSymbol.table.count >= 800)
+        for name in ["tray", "heart", "bell", "calendar", "person.2", "envelope", "play", "photo", "cart", "lock", "fork.knife", "cup.and.saucer", "birthday.cake", "wifi.slash", "terminal", "flask", "atom", "touchid", "storefront", "server.rack", "puzzlepiece", "mountain.2", "curlybraces", "brain", "airplane.departure", "wallet.pass", "macwindow", "command", "arrow.triangle.branch", "paintpalette", "chart.xyaxis.line", "graduationcap", "trophy", "stethoscope", "cloud.sun", "faceid", "diamond", "dumbbell", "soccerball", "wineglass", "chevron.left.forwardslash.chevron.right", "0.circle", "9.circle", "visionpro"] {
             let symbol = SemanticSymbol.lookup(name)
             #expect(symbol.fluentIconSpec != nil, "\(name) should have a Fluent UI System Icon")
             #expect(symbol.materialIconName != "help_outline", "\(name) should have a Material icon")

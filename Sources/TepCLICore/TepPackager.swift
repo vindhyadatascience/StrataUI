@@ -398,8 +398,6 @@ public enum TepPackagePlanner {
                 "--scratch-path", scratch,
                 "-c", options.configuration,
                 "--swift-sdk", sdkID,
-                "-Xlinker", "-z",
-                "-Xlinker", "max-page-size=16384",
                 "--product", options.product,
             ]
             commands.append(TepPlannedCommand(

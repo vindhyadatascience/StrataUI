@@ -43,5 +43,7 @@ Also implied by the cases above, and checked on WinUI:
 | `layout.frame.center` | pass | pass (verified on device) | not run | not run |
 | `layout.frame.alignment` | pass | pass (verified on device) | not run | not run |
 
-WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). The Android
-columns are for the macOS session, which has the emulator and devices.
+WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). Android phone
+results are verified live on Galaxy A17. On Linux GTK4, `paddingInsideFrame` and fixed-frame
+`GtkLabel` `xalign` alignment (`layout.frame.center` / `layout.frame.alignment`) are verified live
+under Xvfb in `GTK4LiveBackendTests`.
