@@ -68,7 +68,17 @@ jobs:
       - name: Build (with live CGTK4Adwaita C interop)
         run: swift build
       - name: Test (including live GTK4 + libadwaita widgets under Xvfb)
-        run: xvfb-run -a swift test
+        run: G_DEBUG=fatal-criticals xvfb-run -a swift test
+      - name: Live GTK4 + libadwaita conformance harness (19 scenarios under Xvfb)
+        run: |
+          SWIFT_BACKTRACE=enable=no G_DEBUG=fatal-criticals xvfb-run -a swift run GTK4Harness --scenario all --out "$RUNNER_TEMP/gtk4-harness"
+      - name: Upload GTK4 harness screenshots and visual trees
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gtk4-harness
+          path: ${{ runner.temp }}/gtk4-harness
+          if-no-files-found: ignore
       - name: Run CounterDemo
         run: swift run CounterDemo
       - name: Verify GTK4Demo binary and -module-alias SwiftUI=TepUI

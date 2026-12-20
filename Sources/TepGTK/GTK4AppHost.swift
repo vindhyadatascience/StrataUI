@@ -1,3 +1,4 @@
+import Foundation
 import TepCore
 
 #if os(Linux) && canImport(CGTK4Adwaita)
@@ -235,3 +236,128 @@ public final class GTK4AppHost {
     }
     #endif
 }
+
+#if os(Linux) && canImport(CGTK4Adwaita)
+/// Live realized `AdwWindow` session for headless/Xvfb conformance verification (`GTK4Harness`).
+///
+/// Mounts any SwiftUI view into a real GTK4 + libadwaita window, pumps `GMainLoop` until layout
+/// allocation completes, computes real pixel bounds via `gtk_widget_compute_bounds`, dumps the
+/// native widget tree, and captures software Cairo PNG screenshots via `GtkWidgetPaintable`.
+@MainActor
+public final class GTK4HarnessSession {
+    public let backend: GTK4AdwaitaBackend
+    public let reconciler: Reconciler
+    public let themeObserver: GTK4ColorSchemeObserver
+    public let wakeupBridge: GTK4MainQueueBridge
+    private var window: UnsafeMutablePointer<GtkWidget>?
+
+    public init(title: String, width: Int = 900, height: Int = 700) {
+        self.backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        var initialEnv = EnvironmentValues()
+        initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
+        self.reconciler = Reconciler(backend: backend, environment: initialEnv)
+        self.themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
+        self.wakeupBridge = GTK4MainQueueBridge(reconciler: reconciler)
+        self.window = tepui_harness_window_new(title, Int32(width), Int32(height))
+
+        let winPtr = self.window
+        self.backend.onRootChanged = { rootPtr in
+            if let winPtr {
+                tepui_harness_window_set_content(winPtr, rootPtr)
+            }
+        }
+    }
+
+    @discardableResult
+    public func mountAndPresent<V: View>(_ view: V, maxTicks: Int = 60) -> Bool {
+        reconciler.mount(view)
+        guard let win = window else { return false }
+        return tepui_harness_window_present_and_pump(win, Int32(maxTicks)) != 0
+    }
+
+    public func pump(ticks: Int = 8) {
+        wakeupBridge.scheduleIdleFlush()
+        tepui_harness_pump(Int32(ticks))
+        reconciler.flushIfNeeded()
+        tepui_harness_pump(2)
+    }
+
+    public func bounds(of handle: WidgetHandle) -> LayoutRect? {
+        guard let win = window, let ptr = backend.liveNativePointer(for: handle) else { return nil }
+        var x: Double = 0
+        var y: Double = 0
+        var w: Double = 0
+        var h: Double = 0
+        guard tepui_widget_compute_bounds_in(ptr, win, &x, &y, &w, &h) != 0 else { return nil }
+        return LayoutRect(x: x, y: y, width: w, height: h)
+    }
+
+    public func windowSize() -> LayoutSize {
+        guard let win = window else { return .zero }
+        var x: Double = 0
+        var y: Double = 0
+        var w: Double = 0
+        var h: Double = 0
+        _ = tepui_widget_compute_bounds_in(win, win, &x, &y, &w, &h)
+        return LayoutSize(width: w, height: h)
+    }
+
+    @discardableResult
+    public func saveScreenshotPNG(to path: String) -> Bool {
+        guard let win = window else { return false }
+        pump(ticks: 4)
+        return path.withCString { tepui_harness_snapshot_png(win, $0) != 0 }
+    }
+
+    public func dumpVisualTree() -> String {
+        guard let win = window else { return "<no window>\n" }
+        var lines: [String] = []
+        dumpNode(win, relativeTo: win, depth: 0, lines: &lines)
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private func dumpNode(
+        _ node: UnsafeMutablePointer<GtkWidget>,
+        relativeTo root: UnsafeMutablePointer<GtkWidget>,
+        depth: Int,
+        lines: inout [String]
+    ) {
+        let indent = String(repeating: "  ", count: depth)
+        let typeName = String(cString: tepui_widget_get_type_name(node))
+        let visible = tepui_widget_is_visible_live(node) != 0
+        var x: Double = 0
+        var y: Double = 0
+        var w: Double = 0
+        var h: Double = 0
+        let hasBounds = tepui_widget_compute_bounds_in(node, root, &x, &y, &w, &h) != 0
+        let boundsStr = hasBounds
+            ? String(format: "[%.1f,%.1f %.1fx%.1f]", x, y, w, h)
+            : "[unallocated]"
+        let preview = String(cString: tepui_widget_text_preview(node))
+            .replacingOccurrences(of: "\n", with: "\\n")
+        let previewPart = preview.isEmpty ? "" : " \"\(preview)\""
+        let visPart = visible ? "" : " (hidden)"
+        lines.append("\(indent)\(typeName) \(boundsStr)\(visPart)\(previewPart)")
+
+        var child = tepui_widget_first_child(node)
+        while let c = child {
+            dumpNode(c, relativeTo: root, depth: depth + 1, lines: &lines)
+            child = tepui_widget_next_sibling(c)
+        }
+    }
+
+    public func close() {
+        backend.onRootChanged = nil
+        wakeupBridge.stop()
+        themeObserver.stop()
+        if let win = window {
+            tepui_harness_window_set_content(win, nil)
+        }
+        reconciler.unmount()
+        if let win = window {
+            tepui_harness_window_destroy(win)
+            window = nil
+        }
+    }
+}
+#endif

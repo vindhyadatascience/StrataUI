@@ -1083,6 +1083,12 @@ struct TepCommandsDemoApp: App {
     }
 }
 
+/// Returns the mounted `AppSceneView` for `TepCommandsDemoApp` for in-process hosts (e.g. `GTK4Harness`).
+@MainActor
+public func makeTepCommandsDemoView() -> AnyView {
+    AnyView(AppSceneView(TepCommandsDemoApp()))
+}
+
 /// Creates a live WinUI 3 session hosting `TepCommandsDemoApp`.
 @_cdecl("tepui_demo_create_winui_commands_session")
 public func tepui_demo_create_winui_commands_session() -> UInt64 {

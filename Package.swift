@@ -196,6 +196,13 @@ packageTargets.append(
         path: "Examples/GTK4Demo"
     )
 )
+packageTargets.append(
+    .executableTarget(
+        name: "GTK4Harness",
+        dependencies: ["TepApp", "TepGTK"],
+        path: "Examples/GTK4Harness"
+    )
+)
 #endif
 
 var packageProducts: [Product] = [

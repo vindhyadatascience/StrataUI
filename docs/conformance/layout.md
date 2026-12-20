@@ -8,6 +8,7 @@ same expectation. All cases live in one view, `TepSpacerDemoView`
 | Target | Session export | How to run |
 | --- | --- | --- |
 | WinUI 3 (desktop) | `tepui_demo_create_winui_spacer_session` | `TepWinUI.Harness --scenario spacer` (automated; measures positions) |
+| Linux GTK4 (desktop) | `TepSpacerDemoView` (`TepApp`) | `GTK4Harness --scenario spacer` (automated; measures `gtk_widget_compute_bounds`) |
 | Android phone / tablet / desktop | `tepui_demo_create_android_spacer_session` | `Examples/AndroidDemo`: `TepJniBridge.createSession("tepui_demo_create_android_spacer_session")` |
 
 Every case sits inside `VStack(alignment: .leading, spacing: 16) { ... }.padding(16)`. A
@@ -32,18 +33,18 @@ Also implied by the cases above, and checked on WinUI:
 
 ## Scorecard
 
-| Case | WinUI 3 | Android phone | Android tablet | Android desktop |
-| --- | --- | --- | --- | --- |
-| `layout.spacer.push-trailing` | pass | pass (verified on device) | not run | not run |
-| `layout.spacer.center-between` | pass | pass (verified on device) | not run | not run |
-| `layout.flexible.textfield-fills-row` | pass | pass (verified on device) | not run | not run |
-| `layout.flexible.equal-max-width` | pass | pass (verified on device) | not run | not run |
-| `layout.spacer.min-length` | pass | pass (verified on device) | not run | not run |
-| `layout.spacer.push-footer` | pass | pass (verified on device) | not run | not run |
-| `layout.frame.center` | pass | pass (verified on device) | not run | not run |
-| `layout.frame.alignment` | pass | pass (verified on device) | not run | not run |
+| Case | WinUI 3 | GTK4 (Linux) | Android phone | Android tablet | Android desktop |
+| --- | --- | --- | --- | --- | --- |
+| `layout.spacer.push-trailing` | pass | pass (`GTK4Harness --scenario spacer`) | pass (verified on device) | not run | not run |
+| `layout.spacer.center-between` | pass | pass (`GTK4Harness --scenario spacer`) | pass (verified on device) | not run | not run |
+| `layout.flexible.textfield-fills-row` | pass | pass (`GTK4Harness --scenario spacer`) | pass (verified on device) | not run | not run |
+| `layout.flexible.equal-max-width` | pass | pass (`GTK4Harness --scenario spacer`) | pass (verified on device) | not run | not run |
+| `layout.spacer.min-length` | pass | pass (`GTK4Harness --scenario spacer`) | pass (verified on device) | not run | not run |
+| `layout.spacer.push-footer` | pass | pass (`GTK4Harness --scenario spacer`) | pass (verified on device) | not run | not run |
+| `layout.frame.center` | pass | pass (`GTK4Harness --scenario spacer`) | pass (verified on device) | not run | not run |
+| `layout.frame.alignment` | pass | pass (`GTK4Harness --scenario spacer`) | pass (verified on device) | not run | not run |
 
-WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). Android phone
-results are verified live on Galaxy A17. On Linux GTK4, `paddingInsideFrame` and fixed-frame
-`GtkLabel` `xalign` alignment (`layout.frame.center` / `layout.frame.alignment`) are verified live
-under Xvfb in `GTK4LiveBackendTests`.
+WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). GTK4 results come
+from `GTK4Harness --scenario spacer` and `--scenario layout` under `G_DEBUG=fatal-criticals xvfb-run`
+measuring allocated pixel bounds via `gtk_widget_compute_bounds`. Android phone results are verified
+live on Galaxy A17.

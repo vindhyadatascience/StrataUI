@@ -4,12 +4,12 @@ Platform-neutral cases using `TepCommandsDemoApp` (`Examples/TepNativeDemo`): a
 `WindowGroup` with `.commands { CommandMenu("Tools") { … }; CommandGroup(replacing: .help) { … };
 CommandGroup(after: .newItem) { … }; CommandGroup(after: .sidebar) { Toggle … } }`.
 
-| Case | Expectation (SwiftUI on macOS) | WinUI 3 | Android | GTK4 |
+| Case | Expectation (SwiftUI on macOS) | WinUI 3 | Android | GTK4 (Linux) |
 | --- | --- | --- | --- | --- |
-| `commands.menubar` | The commands form the window's menu bar above its content. Groups go into their standard menu (File, Edit, View, Window, Help), custom `CommandMenu`s sit between View and Window, and `Divider` is a separator. | harness `commands` (`MenuBar`) | verified on device (horizontal M3 menu bar + `DropdownMenu`) | verified in CI Xvfb (horizontal `GtkBox.menubar` + flat `GtkMenuButton`s) |
-| `commands.invoke` | Choosing an item runs its `Button` action. This covers custom menus, groups and a nested `Menu`, which becomes a submenu. | harness `commands` | verified on device (`Tools` → `More` → `Deep Tool`) | unit + live Xvfb |
-| `commands.toggle` | A `Toggle` is a checkable item bound to its state. | harness `commands` (`ToggleMenuFlyoutItem`) | verified on device (`View` → `✓ Show Sidebar`) | unit + live Xvfb |
-| `commands.shortcut` | `.keyboardShortcut` is the item's shortcut and appears in the menu (⌘ maps to Ctrl). | harness `commands` (`KeyboardAccelerator`) | verified on device (`Ctrl+Shift+R` hint) | wire / properties |
+| `commands.menubar` | The commands form the window's menu bar above its content. Groups go into their standard menu (File, Edit, View, Window, Help), custom `CommandMenu`s sit between View and Window, and `Divider` is a separator. | harness `commands` (`MenuBar`) | verified on device (horizontal M3 menu bar + `DropdownMenu`) | harness `commands` (horizontal `GtkBox.menubar` + flat `GtkMenuButton`s) |
+| `commands.invoke` | Choosing an item runs its `Button` action. This covers custom menus, groups and a nested `Menu`, which becomes a submenu. | harness `commands` | verified on device (`Tools` → `More` → `Deep Tool`) | harness `commands` (`Deep Tool` invoked) |
+| `commands.toggle` | A `Toggle` is a checkable item bound to its state. | harness `commands` (`ToggleMenuFlyoutItem`) | verified on device (`View` → `✓ Show Sidebar`) | harness `commands` (`Show Sidebar` toggle) |
+| `commands.shortcut` | `.keyboardShortcut` is the item's shortcut and appears in the menu (⌘ maps to Ctrl). | harness `commands` (`KeyboardAccelerator`) | verified on device (`Ctrl+Shift+R` hint) | harness `commands` (`GtkShortcutController` `<Control><Shift>r`) |
 
 Entry points: `tepui_demo_create_winui_commands_session`, `tepui_demo_create_android_commands_session`.
 

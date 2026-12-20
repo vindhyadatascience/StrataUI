@@ -7,6 +7,7 @@ All cases live in `TepPresentationDemoView` (`Examples/TepNativeDemo/TepNativeDe
 | Target | Session export | How to run |
 | --- | --- | --- |
 | WinUI 3 (desktop) | `tepui_demo_create_winui_presentation_session` | `TepWinUI.Harness --scenario presentation` (automated) |
+| Linux GTK4 (desktop) | `TepPresentationDemoView` (`TepApp`) | `GTK4Harness --scenario presentation` (`AdwAlertDialog`, `AdwDialog`, `GtkPopover`) |
 | Android phone / tablet / desktop | `tepui_demo_create_android_presentation_session` | `Examples/AndroidDemo`: `TepJniBridge.createSession("tepui_demo_create_android_presentation_session")` |
 
 | Case | SwiftUI source | Expected (all form factors) |
@@ -29,14 +30,14 @@ Per-form-factor expectations, where SwiftUI itself differs:
 
 ## Scorecard
 
-| Case | WinUI 3 | Android phone | Android tablet | Android desktop |
-| --- | --- | --- | --- | --- |
-| `present.inline-free` | pass | pass (verified on device) | not run | not run |
-| `present.alert.actions` | pass | pass (verified on device; `Status: deleted`) | not run | not run |
-| `present.alert.escape` | pass | pass (verified on device; Back dismisses & reopens) | not run | not run |
-| `present.confirmation.many-choices` | pass | pass (verified on device; bottom sheet → `Status: Green`) | not run | not run |
-| `present.sheet.dismiss` | pass | pass (verified on device; `Done` + Back → `Sheet dismissals: 2`) | not run | not run |
-| `present.popover.anchor` | pass | pass (verified on device; bottom sheet → `Popover: closed` on Back) | not run | not run |
+| Case | WinUI 3 | GTK4 (Linux) | Android phone | Android tablet | Android desktop |
+| --- | --- | --- | --- | --- | --- |
+| `present.inline-free` | pass | pass (`GTK4Harness --scenario presentation`) | pass (verified on device) | not run | not run |
+| `present.alert.actions` | pass | pass (`AdwAlertDialog`, `Status: deleted`) | pass (verified on device; `Status: deleted`) | not run | not run |
+| `present.alert.escape` | pass | pass (`AdwAlertDialog`, Escape dismiss & reopen) | pass (verified on device; Back dismisses & reopens) | not run | not run |
+| `present.confirmation.many-choices` | pass | pass (`AdwAlertDialog`, `Status: Green`) | pass (verified on device; bottom sheet → `Status: Green`) | not run | not run |
+| `present.sheet.dismiss` | pass | pass (`AdwDialog`, `Done` + close → `2`) | pass (verified on device; `Done` + Back → `Sheet dismissals: 2`) | not run | not run |
+| `present.popover.anchor` | pass | pass (`GtkPopover`, light-dismiss → `closed`) | pass (verified on device; bottom sheet → `Popover: closed` on Back) | not run | not run |
 
 Notes for Android:
 - Presentation nodes register a dismiss click action in TepCore, and `TepComposeHost` filters the alert message `Text` out of action buttons via `filterAlertActionChildren`, so `present.alert.actions`, `present.alert.escape`, `present.confirmation.many-choices`, `present.sheet.dismiss`, and `present.popover.anchor` all pass live on Android phone.

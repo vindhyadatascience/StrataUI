@@ -6,10 +6,10 @@ a Fluent UI System Icons glyph, a Segoe Fluent Icons glyph, a Freedesktop symbol
 Material icon name. A variant without its own entry resolves to its base symbol (`trash.fill` →
 `trash`, `bell.badge` → `bell`); `.fill` selects the filled form where the platform has one.
 
-| Case | Expectation | WinUI 3 | Android |
-| --- | --- | --- | --- |
-| `symbols.gallery` | `TepSymbolGalleryDemoView`: every mapped symbol draws a real icon, never the placeholder. | harness `symbols` | verified on device (all 544 Material names mapped; `help_outline` fallback) |
-| `symbols.fill` | `.fill` symbols draw the filled form. | harness `symbols` | verified (`heart.fill`, `star.fill`, `circle.fill`, `bookmark.fill`) |
+| Case | Expectation | WinUI 3 | GTK4 (Linux) | Android |
+| --- | --- | --- | --- | --- |
+| `symbols.gallery` | `TepSymbolGalleryDemoView`: every mapped symbol draws a real icon, never the placeholder. | harness `symbols` | harness `symbols` (Freedesktop symbolic icon theme) | verified on device (all 544 Material names mapped; `help_outline` fallback) |
+| `symbols.fill` | `.fill` symbols draw the filled form. | harness `symbols` | harness `symbols` (Freedesktop icon lookup) | verified (`heart.fill`, `star.fill`, `circle.fill`, `bookmark.fill`) |
 
 Entry points: `tepui_demo_create_winui_symbols_session`, `tepui_demo_create_android_symbols_session`.
 

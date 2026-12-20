@@ -1,3 +1,4 @@
+import Foundation
 import TepCore
 
 #if os(Linux) && canImport(CGTK4Adwaita)
@@ -845,7 +846,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     case "principal": principal.append(ptr)
                     case "trailing": trailing.append(ptr)
                     case "bottom": bottom.append(ptr)
-                    default: break // hidden (e.g. .keyboard on desktop)
+                    default:
+                        // Hidden on desktop (e.g. .keyboard placement)
+                        tepui_detach_from_parent(ptr)
+                        tepui_widget_set_visible(ptr, 0)
                     }
                 } else {
                     content.append(ptr)
@@ -1722,6 +1726,25 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func liveWidgetOverflowHidden(for handle: WidgetHandle) -> Bool? {
         guard let ptr = nativePointers[handle] else { return nil }
         return tepui_widget_get_overflow_hidden(ptr) != 0
+    }
+
+    public func liveWidgetHasCSSClass(_ name: String, for handle: WidgetHandle) -> Bool {
+        guard let ptr = nativePointers[handle] else { return false }
+        return tepui_widget_has_css_class_named(ptr, name) != 0
+    }
+
+    public func liveWidgetIsVisible(for handle: WidgetHandle) -> Bool {
+        guard let ptr = nativePointers[handle] else { return false }
+        return tepui_widget_is_visible_live(ptr) != 0
+    }
+
+    public func liveWidgetIsMapped(for handle: WidgetHandle) -> Bool {
+        guard let ptr = nativePointers[handle] else { return false }
+        return tepui_widget_is_mapped_live(ptr) != 0
+    }
+
+    public func liveNativePointer(for handle: WidgetHandle) -> UnsafeMutablePointer<GtkWidget>? {
+        nativePointers[handle]
     }
 
     public func liveLabelWrap(for handle: WidgetHandle) -> Bool? {
@@ -3047,6 +3070,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_entry_set_placeholder(ptr, props.placeholder)
             if props.textFieldStyleName == "plain" {
                 tepui_widget_add_css_class(ptr, "flat")
+            } else {
+                tepui_widget_remove_css_class(ptr, "flat")
             }
         case .secureField:
             let current = String(cString: tepui_entry_get_text(ptr))
@@ -3085,50 +3110,55 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let style = props.pickerStyleName ?? "menu"
             pickerKinds[handle] = style
             if style == "segmented" || style == "inline" {
-                let rawCtx = callbackContexts[handle].map { Unmanaged.passUnretained($0).toOpaque() }
-                var buttons: [UnsafeMutablePointer<GtkWidget>?] = []
-                var groupLeader: UnsafeMutablePointer<GtkWidget>?
-                for (idx, opt) in options.enumerated() {
-                    let btn: UnsafeMutablePointer<GtkWidget>? = opt.withCString { optPtr in
-                        if style == "segmented" {
-                            return tepui_segmented_button_new(
-                                optPtr,
-                                groupLeader,
-                                idx == selected ? 1 : 0,
-                                { raw, chosen in
-                                    guard let raw else { return }
-                                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
-                                    MainActor.assumeIsolated {
-                                        box.backend?.handleNativeSelectionChange(box.handle, index: Int(chosen))
-                                    }
-                                },
-                                rawCtx,
-                                Int32(idx)
-                            )
-                        } else {
-                            return tepui_radio_check_button_new(
-                                optPtr,
-                                groupLeader,
-                                idx == selected ? 1 : 0,
-                                { raw, chosen in
-                                    guard let raw else { return }
-                                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
-                                    MainActor.assumeIsolated {
-                                        box.backend?.handleNativeSelectionChange(box.handle, index: Int(chosen))
-                                    }
-                                },
-                                rawCtx,
-                                Int32(idx)
-                            )
+                if lastDropdownOptions[handle] != options {
+                    lastDropdownOptions[handle] = options
+                    let rawCtx = callbackContexts[handle].map { Unmanaged.passUnretained($0).toOpaque() }
+                    var buttons: [UnsafeMutablePointer<GtkWidget>?] = []
+                    var groupLeader: UnsafeMutablePointer<GtkWidget>?
+                    for (idx, opt) in options.enumerated() {
+                        let btn: UnsafeMutablePointer<GtkWidget>? = opt.withCString { optPtr in
+                            if style == "segmented" {
+                                return tepui_segmented_button_new(
+                                    optPtr,
+                                    groupLeader,
+                                    idx == selected ? 1 : 0,
+                                    { raw, chosen in
+                                        guard let raw else { return }
+                                        let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                                        MainActor.assumeIsolated {
+                                            box.backend?.handleNativeSelectionChange(box.handle, index: Int(chosen))
+                                        }
+                                    },
+                                    rawCtx,
+                                    Int32(idx)
+                                )
+                            } else {
+                                return tepui_radio_check_button_new(
+                                    optPtr,
+                                    groupLeader,
+                                    idx == selected ? 1 : 0,
+                                    { raw, chosen in
+                                        guard let raw else { return }
+                                        let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                                        MainActor.assumeIsolated {
+                                            box.backend?.handleNativeSelectionChange(box.handle, index: Int(chosen))
+                                        }
+                                    },
+                                    rawCtx,
+                                    Int32(idx)
+                                )
+                            }
                         }
+                        if groupLeader == nil {
+                            groupLeader = btn
+                        }
+                        buttons.append(btn)
                     }
-                    if groupLeader == nil {
-                        groupLeader = btn
+                    buttons.withUnsafeBufferPointer { buf in
+                        tepui_box_clear_and_append(ptr, buf.baseAddress, Int32(buf.count))
                     }
-                    buttons.append(btn)
-                }
-                buttons.withUnsafeBufferPointer { buf in
-                    tepui_box_clear_and_append(ptr, buf.baseAddress, Int32(buf.count))
+                } else {
+                    tepui_picker_box_set_active_index(ptr, Int32(selected))
                 }
             } else {
                 if lastDropdownOptions[handle] != options {
@@ -3222,7 +3252,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 } else if case .filePath(let path) = props.imageSource {
                     _ = tepui_picture_set_from_file(ptr, path)
                 } else if case .named(let name) = props.imageSource {
-                    _ = tepui_picture_set_from_file(ptr, name)
+                    let resolved = Self.resolveNamedImagePath(name)
+                    _ = tepui_picture_set_from_file(ptr, resolved)
                 }
             } else if let rawData = props.imageData, !rawData.isEmpty {
                 rawData.withUnsafeBytes { rawBuf in
@@ -3426,6 +3457,26 @@ public final class GTK4AdwaitaBackend: TepBackend {
             (props.cornerRadius ?? 0) > 0 || props.shapeKind == "circle" || props.shapeKind == "capsule"
         ) && descriptor.kind != .text && descriptor.kind != .button
         tepui_widget_set_overflow_hidden(ptr, shouldClipOverflow ? 1 : 0)
+    }
+
+    private static func resolveNamedImagePath(_ name: String) -> String {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: name) { return name }
+        var candidates: [String] = []
+        if let envDir = ProcessInfo.processInfo.environment["TEPUI_ASSETS_DIR"], !envDir.isEmpty {
+            candidates.append("\(envDir)/\(name)")
+            candidates.append("\(envDir)/\(name).png")
+            candidates.append("\(envDir)/\(name).jpg")
+            candidates.append("\(envDir)/\(name).svg")
+        }
+        candidates.append("Assets/\(name)")
+        candidates.append("Assets/\(name).png")
+        candidates.append("Assets/\(name).jpg")
+        candidates.append("\(name).png")
+        for c in candidates where fm.fileExists(atPath: c) {
+            return c
+        }
+        return name
     }
 
     private static func withCStringArray(

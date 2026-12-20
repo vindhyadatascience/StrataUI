@@ -3,13 +3,13 @@
 Platform-neutral cases using `TepThemeDemoView` (`Examples/TepNativeDemo`). Each must look
 right in both Light and Dark Mode; run it in each.
 
-| Case | Expectation (SwiftUI) | WinUI 3 | Android |
-| --- | --- | --- | --- |
-| `theme.secondary-text` | `.foregroundStyle(.secondary)` / `.tertiary` text is a dimmer shade of the theme's text color, legible on its background. | harness `theme` (TextFillColorSecondary/Tertiary) | verified on device (onSurfaceVariant / 65% alpha) |
-| `theme.backgrounds` | `.background` and `.background.secondary` fills match the theme's window and grouped-content backgrounds (dark in Dark Mode). | harness `theme` (SolidBackgroundFillColorBase/Secondary) | verified on device (surface / surfaceVariant) |
-| `theme.material` | `.thinMaterial` (any material) is a translucent fill of the theme, not light grey in Dark Mode. | harness `theme` (AcrylicInAppFillColorDefault) | verified on device (surfaceContainer translucent) |
-| `theme.separator` | `.separator` is the theme's divider color. | harness `theme` (DividerStrokeColorDefault) | verified on device (outlineVariant) |
-| `theme.switch` | Switching between light and dark while the app runs recolors secondary text, backgrounds, materials, separators and `Divider` to the new theme. | harness `theme` (flips the window's theme) | verified on device (`cmd uimode night yes/no` live recolor) |
+| Case | Expectation (SwiftUI) | WinUI 3 | GTK4 (Linux) | Android |
+| --- | --- | --- | --- | --- |
+| `theme.secondary-text` | `.foregroundStyle(.secondary)` / `.tertiary` text is a dimmer shade of the theme's text color, legible on its background. | harness `theme` (TextFillColorSecondary/Tertiary) | harness `theme` (`alpha(@window_fg_color, …)`) | verified on device (onSurfaceVariant / 65% alpha) |
+| `theme.backgrounds` | `.background` and `.background.secondary` fills match the theme's window and grouped-content backgrounds (dark in Dark Mode). | harness `theme` (SolidBackgroundFillColorBase/Secondary) | harness `theme` (`@window_bg_color` / `@view_bg_color`) | verified on device (surface / surfaceVariant) |
+| `theme.material` | `.thinMaterial` (any material) is a translucent fill of the theme, not light grey in Dark Mode. | harness `theme` (AcrylicInAppFillColorDefault) | harness `theme` (`alpha(@headerbar_bg_color, …)`) | verified on device (surfaceContainer translucent) |
+| `theme.separator` | `.separator` is the theme's divider color. | harness `theme` (DividerStrokeColorDefault) | harness `theme` (`@borders` + `GtkSeparator`) | verified on device (outlineVariant) |
+| `theme.switch` | Switching between light and dark while the app runs recolors secondary text, backgrounds, materials, separators and `Divider` to the new theme. | harness `theme` (flips the window's theme) | harness `theme` (`AdwStyleManager` light/dark) | verified on device (`cmd uimode night yes/no` live recolor) |
 
 Entry points: `tepui_demo_create_winui_theme_session`, `tepui_demo_create_android_theme_session`.
 
