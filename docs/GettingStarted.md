@@ -54,6 +54,11 @@ This lets **100% unmodified `import SwiftUI` source files** compile with zero co
 
 See [Examples/DropInSwiftUISample/DropInSampleView.swift](../Examples/DropInSwiftUISample/DropInSampleView.swift) for a complete, CI-verified screen with zero `TepUI` imports and zero `#if` guards that compiles on macOS, Linux, Windows, and ARM64 Android.
 
+`#Preview` blocks (with a name, `traits:`, and `@Previewable` state) and `PreviewProvider` compile
+too. Previews only run in Xcode, so outside Apple platforms TepUI type-checks their bodies and then
+drops them. The `#Preview` macro comes from a small TepUI compiler plugin (`TepPreviewMacros`) that
+needs no swift-syntax dependency, so it adds only a few seconds to a clean build.
+
 ---
 
 ### Option B (Zero Target Manifest Changes): Swift `-module-alias SwiftUI=TepUI`

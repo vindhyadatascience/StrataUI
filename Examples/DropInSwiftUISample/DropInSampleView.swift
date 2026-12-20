@@ -212,3 +212,13 @@ public struct DropInSampleView: View {
         }
     }
 }
+
+#Preview {
+    DropInSampleView()
+}
+
+#Preview("Landscape", traits: .landscapeLeft, .sizeThatFitsLayout) {
+    @Previewable @State var count = 3
+    Text("Count: \(count)")
+    Button("Add") { count += 1 }
+}
