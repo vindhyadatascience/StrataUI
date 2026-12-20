@@ -239,6 +239,13 @@ if includeSwiftUIShim {
             path: "Sources/CoreGraphicsShim"
         )
     )
+    packageTargets.append(
+        .target(
+            name: "CoreTransferable",
+            dependencies: ["TepCore"],
+            path: "Sources/CoreTransferableShim"
+        )
+    )
 }
 
 #if os(Linux)
@@ -291,6 +298,7 @@ if includeSwiftUIShim {
     packageProducts.append(.library(name: "OSLog", targets: ["OSLog"]))
     packageProducts.append(.library(name: "os", targets: ["os"]))
     packageProducts.append(.library(name: "CoreGraphics", targets: ["CoreGraphics"]))
+    packageProducts.append(.library(name: "CoreTransferable", targets: ["CoreTransferable"]))
 }
 
 let package = Package(

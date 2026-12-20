@@ -146,6 +146,76 @@ struct DropInEcosystemShimsTests {
         #expect(Array([UInt8](png!).prefix(8)) == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
     }
 
+    @Test("Pass 10: Canvas GraphicsContext resolve/clip(to: Path)/addFilter, SymbolEffect, fontDesign, AccessibilityActionKind, Transferable, OSAllocatedUnfairLock & Pasteboard")
+    @MainActor
+    func pass10CanvasSymbolEffectTransferableLockAndAccessibility() async throws {
+        // 1. OSAllocatedUnfairLock
+        let lock = OSAllocatedUnfairLock(initialState: 10)
+        let doubled = lock.withLock { state -> Int in
+            state *= 2
+            return state
+        }
+        #expect(doubled == 20)
+
+        // 2. Canvas GraphicsContext.resolve, clip(to: Path), addFilter, draw(ResolvedImage/ResolvedText)
+        var ctx = GraphicsContext()
+        let boardPath = Path(roundedRect: CGRect(x: 0, y: 0, width: 160, height: 160), cornerRadius: 4)
+        #expect(boardPath.boundingRect == CGRect(x: 0, y: 0, width: 160, height: 160))
+        ctx.clip(to: boardPath)
+        ctx.drawLayer { layer in
+            layer.addFilter(.shadow(color: .black.opacity(0.25), radius: 4, x: 0, y: 2))
+            let resolvedImg = layer.resolve(Image(systemName: "star.fill"))
+            layer.draw(resolvedImg, in: CGRect(x: 10, y: 10, width: 32, height: 32))
+            let resolvedTxt = layer.resolve(Text("A1"))
+            layer.draw(resolvedTxt, at: CGPoint(x: 20, y: 20))
+        }
+        #expect(ctx.commands.contains {
+            if case .clip(let r) = $0 { return r.size.width == 160 && r.size.height == 160 }
+            return false
+        })
+        #expect(ctx.commands.contains {
+            if case .drawText(let t, _, _, _) = $0 { return t == "A1" }
+            return false
+        })
+
+        // 3. SymbolEffect, fontDesign, AccessibilityActionKind, accessibility env keys
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            Image(systemName: "sparkles")
+                .symbolEffect(.bounce, value: 1)
+                .symbolEffect(.pulse, options: .repeating, isActive: true)
+            Text("Mono Code")
+                .font(.body)
+                .fontDesign(.monospaced)
+                .accessibilityAction(.escape) {}
+        })
+        let textWidget = backend.widgets.values.first {
+            $0.descriptor.kind == .text && $0.descriptor.properties.text == "Mono Code"
+        }
+        #expect(textWidget?.descriptor.properties.font?.design == .monospaced)
+
+        var env = EnvironmentValues()
+        #expect(env.colorSchemeContrast == .standard)
+        #expect(env.accessibilityVoiceOverEnabled == false)
+        env.colorSchemeContrast = .increased
+        env.accessibilityVoiceOverEnabled = true
+        #expect(env.colorSchemeContrast == .increased)
+        #expect(env.accessibilityVoiceOverEnabled == true)
+
+        // 4. Transferable + DataRepresentation
+        struct SampleDoc: Transferable, Sendable {
+            let body: String
+            static var transferRepresentation: some TransferRepresentation {
+                DataRepresentation(exportedContentType: .plainText) { doc in
+                    Data(doc.body.utf8)
+                }
+            }
+        }
+        let _ = SampleDoc.transferRepresentation
+        #expect(SampleDoc(body: "hello").body == "hello")
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Non-Apple Foundation URL directory statics, security-scoped hooks, and autoreleasepool work")
     func nonAppleFoundationPolyfills() {

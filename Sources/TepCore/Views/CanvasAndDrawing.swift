@@ -103,6 +103,48 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
 
     public var isEmpty: Bool { elements.isEmpty }
 
+    public var boundingRect: CGRect {
+        guard !elements.isEmpty else { return .zero }
+        var minX = Double.greatestFiniteMagnitude
+        var minY = Double.greatestFiniteMagnitude
+        var maxX = -Double.greatestFiniteMagnitude
+        var maxY = -Double.greatestFiniteMagnitude
+
+        func include(_ x: Double, _ y: Double) {
+            minX = min(minX, x)
+            minY = min(minY, y)
+            maxX = max(maxX, x)
+            maxY = max(maxY, y)
+        }
+        func includeRect(_ r: LayoutRect) {
+            include(r.origin.x, r.origin.y)
+            include(r.origin.x + r.size.width, r.origin.y + r.size.height)
+        }
+
+        for el in elements {
+            switch el {
+            case .move(let p), .line(let p):
+                include(p.x, p.y)
+            case .quadCurve(let p, let c):
+                include(p.x, p.y)
+                include(c.x, c.y)
+            case .curve(let p, let c1, let c2):
+                include(p.x, p.y)
+                include(c1.x, c1.y)
+                include(c2.x, c2.y)
+            case .rect(let r), .roundedRect(let r, _), .ellipse(let r):
+                includeRect(r)
+            case .arc(let center, let radius, _, _, _):
+                include(center.x - radius, center.y - radius)
+                include(center.x + radius, center.y + radius)
+            case .closeSubpath:
+                break
+            }
+        }
+        guard minX <= maxX, minY <= maxY else { return .zero }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+
     nonisolated public init() {}
 
     nonisolated public init(_ callback: (inout Path) -> Void) {
@@ -289,8 +331,148 @@ public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     case fillRadialGradient(path: [Path.Element], stops: [GradientStop], center: LayoutPoint, startRadius: Double, endRadius: Double)
 }
 
+public struct FillStyle: Equatable, Hashable, Sendable {
+    public var isEOFilled: Bool
+    public var isAntialiased: Bool
+
+    nonisolated public init(eoFill: Bool = false, antialiased: Bool = true) {
+        self.isEOFilled = eoFill
+        self.isAntialiased = antialiased
+    }
+}
+
 @MainActor
 public struct GraphicsContext: Sendable {
+    public struct ClipOptions: OptionSet, Equatable, Hashable, Sendable {
+        public let rawValue: UInt32
+        nonisolated public init(rawValue: UInt32 = 0) { self.rawValue = rawValue }
+        public static let inverse = ClipOptions(rawValue: 1 << 0)
+    }
+
+    public struct FilterOptions: OptionSet, Equatable, Hashable, Sendable {
+        public let rawValue: UInt32
+        nonisolated public init(rawValue: UInt32 = 0) { self.rawValue = rawValue }
+        public static let linearColor = FilterOptions(rawValue: 1 << 0)
+    }
+
+    public struct ShadowOptions: OptionSet, Equatable, Hashable, Sendable {
+        public let rawValue: UInt32
+        nonisolated public init(rawValue: UInt32 = 0) { self.rawValue = rawValue }
+        public static let shadowAbove = ShadowOptions(rawValue: 1 << 0)
+        public static let shadowOnly = ShadowOptions(rawValue: 1 << 1)
+        public static let invertsAlpha = ShadowOptions(rawValue: 1 << 2)
+        public static let disablesGroup = ShadowOptions(rawValue: 1 << 3)
+    }
+
+    public struct BlurOptions: OptionSet, Equatable, Hashable, Sendable {
+        public let rawValue: UInt32
+        nonisolated public init(rawValue: UInt32 = 0) { self.rawValue = rawValue }
+        public static let opaque = BlurOptions(rawValue: 1 << 0)
+        public static let clipsToBounds = BlurOptions(rawValue: 1 << 1)
+    }
+
+    public struct Filter: Equatable, Hashable, Sendable {
+        public let name: String
+
+        nonisolated public init(_ name: String) { self.name = name }
+
+        nonisolated public static func shadow(
+            color: Color = Color(red: 0, green: 0, blue: 0, opacity: 0.33),
+            radius: CGFloat,
+            x: CGFloat = 0,
+            y: CGFloat = 0,
+            blendMode: BlendMode = .normal,
+            options: ShadowOptions = ShadowOptions()
+        ) -> Filter {
+            _ = (color, radius, x, y, blendMode, options)
+            return Filter("shadow")
+        }
+
+        nonisolated public static func blur(
+            radius: CGFloat,
+            options: BlurOptions = BlurOptions()
+        ) -> Filter {
+            _ = (radius, options)
+            return Filter("blur")
+        }
+
+        nonisolated public static func saturation(_ amount: Double) -> Filter {
+            _ = amount
+            return Filter("saturation")
+        }
+
+        nonisolated public static func grayscale(_ amount: Double) -> Filter {
+            _ = amount
+            return Filter("grayscale")
+        }
+
+        nonisolated public static func brightness(_ amount: Double) -> Filter {
+            _ = amount
+            return Filter("brightness")
+        }
+
+        nonisolated public static func contrast(_ amount: Double) -> Filter {
+            _ = amount
+            return Filter("contrast")
+        }
+
+        nonisolated public static func colorMultiply(_ color: Color) -> Filter {
+            _ = color
+            return Filter("colorMultiply")
+        }
+
+        nonisolated public static var luminanceToAlpha: Filter {
+            Filter("luminanceToAlpha")
+        }
+
+        nonisolated public static func alphaThreshold(
+            min: Double,
+            max: Double = 1.0,
+            color: Color = .black
+        ) -> Filter {
+            _ = (min, max, color)
+            return Filter("alphaThreshold")
+        }
+    }
+
+    public struct ResolvedImage: Sendable {
+        public let image: Image
+        public var size: CGSize
+        public var shading: Shading?
+
+        nonisolated public init(image: Image, size: CGSize = CGSize(width: 24, height: 24), shading: Shading? = nil) {
+            self.image = image
+            self.size = size
+            self.shading = shading
+        }
+    }
+
+    public struct ResolvedText: Sendable {
+        public let text: Text
+        public var shading: Shading?
+
+        nonisolated public init(text: Text, shading: Shading? = nil) {
+            self.text = text
+            self.shading = shading
+        }
+
+        nonisolated public func measure(in size: CGSize) -> CGSize {
+            let estimatedW = min(size.width, CGFloat(max(1, text.content.count)) * 8.0)
+            let estimatedH = min(size.height, 18.0)
+            return CGSize(width: estimatedW, height: estimatedH)
+        }
+    }
+
+    public struct ResolvedSymbol: @unchecked Sendable {
+        public let id: AnyHashable
+        public var size: CGSize
+
+        nonisolated public init(id: AnyHashable, size: CGSize = CGSize(width: 24, height: 24)) {
+            self.id = id
+            self.size = size
+        }
+    }
+
     public struct Shading: Equatable, Hashable, Sendable {
         public enum Kind: Equatable, Hashable, Sendable {
             case color(ColorValue)
@@ -352,7 +534,8 @@ public struct GraphicsContext: Sendable {
 
     nonisolated public init() {}
 
-    public mutating func fill(_ path: Path, with shading: Shading) {
+    public mutating func fill(_ path: Path, with shading: Shading, style: FillStyle = FillStyle()) {
+        _ = style
         switch shading.kind {
         case .color(var color):
             color.opacity *= opacity
@@ -389,6 +572,22 @@ public struct GraphicsContext: Sendable {
         ))
     }
 
+    public func resolve(_ image: Image) -> ResolvedImage {
+        ResolvedImage(image: image)
+    }
+
+    public func resolve(_ text: Text) -> ResolvedText {
+        ResolvedText(text: text)
+    }
+
+    public func resolveSymbol<ID: Hashable>(id: ID) -> ResolvedSymbol? {
+        ResolvedSymbol(id: AnyHashable(id))
+    }
+
+    public mutating func addFilter(_ filter: Filter, options: FilterOptions = FilterOptions()) {
+        _ = (filter, options)
+    }
+
     public mutating func draw(_ text: Text, at point: LayoutPoint, color: Color = .primary, fontSize: Double = 14) {
         var resolved = color.value
         resolved.opacity *= opacity
@@ -398,6 +597,19 @@ public struct GraphicsContext: Sendable {
     public mutating func draw(_ text: Text, at point: CGPoint, anchor: UnitPoint = .center) {
         _ = anchor
         draw(text, at: LayoutPoint(x: Double(point.x), y: Double(point.y)))
+    }
+
+    public mutating func draw(_ text: Text, in rect: CGRect) {
+        draw(text, at: LayoutPoint(x: Double(rect.midX), y: Double(rect.midY)))
+    }
+
+    public mutating func draw(_ text: ResolvedText, at point: CGPoint, anchor: UnitPoint = .center) {
+        _ = anchor
+        draw(text.text, at: LayoutPoint(x: Double(point.x), y: Double(point.y)))
+    }
+
+    public mutating func draw(_ text: ResolvedText, in rect: CGRect) {
+        draw(text.text, at: LayoutPoint(x: Double(rect.midX), y: Double(rect.midY)))
     }
 
     public mutating func draw(_ image: Image, at point: CGPoint, anchor: UnitPoint = .center) {
@@ -413,8 +625,45 @@ public struct GraphicsContext: Sendable {
         commands.append(.drawImage(name: name, at: LayoutPoint(x: Double(point.x), y: Double(point.y))))
     }
 
+    public mutating func draw(_ image: Image, in rect: CGRect, style: FillStyle = FillStyle()) {
+        _ = style
+        draw(image, at: CGPoint(x: rect.minX, y: rect.minY))
+    }
+
+    public mutating func draw(_ image: ResolvedImage, in rect: CGRect, style: FillStyle = FillStyle()) {
+        _ = style
+        draw(image.image, at: CGPoint(x: rect.minX, y: rect.minY))
+    }
+
+    public mutating func draw(_ image: ResolvedImage, at point: CGPoint, anchor: UnitPoint = .center) {
+        draw(image.image, at: point, anchor: anchor)
+    }
+
+    public mutating func draw(_ symbol: ResolvedSymbol, at point: CGPoint, anchor: UnitPoint = .center) {
+        _ = (symbol, point, anchor)
+    }
+
+    public mutating func draw(_ symbol: ResolvedSymbol, in rect: CGRect) {
+        _ = (symbol, rect)
+    }
+
     public mutating func clip(to rect: LayoutRect) {
         commands.append(.clip(rect: rect))
+    }
+
+    public mutating func clip(to rect: CGRect) {
+        commands.append(.clip(rect: LayoutRect(
+            origin: LayoutPoint(x: Double(rect.origin.x), y: Double(rect.origin.y)),
+            size: LayoutSize(width: Double(rect.size.width), height: Double(rect.size.height))
+        )))
+    }
+
+    public mutating func clip(to path: Path, style: FillStyle = FillStyle(), options: ClipOptions = ClipOptions()) {
+        _ = (style, options)
+        let bounds = path.boundingRect
+        if bounds.width > 0 || bounds.height > 0 {
+            clip(to: bounds)
+        }
     }
 
     public mutating func translateBy(x: CGFloat, y: CGFloat) {

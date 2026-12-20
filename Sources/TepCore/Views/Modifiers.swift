@@ -242,7 +242,16 @@ public extension View {
     }
 
     func font(_ font: Font?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.font = font }
+        ModifierView(content: self) { ctx in
+            if var resolved = font {
+                if resolved.design == .default, let inheritedDesign = ctx.font?.design, inheritedDesign != .default {
+                    resolved.design = inheritedDesign
+                }
+                ctx.font = resolved
+            } else {
+                ctx.font = nil
+            }
+        }
     }
 
     func foregroundColor(_ color: Color?) -> ModifierView<Self> {

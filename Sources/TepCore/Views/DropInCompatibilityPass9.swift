@@ -1,4 +1,7 @@
 import Foundation
+#if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(CoreTransferable)
+@_exported import CoreTransferable
+#endif
 
 // Pass 9 SwiftUI drop-in compatibility APIs surfaced by real-world iOS app Android ARM64
 // cross-compilation trials (`strata-jgi`):
@@ -2911,3 +2914,394 @@ public final class ImageRenderer<Content: View>: ObservableObject {
     }
     #endif
 }
+
+// MARK: - Pass 10 Drop-In Parity: Accessibility Env Keys, AccessibilityActionKind, SymbolEffect, fontDesign, Transferable & UndoManager
+
+public enum ColorSchemeContrast: String, Equatable, Hashable, Sendable, CaseIterable {
+    case standard
+    case increased
+}
+
+private struct ColorSchemeContrastKey: EnvironmentKey {
+    static let defaultValue: ColorSchemeContrast = .standard
+}
+
+private struct AccessibilityVoiceOverEnabledKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct AccessibilityDifferentiateWithoutColorKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct AccessibilityReduceTransparencyKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct AccessibilityInvertColorsKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct AccessibilityShowButtonShapesKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct AccessibilitySwitchControlEnabledKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct AccessibilityEnabledKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+private struct UndoManagerEnvironmentKey: EnvironmentKey {
+    static let defaultValue: UndoManager? = nil
+}
+
+public extension EnvironmentValues {
+    var colorSchemeContrast: ColorSchemeContrast {
+        get { self[ColorSchemeContrastKey.self] }
+        set { self[ColorSchemeContrastKey.self] = newValue }
+    }
+
+    var accessibilityVoiceOverEnabled: Bool {
+        get { self[AccessibilityVoiceOverEnabledKey.self] }
+        set { self[AccessibilityVoiceOverEnabledKey.self] = newValue }
+    }
+
+    var accessibilityDifferentiateWithoutColor: Bool {
+        get { self[AccessibilityDifferentiateWithoutColorKey.self] }
+        set { self[AccessibilityDifferentiateWithoutColorKey.self] = newValue }
+    }
+
+    var accessibilityReduceTransparency: Bool {
+        get { self[AccessibilityReduceTransparencyKey.self] }
+        set { self[AccessibilityReduceTransparencyKey.self] = newValue }
+    }
+
+    var accessibilityInvertColors: Bool {
+        get { self[AccessibilityInvertColorsKey.self] }
+        set { self[AccessibilityInvertColorsKey.self] = newValue }
+    }
+
+    var accessibilityShowButtonShapes: Bool {
+        get { self[AccessibilityShowButtonShapesKey.self] }
+        set { self[AccessibilityShowButtonShapesKey.self] = newValue }
+    }
+
+    var accessibilitySwitchControlEnabled: Bool {
+        get { self[AccessibilitySwitchControlEnabledKey.self] }
+        set { self[AccessibilitySwitchControlEnabledKey.self] = newValue }
+    }
+
+    var accessibilityEnabled: Bool {
+        get { self[AccessibilityEnabledKey.self] }
+        set { self[AccessibilityEnabledKey.self] = newValue }
+    }
+
+    var undoManager: UndoManager? {
+        get { self[UndoManagerEnvironmentKey.self] }
+        set { self[UndoManagerEnvironmentKey.self] = newValue }
+    }
+}
+
+public struct AccessibilityActionKind: Equatable, Hashable, Sendable {
+    public let name: String
+
+    nonisolated public init(named name: String) {
+        self.name = name
+    }
+
+    nonisolated public init(named name: Text) {
+        self.name = name.content
+    }
+
+    nonisolated public static let `default` = AccessibilityActionKind(named: "default")
+    nonisolated public static let escape = AccessibilityActionKind(named: "escape")
+    nonisolated public static let magicTap = AccessibilityActionKind(named: "magicTap")
+}
+
+public struct SymbolEffectOptions: Equatable, Hashable, Sendable {
+    public let name: String
+
+    nonisolated public init(_ name: String) { self.name = name }
+
+    nonisolated public static let `default` = SymbolEffectOptions("default")
+    nonisolated public static let repeating = SymbolEffectOptions("repeating")
+    nonisolated public static let nonRepeating = SymbolEffectOptions("nonRepeating")
+
+    nonisolated public static func `repeat`(_ count: Int) -> SymbolEffectOptions {
+        SymbolEffectOptions("repeat(\(count))")
+    }
+
+    nonisolated public static func speed(_ speed: Double) -> SymbolEffectOptions {
+        SymbolEffectOptions("speed(\(speed))")
+    }
+
+    nonisolated public var repeating: SymbolEffectOptions { .repeating }
+    nonisolated public var nonRepeating: SymbolEffectOptions { .nonRepeating }
+    nonisolated public func speed(_ speed: Double) -> SymbolEffectOptions { .speed(speed) }
+    nonisolated public func `repeat`(_ count: Int) -> SymbolEffectOptions { .repeat(count) }
+}
+
+public struct SymbolEffectDescriptor: Equatable, Hashable, Sendable {
+    public let name: String
+
+    nonisolated public init(_ name: String) { self.name = name }
+
+    nonisolated public static let bounce = SymbolEffectDescriptor("bounce")
+    nonisolated public static let pulse = SymbolEffectDescriptor("pulse")
+    nonisolated public static let variableColor = SymbolEffectDescriptor("variableColor")
+    nonisolated public static let scale = SymbolEffectDescriptor("scale")
+    nonisolated public static let appear = SymbolEffectDescriptor("appear")
+    nonisolated public static let disappear = SymbolEffectDescriptor("disappear")
+    nonisolated public static let wiggle = SymbolEffectDescriptor("wiggle")
+    nonisolated public static let breathe = SymbolEffectDescriptor("breathe")
+    nonisolated public static let rotate = SymbolEffectDescriptor("rotate")
+
+    nonisolated public var up: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).up") }
+    nonisolated public var down: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).down") }
+    nonisolated public var wholeSymbol: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).wholeSymbol") }
+    nonisolated public var byLayer: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).byLayer") }
+    nonisolated public var iterative: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).iterative") }
+    nonisolated public var cumulative: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).cumulative") }
+    nonisolated public var reversing: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).reversing") }
+    nonisolated public var nonReversing: SymbolEffectDescriptor { SymbolEffectDescriptor("\(name).nonReversing") }
+}
+
+public extension View {
+    nonisolated func accessibilityAction(
+        _ actionKind: AccessibilityActionKind = .default,
+        _ handler: @escaping @MainActor @Sendable () -> Void
+    ) -> Self {
+        _ = (actionKind, handler)
+        return self
+    }
+
+    nonisolated func symbolEffect<U: Equatable>(
+        _ effect: SymbolEffectDescriptor,
+        options: SymbolEffectOptions = .default,
+        value: U
+    ) -> Self {
+        _ = (effect, options, value)
+        return self
+    }
+
+    nonisolated func symbolEffect(
+        _ effect: SymbolEffectDescriptor,
+        options: SymbolEffectOptions = .default,
+        isActive: Bool = true
+    ) -> Self {
+        _ = (effect, options, isActive)
+        return self
+    }
+
+    nonisolated func fontDesign(_ design: Font.Design?) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            if let design {
+                var current = $0.font ?? .body
+                current.design = design
+                $0.font = current
+            }
+        }
+    }
+}
+
+// MARK: - CoreTransferable Compatibility (Transferable, DataRepresentation, CodableRepresentation, FileRepresentation)
+
+#if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
+public protocol TransferRepresentation<Item> {
+    associatedtype Item
+}
+
+public protocol Transferable {
+    associatedtype Representation: TransferRepresentation
+    @TransferRepresentationBuilder<Self>
+    static var transferRepresentation: Representation { get }
+}
+
+public struct SentTransferredFile: Equatable, Hashable, Sendable {
+    public let file: URL
+    public let allowAccessingOriginalFile: Bool
+
+    nonisolated public init(_ file: URL, allowAccessingOriginalFile: Bool = false) {
+        self.file = file
+        self.allowAccessingOriginalFile = allowAccessingOriginalFile
+    }
+}
+
+public struct ReceivedTransferredFile: Equatable, Hashable, Sendable {
+    public let file: URL
+    public let isOriginalFile: Bool
+
+    nonisolated public init(_ file: URL, isOriginalFile: Bool = false) {
+        self.file = file
+        self.isOriginalFile = isOriginalFile
+    }
+}
+
+public struct DataRepresentation<Item>: TransferRepresentation {
+    public let contentType: UTType
+    private let exporter: (@Sendable (Item) async throws -> Data)?
+    private let importer: (@Sendable (Data) async throws -> Item)?
+
+    nonisolated public init(
+        contentType: UTType,
+        exporting: @escaping @Sendable (Item) async throws -> Data,
+        importing: @escaping @Sendable (Data) async throws -> Item
+    ) {
+        self.contentType = contentType
+        self.exporter = exporting
+        self.importer = importing
+    }
+
+    nonisolated public init(
+        exportedContentType contentType: UTType,
+        exporting: @escaping @Sendable (Item) async throws -> Data
+    ) {
+        self.contentType = contentType
+        self.exporter = exporting
+        self.importer = nil
+    }
+
+    nonisolated public init(
+        importedContentType contentType: UTType,
+        importing: @escaping @Sendable (Data) async throws -> Item
+    ) {
+        self.contentType = contentType
+        self.exporter = nil
+        self.importer = importing
+    }
+
+    public func exportedData(for item: Item) async throws -> Data? {
+        try await exporter?(item)
+    }
+
+    public func importedItem(from data: Data) async throws -> Item? {
+        try await importer?(data)
+    }
+}
+
+public struct CodableRepresentation<Item: Codable, Encoder, Decoder>: TransferRepresentation {
+    public let contentType: UTType
+
+    nonisolated public init(for itemType: Item.Type = Item.self, contentType: UTType) where Encoder == JSONEncoder, Decoder == JSONDecoder {
+        _ = itemType
+        self.contentType = contentType
+    }
+
+    nonisolated public init(
+        for itemType: Item.Type = Item.self,
+        contentType: UTType,
+        encoder: Encoder,
+        decoder: Decoder
+    ) {
+        _ = (itemType, encoder, decoder)
+        self.contentType = contentType
+    }
+}
+
+public struct FileRepresentation<Item>: TransferRepresentation {
+    public let contentType: UTType
+
+    nonisolated public init(
+        contentType: UTType,
+        shouldAttemptToOpenInPlace: Bool = false,
+        exporting: @escaping @Sendable (Item) async throws -> SentTransferredFile,
+        importing: @escaping @Sendable (ReceivedTransferredFile) async throws -> Item
+    ) {
+        _ = (shouldAttemptToOpenInPlace, exporting, importing)
+        self.contentType = contentType
+    }
+
+    nonisolated public init(
+        exportedContentType contentType: UTType,
+        shouldAllowToOpenInPlace: Bool = false,
+        exporting: @escaping @Sendable (Item) async throws -> SentTransferredFile
+    ) {
+        _ = (shouldAllowToOpenInPlace, exporting)
+        self.contentType = contentType
+    }
+
+    nonisolated public init(
+        importedContentType contentType: UTType,
+        shouldAttemptToOpenInPlace: Bool = false,
+        importing: @escaping @Sendable (ReceivedTransferredFile) async throws -> Item
+    ) {
+        _ = (shouldAttemptToOpenInPlace, importing)
+        self.contentType = contentType
+    }
+}
+
+public struct ProxyRepresentation<Item, Proxy: Transferable>: TransferRepresentation {
+    nonisolated public init(
+        exporting: @escaping @Sendable (Item) async throws -> Proxy,
+        importing: @escaping @Sendable (Proxy) async throws -> Item
+    ) {
+        _ = (exporting, importing)
+    }
+
+    nonisolated public init(exporting: @escaping @Sendable (Item) async throws -> Proxy) {
+        _ = exporting
+    }
+
+    nonisolated public init(importing: @escaping @Sendable (Proxy) async throws -> Item) {
+        _ = importing
+    }
+}
+
+public struct _CombinedTransferRepresentation<First: TransferRepresentation, Second: TransferRepresentation>: TransferRepresentation where First.Item == Second.Item {
+    public typealias Item = First.Item
+    public let first: First
+    public let second: Second
+
+    nonisolated public init(_ first: First, _ second: Second) {
+        self.first = first
+        self.second = second
+    }
+}
+
+@resultBuilder
+public struct TransferRepresentationBuilder<Item> {
+    nonisolated public static func buildExpression<R: TransferRepresentation>(
+        _ expression: R
+    ) -> R where R.Item == Item {
+        expression
+    }
+
+    nonisolated public static func buildPartialBlock<R: TransferRepresentation>(
+        first: R
+    ) -> R where R.Item == Item {
+        first
+    }
+
+    nonisolated public static func buildPartialBlock<R0: TransferRepresentation, R1: TransferRepresentation>(
+        accumulated: R0,
+        next: R1
+    ) -> _CombinedTransferRepresentation<R0, R1> where R0.Item == Item, R1.Item == Item {
+        _CombinedTransferRepresentation(accumulated, next)
+    }
+}
+
+extension Data: Transferable {
+    public static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(contentType: .data) { $0 } importing: { $0 }
+    }
+}
+
+extension String: Transferable {
+    public static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(contentType: .utf8PlainText) { Data($0.utf8) } importing: {
+            String(decoding: $0, as: UTF8.self)
+        }
+    }
+}
+
+extension URL: Transferable {
+    public static var transferRepresentation: DataRepresentation<URL> {
+        DataRepresentation(contentType: .url) { Data($0.absoluteString.utf8) } importing: {
+            URL(string: String(decoding: $0, as: UTF8.self)) ?? URL(fileURLWithPath: "/")
+        }
+    }
+}
+#endif

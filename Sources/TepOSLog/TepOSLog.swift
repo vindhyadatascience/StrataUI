@@ -287,3 +287,54 @@ public struct Logger: Sendable {
 public func os_log(_ type: OSLogType = .default, log: OSLog = .default, _ message: String) {
     Logger(log).log(level: type, OSLogMessage(stringLiteral: message))
 }
+
+/// Pure-Swift `OSAllocatedUnfairLock<State>` compatibility wrapper (matching Apple's `os` module)
+/// backed by `NSLock` for Android, Linux, and Windows.
+public final class OSAllocatedUnfairLock<State>: @unchecked Sendable {
+    private let underlying = NSLock()
+    private var state: State
+
+    nonisolated public init(initialState: State) {
+        self.state = initialState
+    }
+
+    nonisolated public convenience init() where State == () {
+        self.init(initialState: ())
+    }
+
+    nonisolated public func withLock<R>(_ body: (inout State) throws -> R) rethrows -> R {
+        underlying.lock()
+        defer { underlying.unlock() }
+        return try body(&state)
+    }
+
+    nonisolated public func withLockUnchecked<R>(_ body: (inout State) throws -> R) rethrows -> R {
+        underlying.lock()
+        defer { underlying.unlock() }
+        return try body(&state)
+    }
+
+    nonisolated public func withLockIfAvailable<R>(_ body: (inout State) throws -> R) rethrows -> R? {
+        guard underlying.try() else { return nil }
+        defer { underlying.unlock() }
+        return try body(&state)
+    }
+
+    nonisolated public func withLockIfAvailableUnchecked<R>(_ body: (inout State) throws -> R) rethrows -> R? {
+        guard underlying.try() else { return nil }
+        defer { underlying.unlock() }
+        return try body(&state)
+    }
+
+    nonisolated public func lock() where State == () {
+        underlying.lock()
+    }
+
+    nonisolated public func unlock() where State == () {
+        underlying.unlock()
+    }
+
+    nonisolated public func lockIfAvailable() -> Bool where State == () {
+        underlying.try()
+    }
+}

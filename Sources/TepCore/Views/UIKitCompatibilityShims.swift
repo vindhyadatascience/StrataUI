@@ -277,4 +277,91 @@ public final class UIApplication {
     }
 }
 
+/// Lightweight cross-platform `UIPasteboard` shim (exposed through `TepCore` without creating
+/// a `UIKit` module so `#if canImport(UIKit)` remains `false` on non-Apple targets).
+@MainActor
+public final class UIPasteboard {
+    public static let general = UIPasteboard()
+
+    /// Optional native clipboard bridge hook invoked when `string` is written.
+    public var onWriteString: (@MainActor (String?) -> Void)?
+    /// Optional native clipboard bridge hook invoked when `string` is read.
+    public var onReadString: (@MainActor () -> String?)?
+
+    private var storedString: String?
+    private var storedURL: URL?
+
+    private init() {}
+
+    public var string: String? {
+        get { onReadString?() ?? storedString }
+        set {
+            storedString = newValue
+            onWriteString?(newValue)
+        }
+    }
+
+    public var strings: [String]? {
+        get { string.map { [$0] } }
+        set { string = newValue?.first }
+    }
+
+    public var url: URL? {
+        get { storedURL ?? string.flatMap(URL.init(string:)) }
+        set {
+            storedURL = newValue
+            string = newValue?.absoluteString
+        }
+    }
+
+    public var hasStrings: Bool {
+        guard let s = string else { return false }
+        return !s.isEmpty
+    }
+}
+
+#endif
+
+#if !canImport(AppKit)
+/// Lightweight cross-platform `NSPasteboard` shim on non-AppKit hosts.
+@MainActor
+public final class NSPasteboard {
+    public struct PasteboardType: RawRepresentable, Equatable, Hashable, Sendable {
+        public let rawValue: String
+        nonisolated public init(rawValue: String) { self.rawValue = rawValue }
+        nonisolated public init(_ rawValue: String) { self.rawValue = rawValue }
+        nonisolated public static let string = PasteboardType(rawValue: "public.utf8-plain-text")
+        nonisolated public static let html = PasteboardType(rawValue: "public.html")
+        nonisolated public static let png = PasteboardType(rawValue: "public.png")
+        nonisolated public static let pdf = PasteboardType(rawValue: "com.adobe.pdf")
+        nonisolated public static let URL = PasteboardType(rawValue: "public.url")
+    }
+
+    public static let general = NSPasteboard()
+
+    private var storage: [PasteboardType: String] = [:]
+    private var changeCountValue: Int = 0
+
+    private init() {}
+
+    public var changeCount: Int { changeCountValue }
+
+    @discardableResult
+    public func clearContents() -> Int {
+        storage.removeAll()
+        changeCountValue += 1
+        return changeCountValue
+    }
+
+    @discardableResult
+    public func setString(_ string: String, forType dataType: PasteboardType) -> Bool {
+        storage[dataType] = string
+        changeCountValue += 1
+        return true
+    }
+
+    public func string(forType dataType: PasteboardType) -> String? {
+        storage[dataType]
+    }
+}
 #endif
