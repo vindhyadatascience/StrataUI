@@ -469,6 +469,16 @@ public struct Color: Equatable, Hashable, Sendable {
         AnyGradient(color: self)
     }
 
+    /// Creates a `Color` from a named color asset (`*.xcassets/<name>.colorset/Contents.json`),
+    /// falling back gracefully to `.accentColor` when the catalog entry is not present on disk.
+    nonisolated public init(_ name: String, bundle: Bundle? = nil) {
+        if let resolved = TepAssetCatalog.resolveColor(named: name, bundle: bundle) {
+            self.value = resolved
+        } else {
+            self.value = ColorValue.accentColor
+        }
+    }
+
     /// Returns a copy of this `Color` with its opacity multiplied by `opacity`.
     /// Declared directly on `Color` so `Color.black.opacity(0.2)` returns `Color`, not `ModifierView<Color>`.
     nonisolated public func opacity(_ opacity: Double) -> Color {

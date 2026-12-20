@@ -1,4 +1,7 @@
 @_exported import Foundation
+#if os(Linux) && canImport(FoundationNetworking)
+@_exported import FoundationNetworking
+#endif
 #if canImport(CoreGraphics)
 @_exported import CoreGraphics
 #endif

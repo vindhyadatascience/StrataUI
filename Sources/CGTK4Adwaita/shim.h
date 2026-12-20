@@ -2563,6 +2563,70 @@ static inline void tepui_cairo_draw_text(cairo_t *cr, const char *text, double x
     cairo_restore(cr);
 }
 
+static inline void tepui_cairo_save_state(cairo_t *cr) {
+    if (cr) cairo_save(cr);
+}
+
+static inline void tepui_cairo_restore_state(cairo_t *cr) {
+    if (cr) cairo_restore(cr);
+}
+
+static inline void tepui_cairo_translate_xy(cairo_t *cr, double x, double y) {
+    if (cr) cairo_translate(cr, x, y);
+}
+
+static inline void tepui_cairo_rotate_rad(cairo_t *cr, double radians) {
+    if (cr) cairo_rotate(cr, radians);
+}
+
+static inline void tepui_cairo_scale_xy(cairo_t *cr, double x, double y) {
+    if (cr) cairo_scale(cr, x, y);
+}
+
+static inline void tepui_cairo_fill_linear_grad(
+    cairo_t *cr,
+    double x0, double y0, double x1, double y1,
+    const double *offsets, const double *r, const double *g, const double *b, const double *a,
+    int count
+) {
+    if (!cr || count <= 0) return;
+    cairo_pattern_t *pat = cairo_pattern_create_linear(x0, y0, x1, y1);
+    for (int i = 0; i < count; i++) {
+        cairo_pattern_add_color_stop_rgba(pat, offsets[i], r[i], g[i], b[i], a[i]);
+    }
+    cairo_set_source(cr, pat);
+    cairo_fill(cr);
+    cairo_pattern_destroy(pat);
+}
+
+static inline void tepui_cairo_fill_radial_grad(
+    cairo_t *cr,
+    double cx, double cy, double r0, double r1,
+    const double *offsets, const double *r, const double *g, const double *b, const double *a,
+    int count
+) {
+    if (!cr || count <= 0) return;
+    cairo_pattern_t *pat = cairo_pattern_create_radial(cx, cy, r0, cx, cy, r1);
+    for (int i = 0; i < count; i++) {
+        cairo_pattern_add_color_stop_rgba(pat, offsets[i], r[i], g[i], b[i], a[i]);
+    }
+    cairo_set_source(cr, pat);
+    cairo_fill(cr);
+    cairo_pattern_destroy(pat);
+}
+
+static inline void tepui_cairo_draw_png_file(cairo_t *cr, const char *path, double x, double y) {
+    if (!cr || !path || path[0] == '\0') return;
+    cairo_surface_t *img = cairo_image_surface_create_from_png(path);
+    if (cairo_surface_status(img) == CAIRO_STATUS_SUCCESS) {
+        cairo_save(cr);
+        cairo_set_source_surface(cr, img, x, y);
+        cairo_paint(cr);
+        cairo_restore(cr);
+    }
+    cairo_surface_destroy(img);
+}
+
 static inline void tepui_widget_set_overflow_hidden(GtkWidget *w, gboolean hidden) {
     if (!w) return;
     gtk_widget_set_overflow(w, hidden ? GTK_OVERFLOW_HIDDEN : GTK_OVERFLOW_VISIBLE);

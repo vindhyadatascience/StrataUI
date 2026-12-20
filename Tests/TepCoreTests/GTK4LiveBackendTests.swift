@@ -1638,6 +1638,176 @@ struct GTK4LiveBackendTests {
         #expect(deleteAfter == nil)
     }
 
+    @Test("Live GTK4 reference-app APIs: presentationMode, legacy Alert, StackNavigationViewStyle, TimelineView, Cairo Canvas transforms, and .xcassets")
+    func liveGTK4ReferenceAppAPIsCanvasAndXCAassets() throws {
+        // 1. .xcassets colorset + imageset resolution
+        let tmpCatalog = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tepui-xcassets-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmpCatalog) }
+
+        let colorsetDir = tmpCatalog.appendingPathComponent("brand/Sky.colorset")
+        let imagesetDir = tmpCatalog.appendingPathComponent("brand/Logo.imageset")
+        try FileManager.default.createDirectory(at: colorsetDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: imagesetDir, withIntermediateDirectories: true)
+
+        let colorJSON = """
+        {"colors":[{"color":{"color-space":"srgb","components":{"alpha":"1.000","blue":"0x80","green":"0.500","red":"0.250"}}}]}
+        """
+        try colorJSON.write(to: colorsetDir.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
+
+        let png1x1 = Data([
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+            0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0,
+            0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99, 0x3D, 0x1D, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
+            0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ])
+        let imgFile = imagesetDir.appendingPathComponent("logo@2x.png")
+        try png1x1.write(to: imgFile)
+        let imgJSON = """
+        {"images":[{"filename":"logo@2x.png","idiom":"universal","scale":"2x"}]}
+        """
+        try imgJSON.write(to: imagesetDir.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
+
+        let prevEnv = ProcessInfo.processInfo.environment["TEPUI_ASSETS_DIR"]
+        setenv("TEPUI_ASSETS_DIR", tmpCatalog.path, 1)
+        defer {
+            if let prevEnv {
+                setenv("TEPUI_ASSETS_DIR", prevEnv, 1)
+            } else {
+                unsetenv("TEPUI_ASSETS_DIR")
+            }
+        }
+
+        let skyColor = Color("brand/Sky", bundle: nil)
+        #expect(abs(skyColor.value.red - 0.25) < 0.01)
+        #expect(abs(skyColor.value.green - 0.5) < 0.01)
+        #expect(abs(skyColor.value.blue - (128.0 / 255.0)) < 0.01)
+
+        let logoImg = Image("brand/Logo", bundle: nil)
+        if case .filePath(let resolvedPath) = logoImg.source {
+            #expect(resolvedPath == imgFile.path)
+        } else {
+            Issue.record("Expected .filePath for .xcassets image, got \(logoImg.source)")
+        }
+
+        // 2. Live GTK4: Legacy Alert, presentationMode dismiss, TimelineView + Canvas transforms
+        struct LegacySheetBody: View {
+            @Environment(\.presentationMode) var presentationMode
+            var body: some View {
+                Button("Close Legacy Sheet") {
+                    presentationMode.wrappedValue.dismiss()
+                }
+            }
+        }
+
+        struct RefAppView: View {
+            @State private var showAlert = false
+            @State private var showSheet = false
+            @State private var status = "idle"
+            @State private var query = ""
+
+            var body: some View {
+                NavigationView {
+                    VStack {
+                        Text("Status: \(status)")
+                        TextField("Query", text: $query)
+                            .disableAutocorrection(true)
+                        Button("Open Legacy Alert") { showAlert = true }
+                            .alert(isPresented: $showAlert) {
+                                Alert(
+                                    title: Text("Confirm?"),
+                                    message: Text("Legacy alert body"),
+                                    primaryButton: .destructive(Text("Confirm")) { status = "confirmed" },
+                                    secondaryButton: .cancel()
+                                )
+                            }
+                        Button("Open Legacy Sheet") { showSheet = true }
+                            .sheet(isPresented: $showSheet) {
+                                LegacySheetBody()
+                            }
+                        TimelineView(.animation(paused: true)) { _ in
+                            Canvas { ctx, size in
+                                let rect = CGRect(x: 0, y: 0, width: size.width, height: size.height)
+                                ctx.fill(
+                                    Path(rect),
+                                    with: .radialGradient(
+                                        Gradient(colors: [.yellow, .orange]),
+                                        center: CGPoint(x: 50, y: 50),
+                                        startRadius: 0,
+                                        endRadius: 60
+                                    )
+                                )
+                                ctx.drawLayer { layer in
+                                    layer.translateBy(x: 10, y: 10)
+                                    layer.rotate(by: .degrees(15))
+                                    layer.scaleBy(x: 1.5, y: 1.5)
+                                    layer.draw(Image("brand/Logo"), at: .zero)
+                                }
+                            }
+                            .frame(width: 120, height: 80)
+                        }
+                    }
+                    .toolbarBackground(Color.blue, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
+                    .toolbarColorScheme(.dark, for: .navigationBar)
+                }
+                .navigationViewStyle(StackNavigationViewStyle())
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(RefAppView())
+
+        let root = backend.currentRoot!
+        let statusLbl = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .text &&
+                (backend.descriptor(for: $0)?.properties.text?.hasPrefix("Status:") ?? false)
+        }
+        let openAlertBtn = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Open Legacy Alert"
+        }
+        let alertHost = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .alert
+        }
+        #expect(openAlertBtn != nil && alertHost != nil && statusLbl != nil)
+        backend.emitNativeClick(for: openAlertBtn!)
+        #expect(backend.livePresentationIsDialogOpen(for: alertHost!) == true)
+        #expect(backend.liveAlertHeading(for: alertHost!) == "Confirm?")
+        backend.emitNativeAlertChoice(for: alertHost!, label: "Confirm")
+        #expect(backend.liveLabelText(for: statusLbl!) == "Status: confirmed")
+
+        let openSheetBtn = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Open Legacy Sheet"
+        }
+        let sheetHost = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .sheet
+        }
+        #expect(openSheetBtn != nil && sheetHost != nil)
+        backend.emitNativeClick(for: openSheetBtn!)
+        #expect(backend.livePresentationIsDialogOpen(for: sheetHost!) == true)
+        let closeSheetBtn = findFirstWidget(in: backend, root: sheetHost!) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Close Legacy Sheet"
+        }
+        #expect(closeSheetBtn != nil)
+        backend.emitNativeClick(for: closeSheetBtn!)
+        #expect(backend.livePresentationIsDialogOpen(for: sheetHost!) == false)
+
+        let canvas = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .canvas
+        }
+        #expect(canvas != nil)
+        let cmds = backend.descriptor(for: canvas!)?.properties.canvasCommands ?? []
+        #expect(cmds.contains { if case .fillRadialGradient = $0 { return true }; return false })
+        #expect(cmds.contains(.save))
+        #expect(cmds.contains(.restore))
+    }
+
     private func findFirstWidget(
         in backend: GTK4AdwaitaBackend,
         root: WidgetHandle,

@@ -61,6 +61,23 @@ public struct OpenURLAction: @unchecked Sendable {
     }
 }
 
+/// Legacy SwiftUI `PresentationMode` backing `@Environment(\.presentationMode)`.
+public struct PresentationMode: @unchecked Sendable {
+    public var isPresented: Bool
+    private let dismissAction: @MainActor () -> Void
+
+    nonisolated public init(isPresented: Bool = true, dismiss: @escaping @MainActor () -> Void = {}) {
+        self.isPresented = isPresented
+        self.dismissAction = dismiss
+    }
+
+    @MainActor
+    public mutating func dismiss() {
+        isPresented = false
+        dismissAction()
+    }
+}
+
 /// SwiftUI `EditMode` indicating whether a `List` or screen is in editing mode.
 public enum EditMode: Hashable, Sendable {
     case inactive
@@ -155,6 +172,16 @@ public struct EnvironmentValues {
 
     public init() {
         self.defaultEditModeStorage = _EditModeStorage()
+    }
+
+    /// Legacy `@Environment(\.presentationMode)` bridged to `dismiss`.
+    @MainActor
+    public var presentationMode: Binding<PresentationMode> {
+        let action = dismiss
+        return Binding<PresentationMode>(
+            get: { PresentationMode(isPresented: true, dismiss: { action() }) },
+            set: { _ in }
+        )
     }
 
     /// Binding to the active `EditMode` for `EditButton` and editable `List`/`ForEach` rows.

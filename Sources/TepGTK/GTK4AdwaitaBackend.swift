@@ -3460,23 +3460,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private static func resolveNamedImagePath(_ name: String) -> String {
-        let fm = FileManager.default
-        if fm.fileExists(atPath: name) { return name }
-        var candidates: [String] = []
-        if let envDir = ProcessInfo.processInfo.environment["TEPUI_ASSETS_DIR"], !envDir.isEmpty {
-            candidates.append("\(envDir)/\(name)")
-            candidates.append("\(envDir)/\(name).png")
-            candidates.append("\(envDir)/\(name).jpg")
-            candidates.append("\(envDir)/\(name).svg")
-        }
-        candidates.append("Assets/\(name)")
-        candidates.append("Assets/\(name).png")
-        candidates.append("Assets/\(name).jpg")
-        candidates.append("\(name).png")
-        for c in candidates where fm.fileExists(atPath: c) {
-            return c
-        }
-        return name
+        TepAssetCatalog.resolveImagePath(named: name) ?? name
     }
 
     private static func withCStringArray(
@@ -3514,6 +3498,63 @@ public final class GTK4AdwaitaBackend: TepBackend {
             case .drawText(let text, let pt, let color, let fontSize):
                 tepui_cairo_set_rgba(cr, color.red, color.green, color.blue, color.opacity)
                 tepui_cairo_draw_text(cr, text, pt.x, pt.y, fontSize)
+            case .save:
+                tepui_cairo_save_state(cr)
+            case .restore:
+                tepui_cairo_restore_state(cr)
+            case .translate(let x, let y):
+                tepui_cairo_translate_xy(cr, x, y)
+            case .rotate(let radians):
+                tepui_cairo_rotate_rad(cr, radians)
+            case .scale(let x, let y):
+                tepui_cairo_scale_xy(cr, x, y)
+            case .drawImage(let name, let pt):
+                let resolved = Self.resolveNamedImagePath(name)
+                tepui_cairo_draw_png_file(cr, resolved, pt.x, pt.y)
+            case .fillLinearGradient(let elements, let stops, let start, let end):
+                traceCairoPath(elements, cr: cr)
+                let offsets = stops.map(\.location)
+                let rs = stops.map(\.color.red)
+                let gs = stops.map(\.color.green)
+                let bs = stops.map(\.color.blue)
+                let alphas = stops.map(\.color.opacity)
+                offsets.withUnsafeBufferPointer { oBuf in
+                    rs.withUnsafeBufferPointer { rBuf in
+                        gs.withUnsafeBufferPointer { gBuf in
+                            bs.withUnsafeBufferPointer { bBuf in
+                                alphas.withUnsafeBufferPointer { aBuf in
+                                    tepui_cairo_fill_linear_grad(
+                                        cr, start.x, start.y, end.x, end.y,
+                                        oBuf.baseAddress, rBuf.baseAddress, gBuf.baseAddress, bBuf.baseAddress, aBuf.baseAddress,
+                                        Int32(stops.count)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            case .fillRadialGradient(let elements, let stops, let center, let sr, let er):
+                traceCairoPath(elements, cr: cr)
+                let offsets = stops.map(\.location)
+                let rs = stops.map(\.color.red)
+                let gs = stops.map(\.color.green)
+                let bs = stops.map(\.color.blue)
+                let alphas = stops.map(\.color.opacity)
+                offsets.withUnsafeBufferPointer { oBuf in
+                    rs.withUnsafeBufferPointer { rBuf in
+                        gs.withUnsafeBufferPointer { gBuf in
+                            bs.withUnsafeBufferPointer { bBuf in
+                                alphas.withUnsafeBufferPointer { aBuf in
+                                    tepui_cairo_fill_radial_grad(
+                                        cr, center.x, center.y, sr, er,
+                                        oBuf.baseAddress, rBuf.baseAddress, gBuf.baseAddress, bBuf.baseAddress, aBuf.baseAddress,
+                                        Int32(stops.count)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

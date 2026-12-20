@@ -6,6 +6,102 @@ import FoundationNetworking
 // Rich cross-platform Image (SF Symbols, named assets, file paths, raw Data)
 // and structured-concurrency AsyncImage with pluggable ImageLoader.
 
+// MARK: - Cross-Platform .xcassets Image & Color Catalog Loader
+
+/// Resolves named images (`*.imageset/Contents.json` or flat files) and named colors
+/// (`*.colorset/Contents.json`) from Xcode `.xcassets` catalogs and `Assets/` directories on
+/// Linux, Windows, and Android.
+public enum TepAssetCatalog {
+    private static func candidateRoots(bundle: Bundle?) -> [String] {
+        var roots: [String] = []
+        if let envDir = ProcessInfo.processInfo.environment["TEPUI_ASSETS_DIR"], !envDir.isEmpty {
+            roots.append(envDir)
+        }
+        if let resPath = bundle?.resourcePath, !resPath.isEmpty {
+            roots.append(resPath)
+            roots.append("\(resPath)/Assets.xcassets")
+            roots.append("\(resPath)/Assets")
+        }
+        let cwd = FileManager.default.currentDirectoryPath
+        roots.append("\(cwd)/Assets.xcassets")
+        roots.append("\(cwd)/Assets")
+        roots.append(cwd)
+        return roots
+    }
+
+    /// Resolves a named image (including nested paths like `"header/Truck"`) against `.xcassets`
+    /// `.imageset/Contents.json` manifests and flat `Assets/` files.
+    nonisolated public static func resolveImagePath(named name: String, bundle: Bundle? = nil) -> String? {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: name) { return name }
+
+        for root in candidateRoots(bundle: bundle) {
+            let imagesetDir = "\(root)/\(name).imageset"
+            let manifestPath = "\(imagesetDir)/Contents.json"
+            if let data = fm.contents(atPath: manifestPath),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let images = json["images"] as? [[String: Any]] {
+                for entry in images {
+                    if let filename = entry["filename"] as? String, !filename.isEmpty {
+                        let candidate = "\(imagesetDir)/\(filename)"
+                        if fm.fileExists(atPath: candidate) {
+                            return candidate
+                        }
+                    }
+                }
+            }
+            for ext in ["", ".png", ".jpg", ".jpeg", ".webp", ".svg"] {
+                let candidate = "\(root)/\(name)\(ext)"
+                if fm.fileExists(atPath: candidate) {
+                    return candidate
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Resolves a named color (including nested paths like `"header/Sky Start"`) from an Xcode
+    /// `.colorset/Contents.json` manifest (sRGB / display-P3 float or hex components).
+    nonisolated public static func resolveColor(named name: String, bundle: Bundle? = nil) -> ColorValue? {
+        let fm = FileManager.default
+        for root in candidateRoots(bundle: bundle) {
+            let manifestPath = "\(root)/\(name).colorset/Contents.json"
+            guard let data = fm.contents(atPath: manifestPath),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let colors = json["colors"] as? [[String: Any]] else {
+                continue
+            }
+            for entry in colors {
+                guard let colorDict = entry["color"] as? [String: Any],
+                      let comps = colorDict["components"] as? [String: String] else {
+                    continue
+                }
+                let r = parseComponent(comps["red"]) ?? 0
+                let g = parseComponent(comps["green"]) ?? 0
+                let b = parseComponent(comps["blue"]) ?? 0
+                let a = parseComponent(comps["alpha"]) ?? 1
+                return ColorValue(semantic: .custom, red: r, green: g, blue: b, opacity: a)
+            }
+        }
+        return nil
+    }
+
+    private static func parseComponent(_ raw: String?) -> Double? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("0x") || trimmed.hasPrefix("0X") {
+            if let intVal = Int(trimmed.dropFirst(2), radix: 16) {
+                return Double(intVal) / 255.0
+            }
+            return nil
+        }
+        if let d = Double(trimmed) {
+            return d > 1.0 ? min(1.0, d / 255.0) : max(0.0, d)
+        }
+        return nil
+    }
+}
+
 // MARK: - ImageSource & ContentMode
 
 public enum ContentMode: String, Equatable, Hashable, Sendable, Codable {
@@ -44,8 +140,12 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.contentMode = nil
     }
 
-    nonisolated public init(_ name: String) {
-        self.source = .named(name)
+    nonisolated public init(_ name: String, bundle: Bundle? = nil) {
+        if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: bundle) {
+            self.source = .filePath(resolved)
+        } else {
+            self.source = .named(name)
+        }
         self.rawData = nil
         self.isResizable = false
         self.contentMode = nil
@@ -69,11 +169,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.contentMode = nil
     }
 
-    nonisolated public init(decorative name: String) {
-        self.source = .named(name)
-        self.rawData = nil
-        self.isResizable = false
-        self.contentMode = nil
+    nonisolated public init(decorative name: String, bundle: Bundle? = nil) {
+        self.init(name, bundle: bundle)
     }
 
     #if canImport(CoreGraphics)

@@ -2425,3 +2425,286 @@ public extension MutableCollection where Self: RangeReplaceableCollection, Index
         insert(contentsOf: moving, at: targetIndex)
     }
 }
+
+// MARK: - NavigationViewStyle, Legacy Alert, Toolbar Style Modifiers & TimelineView (strata-g3v)
+
+public protocol NavigationViewStyle: Sendable {}
+
+public struct DefaultNavigationViewStyle: NavigationViewStyle, Equatable, Sendable {
+    nonisolated public init() {}
+}
+
+public struct StackNavigationViewStyle: NavigationViewStyle, Equatable, Sendable {
+    nonisolated public init() {}
+}
+
+public struct DoubleColumnNavigationViewStyle: NavigationViewStyle, Equatable, Sendable {
+    nonisolated public init() {}
+}
+
+public struct ColumnNavigationViewStyle: NavigationViewStyle, Equatable, Sendable {
+    nonisolated public init() {}
+}
+
+public extension NavigationViewStyle where Self == DefaultNavigationViewStyle {
+    static var automatic: DefaultNavigationViewStyle { DefaultNavigationViewStyle() }
+}
+
+public extension NavigationViewStyle where Self == StackNavigationViewStyle {
+    static var stack: StackNavigationViewStyle { StackNavigationViewStyle() }
+}
+
+public extension NavigationViewStyle where Self == ColumnNavigationViewStyle {
+    static var columns: ColumnNavigationViewStyle { ColumnNavigationViewStyle() }
+}
+
+/// Legacy SwiftUI `Alert` value type for `.alert(isPresented:content:)`.
+public struct Alert: @unchecked Sendable {
+    public struct Button: @unchecked Sendable {
+        public let label: String
+        public let role: ButtonRole?
+        public let action: (@MainActor () -> Void)?
+
+        nonisolated public static func `default`(_ label: Text, action: (@MainActor () -> Void)? = nil) -> Alert.Button {
+            Alert.Button(label: label.content, role: nil, action: action)
+        }
+
+        nonisolated public static func cancel(_ label: Text, action: (@MainActor () -> Void)? = nil) -> Alert.Button {
+            Alert.Button(label: label.content, role: .cancel, action: action)
+        }
+
+        nonisolated public static func cancel(_ action: (@MainActor () -> Void)? = nil) -> Alert.Button {
+            Alert.Button(label: "Cancel", role: .cancel, action: action)
+        }
+
+        nonisolated public static func destructive(_ label: Text, action: (@MainActor () -> Void)? = nil) -> Alert.Button {
+            Alert.Button(label: label.content, role: .destructive, action: action)
+        }
+    }
+
+    public let title: String
+    public let message: String?
+    public let buttons: [Alert.Button]
+
+    nonisolated public init(
+        title: Text,
+        message: Text? = nil,
+        dismissButton: Alert.Button? = nil
+    ) {
+        self.title = title.content
+        self.message = message?.content
+        self.buttons = [dismissButton ?? .default(Text("OK"))]
+    }
+
+    nonisolated public init(
+        title: Text,
+        message: Text? = nil,
+        primaryButton: Alert.Button,
+        secondaryButton: Alert.Button
+    ) {
+        self.title = title.content
+        self.message = message?.content
+        self.buttons = [primaryButton, secondaryButton]
+    }
+}
+
+public struct LegacyAlertModifierView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) public let content: Content
+    public let isPresented: Binding<Bool>
+    public let alertBuilder: @MainActor () -> Alert
+
+    nonisolated public init(
+        content: Content,
+        isPresented: Binding<Bool>,
+        alertBuilder: @escaping @MainActor () -> Alert
+    ) {
+        self.content = content
+        self.isPresented = isPresented
+        self.alertBuilder = alertBuilder
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let presented = isPresented.wrappedValue
+        let builtAlert = presented ? alertBuilder() : nil
+        let binding = isPresented
+        let buttons = builtAlert?.buttons ?? []
+        let msg = builtAlert?.message
+        let bridged = content.alert(builtAlert?.title ?? "", isPresented: binding) {
+            VStack {
+                ForEach(Array(buttons.enumerated()), id: \.offset) { _, btn in
+                    Button(btn.label, role: btn.role) {
+                        btn.action?()
+                    }
+                }
+            }
+        } message: {
+            if let msg {
+                Text(msg)
+            }
+        }
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: bridged,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+public extension View {
+    func navigationViewStyle<S: NavigationViewStyle>(_ style: S) -> Self {
+        _ = style
+        return self
+    }
+
+    func alert(
+        isPresented: Binding<Bool>,
+        content: @escaping @MainActor () -> Alert
+    ) -> LegacyAlertModifierView<Self> {
+        LegacyAlertModifierView(content: self, isPresented: isPresented, alertBuilder: content)
+    }
+
+    func toolbarBackground<S: ShapeStyle>(
+        _ style: S,
+        for bars: ToolbarPlacement...
+    ) -> Self {
+        _ = (style, bars)
+        return self
+    }
+
+    func toolbarBackground(
+        _ visibility: Visibility,
+        for bars: ToolbarPlacement...
+    ) -> Self {
+        _ = (visibility, bars)
+        return self
+    }
+
+    func toolbarColorScheme(
+        _ colorScheme: ColorScheme?,
+        for bars: ToolbarPlacement...
+    ) -> Self {
+        _ = (colorScheme, bars)
+        return self
+    }
+
+    func disableAutocorrection(_ disable: Bool?) -> Self {
+        _ = disable
+        return self
+    }
+}
+
+// MARK: - TimelineView & TimelineSchedule
+
+public protocol TimelineSchedule: Sendable {}
+
+public struct AnimationTimelineSchedule: TimelineSchedule, Equatable, Sendable {
+    public let minimumInterval: Double?
+    public let paused: Bool
+
+    nonisolated public init(minimumInterval: Double? = nil, paused: Bool = false) {
+        self.minimumInterval = minimumInterval
+        self.paused = paused
+    }
+}
+
+public struct PeriodicTimelineSchedule: TimelineSchedule, Equatable, Sendable {
+    public let startDate: Date
+    public let interval: TimeInterval
+
+    nonisolated public init(from startDate: Date, by interval: TimeInterval) {
+        self.startDate = startDate
+        self.interval = interval
+    }
+}
+
+public struct EveryMinuteTimelineSchedule: TimelineSchedule, Equatable, Sendable {
+    nonisolated public init() {}
+}
+
+public extension TimelineSchedule where Self == AnimationTimelineSchedule {
+    static var animation: AnimationTimelineSchedule { AnimationTimelineSchedule() }
+
+    static func animation(minimumInterval: Double? = nil, paused: Bool = false) -> AnimationTimelineSchedule {
+        AnimationTimelineSchedule(minimumInterval: minimumInterval, paused: paused)
+    }
+}
+
+public extension TimelineSchedule where Self == PeriodicTimelineSchedule {
+    static func periodic(from startDate: Date, by interval: TimeInterval) -> PeriodicTimelineSchedule {
+        PeriodicTimelineSchedule(from: startDate, by: interval)
+    }
+}
+
+public extension TimelineSchedule where Self == EveryMinuteTimelineSchedule {
+    static var everyMinute: EveryMinuteTimelineSchedule { EveryMinuteTimelineSchedule() }
+}
+
+public struct TimelineViewDefaultContext: Equatable, Sendable {
+    public enum Cadence: Int, Comparable, Hashable, Sendable {
+        case live = 0
+        case seconds = 1
+        case minutes = 2
+
+        public static func < (lhs: Cadence, rhs: Cadence) -> Bool {
+            lhs.rawValue < rhs.rawValue
+        }
+    }
+
+    public let date: Date
+    public let cadence: Cadence
+
+    nonisolated public init(date: Date = Date(), cadence: Cadence = .live) {
+        self.date = date
+        self.cadence = cadence
+    }
+}
+
+public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let schedule: Schedule
+    public let content: @MainActor (TimelineViewDefaultContext) -> Content
+
+    nonisolated public init(
+        _ schedule: Schedule,
+        @ViewBuilder content: @escaping @MainActor (TimelineViewDefaultContext) -> Content
+    ) {
+        self.schedule = schedule
+        self.content = content
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let cadence: TimelineViewDefaultContext.Cadence =
+            (schedule is EveryMinuteTimelineSchedule) ? .minutes : .live
+        let ctx = TimelineViewDefaultContext(date: Date(), cadence: cadence)
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content(ctx),
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
