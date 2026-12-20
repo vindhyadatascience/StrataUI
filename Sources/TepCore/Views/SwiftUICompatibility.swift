@@ -842,6 +842,11 @@ public extension View {
         return self
     }
 
+    func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> Self {
+        _ = style
+        return self
+    }
+
     func formStyle(_ style: FormStyleDescriptor) -> Self {
         _ = style
         return self
@@ -849,6 +854,15 @@ public extension View {
 
     func zIndex(_ value: Double) -> Self {
         _ = value
+        return self
+    }
+
+    func compositingGroup() -> Self {
+        self
+    }
+
+    func drawingGroup(opaque: Bool = false) -> Self {
+        _ = opaque
         return self
     }
 
@@ -1294,11 +1308,29 @@ public struct LabelStyleDescriptor: Equatable, Hashable, Sendable {
     public static let titleAndIcon = LabelStyleDescriptor(name: "titleAndIcon")
 }
 
-public struct ProgressViewStyleDescriptor: Equatable, Hashable, Sendable {
+public protocol ProgressViewStyle: Sendable {}
+
+public struct ProgressViewStyleDescriptor: ProgressViewStyle, Equatable, Hashable, Sendable {
     public let name: String
     public static let automatic = ProgressViewStyleDescriptor(name: "automatic")
     public static let linear = ProgressViewStyleDescriptor(name: "linear")
     public static let circular = ProgressViewStyleDescriptor(name: "circular")
+}
+
+public struct DefaultProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
+    nonisolated public init() {}
+}
+
+public struct LinearProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
+    public let tint: Color?
+    nonisolated public init() { self.tint = nil }
+    nonisolated public init(tint: Color) { self.tint = tint }
+}
+
+public struct CircularProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
+    public let tint: Color?
+    nonisolated public init() { self.tint = nil }
+    nonisolated public init(tint: Color) { self.tint = tint }
 }
 
 public struct FormStyleDescriptor: Equatable, Hashable, Sendable {

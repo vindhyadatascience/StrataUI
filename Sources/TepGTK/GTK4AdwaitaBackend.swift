@@ -2993,7 +2993,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .zStack:
             return gtk_overlay_new()
         case .scrollView:
-            return gtk_scrolled_window_new()
+            let sw = gtk_scrolled_window_new()
+            if let sw {
+                gtk_widget_set_hexpand(sw, 1)
+                gtk_widget_set_vexpand(sw, 1)
+            }
+            return sw
         case .list:
             return gtk_list_box_new()
         case .disclosureGroup:

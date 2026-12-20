@@ -1869,6 +1869,60 @@ struct GTK4LiveBackendTests {
         #expect(navLink != nil)
     }
 
+    @Test("Round-2 reference app APIs: ProgressViewStyle, ShapeStyle border, topBarLeading/Trailing, compositingGroup, Image.interpolation, and expanding ScrollView (strata-b7g)")
+    func liveGTK4Round2ReferenceAppAPIs() {
+        #expect(ToolbarItemPlacement.topBarLeading == .navigationBarLeading)
+        #expect(ToolbarItemPlacement.topBarTrailing == .navigationBarTrailing)
+
+        struct Round2View: View {
+            var body: some View {
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle())
+                            ProgressView(value: 0.5)
+                                .progressViewStyle(LinearProgressViewStyle(tint: .blue))
+                            Image(systemName: "star")
+                                .resizable()
+                                .interpolation(.medium)
+                                .antialiased(true)
+                                .frame(width: 24, height: 24)
+                                .border(.quaternary, width: 2)
+                                .compositingGroup()
+                                .drawingGroup()
+                        }
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Back") {}
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") {}
+                        }
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Round2View())
+
+        let root = backend.currentRoot!
+        let scroll = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .scrollView
+        }
+        #expect(scroll != nil)
+        let borderedImage = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .image
+        }
+        #expect(borderedImage != nil)
+        #expect(backend.descriptor(for: borderedImage!)?.properties.borderColor != nil)
+        #expect(backend.descriptor(for: borderedImage!)?.properties.borderWidth == 2)
+    }
+
     private func findFirstWidget(
         in backend: GTK4AdwaitaBackend,
         root: WidgetHandle,

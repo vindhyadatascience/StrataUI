@@ -210,6 +210,13 @@ public extension View {
         }
     }
 
+    func border<S: ShapeStyle>(_ content: S, width: Double = 1) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.borderColor = content.resolvedColorValue
+            $0.borderWidth = width
+        }
+    }
+
     func shadow(
         color: Color = .black,
         radius: Double,
