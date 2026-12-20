@@ -25,6 +25,18 @@ public struct Angle: Equatable, Hashable, Sendable, Codable {
     public static let zero = Angle(radians: 0)
     public static func degrees(_ degrees: Double) -> Angle { Angle(degrees: degrees) }
     public static func radians(_ radians: Double) -> Angle { Angle(radians: radians) }
+
+    nonisolated public static prefix func - (angle: Angle) -> Angle {
+        Angle(radians: -angle.radians)
+    }
+
+    nonisolated public static func + (lhs: Angle, rhs: Angle) -> Angle {
+        Angle(radians: lhs.radians + rhs.radians)
+    }
+
+    nonisolated public static func - (lhs: Angle, rhs: Angle) -> Angle {
+        Angle(radians: lhs.radians - rhs.radians)
+    }
 }
 
 // MARK: - StrokeStyle
@@ -262,15 +274,71 @@ public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     case stroke(path: [Path.Element], color: ColorValue, lineWidth: Double, dash: [Double])
     case drawText(text: String, at: LayoutPoint, color: ColorValue, fontSize: Double)
     case clip(rect: LayoutRect)
+    case save
+    case restore
+    case translate(x: Double, y: Double)
+    case rotate(radians: Double)
+    case scale(x: Double, y: Double)
+    case drawImage(name: String, at: LayoutPoint)
+    case fillLinearGradient(path: [Path.Element], stops: [GradientStop], start: LayoutPoint, end: LayoutPoint)
+    case fillRadialGradient(path: [Path.Element], stops: [GradientStop], center: LayoutPoint, startRadius: Double, endRadius: Double)
 }
 
 @MainActor
 public struct GraphicsContext: Sendable {
     public struct Shading: Equatable, Hashable, Sendable {
-        public let color: ColorValue
+        public enum Kind: Equatable, Hashable, Sendable {
+            case color(ColorValue)
+            case linearGradient(stops: [GradientStop], start: LayoutPoint, end: LayoutPoint)
+            case radialGradient(stops: [GradientStop], center: LayoutPoint, startRadius: Double, endRadius: Double)
+        }
 
-        public static func color(_ color: Color) -> Shading {
+        public let kind: Kind
+
+        public var color: ColorValue {
+            switch kind {
+            case .color(let c): return c
+            case .linearGradient(let stops, _, _): return stops.first?.color ?? .primary
+            case .radialGradient(let stops, _, _, _): return stops.first?.color ?? .primary
+            }
+        }
+
+        nonisolated public init(color: ColorValue) {
+            self.kind = .color(color)
+        }
+
+        nonisolated private init(kind: Kind) {
+            self.kind = kind
+        }
+
+        nonisolated public static func color(_ color: Color) -> Shading {
             Shading(color: color.value)
+        }
+
+        nonisolated public static func linearGradient(
+            _ gradient: Gradient,
+            startPoint: CGPoint,
+            endPoint: CGPoint
+        ) -> Shading {
+            Shading(kind: .linearGradient(
+                stops: gradient.stops,
+                start: LayoutPoint(x: Double(startPoint.x), y: Double(startPoint.y)),
+                end: LayoutPoint(x: Double(endPoint.x), y: Double(endPoint.y))
+            ))
+        }
+
+        nonisolated public static func radialGradient(
+            _ gradient: Gradient,
+            center: CGPoint,
+            startRadius: CGFloat,
+            endRadius: CGFloat
+        ) -> Shading {
+            Shading(kind: .radialGradient(
+                stops: gradient.stops,
+                center: LayoutPoint(x: Double(center.x), y: Double(center.y)),
+                startRadius: Double(startRadius),
+                endRadius: Double(endRadius)
+            ))
         }
     }
 
@@ -280,9 +348,25 @@ public struct GraphicsContext: Sendable {
     nonisolated public init() {}
 
     public mutating func fill(_ path: Path, with shading: Shading) {
-        var color = shading.color
-        color.opacity *= opacity
-        commands.append(.fill(path: path.elements, color: color))
+        switch shading.kind {
+        case .color(var color):
+            color.opacity *= opacity
+            commands.append(.fill(path: path.elements, color: color))
+        case .linearGradient(let stops, let start, let end):
+            let scaled = stops.map { s -> GradientStop in
+                var c = s.color
+                c.opacity *= opacity
+                return GradientStop(color: c, location: s.location)
+            }
+            commands.append(.fillLinearGradient(path: path.elements, stops: scaled, start: start, end: end))
+        case .radialGradient(let stops, let center, let sr, let er):
+            let scaled = stops.map { s -> GradientStop in
+                var c = s.color
+                c.opacity *= opacity
+                return GradientStop(color: c, location: s.location)
+            }
+            commands.append(.fillRadialGradient(path: path.elements, stops: scaled, center: center, startRadius: sr, endRadius: er))
+        }
     }
 
     public mutating func stroke(_ path: Path, with shading: Shading, lineWidth: Double = 1.0) {
@@ -306,8 +390,47 @@ public struct GraphicsContext: Sendable {
         commands.append(.drawText(text: text.content, at: point, color: resolved, fontSize: fontSize))
     }
 
+    public mutating func draw(_ text: Text, at point: CGPoint, anchor: UnitPoint = .center) {
+        _ = anchor
+        draw(text, at: LayoutPoint(x: Double(point.x), y: Double(point.y)))
+    }
+
+    public mutating func draw(_ image: Image, at point: CGPoint, anchor: UnitPoint = .center) {
+        _ = anchor
+        let name: String
+        switch image.source {
+        case .filePath(let p): name = p
+        case .named(let n): name = n
+        case .systemSymbol(let s): name = s
+        case .url(let u): name = u
+        case .data: name = ""
+        }
+        commands.append(.drawImage(name: name, at: LayoutPoint(x: Double(point.x), y: Double(point.y))))
+    }
+
     public mutating func clip(to rect: LayoutRect) {
         commands.append(.clip(rect: rect))
+    }
+
+    public mutating func translateBy(x: CGFloat, y: CGFloat) {
+        commands.append(.translate(x: Double(x), y: Double(y)))
+    }
+
+    public mutating func rotate(by angle: Angle) {
+        commands.append(.rotate(radians: angle.radians))
+    }
+
+    public mutating func scaleBy(x: CGFloat, y: CGFloat) {
+        commands.append(.scale(x: Double(x), y: Double(y)))
+    }
+
+    public mutating func drawLayer(content: (inout GraphicsContext) -> Void) {
+        commands.append(.save)
+        var sub = GraphicsContext()
+        sub.opacity = opacity
+        content(&sub)
+        commands.append(contentsOf: sub.commands)
+        commands.append(.restore)
     }
 }
 

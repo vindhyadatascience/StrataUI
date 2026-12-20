@@ -1,3 +1,4 @@
+import Foundation
 import TepCore
 
 #if os(Linux) && canImport(CGTK4Adwaita)
@@ -181,10 +182,17 @@ public final class GTK4AppHost {
 
         let box = GTKActivationBox {
             let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+            let window = tepui_adw_window_new(app, self.title, Int32(self.defaultWidth), Int32(self.defaultHeight))
             var initialEnv = EnvironmentValues()
             initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
+            initialEnv.clipboard = GTK4Clipboard()
+            initialEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: window)
+            initialEnv.openURL = OpenURLAction { url in
+                url.absoluteString.withCString { cURI in
+                    tepui_gtk_open_uri(window, cURI)
+                }
+            }
             let reconciler = Reconciler(backend: backend, environment: initialEnv)
-            let window = tepui_adw_window_new(app, self.title, Int32(self.defaultWidth), Int32(self.defaultHeight))
 
             backend.onRootChanged = { rootPtr in
                 tepui_adw_window_set_content(window, rootPtr)
@@ -194,6 +202,14 @@ public final class GTK4AppHost {
             reconciler.mount(rootView())
             let themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
             tepui_window_present(window)
+
+            if let exitStr = ProcessInfo.processInfo.environment["TEPUI_AUTO_EXIT_MS"],
+               let delayMs = UInt32(exitStr), delayMs > 0 {
+                let shotPath = ProcessInfo.processInfo.environment["TEPUI_AUTO_SCREENSHOT_PATH"] ?? ""
+                shotPath.withCString { cPath in
+                    tepui_adw_app_schedule_auto_exit(app, window, guint(delayMs), cPath)
+                }
+            }
 
             retainedBackend = backend
             retainedReconciler = reconciler
@@ -235,3 +251,179 @@ public final class GTK4AppHost {
     }
     #endif
 }
+
+#if os(Linux) && canImport(CGTK4Adwaita)
+/// Weak-linked C entry point called automatically by `TepCore`'s `App.main()` on Linux
+/// whenever `TepGTK` is linked into the executable, so unmodified `@main struct MyApp: App`
+/// launches a live GTK4 + libadwaita window with zero platform boilerplate.
+@_cdecl("tepui_gtk4_bootstrap_launcher")
+public func tepui_gtk4_bootstrap_launcher() {
+    MainActor.assumeIsolated {
+        GTK4AppHost.installAsDefaultLauncher()
+    }
+}
+
+/// Native GTK4 clipboard backed by `GdkClipboard` with an immediate local mirror for deterministic
+/// synchronous `getString()` reads (including under headless Xvfb).
+@MainActor
+public final class GTK4Clipboard: TepClipboard {
+    private var cached: String?
+
+    public init() {}
+
+    public func setString(_ value: String) {
+        cached = value
+        value.withCString { _ = tepui_gtk_clipboard_set_text($0) }
+    }
+
+    public func getString() -> String? {
+        cached
+    }
+}
+
+/// Native GTK4 open/save file dialog backed by `GtkFileDialog` (GTK 4.10+).
+@MainActor
+public final class GTK4FileDialogHandler: FileDialogHandler {
+    private let parentWindow: UnsafeMutablePointer<GtkWidget>?
+
+    public init(parentWindow: UnsafeMutablePointer<GtkWidget>? = nil) {
+        self.parentWindow = parentWindow
+    }
+
+    public func present(_ request: FileDialogRequest) -> Result<URL, any Error> {
+        let isSave: gboolean = request.mode == .save ? 1 : 0
+        let rawPath: UnsafeMutablePointer<CChar>? = (request.defaultFilename ?? "").withCString { cName in
+            tepui_gtk_file_dialog_run(parentWindow, isSave, cName)
+        }
+        guard let rawPath else {
+            return .failure(FileDialogError.cancelled)
+        }
+        let path = String(cString: rawPath)
+        g_free(rawPath)
+        return .success(URL(fileURLWithPath: path))
+    }
+}
+
+/// Live realized `AdwWindow` session for headless/Xvfb conformance verification (`GTK4Harness`).
+///
+/// Mounts any SwiftUI view into a real GTK4 + libadwaita window, pumps `GMainLoop` until layout
+/// allocation completes, computes real pixel bounds via `gtk_widget_compute_bounds`, dumps the
+/// native widget tree, and captures software Cairo PNG screenshots via `GtkWidgetPaintable`.
+@MainActor
+public final class GTK4HarnessSession {
+    public let backend: GTK4AdwaitaBackend
+    public let reconciler: Reconciler
+    public let themeObserver: GTK4ColorSchemeObserver
+    public let wakeupBridge: GTK4MainQueueBridge
+    private var window: UnsafeMutablePointer<GtkWidget>?
+
+    public init(title: String, width: Int = 900, height: Int = 700) {
+        self.backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        var initialEnv = EnvironmentValues()
+        initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
+        self.reconciler = Reconciler(backend: backend, environment: initialEnv)
+        self.themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
+        self.wakeupBridge = GTK4MainQueueBridge(reconciler: reconciler)
+        self.window = tepui_harness_window_new(title, Int32(width), Int32(height))
+
+        let winPtr = self.window
+        self.backend.onRootChanged = { rootPtr in
+            if let winPtr {
+                tepui_harness_window_set_content(winPtr, rootPtr)
+            }
+        }
+    }
+
+    @discardableResult
+    public func mountAndPresent<V: View>(_ view: V, maxTicks: Int = 60) -> Bool {
+        reconciler.mount(view)
+        guard let win = window else { return false }
+        return tepui_harness_window_present_and_pump(win, Int32(maxTicks)) != 0
+    }
+
+    public func pump(ticks: Int = 8) {
+        wakeupBridge.scheduleIdleFlush()
+        tepui_harness_pump(Int32(ticks))
+        reconciler.flushIfNeeded()
+        tepui_harness_pump(2)
+    }
+
+    public func bounds(of handle: WidgetHandle) -> LayoutRect? {
+        guard let win = window, let ptr = backend.liveNativePointer(for: handle) else { return nil }
+        var x: Double = 0
+        var y: Double = 0
+        var w: Double = 0
+        var h: Double = 0
+        guard tepui_widget_compute_bounds_in(ptr, win, &x, &y, &w, &h) != 0 else { return nil }
+        return LayoutRect(x: x, y: y, width: w, height: h)
+    }
+
+    public func windowSize() -> LayoutSize {
+        guard let win = window else { return .zero }
+        var x: Double = 0
+        var y: Double = 0
+        var w: Double = 0
+        var h: Double = 0
+        _ = tepui_widget_compute_bounds_in(win, win, &x, &y, &w, &h)
+        return LayoutSize(width: w, height: h)
+    }
+
+    @discardableResult
+    public func saveScreenshotPNG(to path: String) -> Bool {
+        guard let win = window else { return false }
+        pump(ticks: 4)
+        return path.withCString { tepui_harness_snapshot_png(win, $0) != 0 }
+    }
+
+    public func dumpVisualTree() -> String {
+        guard let win = window else { return "<no window>\n" }
+        var lines: [String] = []
+        dumpNode(win, relativeTo: win, depth: 0, lines: &lines)
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private func dumpNode(
+        _ node: UnsafeMutablePointer<GtkWidget>,
+        relativeTo root: UnsafeMutablePointer<GtkWidget>,
+        depth: Int,
+        lines: inout [String]
+    ) {
+        let indent = String(repeating: "  ", count: depth)
+        let typeName = String(cString: tepui_widget_get_type_name(node))
+        let visible = tepui_widget_is_visible_live(node) != 0
+        var x: Double = 0
+        var y: Double = 0
+        var w: Double = 0
+        var h: Double = 0
+        let hasBounds = tepui_widget_compute_bounds_in(node, root, &x, &y, &w, &h) != 0
+        let boundsStr = hasBounds
+            ? String(format: "[%.1f,%.1f %.1fx%.1f]", x, y, w, h)
+            : "[unallocated]"
+        let preview = String(cString: tepui_widget_text_preview(node))
+            .replacingOccurrences(of: "\n", with: "\\n")
+        let previewPart = preview.isEmpty ? "" : " \"\(preview)\""
+        let visPart = visible ? "" : " (hidden)"
+        lines.append("\(indent)\(typeName) \(boundsStr)\(visPart)\(previewPart)")
+
+        var child = tepui_widget_first_child(node)
+        while let c = child {
+            dumpNode(c, relativeTo: root, depth: depth + 1, lines: &lines)
+            child = tepui_widget_next_sibling(c)
+        }
+    }
+
+    public func close() {
+        backend.onRootChanged = nil
+        wakeupBridge.stop()
+        themeObserver.stop()
+        if let win = window {
+            tepui_harness_window_set_content(win, nil)
+        }
+        reconciler.unmount()
+        if let win = window {
+            tepui_harness_window_destroy(win)
+            window = nil
+        }
+    }
+}
+#endif

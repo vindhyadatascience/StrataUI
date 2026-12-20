@@ -695,8 +695,8 @@ public struct GridRow<Content: View>: _BuiltinView {
 // MARK: - Shapes
 
 public protocol Shape: View {
-    var shapeKind: String { get }
-    var shapeCornerRadius: Double? { get }
+    nonisolated var shapeKind: String { get }
+    nonisolated var shapeCornerRadius: Double? { get }
 }
 
 public struct FilledShapeView<S: Shape>: _BuiltinView {
@@ -727,6 +727,19 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
 public extension Shape {
     func fill<S: ShapeStyle>(_ content: S) -> FilledShapeView<Self> {
         FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+    }
+
+    nonisolated func path(in rect: CGRect) -> Path {
+        switch shapeKind {
+        case "circle", "ellipse":
+            return Path(ellipseIn: rect)
+        case "roundedRectangle":
+            return Path(roundedRect: rect, cornerRadius: CGFloat(shapeCornerRadius ?? 0))
+        case "capsule":
+            return Path(roundedRect: rect, cornerRadius: min(rect.size.width, rect.size.height) / 2.0)
+        default:
+            return Path(rect)
+        }
     }
 }
 

@@ -7,6 +7,7 @@ All cases live in `TepPresentationDemoView` (`Examples/TepNativeDemo/TepNativeDe
 | Target | Session export | How to run |
 | --- | --- | --- |
 | WinUI 3 (desktop) | `tepui_demo_create_winui_presentation_session` | `TepWinUI.Harness --scenario presentation` (automated) |
+| Linux GTK4 (desktop) | `TepPresentationDemoView` (`TepApp`) | `GTK4Harness --scenario presentation` (`AdwAlertDialog`, `AdwDialog`, `GtkPopover`) |
 | Android phone / tablet / desktop | `tepui_demo_create_android_presentation_session` | `Examples/AndroidDemo`: `TepJniBridge.createSession("tepui_demo_create_android_presentation_session")` |
 
 | Case | SwiftUI source | Expected (all form factors) |
@@ -29,14 +30,14 @@ Per-form-factor expectations, where SwiftUI itself differs:
 
 ## Scorecard
 
-| Case | WinUI 3 | Android phone | Android tablet | Android desktop |
-| --- | --- | --- | --- | --- |
-| `present.inline-free` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `present.alert.actions` | pass | pass (device + Robolectric `w360dp`; `Status: deleted`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `present.alert.escape` | pass | pass (device + Robolectric `w360dp`; Esc/Back dismisses) | pass (Robolectric `w860dp`; Esc dismisses) | pass (Robolectric `w1280dp`; Esc dismisses) |
-| `present.confirmation.many-choices` | pass | pass (device + Robolectric `w360dp`; bottom sheet) | pass (Robolectric `w860dp`; centered dialog) | pass (Robolectric `w1280dp`; centered dialog) |
-| `present.sheet.dismiss` | pass | pass (device + Robolectric `w360dp`; bottom sheet + Esc) | pass (verified at 832dp + Robolectric `w860dp`; centered dialog + Esc) | pass (Robolectric `w1280dp`; centered dialog <= 560dp + Esc) |
-| `present.popover.anchor` | pass | pass (device + Robolectric `w360dp`; bottom sheet + Esc) | pass (verified at 832dp + Robolectric `w860dp`; anchored popup + Esc) | pass (Robolectric `w1280dp`; anchored popup <= 420dp + Esc) |
+| Case | WinUI 3 | GTK4 (Linux) | Android phone | Android tablet | Android desktop |
+| --- | --- | --- | --- | --- | --- |
+| `present.inline-free` | pass | pass (`GTK4Harness --scenario presentation`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `present.alert.actions` | pass | pass (`AdwAlertDialog`, `Status: deleted`) | pass (device + Robolectric `w360dp`; `Status: deleted`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `present.alert.escape` | pass | pass (`AdwAlertDialog`, Escape dismiss & reopen) | pass (device + Robolectric `w360dp`; Esc/Back dismisses) | pass (Robolectric `w860dp`; Esc dismisses) | pass (Robolectric `w1280dp`; Esc dismisses) |
+| `present.confirmation.many-choices` | pass | pass (`AdwAlertDialog`, `Status: Green`) | pass (device + Robolectric `w360dp`; bottom sheet) | pass (Robolectric `w860dp`; centered dialog) | pass (Robolectric `w1280dp`; centered dialog) |
+| `present.sheet.dismiss` | pass | pass (`AdwDialog`, `Done` + close → `2`) | pass (device + Robolectric `w360dp`; bottom sheet + Esc) | pass (verified at 832dp + Robolectric `w860dp`; centered dialog + Esc) | pass (Robolectric `w1280dp`; centered dialog <= 560dp + Esc) |
+| `present.popover.anchor` | pass | pass (`GtkPopover`, light-dismiss → `closed`) | pass (device + Robolectric `w360dp`; bottom sheet + Esc) | pass (verified at 832dp + Robolectric `w860dp`; anchored popup + Esc) | pass (Robolectric `w1280dp`; anchored popup <= 420dp + Esc) |
 
 Notes for Android:
 - Presentation nodes register a dismiss click action in TepCore, and `TepComposeHost` filters the alert message `Text` out of action buttons via `filterAlertActionChildren`, so `present.alert.actions`, `present.alert.escape`, `present.confirmation.many-choices`, `present.sheet.dismiss`, and `present.popover.anchor` all pass live on Android phone.

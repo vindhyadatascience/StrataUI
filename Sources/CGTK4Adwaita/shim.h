@@ -24,9 +24,141 @@ static inline GtkWidget *tepui_ref_sink_widget(GtkWidget *w) {
     return w;
 }
 
+static inline void tepui_detach_from_parent(GtkWidget *w) {
+    if (!w) return;
+    GtkWidget *parent = gtk_widget_get_parent(w);
+    if (!parent) return;
+    if (GTK_IS_POPOVER(parent)) {
+        if (gtk_popover_get_child(GTK_POPOVER(parent)) == w) {
+            gtk_popover_set_child(GTK_POPOVER(parent), NULL);
+            return;
+        }
+    } else if (gtk_widget_get_parent(parent) != NULL && GTK_IS_POPOVER(gtk_widget_get_parent(parent))) {
+        GtkWidget *popover = gtk_widget_get_parent(parent);
+        if (gtk_popover_get_child(GTK_POPOVER(popover)) == w) {
+            gtk_popover_set_child(GTK_POPOVER(popover), NULL);
+            return;
+        }
+    } else if (ADW_IS_DIALOG(parent)) {
+        if (adw_dialog_get_child(ADW_DIALOG(parent)) == w) {
+            adw_dialog_set_child(ADW_DIALOG(parent), NULL);
+            return;
+        }
+    } else if (ADW_IS_STATUS_PAGE(parent)) {
+        if (adw_status_page_get_child(ADW_STATUS_PAGE(parent)) == w) {
+            adw_status_page_set_child(ADW_STATUS_PAGE(parent), NULL);
+            return;
+        }
+    } else if (ADW_IS_NAVIGATION_PAGE(parent)) {
+        if (adw_navigation_page_get_child(ADW_NAVIGATION_PAGE(parent)) == w) {
+            adw_navigation_page_set_child(ADW_NAVIGATION_PAGE(parent), NULL);
+            return;
+        }
+    } else if (GTK_IS_BOX(parent)) {
+        gtk_box_remove(GTK_BOX(parent), w);
+        return;
+    } else if (GTK_IS_LIST_BOX_ROW(parent)) {
+        if (gtk_list_box_row_get_child(GTK_LIST_BOX_ROW(parent)) == w) {
+            gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(parent), NULL);
+            return;
+        }
+    } else if (GTK_IS_LIST_BOX(parent)) {
+        gtk_list_box_remove(GTK_LIST_BOX(parent), w);
+        return;
+    } else if (GTK_IS_GRID(parent)) {
+        gtk_grid_remove(GTK_GRID(parent), w);
+        return;
+    } else if (GTK_IS_OVERLAY(parent)) {
+        if (gtk_overlay_get_child(GTK_OVERLAY(parent)) == w) {
+            gtk_overlay_set_child(GTK_OVERLAY(parent), NULL);
+        } else {
+            gtk_overlay_remove_overlay(GTK_OVERLAY(parent), w);
+        }
+        return;
+    } else if (GTK_IS_SCROLLED_WINDOW(parent)) {
+        if (gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(parent)) == w) {
+            gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(parent), NULL);
+            return;
+        }
+    } else if (GTK_IS_VIEWPORT(parent)) {
+        if (gtk_viewport_get_child(GTK_VIEWPORT(parent)) == w) {
+            gtk_viewport_set_child(GTK_VIEWPORT(parent), NULL);
+            return;
+        }
+    } else if (ADW_IS_BIN(parent)) {
+        if (adw_bin_get_child(ADW_BIN(parent)) == w) {
+            adw_bin_set_child(ADW_BIN(parent), NULL);
+            return;
+        }
+    } else if (ADW_IS_STATUS_PAGE(parent)) {
+        if (adw_status_page_get_child(ADW_STATUS_PAGE(parent)) == w) {
+            adw_status_page_set_child(ADW_STATUS_PAGE(parent), NULL);
+            return;
+        }
+    } else if (ADW_IS_TOOLBAR_VIEW(parent)) {
+        if (adw_toolbar_view_get_content(ADW_TOOLBAR_VIEW(parent)) == w) {
+            adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(parent), NULL);
+            return;
+        }
+    } else if (GTK_IS_CENTER_BOX(parent)) {
+        if (gtk_center_box_get_start_widget(GTK_CENTER_BOX(parent)) == w) {
+            gtk_center_box_set_start_widget(GTK_CENTER_BOX(parent), NULL);
+            return;
+        }
+        if (gtk_center_box_get_center_widget(GTK_CENTER_BOX(parent)) == w) {
+            gtk_center_box_set_center_widget(GTK_CENTER_BOX(parent), NULL);
+            return;
+        }
+        if (gtk_center_box_get_end_widget(GTK_CENTER_BOX(parent)) == w) {
+            gtk_center_box_set_end_widget(GTK_CENTER_BOX(parent), NULL);
+            return;
+        }
+    } else if (GTK_IS_FRAME(parent)) {
+        if (gtk_frame_get_child(GTK_FRAME(parent)) == w) {
+            gtk_frame_set_child(GTK_FRAME(parent), NULL);
+            return;
+        }
+    } else if (GTK_IS_EXPANDER(parent)) {
+        if (gtk_expander_get_child(GTK_EXPANDER(parent)) == w) {
+            gtk_expander_set_child(GTK_EXPANDER(parent), NULL);
+            return;
+        }
+    } else if (GTK_IS_BUTTON(parent)) {
+        if (gtk_button_get_child(GTK_BUTTON(parent)) == w) {
+            gtk_button_set_child(GTK_BUTTON(parent), NULL);
+            return;
+        }
+    } else if (ADW_IS_WINDOW(parent)) {
+        if (adw_window_get_content(ADW_WINDOW(parent)) == w) {
+            adw_window_set_content(ADW_WINDOW(parent), NULL);
+            return;
+        }
+    } else if (ADW_IS_APPLICATION_WINDOW(parent)) {
+        if (adw_application_window_get_content(ADW_APPLICATION_WINDOW(parent)) == w) {
+            adw_application_window_set_content(ADW_APPLICATION_WINDOW(parent), NULL);
+            return;
+        }
+    } else if (GTK_IS_WINDOW(parent)) {
+        if (gtk_window_get_child(GTK_WINDOW(parent)) == w) {
+            gtk_window_set_child(GTK_WINDOW(parent), NULL);
+            return;
+        }
+    } else if (GTK_IS_PANED(parent)) {
+        if (gtk_paned_get_start_child(GTK_PANED(parent)) == w) {
+            gtk_paned_set_start_child(GTK_PANED(parent), NULL);
+            return;
+        }
+        if (gtk_paned_get_end_child(GTK_PANED(parent)) == w) {
+            gtk_paned_set_end_child(GTK_PANED(parent), NULL);
+            return;
+        }
+    }
+    gtk_widget_unparent(w);
+}
+
 static inline void tepui_unref_widget(GtkWidget *w) {
     if (w) {
-        gtk_widget_unparent(w);
+        tepui_detach_from_parent(w);
         g_object_unref(G_OBJECT(w));
     }
 }
@@ -250,12 +382,8 @@ static inline guint tepui_dropdown_get_selected(GtkWidget *w) {
 }
 
 static inline void tepui_paned_set_children(GtkWidget *paned, GtkWidget *start, GtkWidget *end) {
-    if (start && gtk_widget_get_parent(start) != NULL) {
-        gtk_widget_unparent(start);
-    }
-    if (end && gtk_widget_get_parent(end) != NULL) {
-        gtk_widget_unparent(end);
-    }
+    if (start) tepui_detach_from_parent(start);
+    if (end) tepui_detach_from_parent(end);
     gtk_paned_set_start_child(GTK_PANED(paned), start);
     gtk_paned_set_end_child(GTK_PANED(paned), end);
 }
@@ -332,13 +460,15 @@ static inline void tepui_box_clear_and_append(GtkWidget *box, GtkWidget *const *
     GtkWidget *child = gtk_widget_get_first_child(box);
     while (child) {
         GtkWidget *next = gtk_widget_get_next_sibling(child);
-        gtk_box_remove(GTK_BOX(box), child);
+        if (!GTK_IS_POPOVER(child)) {
+            gtk_box_remove(GTK_BOX(box), child);
+        }
         child = next;
     }
     for (int i = 0; i < count; i++) {
         if (children[i]) {
             if (gtk_widget_get_parent(children[i]) != NULL) {
-                gtk_widget_unparent(children[i]);
+                tepui_detach_from_parent(children[i]);
             }
             gtk_box_append(GTK_BOX(box), children[i]);
         }
@@ -375,7 +505,9 @@ static inline int tepui_box_child_count(GtkWidget *box) {
     int count = 0;
     GtkWidget *child = gtk_widget_get_first_child(box);
     while (child) {
-        count++;
+        if (!GTK_IS_POPOVER(child)) {
+            count++;
+        }
         child = gtk_widget_get_next_sibling(child);
     }
     return count;
@@ -388,24 +520,30 @@ static inline void tepui_widget_add_css_class(GtkWidget *w, const char *css_clas
     }
 }
 
-static inline void tepui_scrolled_window_set_child(GtkWidget *scroller, GtkWidget *child) {
-    if (child && gtk_widget_get_parent(child) != NULL) {
-        gtk_widget_unparent(child);
+static inline void tepui_widget_remove_css_class(GtkWidget *w, const char *css_class) {
+    if (!w || !css_class || css_class[0] == '\0') return;
+    if (gtk_widget_has_css_class(w, css_class)) {
+        gtk_widget_remove_css_class(w, css_class);
     }
+}
+
+static inline gboolean tepui_widget_has_css_class_named(GtkWidget *w, const char *css_class) {
+    if (!w || !css_class || css_class[0] == '\0') return FALSE;
+    return gtk_widget_has_css_class(w, css_class);
+}
+
+static inline void tepui_scrolled_window_set_child(GtkWidget *scroller, GtkWidget *child) {
+    if (child) tepui_detach_from_parent(child);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), child);
 }
 
 static inline void tepui_frame_set_child(GtkWidget *frame, GtkWidget *child) {
-    if (child && gtk_widget_get_parent(child) != NULL) {
-        gtk_widget_unparent(child);
-    }
+    if (child) tepui_detach_from_parent(child);
     gtk_frame_set_child(GTK_FRAME(frame), child);
 }
 
 static inline void tepui_expander_set_child(GtkWidget *expander, GtkWidget *child) {
-    if (child && gtk_widget_get_parent(child) != NULL) {
-        gtk_widget_unparent(child);
-    }
+    if (child) tepui_detach_from_parent(child);
     gtk_expander_set_child(GTK_EXPANDER(expander), child);
 }
 
@@ -414,9 +552,7 @@ static inline void tepui_expander_set_expanded(GtkWidget *expander, gboolean exp
 }
 
 static inline void tepui_button_set_child(GtkWidget *button, GtkWidget *child) {
-    if (child && gtk_widget_get_parent(child) != NULL) {
-        gtk_widget_unparent(child);
-    }
+    if (child) tepui_detach_from_parent(child);
     gtk_button_set_child(GTK_BUTTON(button), child);
 }
 
@@ -438,13 +574,16 @@ static inline void tepui_list_box_clear_and_append(GtkWidget *listBox, GtkWidget
     GtkWidget *child = gtk_widget_get_first_child(listBox);
     while (child) {
         GtkWidget *next = gtk_widget_get_next_sibling(child);
+        if (GTK_IS_LIST_BOX_ROW(child)) {
+            gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(child), NULL);
+        }
         gtk_list_box_remove(GTK_LIST_BOX(listBox), child);
         child = next;
     }
     for (int i = 0; i < count; i++) {
         if (children[i]) {
             if (gtk_widget_get_parent(children[i]) != NULL) {
-                gtk_widget_unparent(children[i]);
+                tepui_detach_from_parent(children[i]);
             }
             gtk_list_box_append(GTK_LIST_BOX(listBox), children[i]);
         }
@@ -459,16 +598,12 @@ static inline void tepui_split_view_set_panes(
     const char *contentTitle
 ) {
     if (sidebarWidget) {
-        if (gtk_widget_get_parent(sidebarWidget) != NULL) {
-            gtk_widget_unparent(sidebarWidget);
-        }
+        tepui_detach_from_parent(sidebarWidget);
         AdwNavigationPage *sidebarPage = adw_navigation_page_new(sidebarWidget, sidebarTitle ? sidebarTitle : "Sidebar");
         adw_navigation_split_view_set_sidebar(ADW_NAVIGATION_SPLIT_VIEW(splitView), sidebarPage);
     }
     if (contentWidget) {
-        if (gtk_widget_get_parent(contentWidget) != NULL) {
-            gtk_widget_unparent(contentWidget);
-        }
+        tepui_detach_from_parent(contentWidget);
         AdwNavigationPage *contentPage = adw_navigation_page_new(contentWidget, contentTitle ? contentTitle : "Detail");
         adw_navigation_split_view_set_content(ADW_NAVIGATION_SPLIT_VIEW(splitView), contentPage);
     }
@@ -935,9 +1070,7 @@ static inline GtkWidget *tepui_adw_window_new(AdwApplication *app, const char *t
 }
 
 static inline void tepui_adw_window_set_content(GtkWidget *win, GtkWidget *content) {
-    if (content && gtk_widget_get_parent(content) != NULL) {
-        gtk_widget_unparent(content);
-    }
+    if (content) tepui_detach_from_parent(content);
     adw_application_window_set_content(ADW_APPLICATION_WINDOW(win), content);
 }
 
@@ -949,6 +1082,1844 @@ static inline void tepui_window_present(GtkWidget *win) {
 
 static inline int tepui_adw_app_run(AdwApplication *app) {
     return g_application_run(G_APPLICATION(app), 0, NULL);
+}
+
+// MARK: - Overlay (ZStack), SearchEntry, CenterBox (Toolbar), Inline HeaderBar & StatusPage
+
+static inline gboolean tepui_widget_has_parent(GtkWidget *w) {
+    return (w && gtk_widget_get_parent(w) != NULL) ? TRUE : FALSE;
+}
+
+static inline void tepui_widget_set_visible(GtkWidget *w, gboolean visible) {
+    if (w) {
+        gtk_widget_set_visible(w, visible);
+    }
+}
+
+static inline gboolean tepui_widget_get_visible(GtkWidget *w) {
+    return (w && gtk_widget_get_visible(w)) ? TRUE : FALSE;
+}
+
+static inline void tepui_overlay_clear_and_set(
+    GtkWidget *overlay,
+    GtkWidget *const *children,
+    int count,
+    const int *halign_codes,
+    const int *valign_codes
+) {
+    if (!overlay) return;
+    GtkWidget *main_child = gtk_overlay_get_child(GTK_OVERLAY(overlay));
+    GtkWidget *child = gtk_widget_get_first_child(overlay);
+    while (child) {
+        GtkWidget *next = gtk_widget_get_next_sibling(child);
+        if (child != main_child && !GTK_IS_POPOVER(child)) {
+            gtk_overlay_remove_overlay(GTK_OVERLAY(overlay), child);
+        }
+        child = next;
+    }
+    gtk_overlay_set_child(GTK_OVERLAY(overlay), NULL);
+    if (count <= 0 || !children) return;
+    if (children[0]) {
+        tepui_detach_from_parent(children[0]);
+        gtk_overlay_set_child(GTK_OVERLAY(overlay), children[0]);
+    }
+    for (int i = 1; i < count; i++) {
+        if (children[i]) {
+            tepui_detach_from_parent(children[i]);
+            if (halign_codes) {
+                gtk_widget_set_halign(children[i], tepui_align_from_code(halign_codes[i]));
+            }
+            if (valign_codes) {
+                gtk_widget_set_valign(children[i], tepui_align_from_code(valign_codes[i]));
+            }
+            gtk_overlay_add_overlay(GTK_OVERLAY(overlay), children[i]);
+            gtk_overlay_set_measure_overlay(GTK_OVERLAY(overlay), children[i], TRUE);
+        }
+    }
+}
+
+static inline int tepui_overlay_child_count(GtkWidget *overlay) {
+    if (!overlay) return 0;
+    int count = 0;
+    GtkWidget *child = gtk_widget_get_first_child(overlay);
+    while (child) {
+        if (!GTK_IS_POPOVER(child)) {
+            count++;
+        }
+        child = gtk_widget_get_next_sibling(child);
+    }
+    return count;
+}
+
+static inline void tepui_search_entry_set_placeholder(GtkWidget *w, const char *placeholder) {
+    if (!w) return;
+    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(w), placeholder ? placeholder : "");
+}
+
+static inline const char *tepui_search_entry_get_placeholder(GtkWidget *w) {
+    if (!w) return "";
+    const char *txt = gtk_search_entry_get_placeholder_text(GTK_SEARCH_ENTRY(w));
+    return txt ? txt : "";
+}
+
+static inline GtkWidget *tepui_center_box_new(void) {
+    return gtk_center_box_new();
+}
+
+static inline void tepui_center_box_set_slots(
+    GtkWidget *cb,
+    GtkWidget *start_w,
+    GtkWidget *center_w,
+    GtkWidget *end_w
+) {
+    if (!cb) return;
+    if (start_w && gtk_widget_get_parent(start_w) != cb) {
+        tepui_detach_from_parent(start_w);
+    }
+    if (center_w && gtk_widget_get_parent(center_w) != cb) {
+        tepui_detach_from_parent(center_w);
+    }
+    if (end_w && gtk_widget_get_parent(end_w) != cb) {
+        tepui_detach_from_parent(end_w);
+    }
+    gtk_center_box_set_start_widget(GTK_CENTER_BOX(cb), start_w);
+    gtk_center_box_set_center_widget(GTK_CENTER_BOX(cb), center_w);
+    gtk_center_box_set_end_widget(GTK_CENTER_BOX(cb), end_w);
+}
+
+static inline GtkWidget *tepui_center_box_get_start(GtkWidget *cb) {
+    return cb ? gtk_center_box_get_start_widget(GTK_CENTER_BOX(cb)) : NULL;
+}
+
+static inline GtkWidget *tepui_center_box_get_center(GtkWidget *cb) {
+    return cb ? gtk_center_box_get_center_widget(GTK_CENTER_BOX(cb)) : NULL;
+}
+
+static inline GtkWidget *tepui_center_box_get_end(GtkWidget *cb) {
+    return cb ? gtk_center_box_get_end_widget(GTK_CENTER_BOX(cb)) : NULL;
+}
+
+static inline GtkWidget *tepui_inline_header_bar_new(void) {
+    GtkWidget *hb = adw_header_bar_new();
+    adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), FALSE);
+    adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hb), FALSE);
+    return hb;
+}
+
+static inline void tepui_header_bar_set_title_widget(GtkWidget *hb, GtkWidget *title_widget) {
+    if (!hb) return;
+    adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), title_widget);
+}
+
+static inline void tepui_header_bar_pack_start(GtkWidget *hb, GtkWidget *child) {
+    if (!hb || !child) return;
+    adw_header_bar_pack_start(ADW_HEADER_BAR(hb), child);
+}
+
+static inline GtkWidget *tepui_icon_button_new(const char *icon_name, const char *tooltip) {
+    GtkWidget *btn = gtk_button_new_from_icon_name(icon_name ? icon_name : "go-previous-symbolic");
+    gtk_widget_add_css_class(btn, "flat");
+    if (tooltip && tooltip[0] != '\0') {
+        gtk_widget_set_tooltip_text(btn, tooltip);
+    }
+    return btn;
+}
+
+static inline void tepui_status_page_configure_optional(
+    GtkWidget *page,
+    const char *title,
+    const char *desc,
+    const char *icon
+) {
+    if (!page) return;
+    adw_status_page_set_title(ADW_STATUS_PAGE(page), title ? title : "");
+    adw_status_page_set_description(ADW_STATUS_PAGE(page), desc ? desc : "");
+    adw_status_page_set_icon_name(ADW_STATUS_PAGE(page), (icon && icon[0] != '\0') ? icon : NULL);
+}
+
+static inline void tepui_status_page_set_child(GtkWidget *page, GtkWidget *child) {
+    if (!page) return;
+    if (child && gtk_widget_get_parent(child) != page) {
+        tepui_detach_from_parent(child);
+    }
+    adw_status_page_set_child(ADW_STATUS_PAGE(page), child);
+}
+
+static inline GtkWidget *tepui_status_page_get_child(GtkWidget *page) {
+    return page ? adw_status_page_get_child(ADW_STATUS_PAGE(page)) : NULL;
+}
+
+static inline const char *tepui_status_page_get_title(GtkWidget *page) {
+    if (!page) return "";
+    const char *t = adw_status_page_get_title(ADW_STATUS_PAGE(page));
+    return t ? t : "";
+}
+
+static inline const char *tepui_status_page_get_description(GtkWidget *page) {
+    if (!page) return "";
+    const char *d = adw_status_page_get_description(ADW_STATUS_PAGE(page));
+    return d ? d : "";
+}
+
+static inline void tepui_split_view_update_titles(
+    GtkWidget *splitView,
+    const char *sidebarTitle,
+    const char *contentTitle
+) {
+    if (!splitView) return;
+    AdwNavigationPage *sidebarPage = adw_navigation_split_view_get_sidebar(ADW_NAVIGATION_SPLIT_VIEW(splitView));
+    if (sidebarPage && sidebarTitle) {
+        adw_navigation_page_set_title(sidebarPage, sidebarTitle);
+    }
+    AdwNavigationPage *contentPage = adw_navigation_split_view_get_content(ADW_NAVIGATION_SPLIT_VIEW(splitView));
+    if (contentPage && contentTitle) {
+        adw_navigation_page_set_title(contentPage, contentTitle);
+    }
+}
+
+static inline const char *tepui_split_view_get_sidebar_title(GtkWidget *splitView) {
+    if (!splitView) return "";
+    AdwNavigationPage *page = adw_navigation_split_view_get_sidebar(ADW_NAVIGATION_SPLIT_VIEW(splitView));
+    const char *t = page ? adw_navigation_page_get_title(page) : NULL;
+    return t ? t : "";
+}
+
+static inline const char *tepui_split_view_get_content_title(GtkWidget *splitView) {
+    if (!splitView) return "";
+    AdwNavigationPage *page = adw_navigation_split_view_get_content(ADW_NAVIGATION_SPLIT_VIEW(splitView));
+    const char *t = page ? adw_navigation_page_get_title(page) : NULL;
+    return t ? t : "";
+}
+
+// MARK: - Modal Presentations (AdwDialog, AdwAlertDialog, GtkPopover, Right-Click ContextMenu)
+
+static inline void tepui_on_dialog_closed(AdwDialog *dialog, gpointer user_data) {
+    (void)dialog;
+    tepui_void_closure *c = (tepui_void_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx);
+    }
+}
+
+static inline void tepui_on_alert_response(AdwAlertDialog *dialog, const char *response, gpointer user_data) {
+    (void)dialog;
+    tepui_text_closure *c = (tepui_text_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx, response ? response : "");
+    }
+}
+
+static inline GtkWidget *tepui_adw_dialog_new(const char *title, int width, int height) {
+    AdwDialog *d = adw_dialog_new();
+    if (title && title[0] != '\0') {
+        adw_dialog_set_title(d, title);
+    }
+    if (width > 0) {
+        adw_dialog_set_content_width(d, width);
+    }
+    if (height > 0) {
+        adw_dialog_set_content_height(d, height);
+    }
+    adw_dialog_set_can_close(d, TRUE);
+    g_object_ref_sink(G_OBJECT(d));
+    return GTK_WIDGET(d);
+}
+
+static inline void tepui_adw_dialog_set_child(GtkWidget *dialog, GtkWidget *child) {
+    if (!dialog) return;
+    if (child) tepui_detach_from_parent(child);
+    adw_dialog_set_child(ADW_DIALOG(dialog), child);
+}
+
+static inline void tepui_adw_dialog_present(GtkWidget *dialog, GtkWidget *parent) {
+    if (!dialog) return;
+    GtkRoot *root = parent ? gtk_widget_get_root(parent) : NULL;
+    adw_dialog_present(ADW_DIALOG(dialog), root ? parent : NULL);
+}
+
+static inline void tepui_adw_dialog_force_close(GtkWidget *dialog) {
+    if (!dialog) return;
+    adw_dialog_force_close(ADW_DIALOG(dialog));
+}
+
+static inline void tepui_adw_dialog_simulate_close(GtkWidget *dialog) {
+    if (!dialog) return;
+    adw_dialog_close(ADW_DIALOG(dialog));
+}
+
+static inline void tepui_adw_dialog_unref(GtkWidget *dialog) {
+    if (dialog) {
+        g_object_unref(G_OBJECT(dialog));
+    }
+}
+
+static inline gulong tepui_adw_dialog_connect_closed(GtkWidget *dialog, tepui_void_fn fn, void *ctx) {
+    if (!dialog || !fn) return 0;
+    tepui_void_closure *c = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(dialog),
+        "closed",
+        G_CALLBACK(tepui_on_dialog_closed),
+        c,
+        tepui_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline GtkWidget *tepui_adw_alert_dialog_new(const char *heading, const char *body) {
+    AdwDialog *d = adw_alert_dialog_new(heading ? heading : "", body ? body : "");
+    g_object_ref_sink(G_OBJECT(d));
+    return GTK_WIDGET(d);
+}
+
+static inline void tepui_adw_alert_dialog_add_response(
+    GtkWidget *dialog,
+    const char *id,
+    const char *label,
+    int appearance_code
+) {
+    if (!dialog || !id || !label) return;
+    adw_alert_dialog_add_response(ADW_ALERT_DIALOG(dialog), id, label);
+    if (appearance_code == 2) {
+        adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(dialog), id, ADW_RESPONSE_DESTRUCTIVE);
+    } else if (appearance_code == 1) {
+        adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(dialog), id, ADW_RESPONSE_SUGGESTED);
+    }
+}
+
+static inline void tepui_adw_alert_dialog_set_close_response(GtkWidget *dialog, const char *id) {
+    if (!dialog || !id) return;
+    adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(dialog), id);
+}
+
+static inline const char *tepui_adw_alert_dialog_get_heading(GtkWidget *dialog) {
+    if (!dialog) return "";
+    const char *h = adw_alert_dialog_get_heading(ADW_ALERT_DIALOG(dialog));
+    return h ? h : "";
+}
+
+static inline const char *tepui_adw_alert_dialog_get_body(GtkWidget *dialog) {
+    if (!dialog) return "";
+    const char *b = adw_alert_dialog_get_body(ADW_ALERT_DIALOG(dialog));
+    return b ? b : "";
+}
+
+static inline gboolean tepui_adw_alert_dialog_has_response(GtkWidget *dialog, const char *id) {
+    if (!dialog || !id) return FALSE;
+    return adw_alert_dialog_has_response(ADW_ALERT_DIALOG(dialog), id);
+}
+
+static inline const char *tepui_adw_alert_dialog_get_default_response(GtkWidget *dialog) {
+    if (!dialog) return "";
+    const char *r = adw_alert_dialog_get_default_response(ADW_ALERT_DIALOG(dialog));
+    return r ? r : "";
+}
+
+static inline gulong tepui_adw_alert_dialog_connect_response(GtkWidget *dialog, tepui_text_fn fn, void *ctx) {
+    if (!dialog || !fn) return 0;
+    tepui_text_closure *c = (tepui_text_closure *)malloc(sizeof(tepui_text_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(dialog),
+        "response",
+        G_CALLBACK(tepui_on_alert_response),
+        c,
+        tepui_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline void tepui_adw_alert_dialog_emit_response(GtkWidget *dialog, const char *id) {
+    if (!dialog || !id) return;
+    g_signal_emit_by_name(G_OBJECT(dialog), "response", id);
+    adw_dialog_force_close(ADW_DIALOG(dialog));
+}
+
+static inline void tepui_on_popover_closed(GtkPopover *popover, gpointer user_data) {
+    (void)popover;
+    tepui_void_closure *c = (tepui_void_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx);
+    }
+}
+
+static inline GtkWidget *tepui_popover_new_for_parent(GtkWidget *parent) {
+    if (!parent) return NULL;
+    GtkWidget *pop = gtk_popover_new();
+    g_object_ref_sink(G_OBJECT(pop));
+    gtk_popover_set_autohide(GTK_POPOVER(pop), TRUE);
+    gtk_widget_set_parent(pop, parent);
+    return pop;
+}
+
+static inline void tepui_popover_set_child(GtkWidget *pop, GtkWidget *child) {
+    if (!pop) return;
+    if (child && gtk_widget_get_parent(child) != NULL && gtk_widget_get_parent(child) != pop) {
+        tepui_detach_from_parent(child);
+    }
+    gtk_popover_set_child(GTK_POPOVER(pop), child);
+}
+
+static inline GtkWidget *tepui_popover_get_child(GtkWidget *pop) {
+    return pop ? gtk_popover_get_child(GTK_POPOVER(pop)) : NULL;
+}
+
+static inline void tepui_popover_popup(GtkWidget *pop) {
+    if (!pop) return;
+    g_object_set_data(G_OBJECT(pop), "tepui-popover-open", GINT_TO_POINTER(1));
+    GtkWidget *parent = gtk_widget_get_parent(pop);
+    if (parent && gtk_widget_get_root(parent) != NULL && gtk_widget_get_realized(parent)) {
+        gtk_popover_popup(GTK_POPOVER(pop));
+    }
+}
+
+static inline void tepui_popover_popdown(GtkWidget *pop) {
+    if (!pop) return;
+    g_object_set_data(G_OBJECT(pop), "tepui-popover-open", NULL);
+    GtkWidget *parent = gtk_widget_get_parent(pop);
+    if (parent && gtk_widget_get_root(parent) != NULL && gtk_widget_get_realized(parent)) {
+        gtk_popover_popdown(GTK_POPOVER(pop));
+    }
+}
+
+static inline gboolean tepui_popover_is_open(GtkWidget *pop) {
+    if (!pop) return FALSE;
+    return (gtk_widget_get_visible(pop) || g_object_get_data(G_OBJECT(pop), "tepui-popover-open") != NULL) ? TRUE : FALSE;
+}
+
+static inline void tepui_popover_simulate_close(GtkWidget *pop) {
+    if (!pop) return;
+    g_object_set_data(G_OBJECT(pop), "tepui-popover-open", NULL);
+    GtkWidget *parent = gtk_widget_get_parent(pop);
+    if (parent && gtk_widget_get_root(parent) != NULL && gtk_widget_get_realized(parent)) {
+        gtk_popover_popdown(GTK_POPOVER(pop));
+    } else {
+        g_signal_emit_by_name(G_OBJECT(pop), "closed");
+    }
+}
+
+static inline void tepui_popover_unparent(GtkWidget *pop) {
+    if (!pop) return;
+    gtk_popover_set_child(GTK_POPOVER(pop), NULL);
+    if (gtk_widget_get_parent(pop) != NULL) {
+        gtk_widget_unparent(pop);
+    }
+    g_object_unref(G_OBJECT(pop));
+}
+
+static inline gulong tepui_popover_connect_closed(GtkWidget *pop, tepui_void_fn fn, void *ctx) {
+    if (!pop || !fn) return 0;
+    tepui_void_closure *c = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(pop),
+        "closed",
+        G_CALLBACK(tepui_on_popover_closed),
+        c,
+        tepui_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline void tepui_on_context_menu_pressed(
+    GtkGestureClick *gesture,
+    int n_press,
+    double x,
+    double y,
+    gpointer user_data
+) {
+    (void)gesture;
+    (void)n_press;
+    GtkWidget *pop = (GtkWidget *)user_data;
+    if (!pop) return;
+    GdkRectangle rect = { (int)x, (int)y, 1, 1 };
+    gtk_popover_set_pointing_to(GTK_POPOVER(pop), &rect);
+    tepui_popover_popup(pop);
+}
+
+static inline void tepui_attach_context_menu_gesture(GtkWidget *parent, GtkWidget *popover) {
+    if (!parent || !popover) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(parent), "tepui-ctx-menu-gesture");
+    if (existing) {
+        gtk_widget_remove_controller(parent, existing);
+        g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-gesture", NULL);
+    }
+    GtkGesture *gesture = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(gesture), GDK_BUTTON_SECONDARY);
+    g_signal_connect(
+        G_OBJECT(gesture),
+        "pressed",
+        G_CALLBACK(tepui_on_context_menu_pressed),
+        popover
+    );
+    gtk_widget_add_controller(parent, GTK_EVENT_CONTROLLER(gesture));
+    g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-gesture", gesture);
+}
+
+static inline void tepui_detach_context_menu_gesture(GtkWidget *parent) {
+    if (!parent) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(parent), "tepui-ctx-menu-gesture");
+    if (existing) {
+        gtk_widget_remove_controller(parent, existing);
+        g_object_set_data(G_OBJECT(parent), "tepui-ctx-menu-gesture", NULL);
+    }
+}
+
+static inline void tepui_simulate_context_menu_open(GtkWidget *parent) {
+    if (!parent) return;
+    GtkGesture *gesture = (GtkGesture *)g_object_get_data(G_OBJECT(parent), "tepui-ctx-menu-gesture");
+    if (gesture) {
+        g_signal_emit_by_name(G_OBJECT(gesture), "pressed", 1, 10.0, 10.0);
+    }
+}
+
+// MARK: - Layout Inspection, Label Wrapping, GtkGrid & SplitView Visibility
+
+static inline gboolean tepui_widget_get_vexpand(GtkWidget *w) {
+    return (w && gtk_widget_get_vexpand(w)) ? TRUE : FALSE;
+}
+
+static inline int tepui_widget_get_height_request(GtkWidget *widget) {
+    if (!widget) return -1;
+    int width = -1;
+    int height = -1;
+    gtk_widget_get_size_request(widget, &width, &height);
+    return height;
+}
+
+static inline int tepui_align_to_code(GtkAlign align) {
+    switch (align) {
+    case GTK_ALIGN_START: return 1;
+    case GTK_ALIGN_CENTER: return 2;
+    case GTK_ALIGN_END: return 3;
+    default: return 0;
+    }
+}
+
+static inline int tepui_widget_get_halign_code(GtkWidget *w) {
+    return w ? tepui_align_to_code(gtk_widget_get_halign(w)) : 0;
+}
+
+static inline int tepui_widget_get_valign_code(GtkWidget *w) {
+    return w ? tepui_align_to_code(gtk_widget_get_valign(w)) : 0;
+}
+
+static inline void tepui_label_set_line_limit(GtkWidget *w, int limit) {
+    if (!w || !GTK_IS_LABEL(w)) return;
+    gtk_label_set_natural_wrap_mode(GTK_LABEL(w), GTK_NATURAL_WRAP_NONE);
+    if (limit == 1) {
+        gtk_label_set_wrap(GTK_LABEL(w), FALSE);
+        gtk_label_set_lines(GTK_LABEL(w), 1);
+        gtk_label_set_ellipsize(GTK_LABEL(w), PANGO_ELLIPSIZE_END);
+    } else if (limit > 1) {
+        gtk_label_set_wrap(GTK_LABEL(w), TRUE);
+        gtk_label_set_wrap_mode(GTK_LABEL(w), PANGO_WRAP_WORD_CHAR);
+        gtk_label_set_lines(GTK_LABEL(w), limit);
+        gtk_label_set_ellipsize(GTK_LABEL(w), PANGO_ELLIPSIZE_END);
+    } else {
+        gtk_label_set_wrap(GTK_LABEL(w), TRUE);
+        gtk_label_set_wrap_mode(GTK_LABEL(w), PANGO_WRAP_WORD_CHAR);
+        gtk_label_set_lines(GTK_LABEL(w), -1);
+        gtk_label_set_ellipsize(GTK_LABEL(w), PANGO_ELLIPSIZE_NONE);
+    }
+}
+
+static inline gboolean tepui_label_get_wrap(GtkWidget *w) {
+    return (w && GTK_IS_LABEL(w)) ? gtk_label_get_wrap(GTK_LABEL(w)) : FALSE;
+}
+
+static inline int tepui_label_get_lines(GtkWidget *w) {
+    return (w && GTK_IS_LABEL(w)) ? gtk_label_get_lines(GTK_LABEL(w)) : -1;
+}
+
+static inline void tepui_grid_clear(GtkWidget *grid) {
+    if (!grid || !GTK_IS_GRID(grid)) return;
+    GtkWidget *child = gtk_widget_get_first_child(grid);
+    while (child) {
+        GtkWidget *next = gtk_widget_get_next_sibling(child);
+        if (!GTK_IS_POPOVER(child)) {
+            gtk_grid_remove(GTK_GRID(grid), child);
+        }
+        child = next;
+    }
+}
+
+static inline void tepui_grid_set_spacing(GtkWidget *grid, int row_spacing, int col_spacing, gboolean col_homogeneous) {
+    if (!grid || !GTK_IS_GRID(grid)) return;
+    gtk_grid_set_row_spacing(GTK_GRID(grid), (guint)(row_spacing > 0 ? row_spacing : 0));
+    gtk_grid_set_column_spacing(GTK_GRID(grid), (guint)(col_spacing > 0 ? col_spacing : 0));
+    gtk_grid_set_column_homogeneous(GTK_GRID(grid), col_homogeneous);
+}
+
+static inline void tepui_grid_attach(GtkWidget *grid, GtkWidget *child, int col, int row, int width, int height) {
+    if (!grid || !child || !GTK_IS_GRID(grid)) return;
+    if (gtk_widget_get_parent(child) != NULL) {
+        tepui_detach_from_parent(child);
+    }
+    gtk_grid_attach(GTK_GRID(grid), child, col, row, width > 0 ? width : 1, height > 0 ? height : 1);
+}
+
+static inline int tepui_grid_child_count(GtkWidget *grid) {
+    if (!grid || !GTK_IS_GRID(grid)) return 0;
+    int count = 0;
+    GtkWidget *child = gtk_widget_get_first_child(grid);
+    while (child) {
+        if (!GTK_IS_POPOVER(child)) count++;
+        child = gtk_widget_get_next_sibling(child);
+    }
+    return count;
+}
+
+static inline gboolean tepui_grid_query_child_pos(
+    GtkWidget *grid,
+    GtkWidget *child,
+    int *col,
+    int *row,
+    int *width,
+    int *height
+) {
+    if (!grid || !child || !GTK_IS_GRID(grid) || gtk_widget_get_parent(child) != grid) return FALSE;
+    gtk_grid_query_child(GTK_GRID(grid), child, col, row, width, height);
+    return TRUE;
+}
+
+static inline void tepui_split_view_set_collapsed(GtkWidget *splitView, gboolean collapsed, gboolean show_content) {
+    if (!splitView) return;
+    adw_navigation_split_view_set_collapsed(ADW_NAVIGATION_SPLIT_VIEW(splitView), collapsed);
+    adw_navigation_split_view_set_show_content(ADW_NAVIGATION_SPLIT_VIEW(splitView), show_content);
+}
+
+static inline gboolean tepui_split_view_get_collapsed(GtkWidget *splitView) {
+    if (!splitView) return FALSE;
+    return adw_navigation_split_view_get_collapsed(ADW_NAVIGATION_SPLIT_VIEW(splitView));
+}
+
+// MARK: - Accessibility (GtkAccessible + Testable Shadow Properties)
+
+static inline void tepui_accessible_set_label(GtkWidget *w, const char *label) {
+    if (!w) return;
+    const char *val = label ? label : "";
+    gtk_accessible_update_property(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_PROPERTY_LABEL, val, -1);
+    g_object_set_data_full(G_OBJECT(w), "tepui-a11y-label", g_strdup(val), g_free);
+}
+
+static inline const char *tepui_accessible_get_label(GtkWidget *w) {
+    if (!w) return "";
+    const char *s = (const char *)g_object_get_data(G_OBJECT(w), "tepui-a11y-label");
+    return s ? s : "";
+}
+
+static inline void tepui_accessible_set_description(GtkWidget *w, const char *desc) {
+    if (!w) return;
+    const char *val = desc ? desc : "";
+    gtk_accessible_update_property(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_PROPERTY_DESCRIPTION, val, -1);
+    g_object_set_data_full(G_OBJECT(w), "tepui-a11y-desc", g_strdup(val), g_free);
+}
+
+static inline const char *tepui_accessible_get_description(GtkWidget *w) {
+    if (!w) return "";
+    const char *s = (const char *)g_object_get_data(G_OBJECT(w), "tepui-a11y-desc");
+    return s ? s : "";
+}
+
+static inline void tepui_accessible_set_value_text(GtkWidget *w, const char *val) {
+    if (!w) return;
+    const char *s = val ? val : "";
+    gtk_accessible_update_property(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_PROPERTY_VALUE_TEXT, s, -1);
+    g_object_set_data_full(G_OBJECT(w), "tepui-a11y-value", g_strdup(s), g_free);
+}
+
+static inline const char *tepui_accessible_get_value_text(GtkWidget *w) {
+    if (!w) return "";
+    const char *s = (const char *)g_object_get_data(G_OBJECT(w), "tepui-a11y-value");
+    return s ? s : "";
+}
+
+static inline void tepui_accessible_set_hidden(GtkWidget *w, gboolean hidden) {
+    if (!w) return;
+    gtk_accessible_update_state(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_STATE_HIDDEN, hidden ? 1 : 0, -1);
+    g_object_set_data(G_OBJECT(w), "tepui-a11y-hidden", GINT_TO_POINTER(hidden ? 1 : 0));
+}
+
+static inline gboolean tepui_accessible_get_hidden(GtkWidget *w) {
+    if (!w) return FALSE;
+    return g_object_get_data(G_OBJECT(w), "tepui-a11y-hidden") != NULL ? TRUE : FALSE;
+}
+
+static inline void tepui_widget_set_name_str(GtkWidget *w, const char *name) {
+    if (!w) return;
+    gtk_widget_set_name(w, name ? name : "");
+}
+
+static inline const char *tepui_widget_get_name_str(GtkWidget *w) {
+    if (!w) return "";
+    const char *n = gtk_widget_get_name(w);
+    return n ? n : "";
+}
+
+// MARK: - GtkPicture (Images with ContentFit), TextEditor, Stepper, Disclosure, DatePicker, Picker Styles & ListBox
+
+static inline gboolean tepui_picture_set_from_bytes(GtkWidget *pic, const unsigned char *data, gsize length) {
+    if (!pic || !GTK_IS_PICTURE(pic) || !data || length == 0) return FALSE;
+    GBytes *bytes = g_bytes_new(data, length);
+    GError *err = NULL;
+    GdkTexture *tex = gdk_texture_new_from_bytes(bytes, &err);
+    g_bytes_unref(bytes);
+    if (err) {
+        g_error_free(err);
+        return FALSE;
+    }
+    if (!tex) return FALSE;
+    gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(tex));
+    g_object_unref(tex);
+    return TRUE;
+}
+
+static inline gboolean tepui_picture_set_from_file(GtkWidget *pic, const char *path) {
+    if (!pic || !GTK_IS_PICTURE(pic) || !path || path[0] == '\0') return FALSE;
+    GError *err = NULL;
+    GdkTexture *tex = gdk_texture_new_from_filename(path, &err);
+    if (err) {
+        g_error_free(err);
+        return FALSE;
+    }
+    if (!tex) return FALSE;
+    gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(tex));
+    g_object_unref(tex);
+    return TRUE;
+}
+
+static inline void tepui_picture_set_content_fit(GtkWidget *pic, int fit_code) {
+    if (!pic || !GTK_IS_PICTURE(pic)) return;
+    GtkContentFit fit = GTK_CONTENT_FIT_CONTAIN;
+    if (fit_code == 1) {
+        fit = GTK_CONTENT_FIT_COVER;
+    } else if (fit_code == 2) {
+        fit = GTK_CONTENT_FIT_FILL;
+    }
+    gtk_picture_set_content_fit(GTK_PICTURE(pic), fit);
+}
+
+static inline int tepui_picture_get_content_fit(GtkWidget *pic) {
+    if (!pic || !GTK_IS_PICTURE(pic)) return -1;
+    GtkContentFit fit = gtk_picture_get_content_fit(GTK_PICTURE(pic));
+    if (fit == GTK_CONTENT_FIT_COVER) return 1;
+    if (fit == GTK_CONTENT_FIT_FILL) return 2;
+    return 0;
+}
+
+static inline gboolean tepui_picture_has_paintable(GtkWidget *pic) {
+    if (!pic) return FALSE;
+    if (GTK_IS_PICTURE(pic)) {
+        return gtk_picture_get_paintable(GTK_PICTURE(pic)) != NULL ? TRUE : FALSE;
+    }
+    if (GTK_IS_IMAGE(pic)) {
+        return gtk_image_get_paintable(GTK_IMAGE(pic)) != NULL ? TRUE : FALSE;
+    }
+    return FALSE;
+}
+
+static inline void tepui_text_view_set_text(GtkWidget *tv, const char *text) {
+    if (!tv || !GTK_IS_TEXT_VIEW(tv)) return;
+    GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv));
+    if (!buf) return;
+    gtk_text_buffer_set_text(buf, text ? text : "", -1);
+}
+
+static inline char *tepui_text_view_dup_text(GtkWidget *tv) {
+    if (!tv || !GTK_IS_TEXT_VIEW(tv)) return g_strdup("");
+    GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv));
+    if (!buf) return g_strdup("");
+    GtkTextIter start, end;
+    gtk_text_buffer_get_bounds(buf, &start, &end);
+    return gtk_text_buffer_get_text(buf, &start, &end, FALSE);
+}
+
+static inline void tepui_on_text_buffer_changed(GtkTextBuffer *buf, gpointer user_data) {
+    tepui_text_closure *c = (tepui_text_closure *)user_data;
+    if (c && c->fn && buf) {
+        GtkTextIter start, end;
+        gtk_text_buffer_get_bounds(buf, &start, &end);
+        char *text = gtk_text_buffer_get_text(buf, &start, &end, FALSE);
+        c->fn(c->ctx, text ? text : "");
+        g_free(text);
+    }
+}
+
+static inline gulong tepui_connect_text_view_changed(GtkWidget *tv, tepui_text_fn fn, void *ctx) {
+    if (!tv || !GTK_IS_TEXT_VIEW(tv) || !fn) return 0;
+    GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv));
+    if (!buf) return 0;
+    tepui_text_closure *c = (tepui_text_closure *)malloc(sizeof(tepui_text_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(buf),
+        "changed",
+        G_CALLBACK(tepui_on_text_buffer_changed),
+        c,
+        tepui_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline void tepui_disconnect_text_view_handler(GtkWidget *tv, gulong handler_id) {
+    if (!tv || !GTK_IS_TEXT_VIEW(tv) || handler_id == 0) return;
+    GtkTextBuffer *buf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv));
+    if (buf && g_signal_handler_is_connected(G_OBJECT(buf), handler_id)) {
+        g_signal_handler_disconnect(G_OBJECT(buf), handler_id);
+    }
+}
+
+static inline void tepui_on_spin_value_changed(GtkSpinButton *spin, gpointer user_data) {
+    tepui_double_closure *c = (tepui_double_closure *)user_data;
+    if (c && c->fn && spin) {
+        c->fn(c->ctx, gtk_spin_button_get_value(spin));
+    }
+}
+
+static inline gulong tepui_connect_spin_changed(GtkWidget *spin, tepui_double_fn fn, void *ctx) {
+    if (!spin || !GTK_IS_SPIN_BUTTON(spin) || !fn) return 0;
+    tepui_double_closure *c = (tepui_double_closure *)malloc(sizeof(tepui_double_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(spin),
+        "value-changed",
+        G_CALLBACK(tepui_on_spin_value_changed),
+        c,
+        tepui_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline double tepui_spin_button_get_value(GtkWidget *spin) {
+    if (!spin || !GTK_IS_SPIN_BUTTON(spin)) return 0.0;
+    return gtk_spin_button_get_value(GTK_SPIN_BUTTON(spin));
+}
+
+static inline void tepui_on_expander_notify_expanded(GObject *obj, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    tepui_bool_closure *c = (tepui_bool_closure *)user_data;
+    if (c && c->fn && obj) {
+        c->fn(c->ctx, gtk_expander_get_expanded(GTK_EXPANDER(obj)));
+    }
+}
+
+static inline gulong tepui_connect_expander_expanded(GtkWidget *exp, tepui_bool_fn fn, void *ctx) {
+    if (!exp || !GTK_IS_EXPANDER(exp) || !fn) return 0;
+    tepui_bool_closure *c = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(exp),
+        "notify::expanded",
+        G_CALLBACK(tepui_on_expander_notify_expanded),
+        c,
+        tepui_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline gboolean tepui_expander_get_expanded(GtkWidget *exp) {
+    if (!exp || !GTK_IS_EXPANDER(exp)) return FALSE;
+    return gtk_expander_get_expanded(GTK_EXPANDER(exp));
+}
+
+static inline void tepui_calendar_set_unix_time(GtkWidget *cal, double unix_sec) {
+    if (!cal || !GTK_IS_CALENDAR(cal)) return;
+    GDateTime *dt = g_date_time_new_from_unix_utc((gint64)unix_sec);
+    if (!dt) return;
+    gtk_calendar_select_day(GTK_CALENDAR(cal), dt);
+    g_date_time_unref(dt);
+}
+
+static inline double tepui_calendar_get_unix_time(GtkWidget *cal) {
+    if (!cal || !GTK_IS_CALENDAR(cal)) return 0.0;
+    GDateTime *dt = gtk_calendar_get_date(GTK_CALENDAR(cal));
+    if (!dt) return 0.0;
+    double ts = (double)g_date_time_to_unix(dt);
+    g_date_time_unref(dt);
+    return ts;
+}
+
+static inline void tepui_on_calendar_day_selected(GtkCalendar *cal, gpointer user_data) {
+    tepui_double_closure *c = (tepui_double_closure *)user_data;
+    if (c && c->fn && cal) {
+        c->fn(c->ctx, tepui_calendar_get_unix_time(GTK_WIDGET(cal)));
+    }
+}
+
+static inline gulong tepui_connect_calendar_day_selected(GtkWidget *cal, tepui_double_fn fn, void *ctx) {
+    if (!cal || !GTK_IS_CALENDAR(cal) || !fn) return 0;
+    tepui_double_closure *c = (tepui_double_closure *)malloc(sizeof(tepui_double_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(cal),
+        "day-selected",
+        G_CALLBACK(tepui_on_calendar_day_selected),
+        c,
+        tepui_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline void tepui_on_indexed_toggle_toggled(GtkToggleButton *btn, gpointer user_data) {
+    tepui_indexed_click_closure *c = (tepui_indexed_click_closure *)user_data;
+    if (c && c->fn && gtk_toggle_button_get_active(btn)) {
+        c->fn(c->ctx, c->index);
+    }
+}
+
+static inline GtkWidget *tepui_segmented_button_new(
+    const char *label,
+    GtkWidget *group_leader,
+    gboolean active,
+    tepui_int_fn fn,
+    void *ctx,
+    int index
+) {
+    GtkWidget *btn = gtk_toggle_button_new_with_label(label ? label : "");
+    if (group_leader && GTK_IS_TOGGLE_BUTTON(group_leader)) {
+        gtk_toggle_button_set_group(GTK_TOGGLE_BUTTON(btn), GTK_TOGGLE_BUTTON(group_leader));
+    }
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(btn), active);
+    if (fn) {
+        tepui_indexed_click_closure *c = (tepui_indexed_click_closure *)malloc(sizeof(tepui_indexed_click_closure));
+        if (c) {
+            c->fn = fn;
+            c->ctx = ctx;
+            c->index = index;
+            g_signal_connect_data(
+                G_OBJECT(btn),
+                "toggled",
+                G_CALLBACK(tepui_on_indexed_toggle_toggled),
+                c,
+                tepui_free_closure,
+                (GConnectFlags)0
+            );
+        }
+    }
+    return btn;
+}
+
+static inline void tepui_on_indexed_check_toggled(GtkCheckButton *btn, gpointer user_data) {
+    tepui_indexed_click_closure *c = (tepui_indexed_click_closure *)user_data;
+    if (c && c->fn && gtk_check_button_get_active(btn)) {
+        c->fn(c->ctx, c->index);
+    }
+}
+
+static inline GtkWidget *tepui_radio_check_button_new(
+    const char *label,
+    GtkWidget *group_leader,
+    gboolean active,
+    tepui_int_fn fn,
+    void *ctx,
+    int index
+) {
+    GtkWidget *btn = gtk_check_button_new_with_label(label ? label : "");
+    if (group_leader && GTK_IS_CHECK_BUTTON(group_leader)) {
+        gtk_check_button_set_group(GTK_CHECK_BUTTON(btn), GTK_CHECK_BUTTON(group_leader));
+    }
+    gtk_check_button_set_active(GTK_CHECK_BUTTON(btn), active);
+    if (fn) {
+        tepui_indexed_click_closure *c = (tepui_indexed_click_closure *)malloc(sizeof(tepui_indexed_click_closure));
+        if (c) {
+            c->fn = fn;
+            c->ctx = ctx;
+            c->index = index;
+            g_signal_connect_data(
+                G_OBJECT(btn),
+                "toggled",
+                G_CALLBACK(tepui_on_indexed_check_toggled),
+                c,
+                tepui_free_closure,
+                (GConnectFlags)0
+            );
+        }
+    }
+    return btn;
+}
+
+static inline void tepui_simulate_toggle_active(GtkWidget *w) {
+    if (!w) return;
+    if (GTK_IS_TOGGLE_BUTTON(w)) {
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), TRUE);
+    } else if (GTK_IS_CHECK_BUTTON(w)) {
+        gtk_check_button_set_active(GTK_CHECK_BUTTON(w), TRUE);
+    }
+}
+
+typedef struct {
+    tepui_text_fn fn;
+    void *ctx;
+    char *id;
+} tepui_id_toggle_closure;
+
+static inline void tepui_free_id_toggle_closure(gpointer data, GClosure *closure) {
+    (void)closure;
+    tepui_id_toggle_closure *c = (tepui_id_toggle_closure *)data;
+    if (c) {
+        free(c->id);
+        free(c);
+    }
+}
+
+static inline void tepui_on_id_check_toggled(GtkCheckButton *btn, gpointer user_data) {
+    (void)btn;
+    tepui_id_toggle_closure *c = (tepui_id_toggle_closure *)user_data;
+    if (c && c->fn && c->id) {
+        c->fn(c->ctx, c->id);
+    }
+}
+
+static inline GtkWidget *tepui_column_toggle_check_new(
+    const char *label,
+    gboolean active,
+    const char *col_id,
+    tepui_text_fn fn,
+    void *ctx
+) {
+    GtkWidget *btn = gtk_check_button_new_with_label(label ? label : "");
+    gtk_check_button_set_active(GTK_CHECK_BUTTON(btn), active);
+    if (fn && col_id) {
+        tepui_id_toggle_closure *c = (tepui_id_toggle_closure *)malloc(sizeof(tepui_id_toggle_closure));
+        if (c) {
+            c->fn = fn;
+            c->ctx = ctx;
+            c->id = strdup(col_id);
+            g_signal_connect_data(
+                G_OBJECT(btn),
+                "toggled",
+                G_CALLBACK(tepui_on_id_check_toggled),
+                c,
+                tepui_free_id_toggle_closure,
+                (GConnectFlags)0
+            );
+        }
+    }
+    return btn;
+}
+
+static inline GtkWidget *tepui_header_sort_button_new(
+    const char *label,
+    tepui_int_fn fn,
+    void *ctx,
+    int col_index
+) {
+    GtkWidget *btn = gtk_button_new_with_label(label ? label : "");
+    gtk_widget_add_css_class(btn, "flat");
+    gtk_widget_add_css_class(btn, "heading");
+    GtkWidget *child = gtk_button_get_child(GTK_BUTTON(btn));
+    if (child && GTK_IS_LABEL(child)) {
+        gtk_label_set_xalign(GTK_LABEL(child), 0.0f);
+    }
+    if (fn) {
+        tepui_indexed_click_closure *c = (tepui_indexed_click_closure *)malloc(sizeof(tepui_indexed_click_closure));
+        if (c) {
+            c->fn = fn;
+            c->ctx = ctx;
+            c->index = col_index;
+            g_signal_connect_data(
+                G_OBJECT(btn),
+                "clicked",
+                G_CALLBACK(tepui_on_indexed_button_clicked),
+                c,
+                tepui_free_closure,
+                (GConnectFlags)0
+            );
+        }
+    }
+    return btn;
+}
+
+static inline void tepui_on_list_box_row_selected(GtkListBox *box, GtkListBoxRow *row, gpointer user_data) {
+    (void)box;
+    tepui_int_closure *c = (tepui_int_closure *)user_data;
+    if (c && c->fn && row) {
+        int idx = gtk_list_box_row_get_index(row);
+        if (idx >= 0) {
+            c->fn(c->ctx, idx);
+        }
+    }
+}
+
+static inline gulong tepui_connect_list_box_selected(GtkWidget *lb, tepui_int_fn fn, void *ctx) {
+    if (!lb || !GTK_IS_LIST_BOX(lb) || !fn) return 0;
+    tepui_int_closure *c = (tepui_int_closure *)malloc(sizeof(tepui_int_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(lb),
+        "row-selected",
+        G_CALLBACK(tepui_on_list_box_row_selected),
+        c,
+        tepui_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline void tepui_list_box_select_index(GtkWidget *lb, int index) {
+    if (!lb || !GTK_IS_LIST_BOX(lb) || index < 0) return;
+    GtkListBoxRow *row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(lb), index);
+    if (row) {
+        gtk_list_box_select_row(GTK_LIST_BOX(lb), row);
+    }
+}
+
+// MARK: - Keyboard Shortcuts, Motion/Focus/Key/LongPress Controllers & Drag-and-Drop
+
+static inline gboolean tepui_on_shortcut_activated(GtkWidget *w, GVariant *args, gpointer user_data) {
+    (void)w;
+    (void)args;
+    tepui_void_closure *c = (tepui_void_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static inline void tepui_free_void_destroy(gpointer data) {
+    free(data);
+}
+
+static inline void tepui_detach_shortcut_controller(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-shortcut-ctrl");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "tepui-shortcut-ctrl", NULL);
+        g_object_set_data(G_OBJECT(w), "tepui-shortcut-accel", NULL);
+    }
+}
+
+static inline void tepui_attach_shortcut_controller(GtkWidget *w, const char *accel, tepui_void_fn fn, void *ctx) {
+    if (!w) return;
+    tepui_detach_shortcut_controller(w);
+    if (!accel || accel[0] == '\0' || !fn) return;
+    GtkShortcutTrigger *trigger = gtk_shortcut_trigger_parse_string(accel);
+    if (!trigger) return;
+    tepui_void_closure *c = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
+    if (!c) {
+        g_object_unref(trigger);
+        return;
+    }
+    c->fn = fn;
+    c->ctx = ctx;
+    GtkShortcutAction *action = gtk_callback_action_new(tepui_on_shortcut_activated, c, tepui_free_void_destroy);
+    GtkShortcut *shortcut = gtk_shortcut_new(trigger, action);
+    GtkEventController *ctrl = gtk_shortcut_controller_new();
+    gtk_shortcut_controller_set_scope(GTK_SHORTCUT_CONTROLLER(ctrl), GTK_SHORTCUT_SCOPE_MANAGED);
+    gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(ctrl), shortcut);
+    gtk_widget_add_controller(w, ctrl);
+    g_object_set_data(G_OBJECT(w), "tepui-shortcut-ctrl", ctrl);
+    g_object_set_data_full(G_OBJECT(w), "tepui-shortcut-accel", g_strdup(accel), g_free);
+}
+
+static inline const char *tepui_get_shortcut_accel(GtkWidget *w) {
+    if (!w) return "";
+    const char *s = (const char *)g_object_get_data(G_OBJECT(w), "tepui-shortcut-accel");
+    return s ? s : "";
+}
+
+static inline void tepui_on_motion_enter(GtkEventControllerMotion *ctrl, double x, double y, gpointer user_data) {
+    (void)ctrl; (void)x; (void)y;
+    tepui_bool_closure *c = (tepui_bool_closure *)user_data;
+    if (c && c->fn) c->fn(c->ctx, TRUE);
+}
+
+static inline void tepui_on_motion_leave(GtkEventControllerMotion *ctrl, gpointer user_data) {
+    (void)ctrl;
+    tepui_bool_closure *c = (tepui_bool_closure *)user_data;
+    if (c && c->fn) c->fn(c->ctx, FALSE);
+}
+
+static inline void tepui_detach_hover_controller(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-hover-ctrl");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "tepui-hover-ctrl", NULL);
+    }
+}
+
+static inline void tepui_attach_hover_controller(GtkWidget *w, tepui_bool_fn fn, void *ctx) {
+    if (!w) return;
+    tepui_detach_hover_controller(w);
+    if (!fn) return;
+    GtkEventController *ctrl = gtk_event_controller_motion_new();
+    tepui_bool_closure *c1 = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
+    tepui_bool_closure *c2 = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
+    if (!c1 || !c2) {
+        free(c1); free(c2);
+        g_object_unref(ctrl);
+        return;
+    }
+    c1->fn = fn; c1->ctx = ctx;
+    c2->fn = fn; c2->ctx = ctx;
+    g_signal_connect_data(G_OBJECT(ctrl), "enter", G_CALLBACK(tepui_on_motion_enter), c1, tepui_free_closure, (GConnectFlags)0);
+    g_signal_connect_data(G_OBJECT(ctrl), "leave", G_CALLBACK(tepui_on_motion_leave), c2, tepui_free_closure, (GConnectFlags)0);
+    gtk_widget_add_controller(w, ctrl);
+    g_object_set_data(G_OBJECT(w), "tepui-hover-ctrl", ctrl);
+}
+
+static inline void tepui_on_focus_enter(GtkEventControllerFocus *ctrl, gpointer user_data) {
+    (void)ctrl;
+    tepui_bool_closure *c = (tepui_bool_closure *)user_data;
+    if (c && c->fn) c->fn(c->ctx, TRUE);
+}
+
+static inline void tepui_on_focus_leave(GtkEventControllerFocus *ctrl, gpointer user_data) {
+    (void)ctrl;
+    tepui_bool_closure *c = (tepui_bool_closure *)user_data;
+    if (c && c->fn) c->fn(c->ctx, FALSE);
+}
+
+static inline void tepui_detach_focus_controller(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-focus-ctrl");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "tepui-focus-ctrl", NULL);
+    }
+}
+
+static inline void tepui_attach_focus_controller(GtkWidget *w, tepui_bool_fn fn, void *ctx) {
+    if (!w) return;
+    tepui_detach_focus_controller(w);
+    if (!fn) return;
+    GtkEventController *ctrl = gtk_event_controller_focus_new();
+    tepui_bool_closure *c1 = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
+    tepui_bool_closure *c2 = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
+    if (!c1 || !c2) {
+        free(c1); free(c2);
+        g_object_unref(ctrl);
+        return;
+    }
+    c1->fn = fn; c1->ctx = ctx;
+    c2->fn = fn; c2->ctx = ctx;
+    g_signal_connect_data(G_OBJECT(ctrl), "enter", G_CALLBACK(tepui_on_focus_enter), c1, tepui_free_closure, (GConnectFlags)0);
+    g_signal_connect_data(G_OBJECT(ctrl), "leave", G_CALLBACK(tepui_on_focus_leave), c2, tepui_free_closure, (GConnectFlags)0);
+    gtk_widget_add_controller(w, ctrl);
+    g_object_set_data(G_OBJECT(w), "tepui-focus-ctrl", ctrl);
+}
+
+static inline void tepui_on_long_press_pressed(GtkGestureLongPress *g, double x, double y, gpointer user_data) {
+    (void)g; (void)x; (void)y;
+    tepui_void_closure *c = (tepui_void_closure *)user_data;
+    if (c && c->fn) c->fn(c->ctx);
+}
+
+static inline void tepui_detach_long_press(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-longpress-ctrl");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "tepui-longpress-ctrl", NULL);
+    }
+}
+
+static inline void tepui_attach_long_press(GtkWidget *w, tepui_void_fn fn, void *ctx) {
+    if (!w) return;
+    tepui_detach_long_press(w);
+    if (!fn) return;
+    GtkGesture *gesture = gtk_gesture_long_press_new();
+    tepui_void_closure *c = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
+    if (!c) {
+        g_object_unref(gesture);
+        return;
+    }
+    c->fn = fn; c->ctx = ctx;
+    g_signal_connect_data(G_OBJECT(gesture), "pressed", G_CALLBACK(tepui_on_long_press_pressed), c, tepui_free_closure, (GConnectFlags)0);
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
+    g_object_set_data(G_OBJECT(w), "tepui-longpress-ctrl", gesture);
+}
+
+static inline void tepui_simulate_long_press(GtkWidget *w) {
+    if (!w) return;
+    GtkGesture *g = (GtkGesture *)g_object_get_data(G_OBJECT(w), "tepui-longpress-ctrl");
+    if (g) {
+        g_signal_emit_by_name(G_OBJECT(g), "pressed", 0.0, 0.0);
+    }
+}
+
+typedef gboolean (*tepui_key_fn)(void *ctx, guint keyval, guint state);
+
+typedef struct {
+    tepui_key_fn fn;
+    void *ctx;
+} tepui_key_closure;
+
+static inline gboolean tepui_on_key_pressed(
+    GtkEventControllerKey *ctrl,
+    guint keyval,
+    guint keycode,
+    GdkModifierType state,
+    gpointer user_data
+) {
+    (void)ctrl; (void)keycode;
+    tepui_key_closure *c = (tepui_key_closure *)user_data;
+    if (c && c->fn) {
+        return c->fn(c->ctx, keyval, (guint)state);
+    }
+    return FALSE;
+}
+
+static inline void tepui_detach_key_controller(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-key-ctrl");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "tepui-key-ctrl", NULL);
+    }
+}
+
+static inline void tepui_attach_key_controller(GtkWidget *w, tepui_key_fn fn, void *ctx) {
+    if (!w) return;
+    tepui_detach_key_controller(w);
+    if (!fn) return;
+    GtkEventController *ctrl = gtk_event_controller_key_new();
+    tepui_key_closure *c = (tepui_key_closure *)malloc(sizeof(tepui_key_closure));
+    if (!c) {
+        g_object_unref(ctrl);
+        return;
+    }
+    c->fn = fn; c->ctx = ctx;
+    g_signal_connect_data(G_OBJECT(ctrl), "key-pressed", G_CALLBACK(tepui_on_key_pressed), c, tepui_free_closure, (GConnectFlags)0);
+    gtk_widget_add_controller(w, ctrl);
+    g_object_set_data(G_OBJECT(w), "tepui-key-ctrl", ctrl);
+}
+
+static inline gboolean tepui_simulate_key_press(GtkWidget *w, guint keyval, guint state) {
+    if (!w) return FALSE;
+    GtkEventController *ctrl = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-key-ctrl");
+    if (!ctrl) return FALSE;
+    gboolean handled = FALSE;
+    g_signal_emit_by_name(G_OBJECT(ctrl), "key-pressed", keyval, (guint)0, (GdkModifierType)state, &handled);
+    return handled;
+}
+
+static inline GdkContentProvider *tepui_on_drag_prepare(GtkDragSource *src, double x, double y, gpointer user_data) {
+    (void)src; (void)x; (void)y;
+    const char *payload = (const char *)user_data;
+    if (!payload) return NULL;
+    return gdk_content_provider_new_typed(G_TYPE_STRING, payload);
+}
+
+static inline void tepui_free_str_closure(gpointer data, GClosure *closure) {
+    (void)closure;
+    free(data);
+}
+
+static inline void tepui_detach_drag_source(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-drag-source");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "tepui-drag-source", NULL);
+        g_object_set_data(G_OBJECT(w), "tepui-drag-payload", NULL);
+    }
+}
+
+static inline void tepui_attach_drag_source(GtkWidget *w, const char *payload) {
+    if (!w) return;
+    tepui_detach_drag_source(w);
+    if (!payload || payload[0] == '\0') return;
+    GtkDragSource *src = gtk_drag_source_new();
+    gtk_drag_source_set_actions(src, GDK_ACTION_COPY);
+    char *copy = strdup(payload);
+    g_signal_connect_data(G_OBJECT(src), "prepare", G_CALLBACK(tepui_on_drag_prepare), copy, tepui_free_str_closure, (GConnectFlags)0);
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(src));
+    g_object_set_data(G_OBJECT(w), "tepui-drag-source", src);
+    g_object_set_data_full(G_OBJECT(w), "tepui-drag-payload", g_strdup(payload), g_free);
+}
+
+static inline const char *tepui_get_drag_payload(GtkWidget *w) {
+    if (!w) return "";
+    const char *s = (const char *)g_object_get_data(G_OBJECT(w), "tepui-drag-payload");
+    return s ? s : "";
+}
+
+typedef gboolean (*tepui_drop_fn)(void *ctx, const char *payload);
+
+typedef struct {
+    tepui_drop_fn drop_fn;
+    tepui_bool_fn hover_fn;
+    void *ctx;
+} tepui_drop_closure;
+
+static inline GdkDragAction tepui_on_drop_enter(GtkDropTarget *t, double x, double y, gpointer user_data) {
+    (void)t; (void)x; (void)y;
+    tepui_drop_closure *c = (tepui_drop_closure *)user_data;
+    if (c && c->hover_fn) c->hover_fn(c->ctx, TRUE);
+    return GDK_ACTION_COPY;
+}
+
+static inline void tepui_on_drop_leave(GtkDropTarget *t, gpointer user_data) {
+    (void)t;
+    tepui_drop_closure *c = (tepui_drop_closure *)user_data;
+    if (c && c->hover_fn) c->hover_fn(c->ctx, FALSE);
+}
+
+static inline gboolean tepui_on_drop_received(GtkDropTarget *t, const GValue *value, double x, double y, gpointer user_data) {
+    (void)t; (void)x; (void)y;
+    tepui_drop_closure *c = (tepui_drop_closure *)user_data;
+    if (c && c->hover_fn) c->hover_fn(c->ctx, FALSE);
+    if (c && c->drop_fn && value && G_VALUE_HOLDS_STRING(value)) {
+        const char *str = g_value_get_string(value);
+        return c->drop_fn(c->ctx, str ? str : "");
+    }
+    return FALSE;
+}
+
+static inline void tepui_detach_drop_target(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-drop-target");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "tepui-drop-target", NULL);
+        g_object_set_data(G_OBJECT(w), "tepui-drop-closure", NULL);
+    }
+}
+
+static inline void tepui_attach_drop_target(GtkWidget *w, tepui_drop_fn drop_fn, tepui_bool_fn hover_fn, void *ctx) {
+    if (!w) return;
+    tepui_detach_drop_target(w);
+    if (!drop_fn && !hover_fn) return;
+    GtkDropTarget *target = gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY);
+    tepui_drop_closure *c = (tepui_drop_closure *)malloc(sizeof(tepui_drop_closure));
+    if (!c) {
+        g_object_unref(target);
+        return;
+    }
+    c->drop_fn = drop_fn;
+    c->hover_fn = hover_fn;
+    c->ctx = ctx;
+    g_signal_connect(G_OBJECT(target), "enter", G_CALLBACK(tepui_on_drop_enter), c);
+    g_signal_connect(G_OBJECT(target), "leave", G_CALLBACK(tepui_on_drop_leave), c);
+    g_signal_connect(G_OBJECT(target), "drop", G_CALLBACK(tepui_on_drop_received), c);
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(target));
+    g_object_set_data(G_OBJECT(w), "tepui-drop-target", target);
+    g_object_set_data_full(G_OBJECT(w), "tepui-drop-closure", c, free);
+}
+
+static inline gboolean tepui_has_drop_target(GtkWidget *w) {
+    return (w && g_object_get_data(G_OBJECT(w), "tepui-drop-target") != NULL) ? TRUE : FALSE;
+}
+
+// MARK: - Richer Cairo Canvas Helpers
+
+static inline void tepui_cairo_rounded_rect(cairo_t *cr, double x, double y, double w, double h, double rx, double ry) {
+    double r = rx < ry ? rx : ry;
+    if (r > w / 2.0) r = w / 2.0;
+    if (r > h / 2.0) r = h / 2.0;
+    if (r <= 0.0) {
+        cairo_rectangle(cr, x, y, w, h);
+        return;
+    }
+    const double deg = G_PI / 180.0;
+    cairo_new_sub_path(cr);
+    cairo_arc(cr, x + w - r, y + r, r, -90.0 * deg, 0.0 * deg);
+    cairo_arc(cr, x + w - r, y + h - r, r, 0.0 * deg, 90.0 * deg);
+    cairo_arc(cr, x + r, y + h - r, r, 90.0 * deg, 180.0 * deg);
+    cairo_arc(cr, x + r, y + r, r, 180.0 * deg, 270.0 * deg);
+    cairo_close_path(cr);
+}
+
+static inline void tepui_cairo_ellipse(cairo_t *cr, double x, double y, double w, double h) {
+    if (w <= 0.0 || h <= 0.0) return;
+    cairo_save(cr);
+    cairo_translate(cr, x + w / 2.0, y + h / 2.0);
+    cairo_scale(cr, w / 2.0, h / 2.0);
+    cairo_arc(cr, 0.0, 0.0, 1.0, 0.0, 2.0 * G_PI);
+    cairo_restore(cr);
+}
+
+static inline void tepui_cairo_curve_to(cairo_t *cr, double c1x, double c1y, double c2x, double c2y, double ex, double ey) {
+    cairo_curve_to(cr, c1x, c1y, c2x, c2y, ex, ey);
+}
+
+static inline void tepui_cairo_draw_text(cairo_t *cr, const char *text, double x, double y, double font_size) {
+    if (!cr || !text) return;
+    cairo_save(cr);
+    cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+    cairo_set_font_size(cr, font_size > 0 ? font_size : 14.0);
+    cairo_move_to(cr, x, y + (font_size > 0 ? font_size : 14.0));
+    cairo_show_text(cr, text);
+    cairo_restore(cr);
+}
+
+static inline void tepui_cairo_save_state(cairo_t *cr) {
+    if (cr) cairo_save(cr);
+}
+
+static inline void tepui_cairo_restore_state(cairo_t *cr) {
+    if (cr) cairo_restore(cr);
+}
+
+static inline void tepui_cairo_translate_xy(cairo_t *cr, double x, double y) {
+    if (cr) cairo_translate(cr, x, y);
+}
+
+static inline void tepui_cairo_rotate_rad(cairo_t *cr, double radians) {
+    if (cr) cairo_rotate(cr, radians);
+}
+
+static inline void tepui_cairo_scale_xy(cairo_t *cr, double x, double y) {
+    if (cr) cairo_scale(cr, x, y);
+}
+
+static inline void tepui_cairo_fill_linear_grad(
+    cairo_t *cr,
+    double x0, double y0, double x1, double y1,
+    const double *offsets, const double *r, const double *g, const double *b, const double *a,
+    int count
+) {
+    if (!cr || count <= 0) return;
+    cairo_pattern_t *pat = cairo_pattern_create_linear(x0, y0, x1, y1);
+    for (int i = 0; i < count; i++) {
+        cairo_pattern_add_color_stop_rgba(pat, offsets[i], r[i], g[i], b[i], a[i]);
+    }
+    cairo_set_source(cr, pat);
+    cairo_fill(cr);
+    cairo_pattern_destroy(pat);
+}
+
+static inline void tepui_cairo_fill_radial_grad(
+    cairo_t *cr,
+    double cx, double cy, double r0, double r1,
+    const double *offsets, const double *r, const double *g, const double *b, const double *a,
+    int count
+) {
+    if (!cr || count <= 0) return;
+    cairo_pattern_t *pat = cairo_pattern_create_radial(cx, cy, r0, cx, cy, r1);
+    for (int i = 0; i < count; i++) {
+        cairo_pattern_add_color_stop_rgba(pat, offsets[i], r[i], g[i], b[i], a[i]);
+    }
+    cairo_set_source(cr, pat);
+    cairo_fill(cr);
+    cairo_pattern_destroy(pat);
+}
+
+static inline void tepui_cairo_draw_png_file(cairo_t *cr, const char *path, double x, double y) {
+    if (!cr || !path || path[0] == '\0') return;
+    cairo_surface_t *img = cairo_image_surface_create_from_png(path);
+    if (cairo_surface_status(img) == CAIRO_STATUS_SUCCESS) {
+        cairo_save(cr);
+        cairo_set_source_surface(cr, img, x, y);
+        cairo_paint(cr);
+        cairo_restore(cr);
+    }
+    cairo_surface_destroy(img);
+}
+
+static inline void tepui_widget_set_overflow_hidden(GtkWidget *w, gboolean hidden) {
+    if (!w) return;
+    gtk_widget_set_overflow(w, hidden ? GTK_OVERFLOW_HIDDEN : GTK_OVERFLOW_VISIBLE);
+}
+
+static inline gboolean tepui_widget_get_overflow_hidden(GtkWidget *w) {
+    if (!w) return FALSE;
+    return gtk_widget_get_overflow(w) == GTK_OVERFLOW_HIDDEN ? TRUE : FALSE;
+}
+
+// MARK: - Live Conformance Harness Helpers (AdwWindow, Bounds, Tree Walk, PNG Snapshot)
+
+static inline GtkWidget *tepui_harness_window_new(const char *title, int width, int height) {
+    adw_init();
+    GtkWidget *win = adw_window_new();
+    if (!win) return NULL;
+    gtk_window_set_title(GTK_WINDOW(win), title ? title : "TepUI GTK4 Harness");
+    gtk_window_set_default_size(GTK_WINDOW(win), width > 0 ? width : 900, height > 0 ? height : 700);
+    return win;
+}
+
+static inline void tepui_harness_window_set_content(GtkWidget *win, GtkWidget *content) {
+    if (!win || !ADW_IS_WINDOW(win)) return;
+    if (content) {
+        tepui_detach_from_parent(content);
+    }
+    adw_window_set_content(ADW_WINDOW(win), content);
+}
+
+static inline void tepui_harness_pump(int ticks) {
+    for (int i = 0; i < ticks; i++) {
+        while (g_main_context_pending(NULL)) {
+            g_main_context_iteration(NULL, FALSE);
+        }
+        g_usleep(3000);
+    }
+    while (g_main_context_pending(NULL)) {
+        g_main_context_iteration(NULL, FALSE);
+    }
+}
+
+static inline gboolean tepui_harness_window_present_and_pump(GtkWidget *win, int max_ticks) {
+    if (!win || !GTK_IS_WINDOW(win)) return FALSE;
+    gtk_window_present(GTK_WINDOW(win));
+    gboolean allocated = FALSE;
+    for (int i = 0; i < max_ticks; i++) {
+        while (g_main_context_pending(NULL)) {
+            g_main_context_iteration(NULL, FALSE);
+        }
+        if (gtk_widget_get_realized(win) &&
+            gtk_widget_get_width(win) > 0 &&
+            gtk_widget_get_height(win) > 0) {
+            allocated = TRUE;
+            if (i >= 6) break;
+        }
+        g_usleep(5000);
+    }
+    tepui_harness_pump(6);
+    return allocated;
+}
+
+static inline void tepui_harness_window_destroy(GtkWidget *win) {
+    if (!win) return;
+    if (ADW_IS_WINDOW(win)) {
+        adw_window_set_content(ADW_WINDOW(win), NULL);
+    }
+    if (GTK_IS_WINDOW(win)) {
+        gtk_window_destroy(GTK_WINDOW(win));
+    }
+    tepui_harness_pump(4);
+}
+
+static inline gboolean tepui_widget_compute_bounds_in(
+    GtkWidget *widget,
+    GtkWidget *relative_to,
+    double *out_x,
+    double *out_y,
+    double *out_w,
+    double *out_h
+) {
+    if (!widget || !relative_to) return FALSE;
+    graphene_rect_t rect;
+    if (!gtk_widget_compute_bounds(widget, relative_to, &rect)) {
+        return FALSE;
+    }
+    if (out_x) *out_x = (double)rect.origin.x;
+    if (out_y) *out_y = (double)rect.origin.y;
+    if (out_w) *out_w = (double)rect.size.width;
+    if (out_h) *out_h = (double)rect.size.height;
+    return TRUE;
+}
+
+static inline gboolean tepui_harness_snapshot_png(GtkWidget *widget, const char *path) {
+    if (!widget || !path) return FALSE;
+    int w = gtk_widget_get_width(widget);
+    int h = gtk_widget_get_height(widget);
+    if (w <= 0 || h <= 0) return FALSE;
+
+    GdkPaintable *paintable = gtk_widget_paintable_new(widget);
+    if (!paintable) return FALSE;
+    GtkSnapshot *snapshot = gtk_snapshot_new();
+    gdk_paintable_snapshot(paintable, snapshot, (double)w, (double)h);
+    GskRenderNode *node = gtk_snapshot_free_to_node(snapshot);
+    g_object_unref(paintable);
+
+    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+    cairo_t *cr = cairo_create(surface);
+    if (tepui_adw_style_manager_get_dark()) {
+        cairo_set_source_rgb(cr, 0.14, 0.14, 0.15);
+    } else {
+        cairo_set_source_rgb(cr, 0.98, 0.98, 0.98);
+    }
+    cairo_paint(cr);
+    if (node) {
+        gsk_render_node_draw(node, cr);
+        gsk_render_node_unref(node);
+    }
+    cairo_status_t st = cairo_surface_write_to_png(surface, path);
+    cairo_destroy(cr);
+    cairo_surface_destroy(surface);
+    return st == CAIRO_STATUS_SUCCESS ? TRUE : FALSE;
+}
+
+static inline GtkWidget *tepui_widget_first_child(GtkWidget *w) {
+    return w ? gtk_widget_get_first_child(w) : NULL;
+}
+
+static inline GtkWidget *tepui_widget_next_sibling(GtkWidget *w) {
+    return w ? gtk_widget_get_next_sibling(w) : NULL;
+}
+
+static inline gboolean tepui_widget_is_visible_live(GtkWidget *w) {
+    return (w && gtk_widget_get_visible(w)) ? TRUE : FALSE;
+}
+
+static inline gboolean tepui_widget_is_mapped_live(GtkWidget *w) {
+    return (w && gtk_widget_get_mapped(w)) ? TRUE : FALSE;
+}
+
+static inline void tepui_picker_box_set_active_index(GtkWidget *box, int selected_index) {
+    if (!box || !GTK_IS_BOX(box)) return;
+    int idx = 0;
+    GtkWidget *child = gtk_widget_get_first_child(box);
+    while (child) {
+        gboolean want = (idx == selected_index) ? TRUE : FALSE;
+        if (GTK_IS_TOGGLE_BUTTON(child)) {
+            if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(child)) != want) {
+                gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(child), want);
+            }
+        } else if (GTK_IS_CHECK_BUTTON(child)) {
+            if (gtk_check_button_get_active(GTK_CHECK_BUTTON(child)) != want) {
+                gtk_check_button_set_active(GTK_CHECK_BUTTON(child), want);
+            }
+        }
+        idx++;
+        child = gtk_widget_get_next_sibling(child);
+    }
+}
+
+static inline const char *tepui_widget_text_preview(GtkWidget *w) {
+    if (!w) return "";
+    if (GTK_IS_LABEL(w)) {
+        const char *t = gtk_label_get_text(GTK_LABEL(w));
+        return t ? t : "";
+    }
+    if (GTK_IS_BUTTON(w)) {
+        const char *l = gtk_button_get_label(GTK_BUTTON(w));
+        return l ? l : "";
+    }
+    if (GTK_IS_CHECK_BUTTON(w)) {
+        const char *l = gtk_check_button_get_label(GTK_CHECK_BUTTON(w));
+        return l ? l : "";
+    }
+    if (GTK_IS_EDITABLE(w)) {
+        const char *t = gtk_editable_get_text(GTK_EDITABLE(w));
+        return t ? t : "";
+    }
+    if (ADW_IS_STATUS_PAGE(w)) {
+        const char *t = adw_status_page_get_title(ADW_STATUS_PAGE(w));
+        return t ? t : "";
+    }
+    return "";
+}
+
+// MARK: - Desktop Services (GtkUriLauncher, GdkClipboard, GtkFileDialog, Auto-Exit Smoke Helper)
+
+static inline void tepui_gtk_open_uri(GtkWidget *parent_window, const char *uri) {
+    if (!uri || uri[0] == '\0') return;
+    GtkUriLauncher *launcher = gtk_uri_launcher_new(uri);
+    if (!launcher) return;
+    GtkWindow *win = (parent_window && GTK_IS_WINDOW(parent_window)) ? GTK_WINDOW(parent_window) : NULL;
+    gtk_uri_launcher_launch(launcher, win, NULL, NULL, NULL);
+    g_object_unref(launcher);
+}
+
+static inline gboolean tepui_gtk_clipboard_set_text(const char *text) {
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return FALSE;
+    GdkClipboard *cb = gdk_display_get_clipboard(display);
+    if (!cb) return FALSE;
+    gdk_clipboard_set_text(cb, text ? text : "");
+    return TRUE;
+}
+
+typedef struct {
+    gboolean done;
+    char *path;
+} tepui_file_dialog_state;
+
+static inline void tepui_on_file_dialog_open_done(GObject *source, GAsyncResult *res, gpointer user_data) {
+    tepui_file_dialog_state *st = (tepui_file_dialog_state *)user_data;
+    GError *err = NULL;
+    GFile *file = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), res, &err);
+    if (err) {
+        g_error_free(err);
+    }
+    if (file) {
+        st->path = g_file_get_path(file);
+        g_object_unref(file);
+    }
+    st->done = TRUE;
+}
+
+static inline void tepui_on_file_dialog_save_done(GObject *source, GAsyncResult *res, gpointer user_data) {
+    tepui_file_dialog_state *st = (tepui_file_dialog_state *)user_data;
+    GError *err = NULL;
+    GFile *file = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), res, &err);
+    if (err) {
+        g_error_free(err);
+    }
+    if (file) {
+        st->path = g_file_get_path(file);
+        g_object_unref(file);
+    }
+    st->done = TRUE;
+}
+
+static inline char *tepui_gtk_file_dialog_run(GtkWidget *parent_window, gboolean is_save, const char *default_name) {
+    GtkFileDialog *dialog = gtk_file_dialog_new();
+    if (!dialog) return NULL;
+    if (default_name && default_name[0] != '\0') {
+        gtk_file_dialog_set_initial_name(dialog, default_name);
+    }
+    GtkWindow *win = (parent_window && GTK_IS_WINDOW(parent_window)) ? GTK_WINDOW(parent_window) : NULL;
+    tepui_file_dialog_state st = { FALSE, NULL };
+    if (is_save) {
+        gtk_file_dialog_save(dialog, win, NULL, tepui_on_file_dialog_save_done, &st);
+    } else {
+        gtk_file_dialog_open(dialog, win, NULL, tepui_on_file_dialog_open_done, &st);
+    }
+    while (!st.done) {
+        g_main_context_iteration(NULL, TRUE);
+    }
+    g_object_unref(dialog);
+    return st.path;
+}
+
+typedef struct {
+    AdwApplication *app;
+    GtkWidget *window;
+    char *screenshot_path;
+} tepui_auto_exit_ctx;
+
+static inline gboolean tepui_on_auto_exit_timeout(gpointer user_data) {
+    tepui_auto_exit_ctx *ctx = (tepui_auto_exit_ctx *)user_data;
+    if (ctx) {
+        if (ctx->screenshot_path && ctx->screenshot_path[0] != '\0' && ctx->window) {
+            tepui_harness_snapshot_png(ctx->window, ctx->screenshot_path);
+        }
+        if (ctx->app) {
+            g_application_quit(G_APPLICATION(ctx->app));
+        }
+        if (ctx->screenshot_path) {
+            g_free(ctx->screenshot_path);
+        }
+        g_free(ctx);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static inline void tepui_adw_app_schedule_auto_exit(
+    AdwApplication *app,
+    GtkWidget *window,
+    guint delay_ms,
+    const char *screenshot_path
+) {
+    if (!app || delay_ms == 0) return;
+    tepui_auto_exit_ctx *ctx = (tepui_auto_exit_ctx *)g_malloc0(sizeof(tepui_auto_exit_ctx));
+    ctx->app = app;
+    ctx->window = window;
+    ctx->screenshot_path = (screenshot_path && screenshot_path[0] != '\0') ? g_strdup(screenshot_path) : NULL;
+    g_timeout_add(delay_ms, tepui_on_auto_exit_timeout, ctx);
 }
 
 #endif // TEPUI_CGTK4_ADWAITA_SHIM_H

@@ -8,6 +8,7 @@ same expectation. All cases live in one view, `TepSpacerDemoView`
 | Target | Session export | How to run |
 | --- | --- | --- |
 | WinUI 3 (desktop) | `tepui_demo_create_winui_spacer_session` | `TepWinUI.Harness --scenario spacer` (automated; measures positions) |
+| Linux GTK4 (desktop) | `TepSpacerDemoView` (`TepApp`) | `GTK4Harness --scenario spacer` (automated; measures `gtk_widget_compute_bounds`) |
 | Android phone / tablet / desktop | `tepui_demo_create_android_spacer_session` | `Examples/AndroidDemo`: `TepJniBridge.createSession("tepui_demo_create_android_spacer_session")` |
 
 Every case sits inside `VStack(alignment: .leading, spacing: 16) { ... }.padding(16)`. A
@@ -32,19 +33,19 @@ Also implied by the cases above, and checked on WinUI:
 
 ## Scorecard
 
-| Case | WinUI 3 | Android phone | Android tablet | Android desktop |
-| --- | --- | --- | --- | --- |
-| `layout.spacer.push-trailing` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `layout.spacer.center-between` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `layout.flexible.textfield-fills-row` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `layout.flexible.equal-max-width` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `layout.spacer.min-length` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `layout.spacer.push-footer` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `layout.frame.center` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `layout.frame.alignment` | pass | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| Case | WinUI 3 | GTK4 (Linux) | Android phone | Android tablet | Android desktop |
+| --- | --- | --- | --- | --- | --- |
+| `layout.spacer.push-trailing` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.spacer.center-between` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.flexible.textfield-fills-row` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.flexible.equal-max-width` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.spacer.min-length` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.spacer.push-footer` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.frame.center` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `layout.frame.alignment` | pass | pass (`GTK4Harness --scenario spacer`) | pass (device + Robolectric `w360dp`) | pass (Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
 
-WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). Android phone,
-tablet (`w860dp-h800dp`), and desktop (`w1280dp-h800dp`) results are verified in CI by
-`TepComposeConformanceTest` (Robolectric + Compose UI Test) and live on Galaxy A17. On Linux
-GTK4, `paddingInsideFrame` and fixed-frame `GtkLabel` `xalign` alignment (`layout.frame.center` /
-`layout.frame.alignment`) are verified live under Xvfb in `GTK4LiveBackendTests`.
+WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). GTK4 results come
+from `GTK4Harness --scenario spacer` and `--scenario layout` under `G_DEBUG=fatal-criticals xvfb-run`
+measuring allocated pixel bounds via `gtk_widget_compute_bounds` (alongside `GTK4LiveBackendTests`).
+Android phone, tablet (`w860dp-h800dp`), and desktop (`w1280dp-h800dp`) results are verified in CI
+by `TepComposeConformanceTest` (Robolectric + Compose UI Test) and live on Galaxy A17.

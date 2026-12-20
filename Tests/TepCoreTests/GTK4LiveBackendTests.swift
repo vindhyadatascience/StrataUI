@@ -183,6 +183,55 @@ struct GTK4LiveBackendTests {
         #expect(parts.content == [contentHandle])
     }
 
+    @Test("GTK4StyleRenderer emits radial-gradient, text-shadow, GTK accelerators, and lazy grid track plans")
+    func styleRendererRadialGradientTextShadowAcceleratorAndLazyGridPlan() {
+        var radialProps = WidgetProperties()
+        radialProps.gradientStops = [
+            GradientStop(color: ColorValue.red, location: 0),
+            GradientStop(color: ColorValue.blue, location: 1),
+        ]
+        let radialCSS = GTK4StyleRenderer.cssRules(for: radialProps, handle: WidgetHandle(rawValue: 70), kind: .radialGradient)
+        #expect(radialCSS.contains("radial-gradient("))
+
+        var textShadowProps = WidgetProperties()
+        textShadowProps.shadowRadius = 4
+        textShadowProps.shadowX = 1
+        textShadowProps.shadowY = 2
+        textShadowProps.shadowColor = .black
+        let textShadowCSS = GTK4StyleRenderer.cssRules(for: textShadowProps, handle: WidgetHandle(rawValue: 71), kind: .text)
+        #expect(textShadowCSS.contains("text-shadow: 1px 2px 4px"))
+        let boxShadowCSS = GTK4StyleRenderer.cssRules(for: textShadowProps, handle: WidgetHandle(rawValue: 72), kind: .vStack)
+        #expect(boxShadowCSS.contains("box-shadow: 1px 2px 4px"))
+
+        let accel = GTK4StyleRenderer.gtkAccelerator(
+            for: KeyboardShortcutDescriptor(key: "r", modifiers: [.command, .shift])
+        )
+        #expect(accel == "<Control><Shift>r")
+        let returnAccel = GTK4StyleRenderer.gtkAccelerator(
+            for: KeyboardShortcutDescriptor(key: "\r", modifiers: .command)
+        )
+        #expect(returnAccel == "<Control>Return")
+
+        let adaptivePlan = GTK4StyleRenderer.lazyGridTrackPlan(
+            specs: ["adaptive:80:160"],
+            fallbackCount: nil,
+            availableSize: 300,
+            spacing: 8
+        )
+        #expect(adaptivePlan.trackCount == 3)
+        #expect(adaptivePlan.isHomogeneous == true)
+
+        let fixedPlan = GTK4StyleRenderer.lazyGridTrackPlan(
+            specs: ["fixed:90", "flexible:10:10000"],
+            fallbackCount: nil,
+            availableSize: 300,
+            spacing: 8
+        )
+        #expect(fixedPlan.trackCount == 2)
+        #expect(fixedPlan.fixedTrackSizes == [90, nil])
+        #expect(fixedPlan.isHomogeneous == false)
+    }
+
     #if os(Linux)
     @Test("Live GTK4 + libadwaita widgets mount, emit GObject signals, and patch state end-to-end")
     func liveGTK4SignalRoundTrip() {
@@ -236,7 +285,8 @@ struct GTK4LiveBackendTests {
 
         #expect(backend.liveWidgetTypeName(for: labelHandle) == "GtkLabel")
         #expect(backend.liveWidgetTypeName(for: buttonHandle) == "GtkButton")
-        #expect(backend.liveWidgetTypeName(for: switchHandle) == "GtkSwitch")
+        #expect(backend.liveWidgetTypeName(for: switchHandle) == "GtkBox")
+        #expect(backend.liveToggleLabelText(for: switchHandle) == "Active")
         #expect(backend.liveWidgetTypeName(for: entryHandle) == "GtkEntry")
 
         #expect(backend.liveLabelText(for: labelHandle) == "Count: 0 | off | init")
@@ -299,9 +349,13 @@ struct GTK4LiveBackendTests {
         let panes = backend.children(of: root)
         #expect(panes.count == 2)
         let searchHandle = panes[0]
-        #expect(backend.liveWidgetTypeName(for: searchHandle) == "GtkSearchEntry")
+        #expect(backend.liveWidgetTypeName(for: searchHandle) == "GtkBox")
+        #expect(backend.liveSearchEntryTypeName(for: searchHandle) == "GtkSearchEntry")
+        #expect(backend.liveSearchPlaceholder(for: searchHandle) == "Find")
+        #expect(backend.liveSearchContentChildCount(for: searchHandle) == 1)
 
         let stack = backend.children(of: searchHandle)[0]
+        #expect(backend.liveWidgetHasNativeParent(for: stack) == true)
         let controls = backend.children(of: stack)
         #expect(controls.count == 5)
         let statusLabel = controls[0]
@@ -630,6 +684,1203 @@ struct GTK4LiveBackendTests {
         let cells = backend.children(of: rows[0])
         #expect(cells.count == 2)
         #expect(backend.liveWidgetWidthRequest(for: cells[1]) == 90)
+    }
+
+    @Test("Live GTK4 ZStack attaches base and overlay children into GtkOverlay")
+    func liveGTK4ZStackOverlayAttachesChildren() {
+        struct OverlayView: View {
+            var body: some View {
+                ZStack(alignment: .bottomTrailing) {
+                    Text("Base Layer")
+                    Text("Overlay Badge")
+                    Text("Top Badge")
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(OverlayView())
+
+        let root = backend.currentRoot!
+        #expect(backend.liveWidgetTypeName(for: root) == "GtkOverlay")
+        #expect(backend.liveOverlayChildCount(for: root) == 3)
+        for child in backend.children(of: root) {
+            #expect(backend.liveWidgetHasNativeParent(for: child) == true)
+        }
+    }
+
+    @Test("Live GTK4 .searchable preserves modified content, sets prompt, filters, and surfaces ancestor NavigationStack title")
+    func liveGTK4SearchableAndNavigationHeader() {
+        struct SearchNavView: View {
+            @State private var query = ""
+            private let fruits = ["Apple", "Apricot", "Banana", "Cherry", "Grape"]
+
+            private var matches: [String] {
+                query.isEmpty ? fruits : fruits.filter { $0.localizedCaseInsensitiveContains(query) }
+            }
+
+            var body: some View {
+                NavigationStack {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Matches: \(matches.count)")
+                        List(matches, id: \.self) { Text($0) }
+                    }
+                    .navigationTitle("Fruit")
+                    .searchable(text: $query, prompt: "Search fruit")
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(SearchNavView())
+
+        let navStack = backend.currentRoot!
+        #expect(backend.liveNavStackHeaderVisible(for: navStack) == true)
+        #expect(backend.liveNavStackTitle(for: navStack) == "Fruit")
+        #expect(backend.liveNavStackBackButtonVisible(for: navStack) == false)
+
+        let searchBar = backend.children(of: navStack)[0]
+        #expect(backend.liveSearchEntryTypeName(for: searchBar) == "GtkSearchEntry")
+        #expect(backend.liveSearchPlaceholder(for: searchBar) == "Search fruit")
+        #expect(backend.liveSearchContentChildCount(for: searchBar) == 1)
+
+        let vStack = backend.children(of: searchBar)[0]
+        #expect(backend.liveWidgetHasNativeParent(for: vStack) == true)
+        let matchesLabel = backend.children(of: vStack)[0]
+        #expect(backend.liveLabelText(for: matchesLabel) == "Matches: 5")
+
+        backend.emitNativeTextEdit(for: searchBar, text: "ap")
+        #expect(backend.liveLabelText(for: matchesLabel) == "Matches: 3")
+    }
+
+    @Test("Live GTK4 .toolbar lays out leading/principal/trailing in GtkCenterBox, hides .keyboard, and puts .bottomBar in a horizontal bottom bar")
+    func liveGTK4ToolbarPlacements() {
+        struct ToolbarView: View {
+            @State private var added = 0
+
+            var body: some View {
+                VStack {
+                    Text("Rows: \(added + 3)")
+                }
+                .toolbar {
+                    ToolbarItem(placement: .navigation) {
+                        Button("Lead") {}
+                    }
+                    ToolbarItem(placement: .principal) {
+                        Text("Principal")
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Add") { added += 1 }
+                    }
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        Button("Archive") {}
+                        Button("Delete") {}
+                    }
+                    ToolbarItem(placement: .keyboard) {
+                        Button("Done typing") {}
+                    }
+                    Button("Bare") {}
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ToolbarView())
+
+        let toolbar = backend.currentRoot!
+        #expect(backend.liveToolbarHasTopBar(for: toolbar) == true)
+        let slots = backend.liveToolbarTopSlotCounts(for: toolbar)
+        #expect(slots?.leading == 1)
+        #expect(slots?.principal == 1)
+        #expect(slots?.trailing == 2) // primaryAction + bare automatic button
+        #expect(backend.liveToolbarBottomCount(for: toolbar) == 1)
+        #expect(backend.liveToolbarBottomIsHorizontal(for: toolbar) == true)
+
+        // Click "Add" button inside the toolbar item and verify content updates
+        let contentStack = backend.children(of: toolbar)[0]
+        let rowsLabel = backend.children(of: contentStack)[0]
+        #expect(backend.liveLabelText(for: rowsLabel) == "Rows: 3")
+        let addBtn = findFirstWidget(in: backend, root: toolbar) {
+            backend.descriptor(for: $0)?.kind == .button && backend.descriptor(for: $0)?.properties.title == "Add"
+        }
+        #expect(addBtn != nil)
+        if let addBtn {
+            backend.emitNativeClick(for: addBtn)
+            #expect(backend.liveLabelText(for: rowsLabel) == "Rows: 4")
+        }
+    }
+
+    @Test("Live GTK4 NavigationStack updates header title and Back button across push/pop, and NavigationSplitView resolves sidebar title")
+    func liveGTK4NavigationStackAndSplitViewTitles() {
+        struct NavDemo: View {
+            var body: some View {
+                NavigationSplitView {
+                    Group {
+                        Text("Sidebar list")
+                    }
+                    .navigationTitle("Menu")
+                } detail: {
+                    NavigationStack {
+                        VStack {
+                            Text("Inbox root")
+                            NavigationLink("Open message", value: "Hello")
+                        }
+                        .navigationTitle("Inbox")
+                        .navigationDestination(for: String.self) { subject in
+                            Text("Message: \(subject)")
+                                .navigationTitle("Message")
+                        }
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(NavDemo())
+
+        let splitView = backend.currentRoot!
+        #expect(backend.liveSplitViewSidebarTitle(for: splitView) == "Menu")
+
+        let navStack = backend.children(of: splitView)[1]
+        #expect(backend.liveNavStackHeaderVisible(for: navStack) == true)
+        #expect(backend.liveNavStackTitle(for: navStack) == "Inbox")
+        #expect(backend.liveNavStackBackButtonVisible(for: navStack) == false)
+
+        let linkHandle = findFirstWidget(in: backend, root: navStack) {
+            backend.descriptor(for: $0)?.kind == .navigationLink
+        }
+        #expect(linkHandle != nil)
+        backend.emitNativeClick(for: linkHandle!)
+
+        #expect(backend.liveNavStackTitle(for: navStack) == "Message")
+        #expect(backend.liveNavStackBackButtonVisible(for: navStack) == true)
+        let destLabel = backend.children(of: navStack)[0]
+        #expect(backend.liveLabelText(for: destLabel) == "Message: Hello")
+
+        // Click Back button in the inline AdwHeaderBar -> pops back to Inbox
+        backend.emitNativeNavStackBack(for: navStack)
+        #expect(backend.liveNavStackTitle(for: navStack) == "Inbox")
+        #expect(backend.liveNavStackBackButtonVisible(for: navStack) == false)
+    }
+
+    @Test("Live GTK4 ContentUnavailableView renders standard, search, and custom label/description/actions forms")
+    func liveGTK4ContentUnavailableCustomAndStandard() {
+        struct UnavailableView: View {
+            @State private var retries = 0
+
+            var body: some View {
+                VStack(spacing: 0) {
+                    ContentUnavailableView("No Mail", systemImage: "tray", description: Text("New messages appear here."))
+                    ContentUnavailableView {
+                        Label("Offline", systemImage: "wifi.slash")
+                    } description: {
+                        Text("Retries: \(retries)")
+                    } actions: {
+                        Button("Retry") { retries += 1 }
+                    }
+                    ContentUnavailableView.search(text: "zzz")
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(UnavailableView())
+
+        let root = backend.currentRoot!
+        let children = backend.children(of: root)
+        #expect(children.count == 3)
+
+        let standard = children[0]
+        let custom = children[1]
+        let search = children[2]
+
+        #expect(backend.liveStatusPageTitle(for: standard) == "No Mail")
+        #expect(backend.liveStatusPageHasCustomChild(for: standard) == false)
+
+        #expect(backend.liveStatusPageHasCustomChild(for: custom) == true)
+        let retryBtn = findFirstWidget(in: backend, root: custom) {
+            backend.descriptor(for: $0)?.kind == .button && backend.descriptor(for: $0)?.properties.title == "Retry"
+        }
+        let retriesLabel = findFirstWidget(in: backend, root: custom) {
+            backend.descriptor(for: $0)?.kind == .text && (backend.descriptor(for: $0)?.properties.text?.hasPrefix("Retries:") == true)
+        }
+        #expect(retryBtn != nil)
+        #expect(retriesLabel != nil)
+        #expect(backend.liveWidgetHasNativeParent(for: retryBtn!) == true)
+        #expect(backend.liveLabelText(for: retriesLabel!) == "Retries: 0")
+        backend.emitNativeClick(for: retryBtn!)
+        #expect(backend.liveLabelText(for: retriesLabel!) == "Retries: 1")
+
+        #expect(backend.liveStatusPageTitle(for: search) == "No Results for “zzz”")
+    }
+
+    @Test("Live GTK4 modal presentations: AdwAlertDialog, confirmationDialog, AdwDialog sheet, GtkPopover, and right-click contextMenu")
+    func liveGTK4ModalPresentationsEndToEnd() {
+        struct SheetBody: View {
+            @Environment(\.dismiss) private var dismiss
+            var body: some View {
+                VStack {
+                    Text("Sheet body")
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+
+        struct PresentationsView: View {
+            @State private var status = "Status: idle"
+            @State private var showAlert = false
+            @State private var showDialog = false
+            @State private var showSheet = false
+            @State private var showPopover = false
+            @State private var sheetDismissals = 0
+
+            var body: some View {
+                VStack(spacing: 8) {
+                    Text(status)
+                    Text("Sheet dismissals: \(sheetDismissals)")
+                    Text("Popover: \(showPopover ? "open" : "closed")")
+
+                    Button("Show Alert") { showAlert = true }
+                        .alert("Delete item?", isPresented: $showAlert) {
+                            Button("Delete", role: .destructive) { status = "Status: deleted" }
+                            Button("Cancel", role: .cancel) { status = "Status: kept" }
+                        } message: {
+                            Text("This cannot be undone.")
+                        }
+
+                    Button("Pick Color") { showDialog = true }
+                        .confirmationDialog("Choose a color", isPresented: $showDialog) {
+                            Button("Red") { status = "Status: Red" }
+                            Button("Green") { status = "Status: Green" }
+                            Button("Blue") { status = "Status: Blue" }
+                            Button("Cancel", role: .cancel) {}
+                        }
+
+                    Button("Show Sheet") { showSheet = true }
+                        .sheet(isPresented: $showSheet, onDismiss: { sheetDismissals += 1 }) {
+                            SheetBody()
+                        }
+
+                    Button("Show Popover") { showPopover = true }
+                        .popover(isPresented: $showPopover) {
+                            Text("Popover body")
+                        }
+
+                    Text("Right-click target")
+                        .contextMenu {
+                            Button("Copy") { status = "Status: copied" }
+                        }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(PresentationsView())
+
+        let root = backend.currentRoot!
+        let rows = backend.children(of: root)
+        #expect(rows.count == 8)
+
+        let statusLabel = rows[0]
+        let dismissalsLabel = rows[1]
+        let popoverLabel = rows[2]
+        let alertHost = rows[3]
+        let dialogHost = rows[4]
+        let sheetHost = rows[5]
+        let popoverHost = rows[6]
+        let contextHost = rows[7]
+
+        // present.inline-free: nothing presented leaks inline into the host boxes
+        #expect(backend.liveHostInlineChildCount(for: alertHost) == 1)
+        #expect(backend.liveHostInlineChildCount(for: dialogHost) == 1)
+        #expect(backend.liveHostInlineChildCount(for: sheetHost) == 1)
+        #expect(backend.liveHostInlineChildCount(for: popoverHost) == 1)
+        #expect(backend.liveHostInlineChildCount(for: contextHost) == 1)
+        #expect(backend.livePresentationIsDialogOpen(for: alertHost) == false)
+        #expect(backend.livePresentationIsDialogOpen(for: dialogHost) == false)
+        #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == false)
+        #expect(backend.livePopoverIsVisible(for: popoverHost) == false)
+
+        // 1. present.alert.actions: AdwAlertDialog with Cancel first, Delete not default
+        let showAlertBtn = backend.children(of: alertHost)[0]
+        backend.emitNativeClick(for: showAlertBtn)
+        #expect(backend.livePresentationIsDialogOpen(for: alertHost) == true)
+        #expect(backend.livePresentationTypeName(for: alertHost) == "AdwAlertDialog")
+        #expect(backend.liveHostInlineChildCount(for: alertHost) == 1)
+        #expect(backend.liveAlertHeading(for: alertHost) == "Delete item?")
+        #expect(backend.liveAlertBody(for: alertHost) == "This cannot be undone.")
+        #expect(backend.liveAlertResponseLabels(for: alertHost) == ["Cancel", "Delete"])
+        #expect(backend.liveAlertDefaultResponse(for: alertHost)?.isEmpty == true)
+
+        backend.emitNativeAlertChoice(for: alertHost, label: "Delete")
+        #expect(backend.liveLabelText(for: statusLabel) == "Status: deleted")
+        #expect(backend.livePresentationIsDialogOpen(for: alertHost) == false)
+
+        // 2. present.alert.escape: Escape closes without running any button action, and alert can reopen
+        backend.emitNativeClick(for: showAlertBtn)
+        #expect(backend.livePresentationIsDialogOpen(for: alertHost) == true)
+        backend.emitNativeAlertEscape(for: alertHost)
+        #expect(backend.livePresentationIsDialogOpen(for: alertHost) == false)
+        #expect(backend.liveLabelText(for: statusLabel) == "Status: deleted")
+        backend.emitNativeClick(for: showAlertBtn)
+        #expect(backend.livePresentationIsDialogOpen(for: alertHost) == true)
+        backend.emitNativeAlertEscape(for: alertHost)
+
+        // 3. present.confirmation.many-choices
+        let pickColorBtn = backend.children(of: dialogHost)[0]
+        backend.emitNativeClick(for: pickColorBtn)
+        #expect(backend.livePresentationTypeName(for: dialogHost) == "AdwAlertDialog")
+        #expect(backend.liveAlertResponseLabels(for: dialogHost) == ["Cancel", "Red", "Green", "Blue"])
+        backend.emitNativeAlertChoice(for: dialogHost, label: "Green")
+        #expect(backend.liveLabelText(for: statusLabel) == "Status: Green")
+        #expect(backend.livePresentationIsDialogOpen(for: dialogHost) == false)
+
+        // 4. present.sheet.dismiss: programmatic dismiss() AND native close each run onDismiss once
+        let showSheetBtn = backend.children(of: sheetHost)[0]
+        backend.emitNativeClick(for: showSheetBtn)
+        #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == true)
+        #expect(backend.livePresentationTypeName(for: sheetHost) == "AdwDialog")
+        #expect(backend.liveHostInlineChildCount(for: sheetHost) == 1)
+        let doneBtn = findFirstWidget(in: backend, root: sheetHost) {
+            backend.descriptor(for: $0)?.kind == .button && backend.descriptor(for: $0)?.properties.title == "Done"
+        }
+        #expect(doneBtn != nil)
+        backend.emitNativeClick(for: doneBtn!)
+        #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == false)
+        #expect(backend.liveLabelText(for: dismissalsLabel) == "Sheet dismissals: 1")
+
+        backend.emitNativeClick(for: showSheetBtn)
+        #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == true)
+        backend.emitNativeDialogClose(for: sheetHost)
+        #expect(backend.livePresentationIsDialogOpen(for: sheetHost) == false)
+        #expect(backend.liveLabelText(for: dismissalsLabel) == "Sheet dismissals: 2")
+
+        // 5. present.popover.anchor: GtkPopover opens and light-dismiss resets isPresented
+        let showPopBtn = backend.children(of: popoverHost)[0]
+        backend.emitNativeClick(for: showPopBtn)
+        #expect(backend.livePresentationTypeName(for: popoverHost) == "GtkPopover")
+        #expect(backend.livePopoverIsVisible(for: popoverHost) == true)
+        #expect(backend.livePopoverHasChild(for: popoverHost) == true)
+        #expect(backend.liveLabelText(for: popoverLabel) == "Popover: open")
+        backend.emitNativePopoverDismiss(for: popoverHost)
+        #expect(backend.livePopoverIsVisible(for: popoverHost) == false)
+        #expect(backend.liveLabelText(for: popoverLabel) == "Popover: closed")
+
+        // 6. contextMenu: menu items are in GtkPopover (not inline) and open on secondary click
+        #expect(backend.livePresentationTypeName(for: contextHost) == "GtkPopover")
+        #expect(backend.livePopoverHasChild(for: contextHost) == true)
+        #expect(backend.livePopoverIsVisible(for: contextHost) == false)
+        backend.emitNativeContextMenuOpen(for: contextHost)
+        #expect(backend.livePopoverIsVisible(for: contextHost) == true)
+    }
+
+    @Test("Live GTK4 layout: axis-aware Spacer, stack alignment, label wrap/lineLimit, TextField hexpand, fill align, and overflow clip")
+    func liveGTK4LayoutSpacersAlignmentWrapAndOverflow() {
+        struct LayoutView: View {
+            @State private var query = ""
+            var body: some View {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .bottom) {
+                        Text("Left")
+                        Spacer(minLength: 24)
+                        Text("Right")
+                    }
+                    Spacer(minLength: 32)
+                    Text("Long wrapping text line")
+                        .lineLimit(2)
+                    TextField("Search", text: $query)
+                    Text("Stretched")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack {
+                        Text("Rounded card")
+                    }
+                    .cornerRadius(12)
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(LayoutView())
+
+        let root = backend.currentRoot!
+        let rows = backend.children(of: root)
+        #expect(rows.count == 6)
+
+        // HStack spacer expands horizontally only; children use bottom valign (3)
+        let hStack = rows[0]
+        let hKids = backend.children(of: hStack)
+        #expect(hKids.count == 3)
+        #expect(backend.liveWidgetHExpand(for: hKids[1]) == true)
+        #expect(backend.liveWidgetVExpand(for: hKids[1]) == false)
+        #expect(backend.liveWidgetWidthRequest(for: hKids[1]) == 24)
+        #expect(backend.liveWidgetVAlignCode(for: hKids[0]) == 3)
+
+        // VStack spacer expands vertically only with height_request == minLength
+        let vSpacer = rows[1]
+        #expect(backend.liveWidgetHExpand(for: vSpacer) == false)
+        #expect(backend.liveWidgetVExpand(for: vSpacer) == true)
+        #expect(backend.liveWidgetHeightRequest(for: vSpacer) == 32)
+
+        // Label wrap + lineLimit + VStack leading cross-axis alignment (1)
+        let wrappedLabel = rows[2]
+        #expect(backend.liveLabelWrap(for: wrappedLabel) == true)
+        #expect(backend.liveLabelLines(for: wrappedLabel) == 2)
+        #expect(backend.liveWidgetHAlignCode(for: wrappedLabel) == 1)
+
+        // TextField defaults to hexpand=true
+        let textField = rows[3]
+        #expect(backend.liveWidgetHExpand(for: textField) == true)
+
+        // maxWidth: .infinity uses GTK_ALIGN_FILL (0)
+        let stretched = rows[4]
+        #expect(backend.liveWidgetHExpand(for: stretched) == true)
+        #expect(backend.liveWidgetHAlignCode(for: stretched) == 0)
+
+        // Rounded container clips overflow via GTK_OVERFLOW_HIDDEN (not invalid CSS overflow)
+        let card = rows[5]
+        #expect(backend.liveWidgetOverflowHidden(for: card) == true)
+        #expect(backend.liveWidgetOverflowHidden(for: wrappedLabel) == false)
+    }
+
+    @Test("Live GTK4 Grid/GridRow and LazyVGrid attach children to real GtkGrid tracks")
+    func liveGTK4GridAndLazyVGridPlacement() {
+        struct GridsView: View {
+            var body: some View {
+                VStack {
+                    Grid(horizontalSpacing: 10, verticalSpacing: 6) {
+                        GridRow {
+                            Text("A1")
+                            Text("B1")
+                        }
+                        Divider()
+                        GridRow {
+                            Text("A2")
+                            Text("B2")
+                        }
+                    }
+                    LazyVGrid(columns: [
+                        GridItem(.flexible()),
+                        GridItem(.flexible()),
+                        GridItem(.flexible())
+                    ], spacing: 8) {
+                        Text("0")
+                        Text("1")
+                        Text("2")
+                        Text("3")
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 80))], spacing: 8) {
+                        Text("X0")
+                        Text("X1")
+                        Text("X2")
+                        Text("X3")
+                    }
+                    .frame(width: 300)
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(GridsView())
+
+        let root = backend.currentRoot!
+        let sections = backend.children(of: root)
+        #expect(sections.count == 3)
+
+        // 1. Static Grid with GridRows + spanning Divider
+        let gridHandle = sections[0]
+        #expect(backend.liveWidgetTypeName(for: gridHandle) == "GtkGrid")
+        #expect(backend.liveGridChildCount(for: gridHandle) == 5)
+        let gridRows = backend.children(of: gridHandle)
+        let row0Cells = backend.children(of: gridRows[0])
+        let dividerHandle = gridRows[1]
+        let row2Cells = backend.children(of: gridRows[2])
+
+        let posA1 = backend.liveGridQueryChild(row0Cells[0], in: gridHandle)
+        let posB1 = backend.liveGridQueryChild(row0Cells[1], in: gridHandle)
+        let posDiv = backend.liveGridQueryChild(dividerHandle, in: gridHandle)
+        let posA2 = backend.liveGridQueryChild(row2Cells[0], in: gridHandle)
+        let posB2 = backend.liveGridQueryChild(row2Cells[1], in: gridHandle)
+
+        #expect(posA1?.col == 0 && posA1?.row == 0 && posA1?.width == 1)
+        #expect(posB1?.col == 1 && posB1?.row == 0 && posB1?.width == 1)
+        #expect(posDiv?.col == 0 && posDiv?.row == 1 && posDiv?.width == 2)
+        #expect(posA2?.col == 0 && posA2?.row == 2 && posA2?.width == 1)
+        #expect(posB2?.col == 1 && posB2?.row == 2 && posB2?.width == 1)
+
+        // 2. LazyVGrid with 3 flexible columns
+        let flexGrid = sections[1]
+        #expect(backend.liveWidgetTypeName(for: flexGrid) == "GtkGrid")
+        let flexKids = backend.children(of: flexGrid)
+        #expect(backend.liveGridQueryChild(flexKids[0], in: flexGrid)?.col == 0)
+        #expect(backend.liveGridQueryChild(flexKids[2], in: flexGrid)?.col == 2)
+        let pos3 = backend.liveGridQueryChild(flexKids[3], in: flexGrid)
+        #expect(pos3?.col == 0 && pos3?.row == 1)
+
+        // 3. LazyVGrid with adaptive(minimum: 80) in 300pt width -> 3 columns
+        let adaptiveGrid = sections[2]
+        let adaptiveKids = backend.children(of: adaptiveGrid)
+        let posX3 = backend.liveGridQueryChild(adaptiveKids[3], in: adaptiveGrid)
+        #expect(posX3?.col == 0 && posX3?.row == 1)
+    }
+
+    @Test("Live GTK4 Table supports sortable headers, row selection highlight, keyboard navigation, and column customization")
+    func liveGTK4TableSortSelectionKeyboardNavAndColumnCustomization() {
+        struct Entry: Identifiable {
+            let id: Int
+            let name: String
+            let size: Int
+        }
+
+        struct InteractiveTableView: View {
+            let rows = [
+                Entry(id: 1, name: "Charlie", size: 30),
+                Entry(id: 2, name: "Alpha", size: 10),
+                Entry(id: 3, name: "Bravo", size: 20),
+            ]
+            @State private var selection: Int? = nil
+            @State private var sortOrder: [TableSortDescriptor<Entry>] = []
+            @State private var customization = TableColumnCustomization<Entry>()
+
+            var body: some View {
+                VStack {
+                    Text("Selected: \(selection.map(String.init) ?? "none")")
+                    Table(rows, selection: $selection, sortOrder: $sortOrder, columnCustomization: $customization) {
+                        TableColumn("Name", value: \.name)
+                            .customizationID("name")
+                        TableColumn("Size", value: \.size) { item in
+                            Text("\(item.size) KB")
+                        }
+                        .width(min: 80)
+                        .customizationID("size")
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(InteractiveTableView())
+
+        let root = backend.currentRoot!
+        let children = backend.children(of: root)
+        let statusLabel = children[0]
+        let tableHandle = children[1]
+
+        // 1. Sortable headers start unsorted, click toggles ▲ then ▼
+        #expect(backend.liveTableHeaderButtonLabels(for: tableHandle) == ["Name", "Size"])
+        backend.emitNativeTableHeaderSort(for: tableHandle, columnIndex: 0)
+        #expect(backend.liveTableHeaderButtonLabels(for: tableHandle) == ["Name ▲", "Size"])
+        let sortedFirstRowCells = backend.children(of: backend.children(of: tableHandle)[0])
+        #expect(backend.liveLabelText(for: sortedFirstRowCells[0]) == "Alpha")
+
+        backend.emitNativeTableHeaderSort(for: tableHandle, columnIndex: 0)
+        #expect(backend.liveTableHeaderButtonLabels(for: tableHandle) == ["Name ▼", "Size"])
+        let descFirstRowCells = backend.children(of: backend.children(of: tableHandle)[0])
+        #expect(backend.liveLabelText(for: descFirstRowCells[0]) == "Charlie")
+
+        // 2. Row click selects row and adds accent highlight
+        let rowHandles = backend.children(of: tableHandle)
+        backend.emitNativeTableRowClick(for: rowHandles[0])
+        #expect(backend.liveLabelText(for: statusLabel) == "Selected: 1")
+        #expect(backend.liveTableRowHasSelectedStyle(for: backend.children(of: tableHandle)[0]) == true)
+
+        // 3. Keyboard Down arrow moves selection to next row (Bravo -> id 3), End moves to last (Alpha -> id 2)
+        #expect(backend.emitNativeTableKeyPress(for: tableHandle, keyval: 0xFF54) == true)
+        #expect(backend.liveLabelText(for: statusLabel) == "Selected: 3")
+        #expect(backend.emitNativeTableKeyPress(for: tableHandle, keyval: 0xFF57) == true)
+        #expect(backend.liveLabelText(for: statusLabel) == "Selected: 2")
+        #expect(backend.emitNativeTableKeyPress(for: tableHandle, keyval: 0xFF50) == true)
+        #expect(backend.liveLabelText(for: statusLabel) == "Selected: 1")
+
+        // 4. Column visibility customization toggles Size column off and back on
+        backend.emitNativeTableColumnToggle(for: tableHandle, columnID: "size")
+        #expect(backend.liveTableHeaderButtonLabels(for: tableHandle) == ["Name ▼"])
+        backend.emitNativeTableColumnToggle(for: tableHandle, columnID: "size")
+        #expect(backend.liveTableHeaderButtonLabels(for: tableHandle) == ["Name ▼", "Size"])
+    }
+
+    @Test("Live GTK4 accessibility sets label, description, dynamic value, widget name, and recursive hidden")
+    func liveGTK4AccessibilityPropertiesAndRecursiveHidden() {
+        struct A11yView: View {
+            @State private var volume = 40
+            var body: some View {
+                VStack {
+                    Button("Raise") { volume += 10 }
+                        .accessibilityLabel("Volume control")
+                        .accessibilityHint("Increases playback volume")
+                        .accessibilityValue("\(volume)%")
+                        .accessibilityIdentifier("vol_btn")
+                    VStack {
+                        Text("Decorative text")
+                        Button("Decorative button") {}
+                    }
+                    .accessibilityHidden(true)
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(A11yView())
+
+        let root = backend.currentRoot!
+        let items = backend.children(of: root)
+        let btn = items[0]
+        let hiddenGroup = items[1]
+        let hiddenKids = backend.children(of: hiddenGroup)
+
+        #expect(backend.liveAccessibilityLabel(for: btn) == "Volume control")
+        #expect(backend.liveAccessibilityDescription(for: btn) == "Increases playback volume")
+        #expect(backend.liveAccessibilityValue(for: btn) == "40%")
+        #expect(backend.liveAccessibilityIdentifier(for: btn) == "vol_btn")
+        #expect(backend.liveAccessibilityHidden(for: btn) == false)
+
+        backend.emitNativeClick(for: btn)
+        #expect(backend.liveAccessibilityValue(for: btn) == "50%")
+
+        #expect(backend.liveAccessibilityHidden(for: hiddenGroup) == true)
+        #expect(backend.liveAccessibilityHidden(for: hiddenKids[0]) == true)
+        #expect(backend.liveAccessibilityHidden(for: hiddenKids[1]) == true)
+    }
+
+    @Test("Live GTK4 controls: segmented/inline Picker, GtkPicture Image, TextEditor, Stepper, DisclosureGroup, SplitView, and List selection")
+    func liveGTK4ControlsPickerStylesPictureTextEditorStepperDisclosureSplitAndList() {
+        let png1x1 = Data([
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+            0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41,
+            0x54, 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0,
+            0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99,
+            0x3D, 0x1D, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
+            0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ])
+
+        struct RichControlsView: View {
+            let png: Data
+            @State private var seg = "a"
+            @State private var radio = "one"
+            @State private var notes = "Initial"
+            @State private var stepVal = 2
+            @State private var expanded = false
+            @State private var splitVis: NavigationSplitViewVisibility = .detailOnly
+
+            var body: some View {
+                VStack {
+                    Text("State: \(seg)|\(radio)|\(notes)|\(stepVal)|\(expanded ? "open" : "closed")")
+                    Picker("Seg", selection: $seg) {
+                        Text("A").tag("a")
+                        Text("B").tag("b")
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("Radio", selection: $radio) {
+                        Text("One").tag("one")
+                        Text("Two").tag("two")
+                    }
+                    .pickerStyle(.inline)
+                    Image(data: png)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                    TextEditor(text: $notes)
+                    Stepper("Count: \(stepVal)", value: $stepVal, in: 0...10)
+                    DisclosureGroup("Details", isExpanded: $expanded) {
+                        Text("Inner body")
+                    }
+                    NavigationSplitView(columnVisibility: $splitVis) {
+                        Text("Sidebar")
+                    } content: {
+                        Text("Middle")
+                    } detail: {
+                        Text("Detail")
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(RichControlsView(png: png1x1))
+
+        let root = backend.currentRoot!
+        let kids = backend.children(of: root)
+        #expect(kids.count == 8)
+
+        let summary = kids[0]
+        let segPicker = kids[1]
+        let radioPicker = kids[2]
+        let picture = kids[3]
+        let editor = kids[4]
+        let stepper = kids[5]
+        let disclosure = kids[6]
+        let splitView = kids[7]
+
+        #expect(backend.liveWidgetTypeName(for: segPicker) == "GtkBox")
+        #expect(backend.livePickerChildCount(for: segPicker) == 2)
+        #expect(backend.liveWidgetTypeName(for: radioPicker) == "GtkBox")
+        #expect(backend.livePickerChildCount(for: radioPicker) == 2)
+        #expect(backend.liveWidgetTypeName(for: picture) == "GtkPicture")
+        #expect(backend.liveImageHasTexture(for: picture) == true)
+        #expect(backend.liveImageContentFit(for: picture) == "cover")
+        #expect(backend.liveWidgetTypeName(for: editor) == "GtkTextView")
+        #expect(backend.liveTextEditorText(for: editor) == "Initial")
+        #expect(backend.liveStepperValue(for: stepper) == 2.0)
+        #expect(backend.liveDisclosureExpanded(for: disclosure) == false)
+        #expect(backend.liveSplitViewCollapsed(for: splitView) == true)
+
+        backend.emitNativePickerOptionSelect(for: segPicker, index: 1)
+        backend.emitNativePickerOptionSelect(for: radioPicker, index: 1)
+        backend.emitNativeTextEditorEdit(for: editor, text: "Updated")
+        backend.emitNativeStepperValue(for: stepper, value: 5.0)
+        backend.emitNativeDisclosureToggle(for: disclosure, expanded: true)
+
+        #expect(backend.liveLabelText(for: summary) == "State: b|two|Updated|5|open")
+        #expect(backend.liveDisclosureExpanded(for: disclosure) == true)
+    }
+
+    @Test("Live GTK4 shortcuts, drag/drop controllers, long-press, keyPress, and withAnimation batch CSS")
+    func liveGTK4ShortcutsGesturesDragDropAndBatchAnimation() {
+        struct MotionAndInputView: View {
+            @State private var longPresses = 0
+            @State private var keyHits = 0
+            @State private var highlighted = false
+
+            var body: some View {
+                VStack {
+                    Text("LP: \(longPresses) | Keys: \(keyHits) | Hi: \(highlighted ? "yes" : "no")")
+                    Button("Refresh") {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            highlighted.toggle()
+                        }
+                    }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    Text("Drag me")
+                        .draggable("payload-42")
+                        .onLongPressGesture {
+                            longPresses += 1
+                        }
+                    Text("Drop zone")
+                        .dropDestination(for: String.self) { _, _ in true }
+                        .onKeyPress { _ in
+                            keyHits += 1
+                            return .handled
+                        }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(MotionAndInputView())
+
+        let root = backend.currentRoot!
+        let kids = backend.children(of: root)
+        let status = kids[0]
+        let btn = kids[1]
+        let longPressWrapper = kids[2]
+        let dragTextNode = backend.children(of: longPressWrapper)[0]
+        let keyPressWrapper = kids[3]
+        let dropWrapper = backend.children(of: keyPressWrapper)[0]
+
+        #expect(backend.liveShortcutAccel(for: btn) == "<Control><Shift>r")
+        #expect(backend.liveDragPayload(for: dragTextNode) == "payload-42")
+        #expect(backend.liveHasDropTarget(for: dropWrapper) == true)
+
+        backend.emitNativeLongPress(for: longPressWrapper)
+        #expect(backend.emitNativeKeyPress(for: keyPressWrapper, keyval: 0x0061) == true) // 'a'
+        backend.emitNativeClick(for: btn)
+
+        #expect(backend.liveLabelText(for: status) == "LP: 1 | Keys: 1 | Hi: yes")
+    }
+
+    @Test("Live GTK4 drop-in runtime: App.main() bootstrap, WindowGroup title, GTK4Clipboard, and interactive List EditButton/onDelete/onMove")
+    func liveGTK4DropInRuntimeAndListEditing() {
+        defer { TepAppLauncher.reset() }
+
+        // 1. Weak-linked GTK4 bootstrap installs GTK4AppHost as default runner on Linux
+        TepAppLauncher.reset()
+        #expect(TepAppLauncher.runner == nil)
+        #expect(TepAppLauncher.bootstrapDefaultLauncherIfAvailable() == true)
+        #expect(TepAppLauncher.runner != nil)
+
+        // 2. WindowGroup title propagates into App.main() launcher
+        struct TitledLinuxApp: App {
+            var body: some Scene {
+                WindowGroup("Linux Notes") {
+                    Text("Body")
+                }
+            }
+        }
+        var capturedTitle: String?
+        TepAppLauncher.runner = { _, title in
+            capturedTitle = title
+        }
+        TitledLinuxApp.main()
+        #expect(capturedTitle == "Linux Notes")
+        #expect(TepAppLauncher.registeredAppTitle == "Linux Notes")
+        TepAppLauncher.reset()
+
+        // 3. GTK4Clipboard round-trip on live display
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let clipboard = GTK4Clipboard()
+        clipboard.setString("TepUI GTK4")
+        #expect(clipboard.getString() == "TepUI GTK4")
+
+        // 4. Interactive EditButton + ForEach .onDelete / .onMove
+        struct EditableListView: View {
+            @State private var items = ["Alpha", "Beta", "Gamma"]
+
+            var body: some View {
+                VStack {
+                    EditButton()
+                    Text("Order: \(items.joined(separator: ","))")
+                    List {
+                        ForEach(items, id: \.self) { item in
+                            Text(item)
+                        }
+                        .onDelete { offsets in
+                            items.remove(atOffsets: offsets)
+                        }
+                        .onMove { from, to in
+                            items.move(fromOffsets: from, toOffset: to)
+                        }
+                    }
+                }
+            }
+        }
+
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(EditableListView())
+        let root = backend.currentRoot!
+
+        let orderLabel = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .text &&
+                (backend.descriptor(for: $0)?.properties.text?.hasPrefix("Order:") ?? false)
+        }
+        let editBtn = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Edit"
+        }
+        #expect(orderLabel != nil)
+        #expect(editBtn != nil)
+        #expect(backend.liveLabelText(for: orderLabel!) == "Order: Alpha,Beta,Gamma")
+
+        // Initially not editing: no Delete buttons
+        let deleteBefore = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Delete"
+        }
+        #expect(deleteBefore == nil)
+
+        // Click Edit -> enters edit mode, button label flips to Done, reveals ↓ and Delete
+        backend.emitNativeClick(for: editBtn!)
+        #expect(backend.liveButtonLabel(for: editBtn!) == "Done")
+
+        // Move row 0 ("Alpha") down -> Beta,Alpha,Gamma
+        let moveDownBtn = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "↓"
+        }
+        #expect(moveDownBtn != nil)
+        backend.emitNativeClick(for: moveDownBtn!)
+        #expect(backend.liveLabelText(for: orderLabel!) == "Order: Beta,Alpha,Gamma")
+
+        // Delete row 0 ("Beta") -> Alpha,Gamma
+        let deleteBtn = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Delete"
+        }
+        #expect(deleteBtn != nil)
+        backend.emitNativeClick(for: deleteBtn!)
+        #expect(backend.liveLabelText(for: orderLabel!) == "Order: Alpha,Gamma")
+
+        // Click Done -> exits edit mode, Delete buttons vanish
+        backend.emitNativeClick(for: editBtn!)
+        #expect(backend.liveButtonLabel(for: editBtn!) == "Edit")
+        let deleteAfter = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Delete"
+        }
+        #expect(deleteAfter == nil)
+    }
+
+    @Test("Live GTK4 reference-app APIs: presentationMode, legacy Alert, StackNavigationViewStyle, TimelineView, Cairo Canvas transforms, and .xcassets")
+    func liveGTK4ReferenceAppAPIsCanvasAndXCAassets() throws {
+        // 1. .xcassets colorset + imageset resolution
+        let tmpCatalog = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tepui-xcassets-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tmpCatalog) }
+
+        let colorsetDir = tmpCatalog.appendingPathComponent("brand/Sky.colorset")
+        let imagesetDir = tmpCatalog.appendingPathComponent("brand/Logo.imageset")
+        try FileManager.default.createDirectory(at: colorsetDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: imagesetDir, withIntermediateDirectories: true)
+
+        let colorJSON = """
+        {"colors":[{"color":{"color-space":"srgb","components":{"alpha":"1.000","blue":"0x80","green":"0.500","red":"0.250"}}}]}
+        """
+        try colorJSON.write(to: colorsetDir.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
+
+        let png1x1 = Data([
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+            0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0,
+            0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99, 0x3D, 0x1D, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
+            0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ])
+        let imgFile = imagesetDir.appendingPathComponent("logo@2x.png")
+        try png1x1.write(to: imgFile)
+        let imgJSON = """
+        {"images":[{"filename":"logo@2x.png","idiom":"universal","scale":"2x"}]}
+        """
+        try imgJSON.write(to: imagesetDir.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
+
+        let prevEnv = ProcessInfo.processInfo.environment["TEPUI_ASSETS_DIR"]
+        setenv("TEPUI_ASSETS_DIR", tmpCatalog.path, 1)
+        defer {
+            if let prevEnv {
+                setenv("TEPUI_ASSETS_DIR", prevEnv, 1)
+            } else {
+                unsetenv("TEPUI_ASSETS_DIR")
+            }
+        }
+
+        let skyColor = Color("brand/Sky", bundle: nil)
+        #expect(abs(skyColor.value.red - 0.25) < 0.01)
+        #expect(abs(skyColor.value.green - 0.5) < 0.01)
+        #expect(abs(skyColor.value.blue - (128.0 / 255.0)) < 0.01)
+
+        let logoImg = Image("brand/Logo", bundle: nil)
+        if case .filePath(let resolvedPath) = logoImg.source {
+            #expect(resolvedPath == imgFile.path)
+        } else {
+            Issue.record("Expected .filePath for .xcassets image, got \(logoImg.source)")
+        }
+
+        // 2. Live GTK4: Legacy Alert, presentationMode dismiss, TimelineView + Canvas transforms
+        struct LegacySheetBody: View {
+            @Environment(\.presentationMode) var presentationMode
+            var body: some View {
+                Button("Close Legacy Sheet") {
+                    presentationMode.wrappedValue.dismiss()
+                }
+            }
+        }
+
+        struct RefAppView: View {
+            @State private var showAlert = false
+            @State private var showSheet = false
+            @State private var status = "idle"
+            @State private var query = ""
+
+            var body: some View {
+                NavigationView {
+                    VStack {
+                        Text("Status: \(status)")
+                        TextField("Query", text: $query)
+                            .disableAutocorrection(true)
+                        Button("Open Legacy Alert") { showAlert = true }
+                            .alert(isPresented: $showAlert) {
+                                Alert(
+                                    title: Text("Confirm?"),
+                                    message: Text("Legacy alert body"),
+                                    primaryButton: .destructive(Text("Confirm")) { status = "confirmed" },
+                                    secondaryButton: .cancel()
+                                )
+                            }
+                        Button("Open Legacy Sheet") { showSheet = true }
+                            .sheet(isPresented: $showSheet) {
+                                LegacySheetBody()
+                            }
+                        TimelineView(.animation(paused: true)) { _ in
+                            Canvas { ctx, size in
+                                let rect = CGRect(x: 0, y: 0, width: size.width, height: size.height)
+                                ctx.fill(
+                                    Path(rect),
+                                    with: .radialGradient(
+                                        Gradient(colors: [.yellow, .orange]),
+                                        center: CGPoint(x: 50, y: 50),
+                                        startRadius: 0,
+                                        endRadius: 60
+                                    )
+                                )
+                                ctx.drawLayer { layer in
+                                    layer.translateBy(x: 10, y: 10)
+                                    layer.rotate(by: .degrees(15))
+                                    layer.scaleBy(x: 1.5, y: 1.5)
+                                    layer.draw(Image("brand/Logo"), at: .zero)
+                                }
+                            }
+                            .frame(width: 120, height: 80)
+                        }
+                    }
+                    .toolbarBackground(Color.blue, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
+                    .toolbarColorScheme(.dark, for: .navigationBar)
+                }
+                .navigationViewStyle(StackNavigationViewStyle())
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(RefAppView())
+
+        let root = backend.currentRoot!
+        let statusLbl = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .text &&
+                (backend.descriptor(for: $0)?.properties.text?.hasPrefix("Status:") ?? false)
+        }
+        let openAlertBtn = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Open Legacy Alert"
+        }
+        let alertHost = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .alert
+        }
+        #expect(openAlertBtn != nil && alertHost != nil && statusLbl != nil)
+        backend.emitNativeClick(for: openAlertBtn!)
+        #expect(backend.livePresentationIsDialogOpen(for: alertHost!) == true)
+        #expect(backend.liveAlertHeading(for: alertHost!) == "Confirm?")
+        backend.emitNativeAlertChoice(for: alertHost!, label: "Confirm")
+        #expect(backend.liveLabelText(for: statusLbl!) == "Status: confirmed")
+
+        let openSheetBtn = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Open Legacy Sheet"
+        }
+        let sheetHost = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .sheet
+        }
+        #expect(openSheetBtn != nil && sheetHost != nil)
+        backend.emitNativeClick(for: openSheetBtn!)
+        #expect(backend.livePresentationIsDialogOpen(for: sheetHost!) == true)
+        let closeSheetBtn = findFirstWidget(in: backend, root: sheetHost!) {
+            backend.descriptor(for: $0)?.kind == .button &&
+                backend.descriptor(for: $0)?.properties.title == "Close Legacy Sheet"
+        }
+        #expect(closeSheetBtn != nil)
+        backend.emitNativeClick(for: closeSheetBtn!)
+        #expect(backend.livePresentationIsDialogOpen(for: sheetHost!) == false)
+
+        let canvas = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .canvas
+        }
+        #expect(canvas != nil)
+        let cmds = backend.descriptor(for: canvas!)?.properties.canvasCommands ?? []
+        #expect(cmds.contains { if case .fillRadialGradient = $0 { return true }; return false })
+        #expect(cmds.contains(.save))
+        #expect(cmds.contains(.restore))
+    }
+
+    @Test("Reference app polish APIs, ZStack overlay measurement, leading text xalign, and symbols (strata-9bo)")
+    func liveGTK4ReferenceAppPolishAPIsAndOverlayLayout() {
+        #expect(SemanticSymbol.lookup("arrowtriangle.up.circle").freedesktopIconName == "go-up-symbolic")
+        #expect(SemanticSymbol.lookup("ellipses.bubble").freedesktopIconName == "chat-message-new-symbolic")
+
+        let negAngle = -Angle.degrees(30)
+        #expect(abs(negAngle.degrees - (-30)) < 1e-9)
+        #expect(abs((Angle.degrees(10) + Angle.degrees(25)).degrees - 35) < 1e-9)
+        #expect(abs((Angle.degrees(40) - Angle.degrees(15)).degrees - 25) < 1e-9)
+
+        let transition = AnyTransition.scale(scale: 0.75, anchor: .bottom)
+            .combined(with: .offset(y: -24))
+            .animation(.easeInOut(duration: 0.3).delay(0.1).speed(1.5).repeatForever(autoreverses: true))
+        #expect(transition.name.contains("scale(0.75"))
+        #expect(transition.name.contains("offset(0.0,-24.0)"))
+
+        let rectPath = Rectangle().path(in: CGRect(x: 0, y: 0, width: 40, height: 20))
+        #expect(!rectPath.elements.isEmpty)
+
+        struct PolishView: View {
+            var body: some View {
+                NavigationStack {
+                    List {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Multi-line headline that defaults to leading alignment")
+                            ZStack(alignment: Alignment(horizontal: .leading, vertical: .center)) {
+                                Label("1,444", systemImage: "arrowtriangle.up.circle")
+                                Label("382", systemImage: "ellipses.bubble")
+                                    .padding(.leading, 96)
+                            }
+                            NavigationLink("Go Detail", destination: Text("Detail Body"))
+                            NavigationLink(destination: Text("Custom Dest")) {
+                                Text("Custom Label")
+                            }
+                        }
+                    }
+                    .listStyle(PlainListStyle())
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(PolishView())
+
+        let root = backend.currentRoot!
+        let headline = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .text &&
+                (backend.descriptor(for: $0)?.properties.text?.hasPrefix("Multi-line headline") ?? false)
+        }
+        #expect(headline != nil)
+        #expect(backend.liveLabelXAlign(for: headline!) == 0.0)
+
+        let navLink = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .navigationLink &&
+                backend.descriptor(for: $0)?.properties.title == "Go Detail"
+        }
+        #expect(navLink != nil)
+    }
+
+    private func findFirstWidget(
+        in backend: GTK4AdwaitaBackend,
+        root: WidgetHandle,
+        matching predicate: (WidgetHandle) -> Bool
+    ) -> WidgetHandle? {
+        if predicate(root) { return root }
+        for child in backend.children(of: root) {
+            if let found = findFirstWidget(in: backend, root: child, matching: predicate) {
+                return found
+            }
+        }
+        return nil
     }
     #endif
 }

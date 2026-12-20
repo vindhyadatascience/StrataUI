@@ -364,6 +364,28 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         self.target = .destination { AnyView(destination()) }
     }
 
+    /// Legacy SwiftUI initializer taking a destination view value directly (`NavigationLink("Add", destination: AddView())`).
+    nonisolated public init(
+        _ title: String,
+        destination: Destination
+    ) where LabelView == Text {
+        self.title = title
+        self.label = nil
+        nonisolated(unsafe) let dest = destination
+        self.target = .destination { AnyView(dest) }
+    }
+
+    /// Legacy SwiftUI initializer taking a destination view value directly (`NavigationLink(destination: DetailView()) { ... }`).
+    nonisolated public init(
+        destination: Destination,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        self.title = nil
+        self.label = label()
+        nonisolated(unsafe) let dest = destination
+        self.target = .destination { AnyView(dest) }
+    }
+
     nonisolated public init<P: Hashable>(
         value: P?,
         @ViewBuilder label: () -> LabelView

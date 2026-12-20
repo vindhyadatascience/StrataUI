@@ -7,6 +7,7 @@ Platform-neutral cases for `Grid`/`GridRow`, `LazyVGrid`/`LazyHGrid` with `GridI
 | Target | Session export | How to run |
 | --- | --- | --- |
 | WinUI 3 (desktop) | `tepui_demo_create_winui_grid_session` | `TepWinUI.Harness --scenario grid` (automated; measures positions) |
+| Linux GTK4 (desktop) | `TepGridDemoView`, `TepTableDemoView` (`TepApp`) | `GTK4Harness --scenario grid` and `--scenario table` |
 | Android phone / tablet / desktop | `tepui_demo_create_android_grid_session` | `Examples/AndroidDemo`: `TepJniBridge.createSession("tepui_demo_create_android_grid_session")` |
 
 | Case | SwiftUI source | Expected (all form factors) |
@@ -29,18 +30,18 @@ Per-form-factor notes:
 
 ## Scorecard
 
-| Case | WinUI 3 | Android phone | Android tablet | Android desktop |
-| --- | --- | --- | --- | --- |
-| `grid.columns-align` | pass | pass | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `grid.lazy.flexible-3` | pass | pass | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `grid.lazy.adaptive` | pass | pass | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `grid.table.columns` | pass | pass (compact collapsed rows) | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `grid.table.select` | pass | pass (tableRow click) | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `grid.table.sort` | pass | pass (clickable headers + indicator) | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `table.window` | pass | pass (verified on device; scrolled to Item 95–101 over 1,000 rows) | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
-| `table.keyboard` | pass | not applicable on phone (row tap selection verified) | pass (verified at 832dp `End` → Item 999 + Robolectric `w860dp`) | pass (Robolectric `w1280dp`: Down×2, End → 999, Space) |
-| `table.columns` | pass | pass (verified on device; Columns menu toggles `Kind`) | pass (verified at 832dp + Robolectric `w860dp`, 48dp target) | pass (Robolectric `w1280dp` + right-click header menu) |
-| `table.width` | pass | pass (verified on device; fixed `Size` 90dp width) | pass (verified at 832dp + Robolectric `w860dp`; fixed 90dp `Size`) | pass (Robolectric `w1280dp`; fixed 90dp `Size`) |
+| Case | WinUI 3 | GTK4 (Linux) | Android phone | Android tablet | Android desktop |
+| --- | --- | --- | --- | --- | --- |
+| `grid.columns-align` | pass | pass (`GTK4Harness --scenario grid`, `GtkGrid`) | pass | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `grid.lazy.flexible-3` | pass | pass (`GTK4Harness --scenario grid`, `GtkGrid`) | pass | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `grid.lazy.adaptive` | pass | pass (`GTK4Harness --scenario grid`, `GtkGrid`) | pass | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `grid.table.columns` | pass | pass (`GTK4Harness --scenario grid`) | pass (compact collapsed rows) | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `grid.table.select` | pass | pass (`GTK4Harness --scenario grid`) | pass (tableRow click) | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `grid.table.sort` | pass | pass (`GTK4Harness --scenario grid`) | pass (clickable headers + indicator) | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `table.window` | pass | pass (`GTK4Harness --scenario table`, 50/1000 rows) | pass (verified on device; scrolled to Item 95–101 over 1,000 rows) | pass (verified at 832dp + Robolectric `w860dp`) | pass (Robolectric `w1280dp`) |
+| `table.keyboard` | pass | pass (`GTK4Harness --scenario table`, Down/End nav) | not applicable on phone (row tap selection verified) | pass (verified at 832dp `End` → Item 999 + Robolectric `w860dp`) | pass (Robolectric `w1280dp`: Down×2, End → 999, Space) |
+| `table.columns` | pass | pass (`GTK4Harness --scenario table`, Columns menu) | pass (verified on device; Columns menu toggles `Kind`) | pass (verified at 832dp + Robolectric `w860dp`, 48dp target) | pass (Robolectric `w1280dp` + right-click header menu) |
+| `table.width` | pass | pass (`GTK4LiveBackendTests` + `GTK4Harness`) | pass (verified on device; fixed `Size` 90dp width) | pass (verified at 832dp + Robolectric `w860dp`; fixed 90dp `Size`) | pass (Robolectric `w1280dp`; fixed 90dp `Size`) |
 
 For backends: `LazyVGrid`/`LazyHGrid` now send `gridColumnSpecs` (one entry per `GridItem`:
 `fixed:<n>`, `flexible:<min>:<max>`, `adaptive:<min>:<max>`, where `inf` means unbounded). `Grid`

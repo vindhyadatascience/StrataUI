@@ -707,14 +707,12 @@ public extension View {
         return self
     }
 
-    func onDelete(perform action: (@MainActor (IndexSet) -> Void)?) -> Self {
-        _ = action
-        return self
+    func onDelete(perform action: (@MainActor (IndexSet) -> Void)?) -> OnDeleteModifierView<Self> {
+        OnDeleteModifierView(content: self, action: action)
     }
 
-    func onMove(perform action: (@MainActor (IndexSet, Int) -> Void)?) -> Self {
-        _ = action
-        return self
+    func onMove(perform action: (@MainActor (IndexSet, Int) -> Void)?) -> OnMoveModifierView<Self> {
+        OnMoveModifierView(content: self, action: action)
     }
 
     /// SwiftUI 0-argument `.onChange(of:initial:_:)` overload.
@@ -1112,6 +1110,18 @@ public extension Scene {
 public extension AnyTransition {
     static func move(edge: Edge) -> AnyTransition {
         AnyTransition(name: "move(\(edge.rawValue))")
+    }
+
+    static func scale(scale: CGFloat, anchor: UnitPoint = .center) -> AnyTransition {
+        AnyTransition(name: "scale(\(scale),\(anchor.x),\(anchor.y))")
+    }
+
+    static func offset(_ offset: CGSize) -> AnyTransition {
+        AnyTransition(name: "offset(\(offset.width),\(offset.height))")
+    }
+
+    static func offset(x: CGFloat = 0, y: CGFloat = 0) -> AnyTransition {
+        AnyTransition(name: "offset(\(x),\(y))")
     }
 
     static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition {
@@ -2305,7 +2315,117 @@ public extension View {
     }
 }
 
-// MARK: - SwiftUI Collection IndexSet Helpers (.onDelete / .onMove)
+// MARK: - SwiftUI Collection IndexSet Helpers (.onDelete / .onMove) & EditButton
+
+/// Standard SwiftUI `EditButton` that toggles `@Environment(\.editMode)` between `.inactive` and `.active`.
+public struct EditButton: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated public init() {}
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let nodeID = node.nodeID
+        let binding = environment.editMode
+        environment.defaultEditModeStorage.observe(nodeID: nodeID) { [weak node] in
+            node?.markDirty()
+        }
+        let editing = binding?.wrappedValue.isEditing == true
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(
+                into: node,
+                reconciler: reconciler,
+                environment: node.environment,
+                modifiers: modifiers
+            )
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
+        var props = WidgetProperties()
+        props.title = editing ? "Done" : "Edit"
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .button, properties: props),
+            action: {
+                if let binding {
+                    binding.wrappedValue = binding.wrappedValue.isEditing ? .inactive : .active
+                }
+            }
+        )
+    }
+}
+
+public struct OnDeleteModifierView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) public let content: Content
+    public let action: (@MainActor (IndexSet) -> Void)?
+
+    nonisolated public init(content: Content, action: (@MainActor (IndexSet) -> Void)?) {
+        self.content = content
+        self.action = action
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var childEnv = environment
+        childEnv.listOnDelete = action
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: childEnv,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+public struct OnMoveModifierView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) public let content: Content
+    public let action: (@MainActor (IndexSet, Int) -> Void)?
+
+    nonisolated public init(content: Content, action: (@MainActor (IndexSet, Int) -> Void)?) {
+        self.content = content
+        self.action = action
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var childEnv = environment
+        childEnv.listOnMove = action
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: childEnv,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
 
 public extension RangeReplaceableCollection where Self: MutableCollection, Index == Int {
     mutating func remove(atOffsets offsets: IndexSet) {
@@ -2326,5 +2446,288 @@ public extension MutableCollection where Self: RangeReplaceableCollection, Index
         }
         let targetIndex = Swift.max(0, Swift.min(count, destination - removedBeforeDestination))
         insert(contentsOf: moving, at: targetIndex)
+    }
+}
+
+// MARK: - NavigationViewStyle, Legacy Alert, Toolbar Style Modifiers & TimelineView (strata-g3v)
+
+public protocol NavigationViewStyle: Sendable {}
+
+public struct DefaultNavigationViewStyle: NavigationViewStyle, Equatable, Sendable {
+    nonisolated public init() {}
+}
+
+public struct StackNavigationViewStyle: NavigationViewStyle, Equatable, Sendable {
+    nonisolated public init() {}
+}
+
+public struct DoubleColumnNavigationViewStyle: NavigationViewStyle, Equatable, Sendable {
+    nonisolated public init() {}
+}
+
+public struct ColumnNavigationViewStyle: NavigationViewStyle, Equatable, Sendable {
+    nonisolated public init() {}
+}
+
+public extension NavigationViewStyle where Self == DefaultNavigationViewStyle {
+    static var automatic: DefaultNavigationViewStyle { DefaultNavigationViewStyle() }
+}
+
+public extension NavigationViewStyle where Self == StackNavigationViewStyle {
+    static var stack: StackNavigationViewStyle { StackNavigationViewStyle() }
+}
+
+public extension NavigationViewStyle where Self == ColumnNavigationViewStyle {
+    static var columns: ColumnNavigationViewStyle { ColumnNavigationViewStyle() }
+}
+
+/// Legacy SwiftUI `Alert` value type for `.alert(isPresented:content:)`.
+public struct Alert: @unchecked Sendable {
+    public struct Button: @unchecked Sendable {
+        public let label: String
+        public let role: ButtonRole?
+        public let action: (@MainActor () -> Void)?
+
+        nonisolated public static func `default`(_ label: Text, action: (@MainActor () -> Void)? = nil) -> Alert.Button {
+            Alert.Button(label: label.content, role: nil, action: action)
+        }
+
+        nonisolated public static func cancel(_ label: Text, action: (@MainActor () -> Void)? = nil) -> Alert.Button {
+            Alert.Button(label: label.content, role: .cancel, action: action)
+        }
+
+        nonisolated public static func cancel(_ action: (@MainActor () -> Void)? = nil) -> Alert.Button {
+            Alert.Button(label: "Cancel", role: .cancel, action: action)
+        }
+
+        nonisolated public static func destructive(_ label: Text, action: (@MainActor () -> Void)? = nil) -> Alert.Button {
+            Alert.Button(label: label.content, role: .destructive, action: action)
+        }
+    }
+
+    public let title: String
+    public let message: String?
+    public let buttons: [Alert.Button]
+
+    nonisolated public init(
+        title: Text,
+        message: Text? = nil,
+        dismissButton: Alert.Button? = nil
+    ) {
+        self.title = title.content
+        self.message = message?.content
+        self.buttons = [dismissButton ?? .default(Text("OK"))]
+    }
+
+    nonisolated public init(
+        title: Text,
+        message: Text? = nil,
+        primaryButton: Alert.Button,
+        secondaryButton: Alert.Button
+    ) {
+        self.title = title.content
+        self.message = message?.content
+        self.buttons = [primaryButton, secondaryButton]
+    }
+}
+
+public struct LegacyAlertModifierView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) public let content: Content
+    public let isPresented: Binding<Bool>
+    public let alertBuilder: @MainActor () -> Alert
+
+    nonisolated public init(
+        content: Content,
+        isPresented: Binding<Bool>,
+        alertBuilder: @escaping @MainActor () -> Alert
+    ) {
+        self.content = content
+        self.isPresented = isPresented
+        self.alertBuilder = alertBuilder
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let presented = isPresented.wrappedValue
+        let builtAlert = presented ? alertBuilder() : nil
+        let binding = isPresented
+        let buttons = builtAlert?.buttons ?? []
+        let msg = builtAlert?.message
+        let bridged = content.alert(builtAlert?.title ?? "", isPresented: binding) {
+            VStack {
+                ForEach(Array(buttons.enumerated()), id: \.offset) { _, btn in
+                    Button(btn.label, role: btn.role) {
+                        btn.action?()
+                    }
+                }
+            }
+        } message: {
+            if let msg {
+                Text(msg)
+            }
+        }
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: bridged,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+public extension View {
+    func navigationViewStyle<S: NavigationViewStyle>(_ style: S) -> Self {
+        _ = style
+        return self
+    }
+
+    func alert(
+        isPresented: Binding<Bool>,
+        content: @escaping @MainActor () -> Alert
+    ) -> LegacyAlertModifierView<Self> {
+        LegacyAlertModifierView(content: self, isPresented: isPresented, alertBuilder: content)
+    }
+
+    func toolbarBackground<S: ShapeStyle>(
+        _ style: S,
+        for bars: ToolbarPlacement...
+    ) -> Self {
+        _ = (style, bars)
+        return self
+    }
+
+    func toolbarBackground(
+        _ visibility: Visibility,
+        for bars: ToolbarPlacement...
+    ) -> Self {
+        _ = (visibility, bars)
+        return self
+    }
+
+    func toolbarColorScheme(
+        _ colorScheme: ColorScheme?,
+        for bars: ToolbarPlacement...
+    ) -> Self {
+        _ = (colorScheme, bars)
+        return self
+    }
+
+    func disableAutocorrection(_ disable: Bool?) -> Self {
+        _ = disable
+        return self
+    }
+}
+
+// MARK: - TimelineView & TimelineSchedule
+
+public protocol TimelineSchedule: Sendable {}
+
+public struct AnimationTimelineSchedule: TimelineSchedule, Equatable, Sendable {
+    public let minimumInterval: Double?
+    public let paused: Bool
+
+    nonisolated public init(minimumInterval: Double? = nil, paused: Bool = false) {
+        self.minimumInterval = minimumInterval
+        self.paused = paused
+    }
+}
+
+public struct PeriodicTimelineSchedule: TimelineSchedule, Equatable, Sendable {
+    public let startDate: Date
+    public let interval: TimeInterval
+
+    nonisolated public init(from startDate: Date, by interval: TimeInterval) {
+        self.startDate = startDate
+        self.interval = interval
+    }
+}
+
+public struct EveryMinuteTimelineSchedule: TimelineSchedule, Equatable, Sendable {
+    nonisolated public init() {}
+}
+
+public extension TimelineSchedule where Self == AnimationTimelineSchedule {
+    static var animation: AnimationTimelineSchedule { AnimationTimelineSchedule() }
+
+    static func animation(minimumInterval: Double? = nil, paused: Bool = false) -> AnimationTimelineSchedule {
+        AnimationTimelineSchedule(minimumInterval: minimumInterval, paused: paused)
+    }
+}
+
+public extension TimelineSchedule where Self == PeriodicTimelineSchedule {
+    static func periodic(from startDate: Date, by interval: TimeInterval) -> PeriodicTimelineSchedule {
+        PeriodicTimelineSchedule(from: startDate, by: interval)
+    }
+}
+
+public extension TimelineSchedule where Self == EveryMinuteTimelineSchedule {
+    static var everyMinute: EveryMinuteTimelineSchedule { EveryMinuteTimelineSchedule() }
+}
+
+public struct TimelineViewDefaultContext: Equatable, Sendable {
+    public enum Cadence: Int, Comparable, Hashable, Sendable {
+        case live = 0
+        case seconds = 1
+        case minutes = 2
+
+        public static func < (lhs: Cadence, rhs: Cadence) -> Bool {
+            lhs.rawValue < rhs.rawValue
+        }
+    }
+
+    public let date: Date
+    public let cadence: Cadence
+
+    nonisolated public init(date: Date = Date(), cadence: Cadence = .live) {
+        self.date = date
+        self.cadence = cadence
+    }
+}
+
+public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    public let schedule: Schedule
+    public let content: @MainActor (TimelineViewDefaultContext) -> Content
+
+    nonisolated public init(
+        _ schedule: Schedule,
+        @ViewBuilder content: @escaping @MainActor (TimelineViewDefaultContext) -> Content
+    ) {
+        self.schedule = schedule
+        self.content = content
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let cadence: TimelineViewDefaultContext.Cadence =
+            (schedule is EveryMinuteTimelineSchedule) ? .minutes : .live
+        let ctx = TimelineViewDefaultContext(date: Date(), cadence: cadence)
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content(ctx),
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
     }
 }

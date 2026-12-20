@@ -8,10 +8,10 @@ entry point, so the same view runs on every target.
 
 ## Areas
 
-| Area | Cases | Demo view | WinUI 3 harness scenario |
+| Area | Cases | Demo view | WinUI 3 & GTK4 harness scenario |
 | --- | --- | --- | --- |
 | [Stack layout](layout.md) | `layout.*` (Spacer, flexible views, compression) | `TepSpacerDemoView` (`TepLayoutDemoView` for `layout`) | `spacer`, `layout` |
-| [Grids & tables](grids.md) | `grid.*` (Grid, lazy grids, Table) | `TepGridDemoView` | `grid` |
+| [Grids & tables](grids.md) | `grid.*`, `table.*` (Grid, lazy grids, Table) | `TepGridDemoView`, `TepTableDemoView` | `grid`, `table` |
 | [Presentations](presentations.md) | `present.*` (`.sheet`, `.alert`, `.confirmationDialog`, `.popover`) | `TepPresentationDemoView` | `presentation` |
 | [Search](search.md) | `search.*` (`.searchable`) | `TepSearchDemoView` | `search` |
 | [Split view](split-view.md) | `split.*` (`NavigationSplitView`, list selection) | `TepSplitViewDemoView` | `split` |
@@ -27,6 +27,17 @@ entry point, so the same view runs on every target.
 | [Animation, transitions, drag and drop](animation.md) | `motion.*` (`withAnimation`, `.animation(_:value:)`, `.transition`, `.draggable`, `.dropDestination`) | `TepMotionDemoView` | `motion` |
 
 The Showcase (`showcase`) and the counter demo (`demo`) are broader smoke scenarios.
+
+## Running the Linux GTK4 harness
+
+`GTK4Harness` opens every shared demo view inside a real `AdwWindow` under Xvfb, pumps `GMainLoop`
+until layout allocation completes, checks real pixel bounds (`gtk_widget_compute_bounds`), drives
+native GObject interactions, and writes Cairo PNG screenshots (`<scenario>.png`) and native widget
+tree dumps (`<scenario>.tree.txt`). CI runs all 19 scenarios with `G_DEBUG=fatal-criticals`.
+
+```bash
+G_DEBUG=fatal-criticals xvfb-run -a swift run GTK4Harness --scenario all --out /tmp/gtk4-harness
+```
 
 ## Running the WinUI 3 harness
 

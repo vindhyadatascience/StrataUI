@@ -1,4 +1,7 @@
 @_exported import Foundation
+#if os(Linux) && canImport(FoundationNetworking)
+@_exported import FoundationNetworking
+#endif
 #if canImport(CoreGraphics)
 @_exported import CoreGraphics
 #endif
@@ -284,21 +287,87 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let onDelete = environment.listOnDelete
+        let onMove = environment.listOnMove
+        let hasEditActions = onDelete != nil || onMove != nil
+        let isEditing: Bool
+        if hasEditActions {
+            let nodeID = node.nodeID
+            let storage = environment.defaultEditModeStorage
+            storage.observe(nodeID: nodeID) { [weak node] in
+                node?.markDirty()
+            }
+            isEditing = environment.editMode?.wrappedValue.isEditing == true
+            node.reevaluateSelf = { [weak reconciler, weak node] in
+                guard let reconciler, let node else { return }
+                self._reconcile(
+                    into: node,
+                    reconciler: reconciler,
+                    environment: node.environment,
+                    modifiers: modifiers
+                )
+                reconciler.propagateChildAttachmentUpward(from: node)
+            }
+        } else {
+            isEditing = false
+        }
+
+        var childEnv = environment
+        childEnv.listOnDelete = nil
+        childEnv.listOnMove = nil
+
+        let total = data.count
         var newChildren: [ViewNode] = []
-        newChildren.reserveCapacity(data.count)
-        for element in data {
+        newChildren.reserveCapacity(total)
+        for (idx, element) in data.enumerated() {
             let key = AnyHashableSendable(idProvider(element))
             let childIdentity = node.identity.appending(.explicit(key))
             let existing = node.childrenByIdentity[childIdentity]
-            let childView = content(element)
-            let childNode = reconciler.reconcile(
-                view: childView,
-                existing: existing,
-                identity: childIdentity,
-                environment: environment,
-                modifiers: modifiers,
-                parent: node
-            )
+            let rowContent = content(element)
+            let childNode: ViewNode
+            if isEditing && hasEditActions {
+                let rowIdx = idx
+                let editableRow = HStack(spacing: 8) {
+                    rowContent
+                    Spacer()
+                    if let onMove {
+                        Button("↑") {
+                            if rowIdx > 0 {
+                                onMove(IndexSet(integer: rowIdx), rowIdx - 1)
+                            }
+                        }
+                        .disabled(rowIdx == 0)
+                        Button("↓") {
+                            if rowIdx + 1 < total {
+                                onMove(IndexSet(integer: rowIdx), rowIdx + 2)
+                            }
+                        }
+                        .disabled(rowIdx + 1 >= total)
+                    }
+                    if let onDelete {
+                        Button("Delete", role: .destructive) {
+                            onDelete(IndexSet(integer: rowIdx))
+                        }
+                    }
+                }
+                childNode = reconciler.reconcile(
+                    view: editableRow,
+                    existing: existing,
+                    identity: childIdentity,
+                    environment: childEnv,
+                    modifiers: modifiers,
+                    parent: node
+                )
+            } else {
+                childNode = reconciler.reconcile(
+                    view: rowContent,
+                    existing: existing,
+                    identity: childIdentity,
+                    environment: childEnv,
+                    modifiers: modifiers,
+                    parent: node
+                )
+            }
             newChildren.append(childNode)
         }
         reconciler.replaceChildren(of: node, with: newChildren)

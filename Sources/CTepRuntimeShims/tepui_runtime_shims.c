@@ -472,3 +472,21 @@ void tepui_runtime_set_wakeup_callback(tepui_wakeup_callback_t callback, void *u
 }
 
 #endif
+
+// MARK: - Default Native Desktop Launcher Bootstrap (Weak Link Hook)
+
+#if defined(__linux__) && !defined(__ANDROID__)
+__attribute__((weak)) extern void tepui_gtk4_bootstrap_launcher(void);
+
+int32_t tepui_runtime_bootstrap_default_launcher(void) {
+    if (tepui_gtk4_bootstrap_launcher != NULL) {
+        tepui_gtk4_bootstrap_launcher();
+        return 1;
+    }
+    return 0;
+}
+#else
+int32_t tepui_runtime_bootstrap_default_launcher(void) {
+    return 0;
+}
+#endif

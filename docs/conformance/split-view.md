@@ -5,13 +5,13 @@ the corpus's NavigationStackExample menu: a sidebar `List(Category.allCases, sel
 `NavigationLink(value:)` rows with `Label`s, inside a `Group` that carries `.navigationTitle("Menu")`
 and a `.toolbar` button; the detail column shows "Pick a category" or "Showing <name>".
 
-| Case | Expectation (SwiftUI) | WinUI 3 | Android |
-| --- | --- | --- | --- |
-| `split.sidebar-items` | Food, Drinks and Desserts are visible in a sidebar beside the detail, at any desktop window width. | harness `split` | verified on device (`ModalNavigationDrawer` on phone; permanent side-by-side sidebar verified at 832dp expanded width) |
-| `split.toolbar` | The sidebar's toolbar button ("Cart (0)") is visible. | harness `split` (shown under the list, not in a title bar) | verified on device (trailing sidebar toolbar row) |
-| `split.columns` | A non-greedy detail view is centered in the detail column. | harness `split` | verified on device |
-| `split.select` | Choosing Drinks sets the `selection` binding: the detail shows "Showing Drinks". A `NavigationLink(value:)` in a `List(selection:)` selects its value instead of pushing it. | harness `split`; TepCore test `ListSelectionLinkTests` | verified (TepCore `ListSelectionLinkTests` + Compose list click) |
-| `split.rows` | Rows span the sidebar with leading content and no button chrome; only the selected row is highlighted. | harness `split` | verified on device (flat leading rows + `secondaryContainer` highlight) |
+| Case | Expectation (SwiftUI) | WinUI 3 | GTK4 (Linux) | Android |
+| --- | --- | --- | --- | --- |
+| `split.sidebar-items` | Food, Drinks and Desserts are visible in a sidebar beside the detail, at any desktop window width. | harness `split` | harness `split` (`AdwNavigationSplitView`) | verified on device (`ModalNavigationDrawer` on phone; permanent side-by-side sidebar verified at 832dp expanded width) |
+| `split.toolbar` | The sidebar's toolbar button ("Cart (0)") is visible. | harness `split` (shown under the list, not in a title bar) | harness `split` (`Cart (0)` → `Cart (1)`) | verified on device (trailing sidebar toolbar row) |
+| `split.columns` | A non-greedy detail view is centered in the detail column. | harness `split` | harness `split` | verified on device |
+| `split.select` | Choosing Drinks sets the `selection` binding: the detail shows "Showing Drinks". A `NavigationLink(value:)` in a `List(selection:)` selects its value instead of pushing it. | harness `split`; TepCore test `ListSelectionLinkTests` | harness `split` (`Showing Drinks` + `.accent`) | verified (TepCore `ListSelectionLinkTests` + Compose list click) |
+| `split.rows` | Rows span the sidebar with leading content and no button chrome; only the selected row is highlighted. | harness `split` | harness `split` (`.flat` rows + `.accent` selection) | verified on device (flat leading rows + `secondaryContainer` highlight) |
 
 Entry points: `tepui_demo_create_winui_split_session`, `tepui_demo_create_android_split_session`.
 
