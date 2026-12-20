@@ -1,6 +1,6 @@
 # TepUI Cross-Platform Compatibility Matrix (Theoretical × Empirical)
 
-> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-20 21:45 UTC**.
+> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-20 21:57 UTC**.
 >
 > **How to read this report:** TepUI tracks compatibility on **two complementary axes**:
 > 1. **Theoretical Surface Coverage** — all 165 canonical SwiftUI types, property wrappers, modifiers, scenes, and services in `Tools/compatibility/swiftui-surface.json`, objectively graded **L0–L4** per backend by introspecting `TepCore`, `TepGTK`, `TepAndroid`, `TepWinUI`, and `docs/conformance/*.md`.
@@ -21,9 +21,9 @@
 | Platform | Theoretical ≥L1 (Compiles) | Theoretical ≥L3 (Native) | Theoretical L4 (Harness) | Empirical ≥L1 (Weighted) | Empirical ≥L3 (Weighted) | Empirical L4 (Weighted) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Apple SwiftUI** (macOS/iOS) | 100.0% | 100.0% | 100.0% | **100.0%** | **100.0%** | **100.0%** |
-| **Linux** (GTK4 + libadwaita) | 95.8% | 78.2% | 46.1% | **99.9%** | **98.3%** | **84.7%** |
-| **Windows** (WinUI 3) | 95.8% | 77.0% | 46.1% | **99.9%** | **98.1%** | **84.7%** |
-| **Android** (Jetpack Compose M3) | 95.8% | 77.6% | 46.1% | **99.9%** | **98.2%** | **84.7%** |
+| **Linux** (GTK4 + libadwaita) | 95.8% | 78.8% | 46.1% | **99.9%** | **98.4%** | **84.7%** |
+| **Windows** (WinUI 3) | 95.8% | 78.8% | 46.1% | **99.9%** | **98.4%** | **84.7%** |
+| **Android** (Jetpack Compose M3) | 95.8% | 78.8% | 46.1% | **99.9%** | **98.4%** | **84.7%** |
 
 *Empirical weights derived from **4,426 SwiftUI call sites** across **15 apps** (**449 Swift files**, **365 portable** without Apple-proprietary framework imports).*
 
@@ -35,12 +35,12 @@
 | **State & Data Flow** | 19 | 19 / 15 / 3 | 19 / 15 / 3 | 19 / 15 / 3 | 0 |
 | **Layout & Geometry** | 25 | 24 / 18 / 13 | 24 / 18 / 13 | 24 / 18 / 13 | 1 |
 | **Structural Containers** | 14 | 13 / 13 / 8 | 13 / 13 / 8 | 13 / 13 / 8 | 1 |
-| **Navigation & Chrome** | 16 | 16 / 14 / 11 | 16 / 14 / 11 | 16 / 14 / 11 | 0 |
+| **Navigation & Chrome** | 16 | 16 / 15 / 11 | 16 / 15 / 11 | 16 / 15 / 11 | 0 |
 | **Presentations & Menus** | 10 | 10 / 9 / 7 | 10 / 9 / 7 | 10 / 9 / 7 | 0 |
 | **Controls & Inputs** | 18 | 16 / 15 / 7 | 16 / 15 / 7 | 16 / 15 / 7 | 2 |
 | **Drawing, Media & Animation** | 16 | 16 / 9 / 7 | 16 / 9 / 7 | 16 / 9 / 7 | 0 |
 | **Styling & Modifiers** | 19 | 18 / 14 / 11 | 18 / 14 / 11 | 18 / 14 / 11 | 1 |
-| **Accessibility, Input & Services** | 16 | 16 / 15 / 4 | 16 / 13 / 4 | 16 / 14 / 4 | 0 |
+| **Accessibility, Input & Services** | 16 | 16 / 15 / 4 | 16 / 15 / 4 | 16 / 15 / 4 | 0 |
 
 ## 3. Empirical Real-World Corpus Audit (15 Apps)
 
@@ -106,13 +106,13 @@
 | `Layout` | 2 | 4 | L1 | L1 | L1 |
 | `PreferenceKey` | 2 | 4 | L1 | L1 | L1 |
 | `AnyLayout` | 1 | 5 | L1 | L1 | L1 |
-| `.onKeyPress / KeyPress` | 1 | 5 | L3 | L2 | L2 |
 | `.progressViewStyle / ProgressViewStyle` | 1 | 4 | L1 | L1 | L1 |
-| `.refreshable` | 1 | 4 | L2 | L2 | L2 |
 | `.containerRelativeFrame` | 1 | 3 | L1 | L1 | L1 |
 | `.toggleStyle / ToggleStyle` | 1 | 2 | L1 | L1 | L1 |
 | `@FocusedValue` | 1 | 2 | L1 | L1 | L1 |
 | `@FocusedBinding` | 1 | 2 | L1 | L1 | L1 |
+| `.glassEffect (Liquid Glass)` | 1 | 2 | L1 | L1 | L1 |
+| `Settings` | 1 | 1 | L1 | L1 | L1 |
 
 ### 5.2 L0 Missing SwiftUI Symbols Observed in Corpus
 
@@ -253,7 +253,7 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Navigation & Chrome | `ToolbarItem` | struct | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `.searchable` | modifier | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `.inspector` | modifier | L4 | L3 | L3 | L3 |
-| Navigation & Chrome | `.refreshable` | modifier | L4 | L2 | L2 | L2 |
+| Navigation & Chrome | `.refreshable` | modifier | L4 | L3 | L3 | L3 |
 | Navigation & Chrome | `.swipeActions` | modifier | L4 | L3 | L3 | L3 |
 | Navigation & Chrome | `.badge` | modifier | L4 | L4 | L4 | L4 |
 | Presentations & Menus | `.sheet` | modifier | L4 | L4 | L4 | L4 |
@@ -321,10 +321,10 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Styling & Modifiers | `.glassEffect (Liquid Glass)` | modifier | L4 | L1 | L1 | L1 |
 | Accessibility, Input & Services | `.accessibilityLabel / Hint / Value / Hidden` | modifier | L4 | L4 | L4 | L4 |
 | Accessibility, Input & Services | `.onTapGesture` | modifier | L4 | L3 | L3 | L3 |
-| Accessibility, Input & Services | `.onLongPressGesture` | modifier | L4 | L3 | L2 | L3 |
+| Accessibility, Input & Services | `.onLongPressGesture` | modifier | L4 | L3 | L3 | L3 |
 | Accessibility, Input & Services | `DragGesture / MagnificationGesture` | struct | L4 | L1 | L1 | L1 |
 | Accessibility, Input & Services | `.onHover` | modifier | L4 | L3 | L3 | L3 |
-| Accessibility, Input & Services | `.onKeyPress / KeyPress` | modifier | L4 | L3 | L2 | L2 |
+| Accessibility, Input & Services | `.onKeyPress / KeyPress` | modifier | L4 | L3 | L3 | L3 |
 | Accessibility, Input & Services | `.keyboardShortcut` | modifier | L4 | L4 | L4 | L4 |
 | Accessibility, Input & Services | `.draggable / .dropDestination` | modifier | L4 | L4 | L4 | L4 |
 | Accessibility, Input & Services | `.help (Tooltip)` | modifier | L4 | L3 | L3 | L3 |

@@ -38,7 +38,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
@@ -1438,7 +1441,10 @@ private fun TepRenderNode(
         }
 
         "nativeHost" -> Box(modifier = baseModifier) {
-            if (node.children.isNotEmpty()) {
+            val registeredFactory = node.nativeViewType?.let { TepNativeViewRegistry.resolve(it) }
+            if (registeredFactory != null) {
+                registeredFactory(node, store, bridge)
+            } else if (node.children.isNotEmpty()) {
                 node.children.forEach { child -> TepRenderNode(child, store, bridge) }
             } else {
                 node.nativeViewType?.takeIf { it.isNotEmpty() }?.let { typeName ->
@@ -2415,22 +2421,65 @@ private fun TepRenderNode(
         }
 
         "group" -> {
-            val gestureMod = when {
-                node.isDisabled -> baseModifier
-                node.gestureKind == "tap" -> baseModifier.clickable { bridge.onClick(handle) }
-                node.gestureKind == "longPress" -> baseModifier.combinedClickable(
-                    onClick = {},
-                    onLongClick = { bridge.onClick(handle) },
-                )
-                else -> baseModifier
-            }
-            if (node.children.size <= 1) {
-                Box(modifier = gestureMod) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            if (!node.isDisabled && node.gestureKind == "refresh") {
+                var isRefreshing by remember(handle) { mutableStateOf(false) }
+                val refreshScope = rememberCoroutineScope()
+                PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = {
+                        isRefreshing = true
+                        bridge.onClick(handle)
+                        refreshScope.launch {
+                            delay(350)
+                            isRefreshing = false
+                        }
+                    },
+                    modifier = baseModifier,
+                ) {
+                    if (node.children.size <= 1) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
+                            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                        }
+                    }
                 }
             } else {
-                Column(modifier = gestureMod, verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                val gestureMod = when {
+                    node.isDisabled -> baseModifier
+                    node.gestureKind == "tap" -> baseModifier.clickable { bridge.onClick(handle) }
+                    node.gestureKind == "longPress" -> baseModifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = { bridge.onLongPress(handle) },
+                    )
+                    node.gestureKind == "keyPress" -> baseModifier
+                        .focusable()
+                        .onPreviewKeyEvent { keyEvent ->
+                            if (keyEvent.type == KeyEventType.KeyDown) {
+                                val wireKey = mapComposeKeyToWireName(keyEvent.key)
+                                if (wireKey != null) {
+                                    var mods = 0
+                                    if (keyEvent.isShiftPressed) mods = mods or (1 shl 0)
+                                    if (keyEvent.isCtrlPressed) mods = mods or (1 shl 1)
+                                    if (keyEvent.isAltPressed) mods = mods or (1 shl 2)
+                                    if (keyEvent.isMetaPressed) mods = mods or (1 shl 3)
+                                    bridge.onKeyPress(handle, wireKey, mods)
+                                }
+                            }
+                            false
+                        }
+                    else -> baseModifier
+                }
+                if (node.children.size <= 1) {
+                    Box(modifier = gestureMod) {
+                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    }
+                } else {
+                    Column(modifier = gestureMod, verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
+                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    }
                 }
             }
         }
@@ -3063,4 +3112,84 @@ internal fun resolveTepShape(
     } else {
         RoundedCornerShape(defaultRoundedCornerDp.dp)
     }
+}
+
+/**
+ * Extensible Android factory registry for SwiftUI `TepNativeViewRepresentable` (`nativeHost`) widgets.
+ * Apps register custom `@Composable` / `AndroidView` factories keyed by `nativeViewTypeName` so
+ * platform-specific views embed seamlessly inside any TepUI SwiftUI hierarchy.
+ */
+object TepNativeViewRegistry {
+    private val factories = LinkedHashMap<String, @Composable (TepWidgetNode, TepStore, TepEventBridge) -> Unit>()
+
+    fun register(
+        typeName: String,
+        factory: @Composable (TepWidgetNode, TepStore, TepEventBridge) -> Unit,
+    ) {
+        factories[typeName] = factory
+    }
+
+    fun unregister(typeName: String) {
+        factories.remove(typeName)
+    }
+
+    fun clear() {
+        factories.clear()
+    }
+
+    internal fun resolve(typeName: String): (@Composable (TepWidgetNode, TepStore, TepEventBridge) -> Unit)? =
+        factories[typeName]
+}
+
+internal fun mapComposeKeyToWireName(key: Key): String? = when (key) {
+    Key.Enter, Key.NumPadEnter -> "return"
+    Key.Escape -> "escape"
+    Key.Tab -> "tab"
+    Key.Spacebar -> "space"
+    Key.Backspace, Key.Delete -> "delete"
+    Key.DirectionUp -> "upArrow"
+    Key.DirectionDown -> "downArrow"
+    Key.DirectionLeft -> "leftArrow"
+    Key.DirectionRight -> "rightArrow"
+    Key.MoveHome -> "home"
+    Key.MoveEnd -> "end"
+    Key.PageUp -> "pageUp"
+    Key.PageDown -> "pageDown"
+    Key.A -> "a"
+    Key.B -> "b"
+    Key.C -> "c"
+    Key.D -> "d"
+    Key.E -> "e"
+    Key.F -> "f"
+    Key.G -> "g"
+    Key.H -> "h"
+    Key.I -> "i"
+    Key.J -> "j"
+    Key.K -> "k"
+    Key.L -> "l"
+    Key.M -> "m"
+    Key.N -> "n"
+    Key.O -> "o"
+    Key.P -> "p"
+    Key.Q -> "q"
+    Key.R -> "r"
+    Key.S -> "s"
+    Key.T -> "t"
+    Key.U -> "u"
+    Key.V -> "v"
+    Key.W -> "w"
+    Key.X -> "x"
+    Key.Y -> "y"
+    Key.Z -> "z"
+    Key.Zero -> "0"
+    Key.One -> "1"
+    Key.Two -> "2"
+    Key.Three -> "3"
+    Key.Four -> "4"
+    Key.Five -> "5"
+    Key.Six -> "6"
+    Key.Seven -> "7"
+    Key.Eight -> "8"
+    Key.Nine -> "9"
+    else -> null
 }

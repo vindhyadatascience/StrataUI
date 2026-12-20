@@ -106,6 +106,8 @@ public final class ComposeBackend: TepBackend {
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
 
     public init() {}
 
@@ -134,6 +136,8 @@ public final class ComposeBackend: TepBackend {
         selectionHandlers.removeValue(forKey: handle)
         dropHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
+        longPressHandlers.removeValue(forKey: handle)
+        keyPressHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
     }
 
@@ -177,6 +181,14 @@ public final class ComposeBackend: TepBackend {
 
     public func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
         hoverHandlers[handle] = handler
+    }
+
+    public func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
+        longPressHandlers[handle] = action
+    }
+
+    public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
+        keyPressHandlers[handle] = handler
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
@@ -231,6 +243,19 @@ public final class ComposeBackend: TepBackend {
 
     public func dispatchHoverChange(handle: WidgetHandle, isHovering: Bool) {
         hoverHandlers[handle]?(isHovering)
+    }
+
+    public func dispatchLongPress(handle: WidgetHandle) {
+        if let handler = longPressHandlers[handle] {
+            handler()
+        } else {
+            actions[handle]?()
+        }
+    }
+
+    @discardableResult
+    public func dispatchKeyPress(handle: WidgetHandle, event: KeyPressEvent) -> KeyPressResult {
+        keyPressHandlers[handle]?(event) ?? .ignored
     }
 
     public var currentRoot: WidgetHandle? {

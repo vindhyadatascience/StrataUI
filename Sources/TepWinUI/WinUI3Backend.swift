@@ -104,6 +104,8 @@ public final class WinUI3Backend: TepBackend {
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
+    private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
+    private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
 
     public init() {}
 
@@ -138,6 +140,8 @@ public final class WinUI3Backend: TepBackend {
         dropHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
+        longPressHandlers.removeValue(forKey: handle)
+        keyPressHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
         #if os(Windows) && canImport(WinUI)
         // Detach from visual tree and release WinRT COM reference.
@@ -192,6 +196,14 @@ public final class WinUI3Backend: TepBackend {
         selectionHandlers[handle] = handler
     }
 
+    public func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
+        longPressHandlers[handle] = action
+    }
+
+    public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
+        keyPressHandlers[handle] = handler
+    }
+
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
         guard let descriptor = liveWidgets[handle] else {
             return .zero
@@ -244,6 +256,19 @@ public final class WinUI3Backend: TepBackend {
             _ = dropHandlers[handle]?(event.textValues ?? [])
         case .hoverChanged:
             if let value = event.boolValue { hoverHandlers[handle]?(value) }
+        case .longPress:
+            if let handler = longPressHandlers[handle] {
+                handler()
+            } else {
+                actions[handle]?()
+            }
+        case .keyPress:
+            if let keyName = event.textValue,
+               let key = KeyEquivalent.fromWireName(keyName) {
+                let modifiers = EventModifiers(rawValue: event.intValue ?? 0)
+                let pressEvent = KeyPressEvent(key: key, characters: String(key.character), modifiers: modifiers)
+                _ = keyPressHandlers[handle]?(pressEvent)
+            }
         }
     }
 

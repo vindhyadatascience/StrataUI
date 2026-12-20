@@ -1048,6 +1048,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
                 clickSignalIDs[handle] = signalID
+            } else if kind == .group && liveWidgets[handle]?.properties.gestureKind == "refresh" {
+                tepui_attach_key_controller(ptr, { raw, keyval, state in
+                    guard let raw else { return 0 }
+                    let isF5 = keyval == 0xffc2
+                    let isCtrlR = (keyval == 0x0072 || keyval == 0x0052) && ((state & (1 << 2)) != 0)
+                    guard isF5 || isCtrlR else { return 0 }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativeClick(box.handle)
+                    }
+                    return 1
+                }, rawCtx)
             } else if kind == .group || kind == .tableRow {
                 tepui_connect_tap_gesture(ptr, { raw in
                     guard let raw else { return }
@@ -1057,6 +1069,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
             }
+        } else if kind == .group && liveWidgets[handle]?.properties.gestureKind == "refresh" {
+            tepui_detach_key_controller(ptr)
         } else if kind == .group || kind == .tableRow {
             tepui_disconnect_tap_gesture(ptr)
         }

@@ -432,6 +432,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case focusChanged
         case drop
         case hoverChanged
+        case longPress
+        case keyPress
     }
 
     public let type: EventType
@@ -508,6 +510,17 @@ public extension ComposeBackend {
         case .hoverChanged:
             if let value = event.boolValue {
                 dispatchHoverChange(handle: handle, isHovering: value)
+            }
+        case .longPress:
+            dispatchLongPress(handle: handle)
+        case .keyPress:
+            if let keyName = event.textValue,
+               let key = KeyEquivalent.fromWireName(keyName) {
+                let modifiers = EventModifiers(rawValue: event.intValue ?? 0)
+                dispatchKeyPress(
+                    handle: handle,
+                    event: KeyPressEvent(key: key, characters: String(key.character), modifiers: modifiers)
+                )
             }
         }
     }

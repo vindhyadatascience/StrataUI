@@ -419,6 +419,10 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case drop
         /// A drag entered (true) or left (false) a .dropDestination view (isTargeted).
         case hoverChanged
+        /// Long-press gesture triggered on a .onLongPressGesture host.
+        case longPress
+        /// Hardware key press event on a .onKeyPress host (`textValue` = wire key name, `intValue` = EventModifiers rawValue).
+        case keyPress
     }
 
     public let type: EventType

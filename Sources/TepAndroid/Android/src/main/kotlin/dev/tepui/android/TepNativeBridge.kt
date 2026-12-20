@@ -14,6 +14,8 @@ interface TepEventBridge {
     fun onFocusChanged(handle: Long, isFocused: Boolean)
     fun onDrop(handle: Long, items: List<String>) {}
     fun onHoverChanged(handle: Long, isHovering: Boolean) {}
+    fun onLongPress(handle: Long) {}
+    fun onKeyPress(handle: Long, key: String, modifiers: Int = 0) {}
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
 }
 
@@ -152,6 +154,20 @@ class TepJniBridge(
 
     override fun onHoverChanged(handle: Long, isHovering: Boolean) {
         sendEvent(JSONObject().put("type", "hoverChanged").put("handle", handle).put("boolValue", isHovering))
+    }
+
+    override fun onLongPress(handle: Long) {
+        sendEvent(JSONObject().put("type", "longPress").put("handle", handle))
+    }
+
+    override fun onKeyPress(handle: Long, key: String, modifiers: Int) {
+        sendEvent(
+            JSONObject()
+                .put("type", "keyPress")
+                .put("handle", handle)
+                .put("textValue", key)
+                .put("intValue", modifiers),
+        )
     }
 
     fun destroy() {

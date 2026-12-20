@@ -24,6 +24,30 @@ public struct KeyPressEvent: Equatable, Hashable, Sendable {
     }
 }
 
+public extension KeyEquivalent {
+    /// Decodes a backend wire key name (e.g. `"return"`, `"escape"`, `"upArrow"`, `"a"`) into a `KeyEquivalent`.
+    nonisolated static func fromWireName(_ raw: String) -> KeyEquivalent? {
+        switch raw {
+        case "return", "enter", "\r", "\n": return .return
+        case "escape", "esc", "\u{1B}": return .escape
+        case "tab", "\t": return .tab
+        case "space", " ": return .space
+        case "delete", "backspace", "\u{7F}": return .delete
+        case "upArrow", "up", "ArrowUp": return .upArrow
+        case "downArrow", "down", "ArrowDown": return .downArrow
+        case "leftArrow", "left", "ArrowLeft": return .leftArrow
+        case "rightArrow", "right", "ArrowRight": return .rightArrow
+        case "home", "Home": return .home
+        case "end", "End": return .end
+        case "pageUp", "PageUp": return .pageUp
+        case "pageDown", "PageDown": return .pageDown
+        case "clear": return .clear
+        default:
+            return raw.count == 1 ? KeyEquivalent(raw.first!) : nil
+        }
+    }
+}
+
 public typealias KeyPress = KeyPressEvent
 
 public enum KeyPressResult: Equatable, Hashable, Sendable {
@@ -137,6 +161,7 @@ public struct HoverModifierView<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
+        props.gestureKind = "keyPress"
         modifiers.applying(to: &props, environment: environment)
 
         let hoverAction = action
@@ -172,6 +197,7 @@ public struct KeyPressModifierView<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
+        props.gestureKind = "keyPress"
         modifiers.applying(to: &props, environment: environment)
 
         let keyAction = action

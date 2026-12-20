@@ -13,6 +13,8 @@ public interface ITepWinUIEventSink
     void SendFocusChanged(ulong handle, bool isFocused);
     void SendDrop(ulong handle, IReadOnlyList<string> items) { }
     void SendHoverChanged(ulong handle, bool isHovered) { }
+    void SendLongPress(ulong handle) { }
+    void SendKeyPress(ulong handle, string key, int modifiers = 0) { }
 }
 
 /// <summary>
@@ -173,6 +175,14 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// <summary>A drag entered or left a .dropDestination view (its isTargeted binding).</summary>
     public void SendHoverChanged(ulong handle, bool isHovered) =>
         Dispatch(new { type = "hoverChanged", handle, boolValue = isHovered });
+
+    /// <summary>Long-press gesture fired on a .onLongPressGesture host.</summary>
+    public void SendLongPress(ulong handle) =>
+        Dispatch(new { type = "longPress", handle });
+
+    /// <summary>Hardware key press event fired on a .onKeyPress host.</summary>
+    public void SendKeyPress(ulong handle, string key, int modifiers = 0) =>
+        Dispatch(new { type = "keyPress", handle, textValue = key, intValue = modifiers });
 
     private void Dispatch(object payload)
     {

@@ -166,6 +166,10 @@ public sealed partial class TepWinUIRenderer
                 expander.Content = childElements.FirstOrDefault();
                 break;
 
+            case RefreshContainer refreshContainer:
+                refreshContainer.Content = childElements.FirstOrDefault();
+                break;
+
             case NavigationView navView:
                 if (parentNode.Kind == "tabView")
                 {
@@ -804,7 +808,7 @@ public sealed partial class TepWinUIRenderer
 
             case "group":
             {
-                // Transparent wrapper: onTapGesture / onLongPressGesture / refreshable.
+                // Transparent wrapper: onTapGesture / onLongPressGesture / refreshable / onKeyPress.
                 if (node.GestureKind == "tap")
                 {
                     var tapHost = new TepTapGestureHost(() =>
@@ -817,6 +821,61 @@ public sealed partial class TepWinUIRenderer
                         tapHost.Activate();
                     };
                     return tapHost;
+                }
+                if (node.GestureKind == "longPress")
+                {
+                    var longPressHost = new Grid { IsHoldingEnabled = true };
+                    longPressHost.Holding += (_, e) =>
+                    {
+                        if (!_isApplyingProperties && e.HoldingState == Microsoft.UI.Input.HoldingState.Started)
+                        {
+                            _events.SendLongPress(handle);
+                        }
+                    };
+                    longPressHost.RightTapped += (_, _) =>
+                    {
+                        if (!_isApplyingProperties) _events.SendLongPress(handle);
+                    };
+                    return longPressHost;
+                }
+                if (node.GestureKind == "refresh")
+                {
+                    var refreshHost = new RefreshContainer();
+                    refreshHost.RefreshRequested += (_, args) =>
+                    {
+                        var deferral = args.GetDeferral();
+                        try
+                        {
+                            if (!_isApplyingProperties) _events.SendClick(handle);
+                        }
+                        finally
+                        {
+                            deferral.Complete();
+                        }
+                    };
+                    refreshHost.KeyDown += (_, e) =>
+                    {
+                        if (!_isApplyingProperties && e.Key == VirtualKey.F5)
+                        {
+                            refreshHost.RequestRefresh();
+                            e.Handled = true;
+                        }
+                    };
+                    return refreshHost;
+                }
+                if (node.GestureKind == "keyPress")
+                {
+                    var keyHost = new Grid();
+                    keyHost.KeyDown += (_, e) =>
+                    {
+                        if (_isApplyingProperties) return;
+                        var wireKey = MapVirtualKeyToWireName(e.Key);
+                        if (wireKey is not null)
+                        {
+                            _events.SendKeyPress(handle, wireKey, CurrentKeyModifierMask());
+                        }
+                    };
+                    return keyHost;
                 }
                 return new Grid();
             }
@@ -1531,5 +1590,37 @@ public sealed partial class TepWinUIRenderer
         byte ToByte(string k, double fallback) =>
             (byte)Math.Clamp(Math.Round((c.TryGetProperty(k, out var v) ? v.GetDouble() : fallback) * 255.0), 0, 255);
         return Color.FromArgb(ToByte("opacity", 1.0), ToByte("red", 0.0), ToByte("green", 0.0), ToByte("blue", 0.0));
+    }
+
+    private static string? MapVirtualKeyToWireName(VirtualKey key) => key switch
+    {
+        VirtualKey.Enter => "return",
+        VirtualKey.Escape => "escape",
+        VirtualKey.Tab => "tab",
+        VirtualKey.Space => "space",
+        VirtualKey.Back or VirtualKey.Delete => "delete",
+        VirtualKey.Up => "upArrow",
+        VirtualKey.Down => "downArrow",
+        VirtualKey.Left => "leftArrow",
+        VirtualKey.Right => "rightArrow",
+        VirtualKey.Home => "home",
+        VirtualKey.End => "end",
+        VirtualKey.PageUp => "pageUp",
+        VirtualKey.PageDown => "pageDown",
+        >= VirtualKey.A and <= VirtualKey.Z => ((char)('a' + (key - VirtualKey.A))).ToString(),
+        >= VirtualKey.Number0 and <= VirtualKey.Number9 => ((char)('0' + (key - VirtualKey.Number0))).ToString(),
+        _ => null,
+    };
+
+    private static int CurrentKeyModifierMask()
+    {
+        var mask = 0;
+        var down = Windows.UI.Core.CoreVirtualKeyStates.Down;
+        if (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(down)) mask |= 1 << 0;
+        if (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(down)) mask |= 1 << 1;
+        if (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(down)) mask |= 1 << 2;
+        if (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.LeftWindows).HasFlag(down) ||
+            Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.RightWindows).HasFlag(down)) mask |= 1 << 3;
+        return mask;
     }
 }
