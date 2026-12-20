@@ -1980,6 +1980,83 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveTextEditorText(for: editor!) == "Shared SwiftUI notes")
     }
 
+    @Test("Apple Sample Code & Basic-Car-Maintenance APIs: ToggleStyle, SidebarCommands, CGAffineTransform, gridColumnAlignment, localized Text, TextField label, ForEach(Range<Int>), Codable split visibility (strata-ahb)")
+    func liveGTK4AppleSampleCodeParityAPIs() throws {
+        // 1. Codable NavigationSplitViewVisibility (Apple NavigationCookbook)
+        let encoded = try JSONEncoder().encode(NavigationSplitViewVisibility.doubleColumn)
+        let decoded = try JSONDecoder().decode(NavigationSplitViewVisibility.self, from: encoded)
+        #expect(decoded == .doubleColumn)
+
+        // 2. CGAffineTransform + applying (Apple ComposingCustomLayouts MyRadialLayout)
+        let rot = CGAffineTransform(rotationAngle: .pi / 2)
+        let rotated = CGPoint(x: 10, y: 0).applying(rot)
+        #expect(abs(rotated.x) < 1e-6)
+        #expect(abs(rotated.y - 10) < 1e-6)
+        let translated = CGPoint(x: 3, y: 4).applying(CGAffineTransform(translationX: 7, y: -2))
+        #expect(abs(translated.x - 10) < 1e-6 && abs(translated.y - 2) < 1e-6)
+
+        // 3. Standard Commands structs (Apple FocusCookbook)
+        #expect(SidebarCommands().asCommandDescriptors().isEmpty)
+        #expect(TextEditingCommands().asCommandDescriptors().isEmpty)
+        #expect(TextFormattingCommands().asCommandDescriptors().isEmpty)
+        #expect(ToolbarCommands().asCommandDescriptors().isEmpty)
+        #expect(InspectorCommands().asCommandDescriptors().isEmpty)
+
+        // 4. Custom ToggleStyle + ContentTransition.symbolEffect + gridColumnAlignment + ForEach(Range<Int>) + Text(..., comment:) + TextField(text:prompt:label:)
+        struct ChecklistStyle: ToggleStyle {
+            func makeBody(configuration: Configuration) -> some View {
+                Button {
+                    configuration.isOn.toggle()
+                } label: {
+                    Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle.dashed")
+                        .contentTransition(.symbolEffect)
+                }
+            }
+        }
+
+        struct SampleParityView: View {
+            @State private var checked = false
+            @State private var title = ""
+
+            var body: some View {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Maintenance Title", comment: "Localized label")
+                    TextField(text: $title, prompt: Text("Event title", comment: "Placeholder")) {
+                        Text("Title")
+                    }
+                    Toggle("Completed", isOn: $checked)
+                        .toggleStyle(ChecklistStyle())
+                    Grid(alignment: .leading) {
+                        ForEach(1..<4) { rank in
+                            GridRow {
+                                Text("Band \(rank)")
+                                    .gridColumnAlignment(.trailing)
+                                    .gridCellColumns(1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(SampleParityView())
+
+        let root = backend.currentRoot!
+        let band3 = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .text &&
+                backend.descriptor(for: $0)?.properties.text == "Band 3"
+        }
+        #expect(band3 != nil)
+        let field = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .textField &&
+                backend.descriptor(for: $0)?.properties.placeholder == "Event title"
+        }
+        #expect(field != nil)
+    }
+
     private func findFirstWidget(
         in backend: GTK4AdwaitaBackend,
         root: WidgetHandle,

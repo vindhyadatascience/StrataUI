@@ -235,6 +235,22 @@ public struct TextField: _BuiltinView {
         self.text = text
     }
 
+    nonisolated public init<Label: View>(
+        text: Binding<String>,
+        prompt: Text? = nil,
+        @ViewBuilder label: () -> Label
+    ) {
+        let built = label()
+        if let prompt {
+            self.placeholder = prompt.content
+        } else if let textLabel = built as? Text {
+            self.placeholder = textLabel.content
+        } else {
+            self.placeholder = ""
+        }
+        self.text = text
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
