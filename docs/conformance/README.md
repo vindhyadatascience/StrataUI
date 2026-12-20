@@ -28,6 +28,22 @@ entry point, so the same view runs on every target.
 
 The Showcase (`showcase`) and the counter demo (`demo`) are broader smoke scenarios.
 
+## Cross-Platform Compatibility Matrix (Theoretical × Empirical)
+
+See [COMPATIBILITY_MATRIX.md](COMPATIBILITY_MATRIX.md) for the automatically generated **Theoretical × Empirical** compatibility scorecard across Apple SwiftUI, Linux GTK4, Windows WinUI 3, and Android Jetpack Compose M3. It pairs objective **L0–L4** introspection of all canonical SwiftUI APIs (`Tools/compatibility/swiftui-surface.json`) against empirical call-site frequencies, ecosystem import boundaries, and live `swiftc -typecheck` results across 15 real-world Apple `samplecode.md` and community apps (`Tools/compatibility/corpus-manifest.json`).
+
+Re-generate locally with:
+
+```bash
+# Theoretical surface introspection (offline, <1s):
+python3 Tools/compatibility/audit-compatibility.py
+
+# Full Theoretical + Empirical corpus audit (with live swiftc typecheck):
+swift build --product SwiftUI --product Combine
+python3 Tools/compatibility/audit-compatibility.py --empirical --fetch \
+  --scratch-path .build --swiftc $(which swiftc)
+```
+
 ## Running the Linux GTK4 harness
 
 `GTK4Harness` opens every shared demo view inside a real `AdwWindow` under Xvfb, pumps `GMainLoop`
