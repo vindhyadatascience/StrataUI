@@ -1561,6 +1561,29 @@ public extension EnvironmentValues {
         get { self[RequestReviewActionKey.self] }
         set { self[RequestReviewActionKey.self] = newValue }
     }
+
+    var layoutDirection: LayoutDirection {
+        get { self[LayoutDirectionEnvironmentKey.self] }
+        set { self[LayoutDirectionEnvironmentKey.self] = newValue }
+    }
+
+    var isFocused: Bool {
+        get { self[IsFocusedEnvironmentKey.self] }
+        set { self[IsFocusedEnvironmentKey.self] = newValue }
+    }
+}
+
+public enum LayoutDirection: String, Equatable, Hashable, Sendable, CaseIterable {
+    case leftToRight
+    case rightToLeft
+}
+
+private struct LayoutDirectionEnvironmentKey: EnvironmentKey {
+    static let defaultValue: LayoutDirection = .leftToRight
+}
+
+private struct IsFocusedEnvironmentKey: EnvironmentKey {
+    static let defaultValue: Bool = false
 }
 
 // MARK: - Pass 6 SwiftUI Compatibility (ButtonStyle, ScrollPosition, Presentations, Glass, Chart AX)

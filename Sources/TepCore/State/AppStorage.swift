@@ -543,6 +543,16 @@ public struct SceneStorage<Value> {
         )
     }
 
+    nonisolated public init(wrappedValue: Value, _ key: String) where Value == Data {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: wrappedValue,
+            store: nil,
+            read: { $0.string(forKey: $1).flatMap { Data(base64Encoded: $0) } },
+            write: { $0.set($1.base64EncodedString(), forKey: $2) }
+        )
+    }
+
     nonisolated public init(wrappedValue: Value, _ key: String)
     where Value: RawRepresentable, Value.RawValue == String {
         self.location = AppStorageLocation(
@@ -621,6 +631,18 @@ public struct SceneStorage<Value> {
             read: { store, key in store.string(forKey: key).flatMap(URL.init(string:)) },
             write: { store, value, key in
                 if let value { store.set(value.absoluteString, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    nonisolated public init(_ key: String) where Value == Data? {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: nil,
+            read: { store, key in store.string(forKey: key).flatMap { Data(base64Encoded: $0) } },
+            write: { store, value, key in
+                if let value { store.set(value.base64EncodedString(), forKey: key) } else { store.removeValue(forKey: key) }
             }
         )
     }

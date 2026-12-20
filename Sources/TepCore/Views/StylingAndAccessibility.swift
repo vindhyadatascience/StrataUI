@@ -170,6 +170,11 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView {
 }
 
 public extension Shape {
+    nonisolated func inset(by amount: CGFloat) -> Self {
+        _ = amount
+        return self
+    }
+
     func stroke<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1) -> StrokedShapeView<Self> {
         StrokedShapeView(shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(lineWidth))
     }

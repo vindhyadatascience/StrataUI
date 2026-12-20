@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "description": "Curated empirical corpus of official Apple Sample Code and real-world open-source SwiftUI apps used to measure TepUI's drop-in compatibility, symbol usage frequency, ecosystem boundaries, and prioritized gap queue.",
+  "apps": [
+    {
+      "id": "apple-composing-custom-layouts",
+      "name": "ComposingCustomLayouts (Apple)",
+      "tier": "A-Apple",
+      "source_type": "apple_sample",
+      "slug": "composing-custom-layouts-with-swiftui",
+      "subdir": "CustomLayoutSample",
+      "category": "Layout, Grid & Custom Layout Protocol",
+      "notes": "Official Apple WWDC sample exercising Layout protocol, AnyLayout, Grid/GridRow, CGAffineTransform, and ForEach(Range<Int>)."
+    },
+    {
+      "id": "apple-focus-cookbook",
+      "name": "FocusCookbook (Apple)",
+      "tier": "A-Apple",
+      "source_type": "apple_sample",
+      "slug": "focus-cookbook-sample",
+      "subdir": "FocusCookbook",
+      "category": "Focus, Keyboard, Commands & NavigationSplitView",
+      "notes": "Official Apple WWDC sample exercising NavigationSplitView, CommandMenu, ToggleStyle, FocusState, KeyPress, LayoutDirection, and SceneStorage<Data?>."
+    },
+    {
+      "id": "apple-navigation-cookbook",
+      "name": "NavigationCookbook (Apple)",
+      "tier": "A-Apple",
+      "source_type": "apple_sample",
+      "slug": "bringing-robust-navigation-structure-to-your-swiftui-app",
+      "subdir": "NavigationCookbook",
+      "category": "NavigationStack, SplitView & Codable Paths",
+      "notes": "Official Apple WWDC sample exercising 2-col/3-col NavigationSplitView, NavigationPath Codable persistence, and NavigationStack routing."
+    },
+    {
+      "id": "apple-building-mac-app",
+      "name": "BuildingAGreatMacApp / GardenApp (Apple)",
+      "tier": "A-Apple",
+      "source_type": "apple_sample",
+      "slug": "building-a-great-mac-app-with-swiftui",
+      "subdir": "Session2/Part2-End/GardenApp",
+      "category": "macOS Desktop Table, Sidebar, Commands & Settings",
+      "notes": "Official Apple desktop SwiftUI sample with Table, OutlineGroup/DisclosureGroup, Settings scene, Commands, and FocusedValues."
+    },
+    {
+      "id": "apple-managing-model-data",
+      "name": "ManagingModelData (Apple)",
+      "tier": "A-Apple",
+      "source_type": "apple_sample",
+      "slug": "managing-model-data-in-your-app",
+      "subdir": "",
+      "category": "@Observable, @Bindable & @Environment",
+      "notes": "Official Apple Observation framework sample."
+    },
+    {
+      "id": "apple-food-truck",
+      "name": "FoodTruckKit (Apple)",
+      "tier": "A-Apple",
+      "source_type": "git",
+      "repo": "https://github.com/apple/sample-food-truck.git",
+      "subdir": "FoodTruckKit/Sources",
+      "category": "Canvas, TimelineView, Custom Layout & .xcassets",
+      "notes": "Official Apple multiplatform flagship kit exercising TimelineView, Canvas transforms/gradients, .xcassets, and DiagonalDonutStackLayout."
+    },
+    {
+      "id": "apple-destination-video",
+      "name": "DestinationVideo (Apple)",
+      "tier": "A-Apple",
+      "source_type": "apple_sample",
+      "slug": "enhancing-your-app-content-with-tab-navigation",
+      "subdir": "",
+      "category": "Modern Tab / TabSection & SidebarAdaptable",
+      "notes": "Official Apple iOS 18/macOS 15 Tab navigation sample."
+    },
+    {
+      "id": "apple-landmarks-liquid-glass",
+      "name": "Landmarks Liquid Glass (Apple)",
+      "tier": "A-Apple",
+      "source_type": "apple_sample",
+      "slug": "landmarks-building-an-app-with-liquid-glass",
+      "subdir": "",
+      "category": "Modern SwiftUI Glass, Badges & Navigation",
+      "notes": "Official Apple modern SwiftUI styling & navigation sample."
+    },
+    {
+      "id": "community-todo-mvvm",
+      "name": "TodoListMVVM (SwiftfulThinking)",
+      "tier": "B-Community",
+      "source_type": "git",
+      "repo": "https://github.com/SwiftfulThinking/SwiftUI-Todo-List-MVVM-UserDefaults.git",
+      "subdir": "TodoList",
+      "category": "Classic MVVM, EditButton, onDelete/onMove & Alert",
+      "notes": "Widely taught SwiftUI MVVM app with ObservableObject, UserDefaults, EditButton, onDelete, onMove, legacy Alert, and presentationMode."
+    },
+    {
+      "id": "community-hacker-news",
+      "name": "HackerNews (matteom)",
+      "tier": "B-Community",
+      "source_type": "git",
+      "repo": "https://github.com/matteom/HackerNews.git",
+      "subdir": "HackerNews",
+      "category": "@Observable Async Networking & List",
+      "notes": "Modern @Observable + URLSession .task news reader with ZStack badges and Date relative formatting."
+    },
+    {
+      "id": "community-nav-multiplatform",
+      "name": "NavMultiplatform (tunds)",
+      "tier": "B-Community",
+      "source_type": "git",
+      "repo": "https://github.com/tunds/SwiftUI-Navigation-Multiplatform-Example.git",
+      "subdir": "Project/Introduction to NavigationStack",
+      "category": "Multi-Screen SplitView, LazyVGrid & Router",
+      "notes": "32-file multiplatform food ordering app with 2-col/3-col NavigationSplitView, LazyVGrid cards, NavigationRouter, and cart sheet."
+    },
+    {
+      "id": "community-github-users",
+      "name": "GithubUsers (meetAhmed)",
+      "tier": "B-Community",
+      "source_type": "git",
+      "repo": "https://github.com/meetAhmed/GithubUsers-iOS-SwiftUI.git",
+      "subdir": "GithubUsers App/GithubUsers App",
+      "category": "REST Client, AsyncImage & Search",
+      "notes": "19-file GitHub REST client using AsyncImage, CircularProgressViewStyle, topBarLeading toolbar, and detail navigation."
+    },
+    {
+      "id": "community-basic-car-maintenance",
+      "name": "Basic-Car-Maintenance (mikaelacaron)",
+      "tier": "B-Community",
+      "source_type": "git",
+      "repo": "https://github.com/mikaelacaron/Basic-Car-Maintenance.git",
+      "subdir": "Basic-Car-Maintenance/Shared",
+      "category": "Localized Forms, Pickers & Firebase Boundary",
+      "notes": "Real open-source App Store app exercising localized Text(..., comment:), TextField(text:prompt:label:), Form/Picker, and Firebase/WidgetKit boundaries."
+    },
+    {
+      "id": "community-native-app-template",
+      "name": "NativeAppTemplate-Free-iOS",
+      "tier": "B-Community",
+      "source_type": "git",
+      "repo": "https://github.com/nativeapptemplate/NativeAppTemplate-Free-iOS.git",
+      "subdir": "NativeAppTemplate",
+      "category": "Large Production @Observable App (130+ Portable Files)",
+      "notes": "Large production template app using @Observable, localized strings, TabView, forms, networking, and clean repository layering."
+    },
+    {
+      "id": "inrepo-dropin-sample",
+      "name": "DropInSwiftUISample (TepUI)",
+      "tier": "C-InRepo",
+      "source_type": "local",
+      "subdir": "Examples/DropInSwiftUISample",
+      "category": "Zero-#if Cross-Platform Canonical Stress Screen",
+      "notes": "In-repo zero-#if vanilla import SwiftUI stress screen covering controls, forms, split view, table, sheets, popovers, inspector, and storage."
+    }
+  ]
+}

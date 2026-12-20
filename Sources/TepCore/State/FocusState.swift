@@ -133,6 +133,11 @@ public extension View {
         )
     }
 
+    nonisolated func focusEffectDisabled(_ disabled: Bool = true) -> Self {
+        _ = disabled
+        return self
+    }
+
     func focused<Value: Hashable>(
         _ binding: FocusState<Value>.Binding,
         equals value: Value
