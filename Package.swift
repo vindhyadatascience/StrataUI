@@ -90,6 +90,21 @@ var packageTargets: [Target] = [
         name: "TepCoreGraphics",
         path: "Sources/TepCoreGraphics"
     ),
+    // Cross-platform high-value UIKit & AppKit shims. Deliberately named `TepUIKit` / `TepAppKit`
+    // (NOT `UIKit` / `AppKit`) so SwiftPM's shared build output directory never causes
+    // `#if canImport(UIKit)` / `#if canImport(AppKit)` to flip `true` on Linux, Windows, or Android.
+    // Legacy single-platform targets that literally `import UIKit` / `import AppKit` for the
+    // supported subset can opt in per-target via `-module-alias UIKit=TepUIKit` or `AppKit=TepAppKit`.
+    .target(
+        name: "TepUIKit",
+        dependencies: ["TepCore", "TepCoreGraphics"],
+        path: "Sources/TepUIKit"
+    ),
+    .target(
+        name: "TepAppKit",
+        dependencies: ["TepCore", "TepCoreGraphics"],
+        path: "Sources/TepAppKit"
+    ),
     // Platform-agnostic SwiftUI API surface, declarative-to-imperative reconciler,
     // state/observation tracking, layout solver, and headless MockBackend.
     .target(
@@ -246,25 +261,6 @@ if includeSwiftUIShim {
             path: "Sources/CoreTransferableShim"
         )
     )
-    // Opt-in high-value UIKit & AppKit drop-in shims for legacy single-platform files that
-    // literally `import UIKit` or `import AppKit` for common SwiftUI-adjacent helpers
-    // (UIImage/NSImage, UIColor/NSColor, UIFont/NSFont, BezierPath, Haptics, Pasteboard,
-    // NSWorkspace). Intentionally NOT depended on by `TepUI` or `SwiftUI` so multiplatform
-    // `#if canImport(UIKit)` / `#if canImport(AppKit)` guards stay `false` by default.
-    packageTargets.append(
-        .target(
-            name: "UIKit",
-            dependencies: ["TepCore", "TepCoreGraphics"],
-            path: "Sources/UIKitShim"
-        )
-    )
-    packageTargets.append(
-        .target(
-            name: "AppKit",
-            dependencies: ["TepCore", "TepCoreGraphics"],
-            path: "Sources/AppKitShim"
-        )
-    )
 }
 
 #if os(Linux)
@@ -301,6 +297,8 @@ var packageProducts: [Product] = [
     .library(name: "TepUniformTypeIdentifiers", targets: ["TepUniformTypeIdentifiers"]),
     .library(name: "TepOSLog", targets: ["TepOSLog"]),
     .library(name: "TepCoreGraphics", targets: ["TepCoreGraphics"]),
+    .library(name: "TepUIKit", targets: ["TepUIKit"]),
+    .library(name: "TepAppKit", targets: ["TepAppKit"]),
     .library(name: "TepCore", targets: ["TepCore"]),
     .library(name: "TepAdaptive", targets: ["TepAdaptive"]),
     .library(name: "TepWinUI", targets: ["TepWinUI"]),
@@ -318,8 +316,6 @@ if includeSwiftUIShim {
     packageProducts.append(.library(name: "os", targets: ["os"]))
     packageProducts.append(.library(name: "CoreGraphics", targets: ["CoreGraphics"]))
     packageProducts.append(.library(name: "CoreTransferable", targets: ["CoreTransferable"]))
-    packageProducts.append(.library(name: "UIKit", targets: ["UIKit"]))
-    packageProducts.append(.library(name: "AppKit", targets: ["AppKit"]))
 }
 
 let package = Package(

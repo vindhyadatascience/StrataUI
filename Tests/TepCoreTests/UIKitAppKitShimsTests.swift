@@ -159,4 +159,22 @@ struct UIKitAppKitShimsTests {
         #expect(NSPasteboard.general.string(forType: .string) == "mac-clip")
     }
     #endif
+
+    #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+    @Test("Non-Apple targets keep canImport(UIKit) and canImport(AppKit) false by default")
+    func nonAppleTargetsKeepCanImportClean() {
+        #if canImport(UIKit)
+        let hasUIKit = true
+        #else
+        let hasUIKit = false
+        #endif
+        #if canImport(AppKit)
+        let hasAppKit = true
+        #else
+        let hasAppKit = false
+        #endif
+        #expect(hasUIKit == false)
+        #expect(hasAppKit == false)
+    }
+    #endif
 }
