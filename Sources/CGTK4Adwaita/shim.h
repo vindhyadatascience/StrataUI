@@ -1369,9 +1369,7 @@ static inline void tepui_adw_dialog_simulate_close(GtkWidget *dialog) {
     if (!dialog) return;
     g_object_ref(G_OBJECT(dialog));
     tepui_adw_dialog_clear_focus(dialog);
-    if (!adw_dialog_close(ADW_DIALOG(dialog))) {
-        adw_dialog_force_close(ADW_DIALOG(dialog));
-    }
+    adw_dialog_close(ADW_DIALOG(dialog));
     while (g_main_context_pending(NULL)) {
         g_main_context_iteration(NULL, FALSE);
     }
