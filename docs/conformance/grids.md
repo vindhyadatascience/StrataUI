@@ -37,10 +37,10 @@ Per-form-factor notes:
 | `grid.table.columns` | pass | pass | not run | not run |
 | `grid.table.select` | pass | pass (tableRow click) | not run | not run |
 | `grid.table.sort` | pass | pass (clickable headers + indicator) | not run | not run |
-| `table.window` | pass | not run | not run | not run |
-| `table.keyboard` | pass | not run | not run | not run |
-| `table.columns` | pass | not run | not run | not run |
-| `table.width` | pass | not run | not run | not run |
+| `table.window` | pass | pass (verified on device; scrolled to Item 95–101 over 1,000 rows) | not run | not run |
+| `table.keyboard` | pass | not applicable on phone (row tap selection verified) | not run | not run |
+| `table.columns` | pass | pass (verified on device; Columns menu toggles `Kind`) | not run | not run |
+| `table.width` | pass | pass (verified on device; fixed `Size` 90dp width) | not run | not run |
 
 For backends: `LazyVGrid`/`LazyHGrid` now send `gridColumnSpecs` (one entry per `GridItem`:
 `fixed:<n>`, `flexible:<min>:<max>`, `adaptive:<min>:<max>`, where `inf` means unbounded). `Grid`

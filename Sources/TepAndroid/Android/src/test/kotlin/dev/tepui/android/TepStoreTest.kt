@@ -392,93 +392,68 @@ class TepStoreTest {
     @Test
     fun resolvesEverySemanticSymbolMaterialIconAndFallsBackToHelpOutline() {
         val allSymbolMaterialNames = listOf(
-            "abc", "ac_unit", "accessibility", "accessibility_new", "account_balance",
-            "account_box", "account_circle", "add", "add_box", "add_ic_call",
-            "add_link", "add_photo_alternate", "add_shopping_cart", "admin_panel_settings", "air",
-            "alarm", "alarm_on", "album", "all_inbox", "all_inclusive",
-            "alternate_email", "apartment", "apps", "archive", "arrow_back",
-            "arrow_circle_left", "arrow_circle_right", "arrow_circle_up", "arrow_downward", "arrow_forward",
-            "arrow_upward", "article", "assignment", "attach_file", "attach_money",
-            "auto_awesome", "auto_fix_high", "auto_fix_normal", "backspace", "badge",
-            "balance", "bar_chart", "battery_2_bar", "battery_4_bar", "battery_6_bar",
-            "battery_charging_full", "battery_full", "beach_access", "bed", "block",
-            "bolt", "book", "bookmark", "bookmark_border", "border_color",
-            "brush", "bug_report", "build", "cake", "calculate",
-            "calendar_month", "calendar_today", "call", "call_end", "call_made",
-            "call_merge", "call_received", "call_split", "cameraswitch", "campaign",
-            "cancel", "card_giftcard", "cast", "cast_connected", "center_focus_strong",
-            "change_history", "chat_bubble_outline", "check", "check_box", "check_box_outline_blank",
-            "check_circle", "checklist", "chevron_left", "chevron_right", "circle",
-            "close", "closed_caption", "cloud", "cloud_download", "cloud_upload",
-            "code", "colorize", "comment", "compare_arrows", "confirmation_number",
-            "content_copy", "content_cut", "content_paste", "contrast", "create",
-            "create_new_folder", "credit_card", "crop", "currency_pound", "currency_yen",
-            "dark_mode", "data_array", "data_object", "delete", "description",
-            "desktop_windows", "diamond", "directions_bike", "directions_boat", "directions_bus",
-            "directions_car", "directions_run", "directions_transit", "directions_walk", "disabled_by_default",
-            "dns", "dock", "download", "drafts", "drag_handle",
-            "draw", "eco", "edit", "edit_note", "emoji_events",
-            "error_outline", "euro", "event_available", "expand_less", "expand_more",
-            "explore", "exposure", "extension", "face", "fact_check",
-            "favorite", "favorite_border", "feedback", "festival", "fiber_manual_record",
-            "file_download", "file_upload", "filter_7", "filter_8", "filter_9",
-            "filter_drama", "filter_list", "filter_none", "filter_vintage", "find_in_page",
-            "fingerprint", "flag", "flash_off", "flashlight_off", "flashlight_on",
-            "flight", "flight_land", "flight_takeoff", "folder", "folder_off",
-            "folder_shared", "folder_special", "folder_zip", "format_align_center", "format_align_justify",
-            "format_align_left", "format_align_right", "format_bold", "format_indent_decrease", "format_indent_increase",
-            "format_italic", "format_list_bulleted", "format_list_numbered", "format_quote", "format_size",
-            "format_underlined", "forum", "forward", "forward_10", "forward_30",
-            "front_hand", "fullscreen", "fullscreen_exit", "functions", "gesture",
-            "gpp_bad", "gps_fixed", "grain", "graphic_eq", "grid_view",
-            "group", "groups", "headphones", "healing", "height",
-            "help_outline", "hexagon", "history", "home", "hourglass_empty",
-            "hourglass_top", "hub", "image", "inbox", "indeterminate_check_box",
-            "info", "inventory_2", "key", "keyboard", "keyboard_command_key",
-            "keyboard_double_arrow_down", "keyboard_double_arrow_left", "keyboard_double_arrow_right", "keyboard_double_arrow_up", "keyboard_option_key",
-            "label", "lan", "landscape", "language", "laptop",
-            "layers", "lens", "library_books", "light", "light_mode",
-            "lightbulb", "link", "list_alt", "live_help", "local_cafe",
-            "local_fire_department", "local_gas_station", "location_off", "lock", "lock_open",
-            "login", "logout", "looks_3", "looks_4", "looks_5",
-            "looks_6", "looks_one", "looks_two", "luggage", "mail",
-            "map", "mark_email_unread", "medical_services", "medication", "memory",
-            "menu", "menu_book", "mic", "mic_off", "mode_fan_off",
-            "monitor_heart", "more_horiz", "motion_photos_on", "mouse", "move_to_inbox",
-            "movie", "music_note", "navigation", "near_me", "newspaper",
-            "nights_stay", "north_east", "north_west", "note_add", "notifications",
-            "notifications_active", "notifications_off", "open_in_new", "outbox", "paid",
-            "palette", "park", "pause", "pause_circle", "payments",
-            "pentagon", "person", "person_add", "person_off", "person_remove",
-            "pets", "photo_camera", "photo_library", "piano", "picture_in_picture",
-            "picture_in_picture_alt", "pie_chart", "pin", "place", "play_arrow",
-            "play_circle", "podcasts", "post_add", "power", "power_settings_new",
-            "print", "psychology", "public", "push_pin", "qr_code",
-            "qr_code_scanner", "queue_music", "radio", "radio_button_unchecked", "record_voice_over",
-            "redo", "refresh", "remove", "repeat", "replay",
-            "replay_10", "replay_30", "reply", "report", "restaurant",
-            "rotate_left", "rotate_right", "router", "save", "scanner",
-            "schedule", "school", "science", "search", "security",
-            "select_all", "self_improvement", "sell", "send", "sentiment_satisfied",
-            "settings", "settings_applications", "share", "shield", "shopping_bag",
-            "shopping_cart", "show_chart", "shuffle", "signpost", "skip_next",
-            "skip_previous", "smartphone", "sms", "south_east", "south_west",
-            "space_bar", "speaker", "speed", "splitscreen", "sports_esports",
-            "star", "star_border", "sticky_note_2", "stop", "stop_circle",
-            "storage", "storefront", "straighten", "strikethrough_s", "subject",
-            "subtitles", "swap_horiz", "swap_vert", "sync", "sync_alt",
-            "table_chart", "tablet", "tag", "terminal", "text_fields",
-            "thermostat", "thumb_down", "thumb_up", "thunderstorm", "timeline",
-            "timer", "tornado", "touch_app", "tour", "tty",
-            "tune", "tv", "umbrella", "undo", "unfold_more",
-            "upload", "upload_file", "usb", "vaccines", "verified",
-            "verified_user", "video_call", "videocam", "videocam_off", "view_agenda",
-            "view_column", "view_in_ar", "view_sidebar", "view_stream", "visibility",
-            "visibility_off", "voicemail", "volume_down", "volume_off", "volume_up",
-            "vpn_key", "vpn_lock", "wallet", "warning", "watch",
-            "water_drop", "waving_hand", "wb_cloudy", "wb_twilight", "web",
-            "web_asset", "weekend", "wifi", "wifi_off", "work",
-            "workspace_premium", "workspaces", "zoom_in", "zoom_out",
+            "abc", "ac_unit", "accessibility", "accessibility_new", "account_balance", "account_box", "account_circle", "add",
+            "add_box", "add_ic_call", "add_link", "add_photo_alternate", "add_shopping_cart", "add_to_queue", "admin_panel_settings", "air",
+            "alarm", "alarm_on", "album", "all_inbox", "all_inclusive", "alternate_email", "apartment", "apps",
+            "archive", "arrow_back", "arrow_circle_left", "arrow_circle_right", "arrow_circle_up", "arrow_downward", "arrow_forward", "arrow_upward",
+            "article", "aspect_ratio", "assignment", "attach_file", "attach_money", "auto_awesome", "auto_fix_high", "auto_fix_normal",
+            "backpack", "backspace", "badge", "balance", "bar_chart", "battery_0_bar", "battery_2_bar", "battery_4_bar",
+            "battery_6_bar", "battery_charging_full", "battery_full", "beach_access", "bed", "block", "bolt", "book",
+            "bookmark", "bookmark_border", "bookmark_remove", "border_color", "brush", "bug_report", "build", "cake",
+            "calculate", "calendar_month", "calendar_today", "call", "call_end", "call_made", "call_merge", "call_received",
+            "call_split", "cameraswitch", "campaign", "cancel", "card_giftcard", "casino", "cast", "cast_connected",
+            "center_focus_strong", "center_focus_weak", "change_history", "chat", "chat_bubble_outline", "check", "check_box", "check_box_outline_blank",
+            "check_circle", "checklist", "chevron_left", "chevron_right", "circle", "close", "closed_caption", "cloud",
+            "cloud_download", "cloud_sync", "cloud_upload", "code", "colorize", "comment", "compare_arrows", "confirmation_number",
+            "content_copy", "content_cut", "content_paste", "contrast", "create", "create_new_folder", "credit_card", "crop",
+            "crop_landscape", "crop_portrait", "crop_rotate", "currency_pound", "currency_yen", "dark_mode", "data_array", "data_object",
+            "delete", "description", "desktop_windows", "dialpad", "diamond", "directions_bike", "directions_boat", "directions_bus",
+            "directions_car", "directions_run", "directions_transit", "directions_walk", "disabled_by_default", "dns", "do_not_touch", "dock",
+            "download", "drafts", "drag_handle", "draw", "eco", "edit", "edit_note", "eject",
+            "electric_scooter", "emoji_events", "error_outline", "euro", "ev_station", "event_available", "event_busy", "exit_to_app",
+            "expand_less", "expand_more", "explore", "exposure", "extension", "face", "fact_check", "favorite",
+            "favorite_border", "feedback", "festival", "fiber_manual_record", "file_download", "file_upload", "filter_7", "filter_8",
+            "filter_9", "filter_drama", "filter_frames", "filter_list", "filter_none", "filter_vintage", "find_in_page", "fingerprint",
+            "flag", "flash_off", "flashlight_off", "flashlight_on", "flight", "flight_land", "flight_takeoff", "flutter_dash",
+            "folder", "folder_off", "folder_shared", "folder_special", "folder_zip", "format_align_center", "format_align_justify", "format_align_left",
+            "format_align_right", "format_bold", "format_indent_decrease", "format_indent_increase", "format_italic", "format_list_bulleted", "format_list_numbered", "format_quote",
+            "format_size", "format_underlined", "forum", "forward", "forward_10", "forward_30", "forward_to_inbox", "front_hand",
+            "fullscreen", "fullscreen_exit", "functions", "gesture", "gpp_bad", "gpp_maybe", "gps_fixed", "grain",
+            "graphic_eq", "grid_view", "group", "groups", "headphones", "healing", "heart_broken", "height",
+            "help_outline", "hexagon", "history", "home", "hourglass_bottom", "hourglass_empty", "hourglass_top", "hub",
+            "image", "inbox", "indeterminate_check_box", "info", "inventory_2", "key", "keyboard", "keyboard_capslock",
+            "keyboard_command_key", "keyboard_control_key", "keyboard_double_arrow_down", "keyboard_double_arrow_left", "keyboard_double_arrow_right", "keyboard_double_arrow_up", "keyboard_hide", "keyboard_option_key",
+            "keyboard_return", "label", "label_off", "lan", "landscape", "language", "laptop", "layers",
+            "lens", "library_books", "light", "light_mode", "lightbulb", "link", "list_alt", "live_help",
+            "local_cafe", "local_fire_department", "local_gas_station", "local_parking", "local_shipping", "location_off", "lock", "lock_open",
+            "login", "logout", "looks_3", "looks_4", "looks_5", "looks_6", "looks_one", "looks_two",
+            "luggage", "mail", "manage_accounts", "map", "mark_email_unread", "medical_services", "medication", "memory",
+            "menu", "menu_book", "mic", "mic_off", "military_tech", "mode_fan_off", "monitor_heart", "more_horiz",
+            "motion_photos_on", "mouse", "move_to_inbox", "movie", "music_note", "navigation", "near_me", "newspaper",
+            "nights_stay", "north", "north_east", "north_west", "note_add", "notifications", "notifications_active", "notifications_off",
+            "open_in_new", "outbox", "paid", "palette", "park", "pause", "pause_circle", "pause_presentation",
+            "payments", "pentagon", "percent", "person", "person_add", "person_off", "person_remove", "pets",
+            "phone_in_talk", "photo_camera", "photo_library", "piano", "picture_in_picture", "picture_in_picture_alt", "pie_chart", "pin",
+            "place", "play_arrow", "play_circle", "playlist_add_check", "podcasts", "post_add", "power", "power_settings_new",
+            "present_to_all", "print", "psychology", "public", "push_pin", "qr_code", "qr_code_scanner", "queue_music",
+            "radio", "radio_button_unchecked", "receipt", "record_voice_over", "redo", "refresh", "remove", "remove_shopping_cart",
+            "repeat", "repeat_one", "replay", "replay_10", "replay_30", "reply", "report", "restaurant",
+            "rotate_left", "rotate_right", "router", "save", "scanner", "scatter_plot", "schedule", "school",
+            "science", "screen_lock_rotation", "search", "security", "select_all", "self_improvement", "sell", "send",
+            "sentiment_satisfied", "set_meal", "settings", "settings_applications", "share", "shield", "shopping_bag", "shopping_basket",
+            "shopping_cart", "show_chart", "shuffle", "signal_cellular_alt", "signal_wifi_off", "signpost", "sim_card", "skip_next",
+            "skip_previous", "smart_display", "smartphone", "sms", "south_east", "south_west", "space_bar", "speaker",
+            "speed", "splitscreen", "sports_esports", "star", "star_border", "star_half", "sticky_note_2", "stop",
+            "stop_circle", "storage", "storefront", "straighten", "strikethrough_s", "subject", "subtitles", "swap_horiz",
+            "swap_vert", "sync", "sync_alt", "table_chart", "table_view", "tablet", "tag", "terminal",
+            "text_fields", "theater_comedy", "thermostat", "thumb_down", "thumb_up", "thunderstorm", "timeline", "timer",
+            "tornado", "touch_app", "tour", "transform", "trending_down", "trending_flat", "tty", "tune",
+            "tv", "u_turn_left", "u_turn_right", "umbrella", "undo", "unfold_more", "upload", "upload_file",
+            "usb", "vaccines", "verified", "verified_user", "video_call", "video_chat", "videocam", "videocam_off",
+            "view_agenda", "view_column", "view_in_ar", "view_sidebar", "view_stream", "visibility", "visibility_off", "voicemail",
+            "volume_down", "volume_off", "volume_up", "vpn_key", "vpn_lock", "wallet", "warning", "watch",
+            "water_drop", "waving_hand", "wb_cloudy", "wb_sunny", "wb_twilight", "web", "web_asset", "weekend",
+            "wifi", "wifi_off", "work", "workspace_premium", "workspaces", "zoom_in", "zoom_out",
         )
 
         val fallbackIcon = Icons.AutoMirrored.Rounded.HelpOutline
@@ -703,5 +678,87 @@ class TepStoreTest {
         assertEquals("tepui-sample", store.nodes[83L]?.imageName)
         assertTrue(store.nodes[83L]?.imageResizable == true)
         assertEquals("fill", store.nodes[83L]?.imageContentMode)
+    }
+
+    @Test
+    fun parsesAnimationsFrameAlignmentDragDropAndTableColumns() {
+        val store = TepStore()
+        val batch = """
+        {
+          "abiVersion": 1,
+          "animationName": "easeInOut(0.4)",
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 90,
+              "widget": {
+                "kind": "text",
+                "text": "Card",
+                "width": 200.0,
+                "height": 60.0,
+                "paddingInsideFrame": true,
+                "frameHorizontalAlignment": "trailing",
+                "frameVerticalAlignment": "bottom",
+                "animationName": "easeInOut(0.4)",
+                "transitionName": "scale",
+                "dragPayload": "payload-1",
+                "acceptsDrop": true
+              }
+            },
+            {
+              "op": "create",
+              "handle": 91,
+              "widget": {
+                "kind": "table",
+                "columnTitles": ["Name", "Size"],
+                "tableColumnWidths": [0.0, 90.0],
+                "tableColumnMinWidths": [0.0, 60.0],
+                "tableColumnIDs": ["name", "size"],
+                "tableColumnTitles": ["Name", "Size"],
+                "tableColumnShown": [true, false],
+                "tableSelectionMode": "single",
+                "totalRowCount": 1000,
+                "visibleRowStart": 0,
+                "visibleRowEnd": 50
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+
+        store.applyMutationBatchJson(batch)
+        assertEquals("easeInOut(0.4)", store.lastBatchAnimationName)
+
+        val card = store.nodes[90L]!!
+        assertTrue(card.paddingInsideFrame)
+        assertEquals("trailing", card.frameHorizontalAlignment)
+        assertEquals("bottom", card.frameVerticalAlignment)
+        assertEquals("easeInOut(0.4)", card.animationName)
+        assertEquals("scale", card.transitionName)
+        assertEquals("payload-1", card.dragPayload)
+        assertTrue(card.acceptsDrop)
+
+        val table = store.nodes[91L]!!
+        assertEquals(listOf(0f, 90f), table.tableColumnWidths)
+        assertEquals(listOf(0f, 60f), table.tableColumnMinWidths)
+        assertEquals(listOf("name", "size"), table.tableColumnIDs)
+        assertEquals(listOf("Name", "Size"), table.tableColumnTitles)
+        assertEquals(listOf(true, false), table.tableColumnShown)
+        assertEquals("single", table.tableSelectionMode)
+        assertEquals(1000, table.totalRowCount)
+        assertEquals(0, table.visibleRowStart)
+        assertEquals(50, table.visibleRowEnd)
+
+        assertEquals(0, parseAnimationDurationMs(null))
+        assertEquals(400, parseAnimationDurationMs("easeInOut(0.4)"))
+        assertEquals(1000, parseAnimationDurationMs("linear(1.0)"))
+        assertEquals(600, parseAnimationDurationMs("spring(0.6,0.2)"))
+        assertEquals(500, parseAnimationDurationMs("spring"))
+        assertEquals(350, parseAnimationDurationMs("default"))
+
+        assertEquals(androidx.compose.ui.Alignment.Center, resolveFrameAlignment(null, null))
+        assertEquals(androidx.compose.ui.Alignment.TopStart, resolveFrameAlignment("leading", "top"))
+        assertEquals(androidx.compose.ui.Alignment.BottomEnd, resolveFrameAlignment("trailing", "bottom"))
+        assertEquals(androidx.compose.ui.Alignment.CenterStart, resolveFrameAlignment("leading", "center"))
     }
 }

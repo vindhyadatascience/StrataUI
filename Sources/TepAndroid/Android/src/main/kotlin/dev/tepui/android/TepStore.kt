@@ -74,6 +74,9 @@ data class TepWidgetNode(
     val minLengthDp: Float? = null,
     val padding: TepInsets? = null,
     val paddingInsideBackground: Boolean = false,
+    val paddingInsideFrame: Boolean = false,
+    val frameHorizontalAlignment: String? = null,
+    val frameVerticalAlignment: String? = null,
     val toolbarPlacement: String? = null,
     val widthDp: Float? = null,
     val heightDp: Float? = null,
@@ -105,6 +108,8 @@ data class TepWidgetNode(
     val cornerRadiusDp: Float? = null,
     val shadowColor: TepColor? = null,
     val shadowRadiusDp: Float? = null,
+    val shadowXDp: Float? = null,
+    val shadowYDp: Float? = null,
     val opacity: Float = 1f,
     val isDisabled: Boolean = false,
     val isFocused: Boolean = false,
@@ -123,6 +128,15 @@ data class TepWidgetNode(
     val columnTitles: List<String> = emptyList(),
     val sortColumnIndex: Int? = null,
     val sortAscending: Boolean = true,
+    val tableColumnWidths: List<Float?> = emptyList(),
+    val tableColumnMinWidths: List<Float?> = emptyList(),
+    val tableColumnIDs: List<String> = emptyList(),
+    val tableColumnTitles: List<String> = emptyList(),
+    val tableColumnShown: List<Boolean> = emptyList(),
+    val tableSelectionMode: String? = null,
+    val totalRowCount: Int? = null,
+    val visibleRowStart: Int = 0,
+    val visibleRowEnd: Int = 0,
     val options: List<String> = emptyList(),
     val tabIcons: List<String> = emptyList(),
     val tabBadges: List<String> = emptyList(),
@@ -141,6 +155,10 @@ data class TepWidgetNode(
     val imageName: String? = null,
     val imageResizable: Boolean = false,
     val imageContentMode: String? = null,
+    val animationName: String? = null,
+    val transitionName: String? = null,
+    val dragPayload: String? = null,
+    val acceptsDrop: Boolean = false,
     val commandMenuRole: String? = null,
     val acceleratorKey: String? = null,
     val acceleratorModifiers: List<String> = emptyList(),
@@ -156,10 +174,12 @@ data class TepWidgetNode(
 class TepStore {
     val nodes = mutableStateMapOf<Long, TepWidgetNode>()
     var rootHandle by mutableStateOf<Long?>(null)
+    var lastBatchAnimationName by mutableStateOf<String?>(null)
 
     fun applyMutationBatchJson(json: String) {
         if (json.isBlank()) return
         val batch = JSONObject(json)
+        lastBatchAnimationName = batch.optStringOrNull("animationName")
         val mutations = batch.optJSONArray("mutations") ?: return
         for (i in 0 until mutations.length()) {
             val item = mutations.getJSONObject(i)
@@ -214,6 +234,35 @@ class TepStore {
         val cols = buildList {
             obj.optJSONArray("columnTitles")?.let { arr ->
                 for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }
+        val tableColWidths = buildList {
+            obj.optJSONArray("tableColumnWidths")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    add(if (arr.isNull(i)) null else arr.optDouble(i).toFloat())
+                }
+            }
+        }
+        val tableColMinWidths = buildList {
+            obj.optJSONArray("tableColumnMinWidths")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    add(if (arr.isNull(i)) null else arr.optDouble(i).toFloat())
+                }
+            }
+        }
+        val tableColIDs = buildList {
+            obj.optJSONArray("tableColumnIDs")?.let { arr ->
+                for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }
+        val tableColTitles = buildList {
+            obj.optJSONArray("tableColumnTitles")?.let { arr ->
+                for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }
+        val tableColShown = buildList {
+            obj.optJSONArray("tableColumnShown")?.let { arr ->
+                for (i in 0 until arr.length()) add(arr.optBoolean(i, true))
             }
         }
         val gridSpecs = buildList {
@@ -282,6 +331,9 @@ class TepStore {
             minLengthDp = if (obj.has("minLength")) obj.optDouble("minLength").toFloat() else null,
             padding = padding,
             paddingInsideBackground = obj.optBoolean("paddingInsideBackground", false),
+            paddingInsideFrame = obj.optBoolean("paddingInsideFrame", false),
+            frameHorizontalAlignment = obj.optStringOrNull("frameHorizontalAlignment"),
+            frameVerticalAlignment = obj.optStringOrNull("frameVerticalAlignment"),
             toolbarPlacement = obj.optStringOrNull("toolbarPlacement"),
             widthDp = if (obj.has("width")) obj.optDouble("width").toFloat() else null,
             heightDp = if (obj.has("height")) obj.optDouble("height").toFloat() else null,
@@ -313,6 +365,8 @@ class TepStore {
             cornerRadiusDp = if (obj.has("cornerRadius")) obj.optDouble("cornerRadius").toFloat() else null,
             shadowColor = parseColor(obj.optJSONObject("shadowColor")),
             shadowRadiusDp = if (obj.has("shadowRadius")) obj.optDouble("shadowRadius").toFloat() else null,
+            shadowXDp = if (obj.has("shadowX")) obj.optDouble("shadowX").toFloat() else null,
+            shadowYDp = if (obj.has("shadowY")) obj.optDouble("shadowY").toFloat() else null,
             opacity = obj.optDouble("opacity", 1.0).toFloat(),
             isDisabled = obj.optBoolean("isDisabled", false),
             isFocused = obj.optBoolean("isFocused", false),
@@ -331,6 +385,15 @@ class TepStore {
             columnTitles = cols,
             sortColumnIndex = if (obj.has("sortColumnIndex")) obj.optInt("sortColumnIndex") else null,
             sortAscending = obj.optBoolean("sortAscending", true),
+            tableColumnWidths = tableColWidths,
+            tableColumnMinWidths = tableColMinWidths,
+            tableColumnIDs = tableColIDs,
+            tableColumnTitles = tableColTitles,
+            tableColumnShown = tableColShown,
+            tableSelectionMode = obj.optStringOrNull("tableSelectionMode"),
+            totalRowCount = if (obj.has("totalRowCount")) obj.optInt("totalRowCount") else null,
+            visibleRowStart = obj.optInt("visibleRowStart", 0),
+            visibleRowEnd = obj.optInt("visibleRowEnd", 0),
             options = opts,
             tabIcons = tabIcons,
             tabBadges = tabBadges,
@@ -349,6 +412,10 @@ class TepStore {
             imageName = obj.optStringOrNull("imageName"),
             imageResizable = obj.optBoolean("imageResizable", false),
             imageContentMode = obj.optStringOrNull("imageContentMode"),
+            animationName = obj.optStringOrNull("animationName"),
+            transitionName = obj.optStringOrNull("transitionName"),
+            dragPayload = obj.optStringOrNull("dragPayload"),
+            acceptsDrop = obj.optBoolean("acceptsDrop", false),
             commandMenuRole = obj.optStringOrNull("commandMenuRole"),
             acceleratorKey = obj.optStringOrNull("acceleratorKey"),
             acceleratorModifiers = acceleratorModifiers,

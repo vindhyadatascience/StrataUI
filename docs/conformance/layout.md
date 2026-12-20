@@ -40,8 +40,8 @@ Also implied by the cases above, and checked on WinUI:
 | `layout.flexible.equal-max-width` | pass | pass (verified on device) | not run | not run |
 | `layout.spacer.min-length` | pass | pass (verified on device) | not run | not run |
 | `layout.spacer.push-footer` | pass | pass (verified on device) | not run | not run |
-| `layout.frame.center` | pass | not run | not run | not run |
-| `layout.frame.alignment` | pass | not run | not run | not run |
+| `layout.frame.center` | pass | pass (verified on device) | not run | not run |
+| `layout.frame.alignment` | pass | pass (verified on device) | not run | not run |
 
 WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). The Android
 columns are for the macOS session, which has the emulator and devices.

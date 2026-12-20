@@ -1283,3 +1283,23 @@ public func tepui_demo_create_android_styles_session() -> UInt64 {
         }
     } ?? 0
 }
+
+/// Creates a live Android Compose session hosting `TepMotionDemoView`.
+@_cdecl("tepui_demo_create_android_motion_session")
+public func tepui_demo_create_android_motion_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            TepMotionDemoView()
+        }
+    } ?? 0
+}
+
+/// Creates a live Android Compose session hosting `TepTableDemoView`.
+@_cdecl("tepui_demo_create_android_table_session")
+public func tepui_demo_create_android_table_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            TepTableDemoView()
+        }
+    } ?? 0
+}

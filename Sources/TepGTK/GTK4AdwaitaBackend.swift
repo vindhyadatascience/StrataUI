@@ -74,6 +74,12 @@ public enum GTK4StyleRenderer {
             declarations.append("box-shadow: \(sx)px \(sy)px \(sr)px \(sc);")
         }
 
+        if let animName = properties.animationName, !animName.isEmpty {
+            let ms = animationDurationMs(for: animName)
+            let timing = animName.hasPrefix("linear") ? "linear" : "ease-in-out"
+            declarations.append("transition: opacity \(ms)ms \(timing), background-color \(ms)ms \(timing), color \(ms)ms \(timing);")
+        }
+
         let cls = cssClass(for: handle)
         var blocks: [String] = []
         if !declarations.isEmpty {
@@ -84,6 +90,19 @@ public enum GTK4StyleRenderer {
             blocks.append(".\(cls):checked, .\(cls) highlight, .\(cls) progress { background-color: \(tintCSS); }")
         }
         return blocks.joined(separator: " ")
+    }
+
+    /// Parses a SwiftUI `Animation.name` string (e.g. `"easeInOut(0.4)"`, `"spring"`, `"default"`)
+    /// into a millisecond duration suitable for GTK4 CSS `transition:` rules.
+    public static func animationDurationMs(for animationName: String) -> Int {
+        if let openParen = animationName.firstIndex(of: "(") {
+            let afterParen = animationName[animationName.index(after: openParen)...]
+            let token = afterParen.prefix { $0.isNumber || $0 == "." }
+            if let seconds = Double(token), seconds > 0 {
+                return min(max(Int((seconds * 1000.0).rounded()), 50), 10_000)
+            }
+        }
+        return animationName.lowercased().contains("spring") ? 500 : 350
     }
 
     /// Classifies a SwiftUI `ToolbarItemPlacement` raw value into its GTK4 toolbar slot.

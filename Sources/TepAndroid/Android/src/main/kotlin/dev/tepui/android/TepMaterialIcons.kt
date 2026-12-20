@@ -10,11 +10,13 @@ import androidx.compose.material.icons.automirrored.rounded.CallMade
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.automirrored.rounded.CallReceived
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
@@ -22,8 +24,11 @@ import androidx.compose.material.icons.automirrored.rounded.FormatIndentDecrease
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentIncrease
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.Forward
+import androidx.compose.material.icons.automirrored.rounded.ForwardToInbox
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import androidx.compose.material.icons.automirrored.rounded.Label
+import androidx.compose.material.icons.automirrored.rounded.LabelOff
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.automirrored.rounded.LiveHelp
@@ -32,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Reply
@@ -39,8 +45,11 @@ import androidx.compose.material.icons.automirrored.rounded.RotateLeft
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.automirrored.rounded.StarHalf
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.automirrored.rounded.Subject
+import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.TrendingFlat
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
@@ -68,6 +77,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "add_link" -> Icons.Rounded.AddLink
     "add_photo_alternate" -> Icons.Rounded.AddPhotoAlternate
     "add_shopping_cart" -> Icons.Rounded.AddShoppingCart
+    "add_to_queue" -> Icons.Rounded.AddToQueue
     "admin_panel_settings" -> Icons.Rounded.AdminPanelSettings
     "air" -> Icons.Rounded.Air
     "alarm" -> Icons.Rounded.Alarm
@@ -87,16 +97,19 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "arrow_forward" -> Icons.AutoMirrored.Rounded.ArrowForward
     "arrow_upward" -> Icons.Rounded.ArrowUpward
     "article" -> Icons.AutoMirrored.Rounded.Article
+    "aspect_ratio" -> Icons.Rounded.AspectRatio
     "assignment" -> Icons.AutoMirrored.Rounded.Assignment
     "attach_file" -> Icons.Rounded.AttachFile
     "attach_money" -> Icons.Rounded.AttachMoney
     "auto_awesome" -> Icons.Rounded.AutoAwesome
     "auto_fix_high" -> Icons.Rounded.AutoFixHigh
     "auto_fix_normal" -> Icons.Rounded.AutoFixNormal
+    "backpack" -> Icons.Rounded.Backpack
     "backspace" -> Icons.AutoMirrored.Rounded.Backspace
     "badge" -> Icons.Rounded.Badge
     "balance" -> Icons.Rounded.Balance
     "bar_chart" -> Icons.Rounded.BarChart
+    "battery_0_bar" -> Icons.Rounded.Battery0Bar
     "battery_2_bar" -> Icons.Rounded.Battery2Bar
     "battery_4_bar" -> Icons.Rounded.Battery4Bar
     "battery_6_bar" -> Icons.Rounded.Battery6Bar
@@ -109,6 +122,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "book" -> Icons.Rounded.Book
     "bookmark" -> Icons.Rounded.Bookmark
     "bookmark_border" -> Icons.Rounded.BookmarkBorder
+    "bookmark_remove" -> Icons.Rounded.BookmarkRemove
     "border_color" -> Icons.Rounded.BorderColor
     "brush" -> Icons.Rounded.Brush
     "bug_report" -> Icons.Rounded.BugReport
@@ -127,10 +141,13 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "campaign" -> Icons.Rounded.Campaign
     "cancel" -> Icons.Rounded.Cancel
     "card_giftcard" -> Icons.Rounded.CardGiftcard
+    "casino" -> Icons.Rounded.Casino
     "cast" -> Icons.Rounded.Cast
     "cast_connected" -> Icons.Rounded.CastConnected
     "center_focus_strong" -> Icons.Rounded.CenterFocusStrong
+    "center_focus_weak" -> Icons.Rounded.CenterFocusWeak
     "change_history" -> Icons.Rounded.ChangeHistory
+    "chat" -> Icons.AutoMirrored.Rounded.Chat
     "chat_bubble_outline" -> Icons.Rounded.ChatBubbleOutline
     "check" -> Icons.Rounded.Check
     "check_box" -> Icons.Rounded.CheckBox
@@ -144,6 +161,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "closed_caption" -> Icons.Rounded.ClosedCaption
     "cloud" -> Icons.Rounded.Cloud
     "cloud_download" -> Icons.Rounded.CloudDownload
+    "cloud_sync" -> Icons.Rounded.CloudSync
     "cloud_upload" -> Icons.Rounded.CloudUpload
     "code" -> Icons.Rounded.Code
     "colorize" -> Icons.Rounded.Colorize
@@ -158,6 +176,9 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "create_new_folder" -> Icons.Rounded.CreateNewFolder
     "credit_card" -> Icons.Rounded.CreditCard
     "crop" -> Icons.Rounded.Crop
+    "crop_landscape" -> Icons.Rounded.CropLandscape
+    "crop_portrait" -> Icons.Rounded.CropPortrait
+    "crop_rotate" -> Icons.Rounded.CropRotate
     "currency_pound" -> Icons.Rounded.CurrencyPound
     "currency_yen" -> Icons.Rounded.CurrencyYen
     "dark_mode" -> Icons.Rounded.DarkMode
@@ -166,6 +187,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "delete" -> Icons.Rounded.Delete
     "description" -> Icons.Rounded.Description
     "desktop_windows" -> Icons.Rounded.DesktopWindows
+    "dialpad" -> Icons.Rounded.Dialpad
     "diamond" -> Icons.Rounded.Diamond
     "directions_bike" -> Icons.AutoMirrored.Rounded.DirectionsBike
     "directions_boat" -> Icons.Rounded.DirectionsBoat
@@ -176,6 +198,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "directions_walk" -> Icons.AutoMirrored.Rounded.DirectionsWalk
     "disabled_by_default" -> Icons.Rounded.DisabledByDefault
     "dns" -> Icons.Rounded.Dns
+    "do_not_touch" -> Icons.Rounded.DoNotTouch
     "dock" -> Icons.Rounded.Dock
     "download" -> Icons.Rounded.Download
     "drafts" -> Icons.Rounded.Drafts
@@ -184,10 +207,15 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "eco" -> Icons.Rounded.Eco
     "edit" -> Icons.Rounded.Edit
     "edit_note" -> Icons.Rounded.EditNote
+    "eject" -> Icons.Rounded.Eject
+    "electric_scooter" -> Icons.Rounded.ElectricScooter
     "emoji_events" -> Icons.Rounded.EmojiEvents
     "error_outline" -> Icons.Rounded.ErrorOutline
     "euro" -> Icons.Rounded.Euro
+    "ev_station" -> Icons.Rounded.EvStation
     "event_available" -> Icons.Rounded.EventAvailable
+    "event_busy" -> Icons.Rounded.EventBusy
+    "exit_to_app" -> Icons.AutoMirrored.Rounded.ExitToApp
     "expand_less" -> Icons.Rounded.ExpandLess
     "expand_more" -> Icons.Rounded.ExpandMore
     "explore" -> Icons.Rounded.Explore
@@ -206,6 +234,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "filter_8" -> Icons.Rounded.Filter8
     "filter_9" -> Icons.Rounded.Filter9
     "filter_drama" -> Icons.Rounded.FilterDrama
+    "filter_frames" -> Icons.Rounded.FilterFrames
     "filter_list" -> Icons.Rounded.FilterList
     "filter_none" -> Icons.Rounded.FilterNone
     "filter_vintage" -> Icons.Rounded.FilterVintage
@@ -218,6 +247,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "flight" -> Icons.Rounded.Flight
     "flight_land" -> Icons.Rounded.FlightLand
     "flight_takeoff" -> Icons.Rounded.FlightTakeoff
+    "flutter_dash" -> Icons.Rounded.FlutterDash
     "folder" -> Icons.Rounded.Folder
     "folder_off" -> Icons.Rounded.FolderOff
     "folder_shared" -> Icons.Rounded.FolderShared
@@ -240,12 +270,14 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "forward" -> Icons.AutoMirrored.Rounded.Forward
     "forward_10" -> Icons.Rounded.Forward10
     "forward_30" -> Icons.Rounded.Forward30
+    "forward_to_inbox" -> Icons.AutoMirrored.Rounded.ForwardToInbox
     "front_hand" -> Icons.Rounded.FrontHand
     "fullscreen" -> Icons.Rounded.Fullscreen
     "fullscreen_exit" -> Icons.Rounded.FullscreenExit
     "functions" -> Icons.Rounded.Functions
     "gesture" -> Icons.Rounded.Gesture
     "gpp_bad" -> Icons.Rounded.GppBad
+    "gpp_maybe" -> Icons.Rounded.GppMaybe
     "gps_fixed" -> Icons.Rounded.GpsFixed
     "grain" -> Icons.Rounded.Grain
     "graphic_eq" -> Icons.Rounded.GraphicEq
@@ -254,11 +286,13 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "groups" -> Icons.Rounded.Groups
     "headphones" -> Icons.Rounded.Headphones
     "healing" -> Icons.Rounded.Healing
+    "heart_broken" -> Icons.Rounded.HeartBroken
     "height" -> Icons.Rounded.Height
     "help_outline" -> Icons.AutoMirrored.Rounded.HelpOutline
     "hexagon" -> Icons.Rounded.Hexagon
     "history" -> Icons.Rounded.History
     "home" -> Icons.Rounded.Home
+    "hourglass_bottom" -> Icons.Rounded.HourglassBottom
     "hourglass_empty" -> Icons.Rounded.HourglassEmpty
     "hourglass_top" -> Icons.Rounded.HourglassTop
     "hub" -> Icons.Rounded.Hub
@@ -269,13 +303,18 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "inventory_2" -> Icons.Rounded.Inventory2
     "key" -> Icons.Rounded.Key
     "keyboard" -> Icons.Rounded.Keyboard
+    "keyboard_capslock" -> Icons.Rounded.KeyboardCapslock
     "keyboard_command_key" -> Icons.Rounded.KeyboardCommandKey
+    "keyboard_control_key" -> Icons.Rounded.KeyboardControlKey
     "keyboard_double_arrow_down" -> Icons.Rounded.KeyboardDoubleArrowDown
     "keyboard_double_arrow_left" -> Icons.Rounded.KeyboardDoubleArrowLeft
     "keyboard_double_arrow_right" -> Icons.Rounded.KeyboardDoubleArrowRight
     "keyboard_double_arrow_up" -> Icons.Rounded.KeyboardDoubleArrowUp
+    "keyboard_hide" -> Icons.Rounded.KeyboardHide
     "keyboard_option_key" -> Icons.Rounded.KeyboardOptionKey
+    "keyboard_return" -> Icons.AutoMirrored.Rounded.KeyboardReturn
     "label" -> Icons.AutoMirrored.Rounded.Label
+    "label_off" -> Icons.AutoMirrored.Rounded.LabelOff
     "lan" -> Icons.Rounded.Lan
     "landscape" -> Icons.Rounded.Landscape
     "language" -> Icons.Rounded.Language
@@ -292,6 +331,8 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "local_cafe" -> Icons.Rounded.LocalCafe
     "local_fire_department" -> Icons.Rounded.LocalFireDepartment
     "local_gas_station" -> Icons.Rounded.LocalGasStation
+    "local_parking" -> Icons.Rounded.LocalParking
+    "local_shipping" -> Icons.Rounded.LocalShipping
     "location_off" -> Icons.Rounded.LocationOff
     "lock" -> Icons.Rounded.Lock
     "lock_open" -> Icons.Rounded.LockOpen
@@ -305,6 +346,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "looks_two" -> Icons.Rounded.LooksTwo
     "luggage" -> Icons.Rounded.Luggage
     "mail" -> Icons.Rounded.Mail
+    "manage_accounts" -> Icons.Rounded.ManageAccounts
     "map" -> Icons.Rounded.Map
     "mark_email_unread" -> Icons.Rounded.MarkEmailUnread
     "medical_services" -> Icons.Rounded.MedicalServices
@@ -314,6 +356,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "menu_book" -> Icons.AutoMirrored.Rounded.MenuBook
     "mic" -> Icons.Rounded.Mic
     "mic_off" -> Icons.Rounded.MicOff
+    "military_tech" -> Icons.Rounded.MilitaryTech
     "mode_fan_off" -> Icons.Rounded.ModeFanOff
     "monitor_heart" -> Icons.Rounded.MonitorHeart
     "more_horiz" -> Icons.Rounded.MoreHoriz
@@ -326,6 +369,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "near_me" -> Icons.Rounded.NearMe
     "newspaper" -> Icons.Rounded.Newspaper
     "nights_stay" -> Icons.Rounded.NightsStay
+    "north" -> Icons.Rounded.North
     "north_east" -> Icons.Rounded.NorthEast
     "north_west" -> Icons.Rounded.NorthWest
     "note_add" -> Icons.AutoMirrored.Rounded.NoteAdd
@@ -339,13 +383,16 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "park" -> Icons.Rounded.Park
     "pause" -> Icons.Rounded.Pause
     "pause_circle" -> Icons.Rounded.PauseCircle
+    "pause_presentation" -> Icons.Rounded.PausePresentation
     "payments" -> Icons.Rounded.Payments
     "pentagon" -> Icons.Rounded.Pentagon
+    "percent" -> Icons.Rounded.Percent
     "person" -> Icons.Rounded.Person
     "person_add" -> Icons.Rounded.PersonAdd
     "person_off" -> Icons.Rounded.PersonOff
     "person_remove" -> Icons.Rounded.PersonRemove
     "pets" -> Icons.Rounded.Pets
+    "phone_in_talk" -> Icons.Rounded.PhoneInTalk
     "photo_camera" -> Icons.Rounded.PhotoCamera
     "photo_library" -> Icons.Rounded.PhotoLibrary
     "piano" -> Icons.Rounded.Piano
@@ -356,10 +403,12 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "place" -> Icons.Rounded.Place
     "play_arrow" -> Icons.Rounded.PlayArrow
     "play_circle" -> Icons.Rounded.PlayCircle
+    "playlist_add_check" -> Icons.AutoMirrored.Rounded.PlaylistAddCheck
     "podcasts" -> Icons.Rounded.Podcasts
     "post_add" -> Icons.Rounded.PostAdd
     "power" -> Icons.Rounded.Power
     "power_settings_new" -> Icons.Rounded.PowerSettingsNew
+    "present_to_all" -> Icons.Rounded.PresentToAll
     "print" -> Icons.Rounded.Print
     "psychology" -> Icons.Rounded.Psychology
     "public" -> Icons.Rounded.Public
@@ -369,11 +418,14 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "queue_music" -> Icons.AutoMirrored.Rounded.QueueMusic
     "radio" -> Icons.Rounded.Radio
     "radio_button_unchecked" -> Icons.Rounded.RadioButtonUnchecked
+    "receipt" -> Icons.Rounded.Receipt
     "record_voice_over" -> Icons.Rounded.RecordVoiceOver
     "redo" -> Icons.AutoMirrored.Rounded.Redo
     "refresh" -> Icons.Rounded.Refresh
     "remove" -> Icons.Rounded.Remove
+    "remove_shopping_cart" -> Icons.Rounded.RemoveShoppingCart
     "repeat" -> Icons.Rounded.Repeat
+    "repeat_one" -> Icons.Rounded.RepeatOne
     "replay" -> Icons.Rounded.Replay
     "replay_10" -> Icons.Rounded.Replay10
     "replay_30" -> Icons.Rounded.Replay30
@@ -385,9 +437,11 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "router" -> Icons.Rounded.Router
     "save" -> Icons.Rounded.Save
     "scanner" -> Icons.Rounded.Scanner
+    "scatter_plot" -> Icons.Rounded.ScatterPlot
     "schedule" -> Icons.Rounded.Schedule
     "school" -> Icons.Rounded.School
     "science" -> Icons.Rounded.Science
+    "screen_lock_rotation" -> Icons.Rounded.ScreenLockRotation
     "search" -> Icons.Rounded.Search
     "security" -> Icons.Rounded.Security
     "select_all" -> Icons.Rounded.SelectAll
@@ -395,17 +449,23 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "sell" -> Icons.Rounded.Sell
     "send" -> Icons.AutoMirrored.Rounded.Send
     "sentiment_satisfied" -> Icons.Rounded.SentimentSatisfied
+    "set_meal" -> Icons.Rounded.SetMeal
     "settings" -> Icons.Rounded.Settings
     "settings_applications" -> Icons.Rounded.SettingsApplications
     "share" -> Icons.Rounded.Share
     "shield" -> Icons.Rounded.Shield
     "shopping_bag" -> Icons.Rounded.ShoppingBag
+    "shopping_basket" -> Icons.Rounded.ShoppingBasket
     "shopping_cart" -> Icons.Rounded.ShoppingCart
     "show_chart" -> Icons.AutoMirrored.Rounded.ShowChart
     "shuffle" -> Icons.Rounded.Shuffle
+    "signal_cellular_alt" -> Icons.Rounded.SignalCellularAlt
+    "signal_wifi_off" -> Icons.Rounded.SignalWifiOff
     "signpost" -> Icons.Rounded.Signpost
+    "sim_card" -> Icons.Rounded.SimCard
     "skip_next" -> Icons.Rounded.SkipNext
     "skip_previous" -> Icons.Rounded.SkipPrevious
+    "smart_display" -> Icons.Rounded.SmartDisplay
     "smartphone" -> Icons.Rounded.Smartphone
     "sms" -> Icons.Rounded.Sms
     "south_east" -> Icons.Rounded.SouthEast
@@ -417,6 +477,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "sports_esports" -> Icons.Rounded.SportsEsports
     "star" -> Icons.Rounded.Star
     "star_border" -> Icons.Rounded.StarBorder
+    "star_half" -> Icons.AutoMirrored.Rounded.StarHalf
     "sticky_note_2" -> Icons.AutoMirrored.Rounded.StickyNote2
     "stop" -> Icons.Rounded.Stop
     "stop_circle" -> Icons.Rounded.StopCircle
@@ -431,10 +492,12 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "sync" -> Icons.Rounded.Sync
     "sync_alt" -> Icons.Rounded.SyncAlt
     "table_chart" -> Icons.Rounded.TableChart
+    "table_view" -> Icons.Rounded.TableView
     "tablet" -> Icons.Rounded.Tablet
     "tag" -> Icons.Rounded.Tag
     "terminal" -> Icons.Rounded.Terminal
     "text_fields" -> Icons.Rounded.TextFields
+    "theater_comedy" -> Icons.Rounded.TheaterComedy
     "thermostat" -> Icons.Rounded.Thermostat
     "thumb_down" -> Icons.Rounded.ThumbDown
     "thumb_up" -> Icons.Rounded.ThumbUp
@@ -444,9 +507,14 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "tornado" -> Icons.Rounded.Tornado
     "touch_app" -> Icons.Rounded.TouchApp
     "tour" -> Icons.Rounded.Tour
+    "transform" -> Icons.Rounded.Transform
+    "trending_down" -> Icons.AutoMirrored.Rounded.TrendingDown
+    "trending_flat" -> Icons.AutoMirrored.Rounded.TrendingFlat
     "tty" -> Icons.Rounded.Tty
     "tune" -> Icons.Rounded.Tune
     "tv" -> Icons.Rounded.Tv
+    "u_turn_left" -> Icons.Rounded.UTurnLeft
+    "u_turn_right" -> Icons.Rounded.UTurnRight
     "umbrella" -> Icons.Rounded.Umbrella
     "undo" -> Icons.AutoMirrored.Rounded.Undo
     "unfold_more" -> Icons.Rounded.UnfoldMore
@@ -457,6 +525,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "verified" -> Icons.Rounded.Verified
     "verified_user" -> Icons.Rounded.VerifiedUser
     "video_call" -> Icons.Rounded.VideoCall
+    "video_chat" -> Icons.Rounded.VideoChat
     "videocam" -> Icons.Rounded.Videocam
     "videocam_off" -> Icons.Rounded.VideocamOff
     "view_agenda" -> Icons.Rounded.ViewAgenda
@@ -478,6 +547,7 @@ internal fun resolveMaterialIcon(name: String): ImageVector = when (name) {
     "water_drop" -> Icons.Rounded.WaterDrop
     "waving_hand" -> Icons.Rounded.WavingHand
     "wb_cloudy" -> Icons.Rounded.WbCloudy
+    "wb_sunny" -> Icons.Rounded.WbSunny
     "wb_twilight" -> Icons.Rounded.WbTwilight
     "web" -> Icons.Rounded.Web
     "web_asset" -> Icons.Rounded.WebAsset

@@ -2,6 +2,10 @@ package dev.tepui.android
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -15,6 +19,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,17 +43,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -103,25 +112,81 @@ private fun TepRenderNode(
 ) {
     val node = store.nodes[handle] ?: return
     val colorScheme = MaterialTheme.colorScheme
-    val baseModifier = node.toComposeModifier(colorScheme)
+    val animSpecName = node.animationName ?: store.lastBatchAnimationName
+    val animDurationMs = parseAnimationDurationMs(animSpecName)
+    val animatedAlpha by animateFloatAsState(
+        targetValue = node.opacity,
+        animationSpec = tween(durationMillis = animDurationMs),
+        label = "tepui-opacity-$handle",
+    )
+    val transitionProgress = remember(handle) {
+        Animatable(if (node.transitionName != null && store.lastBatchAnimationName != null) 0f else 1f)
+    }
+    LaunchedEffect(handle) {
+        if (transitionProgress.value < 1f) {
+            val dur = parseAnimationDurationMs(store.lastBatchAnimationName).coerceAtLeast(250)
+            transitionProgress.animateTo(1f, animationSpec = tween(durationMillis = dur))
+        }
+    }
+    val hasFixedFrame = node.widthDp != null || node.heightDp != null
+    val usesTextGlyphShadow = node.kind == "text" && node.backgroundColor == null && (node.shadowRadiusDp ?: 0f) > 0f
+    val baseModifier = node.toComposeModifier(
+        colorScheme = colorScheme,
+        effectiveOpacity = animatedAlpha,
+        transitionName = node.transitionName,
+        transitionProgress = transitionProgress.value,
+        skipBoxShadow = usesTextGlyphShadow,
+    )
 
     when (node.kind) {
-        "text" -> Text(
-            text = node.text.orEmpty(),
-            modifier = baseModifier,
-            color = node.foregroundColor?.resolve(colorScheme) ?: Color.Unspecified,
-            fontSize = node.fontSizeSp?.sp ?: MaterialTheme.typography.bodyMedium.fontSize,
-            fontWeight = if (node.isBold) FontWeight.Bold else null,
-            fontStyle = if (node.isItalic) FontStyle.Italic else null,
-            fontFamily = if (node.isMonospaced) FontFamily.Monospace else null,
-            textAlign = when (node.textAlignment) {
-                "center" -> TextAlign.Center
-                "trailing" -> TextAlign.End
-                "leading" -> TextAlign.Start
-                else -> null
-            },
-            maxLines = node.lineLimit ?: Int.MAX_VALUE,
-        )
+        "text" -> {
+            val density = LocalDensity.current
+            val glyphShadow = if (usesTextGlyphShadow) {
+                val radiusPx = with(density) { (node.shadowRadiusDp ?: 0f).dp.toPx() * 2f }
+                val offsetX = with(density) { (node.shadowXDp ?: 0f).dp.toPx() }
+                val offsetY = with(density) { (node.shadowYDp ?: 0f).dp.toPx() }
+                Shadow(
+                    color = node.shadowColor?.resolve(colorScheme) ?: Color.Black,
+                    offset = Offset(offsetX, offsetY),
+                    blurRadius = radiusPx,
+                )
+            } else {
+                null
+            }
+            val textBody: @Composable (Modifier) -> Unit = { mod ->
+                Text(
+                    text = node.text.orEmpty(),
+                    modifier = mod,
+                    color = node.foregroundColor?.resolve(colorScheme) ?: Color.Unspecified,
+                    fontSize = node.fontSizeSp?.sp ?: MaterialTheme.typography.bodyMedium.fontSize,
+                    fontWeight = if (node.isBold) FontWeight.Bold else null,
+                    fontStyle = if (node.isItalic) FontStyle.Italic else null,
+                    fontFamily = if (node.isMonospaced) FontFamily.Monospace else null,
+                    style = if (glyphShadow != null) {
+                        LocalTextStyle.current.merge(TextStyle(shadow = glyphShadow))
+                    } else {
+                        LocalTextStyle.current
+                    },
+                    textAlign = when (node.textAlignment) {
+                        "center" -> TextAlign.Center
+                        "trailing" -> TextAlign.End
+                        "leading" -> TextAlign.Start
+                        else -> null
+                    },
+                    maxLines = node.lineLimit ?: Int.MAX_VALUE,
+                )
+            }
+            if (hasFixedFrame) {
+                Box(
+                    modifier = baseModifier,
+                    contentAlignment = resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment),
+                ) {
+                    textBody(Modifier)
+                }
+            } else {
+                textBody(baseModifier)
+            }
+        }
 
         "button", "navigationLink" -> {
             val isDestructive = node.buttonRole == "destructive"
@@ -436,12 +501,38 @@ private fun TepRenderNode(
                 }
             }
             if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
-                    contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
+                if (hasFixedFrame && !node.imageResizable) {
+                    Box(
+                        modifier = baseModifier,
+                        contentAlignment = resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment),
+                    ) {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                            contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
+                        )
+                    }
+                } else {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                        contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
+                        modifier = baseModifier,
+                    )
+                }
+            } else if (hasFixedFrame) {
+                Box(
                     modifier = baseModifier,
-                )
+                    contentAlignment = resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment),
+                ) {
+                    Icon(
+                        imageVector = resolveMaterialIcon(node.materialIcon ?: "help_outline"),
+                        contentDescription = node.accessibilityLabel ?: node.title,
+                        tint = node.foregroundColor?.resolve(colorScheme)
+                            ?: node.tintColor?.resolve(colorScheme)
+                            ?: LocalContentColor.current,
+                    )
+                }
             } else {
                 Icon(
                     imageVector = resolveMaterialIcon(node.materialIcon ?: "help_outline"),
@@ -910,8 +1001,14 @@ private fun TepRenderNode(
                 }
             } else {
                 val hasWeightedUnavailable = node.children.count { store.nodes[it]?.kind == "contentUnavailable" } > 1
+                val stackAnimMod = if (store.lastBatchAnimationName != null) {
+                    val dur = parseAnimationDurationMs(store.lastBatchAnimationName).coerceAtLeast(250)
+                    Modifier.animateContentSize(animationSpec = tween(durationMillis = dur))
+                } else {
+                    Modifier
+                }
                 Column(
-                    modifier = if (hasWeightedUnavailable) baseModifier.fillMaxSize() else baseModifier,
+                    modifier = (if (hasWeightedUnavailable) baseModifier.fillMaxSize() else baseModifier).then(stackAnimMod),
                     horizontalAlignment = when (node.horizontalAlignment) {
                         "center" -> Alignment.CenterHorizontally
                         "trailing" -> Alignment.End
@@ -1129,55 +1226,169 @@ private fun TepRenderNode(
         }
 
         "table" -> Column(modifier = baseModifier.fillMaxWidth()) {
+            var showColumnsMenu by remember(handle) { mutableStateOf(false) }
+            val hasCustomizableCols = node.tableColumnIDs.isNotEmpty() && node.tableColumnTitles.size == node.tableColumnIDs.size
             if (node.columnTitles.isNotEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     node.columnTitles.forEachIndexed { colIdx, col ->
+                        val fixedW = node.tableColumnWidths.getOrNull(colIdx)
                         val indicator = if (node.sortColumnIndex == colIdx) {
                             if (node.sortAscending) " ▲" else " ▼"
                         } else {
                             ""
                         }
+                        val colMod = if (fixedW != null && fixedW > 0f) {
+                            Modifier.width(fixedW.dp)
+                        } else {
+                            Modifier.weight(1f)
+                        }
                         Text(
                             text = col + indicator,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { bridge.onDoubleChanged(handle, colIdx.toDouble()) },
+                            modifier = colMod.clickable { bridge.onDoubleChanged(handle, colIdx.toDouble()) },
                         )
+                    }
+                    if (hasCustomizableCols) {
+                        Box {
+                            IconButton(
+                                onClick = { showColumnsMenu = true },
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(Icons.Rounded.ViewColumn, contentDescription = "Columns")
+                            }
+                            DropdownMenu(
+                                expanded = showColumnsMenu,
+                                onDismissRequest = { showColumnsMenu = false },
+                            ) {
+                                node.tableColumnIDs.forEachIndexed { idx, colId ->
+                                    val colTitle = node.tableColumnTitles.getOrNull(idx) ?: colId
+                                    val isShown = node.tableColumnShown.getOrNull(idx) ?: true
+                                    DropdownMenuItem(
+                                        text = { Text(colTitle) },
+                                        leadingIcon = {
+                                            if (isShown) {
+                                                Icon(Icons.Rounded.Check, contentDescription = "Visible")
+                                            }
+                                        },
+                                        onClick = {
+                                            showColumnsMenu = false
+                                            bridge.onTextChanged(handle, "column:$colId")
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 HorizontalDivider()
             }
-            LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                itemsIndexed(node.children, key = { _, id -> id }) { idx, rowHandle ->
-                    val rowNode = store.nodes[rowHandle]
-                    val bg = if (rowNode?.isSelected == true) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        Color.Transparent
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(bg)
-                            .clickable {
-                                if (rowNode?.kind == "tableRow") {
-                                    bridge.onClick(rowHandle)
-                                } else {
-                                    bridge.onSelectionChanged(handle, idx)
+            val totalRows = node.totalRowCount ?: node.children.size
+            val isVirtualized = node.totalRowCount != null && node.totalRowCount > node.children.size
+            val listState = rememberLazyListState()
+            if (isVirtualized) {
+                LaunchedEffect(handle, totalRows) {
+                    snapshotFlow { listState.firstVisibleItemIndex }
+                        .collect { firstIdx ->
+                            val curNode = store.nodes[handle] ?: return@collect
+                            val winStart = curNode.visibleRowStart
+                            val winEnd = curNode.visibleRowEnd
+                            if (firstIdx < winStart + 5 || firstIdx + 12 > winEnd) {
+                                val targetStart = (firstIdx - 10).coerceAtLeast(0)
+                                if (targetStart != winStart) {
+                                    bridge.onTextChanged(handle, "window:$targetStart")
                                 }
                             }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        rowNode?.children?.forEach { cellHandle ->
-                            Box(modifier = Modifier.weight(1f)) {
-                                TepRenderNode(cellHandle, store, bridge)
+                        }
+                }
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            ) {
+                if (isVirtualized) {
+                    items(count = totalRows, key = { it }) { globalRowIdx ->
+                        val localIdx = globalRowIdx - node.visibleRowStart
+                        val rowHandle = node.children.getOrNull(localIdx)
+                        val rowNode = rowHandle?.let { store.nodes[it] }
+                        if (rowHandle != null && rowNode != null) {
+                            val bg = if (rowNode.isSelected) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                Color.Transparent
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(bg)
+                                    .clickable { bridge.onTextChanged(handle, "select:$globalRowIdx") }
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                rowNode.children.forEachIndexed { cellIdx, cellHandle ->
+                                    val fixedW = node.tableColumnWidths.getOrNull(cellIdx)
+                                    val cellMod = if (fixedW != null && fixedW > 0f) {
+                                        Modifier.width(fixedW.dp)
+                                    } else {
+                                        Modifier.weight(1f)
+                                    }
+                                    Box(modifier = cellMod) {
+                                        TepRenderNode(cellHandle, store, bridge)
+                                    }
+                                }
+                                if (hasCustomizableCols) {
+                                    Spacer(Modifier.width(28.dp))
+                                }
+                            }
+                        } else {
+                            Box(modifier = Modifier.fillMaxWidth().height(36.dp))
+                        }
+                        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    }
+                } else {
+                    itemsIndexed(node.children, key = { _, id -> id }) { idx, rowHandle ->
+                        val rowNode = store.nodes[rowHandle]
+                        val globalRowIdx = node.visibleRowStart + idx
+                        val bg = if (rowNode?.isSelected == true) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            Color.Transparent
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(bg)
+                                .clickable {
+                                    if (node.totalRowCount != null) {
+                                        bridge.onTextChanged(handle, "select:$globalRowIdx")
+                                    } else if (rowNode?.kind == "tableRow") {
+                                        bridge.onClick(rowHandle)
+                                    } else {
+                                        bridge.onSelectionChanged(handle, idx)
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            rowNode?.children?.forEachIndexed { cellIdx, cellHandle ->
+                                val fixedW = node.tableColumnWidths.getOrNull(cellIdx)
+                                val cellMod = if (fixedW != null && fixedW > 0f) {
+                                    Modifier.width(fixedW.dp)
+                                } else {
+                                    Modifier.weight(1f)
+                                }
+                                Box(modifier = cellMod) {
+                                    TepRenderNode(cellHandle, store, bridge)
+                                }
+                            }
+                            if (hasCustomizableCols) {
+                                Spacer(Modifier.width(28.dp))
                             }
                         }
+                        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.5f))
                     }
                 }
             }
@@ -1535,7 +1746,13 @@ private fun TepRenderNode(
     }
 }
 
-private fun TepWidgetNode.toComposeModifier(colorScheme: ColorScheme): Modifier {
+private fun TepWidgetNode.toComposeModifier(
+    colorScheme: ColorScheme,
+    effectiveOpacity: Float = opacity,
+    transitionName: String? = null,
+    transitionProgress: Float = 1f,
+    skipBoxShadow: Boolean = false,
+): Modifier {
     var mod: Modifier = Modifier
     if (fillMaxWidth) {
         mod = mod.fillMaxWidth()
@@ -1563,7 +1780,7 @@ private fun TepWidgetNode.toComposeModifier(colorScheme: ColorScheme): Modifier 
     }
     fun applyDecorations(m: Modifier): Modifier {
         var decorated = m
-        if (shadowRadiusDp != null && shadowRadiusDp > 0f) {
+        if (!skipBoxShadow && shadowRadiusDp != null && shadowRadiusDp > 0f) {
             val shape = RoundedCornerShape((cornerRadiusDp ?: 0f).dp)
             val resolvedShadow = shadowColor?.resolve(colorScheme) ?: Color.Black
             decorated = decorated.shadow(
@@ -1594,13 +1811,30 @@ private fun TepWidgetNode.toComposeModifier(colorScheme: ColorScheme): Modifier 
             bottom = p.bottom.dp,
         )
     }
-    mod = if (paddingInsideBackground) {
+    mod = if (paddingInsideBackground || paddingInsideFrame) {
         applyPadding(applyDecorations(mod))
     } else {
         applyDecorations(applyPadding(mod))
     }
-    if (opacity < 1f) {
-        mod = mod.alpha(opacity)
+    if (transitionName != null && transitionProgress < 0.999f) {
+        mod = mod.graphicsLayer {
+            when (transitionName) {
+                "scale" -> {
+                    scaleX = transitionProgress
+                    scaleY = transitionProgress
+                    alpha = effectiveOpacity * transitionProgress
+                }
+                "slide" -> {
+                    translationX = -48f * (1f - transitionProgress)
+                    alpha = effectiveOpacity * transitionProgress
+                }
+                else -> {
+                    alpha = effectiveOpacity * transitionProgress
+                }
+            }
+        }
+    } else if (effectiveOpacity < 1f) {
+        mod = mod.alpha(effectiveOpacity)
     }
     if (accessibilityHidden) {
         mod = mod.clearAndSetSemantics {}
@@ -1732,6 +1966,37 @@ internal fun formatShortcutHint(key: String?, modifiers: List<String>): String? 
         else -> if (raw.length == 1) raw.uppercase() else raw
     }
     return (modifiers + formattedKey).joinToString("+")
+}
+
+internal fun parseAnimationDurationMs(animationName: String?): Int {
+    if (animationName.isNullOrBlank()) return 0
+    val regex = Regex("""(?:duration:\s*|\()([0-9]+(?:\.[0-9]+)?)""")
+    val match = regex.find(animationName)
+    if (match != null) {
+        val sec = match.groupValues[1].toDoubleOrNull()
+        if (sec != null && sec > 0.0) {
+            return (sec * 1000.0).toInt().coerceIn(50, 10_000)
+        }
+    }
+    return if (animationName.contains("spring", ignoreCase = true)) 500 else 350
+}
+
+internal fun resolveFrameAlignment(horizontal: String?, vertical: String?): Alignment = when (vertical) {
+    "top" -> when (horizontal) {
+        "leading" -> Alignment.TopStart
+        "trailing" -> Alignment.TopEnd
+        else -> Alignment.TopCenter
+    }
+    "bottom" -> when (horizontal) {
+        "leading" -> Alignment.BottomStart
+        "trailing" -> Alignment.BottomEnd
+        else -> Alignment.BottomCenter
+    }
+    else -> when (horizontal) {
+        "leading" -> Alignment.CenterStart
+        "trailing" -> Alignment.CenterEnd
+        else -> Alignment.Center
+    }
 }
 
 @Composable

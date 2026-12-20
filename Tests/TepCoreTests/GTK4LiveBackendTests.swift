@@ -113,6 +113,15 @@ struct GTK4LiveBackendTests {
         let tintCSS = GTK4StyleRenderer.cssRules(for: tintedProps, handle: WidgetHandle(rawValue: 102))
         #expect(tintCSS.contains(".tepui-w-102:checked"))
         #expect(tintCSS.contains("background-color: rgba("))
+
+        #expect(GTK4StyleRenderer.animationDurationMs(for: Animation.easeInOut(duration: 0.4).name) == 400)
+        #expect(GTK4StyleRenderer.animationDurationMs(for: Animation.spring.name) == 500)
+        #expect(GTK4StyleRenderer.animationDurationMs(for: Animation.default.name) == 350)
+
+        var animatedProps = WidgetProperties()
+        animatedProps.animationName = Animation.linear(duration: 1.0).name
+        let animCSS = GTK4StyleRenderer.cssRules(for: animatedProps, handle: WidgetHandle(rawValue: 103))
+        #expect(animCSS.contains("transition: opacity 1000ms linear, background-color 1000ms linear, color 1000ms linear;"))
     }
 
     @Test("GTK4StyleRenderer partitions .commands host children into command menus and window content")

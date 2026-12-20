@@ -104,6 +104,8 @@ public final class ComposeBackend: TepBackend {
     private var doubleHandlers: [WidgetHandle: @MainActor (Double) -> Void] = [:]
     private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
+    private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
+    private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
 
     public init() {}
 
@@ -130,6 +132,8 @@ public final class ComposeBackend: TepBackend {
         doubleHandlers.removeValue(forKey: handle)
         focusHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
+        dropHandlers.removeValue(forKey: handle)
+        hoverHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
     }
 
@@ -165,6 +169,14 @@ public final class ComposeBackend: TepBackend {
 
     public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
         selectionHandlers[handle] = handler
+    }
+
+    public func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {
+        dropHandlers[handle] = handler
+    }
+
+    public func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
+        hoverHandlers[handle] = handler
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
@@ -211,6 +223,14 @@ public final class ComposeBackend: TepBackend {
 
     public func dispatchSelectionChange(handle: WidgetHandle, index: Int) {
         selectionHandlers[handle]?(index)
+    }
+
+    public func dispatchDrop(handle: WidgetHandle, items: [String]) {
+        _ = dropHandlers[handle]?(items)
+    }
+
+    public func dispatchHoverChange(handle: WidgetHandle, isHovering: Bool) {
+        hoverHandlers[handle]?(isHovering)
     }
 
     public var currentRoot: WidgetHandle? {

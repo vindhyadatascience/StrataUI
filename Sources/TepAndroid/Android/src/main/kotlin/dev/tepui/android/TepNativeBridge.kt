@@ -2,6 +2,7 @@ package dev.tepui.android
 
 import android.os.Handler
 import android.os.Looper
+import org.json.JSONArray
 import org.json.JSONObject
 
 interface TepEventBridge {
@@ -11,6 +12,8 @@ interface TepEventBridge {
     fun onDoubleChanged(handle: Long, value: Double)
     fun onSelectionChanged(handle: Long, index: Int)
     fun onFocusChanged(handle: Long, isFocused: Boolean)
+    fun onDrop(handle: Long, items: List<String>) {}
+    fun onHoverChanged(handle: Long, isHovering: Boolean) {}
 }
 
 /**
@@ -128,6 +131,16 @@ class TepJniBridge(
 
     override fun onFocusChanged(handle: Long, isFocused: Boolean) {
         sendEvent(JSONObject().put("type", "focusChanged").put("handle", handle).put("boolValue", isFocused))
+    }
+
+    override fun onDrop(handle: Long, items: List<String>) {
+        val arr = JSONArray()
+        items.forEach { arr.put(it) }
+        sendEvent(JSONObject().put("type", "drop").put("handle", handle).put("textValues", arr))
+    }
+
+    override fun onHoverChanged(handle: Long, isHovering: Boolean) {
+        sendEvent(JSONObject().put("type", "hoverChanged").put("handle", handle).put("boolValue", isHovering))
     }
 
     fun destroy() {

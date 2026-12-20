@@ -83,6 +83,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let minLength: Double?
     public let padding: WireInsets?
     public let paddingInsideBackground: Bool?
+    public let paddingInsideFrame: Bool?
+    public let frameHorizontalAlignment: String?
+    public let frameVerticalAlignment: String?
     public let toolbarPlacement: String?
     public let width: Double?
     public let height: Double?
@@ -133,6 +136,15 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let columnTitles: [String]?
     public let sortColumnIndex: Int?
     public let sortAscending: Bool?
+    public let tableColumnWidths: [Double?]?
+    public let tableColumnMinWidths: [Double?]?
+    public let tableColumnIDs: [String]?
+    public let tableColumnTitles: [String]?
+    public let tableColumnShown: [Bool]?
+    public let tableSelectionMode: String?
+    public let totalRowCount: Int?
+    public let visibleRowStart: Int?
+    public let visibleRowEnd: Int?
     public let options: [String]?
     public let tabIcons: [String]?
     public let tabBadges: [String]?
@@ -153,6 +165,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let imageName: String?
     public let imageResizable: Bool?
     public let imageContentMode: String?
+    public let animationName: String?
+    public let transitionName: String?
+    public let dragPayload: String?
+    public let acceptsDrop: Bool?
     public let commandMenuRole: String?
     public let acceleratorKey: String?
     public let acceleratorModifiers: [String]?
@@ -185,6 +201,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
         self.padding = p.padding.map(WireInsets.init)
         self.paddingInsideBackground = p.paddingInsideBackground
+        self.paddingInsideFrame = p.paddingInsideFrame
+        self.frameHorizontalAlignment = p.frame.map { Self.wireAlignment($0.alignment.horizontal) }
+        self.frameVerticalAlignment = p.frame.map { Self.wireAlignment($0.alignment.vertical) }
         self.toolbarPlacement = p.toolbarPlacement
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
@@ -247,6 +266,15 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.columnTitles = p.columnTitles
         self.sortColumnIndex = p.sortColumnIndex
         self.sortAscending = p.sortAscending
+        self.tableColumnWidths = p.tableColumnWidths
+        self.tableColumnMinWidths = p.tableColumnMinWidths
+        self.tableColumnIDs = p.tableColumnStates?.map(\.id)
+        self.tableColumnTitles = p.tableColumnStates?.map(\.title)
+        self.tableColumnShown = p.tableColumnStates?.map(\.isVisible)
+        self.tableSelectionMode = p.tableSelectionMode
+        self.totalRowCount = p.totalRowCount
+        self.visibleRowStart = p.visibleRowStart
+        self.visibleRowEnd = p.visibleRowEnd
         self.options = p.options
         self.tabIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).materialIconName }
         self.tabBadges = p.tabBadges
@@ -267,6 +295,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         if case .named(let name)? = p.imageSource { self.imageName = name } else { self.imageName = nil }
         self.imageResizable = p.imageSource == nil ? nil : (p.isOn ?? false)
         self.imageContentMode = p.imageContentMode
+        self.animationName = p.animationName
+        self.transitionName = p.transitionName
+        self.dragPayload = p.dragPayload
+        self.acceptsDrop = p.acceptsDrop
         self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
         self.acceleratorKey = p.keyboardShortcut?.key
         self.acceleratorModifiers = p.keyboardShortcut.map {
@@ -286,6 +318,22 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
             result.append("Alt")
         }
         return result
+    }
+
+    static func wireAlignment(_ a: HorizontalAlignment) -> String {
+        switch a {
+        case .leading, .listRowSeparatorLeading: "leading"
+        case .center: "center"
+        case .trailing, .listRowSeparatorTrailing: "trailing"
+        }
+    }
+
+    static func wireAlignment(_ a: VerticalAlignment) -> String {
+        switch a {
+        case .top, .firstTextBaseline: "top"
+        case .center: "center"
+        case .bottom, .lastTextBaseline: "bottom"
+        }
     }
 }
 
@@ -329,10 +377,12 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
 public struct WireMutationBatch: Codable, Equatable, Sendable {
     public let abiVersion: UInt32
     public let mutations: [WireMutationOp]
+    public let animationName: String?
 
-    public init(abiVersion: UInt32 = 1, mutations: [WireMutationOp]) {
+    public init(abiVersion: UInt32 = 1, mutations: [WireMutationOp], animationName: String? = nil) {
         self.abiVersion = abiVersion
         self.mutations = mutations
+        self.animationName = animationName
     }
 }
 
@@ -346,6 +396,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case doubleChanged
         case selectionChanged
         case focusChanged
+        case drop
+        case hoverChanged
     }
 
     public let type: EventType
@@ -354,6 +406,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
     public let textValue: String?
     public let doubleValue: Double?
     public let intValue: Int?
+    public let textValues: [String]?
 
     public init(
         type: EventType,
@@ -361,7 +414,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         boolValue: Bool? = nil,
         textValue: String? = nil,
         doubleValue: Double? = nil,
-        intValue: Int? = nil
+        intValue: Int? = nil,
+        textValues: [String]? = nil
     ) {
         self.type = type
         self.handle = handle
@@ -369,6 +423,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         self.textValue = textValue
         self.doubleValue = doubleValue
         self.intValue = intValue
+        self.textValues = textValues
     }
 }
 
@@ -380,7 +435,8 @@ public extension ComposeBackend {
     func drainEncodedBatchJSON() throws -> Data {
         let batch = WireMutationBatch(
             abiVersion: TepAndroidABI.version,
-            mutations: drainMutationBatch().map(WireMutationOp.init)
+            mutations: drainMutationBatch().map(WireMutationOp.init),
+            animationName: AnimationContext.shared.takePendingBatchAnimation()?.name
         )
         let encoder = JSONEncoder()
         return try encoder.encode(batch)
@@ -412,6 +468,12 @@ public extension ComposeBackend {
         case .focusChanged:
             if let value = event.boolValue {
                 dispatchFocusChange(handle: handle, isFocused: value)
+            }
+        case .drop:
+            dispatchDrop(handle: handle, items: event.textValues ?? [])
+        case .hoverChanged:
+            if let value = event.boolValue {
+                dispatchHoverChange(handle: handle, isHovering: value)
             }
         }
     }

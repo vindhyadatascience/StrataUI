@@ -588,6 +588,112 @@ struct TepAndroidBridgeTests {
         #expect(img.imageContentMode == "fill")
     }
 
+    @Test("Android wire protocol encodes animations, transitions, drag/drop, fixed-frame alignment, and table columns")
+    func motionFrameAlignmentAndTableWirePayload() throws {
+        struct RowItem: Identifiable, Hashable {
+            let id: Int
+            let name: String
+            let size: String
+        }
+
+        struct MotionTableWireView: View {
+            @State private var dimmed = false
+            @State private var dropped = "none"
+            @State private var hovered = false
+            @State private var selection: Int? = nil
+            @State private var customization = TableColumnCustomization<RowItem>()
+            let rows = [
+                RowItem(id: 0, name: "Alpha", size: "1 KB"),
+                RowItem(id: 1, name: "Beta", size: "2 KB"),
+            ]
+
+            var body: some View {
+                VStack {
+                    Button("Toggle") {
+                        withAnimation(.easeInOut(duration: 0.4)) {
+                            dimmed.toggle()
+                        }
+                    }
+                    Text("Card")
+                        .padding(12)
+                        .frame(width: 200, height: 60, alignment: .bottomTrailing)
+                        .opacity(dimmed ? 0.3 : 1.0)
+                        .animation(.easeInOut(duration: 0.4), value: dimmed)
+                        .transition(.scale)
+                        .draggable("payload-1")
+                    Text("Dropped: \(dropped) | Hover: \(hovered)")
+                        .dropDestination(for: String.self, action: { items, _ in
+                            dropped = items.first ?? "empty"
+                            return true
+                        }, isTargeted: { hovered = $0 })
+                    Table(rows, selection: $selection, columnCustomization: $customization) {
+                        TableColumn("Name", value: \.name)
+                            .customizationID("name")
+                        TableColumn("Size", value: \.size)
+                            .width(90)
+                            .customizationID("size")
+                    }
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession { MotionTableWireView() }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let initialPtr = try #require(tepui_android_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        tepui_android_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+        let widgets = initialBatch.mutations.compactMap(\.widget)
+
+        let card = try #require(widgets.first { $0.text == "Card" })
+        #expect(card.paddingInsideFrame == true)
+        #expect(card.frameHorizontalAlignment == "trailing")
+        #expect(card.frameVerticalAlignment == "bottom")
+        #expect(card.animationName == "easeInOut(0.4)")
+        #expect(card.transitionName == "scale")
+        #expect(card.dragPayload == "payload-1")
+
+        let dropMutation = try #require(initialBatch.mutations.first { $0.widget?.acceptsDrop == true })
+        let dropHandle = try #require(dropMutation.handle)
+
+        let table = try #require(widgets.first { $0.kind == "table" })
+        #expect(table.tableColumnWidths == [0, 90])
+        #expect(table.tableColumnIDs == ["name", "size"])
+        #expect(table.tableColumnTitles == ["Name", "Size"])
+        #expect(table.tableColumnShown == [true, true])
+        #expect(table.tableSelectionMode == "single")
+        #expect(table.totalRowCount == 2)
+
+        // Click button that wraps @State mutation in withAnimation(.easeInOut(duration: 0.4))
+        let toggleHandle = try #require(initialBatch.mutations.first { $0.widget?.kind == "button" }?.handle)
+        let clickEvent = try String(decoding: JSONEncoder().encode(WireInboundEvent(type: .click, handle: toggleHandle)), as: UTF8.self)
+        let animPtr = try #require(clickEvent.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        let animJSON = String(cString: animPtr)
+        tepui_android_string_free(animPtr)
+        let animBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(animJSON.utf8))
+        #expect(animBatch.animationName == "easeInOut(0.4)")
+
+        // Dispatch inbound drop and hoverChanged events
+        let dropEvent = try String(
+            decoding: JSONEncoder().encode(WireInboundEvent(type: .drop, handle: dropHandle, textValues: ["hello-drop"])),
+            as: UTF8.self
+        )
+        let dropPtr = try #require(dropEvent.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        let dropResp = String(cString: dropPtr)
+        tepui_android_string_free(dropPtr)
+        #expect(dropResp.contains("Dropped: hello-drop"))
+
+        let hoverEvent = try String(
+            decoding: JSONEncoder().encode(WireInboundEvent(type: .hoverChanged, handle: dropHandle, boolValue: true)),
+            as: UTF8.self
+        )
+        let hoverPtr = try #require(hoverEvent.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        let hoverResp = String(cString: hoverPtr)
+        tepui_android_string_free(hoverPtr)
+        #expect(hoverResp.contains("Hover: true"))
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through TepAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {

@@ -31,18 +31,12 @@ Per-form-factor expectations, where SwiftUI itself differs:
 
 | Case | WinUI 3 | Android phone | Android tablet | Android desktop |
 | --- | --- | --- | --- | --- |
-| `present.inline-free` | pass | not run | not run | not run |
-| `present.alert.actions` | pass | not run | not run | not run |
-| `present.alert.escape` | pass | not run | not run | not run |
-| `present.confirmation.many-choices` | pass | not run | not run | not run |
-| `present.sheet.dismiss` | pass | not run | not run | not run |
-| `present.popover.anchor` | pass | not run | not run | not run |
+| `present.inline-free` | pass | pass (verified on device) | not run | not run |
+| `present.alert.actions` | pass | pass (verified on device; `Status: deleted`) | not run | not run |
+| `present.alert.escape` | pass | pass (verified on device; Back dismisses & reopens) | not run | not run |
+| `present.confirmation.many-choices` | pass | pass (verified on device; bottom sheet → `Status: Green`) | not run | not run |
+| `present.sheet.dismiss` | pass | pass (verified on device; `Done` + Back → `Sheet dismissals: 2`) | not run | not run |
+| `present.popover.anchor` | pass | pass (verified on device; bottom sheet → `Popover: closed` on Back) | not run | not run |
 
 Notes for Android:
-- Before this change, presentation nodes registered no click action, so a Compose
-  `onDismissRequest` (which sends a click on the presentation) was ignored and `isPresented`
-  stayed true. TepCore now handles that click by turning the presentation off.
-  `present.alert.escape` and `present.sheet.dismiss` exercise this.
-- The Compose host renders every child after the first as an alert button, including the
-  message `Text`. Expect `present.alert.actions` to show the message twice there until the
-  host skips it.
+- Presentation nodes register a dismiss click action in TepCore, and `TepComposeHost` filters the alert message `Text` out of action buttons via `filterAlertActionChildren`, so `present.alert.actions`, `present.alert.escape`, `present.confirmation.many-choices`, `present.sheet.dismiss`, and `present.popover.anchor` all pass live on Android phone.
