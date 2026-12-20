@@ -11,13 +11,13 @@ struct CanvasAndRichMediaTests {
         let reconciler = Reconciler(backend: backend)
 
         let view = Canvas(opaque: true) { context, size in
-            context.clip(to: LayoutRect(x: 0, y: 0, width: size.width, height: size.height))
+            context.clip(to: CGRect(x: 0, y: 0, width: size.width, height: size.height))
 
             var plotLine = Path()
             plotLine.addLines([
-                LayoutPoint(x: 0, y: size.height),
-                LayoutPoint(x: size.width * 0.5, y: size.height * 0.25),
-                LayoutPoint(x: size.width, y: 0),
+                CGPoint(x: 0, y: size.height),
+                CGPoint(x: size.width * 0.5, y: size.height * 0.25),
+                CGPoint(x: size.width, y: 0),
             ])
             context.stroke(
                 plotLine,

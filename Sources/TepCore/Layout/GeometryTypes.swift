@@ -31,7 +31,7 @@ public struct ProposedViewSize: Equatable, Hashable, Sendable {
         )
     }
 
-    public func replacingUnspecifiedDimensions(by defaultSize: LayoutSize) -> LayoutSize {
+    internal func replacingUnspecifiedDimensions(by defaultSize: LayoutSize) -> LayoutSize {
         LayoutSize(
             width: width.map(Double.init) ?? defaultSize.width,
             height: height.map(Double.init) ?? defaultSize.height

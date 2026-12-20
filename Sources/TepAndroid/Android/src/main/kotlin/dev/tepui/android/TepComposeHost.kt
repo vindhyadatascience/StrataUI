@@ -1469,6 +1469,37 @@ private fun TepRenderNode(
             )
         }
 
+        "videoPlayer" -> {
+            val mediaSignature = "${node.urlString.orEmpty()}|${node.isOn}"
+            Box(modifier = baseModifier) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        android.widget.VideoView(ctx).apply {
+                            val controller = android.widget.MediaController(ctx)
+                            controller.setAnchorView(this)
+                            setMediaController(controller)
+                        }
+                    },
+                    update = { vv ->
+                        if (vv.tag != mediaSignature) {
+                            vv.tag = mediaSignature
+                            val url = node.urlString
+                            if (!url.isNullOrEmpty()) {
+                                vv.setVideoURI(android.net.Uri.parse(url))
+                                if (node.isOn) {
+                                    vv.start()
+                                } else {
+                                    vv.pause()
+                                }
+                            }
+                        }
+                    },
+                )
+                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            }
+        }
+
         "nativeHost" -> Box(modifier = baseModifier) {
             val registeredFactory = node.nativeViewType?.let { TepNativeViewRegistry.resolve(it) }
             if (registeredFactory != null) {

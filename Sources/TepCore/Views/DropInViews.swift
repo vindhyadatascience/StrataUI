@@ -82,18 +82,47 @@ public struct Slider: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    private let value: Binding<Double>
+    private let valueGetter: @MainActor () -> Double
+    private let valueSetter: @MainActor (Double) -> Void
+    private let onEditingChanged: (@MainActor (Bool) -> Void)?
     public let bounds: ClosedRange<Double>
     public let step: Double?
 
-    nonisolated public init(
-        value: Binding<Double>,
-        in bounds: ClosedRange<Double> = 0...1,
-        step: Double? = nil
-    ) {
-        self.value = value
-        self.bounds = bounds
-        self.step = step
+    nonisolated public init<V: BinaryFloatingPoint>(
+        value: Binding<V>,
+        in bounds: ClosedRange<V> = 0...1,
+        step: V.Stride? = nil,
+        onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
+    ) where V.Stride: BinaryFloatingPoint {
+        self.valueGetter = { Double(value.wrappedValue) }
+        self.valueSetter = { newVal in value.wrappedValue = V(newVal) }
+        self.onEditingChanged = onEditingChanged
+        self.bounds = Double(bounds.lowerBound)...Double(bounds.upperBound)
+        self.step = step.map { Double($0) }
+    }
+
+    nonisolated public init<V: BinaryFloatingPoint, Label: View>(
+        value: Binding<V>,
+        in bounds: ClosedRange<V> = 0...1,
+        step: V.Stride? = nil,
+        @ViewBuilder label: () -> Label,
+        onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
+    ) where V.Stride: BinaryFloatingPoint {
+        _ = label
+        self.init(value: value, in: bounds, step: step, onEditingChanged: onEditingChanged)
+    }
+
+    nonisolated public init<V: BinaryFloatingPoint, Label: View, ValueLabel: View>(
+        value: Binding<V>,
+        in bounds: ClosedRange<V> = 0...1,
+        step: V.Stride? = nil,
+        @ViewBuilder label: () -> Label,
+        @ViewBuilder minimumValueLabel: () -> ValueLabel,
+        @ViewBuilder maximumValueLabel: () -> ValueLabel,
+        onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
+    ) where V.Stride: BinaryFloatingPoint {
+        _ = (label, minimumValueLabel, maximumValueLabel)
+        self.init(value: value, in: bounds, step: step, onEditingChanged: onEditingChanged)
     }
 
     func _reconcile(
@@ -103,18 +132,21 @@ public struct Slider: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.doubleValue = value.wrappedValue
+        props.doubleValue = valueGetter()
         props.rangeLower = bounds.lowerBound
         props.rangeUpper = bounds.upperBound
         props.stepValue = step
         modifiers.applying(to: &props, environment: environment)
-        let binding = value
+        let setter = valueSetter
+        let editingHandler = onEditingChanged
         let range = bounds
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .slider, properties: props),
             doubleChanged: { newValue in
-                binding.wrappedValue = min(max(newValue, range.lowerBound), range.upperBound)
+                editingHandler?(true)
+                setter(min(max(newValue, range.lowerBound), range.upperBound))
+                editingHandler?(false)
             }
         )
     }

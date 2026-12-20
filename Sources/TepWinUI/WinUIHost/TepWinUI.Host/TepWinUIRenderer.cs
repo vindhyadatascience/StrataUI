@@ -11,6 +11,7 @@ using TepWinUI.Core;
 using System.IO;
 using System.Text.Json;
 using Windows.Foundation;
+using Windows.Media.Core;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.Text;
@@ -675,6 +676,12 @@ public sealed partial class TepWinUIRenderer
             case "webView":
                 return new WebView2();
 
+            case "videoPlayer":
+                return new MediaPlayerElement
+                {
+                    AreTransportControlsEnabled = true,
+                };
+
             case "divider":
                 return new Border
                 {
@@ -1152,6 +1159,10 @@ public sealed partial class TepWinUIRenderer
                     ApplyWebView(webView, node);
                     break;
 
+                case MediaPlayerElement videoPlayer:
+                    ApplyVideoPlayer(videoPlayer, node);
+                    break;
+
                 case NumberBox numBox:
                     numBox.Header = node.Title ?? string.Empty;
                     numBox.Minimum = node.RangeLower;
@@ -1626,6 +1637,25 @@ public sealed partial class TepWinUIRenderer
         else if (!string.IsNullOrEmpty(node.UrlString) && Uri.TryCreate(node.UrlString, UriKind.Absolute, out var uri))
         {
             webView.Source = uri;
+        }
+    }
+
+    private static void ApplyVideoPlayer(MediaPlayerElement player, TepWinUIWidgetNode node)
+    {
+        var signature = $"{node.UrlString ?? ""}|{node.IsOn}|{node.DoubleValue:F2}";
+        if (player.Tag as string == signature) return;
+        player.Tag = signature;
+
+        player.AutoPlay = node.IsOn;
+        if (!string.IsNullOrEmpty(node.UrlString) && Uri.TryCreate(node.UrlString, UriKind.Absolute, out var uri))
+        {
+            player.Source = MediaSource.CreateFromUri(uri);
+        }
+        if (player.MediaPlayer is { } mp)
+        {
+            mp.Volume = Math.Clamp(node.DoubleValue, 0.0, 1.0);
+            if (node.IsOn) mp.Play();
+            else mp.Pause();
         }
     }
 

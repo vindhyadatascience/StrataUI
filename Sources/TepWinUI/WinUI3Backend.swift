@@ -45,6 +45,7 @@ public final class WinUI3Backend: TepBackend {
         case .radialGradient: return "Microsoft.UI.Xaml.Media.RadialGradientBrush"
         case .canvas: return "Microsoft.UI.Xaml.Controls.Canvas"
         case .webView: return "Microsoft.UI.Xaml.Controls.WebView2"
+        case .videoPlayer: return "Microsoft.UI.Xaml.Controls.MediaPlayerElement"
         case .nativeHost: return "Microsoft.UI.Xaml.UIElement(NativeRepresentable)"
         case .picker: return "Microsoft.UI.Xaml.Controls.ComboBox"
         case .datePicker: return "Microsoft.UI.Xaml.Controls.CalendarDatePicker"

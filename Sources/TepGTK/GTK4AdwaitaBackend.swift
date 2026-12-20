@@ -405,6 +405,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .radialGradient: return "GtkDrawingArea(RadialGradient)"
         case .canvas: return "GtkDrawingArea(Cairo)"
         case .webView: return "WebKitWebView(WebKitGTK)"
+        case .videoPlayer: return "GtkVideo"
         case .nativeHost: return "GtkWidget(NativeRepresentable)"
         case .picker: return "GtkDropDown"
         case .datePicker: return "GtkCalendar"
@@ -3117,6 +3118,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return gtk_drawing_area_new()
         case .webView:
             return tepui_webkit_web_view_new()
+        case .videoPlayer:
+            return tepui_video_new()
         case .nativeHost:
             return gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)
         case .picker:
@@ -3423,6 +3426,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             } else if let url = props.urlString, !url.isEmpty {
                 tepui_webkit_load_uri(ptr, url)
+            }
+        case .videoPlayer:
+            tepui_video_set_autoplay(ptr, (props.isOn ?? false) ? 1 : 0)
+            if let url = props.urlString, !url.isEmpty {
+                tepui_video_set_url(ptr, url)
+            } else {
+                tepui_video_set_url(ptr, nil)
             }
         case .slider:
             if let val = props.doubleValue {

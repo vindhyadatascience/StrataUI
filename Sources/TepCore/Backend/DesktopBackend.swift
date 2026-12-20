@@ -32,6 +32,7 @@ public enum WidgetKind: String, Equatable, Hashable, Sendable {
     case radialGradient
     case canvas
     case webView
+    case videoPlayer
     case nativeHost
     case picker
     case datePicker

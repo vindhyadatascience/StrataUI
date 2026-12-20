@@ -1,6 +1,6 @@
 # TepUI Cross-Platform Compatibility Matrix (Theoretical × Empirical)
 
-> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-20 22:32 UTC**.
+> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-20 23:25 UTC**.
 >
 > **How to read this report:** TepUI tracks compatibility on **two complementary axes**:
 > 1. **Theoretical Surface Coverage** — all 165 canonical SwiftUI types, property wrappers, modifiers, scenes, and services in `Tools/compatibility/swiftui-surface.json`, objectively graded **L0–L4** per backend by introspecting `TepCore`, `TepGTK`, `TepAndroid`, `TepWinUI`, and `docs/conformance/*.md`.

@@ -3249,4 +3249,29 @@ static inline void tepui_webkit_load_html(GtkWidget *w, const char *html, const 
     }
 }
 
+static inline GtkWidget *tepui_video_new(void) {
+    GtkWidget *video = gtk_video_new();
+    gtk_widget_set_hexpand(video, TRUE);
+    gtk_widget_set_vexpand(video, TRUE);
+    return video;
+}
+
+static inline void tepui_video_set_url(GtkWidget *w, const char *url_str) {
+    if (!w || !GTK_IS_VIDEO(w)) return;
+    if (!url_str || url_str[0] == '\0') {
+        gtk_video_set_file(GTK_VIDEO(w), NULL);
+        return;
+    }
+    GFile *file = (strstr(url_str, "://") != NULL)
+        ? g_file_new_for_uri(url_str)
+        : g_file_new_for_path(url_str);
+    gtk_video_set_file(GTK_VIDEO(w), file);
+    if (file) g_object_unref(file);
+}
+
+static inline void tepui_video_set_autoplay(GtkWidget *w, int autoplay) {
+    if (!w || !GTK_IS_VIDEO(w)) return;
+    gtk_video_set_autoplay(GTK_VIDEO(w), autoplay ? TRUE : FALSE);
+}
+
 #endif // TEPUI_CGTK4_ADWAITA_SHIM_H

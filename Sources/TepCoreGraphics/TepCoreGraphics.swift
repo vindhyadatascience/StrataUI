@@ -367,3 +367,400 @@ public extension CGRect {
     }
 }
 #endif
+
+// MARK: - Pure-Swift CGColor & Bitmap CGContext
+
+public final class CGColor: Equatable, Hashable, Sendable {
+    public let colorSpace: CGColorSpace?
+    public let components: [CGFloat]?
+    public let alpha: CGFloat
+
+    public var numberOfComponents: Int {
+        components?.count ?? 0
+    }
+
+    nonisolated public init(
+        colorSpace: CGColorSpace,
+        components: [CGFloat]
+    ) {
+        self.colorSpace = colorSpace
+        self.components = components
+        self.alpha = components.last ?? 1.0
+    }
+
+    nonisolated public init(
+        red: CGFloat,
+        green: CGFloat,
+        blue: CGFloat,
+        alpha: CGFloat
+    ) {
+        self.colorSpace = CGColorSpaceCreateDeviceRGB()
+        self.components = [red, green, blue, alpha]
+        self.alpha = alpha
+    }
+
+    nonisolated public init(gray: CGFloat, alpha: CGFloat) {
+        self.colorSpace = CGColorSpaceCreateDeviceGray()
+        self.components = [gray, alpha]
+        self.alpha = alpha
+    }
+
+    nonisolated public func copy(alpha: CGFloat) -> CGColor? {
+        guard var comps = components, !comps.isEmpty else {
+            return CGColor(red: 0, green: 0, blue: 0, alpha: alpha)
+        }
+        comps[comps.count - 1] = alpha
+        return CGColor(colorSpace: colorSpace ?? CGColorSpaceCreateDeviceRGB(), components: comps)
+    }
+
+    public static var black: CGColor { CGColor(red: 0, green: 0, blue: 0, alpha: 1) }
+    public static var white: CGColor { CGColor(red: 1, green: 1, blue: 1, alpha: 1) }
+    public static var clear: CGColor { CGColor(red: 0, green: 0, blue: 0, alpha: 0) }
+
+    nonisolated public static func == (lhs: CGColor, rhs: CGColor) -> Bool {
+        lhs.colorSpace == rhs.colorSpace && lhs.components == rhs.components
+    }
+
+    nonisolated public func hash(into hasher: inout Hasher) {
+        hasher.combine(colorSpace)
+        hasher.combine(components)
+    }
+}
+
+public enum CGLineCap: Int32, Equatable, Hashable, Sendable {
+    case butt = 0
+    case round = 1
+    case square = 2
+}
+
+public enum CGLineJoin: Int32, Equatable, Hashable, Sendable {
+    case miter = 0
+    case round = 1
+    case bevel = 2
+}
+
+/// Pure-Swift RGBA8888 offscreen bitmap `CGContext` enabling CoreGraphics raster rendering
+/// (`CGContext(data:width:height:...)` -> `fill`/`stroke`/`draw` -> `makeImage()`) on Linux,
+/// Windows, and Android.
+public final class CGContext: @unchecked Sendable {
+    public let width: Int
+    public let height: Int
+    public let bitsPerComponent: Int
+    public let bytesPerRow: Int
+    public let colorSpace: CGColorSpace?
+    public let bitmapInfo: CGBitmapInfo
+
+    private var pixels: [UInt8]
+    private var externalBuffer: UnsafeMutableRawPointer?
+
+    private struct GState {
+        var fillRGBA: (Double, Double, Double, Double) = (0, 0, 0, 1)
+        var strokeRGBA: (Double, Double, Double, Double) = (0, 0, 0, 1)
+        var alpha: Double = 1.0
+        var lineWidth: Double = 1.0
+        var tx: Double = 0
+        var ty: Double = 0
+        var sx: Double = 1
+        var sy: Double = 1
+    }
+
+    private var state = GState()
+    private var stateStack: [GState] = []
+    private var pathRects: [CGRect] = []
+    private var pathEllipses: [CGRect] = []
+    private var pathSegments: [(CGPoint, CGPoint)] = []
+    private var currentPoint: CGPoint?
+
+    public var data: UnsafeMutableRawPointer? {
+        externalBuffer
+    }
+
+    nonisolated public init?(
+        data: UnsafeMutableRawPointer?,
+        width: Int,
+        height: Int,
+        bitsPerComponent: Int,
+        bytesPerRow: Int,
+        space: CGColorSpace,
+        bitmapInfo: UInt32
+    ) {
+        guard width > 0, height > 0 else { return nil }
+        self.width = width
+        self.height = height
+        self.bitsPerComponent = bitsPerComponent > 0 ? bitsPerComponent : 8
+        let stride = bytesPerRow > 0 ? bytesPerRow : width * 4
+        self.bytesPerRow = stride
+        self.colorSpace = space
+        self.bitmapInfo = CGBitmapInfo(rawValue: bitmapInfo)
+        self.externalBuffer = data
+        self.pixels = [UInt8](repeating: 0, count: width * height * 4)
+        if let data {
+            let src = UnsafeRawBufferPointer(start: data, count: min(stride * height, pixels.count))
+            for i in 0..<src.count { pixels[i] = src[i] }
+        }
+    }
+
+    nonisolated public convenience init?(
+        data: UnsafeMutableRawPointer?,
+        width: Int,
+        height: Int,
+        bitsPerComponent: Int,
+        bytesPerRow: Int,
+        space: CGColorSpace,
+        bitmapInfo: CGBitmapInfo
+    ) {
+        self.init(
+            data: data,
+            width: width,
+            height: height,
+            bitsPerComponent: bitsPerComponent,
+            bytesPerRow: bytesPerRow,
+            space: space,
+            bitmapInfo: bitmapInfo.rawValue
+        )
+    }
+
+    nonisolated public func saveGState() { stateStack.append(state) }
+    nonisolated public func restoreGState() {
+        if let last = stateStack.popLast() { state = last }
+    }
+
+    nonisolated public func translateBy(x tx: CGFloat, y ty: CGFloat) {
+        state.tx += Double(tx) * state.sx
+        state.ty += Double(ty) * state.sy
+    }
+
+    nonisolated public func scaleBy(x sx: CGFloat, y sy: CGFloat) {
+        state.sx *= Double(sx)
+        state.sy *= Double(sy)
+    }
+
+    nonisolated public func rotate(by angle: CGFloat) { _ = angle }
+    nonisolated public func setAlpha(_ alpha: CGFloat) { state.alpha = Double(alpha) }
+    nonisolated public func setLineWidth(_ width: CGFloat) { state.lineWidth = max(1.0, Double(width)) }
+    nonisolated public func setLineCap(_ cap: CGLineCap) { _ = cap }
+    nonisolated public func setLineJoin(_ join: CGLineJoin) { _ = join }
+    nonisolated public func setShouldAntialias(_ shouldAntialias: Bool) { _ = shouldAntialias }
+    nonisolated public func clip(to rect: CGRect) { _ = rect }
+
+    nonisolated public func setFillColor(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {
+        state.fillRGBA = (Double(red), Double(green), Double(blue), Double(alpha))
+    }
+
+    nonisolated public func setFillColor(_ color: CGColor) {
+        let comps = color.components ?? [0, 0, 0, 1]
+        if comps.count >= 4 {
+            state.fillRGBA = (Double(comps[0]), Double(comps[1]), Double(comps[2]), Double(comps[3]))
+        } else if comps.count == 2 {
+            state.fillRGBA = (Double(comps[0]), Double(comps[0]), Double(comps[0]), Double(comps[1]))
+        }
+    }
+
+    nonisolated public func setStrokeColor(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {
+        state.strokeRGBA = (Double(red), Double(green), Double(blue), Double(alpha))
+    }
+
+    nonisolated public func setStrokeColor(_ color: CGColor) {
+        let comps = color.components ?? [0, 0, 0, 1]
+        if comps.count >= 4 {
+            state.strokeRGBA = (Double(comps[0]), Double(comps[1]), Double(comps[2]), Double(comps[3]))
+        } else if comps.count == 2 {
+            state.strokeRGBA = (Double(comps[0]), Double(comps[0]), Double(comps[0]), Double(comps[1]))
+        }
+    }
+
+    nonisolated private func blendPixel(x: Int, y: Int, rgba: (Double, Double, Double, Double)) {
+        guard x >= 0, x < width, y >= 0, y < height else { return }
+        let a = max(0.0, min(1.0, rgba.3 * state.alpha))
+        let offset = (y * width + x) * 4
+        let dstR = Double(pixels[offset]) / 255.0
+        let dstG = Double(pixels[offset + 1]) / 255.0
+        let dstB = Double(pixels[offset + 2]) / 255.0
+        let dstA = Double(pixels[offset + 3]) / 255.0
+        let outA = a + dstA * (1.0 - a)
+        let outR = outA > 0 ? (rgba.0 * a + dstR * dstA * (1.0 - a)) / outA : 0
+        let outG = outA > 0 ? (rgba.1 * a + dstG * dstA * (1.0 - a)) / outA : 0
+        let outB = outA > 0 ? (rgba.2 * a + dstB * dstA * (1.0 - a)) / outA : 0
+        pixels[offset] = UInt8(max(0, min(255, Int((outR * 255.0).rounded()))))
+        pixels[offset + 1] = UInt8(max(0, min(255, Int((outG * 255.0).rounded()))))
+        pixels[offset + 2] = UInt8(max(0, min(255, Int((outB * 255.0).rounded()))))
+        pixels[offset + 3] = UInt8(max(0, min(255, Int((outA * 255.0).rounded()))))
+    }
+
+    nonisolated private func transformed(_ rect: CGRect) -> (Int, Int, Int, Int) {
+        let minX = min(Double(rect.origin.x), Double(rect.origin.x + rect.size.width))
+        let maxX = max(Double(rect.origin.x), Double(rect.origin.x + rect.size.width))
+        let minY = min(Double(rect.origin.y), Double(rect.origin.y + rect.size.height))
+        let maxY = max(Double(rect.origin.y), Double(rect.origin.y + rect.size.height))
+        let x0 = Int((minX * state.sx + state.tx).rounded(.down))
+        let y0 = Int((minY * state.sy + state.ty).rounded(.down))
+        let x1 = Int((maxX * state.sx + state.tx).rounded(.up))
+        let y1 = Int((maxY * state.sy + state.ty).rounded(.up))
+        return (max(0, min(x0, x1)), max(0, min(y0, y1)), min(width, max(x0, x1)), min(height, max(y0, y1)))
+    }
+
+    nonisolated public func clear(_ rect: CGRect) {
+        let (x0, y0, x1, y1) = transformed(rect)
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                let offset = (y * width + x) * 4
+                pixels[offset] = 0
+                pixels[offset + 1] = 0
+                pixels[offset + 2] = 0
+                pixels[offset + 3] = 0
+            }
+        }
+    }
+
+    nonisolated public func fill(_ rect: CGRect) {
+        let (x0, y0, x1, y1) = transformed(rect)
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                blendPixel(x: x, y: y, rgba: state.fillRGBA)
+            }
+        }
+    }
+
+    nonisolated public func stroke(_ rect: CGRect) {
+        let (x0, y0, x1, y1) = transformed(rect)
+        let lw = max(1, Int(state.lineWidth.rounded()))
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                if x - x0 < lw || x1 - 1 - x < lw || y - y0 < lw || y1 - 1 - y < lw {
+                    blendPixel(x: x, y: y, rgba: state.strokeRGBA)
+                }
+            }
+        }
+    }
+
+    nonisolated public func fillEllipse(in rect: CGRect) {
+        let (x0, y0, x1, y1) = transformed(rect)
+        let cx = Double(x0 + x1) * 0.5
+        let cy = Double(y0 + y1) * 0.5
+        let rx = max(0.5, Double(x1 - x0) * 0.5)
+        let ry = max(0.5, Double(y1 - y0) * 0.5)
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                let dx = (Double(x) + 0.5 - cx) / rx
+                let dy = (Double(y) + 0.5 - cy) / ry
+                if dx * dx + dy * dy <= 1.0 {
+                    blendPixel(x: x, y: y, rgba: state.fillRGBA)
+                }
+            }
+        }
+    }
+
+    nonisolated public func strokeEllipse(in rect: CGRect) {
+        let (x0, y0, x1, y1) = transformed(rect)
+        let cx = Double(x0 + x1) * 0.5
+        let cy = Double(y0 + y1) * 0.5
+        let rx = max(0.5, Double(x1 - x0) * 0.5)
+        let ry = max(0.5, Double(y1 - y0) * 0.5)
+        let irx = max(0.0, rx - state.lineWidth)
+        let iry = max(0.0, ry - state.lineWidth)
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                let dx = (Double(x) + 0.5 - cx) / rx
+                let dy = (Double(y) + 0.5 - cy) / ry
+                let outer = dx * dx + dy * dy
+                let inner: Double
+                if irx > 0 && iry > 0 {
+                    let idx = (Double(x) + 0.5 - cx) / irx
+                    let idy = (Double(y) + 0.5 - cy) / iry
+                    inner = idx * idx + idy * idy
+                } else {
+                    inner = 2.0
+                }
+                if outer <= 1.0 && inner >= 1.0 {
+                    blendPixel(x: x, y: y, rgba: state.strokeRGBA)
+                }
+            }
+        }
+    }
+
+    nonisolated public func move(to point: CGPoint) { currentPoint = point }
+
+    nonisolated public func addLine(to point: CGPoint) {
+        if let start = currentPoint {
+            pathSegments.append((start, point))
+        }
+        currentPoint = point
+    }
+
+    nonisolated public func addRect(_ rect: CGRect) { pathRects.append(rect) }
+    nonisolated public func addEllipse(in rect: CGRect) { pathEllipses.append(rect) }
+    nonisolated public func closePath() { currentPoint = nil }
+
+    nonisolated public func fillPath() {
+        for r in pathRects { fill(r) }
+        for e in pathEllipses { fillEllipse(in: e) }
+        pathRects.removeAll()
+        pathEllipses.removeAll()
+        pathSegments.removeAll()
+    }
+
+    nonisolated public func strokePath() {
+        for r in pathRects { stroke(r) }
+        for e in pathEllipses { strokeEllipse(in: e) }
+        for (p0, p1) in pathSegments {
+            let x0 = Double(p0.x) * state.sx + state.tx
+            let y0 = Double(p0.y) * state.sy + state.ty
+            let x1 = Double(p1.x) * state.sx + state.tx
+            let y1 = Double(p1.y) * state.sy + state.ty
+            let steps = max(1, Int(max(abs(x1 - x0), abs(y1 - y0)).rounded(.up)))
+            for s in 0...steps {
+                let t = Double(s) / Double(steps)
+                blendPixel(x: Int((x0 + (x1 - x0) * t).rounded()), y: Int((y0 + (y1 - y0) * t).rounded()), rgba: state.strokeRGBA)
+            }
+        }
+        pathRects.removeAll()
+        pathEllipses.removeAll()
+        pathSegments.removeAll()
+    }
+
+    nonisolated public func draw(_ image: CGImage, in rect: CGRect) {
+        let (x0, y0, x1, y1) = transformed(rect)
+        let dstW = max(1, x1 - x0)
+        let dstH = max(1, y1 - y0)
+        let src = [UInt8](image.rgbaData)
+        for y in y0..<y1 {
+            let sy = min(image.height - 1, max(0, (y - y0) * image.height / dstH))
+            for x in x0..<x1 {
+                let sx = min(image.width - 1, max(0, (x - x0) * image.width / dstW))
+                let off = (sy * image.width + sx) * 4
+                guard off + 3 < src.count else { continue }
+                blendPixel(
+                    x: x,
+                    y: y,
+                    rgba: (
+                        Double(src[off]) / 255.0,
+                        Double(src[off + 1]) / 255.0,
+                        Double(src[off + 2]) / 255.0,
+                        Double(src[off + 3]) / 255.0
+                    )
+                )
+            }
+        }
+    }
+
+    nonisolated public func makeImage() -> CGImage? {
+        if let externalBuffer {
+            pixels.withUnsafeBytes { raw in
+                if let base = raw.baseAddress {
+                    externalBuffer.copyMemory(from: base, byteCount: min(bytesPerRow * height, raw.count))
+                }
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels)) else { return nil }
+        return CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: width * 4,
+            space: colorSpace ?? CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+            provider: provider
+        )
+    }
+}

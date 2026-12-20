@@ -695,13 +695,33 @@ public struct Canvas: _BuiltinView {
     public var body: Never { fatalError() }
 
     public let opaque: Bool
-    private let renderer: @MainActor (inout GraphicsContext, LayoutSize) -> Void
+    public let colorMode: ColorRenderingMode
+    public let rendersAsynchronously: Bool
+    private let renderer: @MainActor (inout GraphicsContext, CGSize) -> Void
 
     nonisolated public init(
         opaque: Bool = false,
-        renderer: @escaping @MainActor (inout GraphicsContext, LayoutSize) -> Void
+        colorMode: ColorRenderingMode = .nonLinear,
+        rendersAsynchronously: Bool = false,
+        renderer: @escaping @MainActor (inout GraphicsContext, CGSize) -> Void
     ) {
         self.opaque = opaque
+        self.colorMode = colorMode
+        self.rendersAsynchronously = rendersAsynchronously
+        self.renderer = renderer
+    }
+
+    nonisolated public init<Symbols: View>(
+        opaque: Bool = false,
+        colorMode: ColorRenderingMode = .nonLinear,
+        rendersAsynchronously: Bool = false,
+        renderer: @escaping @MainActor (inout GraphicsContext, CGSize) -> Void,
+        @ViewBuilder symbols: () -> Symbols
+    ) {
+        _ = symbols
+        self.opaque = opaque
+        self.colorMode = colorMode
+        self.rendersAsynchronously = rendersAsynchronously
         self.renderer = renderer
     }
 
@@ -711,7 +731,7 @@ public struct Canvas: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let size = LayoutSize(
+        let size = CGSize(
             width: modifiers.frame?.width ?? modifiers.frame?.idealWidth ?? 300,
             height: modifiers.frame?.height ?? modifiers.frame?.idealHeight ?? 200
         )

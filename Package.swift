@@ -60,6 +60,9 @@ var testDependencies: [Target.Dependency] = [
     "TepOSLog",
     "TepCoreGraphics",
     "TepWebKit",
+    "TepCharts",
+    "TepAVKit",
+    "TepPhotosUI",
     "DropInSwiftUISample",
 ]
 #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
@@ -112,6 +115,27 @@ var packageTargets: [Target] = [
         name: "TepWebKit",
         dependencies: ["TepCore"],
         path: "Sources/TepWebKit"
+    ),
+    // Pure-Swift Canvas-backed Swift Charts (`Charts` on Apple; `TepCore.Canvas` renderer on
+    // Android, Windows, and Linux).
+    .target(
+        name: "TepCharts",
+        dependencies: ["TepCore"],
+        path: "Sources/TepCharts"
+    ),
+    // Cross-platform native VideoPlayer (`AVKit` on Apple; WinUI 3 `MediaPlayerElement`,
+    // Android `VideoView`, Linux `GtkVideo`).
+    .target(
+        name: "TepAVKit",
+        dependencies: ["TepCore"],
+        path: "Sources/TepAVKit"
+    ),
+    // Cross-platform PhotosPicker (`PhotosUI` on Apple; native media/file picker on
+    // Android, Windows, and Linux).
+    .target(
+        name: "TepPhotosUI",
+        dependencies: ["TepCore"],
+        path: "Sources/TepPhotosUI"
     ),
     // Platform-agnostic SwiftUI API surface, declarative-to-imperative reconciler,
     // state/observation tracking, layout solver, and headless MockBackend.
@@ -269,6 +293,27 @@ if includeSwiftUIShim {
             path: "Sources/CoreTransferableShim"
         )
     )
+    packageTargets.append(
+        .target(
+            name: "Charts",
+            dependencies: ["TepCharts"],
+            path: "Sources/ChartsShim"
+        )
+    )
+    packageTargets.append(
+        .target(
+            name: "AVKit",
+            dependencies: ["TepAVKit"],
+            path: "Sources/AVKitShim"
+        )
+    )
+    packageTargets.append(
+        .target(
+            name: "PhotosUI",
+            dependencies: ["TepPhotosUI"],
+            path: "Sources/PhotosUIShim"
+        )
+    )
 }
 
 #if os(Linux)
@@ -308,6 +353,9 @@ var packageProducts: [Product] = [
     .library(name: "TepUIKit", targets: ["TepUIKit"]),
     .library(name: "TepAppKit", targets: ["TepAppKit"]),
     .library(name: "TepWebKit", targets: ["TepWebKit"]),
+    .library(name: "TepCharts", targets: ["TepCharts"]),
+    .library(name: "TepAVKit", targets: ["TepAVKit"]),
+    .library(name: "TepPhotosUI", targets: ["TepPhotosUI"]),
     .library(name: "TepCore", targets: ["TepCore"]),
     .library(name: "TepAdaptive", targets: ["TepAdaptive"]),
     .library(name: "TepWinUI", targets: ["TepWinUI"]),
@@ -325,6 +373,9 @@ if includeSwiftUIShim {
     packageProducts.append(.library(name: "os", targets: ["os"]))
     packageProducts.append(.library(name: "CoreGraphics", targets: ["CoreGraphics"]))
     packageProducts.append(.library(name: "CoreTransferable", targets: ["CoreTransferable"]))
+    packageProducts.append(.library(name: "Charts", targets: ["Charts"]))
+    packageProducts.append(.library(name: "AVKit", targets: ["AVKit"]))
+    packageProducts.append(.library(name: "PhotosUI", targets: ["PhotosUI"]))
 }
 
 let package = Package(
