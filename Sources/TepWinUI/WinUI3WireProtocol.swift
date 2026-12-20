@@ -105,6 +105,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let scaleY: Double?
     public let offsetX: Double?
     public let offsetY: Double?
+    public let webHTML: String?
+    public let webBaseURL: String?
+    public let webJavaScriptEnabled: Bool?
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
@@ -338,6 +341,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.scaleY = p.scaleY
         self.offsetX = p.offsetX
         self.offsetY = p.offsetY
+        self.webHTML = p.webHTML
+        self.webBaseURL = p.webBaseURL
+        self.webJavaScriptEnabled = p.webJavaScriptEnabled
     }
 
     static func wireAlignment(_ a: HorizontalAlignment) -> String {

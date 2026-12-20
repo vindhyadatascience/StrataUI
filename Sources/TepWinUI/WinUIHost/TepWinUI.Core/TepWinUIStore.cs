@@ -135,7 +135,10 @@ public sealed record TepWinUIWidgetNode(
     double? ScaleX = null,
     double? ScaleY = null,
     double? OffsetX = null,
-    double? OffsetY = null
+    double? OffsetY = null,
+    string? WebHTML = null,
+    string? WebBaseURL = null,
+    bool WebJavaScriptEnabled = true
 )
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
@@ -416,7 +419,10 @@ public sealed class TepWinUIStore
             ScaleX: GetDouble(el, "scaleX"),
             ScaleY: GetDouble(el, "scaleY"),
             OffsetX: GetDouble(el, "offsetX"),
-            OffsetY: GetDouble(el, "offsetY")
+            OffsetY: GetDouble(el, "offsetY"),
+            WebHTML: GetString(el, "webHTML"),
+            WebBaseURL: GetString(el, "webBaseURL"),
+            WebJavaScriptEnabled: GetBool(el, "webJavaScriptEnabled") ?? true
         );
     }
 

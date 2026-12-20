@@ -31,6 +31,7 @@ public enum WidgetKind: String, Equatable, Hashable, Sendable {
     case linearGradient
     case radialGradient
     case canvas
+    case webView
     case nativeHost
     case picker
     case datePicker
@@ -233,6 +234,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var aspectRatioContentMode: String?
     public var fixedSizeHorizontal: Bool?
     public var fixedSizeVertical: Bool?
+    public var webHTML: String?
+    public var webBaseURL: String?
+    public var webJavaScriptEnabled: Bool?
 
     public init() {}
 }

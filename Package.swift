@@ -59,6 +59,7 @@ var testDependencies: [Target.Dependency] = [
     "TepUniformTypeIdentifiers",
     "TepOSLog",
     "TepCoreGraphics",
+    "TepWebKit",
     "DropInSwiftUISample",
 ]
 #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
@@ -104,6 +105,13 @@ var packageTargets: [Target] = [
         name: "TepAppKit",
         dependencies: ["TepCore", "TepCoreGraphics"],
         path: "Sources/TepAppKit"
+    ),
+    // Cross-platform native WebView (`WKWebView` on Apple, `WebView2` on Windows,
+    // `android.webkit.WebView` on Android, and `WebKitGTK` via dlopen on Linux).
+    .target(
+        name: "TepWebKit",
+        dependencies: ["TepCore"],
+        path: "Sources/TepWebKit"
     ),
     // Platform-agnostic SwiftUI API surface, declarative-to-imperative reconciler,
     // state/observation tracking, layout solver, and headless MockBackend.
@@ -299,6 +307,7 @@ var packageProducts: [Product] = [
     .library(name: "TepCoreGraphics", targets: ["TepCoreGraphics"]),
     .library(name: "TepUIKit", targets: ["TepUIKit"]),
     .library(name: "TepAppKit", targets: ["TepAppKit"]),
+    .library(name: "TepWebKit", targets: ["TepWebKit"]),
     .library(name: "TepCore", targets: ["TepCore"]),
     .library(name: "TepAdaptive", targets: ["TepAdaptive"]),
     .library(name: "TepWinUI", targets: ["TepWinUI"]),

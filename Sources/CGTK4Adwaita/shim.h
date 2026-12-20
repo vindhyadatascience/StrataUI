@@ -2,6 +2,7 @@
 #define TEPUI_CGTK4_ADWAITA_SHIM_H
 
 #include <adwaita.h>
+#include <dlfcn.h>
 #include <stdlib.h>
 
 // Thin inline C helpers to keep Swift C interop clean, memory-safe, and free of
@@ -3170,6 +3171,82 @@ static inline void tepui_adw_app_schedule_auto_exit(
     ctx->window = window;
     ctx->screenshot_path = (screenshot_path && screenshot_path[0] != '\0') ? g_strdup(screenshot_path) : NULL;
     g_timeout_add(delay_ms, tepui_on_auto_exit_timeout, ctx);
+}
+
+// MARK: - Optional WebKitGTK 6.0 Dynamic Bridge (dlopen, zero mandatory build-time dependency)
+
+typedef GtkWidget *(*tepui_webkit_new_fn)(void);
+typedef void (*tepui_webkit_load_uri_fn)(GtkWidget *, const char *);
+typedef void (*tepui_webkit_load_html_fn)(GtkWidget *, const char *, const char *);
+
+static inline void *tepui_webkit_handle(void) {
+    static void *handle = NULL;
+    static gboolean tried = FALSE;
+    if (!tried) {
+        tried = TRUE;
+        handle = dlopen("libwebkitgtk-6.0.so.4", RTLD_LAZY | RTLD_LOCAL);
+        if (!handle) {
+            handle = dlopen("libwebkitgtk-6.0.so", RTLD_LAZY | RTLD_LOCAL);
+        }
+    }
+    return handle;
+}
+
+static inline GtkWidget *tepui_webkit_web_view_new(void) {
+    void *h = tepui_webkit_handle();
+    if (h) {
+        tepui_webkit_new_fn fn = (tepui_webkit_new_fn)dlsym(h, "webkit_web_view_new");
+        if (fn) {
+            GtkWidget *wv = fn();
+            if (wv) {
+                g_object_set_data(G_OBJECT(wv), "tepui-is-webkit", GINT_TO_POINTER(1));
+                gtk_widget_set_hexpand(wv, TRUE);
+                gtk_widget_set_vexpand(wv, TRUE);
+                return wv;
+            }
+        }
+    }
+    // Graceful fallback when libwebkitgtk-6.0 is not installed on the host.
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    GtkWidget *lbl = gtk_label_new("WebView");
+    gtk_label_set_wrap(GTK_LABEL(lbl), TRUE);
+    gtk_box_append(GTK_BOX(box), lbl);
+    g_object_set_data(G_OBJECT(box), "tepui-webkit-fallback-label", lbl);
+    gtk_widget_set_hexpand(box, TRUE);
+    gtk_widget_set_vexpand(box, TRUE);
+    return box;
+}
+
+static inline void tepui_webkit_load_uri(GtkWidget *w, const char *uri) {
+    if (!w || !uri) return;
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-is-webkit")) == 1) {
+        void *h = tepui_webkit_handle();
+        if (h) {
+            tepui_webkit_load_uri_fn fn = (tepui_webkit_load_uri_fn)dlsym(h, "webkit_web_view_load_uri");
+            if (fn) fn(w, uri);
+        }
+    } else {
+        GtkWidget *lbl = (GtkWidget *)g_object_get_data(G_OBJECT(w), "tepui-webkit-fallback-label");
+        if (lbl && GTK_IS_LABEL(lbl)) {
+            gtk_label_set_text(GTK_LABEL(lbl), uri);
+        }
+    }
+}
+
+static inline void tepui_webkit_load_html(GtkWidget *w, const char *html, const char *base_uri) {
+    if (!w || !html) return;
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-is-webkit")) == 1) {
+        void *h = tepui_webkit_handle();
+        if (h) {
+            tepui_webkit_load_html_fn fn = (tepui_webkit_load_html_fn)dlsym(h, "webkit_web_view_load_html");
+            if (fn) fn(w, html, base_uri);
+        }
+    } else {
+        GtkWidget *lbl = (GtkWidget *)g_object_get_data(G_OBJECT(w), "tepui-webkit-fallback-label");
+        if (lbl && GTK_IS_LABEL(lbl)) {
+            gtk_label_set_text(GTK_LABEL(lbl), base_uri ? base_uri : "HTML Document");
+        }
+    }
 }
 
 #endif // TEPUI_CGTK4_ADWAITA_SHIM_H

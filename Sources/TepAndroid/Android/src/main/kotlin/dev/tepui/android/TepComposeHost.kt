@@ -99,6 +99,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
@@ -1438,6 +1439,34 @@ private fun TepRenderNode(
                     }
                 }
             }
+        }
+
+        "webView" -> {
+            val contentSignature = "${node.urlString.orEmpty()}|${node.webHTML.orEmpty()}|${node.webBaseURL.orEmpty()}|${node.webJavaScriptEnabled}"
+            AndroidView(
+                modifier = baseModifier,
+                factory = { ctx ->
+                    android.webkit.WebView(ctx).apply {
+                        settings.javaScriptEnabled = node.webJavaScriptEnabled
+                        webViewClient = android.webkit.WebViewClient()
+                    }
+                },
+                update = { wv ->
+                    if (wv.settings.javaScriptEnabled != node.webJavaScriptEnabled) {
+                        wv.settings.javaScriptEnabled = node.webJavaScriptEnabled
+                    }
+                    if (wv.tag != contentSignature) {
+                        wv.tag = contentSignature
+                        val html = node.webHTML
+                        val url = node.urlString
+                        if (!html.isNullOrEmpty()) {
+                            wv.loadDataWithBaseURL(node.webBaseURL, html, "text/html", "utf-8", null)
+                        } else if (!url.isNullOrEmpty()) {
+                            wv.loadUrl(url)
+                        }
+                    }
+                },
+            )
         }
 
         "nativeHost" -> Box(modifier = baseModifier) {

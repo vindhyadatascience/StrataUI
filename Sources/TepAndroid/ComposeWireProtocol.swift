@@ -189,6 +189,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let aspectRatioContentMode: String?
     public let fixedSizeHorizontal: Bool?
     public let fixedSizeVertical: Bool?
+    public let webHTML: String?
+    public let webBaseURL: String?
+    public let webJavaScriptEnabled: Bool?
 
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
@@ -338,6 +341,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.aspectRatioContentMode = p.aspectRatioContentMode
         self.fixedSizeHorizontal = p.fixedSizeHorizontal
         self.fixedSizeVertical = p.fixedSizeVertical
+        self.webHTML = p.webHTML
+        self.webBaseURL = p.webBaseURL
+        self.webJavaScriptEnabled = p.webJavaScriptEnabled
     }
 
     static func androidAcceleratorModifiers(from modifiers: EventModifiers) -> [String] {

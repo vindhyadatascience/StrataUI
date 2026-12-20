@@ -43,6 +43,7 @@ public final class ComposeBackend: TepBackend {
         case .linearGradient: return "androidx.compose.ui.graphics.Brush.linearGradient"
         case .radialGradient: return "androidx.compose.ui.graphics.Brush.radialGradient"
         case .canvas: return "androidx.compose.foundation.Canvas"
+        case .webView: return "android.webkit.WebView"
         case .nativeHost: return "androidx.compose.ui.viewinterop.AndroidView(NativeRepresentable)"
         case .picker: return "androidx.compose.material3.ExposedDropdownMenuBox"
         case .datePicker: return "androidx.compose.material3.DatePicker"

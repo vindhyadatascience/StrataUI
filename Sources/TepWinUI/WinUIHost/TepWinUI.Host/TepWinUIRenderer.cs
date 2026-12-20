@@ -672,6 +672,9 @@ public sealed partial class TepWinUIRenderer
             case "canvas":
                 return new Canvas();
 
+            case "webView":
+                return new WebView2();
+
             case "divider":
                 return new Border
                 {
@@ -1145,6 +1148,10 @@ public sealed partial class TepWinUIRenderer
                     slider.Value = node.DoubleValue;
                     break;
 
+                case WebView2 webView:
+                    ApplyWebView(webView, node);
+                    break;
+
                 case NumberBox numBox:
                     numBox.Header = node.Title ?? string.Empty;
                     numBox.Minimum = node.RangeLower;
@@ -1590,6 +1597,36 @@ public sealed partial class TepWinUIRenderer
         byte ToByte(string k, double fallback) =>
             (byte)Math.Clamp(Math.Round((c.TryGetProperty(k, out var v) ? v.GetDouble() : fallback) * 255.0), 0, 255);
         return Color.FromArgb(ToByte("opacity", 1.0), ToByte("red", 0.0), ToByte("green", 0.0), ToByte("blue", 0.0));
+    }
+
+    private static void ApplyWebView(WebView2 webView, TepWinUIWidgetNode node)
+    {
+        var signature = $"{node.UrlString ?? ""}|{node.WebHTML ?? ""}|{node.WebBaseURL ?? ""}|{node.WebJavaScriptEnabled}";
+        if (webView.Tag as string == signature) return;
+        webView.Tag = signature;
+
+        if (!string.IsNullOrEmpty(node.WebHTML))
+        {
+            var html = node.WebHTML;
+            _ = webView.EnsureCoreWebView2Async().AsTask().ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully)
+                {
+                    webView.DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (webView.CoreWebView2 is { } core)
+                        {
+                            core.Settings.IsScriptEnabled = node.WebJavaScriptEnabled;
+                            core.NavigateToString(html);
+                        }
+                    });
+                }
+            });
+        }
+        else if (!string.IsNullOrEmpty(node.UrlString) && Uri.TryCreate(node.UrlString, UriKind.Absolute, out var uri))
+        {
+            webView.Source = uri;
+        }
     }
 
     private static string? MapVirtualKeyToWireName(VirtualKey key) => key switch

@@ -179,6 +179,9 @@ data class TepWidgetNode(
     val aspectRatioContentMode: String? = null,
     val fixedSizeHorizontal: Boolean = false,
     val fixedSizeVertical: Boolean = false,
+    val webHTML: String? = null,
+    val webBaseURL: String? = null,
+    val webJavaScriptEnabled: Boolean = true,
     val children: List<Long> = emptyList(),
 )
 
@@ -453,6 +456,9 @@ class TepStore {
             aspectRatioContentMode = obj.optStringOrNull("aspectRatioContentMode"),
             fixedSizeHorizontal = obj.optBoolean("fixedSizeHorizontal", false),
             fixedSizeVertical = obj.optBoolean("fixedSizeVertical", false),
+            webHTML = obj.optStringOrNull("webHTML"),
+            webBaseURL = obj.optStringOrNull("webBaseURL"),
+            webJavaScriptEnabled = obj.optBoolean("webJavaScriptEnabled", true),
             children = existingChildren,
         )
     }
