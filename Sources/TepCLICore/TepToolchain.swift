@@ -24,17 +24,20 @@ public struct TepPlannedCommand: Equatable, Sendable, Codable {
     public let arguments: [String]
     public let environment: [String: String]
     public let description: String
+    public let workingDirectory: String?
 
     public init(
         executable: String,
         arguments: [String],
         environment: [String: String] = [:],
-        description: String
+        description: String,
+        workingDirectory: String? = nil
     ) {
         self.executable = executable
         self.arguments = arguments
         self.environment = environment
         self.description = description
+        self.workingDirectory = workingDirectory
     }
 
     public var displayString: String {
@@ -55,8 +58,26 @@ public protocol TepCommandRunner: Sendable {
         arguments: [String],
         environment: [String: String]
     ) -> TepCommandResult
+    func run(
+        executable: String,
+        arguments: [String],
+        environment: [String: String],
+        workingDirectory: String?
+    ) -> TepCommandResult
     func fileExists(atPath path: String) -> Bool
     func environmentValue(for key: String) -> String?
+}
+
+public extension TepCommandRunner {
+    func run(
+        executable: String,
+        arguments: [String],
+        environment: [String: String],
+        workingDirectory: String?
+    ) -> TepCommandResult {
+        _ = workingDirectory
+        return run(executable: executable, arguments: arguments, environment: environment)
+    }
 }
 
 public struct FoundationCommandRunner: TepCommandRunner {
@@ -67,8 +88,20 @@ public struct FoundationCommandRunner: TepCommandRunner {
         arguments: [String],
         environment: [String: String] = [:]
     ) -> TepCommandResult {
+        run(executable: executable, arguments: arguments, environment: environment, workingDirectory: nil)
+    }
+
+    public func run(
+        executable: String,
+        arguments: [String],
+        environment: [String: String] = [:],
+        workingDirectory: String?
+    ) -> TepCommandResult {
         #if os(macOS) || os(Linux) || os(Windows)
         let process = Process()
+        if let workingDirectory, !workingDirectory.isEmpty {
+            process.currentDirectoryURL = URL(fileURLWithPath: workingDirectory)
+        }
         #if os(Windows)
         if executable.contains("\\") || executable.contains("/") {
             process.executableURL = URL(fileURLWithPath: executable)
@@ -226,7 +259,7 @@ public enum TepDoctor {
         let sdkResult = runner.run(executable: "swift", arguments: ["sdk", "list"], environment: [:])
         var sdks = parseSDKList(sdkResult.stdout)
         if sdks.isEmpty {
-            let swiftlySDKs = runner.run(executable: "swiftly", arguments: ["run", "swift", "+6.4.4", "sdk", "list"], environment: [:])
+            let swiftlySDKs = runner.run(executable: "swiftly", arguments: ["run", "+6.4.4", "swift", "sdk", "list"], environment: [:])
             if swiftlySDKs.succeeded {
                 sdks = parseSDKList(swiftlySDKs.stdout)
             }
@@ -244,16 +277,15 @@ public enum TepDoctor {
             hint: sdks.isEmpty ? "Run `tepui sdk install android` (or windows / linux)" : nil
         ))
 
-        // 3. Android NDK + Gradle + JDK
-        let ndkPath = runner.environmentValue(for: "ANDROID_NDK_HOME")
-            ?? runner.environmentValue(for: "ANDROID_NDK_LATEST_HOME")
-        let ndkPresent = ndkPath.map { runner.fileExists(atPath: $0) } ?? false
+        // 3. Android NDK + Gradle + JDK (checks env vars first, then standard SDK locations)
+        let ndkPath = discoverAndroidNDK(runner: runner)
+        let ndkPresent = ndkPath != nil
         checks.append(TepDoctorCheck(
             id: "android",
             title: "Android Cross-Build (arm64-v8a / x86_64)",
             status: (hasAndroidSDK && ndkPresent) ? .ok : (hasAndroidSDK || ndkPresent ? .warning : .missing),
-            detail: "Swift Android SDK: \(hasAndroidSDK ? "installed" : "missing"), ANDROID_NDK_HOME: \(ndkPresent ? (ndkPath ?? "set") : "missing")",
-            hint: "Run `tepui sdk install android` and export ANDROID_NDK_HOME"
+            detail: "Swift Android SDK: \(hasAndroidSDK ? "installed" : "missing"), Android NDK: \(ndkPath ?? "missing")",
+            hint: "Run `tepui sdk install android` and install Android NDK r27+ (or export ANDROID_NDK_HOME)"
         ))
 
         // 4. Windows cross-packaging (makensis + Windows Swift SDK or native Windows host)
@@ -315,6 +347,87 @@ public enum TepDoctor {
                     && !line.lowercased().hasPrefix("no swift sdks")
                     && !line.hasPrefix("error:")
             }
+    }
+
+    /// Discovers an installed `ANDROID_HOME` / Android SDK root from env vars or standard locations.
+    public static func discoverAndroidHome(runner: any TepCommandRunner = FoundationCommandRunner()) -> String? {
+        for key in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
+            if let value = runner.environmentValue(for: key), !value.isEmpty, runner.fileExists(atPath: value) {
+                return value
+            }
+        }
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let candidates = [
+            "/opt/homebrew/share/android-commandlinetools",
+            "/usr/local/share/android-commandlinetools",
+            "\(home)/Library/Android/sdk",
+            "\(home)/Android/Sdk",
+        ]
+        for path in candidates where runner.fileExists(atPath: path) {
+            return path
+        }
+        return nil
+    }
+
+    /// Discovers an installed Android NDK r27+ root from env vars or `<ANDROID_HOME>/ndk/<newest>`.
+    public static func discoverAndroidNDK(runner: any TepCommandRunner = FoundationCommandRunner()) -> String? {
+        for key in ["ANDROID_NDK_HOME", "ANDROID_NDK_LATEST_HOME", "ANDROID_NDK_ROOT"] {
+            if let value = runner.environmentValue(for: key), !value.isEmpty, runner.fileExists(atPath: value) {
+                return value
+            }
+        }
+        guard let sdkRoot = discoverAndroidHome(runner: runner) else { return nil }
+        let ndkParent = "\(sdkRoot)/ndk"
+        guard runner.fileExists(atPath: ndkParent),
+              let entries = try? FileManager.default.contentsOfDirectory(atPath: ndkParent) else {
+            return nil
+        }
+        let versions = entries
+            .filter { !$0.hasPrefix(".") }
+            .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+        for version in versions {
+            let candidate = "\(ndkParent)/\(version)"
+            if runner.fileExists(atPath: candidate) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    /// Discovers a JDK 17+ home for Gradle when `JAVA_HOME` is unset or points to an older JDK (< 17).
+    public static func discoverJavaHome(runner: any TepCommandRunner = FoundationCommandRunner()) -> String? {
+        if let value = runner.environmentValue(for: "JAVA_HOME"), !value.isEmpty,
+           runner.fileExists(atPath: value),
+           isJava17OrNewer(javaHome: value) {
+            return value
+        }
+        let candidates = [
+            "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+            "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home",
+            "/usr/local/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home",
+            "/usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home",
+        ]
+        for path in candidates where runner.fileExists(atPath: path) {
+            return path
+        }
+        return nil
+    }
+
+    static func isJava17OrNewer(javaHome: String) -> Bool {
+        let releasePath = "\(javaHome)/release"
+        guard let contents = try? String(contentsOfFile: releasePath, encoding: .utf8) else {
+            return true // Unknown layout (e.g. mock path in tests): respect caller's JAVA_HOME
+        }
+        for line in contents.split(whereSeparator: \.isNewline) {
+            if line.hasPrefix("JAVA_VERSION=") {
+                let raw = line.dropFirst("JAVA_VERSION=".count).trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+                let majorStr = raw.split(separator: ".").first.map(String.init) ?? ""
+                if let major = Int(majorStr) {
+                    return major >= 17
+                }
+            }
+        }
+        return true
     }
 }
 

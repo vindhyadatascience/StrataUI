@@ -1,8 +1,49 @@
 # Packaging & Distribution Recipes
 
-This guide covers packaging TepUI apps into native, distributable artifacts across **macOS**, **Linux (Flatpak, AppImage, SwiftBundler)**, **Windows (MSIX, Unpackaged ZIP)**, and **Android (AAR / APK / AAB)**.
+This guide covers packaging TepUI apps into native, distributable artifacts across **macOS**, **iOS / Simulator**, **Android (APK / AAB)**, **Windows (NSIS / Unpackaged ZIP / MSIX)**, and **Linux (`.deb`, Flatpak, AppImage)**.
 
 Ready-to-customize template files live in [Packaging/](../Packaging/).
+
+---
+
+## 0. One-Command Cross-Platform Packaging (`tepui package`)
+
+TepUI ships with a built-in toolchain manager and cross-platform packager CLI (`swift run tepui`).
+
+Check your host toolchains and auto-discovered SDKs (Swift SDKs, Android NDK, JDK, Xcode, Docker, NSIS):
+
+```bash
+swift run tepui doctor
+```
+
+Package native artifacts directly from macOS (or Linux/Windows):
+
+```bash
+# macOS Universal (.app + signed compressed .dmg with .icns icon)
+swift run tepui package --target macos --arch universal --format dmg -c release \
+  --product CounterDemo --app-name TepCounter --bundle-id dev.tepui.counter \
+  --icon Assets/TepUI.icns --out dist/macos
+
+# Android Multi-ABI Universal APK or Google Play AAB (arm64-v8a + x86_64)
+# Auto-discovers ANDROID_HOME, ANDROID_NDK_HOME, and JAVA_HOME when not exported
+swift run tepui package --target android --arch universal --format apk -c release \
+  --project Examples/AndroidDemo --product TepApp --app-name TepDemo \
+  --swift-toolchain 6.4.4 --out dist/android
+
+swift run tepui package --target android --arch universal --format aab -c release \
+  --project Examples/AndroidDemo --product TepApp --app-name TepDemo \
+  --swift-toolchain 6.4.4 --out dist/android
+
+# Windows x64 / ARM64 NSIS Installer or Portable ZIP (add --dry-run to preview)
+swift run tepui package --target windows --arch x86_64 --format nsis \
+  --product TepApp --app-name TepDemo --version 1.0.0 \
+  --icon Assets/TepUI.ico --out dist/windows
+
+# Linux .deb or AppImage (native or via --container swift:6.4.2-noble)
+swift run tepui package --target linux --arch arm64 --format deb \
+  --product GTK4Demo --app-name TepDemo --icon Assets/linux/tepui-512.png \
+  --container swift:6.4.2-noble --out dist/linux
+```
 
 ---
 

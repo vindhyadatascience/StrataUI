@@ -210,9 +210,14 @@ public enum TepPackagePlanner {
         let appBundle = "\(options.outputDir)/\(options.appName).app"
         let contentsDir = "\(appBundle)/Contents"
         let macOSDir = "\(contentsDir)/MacOS"
+        let resourcesDir = "\(contentsDir)/Resources"
         let finalBinary = "\(macOSDir)/\(options.appName)"
         let scratchRoot = "\(options.outputDir)/.tepui-scratch/macos"
         let plistPath = "\(contentsDir)/Info.plist"
+        let iconPath = options.windowsIconPath?.isEmpty == false ? options.windowsIconPath : nil
+        let iconPlistEntry = iconPath != nil
+            ? "\n            <key>CFBundleIconFile</key>\n            <string>\(options.appName)</string>"
+            : ""
 
         let infoPlist = """
         <?xml version="1.0" encoding="UTF-8"?>
@@ -234,7 +239,7 @@ public enum TepPackagePlanner {
             <key>CFBundleShortVersionString</key>
             <string>\(options.version)</string>
             <key>CFBundleVersion</key>
-            <string>1</string>
+            <string>1</string>\(iconPlistEntry)
             <key>LSMinimumSystemVersion</key>
             <string>14.0</string>
             <key>NSHighResolutionCapable</key>
@@ -267,9 +272,17 @@ public enum TepPackagePlanner {
 
         commands.append(TepPlannedCommand(
             executable: "mkdir",
-            arguments: ["-p", macOSDir],
+            arguments: iconPath != nil ? ["-p", macOSDir, resourcesDir] : ["-p", macOSDir],
             description: "Create macOS .app bundle directory structure"
         ))
+
+        if let iconPath {
+            commands.append(TepPlannedCommand(
+                executable: "cp",
+                arguments: ["-f", iconPath, "\(resourcesDir)/\(options.appName).icns"],
+                description: "Bundle macOS application icon (\(options.appName).icns)"
+            ))
+        }
 
         if sliceBinaries.count > 1 {
             commands.append(TepPlannedCommand(
@@ -470,13 +483,15 @@ public enum TepPackagePlanner {
         var commands: [TepPlannedCommand] = []
         var generatedFiles: [TepPackageFileWrite] = []
 
+        let iconPath = options.windowsIconPath?.isEmpty == false ? options.windowsIconPath : nil
+        let absPackagePath = URL(fileURLWithPath: options.packagePath).standardizedFileURL.path
         if let image = options.containerImage, !image.isEmpty {
             let platform = spec.arch == .arm64 ? "linux/arm64" : "linux/amd64"
             commands.append(TepPlannedCommand(
                 executable: "docker",
                 arguments: [
                     "run", "--rm", "--platform", platform,
-                    "-v", "\(options.packagePath):/workspace",
+                    "-v", "\(absPackagePath):/workspace",
                     "-w", "/workspace",
                     image,
                     "swift", "build", "-c", options.configuration, "--product", options.product,
@@ -512,11 +527,12 @@ public enum TepPackagePlanner {
             ))
         }
 
+        let iconLine = iconPath != nil ? "\nIcon=\(pkgName)" : ""
         let desktopEntry = """
         [Desktop Entry]
         Type=Application
         Name=\(options.appName)
-        Exec=\(pkgName)
+        Exec=\(pkgName)\(iconLine)
         Categories=Utility;
         Terminal=false
         """
@@ -538,6 +554,20 @@ public enum TepPackagePlanner {
             generatedFiles.append(TepPackageFileWrite(path: "\(stageDir)/usr/share/applications/\(pkgName).desktop", contents: desktopEntry + "\n"))
             artifactPath = "\(options.outputDir)/\(pkgName)_\(options.version)_\(debArch).deb"
 
+            if let iconPath {
+                let iconDir = "\(stageDir)/usr/share/icons/hicolor/512x512/apps"
+                commands.append(TepPlannedCommand(
+                    executable: "mkdir",
+                    arguments: ["-p", iconDir],
+                    description: "Create hicolor icon directory for Linux .deb"
+                ))
+                commands.append(TepPlannedCommand(
+                    executable: "cp",
+                    arguments: ["-f", iconPath, "\(iconDir)/\(pkgName).png"],
+                    description: "Stage Linux application icon (\(pkgName).png)"
+                ))
+            }
+
             commands.append(TepPlannedCommand(
                 executable: "dpkg-deb",
                 arguments: ["--build", stageDir, artifactPath],
@@ -553,6 +583,14 @@ public enum TepPackagePlanner {
             generatedFiles.append(TepPackageFileWrite(path: "\(appDir)/AppRun", contents: appRun + "\n", executable: true))
             generatedFiles.append(TepPackageFileWrite(path: "\(appDir)/\(pkgName).desktop", contents: desktopEntry + "\n"))
             artifactPath = "\(options.outputDir)/\(options.appName)-\(spec.arch.rawValue).AppImage"
+
+            if let iconPath {
+                commands.append(TepPlannedCommand(
+                    executable: "cp",
+                    arguments: ["-f", iconPath, "\(appDir)/\(pkgName).png"],
+                    description: "Stage Linux AppImage icon (\(pkgName).png)"
+                ))
+            }
 
             commands.append(TepPlannedCommand(
                 executable: "appimagetool",
@@ -685,10 +723,13 @@ public enum TepPackagePlanner {
         let artifactPath: String
         if options.format == .zip {
             let zipOut = "\(options.outputDir)/\(options.appName)-\(rid).zip"
+            let absZipOut = URL(fileURLWithPath: zipOut).standardizedFileURL.path
+            let stageParent = "\(options.outputDir)/.tepui-stage/windows-\(rid)"
             commands.append(TepPlannedCommand(
                 executable: "zip",
-                arguments: ["-r", "-q", zipOut, stageDir],
-                description: "Create portable Windows ZIP archive (\(zipOut))"
+                arguments: ["-r", "-q", absZipOut, options.appName],
+                description: "Create portable Windows ZIP archive (\(zipOut))",
+                workingDirectory: stageParent
             ))
             artifactPath = zipOut
         } else {
@@ -794,6 +835,23 @@ public enum TepPackager {
         let specs = TepTargetSpec.resolve(os: options.targetOS, arch: options.arch)
         var androidBuiltCount = 0
 
+        // Auto-discover Android NDK / SDK / JDK when packaging for Android without manual env exports.
+        var autoAndroidEnv: [String: String] = [:]
+        if options.targetOS == .android {
+            if runner.environmentValue(for: "ANDROID_NDK_HOME") == nil,
+               let ndk = TepDoctor.discoverAndroidNDK(runner: runner) {
+                autoAndroidEnv["ANDROID_NDK_HOME"] = ndk
+            }
+            if runner.environmentValue(for: "ANDROID_HOME") == nil,
+               let sdk = TepDoctor.discoverAndroidHome(runner: runner) {
+                autoAndroidEnv["ANDROID_HOME"] = sdk
+            }
+            if let jdk = TepDoctor.discoverJavaHome(runner: runner),
+               runner.environmentValue(for: "JAVA_HOME") != jdk {
+                autoAndroidEnv["JAVA_HOME"] = jdk
+            }
+        }
+
         for rawCmd in plan.commands {
             // Right before Gradle runs for Android, stage every compiled ABI's lib<Product>.so
             // + Swift runtime .so + NDK libc++_shared.so into <project>/app/src/main/jniLibs/<abi>/.
@@ -822,12 +880,25 @@ public enum TepPackager {
                     executable: rawCmd.executable,
                     arguments: resolvedArgs,
                     environment: rawCmd.environment,
-                    description: rawCmd.description
+                    description: rawCmd.description,
+                    workingDirectory: rawCmd.workingDirectory
                 )
             }
 
+            var mergedEnv = cmd.environment
+            if options.targetOS == .android && !autoAndroidEnv.isEmpty {
+                for (k, v) in autoAndroidEnv where mergedEnv[k] == nil {
+                    mergedEnv[k] = v
+                }
+            }
+
             log("==> \(cmd.description)")
-            let result = runner.run(executable: cmd.executable, arguments: cmd.arguments, environment: cmd.environment)
+            let result = runner.run(
+                executable: cmd.executable,
+                arguments: cmd.arguments,
+                environment: mergedEnv,
+                workingDirectory: cmd.workingDirectory
+            )
             if !result.stdout.isEmpty {
                 log(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines))
             }
@@ -854,9 +925,7 @@ public enum TepPackager {
         guard let projectDir = options.projectDir else {
             throw TepPackageError.missingAndroidProjectDir
         }
-        guard let ndkHome = runner.environmentValue(for: "ANDROID_NDK_HOME")
-            ?? runner.environmentValue(for: "ANDROID_NDK_LATEST_HOME"),
-            runner.fileExists(atPath: ndkHome) else {
+        guard let ndkHome = TepDoctor.discoverAndroidNDK(runner: runner) else {
             throw TepPackageError.missingRequiredTool("ANDROID_NDK_HOME must point to an installed Android NDK (r27+).")
         }
 

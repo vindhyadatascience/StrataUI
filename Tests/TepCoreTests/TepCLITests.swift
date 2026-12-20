@@ -163,7 +163,7 @@ struct TepCLITests {
         let macHost = TepHostPlatform(os: .macos, arch: .arm64)
         let linuxHost = TepHostPlatform(os: .linux, arch: .x86_64)
 
-        // 1. macOS universal .dmg (arm64 + x86_64 + lipo + Info.plist + codesign + hdiutil)
+        // 1. macOS universal .dmg (arm64 + x86_64 + lipo + Info.plist + icon + codesign + hdiutil)
         let macPlan = try TepPackagePlanner.plan(
             options: TepPackageOptions(
                 targetOS: .macos,
@@ -173,13 +173,16 @@ struct TepCLITests {
                 product: "CounterDemo",
                 appName: "CounterDemo",
                 bundleID: "dev.tepui.counter",
-                outputDir: "/tmp/dist"
+                outputDir: "/tmp/dist",
+                windowsIconPath: "Assets/TepUI.icns"
             ),
             host: macHost
         )
         #expect(macPlan.outputArtifactPath == "/tmp/dist/CounterDemo-universal.dmg")
         #expect(macPlan.generatedFiles.count == 1)
         #expect(macPlan.generatedFiles[0].contents.contains("dev.tepui.counter"))
+        #expect(macPlan.generatedFiles[0].contents.contains("<key>CFBundleIconFile</key>"))
+        #expect(macPlan.commands.contains { $0.executable == "cp" && $0.arguments.contains("/tmp/dist/CounterDemo.app/Contents/Resources/CounterDemo.icns") })
         #expect(macPlan.commands.contains { $0.executable == "lipo" })
         #expect(macPlan.commands.contains { $0.executable == "codesign" })
         #expect(macPlan.commands.contains { $0.executable == "hdiutil" })
@@ -221,7 +224,7 @@ struct TepCLITests {
         #expect(androidSwifts[1].arguments.contains("x86_64-unknown-linux-android28"))
         #expect(androidPlan.commands.contains { $0.executable == "gradle" && $0.arguments.contains("bundleRelease") })
 
-        // 4. Linux .deb (arm64 via container) and AppImage (x86_64 native)
+        // 4. Linux .deb (arm64 via container + icon) and AppImage (x86_64 native)
         let debPlan = try TepPackagePlanner.plan(
             options: TepPackageOptions(
                 targetOS: .linux,
@@ -231,13 +234,20 @@ struct TepCLITests {
                 appName: "TepDemo",
                 version: "1.0.0",
                 outputDir: "/tmp/dist",
-                containerImage: "swift:6.4.2-noble"
+                containerImage: "swift:6.4.2-noble",
+                windowsIconPath: "Assets/linux/tepui-512.png"
             ),
             host: macHost
         )
         #expect(debPlan.outputArtifactPath == "/tmp/dist/tepdemo_1.0.0_arm64.deb")
         #expect(debPlan.generatedFiles.contains { $0.path.hasSuffix("DEBIAN/control") && $0.contents.contains("Architecture: arm64") })
-        #expect(debPlan.commands.contains { $0.executable == "docker" && $0.arguments.contains("linux/arm64") })
+        #expect(debPlan.generatedFiles.contains { $0.path.hasSuffix("tepdemo.desktop") && $0.contents.contains("Icon=tepdemo") })
+        #expect(debPlan.commands.contains { $0.executable == "cp" && $0.arguments.contains("/tmp/dist/tepdemo_1.0.0_arm64/usr/share/icons/hicolor/512x512/apps/tepdemo.png") })
+        #expect(debPlan.commands.contains { cmd in
+            cmd.executable == "docker"
+                && cmd.arguments.contains("linux/arm64")
+                && cmd.arguments.contains(where: { $0.hasPrefix("/") && $0.hasSuffix(":/workspace") })
+        })
         #expect(debPlan.commands.contains { $0.executable == "dpkg-deb" })
 
         let appImagePlan = try TepPackagePlanner.plan(
@@ -367,7 +377,7 @@ struct TepCLITests {
         )
         #expect(armZipPlan.outputArtifactPath == "dist/SampleApp-win-arm64.zip")
         #expect(armZipPlan.commands.contains { $0.executable == "curl" && $0.arguments.contains(where: { $0.contains("TepWinUI-Host-win-arm64.zip") }) })
-        #expect(armZipPlan.commands.contains { $0.executable == "zip" })
+        #expect(armZipPlan.commands.contains { $0.executable == "zip" && $0.workingDirectory == "dist/.tepui-stage/windows-win-arm64" && $0.arguments.last == "SampleApp" })
 
         // Native Windows host uses signtool when signing
         let winHost = TepHostPlatform(os: .windows, arch: .x86_64)
