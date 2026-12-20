@@ -93,6 +93,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -307,12 +308,18 @@ private fun TepRenderNode(
             } else {
                 null
             }
+            val resolvedFontSize = node.fontSizeSp?.sp ?: MaterialTheme.typography.bodyMedium.fontSize
+            val resolvedLineHeight = node.lineSpacingSp?.let { spacingSp ->
+                val baseSp = if (resolvedFontSize.isSp) resolvedFontSize.value else 16f
+                (baseSp + spacingSp + 4f).sp
+            } ?: TextUnit.Unspecified
             val textBody: @Composable (Modifier) -> Unit = { mod ->
                 Text(
                     text = node.text.orEmpty(),
                     modifier = mod,
                     color = node.foregroundColor?.resolve(colorScheme) ?: Color.Unspecified,
-                    fontSize = node.fontSizeSp?.sp ?: MaterialTheme.typography.bodyMedium.fontSize,
+                    fontSize = resolvedFontSize,
+                    lineHeight = resolvedLineHeight,
                     fontWeight = if (node.isBold) FontWeight.Bold else null,
                     fontStyle = if (node.isItalic) FontStyle.Italic else null,
                     fontFamily = if (node.isMonospaced) FontFamily.Monospace else null,

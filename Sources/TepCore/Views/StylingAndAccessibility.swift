@@ -126,6 +126,28 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView {
     public let shape: S
     public let strokeColor: ColorValue
     public let lineWidth: Double
+    public let fillColor: ColorValue?
+
+    public init(
+        shape: S,
+        strokeColor: ColorValue,
+        lineWidth: Double,
+        fillColor: ColorValue? = nil
+    ) {
+        self.shape = shape
+        self.strokeColor = strokeColor
+        self.lineWidth = lineWidth
+        self.fillColor = fillColor
+    }
+
+    public func fill<ST: ShapeStyle>(_ content: ST) -> StrokedShapeView<S> {
+        StrokedShapeView(
+            shape: shape,
+            strokeColor: strokeColor,
+            lineWidth: lineWidth,
+            fillColor: content.resolvedColorValue ?? .primary
+        )
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -136,6 +158,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView {
         var props = WidgetProperties()
         props.shapeKind = shape.shapeKind
         props.cornerRadius = shape.shapeCornerRadius
+        props.color = fillColor
         props.strokeColor = strokeColor
         props.strokeWidth = lineWidth
         modifiers.applying(to: &props, environment: environment)

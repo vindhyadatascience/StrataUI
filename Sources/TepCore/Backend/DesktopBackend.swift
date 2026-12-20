@@ -199,6 +199,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var isBold: Bool?
     public var isItalic: Bool?
     public var lineLimit: Int?
+    public var lineSpacing: Double?
     public var textAlignment: TextAlignment?
     public var buttonStyleName: String?
     public var textFieldStyleName: String?

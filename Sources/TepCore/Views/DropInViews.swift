@@ -705,6 +705,48 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
 
     public let shape: S
     public let fillColor: ColorValue
+    public let strokeColor: ColorValue?
+    public let strokeWidth: Double?
+
+    public init(
+        shape: S,
+        fillColor: ColorValue,
+        strokeColor: ColorValue? = nil,
+        strokeWidth: Double? = nil
+    ) {
+        self.shape = shape
+        self.fillColor = fillColor
+        self.strokeColor = strokeColor
+        self.strokeWidth = strokeWidth
+    }
+
+    public func stroke<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1) -> FilledShapeView<S> {
+        FilledShapeView(
+            shape: shape,
+            fillColor: fillColor,
+            strokeColor: content.resolvedColorValue ?? .primary,
+            strokeWidth: Double(lineWidth)
+        )
+    }
+
+    public func stroke<ST: ShapeStyle>(_ content: ST, style: StrokeStyle) -> FilledShapeView<S> {
+        FilledShapeView(
+            shape: shape,
+            fillColor: fillColor,
+            strokeColor: content.resolvedColorValue ?? .primary,
+            strokeWidth: style.lineWidth
+        )
+    }
+
+    public func strokeBorder<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1, antialiased: Bool = true) -> FilledShapeView<S> {
+        _ = antialiased
+        return stroke(content, lineWidth: lineWidth)
+    }
+
+    public func strokeBorder<ST: ShapeStyle>(_ content: ST, style: StrokeStyle, antialiased: Bool = true) -> FilledShapeView<S> {
+        _ = antialiased
+        return stroke(content, style: style)
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -716,6 +758,8 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
         props.shapeKind = shape.shapeKind
         props.cornerRadius = shape.shapeCornerRadius
         props.color = fillColor
+        props.strokeColor = strokeColor
+        props.strokeWidth = strokeWidth
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,

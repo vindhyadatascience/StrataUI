@@ -372,8 +372,8 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
 
     public let header: String?
     nonisolated(unsafe) public let content: Content
-    nonisolated(unsafe) private let headerView: Parent?
-    nonisolated(unsafe) private let footerView: Footer?
+    nonisolated(unsafe) let headerView: Parent?
+    nonisolated(unsafe) let footerView: Footer?
     private let isExpandedBinding: Binding<Bool>?
 
     nonisolated public init(_ header: String? = nil, @ViewBuilder content: () -> Content) where Parent == EmptyView, Footer == EmptyView {

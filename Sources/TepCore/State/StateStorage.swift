@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - ColorScheme & Size Classes
 
-public enum ColorScheme: String, Equatable, Hashable, Sendable {
+public enum ColorScheme: String, CaseIterable, Equatable, Hashable, Sendable {
     case light
     case dark
 }

@@ -127,6 +127,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public let rawData: Data?
     nonisolated public let isResizable: Bool
     nonisolated public let contentMode: ContentMode?
+    nonisolated public let accessibilityLabelText: String?
+    nonisolated public let isDecorative: Bool
 
     nonisolated public var systemName: String {
         if case .systemSymbol(let name) = source { return name }
@@ -138,6 +140,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.rawData = nil
         self.isResizable = false
         self.contentMode = nil
+        self.accessibilityLabelText = nil
+        self.isDecorative = false
     }
 
     nonisolated public init(_ name: String, bundle: Bundle? = nil) {
@@ -149,6 +153,21 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.rawData = nil
         self.isResizable = false
         self.contentMode = nil
+        self.accessibilityLabelText = nil
+        self.isDecorative = false
+    }
+
+    nonisolated public init(_ name: String, bundle: Bundle? = nil, label: Text) {
+        if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: bundle) {
+            self.source = .filePath(resolved)
+        } else {
+            self.source = .named(name)
+        }
+        self.rawData = nil
+        self.isResizable = false
+        self.contentMode = nil
+        self.accessibilityLabelText = label.content
+        self.isDecorative = false
     }
 
     nonisolated public init(filePath: String) {
@@ -156,6 +175,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.rawData = nil
         self.isResizable = false
         self.contentMode = nil
+        self.accessibilityLabelText = nil
+        self.isDecorative = false
     }
 
     nonisolated public init(data: Data) {
@@ -167,10 +188,21 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.rawData = data
         self.isResizable = false
         self.contentMode = nil
+        self.accessibilityLabelText = nil
+        self.isDecorative = false
     }
 
     nonisolated public init(decorative name: String, bundle: Bundle? = nil) {
-        self.init(name, bundle: bundle)
+        if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: bundle) {
+            self.source = .filePath(resolved)
+        } else {
+            self.source = .named(name)
+        }
+        self.rawData = nil
+        self.isResizable = false
+        self.contentMode = nil
+        self.accessibilityLabelText = nil
+        self.isDecorative = true
     }
 
     #if canImport(CoreGraphics)
@@ -180,36 +212,70 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.rawData = nil
         self.isResizable = false
         self.contentMode = nil
+        self.accessibilityLabelText = nil
+        self.isDecorative = true
     }
 
     nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
-        _ = (scale, orientation, label)
+        _ = (scale, orientation)
         self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))
         self.rawData = nil
         self.isResizable = false
         self.contentMode = nil
+        self.accessibilityLabelText = label.content
+        self.isDecorative = false
     }
     #endif
 
-    nonisolated private init(source: ImageSource, rawData: Data?, isResizable: Bool, contentMode: ContentMode?) {
+    nonisolated private init(
+        source: ImageSource,
+        rawData: Data?,
+        isResizable: Bool,
+        contentMode: ContentMode?,
+        accessibilityLabelText: String?,
+        isDecorative: Bool
+    ) {
         self.source = source
         self.rawData = rawData
         self.isResizable = isResizable
         self.contentMode = contentMode
+        self.accessibilityLabelText = accessibilityLabelText
+        self.isDecorative = isDecorative
     }
 
     nonisolated public func resizable() -> Image {
-        Image(source: source, rawData: rawData, isResizable: true, contentMode: contentMode)
+        Image(
+            source: source,
+            rawData: rawData,
+            isResizable: true,
+            contentMode: contentMode,
+            accessibilityLabelText: accessibilityLabelText,
+            isDecorative: isDecorative
+        )
     }
 
     nonisolated public func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> Image {
         _ = aspectRatio
-        return Image(source: source, rawData: rawData, isResizable: isResizable, contentMode: contentMode)
+        return Image(
+            source: source,
+            rawData: rawData,
+            isResizable: isResizable,
+            contentMode: contentMode,
+            accessibilityLabelText: accessibilityLabelText,
+            isDecorative: isDecorative
+        )
     }
 
     nonisolated public func aspectRatio(_ aspectRatio: CGSize, contentMode: ContentMode) -> Image {
         _ = aspectRatio
-        return Image(source: source, rawData: rawData, isResizable: isResizable, contentMode: contentMode)
+        return Image(
+            source: source,
+            rawData: rawData,
+            isResizable: isResizable,
+            contentMode: contentMode,
+            accessibilityLabelText: accessibilityLabelText,
+            isDecorative: isDecorative
+        )
     }
 
     nonisolated func _extractLabel() -> _ExtractedLabel {
@@ -227,6 +293,12 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         props.imageData = rawData
         props.imageContentMode = contentMode?.rawValue
         props.isOn = isResizable
+        if let accessibilityLabelText {
+            props.accessibilityLabel = accessibilityLabelText
+        }
+        if isDecorative {
+            props.accessibilityHidden = true
+        }
         if case .systemSymbol(let name) = source {
             props.systemImage = name
         } else if case .filePath(let path) = source {

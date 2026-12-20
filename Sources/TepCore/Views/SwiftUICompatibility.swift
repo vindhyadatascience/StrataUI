@@ -344,6 +344,7 @@ public struct LayoutSubview: @unchecked Sendable {
     public let id: Int
     public var priority: Double = 0
     public var spacing: ViewSpacing = ViewSpacing()
+    public var containerValues: ContainerValues = ContainerValues()
     private var values: [ObjectIdentifier: Any] = [:]
 
     nonisolated public init(id: Int = 0) {

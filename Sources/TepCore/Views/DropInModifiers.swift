@@ -167,13 +167,37 @@ public struct AnyTransition: Equatable, Hashable, Sendable {
     }
 }
 
-public struct Transaction: Equatable, Hashable, Sendable {
+public protocol TransactionKey {
+    associatedtype Value
+    static var defaultValue: Value { get }
+}
+
+public struct Transaction: Equatable, Hashable, @unchecked Sendable {
     public var animation: Animation?
     public var disablesAnimations: Bool
+    private var customValues: [ObjectIdentifier: Any] = [:]
 
     nonisolated public init(animation: Animation? = nil) {
         self.animation = animation
         self.disablesAnimations = false
+    }
+
+    public subscript<K: TransactionKey>(key: K.Type) -> K.Value {
+        get {
+            (customValues[ObjectIdentifier(key)] as? K.Value) ?? K.defaultValue
+        }
+        set {
+            customValues[ObjectIdentifier(key)] = newValue
+        }
+    }
+
+    public static func == (lhs: Transaction, rhs: Transaction) -> Bool {
+        lhs.animation == rhs.animation && lhs.disablesAnimations == rhs.disablesAnimations
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(animation)
+        hasher.combine(disablesAnimations)
     }
 }
 

@@ -466,6 +466,7 @@ public struct ModifierContext {
     public var isBold: Bool?
     public var isItalic: Bool?
     public var lineLimit: Int?
+    public var lineSpacing: Double?
     public var textAlignment: TextAlignment?
     public var cornerRadius: Double?
     public var buttonStyleName: String?
@@ -527,6 +528,7 @@ public struct ModifierContext {
         if let isBold { properties.isBold = isBold }
         if let isItalic { properties.isItalic = isItalic }
         if let lineLimit { properties.lineLimit = lineLimit }
+        if let lineSpacing { properties.lineSpacing = lineSpacing }
         if let textAlignment { properties.textAlignment = textAlignment }
         if let cornerRadius { properties.cornerRadius = cornerRadius }
         if let buttonStyleName { properties.buttonStyleName = buttonStyleName }

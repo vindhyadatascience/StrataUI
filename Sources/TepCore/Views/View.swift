@@ -36,6 +36,12 @@ extension Never: View {
     }
 }
 
+extension Optional: View where Wrapped: View {
+    public var body: OptionalView<Wrapped> {
+        OptionalView(self)
+    }
+}
+
 // MARK: - @ViewBuilder
 
 @resultBuilder

@@ -988,4 +988,49 @@ class TepStoreTest {
         assertEquals(8f, tx.offsetXDp)
         assertEquals(-4f, tx.offsetYDp)
     }
+
+    @Test
+    fun parsesLineSpacingAndCombinedShapeFillAndStroke() {
+        val store = TepStore()
+        val batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 400,
+              "widget": {
+                "kind": "text",
+                "text": "Spaced Copy",
+                "lineSpacing": 8.0
+              }
+            },
+            {
+              "op": "create",
+              "handle": 401,
+              "widget": {
+                "kind": "shape",
+                "shapeKind": "roundedRectangle",
+                "cornerRadius": 12.0,
+                "fillColor": { "red": 0.1, "green": 0.4, "blue": 0.9, "opacity": 1.0 },
+                "strokeColor": { "red": 1.0, "green": 1.0, "blue": 1.0, "opacity": 1.0 },
+                "strokeWidth": 2.0
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+
+        store.applyMutationBatchJson(batch)
+
+        val textNode = store.nodes[400L]!!
+        assertEquals(8f, textNode.lineSpacingSp)
+
+        val shapeNode = store.nodes[401L]!!
+        assertEquals("roundedRectangle", shapeNode.shapeKind)
+        assertEquals(12f, shapeNode.cornerRadiusDp)
+        assertNotNull(shapeNode.fillColor)
+        assertNotNull(shapeNode.strokeColor)
+        assertEquals(2f, shapeNode.strokeWidthDp)
+    }
 }

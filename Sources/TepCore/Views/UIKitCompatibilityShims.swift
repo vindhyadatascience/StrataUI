@@ -66,11 +66,80 @@ public final class UIScreen {
     private init() {}
 }
 
+public enum UIUserInterfaceStyle: Int, Equatable, Hashable, Sendable {
+    case unspecified = 0
+    case light = 1
+    case dark = 2
+}
+
+public struct UITraitCollection: Equatable, Hashable, Sendable {
+    public var userInterfaceStyle: UIUserInterfaceStyle
+    public var userInterfaceIdiom: UIUserInterfaceIdiom
+    public var displayScale: CGFloat
+
+    nonisolated public static var current: UITraitCollection {
+        UITraitCollection()
+    }
+
+    nonisolated public init(
+        userInterfaceStyle: UIUserInterfaceStyle = .light,
+        userInterfaceIdiom: UIUserInterfaceIdiom = .unspecified,
+        displayScale: CGFloat = 2.0
+    ) {
+        self.userInterfaceStyle = userInterfaceStyle
+        self.userInterfaceIdiom = userInterfaceIdiom
+        self.displayScale = displayScale
+    }
+}
+
+public final class UIFontMetrics: Sendable {
+    public struct TextStyle: RawRepresentable, Equatable, Hashable, Sendable {
+        public let rawValue: String
+        nonisolated public init(rawValue: String) { self.rawValue = rawValue }
+        nonisolated public static let largeTitle = TextStyle(rawValue: "largeTitle")
+        nonisolated public static let title1 = TextStyle(rawValue: "title1")
+        nonisolated public static let title2 = TextStyle(rawValue: "title2")
+        nonisolated public static let title3 = TextStyle(rawValue: "title3")
+        nonisolated public static let headline = TextStyle(rawValue: "headline")
+        nonisolated public static let subheadline = TextStyle(rawValue: "subheadline")
+        nonisolated public static let body = TextStyle(rawValue: "body")
+        nonisolated public static let callout = TextStyle(rawValue: "callout")
+        nonisolated public static let footnote = TextStyle(rawValue: "footnote")
+        nonisolated public static let caption1 = TextStyle(rawValue: "caption1")
+        nonisolated public static let caption2 = TextStyle(rawValue: "caption2")
+    }
+
+    nonisolated public static let `default` = UIFontMetrics()
+    public let textStyle: TextStyle
+
+    nonisolated public init(forTextStyle textStyle: TextStyle = .body) {
+        self.textStyle = textStyle
+    }
+
+    nonisolated public func scaledValue(for value: CGFloat) -> CGFloat {
+        value
+    }
+
+    nonisolated public func scaledValue(for value: CGFloat, compatibleWith traitCollection: UITraitCollection?) -> CGFloat {
+        _ = traitCollection
+        return value
+    }
+}
+
 public final class UIColor: Equatable, Hashable, Sendable {
     public let colorValue: ColorValue
 
     nonisolated public init(colorValue: ColorValue) {
         self.colorValue = colorValue
+    }
+
+    nonisolated public init(dynamicProvider: (UITraitCollection) -> UIColor) {
+        self.colorValue = dynamicProvider(UITraitCollection(userInterfaceStyle: .light)).colorValue
+    }
+
+    nonisolated public func resolvedColor(with traitCollection: UITraitCollection) -> UIColor {
+        _ = traitCollection
+        return self
     }
 
     nonisolated public init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {

@@ -43,4 +43,10 @@ public macro Preview<Content: View>(
 @attached(peer)
 public macro Previewable() = #externalMacro(module: "TepPreviewMacros", type: "PreviewableMacro")
 
+/// Synthesizes an `EnvironmentKey` (or `TransactionKey` / `FocusedValueKey` / `ContainerValueKey`)
+/// and `get`/`set` accessors for properties declared with `@Entry` in extensions (SwiftUI iOS 18+).
+@attached(accessor)
+@attached(peer, names: prefixed(__Key_))
+public macro Entry() = #externalMacro(module: "TepPreviewMacros", type: "EntryMacro")
+
 #endif

@@ -896,6 +896,36 @@ struct TepAndroidBridgeTests {
         #expect(confirmed == true)
     }
 
+    @Test("Android wire protocol encodes lineSpacing and chained shape fill+stroke")
+    func androidWireEncodesLineSpacingAndChainedShapeFillStroke() throws {
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            VStack {
+                Text("Spaced Paragraph")
+                    .lineSpacing(8)
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.blue)
+                    .stroke(Color.white, lineWidth: 2)
+            }
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let rawPtr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: rawPtr)
+        tepui_android_string_free(rawPtr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let textWidget = try #require(widgets.first { $0.text == "Spaced Paragraph" })
+        #expect(textWidget.lineSpacing == 8)
+
+        let shapeWidget = try #require(widgets.first { $0.kind == "shape" })
+        #expect(shapeWidget.shapeKind == "roundedRectangle")
+        #expect(shapeWidget.fillColor == WireRGBA(Color.blue.value))
+        #expect(shapeWidget.strokeColor == WireRGBA(Color.white.value))
+        #expect(shapeWidget.strokeWidth == 2)
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through TepAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {
