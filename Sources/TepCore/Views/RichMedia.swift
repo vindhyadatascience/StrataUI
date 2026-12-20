@@ -2,6 +2,11 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if canImport(CoreGraphics)
+import CoreGraphics
+#else
+@_exported import TepCoreGraphics
+#endif
 
 // Rich cross-platform Image (SF Symbols, named assets, file paths, raw Data)
 // and structured-concurrency AsyncImage with pluggable ImageLoader.
@@ -277,6 +282,30 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.contentMode = nil
         self.accessibilityLabelText = label.content
         self.isDecorative = false
+    }
+    #else
+    nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
+        _ = orientation
+        self.init(
+            rgba: cgImage.rgbaData,
+            width: cgImage.width,
+            height: cgImage.height,
+            premultiplied: cgImage.isPremultipliedAlpha,
+            scale: scale,
+            label: nil
+        )
+    }
+
+    nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
+        _ = orientation
+        self.init(
+            rgba: cgImage.rgbaData,
+            width: cgImage.width,
+            height: cgImage.height,
+            premultiplied: cgImage.isPremultipliedAlpha,
+            scale: scale,
+            label: label
+        )
     }
     #endif
 

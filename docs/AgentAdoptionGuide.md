@@ -67,6 +67,7 @@ Instead, **95%+ of migration work is cleanly separating non-UI Apple frameworks 
 
    | Apple Framework / Seam | Recommended Cross-Platform Strategy |
    | :--- | :--- |
+   | `UniformTypeIdentifiers` (`UTType`), `OSLog` / `os` (`Logger`), `CoreGraphics` (`CGImage`) | Add TepUI's built-in non-Apple drop-in shim products (`UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`) conditioned `.when(platforms: [.android, .windows, .linux])` — no code stripping needed! `TepCore` also polyfills `URL.applicationSupportDirectory` / `cachesDirectory` / `documentsDirectory`, `startAccessingSecurityScopedResource()`, and `autoreleasepool` on non-Apple targets. |
    | `Security` / Keychain | `SecureStorageService` protocol via `@Entry` (Keychain on Apple, Android Keystore, Windows Credential Locker, Linux Secret Service) |
    | `AuthenticationServices` / `LocalAuthentication` | `AuthSessionService` / `BiometricService` protocol via `@Entry` |
    | `CryptoKit` | `swift-crypto` (`import Crypto`) — Apple-maintained, compiles natively on Apple, Android, Linux, and Windows |

@@ -14,7 +14,12 @@ let includeSwiftUIShim: Bool = {
 // `#Preview` / `@Previewable` outside Apple platforms (strata-7f4.16): a macro plugin that expands
 // to nothing and speaks the compiler's plugin protocol itself, so it needs no swift-syntax. Apple
 // builds get the macros from SwiftUI.
-var tepCoreDependencies: [Target.Dependency] = ["TepCombine", "CTepRuntimeShims"]
+var tepCoreDependencies: [Target.Dependency] = [
+    "TepCombine",
+    "CTepRuntimeShims",
+    "TepUniformTypeIdentifiers",
+    "TepCoreGraphics",
+]
 var tepCoreSwiftSettings: [SwiftSetting] = []
 if includeSwiftUIShim {
     tepCoreDependencies.append("TepPreviewMacros")
@@ -51,6 +56,9 @@ var testDependencies: [Target.Dependency] = [
     "TepGTK",
     "TepUI",
     "TepCLICore",
+    "TepUniformTypeIdentifiers",
+    "TepOSLog",
+    "TepCoreGraphics",
     "DropInSwiftUISample",
 ]
 #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
@@ -64,6 +72,23 @@ var packageTargets: [Target] = [
     .target(
         name: "TepCombine",
         path: "Sources/TepCombine"
+    ),
+    // Pure-Swift Uniform Type Identifiers (`UTType`) shared by `TepCore` and the non-Apple
+    // `UniformTypeIdentifiers` drop-in shim.
+    .target(
+        name: "TepUniformTypeIdentifiers",
+        path: "Sources/TepUniformTypeIdentifiers"
+    ),
+    // Pure-Swift `Logger` / `OSLog` drop-in engine shared by the non-Apple `OSLog` and `os` shims.
+    .target(
+        name: "TepOSLog",
+        path: "Sources/TepOSLog"
+    ),
+    // Pure-Swift in-memory `CGImage` / `CGDataProvider` / `CGColorSpace` engine for non-Apple
+    // `CoreGraphics` drop-in compatibility.
+    .target(
+        name: "TepCoreGraphics",
+        path: "Sources/TepCoreGraphics"
     ),
     // Platform-agnostic SwiftUI API surface, declarative-to-imperative reconciler,
     // state/observation tracking, layout solver, and headless MockBackend.
@@ -186,6 +211,34 @@ if includeSwiftUIShim {
             path: "Sources/CombineShim"
         )
     )
+    packageTargets.append(
+        .target(
+            name: "UniformTypeIdentifiers",
+            dependencies: ["TepUniformTypeIdentifiers"],
+            path: "Sources/UniformTypeIdentifiersShim"
+        )
+    )
+    packageTargets.append(
+        .target(
+            name: "OSLog",
+            dependencies: ["TepOSLog"],
+            path: "Sources/OSLogShim"
+        )
+    )
+    packageTargets.append(
+        .target(
+            name: "os",
+            dependencies: ["TepOSLog"],
+            path: "Sources/OSShim"
+        )
+    )
+    packageTargets.append(
+        .target(
+            name: "CoreGraphics",
+            dependencies: ["TepCoreGraphics"],
+            path: "Sources/CoreGraphicsShim"
+        )
+    )
 }
 
 #if os(Linux)
@@ -219,6 +272,9 @@ packageTargets.append(
 var packageProducts: [Product] = [
     .library(name: "TepUI", targets: ["TepUI"]),
     .library(name: "TepCombine", targets: ["TepCombine"]),
+    .library(name: "TepUniformTypeIdentifiers", targets: ["TepUniformTypeIdentifiers"]),
+    .library(name: "TepOSLog", targets: ["TepOSLog"]),
+    .library(name: "TepCoreGraphics", targets: ["TepCoreGraphics"]),
     .library(name: "TepCore", targets: ["TepCore"]),
     .library(name: "TepAdaptive", targets: ["TepAdaptive"]),
     .library(name: "TepWinUI", targets: ["TepWinUI"]),
@@ -231,6 +287,10 @@ var packageProducts: [Product] = [
 if includeSwiftUIShim {
     packageProducts.append(.library(name: "SwiftUI", targets: ["SwiftUI"]))
     packageProducts.append(.library(name: "Combine", targets: ["Combine"]))
+    packageProducts.append(.library(name: "UniformTypeIdentifiers", targets: ["UniformTypeIdentifiers"]))
+    packageProducts.append(.library(name: "OSLog", targets: ["OSLog"]))
+    packageProducts.append(.library(name: "os", targets: ["os"]))
+    packageProducts.append(.library(name: "CoreGraphics", targets: ["CoreGraphics"]))
 }
 
 let package = Package(

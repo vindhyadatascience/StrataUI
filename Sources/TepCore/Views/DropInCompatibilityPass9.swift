@@ -2814,3 +2814,100 @@ public extension EnvironmentValues {
         set { self[RefreshEnvironmentKey.self] = newValue }
     }
 }
+
+// MARK: - BlendMode & ImageRenderer (strata-bxr)
+
+public enum BlendMode: String, Equatable, Hashable, Sendable, CaseIterable {
+    case normal
+    case multiply
+    case screen
+    case overlay
+    case darken
+    case lighten
+    case colorDodge
+    case colorBurn
+    case softLight
+    case hardLight
+    case difference
+    case exclusion
+    case hue
+    case saturation
+    case color
+    case luminosity
+    case sourceAtop
+    case destinationOver
+    case destinationOut
+    case plusDarker
+    case plusLighter
+}
+
+public enum ColorRenderingMode: String, Equatable, Hashable, Sendable {
+    case nonLinear
+    case linear
+    case extendedLinear
+}
+
+public extension View {
+    nonisolated func blendMode(_ blendMode: BlendMode) -> Self {
+        _ = blendMode
+        return self
+    }
+}
+
+/// SwiftUI `ImageRenderer` compatibility class for rendering a `View` into raster bytes / `CGImage`.
+@MainActor
+public final class ImageRenderer<Content: View>: ObservableObject {
+    public var content: Content
+    public var proposedSize: ProposedViewSize = .unspecified
+    public var scale: CGFloat = 1.0
+    public var isOpaque: Bool = false
+    public var colorMode: ColorRenderingMode = .nonLinear
+
+    public init(content: Content) {
+        self.content = content
+    }
+
+    /// Renders a placeholder raster buffer matching `proposedSize` (or 1x1 when unspecified)
+    /// and returns standard PNG bytes suitable for `Image(data:)` or export pipelines.
+    public var pngData: Data? {
+        let w = max(1, Int((proposedSize.width ?? 1).rounded(.up)))
+        let h = max(1, Int((proposedSize.height ?? 1).rounded(.up)))
+        let alpha: UInt8 = isOpaque ? 255 : 0
+        var rgba = [UInt8](repeating: 0, count: w * h * 4)
+        if alpha != 0 {
+            var i = 3
+            while i < rgba.count {
+                rgba[i] = alpha
+                i += 4
+            }
+        }
+        return TepRasterImageEncoder.encodePNG(rgba: Data(rgba), width: w, height: h)
+    }
+
+    #if !canImport(CoreGraphics)
+    public var cgImage: CGImage? {
+        let w = max(1, Int((proposedSize.width ?? 1).rounded(.up)))
+        let h = max(1, Int((proposedSize.height ?? 1).rounded(.up)))
+        let alpha: UInt8 = isOpaque ? 255 : 0
+        var rgba = [UInt8](repeating: 0, count: w * h * 4)
+        if alpha != 0 {
+            var i = 3
+            while i < rgba.count {
+                rgba[i] = alpha
+                i += 4
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(rgba)) else { return nil }
+        return CGImage(
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: w * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+            provider: provider
+        )
+    }
+    #endif
+}

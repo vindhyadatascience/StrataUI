@@ -2,33 +2,7 @@ import Foundation
 #if canImport(UniformTypeIdentifiers)
 @_exported import UniformTypeIdentifiers
 #else
-/// Cross-platform Uniform Type Identifier for non-Apple hosts (Windows, Linux, Android).
-public struct UTType: Equatable, Hashable, Sendable {
-    public let identifier: String
-    public let preferredFilenameExtension: String?
-
-    nonisolated public init(identifier: String, preferredFilenameExtension: String? = nil) {
-        self.identifier = identifier
-        self.preferredFilenameExtension = preferredFilenameExtension
-    }
-
-    nonisolated public init(filenameExtension: String) {
-        let ext = filenameExtension.lowercased()
-        self.identifier = "dyn.ext.\(ext)"
-        self.preferredFilenameExtension = ext
-    }
-
-    public static let item = UTType(identifier: "public.item")
-    public static let data = UTType(identifier: "public.data")
-    public static let plainText = UTType(identifier: "public.plain-text", preferredFilenameExtension: "txt")
-    public static let json = UTType(identifier: "public.json", preferredFilenameExtension: "json")
-    public static let commaSeparatedText = UTType(identifier: "public.comma-separated-values-text", preferredFilenameExtension: "csv")
-    public static let png = UTType(identifier: "public.png", preferredFilenameExtension: "png")
-    public static let pdf = UTType(identifier: "com.adobe.pdf", preferredFilenameExtension: "pdf")
-    public static let html = UTType(identifier: "public.html", preferredFilenameExtension: "html")
-    public static let svg = UTType(identifier: "public.svg-image", preferredFilenameExtension: "svg")
-    public static let folder = UTType(identifier: "public.folder")
-}
+@_exported import TepUniformTypeIdentifiers
 #endif
 
 #if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
