@@ -81,10 +81,13 @@ jobs:
           if-no-files-found: ignore
       - name: Run CounterDemo
         run: swift run CounterDemo
-      - name: Verify GTK4Demo binary and -module-alias SwiftUI=TepUI
+      - name: Verify GTK4Demo live launch and -module-alias SwiftUI=TepUI
         run: |
           BIN_PATH=$(swift build --show-bin-path)
           test -x "$BIN_PATH/GTK4Demo"
+          mkdir -p "$RUNNER_TEMP/gtk4-harness"
+          SWIFT_BACKTRACE=enable=no G_DEBUG=fatal-criticals TEPUI_AUTO_EXIT_MS=800 TEPUI_AUTO_SCREENSHOT_PATH="$RUNNER_TEMP/gtk4-harness/gtk4demo.png" xvfb-run -a "$BIN_PATH/GTK4Demo"
+          test -s "$RUNNER_TEMP/gtk4-harness/gtk4demo.png"
           CC_FLAGS=$(pkg-config --cflags libadwaita-1 | tr ' ' '\n' | sed '/^$/d; s/^/-Xcc /' | tr '\n' ' ')
           # swiftc outside SwiftPM needs the #Preview plugin's path (TepPreviewMacros-tool or TepPreviewMacros by build backend).
           PLUGIN=$(ls "$BIN_PATH/TepPreviewMacros-tool" "$BIN_PATH/TepPreviewMacros" 2>/dev/null | head -1)

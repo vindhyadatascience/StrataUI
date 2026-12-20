@@ -125,6 +125,41 @@ public struct EmptyCommands: Commands {
     public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
 }
 
+public struct SidebarCommands: Commands {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    nonisolated public init() {}
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+}
+
+public struct TextEditingCommands: Commands {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    nonisolated public init() {}
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+}
+
+public struct TextFormattingCommands: Commands {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    nonisolated public init() {}
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+}
+
+public struct ToolbarCommands: Commands {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    nonisolated public init() {}
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+}
+
+public struct InspectorCommands: Commands {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    nonisolated public init() {}
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+}
+
 public struct CommandDescriptorCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }

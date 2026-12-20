@@ -1869,6 +1869,194 @@ struct GTK4LiveBackendTests {
         #expect(navLink != nil)
     }
 
+    @Test("Round-2 reference app APIs: ProgressViewStyle, ShapeStyle border, topBarLeading/Trailing, compositingGroup, Image.interpolation, and expanding ScrollView (strata-b7g)")
+    func liveGTK4Round2ReferenceAppAPIs() {
+        #expect(ToolbarItemPlacement.topBarLeading == .navigationBarLeading)
+        #expect(ToolbarItemPlacement.topBarTrailing == .navigationBarTrailing)
+
+        struct Round2View: View {
+            var body: some View {
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle())
+                            ProgressView(value: 0.5)
+                                .progressViewStyle(LinearProgressViewStyle(tint: .blue))
+                            Image(systemName: "star")
+                                .resizable()
+                                .interpolation(.medium)
+                                .antialiased(true)
+                                .frame(width: 24, height: 24)
+                                .border(.quaternary, width: 2)
+                                .compositingGroup()
+                                .drawingGroup()
+                        }
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Back") {}
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") {}
+                        }
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Round2View())
+
+        let root = backend.currentRoot!
+        let scroll = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .scrollView
+        }
+        #expect(scroll != nil)
+        let borderedImage = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .image
+        }
+        #expect(borderedImage != nil)
+        #expect(backend.descriptor(for: borderedImage!)?.properties.borderColor != nil)
+        #expect(backend.descriptor(for: borderedImage!)?.properties.borderWidth == 2)
+    }
+
+    @Test("Live GTK4 ColorPicker GtkColorDialogButton, TextEditor height-frame fill, and ZStack background container fill (strata-ymu)")
+    func liveGTK4ColorPickerTextEditorAndBackgroundZStack() {
+        struct DemoControlsView: View {
+            @State private var accent: Color = .blue
+            @State private var notes: String = "Shared SwiftUI notes"
+
+            var body: some View {
+                VStack(alignment: .leading, spacing: 8) {
+                    ColorPicker("Accent", selection: $accent)
+                    Text("RGB: \(Int((accent.value.red * 255).rounded())),\(Int((accent.value.green * 255).rounded())),\(Int((accent.value.blue * 255).rounded()))")
+                    GroupBox("Notes") {
+                        TextEditor(text: $notes)
+                            .frame(height: 80)
+                    }
+                    VStack(alignment: .leading) {
+                        Text("Preview Row")
+                    }
+                    .background {
+                        RoundedRectangle(cornerRadius: 8).fill(.clear)
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(DemoControlsView())
+
+        let root = backend.currentRoot!
+        let picker = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .colorPicker
+        }
+        #expect(picker != nil)
+        let pickerCSS = GTK4StyleRenderer.cssRules(
+            for: backend.descriptor(for: picker!)!.properties,
+            handle: picker!,
+            kind: .colorPicker
+        )
+        #expect(!pickerCSS.contains("background-color:"))
+        #expect(backend.liveColorPickerHex(for: picker!)?.hasPrefix("#") == true)
+
+        backend.emitNativeColorChange(for: picker!, red: 1.0, green: 0.0, blue: 0.0, opacity: 1.0)
+        let rgbLabel = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .text &&
+                (backend.descriptor(for: $0)?.properties.text?.hasPrefix("RGB:") ?? false)
+        }
+        #expect(rgbLabel != nil)
+        #expect(backend.liveLabelText(for: rgbLabel!) == "RGB: 255,0,0")
+
+        let editor = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .textEditor
+        }
+        #expect(editor != nil)
+        #expect(backend.liveTextEditorText(for: editor!) == "Shared SwiftUI notes")
+    }
+
+    @Test("Apple Sample Code & Basic-Car-Maintenance APIs: ToggleStyle, SidebarCommands, CGAffineTransform, gridColumnAlignment, localized Text, TextField label, ForEach(Range<Int>), Codable split visibility (strata-ahb)")
+    func liveGTK4AppleSampleCodeParityAPIs() throws {
+        // 1. Codable NavigationSplitViewVisibility (Apple NavigationCookbook)
+        let encoded = try JSONEncoder().encode(NavigationSplitViewVisibility.doubleColumn)
+        let decoded = try JSONDecoder().decode(NavigationSplitViewVisibility.self, from: encoded)
+        #expect(decoded == .doubleColumn)
+
+        // 2. CGAffineTransform + applying (Apple ComposingCustomLayouts MyRadialLayout)
+        let rot = CGAffineTransform(rotationAngle: .pi / 2)
+        let rotated = CGPoint(x: 10, y: 0).applying(rot)
+        #expect(abs(rotated.x) < 1e-6)
+        #expect(abs(rotated.y - 10) < 1e-6)
+        let translated = CGPoint(x: 3, y: 4).applying(CGAffineTransform(translationX: 7, y: -2))
+        #expect(abs(translated.x - 10) < 1e-6 && abs(translated.y - 2) < 1e-6)
+
+        // 3. Standard Commands structs (Apple FocusCookbook)
+        #expect(SidebarCommands().asCommandDescriptors().isEmpty)
+        #expect(TextEditingCommands().asCommandDescriptors().isEmpty)
+        #expect(TextFormattingCommands().asCommandDescriptors().isEmpty)
+        #expect(ToolbarCommands().asCommandDescriptors().isEmpty)
+        #expect(InspectorCommands().asCommandDescriptors().isEmpty)
+
+        // 4. Custom ToggleStyle + ContentTransition.symbolEffect + gridColumnAlignment + ForEach(Range<Int>) + Text(..., comment:) + TextField(text:prompt:label:)
+        struct ChecklistStyle: ToggleStyle {
+            func makeBody(configuration: Configuration) -> some View {
+                Button {
+                    configuration.isOn.toggle()
+                } label: {
+                    Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle.dashed")
+                        .contentTransition(.symbolEffect)
+                }
+            }
+        }
+
+        struct SampleParityView: View {
+            @State private var checked = false
+            @State private var title = ""
+
+            var body: some View {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Maintenance Title", comment: "Localized label")
+                    TextField(text: $title, prompt: Text("Event title", comment: "Placeholder")) {
+                        Text("Title")
+                    }
+                    Toggle("Completed", isOn: $checked)
+                        .toggleStyle(ChecklistStyle())
+                    Grid(alignment: .leading) {
+                        ForEach(1..<4) { rank in
+                            GridRow {
+                                Text("Band \(rank)")
+                                    .gridColumnAlignment(.trailing)
+                                    .gridCellColumns(1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(SampleParityView())
+
+        let root = backend.currentRoot!
+        let band3 = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .text &&
+                backend.descriptor(for: $0)?.properties.text == "Band 3"
+        }
+        #expect(band3 != nil)
+        let field = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .textField &&
+                backend.descriptor(for: $0)?.properties.placeholder == "Event title"
+        }
+        #expect(field != nil)
+    }
+
     private func findFirstWidget(
         in backend: GTK4AdwaitaBackend,
         root: WidgetHandle,

@@ -268,6 +268,15 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         self.content = content
     }
 
+    nonisolated public init(
+        _ data: Range<Int>,
+        @ViewBuilder content: @escaping @MainActor (Int) -> Content
+    ) where Data == Range<Int>, ID == Int {
+        self.data = data
+        self.idProvider = { $0 }
+        self.content = content
+    }
+
     nonisolated public init<C: MutableCollection & RandomAccessCollection>(
         _ data: Binding<C>,
         id: KeyPath<C.Element, ID>,

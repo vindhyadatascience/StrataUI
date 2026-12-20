@@ -2985,6 +2985,103 @@ static inline gboolean tepui_on_auto_exit_timeout(gpointer user_data) {
     return G_SOURCE_REMOVE;
 }
 
+typedef void (*TepuiColorChangedCallback)(gpointer userdata, const char *hex);
+
+typedef struct {
+    TepuiColorChangedCallback cb;
+    gpointer userdata;
+} tepui_color_changed_ctx;
+
+static inline char *tepui_rgba_to_hex(const GdkRGBA *rgba) {
+    if (!rgba) return g_strdup("#FF000000");
+    int r = (int)(rgba->red * 255.0f + 0.5f);
+    int g = (int)(rgba->green * 255.0f + 0.5f);
+    int b = (int)(rgba->blue * 255.0f + 0.5f);
+    int a = (int)(rgba->alpha * 255.0f + 0.5f);
+    if (r < 0) r = 0; else if (r > 255) r = 255;
+    if (g < 0) g = 0; else if (g > 255) g = 255;
+    if (b < 0) b = 0; else if (b > 255) b = 255;
+    if (a < 0) a = 0; else if (a > 255) a = 255;
+    return g_strdup_printf("#%02X%02X%02X%02X", a, r, g, b);
+}
+
+#if GTK_CHECK_VERSION(4, 10, 0)
+static inline void tepui_on_color_dialog_rgba_changed(GObject *obj, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    tepui_color_changed_ctx *ctx = (tepui_color_changed_ctx *)user_data;
+    if (!ctx || !ctx->cb || !GTK_IS_COLOR_DIALOG_BUTTON(obj)) return;
+    const GdkRGBA *rgba = gtk_color_dialog_button_get_rgba(GTK_COLOR_DIALOG_BUTTON(obj));
+    char *hex = tepui_rgba_to_hex(rgba);
+    ctx->cb(ctx->userdata, hex);
+    g_free(hex);
+}
+#endif
+
+static inline GtkWidget *tepui_color_dialog_button_new(
+    gboolean with_alpha,
+    TepuiColorChangedCallback cb,
+    gpointer userdata
+) {
+#if GTK_CHECK_VERSION(4, 10, 0)
+    GtkColorDialog *dialog = gtk_color_dialog_new();
+    gtk_color_dialog_set_with_alpha(dialog, with_alpha ? TRUE : FALSE);
+    GtkWidget *btn = gtk_color_dialog_button_new(dialog);
+    if (cb && btn) {
+        tepui_color_changed_ctx *ctx = (tepui_color_changed_ctx *)g_malloc0(sizeof(tepui_color_changed_ctx));
+        ctx->cb = cb;
+        ctx->userdata = userdata;
+        g_signal_connect_data(
+            btn,
+            "notify::rgba",
+            G_CALLBACK(tepui_on_color_dialog_rgba_changed),
+            ctx,
+            (GClosureNotify)g_free,
+            (GConnectFlags)0
+        );
+    }
+    return btn;
+#else
+    (void)with_alpha;
+    (void)cb;
+    (void)userdata;
+    return gtk_button_new_with_label("Color");
+#endif
+}
+
+static inline void tepui_color_dialog_button_set_rgba(
+    GtkWidget *btn,
+    double r,
+    double g,
+    double b,
+    double a
+) {
+#if GTK_CHECK_VERSION(4, 10, 0)
+    if (!btn || !GTK_IS_COLOR_DIALOG_BUTTON(btn)) return;
+    GdkRGBA rgba = { (float)r, (float)g, (float)b, (float)a };
+    const GdkRGBA *cur = gtk_color_dialog_button_get_rgba(GTK_COLOR_DIALOG_BUTTON(btn));
+    if (cur &&
+        fabsf(cur->red - rgba.red) < 0.002f &&
+        fabsf(cur->green - rgba.green) < 0.002f &&
+        fabsf(cur->blue - rgba.blue) < 0.002f &&
+        fabsf(cur->alpha - rgba.alpha) < 0.002f) {
+        return;
+    }
+    gtk_color_dialog_button_set_rgba(GTK_COLOR_DIALOG_BUTTON(btn), &rgba);
+#else
+    (void)btn; (void)r; (void)g; (void)b; (void)a;
+#endif
+}
+
+static inline char *tepui_color_dialog_button_dup_hex(GtkWidget *btn) {
+#if GTK_CHECK_VERSION(4, 10, 0)
+    if (!btn || !GTK_IS_COLOR_DIALOG_BUTTON(btn)) return g_strdup("");
+    return tepui_rgba_to_hex(gtk_color_dialog_button_get_rgba(GTK_COLOR_DIALOG_BUTTON(btn)));
+#else
+    (void)btn;
+    return g_strdup("");
+#endif
+}
+
 static inline void tepui_adw_app_schedule_auto_exit(
     AdwApplication *app,
     GtkWidget *window,

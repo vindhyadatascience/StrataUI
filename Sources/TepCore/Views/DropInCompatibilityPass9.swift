@@ -241,16 +241,6 @@ public extension Gradient {
     }
 }
 
-public extension ForEach {
-    /// Constant integer range `ForEach(0..<n) { index in ... }` without requiring `id: \.self`.
-    nonisolated init(
-        _ data: Range<Int>,
-        @ViewBuilder content: @escaping @MainActor (Int) -> Content
-    ) where Data == Range<Int>, ID == Int {
-        self.init(data, id: \.self, content: content)
-    }
-}
-
 // MARK: - InsettableShape & ShadowStyle
 
 public protocol InsettableShape: Shape {
@@ -1856,23 +1846,7 @@ public extension View {
     }
 }
 
-public extension ContentTransition {
-    nonisolated static let symbolEffect = ContentTransition(name: "symbolEffect")
-}
-
-// MARK: - Localized Text(comment:) & Transition / SymbolEffectTransition
-
-public extension Text {
-    nonisolated init(
-        _ key: LocalizedStringKey,
-        tableName: String? = nil,
-        bundle: Bundle? = nil,
-        comment: StaticString? = nil
-    ) {
-        _ = (tableName, bundle, comment)
-        self.init(key.stringValue)
-    }
-}
+// MARK: - Transition / SymbolEffectTransition
 
 public protocol Transition: Sendable {
     var transitionName: String { get }

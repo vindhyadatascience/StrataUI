@@ -116,6 +116,15 @@ public extension ShapeStyle where Self == Color {
     static var black: Color { .black }
 }
 
+public struct SelectionShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
+    nonisolated public init() {}
+    public var resolvedColorValue: ColorValue? { Color.accentColor.value }
+}
+
+public extension ShapeStyle where Self == SelectionShapeStyle {
+    static var selection: SelectionShapeStyle { SelectionShapeStyle() }
+}
+
 public extension ShapeStyle where Self == Material {
     static var ultraThinMaterial: Material { .ultraThinMaterial }
     static var thinMaterial: Material { .thinMaterial }
@@ -847,6 +856,11 @@ public extension View {
         return self
     }
 
+    func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> Self {
+        _ = style
+        return self
+    }
+
     func formStyle(_ style: FormStyleDescriptor) -> Self {
         _ = style
         return self
@@ -1073,7 +1087,13 @@ public extension Text {
         case uppercase, lowercase
     }
 
-    nonisolated init(_ key: LocalizedStringKey) {
+    nonisolated init(
+        _ key: LocalizedStringKey,
+        tableName: String? = nil,
+        bundle: Bundle? = nil,
+        comment: StaticString? = nil
+    ) {
+        _ = (tableName, bundle, comment)
         self.init(key.stringValue)
     }
 }
@@ -1305,11 +1325,29 @@ public struct LabelStyleDescriptor: Equatable, Hashable, Sendable {
     public static let titleAndIcon = LabelStyleDescriptor(name: "titleAndIcon")
 }
 
-public struct ProgressViewStyleDescriptor: Equatable, Hashable, Sendable {
+public protocol ProgressViewStyle: Sendable {}
+
+public struct ProgressViewStyleDescriptor: ProgressViewStyle, Equatable, Hashable, Sendable {
     public let name: String
     public static let automatic = ProgressViewStyleDescriptor(name: "automatic")
     public static let linear = ProgressViewStyleDescriptor(name: "linear")
     public static let circular = ProgressViewStyleDescriptor(name: "circular")
+}
+
+public struct DefaultProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
+    nonisolated public init() {}
+}
+
+public struct LinearProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
+    public let tint: Color?
+    nonisolated public init() { self.tint = nil }
+    nonisolated public init(tint: Color) { self.tint = tint }
+}
+
+public struct CircularProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
+    public let tint: Color?
+    nonisolated public init() { self.tint = nil }
+    nonisolated public init(tint: Color) { self.tint = tint }
 }
 
 public struct FormStyleDescriptor: Equatable, Hashable, Sendable {
@@ -1553,6 +1591,110 @@ public protocol ButtonStyle {
     func makeBody(configuration: Self.Configuration) -> Self.Body
 }
 
+public struct ToggleStyleConfiguration {
+    public struct Label: View {
+        let content: AnyView
+        public var body: some View { content }
+    }
+
+    public let label: Label
+    @Binding public var isOn: Bool
+
+    nonisolated public init(label: Label, isOn: Binding<Bool>) {
+        self.label = label
+        self._isOn = isOn
+    }
+}
+
+@MainActor @preconcurrency
+public protocol ToggleStyle {
+    associatedtype Body: View
+    typealias Configuration = ToggleStyleConfiguration
+
+    @ViewBuilder
+    func makeBody(configuration: Self.Configuration) -> Self.Body
+}
+
+public struct DefaultToggleStyle: ToggleStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View {
+        Toggle(isOn: configuration.$isOn) { configuration.label }
+    }
+}
+
+public struct SwitchToggleStyle: ToggleStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View {
+        Toggle(isOn: configuration.$isOn) { configuration.label }
+    }
+}
+
+public struct CheckboxToggleStyle: ToggleStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View {
+        Toggle(isOn: configuration.$isOn) { configuration.label }
+    }
+}
+
+public struct ButtonToggleStyle: ToggleStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            configuration.label
+        }
+    }
+}
+
+public extension ToggleStyle where Self == DefaultToggleStyle {
+    nonisolated static var automatic: DefaultToggleStyle { DefaultToggleStyle() }
+}
+
+public extension ToggleStyle where Self == SwitchToggleStyle {
+    nonisolated static var `switch`: SwitchToggleStyle { SwitchToggleStyle() }
+}
+
+public extension ToggleStyle where Self == CheckboxToggleStyle {
+    nonisolated static var checkbox: CheckboxToggleStyle { CheckboxToggleStyle() }
+}
+
+public extension ToggleStyle where Self == ButtonToggleStyle {
+    nonisolated static var button: ButtonToggleStyle { ButtonToggleStyle() }
+}
+
+public extension View {
+    func toggleStyle<S: ToggleStyle>(_ style: S) -> Self {
+        _ = style
+        return self
+    }
+
+    func gridColumnAlignment(_ guide: HorizontalAlignment) -> Self {
+        _ = guide
+        return self
+    }
+
+    func gridCellColumns(_ count: Int) -> Self {
+        _ = count
+        return self
+    }
+
+    func gridCellAnchor(_ anchor: UnitPoint) -> Self {
+        _ = anchor
+        return self
+    }
+
+    func gridCellUnsizedAxes(_ axes: Axis.Set) -> Self {
+        _ = axes
+        return self
+    }
+
+    func containerShape<S: Shape>(_ shape: S) -> Self {
+        _ = shape
+        return self
+    }
+}
+
 public struct ButtonBorderShape: Equatable, Hashable, Sendable {
     public let name: String
     public static let automatic = ButtonBorderShape(name: "automatic")
@@ -1609,6 +1751,7 @@ public struct ContentTransition: Equatable, Hashable, Sendable {
     public static func numericText(countsDown: Bool = false) -> ContentTransition {
         ContentTransition(name: "numericText(\(countsDown))")
     }
+    public static let symbolEffect = ContentTransition(name: "symbolEffect")
     public static func symbolEffect(_ effect: ContentTransitionSymbolEffect) -> ContentTransition {
         ContentTransition(name: "symbolEffect(\(effect.name))")
     }

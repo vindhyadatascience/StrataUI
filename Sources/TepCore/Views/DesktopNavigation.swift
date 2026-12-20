@@ -3,7 +3,7 @@
 
 // MARK: - 2-Column & 3-Column NavigationSplitView + Visibility
 
-public enum NavigationSplitViewVisibility: String, Equatable, Hashable, Sendable {
+public enum NavigationSplitViewVisibility: String, Equatable, Hashable, Sendable, Codable {
     case automatic
     case all
     case doubleColumn

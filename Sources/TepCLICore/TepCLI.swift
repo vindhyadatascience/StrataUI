@@ -487,7 +487,7 @@ public struct TepCLI {
                                iOS/Simulator via xcodebuild, Android arm64-v8a/x86_64 APK/AAB,
                                Linux .deb/AppImage, Windows x64/arm64 NSIS Setup.exe or ZIP)
                                Flags: --arch <arm64|x86_64|universal>
-                                      --format <app|dmg|ipa|apk|aab|deb|appimage|nsis|zip>
+                                      --format <app|dmg|ipa|apk|aab|deb|appimage|flatpak|nsis|zip>
                                       --product <name> --app-name <Name> --bundle-id <id>
                                       --project <android-gradle-dir> --out <dir>
                                       -c <debug|release> --swift-toolchain <6.4.4>

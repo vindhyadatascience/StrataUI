@@ -243,6 +243,13 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.isDecorative = isDecorative
     }
 
+    public enum Interpolation: String, Equatable, Hashable, Sendable {
+        case none
+        case low
+        case medium
+        case high
+    }
+
     nonisolated public func resizable() -> Image {
         Image(
             source: source,
@@ -252,6 +259,16 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
             accessibilityLabelText: accessibilityLabelText,
             isDecorative: isDecorative
         )
+    }
+
+    nonisolated public func interpolation(_ interpolation: Interpolation) -> Image {
+        _ = interpolation
+        return self
+    }
+
+    nonisolated public func antialiased(_ isAntialiased: Bool) -> Image {
+        _ = isAntialiased
+        return self
     }
 
     nonisolated public func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> Image {
