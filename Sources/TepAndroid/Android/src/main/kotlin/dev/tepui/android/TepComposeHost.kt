@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -37,10 +38,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -122,20 +125,21 @@ private fun TepRenderNode(
 
         "button", "navigationLink" -> {
             val isDestructive = node.buttonRole == "destructive"
-            val filledColors = if (isDestructive) {
-                ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-            } else {
-                ButtonDefaults.buttonColors()
+            val tint = node.tintColor?.resolve(colorScheme)
+            val filledColors = when {
+                isDestructive -> ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                tint != null -> ButtonDefaults.buttonColors(containerColor = tint)
+                else -> ButtonDefaults.buttonColors()
             }
-            val outlinedColors = if (isDestructive) {
-                ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            } else {
-                ButtonDefaults.outlinedButtonColors()
+            val outlinedColors = when {
+                isDestructive -> ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                tint != null -> ButtonDefaults.outlinedButtonColors(contentColor = tint)
+                else -> ButtonDefaults.outlinedButtonColors()
             }
-            val textColors = if (isDestructive) {
-                ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            } else {
-                ButtonDefaults.textButtonColors()
+            val textColors = when {
+                isDestructive -> ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                tint != null -> ButtonDefaults.textButtonColors(contentColor = tint)
+                else -> ButtonDefaults.textButtonColors()
             }
             val content: @Composable RowScope.() -> Unit = {
                 if (node.children.isNotEmpty()) {
@@ -174,29 +178,75 @@ private fun TepRenderNode(
             }
         }
 
-        "toggle" -> Row(
-            modifier = baseModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(node.title.orEmpty())
-            Switch(
-                checked = node.isOn,
-                enabled = !node.isDisabled,
-                onCheckedChange = { bridge.onBoolChanged(handle, it) },
-            )
+        "toggle" -> {
+            val tint = node.tintColor?.resolve(colorScheme)
+            val switchColors = if (tint != null) {
+                SwitchDefaults.colors(
+                    checkedTrackColor = tint,
+                    checkedThumbColor = Color.White,
+                    checkedBorderColor = tint,
+                )
+            } else {
+                SwitchDefaults.colors()
+            }
+            val rowMod = if (node.widthDp != null) baseModifier else baseModifier.fillMaxWidth()
+            Row(
+                modifier = rowMod,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(node.title.orEmpty())
+                Switch(
+                    checked = node.isOn,
+                    enabled = !node.isDisabled,
+                    colors = switchColors,
+                    onCheckedChange = { bridge.onBoolChanged(handle, it) },
+                )
+            }
         }
 
-        "textField" -> OutlinedTextField(
-            value = node.text.orEmpty(),
-            onValueChange = { bridge.onTextChanged(handle, it) },
-            placeholder = node.placeholder?.let { { Text(it) } },
-            enabled = !node.isDisabled,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { bridge.onClick(handle) }),
-            modifier = baseModifier.fillMaxWidth(),
-        )
+        "textField" -> {
+            val fieldMod = if (node.widthDp != null) baseModifier else baseModifier.fillMaxWidth()
+            if (node.textFieldStyle == "plain") {
+                val textValue = node.text.orEmpty()
+                BasicTextField(
+                    value = textValue,
+                    onValueChange = { bridge.onTextChanged(handle, it) },
+                    enabled = !node.isDisabled,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = node.foregroundColor?.resolve(colorScheme) ?: colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(node.tintColor?.resolve(colorScheme) ?: colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { bridge.onClick(handle) }),
+                    modifier = fieldMod.padding(vertical = 8.dp),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (textValue.isEmpty() && !node.placeholder.isNullOrEmpty()) {
+                                Text(
+                                    text = node.placeholder,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+            } else {
+                OutlinedTextField(
+                    value = node.text.orEmpty(),
+                    onValueChange = { bridge.onTextChanged(handle, it) },
+                    placeholder = node.placeholder?.let { { Text(it) } },
+                    enabled = !node.isDisabled,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { bridge.onClick(handle) }),
+                    modifier = fieldMod,
+                )
+            }
+        }
 
         "searchBar" -> Column(modifier = baseModifier.fillMaxWidth()) {
             OutlinedTextField(
@@ -211,47 +261,82 @@ private fun TepRenderNode(
         }
 
         "picker" -> {
-            if (node.pickerStyle == "segmented") {
-                Row(
-                    modifier = baseModifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    node.options.forEachIndexed { idx, opt ->
-                        FilterChip(
-                            selected = idx == node.selectedIndex,
-                            onClick = { bridge.onSelectionChanged(handle, idx) },
-                            label = { Text(opt) },
-                        )
-                    }
-                }
-            } else {
-                var expanded by remember { mutableStateOf(false) }
-                val currentLabel = node.options.getOrNull(node.selectedIndex).orEmpty()
-                ExposedDropdownMenuBox(
-                    expanded = expanded,
-                    onExpandedChange = { if (!node.isDisabled) expanded = !expanded },
-                    modifier = baseModifier.fillMaxWidth(),
-                ) {
-                    OutlinedTextField(
-                        value = currentLabel,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = node.title?.let { { Text(it) } },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = !node.isDisabled).fillMaxWidth(),
-                    )
-                    ExposedDropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false },
+            when (node.pickerStyle) {
+                "segmented" -> {
+                    Row(
+                        modifier = baseModifier,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         node.options.forEachIndexed { idx, opt ->
-                            DropdownMenuItem(
-                                text = { Text(opt) },
-                                onClick = {
-                                    expanded = false
-                                    bridge.onSelectionChanged(handle, idx)
-                                },
+                            FilterChip(
+                                selected = idx == node.selectedIndex,
+                                enabled = !node.isDisabled,
+                                onClick = { bridge.onSelectionChanged(handle, idx) },
+                                label = { Text(opt) },
                             )
+                        }
+                    }
+                }
+                "inline" -> {
+                    Column(
+                        modifier = baseModifier,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        node.title?.takeIf { it.isNotEmpty() }?.let { label ->
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        node.options.forEachIndexed { idx, opt ->
+                            val isSelected = idx == node.selectedIndex
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(enabled = !node.isDisabled) { bridge.onSelectionChanged(handle, idx) }
+                                    .padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(
+                                    selected = isSelected,
+                                    enabled = !node.isDisabled,
+                                    onClick = { bridge.onSelectionChanged(handle, idx) },
+                                )
+                                Text(opt)
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    var expanded by remember { mutableStateOf(false) }
+                    val currentLabel = node.options.getOrNull(node.selectedIndex).orEmpty()
+                    ExposedDropdownMenuBox(
+                        expanded = expanded,
+                        onExpandedChange = { if (!node.isDisabled) expanded = !expanded },
+                        modifier = baseModifier.fillMaxWidth(),
+                    ) {
+                        OutlinedTextField(
+                            value = currentLabel,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = node.title?.let { { Text(it) } },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = !node.isDisabled).fillMaxWidth(),
+                        )
+                        ExposedDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                        ) {
+                            node.options.forEachIndexed { idx, opt ->
+                                DropdownMenuItem(
+                                    text = { Text(opt) },
+                                    onClick = {
+                                        expanded = false
+                                        bridge.onSelectionChanged(handle, idx)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -276,13 +361,22 @@ private fun TepRenderNode(
             modifier = baseModifier.fillMaxWidth(),
         )
 
-        "slider" -> Slider(
-            value = node.doubleValue.toFloat(),
-            onValueChange = { bridge.onDoubleChanged(handle, it.toDouble()) },
-            valueRange = node.rangeLower.toFloat()..node.rangeUpper.toFloat(),
-            enabled = !node.isDisabled,
-            modifier = baseModifier.fillMaxWidth(),
-        )
+        "slider" -> {
+            val tint = node.tintColor?.resolve(colorScheme)
+            val sliderColors = if (tint != null) {
+                SliderDefaults.colors(thumbColor = tint, activeTrackColor = tint)
+            } else {
+                SliderDefaults.colors()
+            }
+            Slider(
+                value = node.doubleValue.toFloat(),
+                onValueChange = { bridge.onDoubleChanged(handle, it.toDouble()) },
+                valueRange = node.rangeLower.toFloat()..node.rangeUpper.toFloat(),
+                enabled = !node.isDisabled,
+                colors = sliderColors,
+                modifier = baseModifier.fillMaxWidth(),
+            )
+        }
 
         "stepper" -> Row(
             modifier = baseModifier,
@@ -305,18 +399,46 @@ private fun TepRenderNode(
         }
 
         "image" -> {
-            val bitmap = remember(node.imageDataBase64) {
+            val context = LocalContext.current
+            val bitmap = remember(node.imageDataBase64, node.imageName) {
                 node.imageDataBase64?.let { b64 ->
                     runCatching {
                         val bytes = Base64.decode(b64, Base64.DEFAULT)
                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                     }.getOrNull()
+                } ?: node.imageName?.takeIf { it.isNotEmpty() }?.let { assetName ->
+                    val candidates = listOf(
+                        "$assetName.png",
+                        "$assetName.jpg",
+                        "$assetName.webp",
+                        "Assets/$assetName.png",
+                        assetName,
+                    )
+                    var decoded: androidx.compose.ui.graphics.ImageBitmap? = null
+                    for (path in candidates) {
+                        decoded = runCatching {
+                            context.assets.open(path).use { stream ->
+                                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                            }
+                        }.getOrNull()
+                        if (decoded != null) break
+                    }
+                    if (decoded == null) {
+                        val resName = assetName.lowercase().replace('-', '_').replace('.', '_')
+                        val resId = context.resources.getIdentifier(resName, "drawable", context.packageName)
+                        if (resId != 0) {
+                            decoded = runCatching {
+                                BitmapFactory.decodeResource(context.resources, resId)?.asImageBitmap()
+                            }.getOrNull()
+                        }
+                    }
+                    decoded
                 }
             }
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap,
-                    contentDescription = node.accessibilityLabel ?: node.title,
+                    contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
                     contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
                     modifier = baseModifier,
                 )
@@ -333,12 +455,13 @@ private fun TepRenderNode(
         }
 
         "progress" -> {
+            val tint = node.tintColor?.resolve(colorScheme) ?: ProgressIndicatorDefaults.linearColor
             if (node.hasDoubleValue) {
                 val denom = (node.rangeUpper - node.rangeLower).coerceAtLeast(0.0001)
                 val fraction = ((node.doubleValue - node.rangeLower) / denom).toFloat().coerceIn(0f, 1f)
-                LinearProgressIndicator(progress = { fraction }, modifier = baseModifier.fillMaxWidth())
+                LinearProgressIndicator(progress = { fraction }, color = tint, modifier = baseModifier.fillMaxWidth())
             } else {
-                CircularProgressIndicator(modifier = baseModifier)
+                CircularProgressIndicator(color = tint, modifier = baseModifier)
             }
         }
 
@@ -820,27 +943,43 @@ private fun TepRenderNode(
             }
         }
 
-        "hStack", "gridRow", "hSplitView", "inspector", "lazyHGrid" -> Row(
-            modifier = baseModifier,
-            verticalAlignment = when (node.verticalAlignment) {
-                "top" -> Alignment.Top
-                "bottom" -> Alignment.Bottom
-                else -> Alignment.CenterVertically
-            },
-            horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
-        ) {
-            node.children.forEach { child ->
-                val childNode = store.nodes[child]
-                if (childNode?.kind == "spacer") {
-                    val minLen = childNode.minLengthDp
-                    val spacerMod = if (minLen != null && minLen > 0f) {
-                        Modifier.weight(1f).widthIn(min = minLen.dp)
-                    } else {
-                        Modifier.weight(1f)
+        "hStack", "gridRow", "hSplitView", "inspector", "lazyHGrid" -> {
+            val hasMinSpacer = node.children.any { id ->
+                val c = store.nodes[id]
+                c?.kind == "spacer" && (c.minLengthDp ?: 0f) > 0f
+            }
+            Row(
+                modifier = baseModifier,
+                verticalAlignment = when (node.verticalAlignment) {
+                    "top" -> Alignment.Top
+                    "bottom" -> Alignment.Bottom
+                    else -> Alignment.CenterVertically
+                },
+                horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
+            ) {
+                node.children.forEach { child ->
+                    val childNode = store.nodes[child]
+                    when {
+                        childNode?.kind == "spacer" -> {
+                            val minLen = childNode.minLengthDp
+                            if (minLen != null && minLen > 0f) {
+                                Spacer(modifier = Modifier.width(minLen.dp))
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                        childNode != null && childNode.widthDp == null &&
+                            (childNode.fillMaxWidth || childNode.kind in setOf("textField", "secureField")) -> {
+                            Box(modifier = Modifier.weight(1f)) {
+                                TepRenderNode(child, store, bridge)
+                            }
+                        }
+                        hasMinSpacer && childNode?.kind == "text" && childNode.widthDp == null && (childNode.text?.length ?: 0) > 4 -> {
+                            Box(modifier = Modifier.weight(1f, fill = false)) {
+                                TepRenderNode(child, store, bridge)
+                            }
+                        }
+                        else -> TepRenderNode(child, store, bridge)
                     }
-                    Spacer(modifier = spacerMod)
-                } else {
-                    TepRenderNode(child, store, bridge)
                 }
             }
         }
@@ -872,48 +1011,86 @@ private fun TepRenderNode(
             }
         }
 
-        "list" -> LazyColumn(
-            modifier = baseModifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            itemsIndexed(node.children, key = { _, id -> id }) { _, child ->
-                val childNode = store.nodes[child]
-                if (childNode?.kind == "navigationLink") {
-                    val rowBg = if (childNode.isSelected) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        Color.Transparent
-                    }
-                    val rowContentColor = if (childNode.isSelected) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
-                    CompositionLocalProvider(LocalContentColor provides rowContentColor) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(rowBg)
-                                .clickable(enabled = !childNode.isDisabled) { bridge.onClick(child) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            if (childNode.children.isNotEmpty()) {
-                                childNode.children.forEach { grandChild -> TepRenderNode(grandChild, store, bridge) }
+        "list" -> {
+            val isInsetCard = node.listStyle in setOf("inset", "insetGrouped", "grouped")
+            val listContent: @Composable (Modifier) -> Unit = { listMod ->
+                LazyColumn(
+                    modifier = listMod.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(if (isInsetCard) 0.dp else 4.dp),
+                ) {
+                    itemsIndexed(node.children, key = { _, id -> id }) { rowIdx, child ->
+                        val childNode = store.nodes[child]
+                        val badge = childNode?.badgeText?.takeIf { it.isNotEmpty() }
+                        if (childNode?.kind == "navigationLink") {
+                            val rowBg = if (childNode.isSelected) {
+                                MaterialTheme.colorScheme.secondaryContainer
                             } else {
-                                childNode.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
-                                    Icon(resolveMaterialIcon(iconName), contentDescription = childNode.title)
-                                }
-                                Text(childNode.title.orEmpty(), modifier = Modifier.weight(1f))
+                                Color.Transparent
                             }
+                            val rowContentColor = if (childNode.isSelected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                            CompositionLocalProvider(LocalContentColor provides rowContentColor) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(rowBg)
+                                        .clickable(enabled = !childNode.isDisabled) { bridge.onClick(child) }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    if (childNode.children.isNotEmpty()) {
+                                        childNode.children.forEach { grandChild -> TepRenderNode(grandChild, store, bridge) }
+                                    } else {
+                                        childNode.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
+                                            Icon(resolveMaterialIcon(iconName), contentDescription = childNode.title)
+                                        }
+                                        Text(childNode.title.orEmpty(), modifier = Modifier.weight(1f))
+                                    }
+                                    if (badge != null) {
+                                        Badge { Text(badge) }
+                                    }
+                                }
+                            }
+                        } else if (badge != null || isInsetCard) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    TepRenderNode(child, store, bridge)
+                                }
+                                if (badge != null) {
+                                    Badge { Text(badge) }
+                                }
+                            }
+                        } else {
+                            TepRenderNode(child, store, bridge)
+                        }
+                        if (isInsetCard && rowIdx < node.children.lastIndex) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp))
                         }
                     }
-                } else {
-                    TepRenderNode(child, store, bridge)
                 }
+            }
+            if (isInsetCard) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    tonalElevation = 2.dp,
+                    modifier = baseModifier.fillMaxWidth().padding(horizontal = 4.dp),
+                ) {
+                    listContent(Modifier)
+                }
+            } else {
+                listContent(baseModifier)
             }
         }
 
@@ -1135,10 +1312,19 @@ private fun TepRenderNode(
                                 NavigationRail {
                                     node.options.forEachIndexed { idx, tabTitle ->
                                         val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
+                                        val tabBadge = node.tabBadges.getOrNull(idx)?.takeIf { it.isNotEmpty() }
                                         NavigationRailItem(
                                             selected = idx == selectedIdx,
                                             onClick = { bridge.onSelectionChanged(handle, idx) },
-                                            icon = { Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle) },
+                                            icon = {
+                                                if (tabBadge != null) {
+                                                    BadgedBox(badge = { Badge { Text(tabBadge) } }) {
+                                                        Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle)
+                                                    }
+                                                } else {
+                                                    Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle)
+                                                }
+                                            },
                                             label = { Text(tabTitle) },
                                         )
                                     }
@@ -1154,10 +1340,19 @@ private fun TepRenderNode(
                                     NavigationBar {
                                         node.options.forEachIndexed { idx, tabTitle ->
                                             val iconName = node.tabIcons.getOrNull(idx).orEmpty().ifEmpty { "info" }
+                                            val tabBadge = node.tabBadges.getOrNull(idx)?.takeIf { it.isNotEmpty() }
                                             NavigationBarItem(
                                                 selected = idx == selectedIdx,
                                                 onClick = { bridge.onSelectionChanged(handle, idx) },
-                                                icon = { Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle) },
+                                                icon = {
+                                                    if (tabBadge != null) {
+                                                        BadgedBox(badge = { Badge { Text(tabBadge) } }) {
+                                                            Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle)
+                                                        }
+                                                    } else {
+                                                        Icon(resolveMaterialIcon(iconName), contentDescription = tabTitle)
+                                                    }
+                                                },
                                                 label = { Text(tabTitle) },
                                             )
                                         }

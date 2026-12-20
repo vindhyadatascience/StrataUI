@@ -134,6 +134,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var selectedIndex: Int?
     public var options: [String]?
     public var tabIcons: [String]?
+    public var tabBadges: [String]?
     public var canGoBack: Bool?
     public var navigationDepth: Int?
     public var columnVisibility: String?

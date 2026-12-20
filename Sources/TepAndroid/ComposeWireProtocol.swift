@@ -74,6 +74,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let buttonRole: String?
     public let buttonStyle: String?
     public let pickerStyle: String?
+    public let textFieldStyle: String?
+    public let listStyle: String?
     public let tabViewStyle: String?
     public let gestureKind: String?
     public let nativeViewType: String?
@@ -133,6 +135,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let sortAscending: Bool?
     public let options: [String]?
     public let tabIcons: [String]?
+    public let tabBadges: [String]?
     public let selectedIndex: Int?
     public let isPresented: Bool?
     public let alertTitle: String?
@@ -147,6 +150,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let gradientEndY: Double?
     public let canvasCommands: [CanvasDrawCommand]?
     public let imageDataBase64: String?
+    public let imageName: String?
+    public let imageResizable: Bool?
     public let imageContentMode: String?
     public let commandMenuRole: String?
     public let acceleratorKey: String?
@@ -171,6 +176,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.buttonRole = p.buttonRole
         self.buttonStyle = p.buttonStyleName
         self.pickerStyle = p.pickerStyleName
+        self.textFieldStyle = p.textFieldStyleName
+        self.listStyle = p.listStyleName
         self.tabViewStyle = p.tabViewStyleName
         self.gestureKind = p.gestureKind
         self.nativeViewType = p.nativeViewType
@@ -242,6 +249,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.sortAscending = p.sortAscending
         self.options = p.options
         self.tabIcons = p.tabIcons?.map { $0.isEmpty ? "" : SemanticSymbol.lookup($0).materialIconName }
+        self.tabBadges = p.tabBadges
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
         self.alertTitle = p.alertTitle
@@ -256,6 +264,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.gradientEndY = p.gradientEnd?.y
         self.canvasCommands = p.canvasCommands
         self.imageDataBase64 = p.imageData?.base64EncodedString()
+        if case .named(let name)? = p.imageSource { self.imageName = name } else { self.imageName = nil }
+        self.imageResizable = p.imageSource == nil ? nil : (p.isOn ?? false)
         self.imageContentMode = p.imageContentMode
         self.commandMenuRole = p.hostsCommandMenus == true ? "bar" : (p.isCommandMenu == true ? "menu" : nil)
         self.acceleratorKey = p.keyboardShortcut?.key

@@ -74,9 +74,16 @@ public enum GTK4StyleRenderer {
             declarations.append("box-shadow: \(sx)px \(sy)px \(sr)px \(sc);")
         }
 
-        guard !declarations.isEmpty else { return "" }
-        let body = declarations.joined(separator: " ")
-        return ".\(cssClass(for: handle)) { \(body) }"
+        let cls = cssClass(for: handle)
+        var blocks: [String] = []
+        if !declarations.isEmpty {
+            blocks.append(".\(cls) { \(declarations.joined(separator: " ")) }")
+        }
+        if let tint = properties.tintColor {
+            let tintCSS = cssColor(tint)
+            blocks.append(".\(cls):checked, .\(cls) highlight, .\(cls) progress { background-color: \(tintCSS); }")
+        }
+        return blocks.joined(separator: " ")
     }
 
     /// Classifies a SwiftUI `ToolbarItemPlacement` raw value into its GTK4 toolbar slot.
@@ -951,7 +958,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let props = descriptor.properties
         switch descriptor.kind {
         case .text:
-            tepui_label_set_text(ptr, props.text)
+            let baseText = props.text ?? ""
+            let displayText = if let badge = props.badgeText, !badge.isEmpty {
+                "\(baseText) (\(badge))"
+            } else {
+                baseText
+            }
+            tepui_label_set_text(ptr, displayText)
             if let textAlignment = props.textAlignment {
                 let code: Int32 = switch textAlignment {
                 case .center: 1
@@ -976,6 +989,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_entry_set_text(ptr, desired)
             }
             tepui_entry_set_placeholder(ptr, props.placeholder)
+            if props.textFieldStyleName == "plain" {
+                tepui_widget_add_css_class(ptr, "flat")
+            }
         case .secureField, .searchBar:
             let current = String(cString: tepui_entry_get_text(ptr))
             let desired = props.text ?? ""
@@ -1057,6 +1073,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if props.isCommandMenu == true {
                 tepui_widget_add_css_class(ptr, "flat")
             }
+        case .list:
+            if props.listStyleName == "inset" || props.listStyleName == "insetGrouped" || props.listStyleName == "grouped" {
+                tepui_widget_add_css_class(ptr, "boxed-list")
+            }
         case .vStack, .hStack:
             if let spacing = props.spacing {
                 tepui_box_set_spacing(ptr, Int32(spacing))
@@ -1089,13 +1109,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_box_set_orientation(switcher, useTopBar ? 1 : 0)
             let options = props.options ?? []
             let icons = props.tabIcons ?? []
+            let badges = props.tabBadges ?? []
             let selectedIndex = props.selectedIndex ?? 0
             let rawCtx = callbackContexts[handle].map { Unmanaged.passUnretained($0).toOpaque() }
             var buttons: [UnsafeMutablePointer<GtkWidget>?] = []
             for (idx, title) in options.enumerated() {
                 let rawIcon = idx < icons.count ? icons[idx] : ""
                 let iconName = rawIcon.isEmpty ? "" : Self.freedesktopIconName(for: rawIcon)
-                let btn = title.withCString { titlePtr in
+                let badge = idx < badges.count ? badges[idx] : ""
+                let displayTitle = badge.isEmpty ? title : "\(title) (\(badge))"
+                let btn = displayTitle.withCString { titlePtr in
                     iconName.withCString { iconPtr in
                         tepui_tab_button_new(
                             titlePtr,

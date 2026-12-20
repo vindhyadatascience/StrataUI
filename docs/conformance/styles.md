@@ -6,13 +6,13 @@ harness generates that image: 160×80, red left half, blue right half.
 
 | Case | SwiftUI source | Expectation | WinUI 3 | Android |
 | --- | --- | --- | --- | --- |
-| `styles.picker-segmented` | `Picker(…).pickerStyle(.segmented)` | One row of mutually exclusive segments; choosing one updates the binding. | harness `styles` (`SelectorBar`) | not run |
-| `styles.picker-inline` | `Picker("Flavor", …).pickerStyle(.inline)` | Every option is shown under the label, with the selected one marked; choosing one updates the binding. | harness `styles` (`RadioButtons`) | not run |
-| `styles.textfield` | `.textFieldStyle(.plain)`, `.textFieldStyle(.roundedBorder)` | A plain field has no box or border; a rounded-border field keeps its box. | harness `styles` | not run |
-| `styles.tint` | `Toggle(…).tint(.orange)` | The control's accent (the switch's on track) is the tint color. | harness `styles` (lightweight accent resources) | not run |
-| `styles.list-inset` | `List { … }.listStyle(.inset)` | Rows sit on a rounded card inset from the edges. | harness `styles` | not run |
-| `styles.badge` | `Text("Inbox").badge(3)` in a List; `.tabItem { … }.badge(2)` | The row shows a 3 at its trailing edge, and the tab shows a 2. | harness `styles` (`InfoBadge`) | not run |
-| `styles.image-mode` | `Image("tepui-sample").resizable().aspectRatio(contentMode: .fit / .fill).frame(width: 80, height: 60)` | Named images load. With `.fit` the whole image fits inside the frame; with `.fill` it covers the frame, and without `.clipped()` it overflows. | harness `styles` (`Stretch.Uniform` / `UniformToFill`) | not run |
+| `styles.picker-segmented` | `Picker(…).pickerStyle(.segmented)` | One row of mutually exclusive segments; choosing one updates the binding. | harness `styles` (`SelectorBar`) | verified on device (`FilterChip` row) |
+| `styles.picker-inline` | `Picker("Flavor", …).pickerStyle(.inline)` | Every option is shown under the label, with the selected one marked; choosing one updates the binding. | harness `styles` (`RadioButtons`) | verified on device (`RadioButton` rows) |
+| `styles.textfield` | `.textFieldStyle(.plain)`, `.textFieldStyle(.roundedBorder)` | A plain field has no box or border; a rounded-border field keeps its box. | harness `styles` | verified on device (`BasicTextField` vs `OutlinedTextField`) |
+| `styles.tint` | `Toggle(…).tint(.orange)` | The control's accent (the switch's on track) is the tint color. | harness `styles` (lightweight accent resources) | verified on device (`SwitchDefaults.colors` orange track) |
+| `styles.list-inset` | `List { … }.listStyle(.inset)` | Rows sit on a rounded card inset from the edges. | harness `styles` | verified on device (rounded tonal `Surface` card + dividers) |
+| `styles.badge` | `Text("Inbox").badge(3)` in a List; `.tabItem { … }.badge(2)` | The row shows a 3 at its trailing edge, and the tab shows a 2. | harness `styles` (`InfoBadge`) | verified on device (`Badge` trailing in List + `BadgedBox` on `NavigationBarItem`) |
+| `styles.image-mode` | `Image("tepui-sample").resizable().aspectRatio(contentMode: .fit / .fill).frame(width: 80, height: 60)` | Named images load. With `.fit` the whole image fits inside the frame; with `.fill` it covers the frame, and without `.clipped()` it overflows. | harness `styles` (`Stretch.Uniform` / `UniformToFill`) | verified on device (Android `assets/` loader + `ContentScale.Fit` / `Crop`) |
 
 Entry points: `tepui_demo_create_winui_styles_session`, `tepui_demo_create_android_styles_session`.
 

@@ -65,6 +65,8 @@ data class TepWidgetNode(
     val buttonRole: String? = null,
     val buttonStyle: String? = null,
     val pickerStyle: String? = null,
+    val textFieldStyle: String? = null,
+    val listStyle: String? = null,
     val tabViewStyle: String? = null,
     val gestureKind: String? = null,
     val nativeViewType: String? = null,
@@ -123,6 +125,7 @@ data class TepWidgetNode(
     val sortAscending: Boolean = true,
     val options: List<String> = emptyList(),
     val tabIcons: List<String> = emptyList(),
+    val tabBadges: List<String> = emptyList(),
     val selectedIndex: Int = 0,
     val isPresented: Boolean = false,
     val alertTitle: String? = null,
@@ -135,6 +138,8 @@ data class TepWidgetNode(
     val gradientEndY: Float? = null,
     val canvasCommandsJson: String? = null,
     val imageDataBase64: String? = null,
+    val imageName: String? = null,
+    val imageResizable: Boolean = false,
     val imageContentMode: String? = null,
     val commandMenuRole: String? = null,
     val acceleratorKey: String? = null,
@@ -226,6 +231,11 @@ class TepStore {
                 for (i in 0 until arr.length()) add(arr.getString(i))
             }
         }
+        val tabBadges = buildList {
+            obj.optJSONArray("tabBadges")?.let { arr ->
+                for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }
         val stops = buildList {
             obj.optJSONArray("gradientStops")?.let { arr ->
                 for (i in 0 until arr.length()) {
@@ -263,6 +273,8 @@ class TepStore {
             buttonRole = obj.optStringOrNull("buttonRole"),
             buttonStyle = obj.optStringOrNull("buttonStyle"),
             pickerStyle = obj.optStringOrNull("pickerStyle"),
+            textFieldStyle = obj.optStringOrNull("textFieldStyle"),
+            listStyle = obj.optStringOrNull("listStyle"),
             tabViewStyle = obj.optStringOrNull("tabViewStyle"),
             gestureKind = obj.optStringOrNull("gestureKind"),
             nativeViewType = obj.optStringOrNull("nativeViewType"),
@@ -321,6 +333,7 @@ class TepStore {
             sortAscending = obj.optBoolean("sortAscending", true),
             options = opts,
             tabIcons = tabIcons,
+            tabBadges = tabBadges,
             selectedIndex = obj.optInt("selectedIndex", 0),
             isPresented = obj.optBoolean("isPresented", false),
             alertTitle = obj.optStringOrNull("alertTitle"),
@@ -333,6 +346,8 @@ class TepStore {
             gradientEndY = if (obj.has("gradientEndY")) obj.optDouble("gradientEndY").toFloat() else null,
             canvasCommandsJson = canvasCommandsJson,
             imageDataBase64 = obj.optStringOrNull("imageDataBase64"),
+            imageName = obj.optStringOrNull("imageName"),
+            imageResizable = obj.optBoolean("imageResizable", false),
             imageContentMode = obj.optStringOrNull("imageContentMode"),
             commandMenuRole = obj.optStringOrNull("commandMenuRole"),
             acceleratorKey = obj.optStringOrNull("acceleratorKey"),

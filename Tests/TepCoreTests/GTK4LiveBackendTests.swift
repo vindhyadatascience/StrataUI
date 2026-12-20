@@ -107,6 +107,12 @@ struct GTK4LiveBackendTests {
         #expect(GTK4StyleRenderer.toolbarSlot(for: "primaryAction") == "trailing")
         #expect(GTK4StyleRenderer.toolbarSlot(for: "bottomBar") == "bottom")
         #expect(GTK4StyleRenderer.toolbarSlot(for: "keyboard") == "hidden")
+
+        var tintedProps = WidgetProperties()
+        tintedProps.tintColor = .orange
+        let tintCSS = GTK4StyleRenderer.cssRules(for: tintedProps, handle: WidgetHandle(rawValue: 102))
+        #expect(tintCSS.contains(".tepui-w-102:checked"))
+        #expect(tintCSS.contains("background-color: rgba("))
     }
 
     @Test("GTK4StyleRenderer partitions .commands host children into command menus and window content")

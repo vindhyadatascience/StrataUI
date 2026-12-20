@@ -32,12 +32,12 @@ Also implied by the cases above, and checked on WinUI:
 
 | Case | WinUI 3 | Android phone | Android tablet | Android desktop |
 | --- | --- | --- | --- | --- |
-| `layout.spacer.push-trailing` | pass | not run | not run | not run |
-| `layout.spacer.center-between` | pass | not run | not run | not run |
-| `layout.flexible.textfield-fills-row` | pass | not run | not run | not run |
-| `layout.flexible.equal-max-width` | pass | not run | not run | not run |
-| `layout.spacer.min-length` | pass | not run | not run | not run |
-| `layout.spacer.push-footer` | pass | not run | not run | not run |
+| `layout.spacer.push-trailing` | pass | pass (verified on device) | not run | not run |
+| `layout.spacer.center-between` | pass | pass (verified on device) | not run | not run |
+| `layout.flexible.textfield-fills-row` | pass | pass (verified on device) | not run | not run |
+| `layout.flexible.equal-max-width` | pass | pass (verified on device) | not run | not run |
+| `layout.spacer.min-length` | pass | pass (verified on device) | not run | not run |
+| `layout.spacer.push-footer` | pass | pass (verified on device) | not run | not run |
 
 WinUI results come from the live harness on Windows 11 (`TepStackLayoutPanel`). The Android
 columns are for the macOS session, which has the emulator and devices.

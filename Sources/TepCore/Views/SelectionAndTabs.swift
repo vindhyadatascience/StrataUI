@@ -82,6 +82,7 @@ extension OptionalView: _LabelDescriptorProvider {
 struct _SelectionEntry {
     var title: String
     var systemImage: String?
+    var badgeText: String?
     var tag: AnyHashable?
     var hasTabItem: Bool
     var buildView: @MainActor () -> AnyView
@@ -266,8 +267,14 @@ extension ConditionalView: _SelectionEntryProvider {
 extension ModifierView: _SelectionEntryProvider {
     func _collectSelectionEntries() -> [_SelectionEntry] {
         let modTransform = transform
+        var probe = ModifierContext()
+        modTransform(&probe)
+        let probedBadge = probe.badgeText
         return _extractEntries(from: content).map { entry in
             var updated = entry
+            if let probedBadge {
+                updated.badgeText = probedBadge
+            }
             let innerBuild = entry.buildView
             updated.buildView = {
                 AnyView(ModifierView<AnyView>(content: innerBuild(), transform: modTransform))
@@ -392,6 +399,10 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             entry.title.isEmpty ? "Tab \(idx + 1)" : entry.title
         }
         props.tabIcons = entries.map { $0.systemImage ?? "" }
+        let extractedBadges = entries.map { $0.badgeText ?? "" }
+        if extractedBadges.contains(where: { !$0.isEmpty }) {
+            props.tabBadges = extractedBadges
+        }
         props.selectedIndex = activeIndex
         modifiers.applying(to: &props, environment: environment)
         if props.tabViewStyleName == nil || props.tabViewStyleName == "automatic" {

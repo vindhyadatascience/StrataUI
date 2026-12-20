@@ -530,6 +530,64 @@ struct TepAndroidBridgeTests {
         #expect(deepSubmenu.commandMenuRole == nil)
     }
 
+    @Test("Android wire protocol encodes textFieldStyle, listStyle, tabBadges, badgeText, tint, and named Image")
+    func stylesTintBadgesAndNamedImageWirePayload() throws {
+        struct StylesWireView: View {
+            @State private var text = ""
+            @State private var isOn = true
+
+            var body: some View {
+                TabView {
+                    VStack {
+                        TextField("Plain", text: $text).textFieldStyle(.plain)
+                        List {
+                            Text("Inbox").badge(3)
+                        }
+                        .listStyle(.inset)
+                        Toggle("Tinted", isOn: $isOn).tint(.orange)
+                        Image("tepui-sample")
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    }
+                    .tabItem { Label("Controls", systemImage: "slider.horizontal.3") }
+                    .badge(2)
+                    Text("Other")
+                        .tabItem { Label("Other", systemImage: "star") }
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession { StylesWireView() }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let ptr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        tepui_android_string_free(ptr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let tab = try #require(widgets.first { $0.kind == "tabView" })
+        #expect(tab.tabBadges == ["2", ""])
+
+        let field = try #require(widgets.first { $0.kind == "textField" })
+        #expect(field.textFieldStyle == "plain")
+
+        let list = try #require(widgets.first { $0.kind == "list" })
+        #expect(list.listStyle == "inset")
+
+        let inbox = try #require(widgets.first { $0.text == "Inbox" })
+        #expect(inbox.badgeText == "3")
+
+        let toggle = try #require(widgets.first { $0.kind == "toggle" })
+        #expect(toggle.tint != nil)
+
+        let img = try #require(widgets.first { $0.kind == "image" })
+        #expect(img.imageName == "tepui-sample")
+        #expect(img.imageResizable == true)
+        #expect(img.imageContentMode == "fill")
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through TepAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {
