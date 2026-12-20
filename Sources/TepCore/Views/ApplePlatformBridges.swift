@@ -1,7 +1,7 @@
 import Foundation
 
 // Platform representable & native image/color compatibility shims for Apple SDKs
-// (`#if canImport(AppKit)` on macOS, `#if canImport(UIKit)` on iOS/iPadOS/tvOS/visionOS).
+// (`#if canImport(AppKit)` on macOS, `#if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)` on iOS/iPadOS/tvOS/visionOS).
 //
 // When a SwiftUI codebase is compiled against `TepCore` (e.g. via `-DTEPUI_FORCE_DESKTOP`
 // or `-module-alias SwiftUI=TepUI`), `#if os(macOS)` / `#if os(iOS)` platform escape hatches
@@ -15,7 +15,7 @@ extension Reconciler {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) -> Bool {
-        #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+        #if os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit)
         if let nsViewRep = view as? any NSViewRepresentable {
             nsViewRep._reconcileNSViewRepresentable(
                 into: node,
@@ -35,7 +35,7 @@ extension Reconciler {
             return true
         }
         #endif
-        #if canImport(UIKit)
+        #if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
         if let uiViewRep = view as? any UIViewRepresentable {
             uiViewRep._reconcileUIViewRepresentable(
                 into: node,
@@ -60,7 +60,7 @@ extension Reconciler {
     }
 }
 
-#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+#if os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit)
 import AppKit
 
 @MainActor
@@ -316,7 +316,7 @@ public extension NSColor {
 }
 #endif
 
-#if canImport(UIKit)
+#if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
 import UIKit
 
 @MainActor

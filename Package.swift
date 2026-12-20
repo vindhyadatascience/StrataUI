@@ -246,6 +246,25 @@ if includeSwiftUIShim {
             path: "Sources/CoreTransferableShim"
         )
     )
+    // Opt-in high-value UIKit & AppKit drop-in shims for legacy single-platform files that
+    // literally `import UIKit` or `import AppKit` for common SwiftUI-adjacent helpers
+    // (UIImage/NSImage, UIColor/NSColor, UIFont/NSFont, BezierPath, Haptics, Pasteboard,
+    // NSWorkspace). Intentionally NOT depended on by `TepUI` or `SwiftUI` so multiplatform
+    // `#if canImport(UIKit)` / `#if canImport(AppKit)` guards stay `false` by default.
+    packageTargets.append(
+        .target(
+            name: "UIKit",
+            dependencies: ["TepCore", "TepCoreGraphics"],
+            path: "Sources/UIKitShim"
+        )
+    )
+    packageTargets.append(
+        .target(
+            name: "AppKit",
+            dependencies: ["TepCore", "TepCoreGraphics"],
+            path: "Sources/AppKitShim"
+        )
+    )
 }
 
 #if os(Linux)
@@ -299,6 +318,8 @@ if includeSwiftUIShim {
     packageProducts.append(.library(name: "os", targets: ["os"]))
     packageProducts.append(.library(name: "CoreGraphics", targets: ["CoreGraphics"]))
     packageProducts.append(.library(name: "CoreTransferable", targets: ["CoreTransferable"]))
+    packageProducts.append(.library(name: "UIKit", targets: ["UIKit"]))
+    packageProducts.append(.library(name: "AppKit", targets: ["AppKit"]))
 }
 
 let package = Package(

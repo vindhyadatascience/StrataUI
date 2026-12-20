@@ -1,14 +1,158 @@
 import Foundation
+#if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
-// Lightweight UIKit compatibility shims for non-UIKit platforms (Windows, Linux, Android,
-// and macOS headless/desktop TepCore builds) so iOS-originating SwiftUI code that reaches
-// `UIDevice.current.userInterfaceIdiom`, `UIColor` semantic colors (`Color(.label)`,
-// `Color(.systemBackground)`), `UIScreen.main`, or `UIApplication.shared.open(_:)` through
-// `import SwiftUI` compiles and behaves sensibly cross-platform.
+// Pragmatic, high-value UIKit drop-in compatibility shims for non-UIKit platforms
+// (macOS headless/desktop TepCore builds, Android, Windows, Linux) plus shared
+// cross-platform host hooks (`TepPlatformHaptics`, `TepPlatformURLOpener`).
 //
-// Omitted on real UIKit targets (`#if !canImport(UIKit)`) so there is never a clash on iOS/iPadOS.
+// Exposed through `TepCore` WITHOUT making `#if canImport(UIKit)` true by default, so
+// multiplatform Apple codebases keep their `#if canImport(UIKit)` guards intact.
+// Single-platform files that literally `import UIKit` for this high-value subset can
+// explicitly opt in to the `UIKit` product in `Package.swift`.
 
-#if !canImport(UIKit)
+// MARK: - Shared Cross-Platform Host Hooks
+
+/// Semantic haptic events emitted by `UIImpactFeedbackGenerator`,
+/// `UINotificationFeedbackGenerator`, `UISelectionFeedbackGenerator`, and
+/// `NSHapticFeedbackManager` so native hosts (Android Vibrator/Haptics, etc.)
+/// or unit tests can observe them in one place.
+public enum TepHapticEvent: Equatable, Hashable, Sendable {
+    public enum ImpactStyle: String, Equatable, Hashable, Sendable {
+        case light
+        case medium
+        case heavy
+        case soft
+        case rigid
+    }
+
+    public enum NotificationKind: String, Equatable, Hashable, Sendable {
+        case success
+        case warning
+        case error
+    }
+
+    case impact(style: ImpactStyle, intensity: Double)
+    case notification(NotificationKind)
+    case selection
+    case alignment
+    case levelChange
+    case generic
+}
+
+@MainActor
+public enum TepPlatformHaptics {
+    /// Optional host callback invoked whenever a UIKit/AppKit haptic shim fires.
+    public static var handler: (@MainActor (TepHapticEvent) -> Void)?
+
+    public static func trigger(_ event: TepHapticEvent) {
+        handler?(event)
+    }
+}
+
+@MainActor
+public enum TepPlatformURLOpener {
+    /// Optional host callback invoked by `UIApplication.shared.open(_:)` and
+    /// `NSWorkspace.shared.open(_:)`.
+    public static var handler: (@MainActor (URL) -> Bool)?
+
+    @discardableResult
+    public static func open(_ url: URL) -> Bool {
+        if let handler {
+            return handler(url)
+        }
+        return url.scheme != nil
+    }
+}
+
+/// Parses pixel dimensions from PNG (IHDR) or JPEG (SOF0/SOF1/SOF2) headers with zero
+/// external dependencies so `UIImage(data:).size` and `NSImage(data:).size` report real sizes.
+nonisolated internal func _tepParseImagePixelSize(from data: Data) -> (width: Int, height: Int)? {
+    let bytes = [UInt8](data)
+    // PNG signature (8 bytes) + IHDR length (4) + "IHDR" (4) + width (4) + height (4)
+    if bytes.count >= 24,
+       bytes[0] == 0x89, bytes[1] == 0x50, bytes[2] == 0x4E, bytes[3] == 0x47,
+       bytes[4] == 0x0D, bytes[5] == 0x0A, bytes[6] == 0x1A, bytes[7] == 0x0A,
+       bytes[12] == 0x49, bytes[13] == 0x48, bytes[14] == 0x44, bytes[15] == 0x52 {
+        let width = (Int(bytes[16]) << 24) | (Int(bytes[17]) << 16) | (Int(bytes[18]) << 8) | Int(bytes[19])
+        let height = (Int(bytes[20]) << 24) | (Int(bytes[21]) << 16) | (Int(bytes[22]) << 8) | Int(bytes[23])
+        if width > 0 && height > 0 {
+            return (width, height)
+        }
+    }
+    // JPEG SOI (0xFF 0xD8) -> scan markers for SOF0 (0xC0), SOF1 (0xC1), SOF2 (0xC2)
+    if bytes.count >= 11, bytes[0] == 0xFF, bytes[1] == 0xD8 {
+        var i = 2
+        while i + 3 < bytes.count {
+            if bytes[i] != 0xFF {
+                i += 1
+                continue
+            }
+            while i < bytes.count && bytes[i] == 0xFF {
+                i += 1
+            }
+            guard i < bytes.count else { break }
+            let marker = bytes[i]
+            i += 1
+            if marker == 0xD8 || marker == 0xD9 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7) {
+                continue
+            }
+            guard i + 1 < bytes.count else { break }
+            let segmentLength = (Int(bytes[i]) << 8) | Int(bytes[i + 1])
+            if (marker == 0xC0 || marker == 0xC1 || marker == 0xC2), i + 6 < bytes.count {
+                let height = (Int(bytes[i + 3]) << 8) | Int(bytes[i + 4])
+                let width = (Int(bytes[i + 5]) << 8) | Int(bytes[i + 6])
+                if width > 0 && height > 0 {
+                    return (width, height)
+                }
+            }
+            guard segmentLength >= 2 else { break }
+            i += segmentLength
+        }
+    }
+    return nil
+}
+
+/// Encodes a `CGImage` into PNG bytes on both Apple and non-Apple hosts.
+nonisolated internal func _tepEncodeCGImageToPNG(_ cgImage: CGImage) -> Data? {
+    #if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(CoreGraphics)
+    let width = cgImage.width
+    let height = cgImage.height
+    guard width > 0, height > 0 else { return nil }
+    var rgba = Data(count: width * height * 4)
+    let drawn: Bool = rgba.withUnsafeMutableBytes { rawBuf in
+        guard let base = rawBuf.baseAddress,
+              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(
+                  data: base,
+                  width: width,
+                  height: height,
+                  bitsPerComponent: 8,
+                  bytesPerRow: width * 4,
+                  space: colorSpace,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else {
+            return false
+        }
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return true
+    }
+    guard drawn else { return nil }
+    return TepRasterImageEncoder.encodePNG(rgba: rgba, width: width, height: height, premultiplied: true)
+    #else
+    return TepRasterImageEncoder.encodePNG(
+        rgba: cgImage.rgbaData,
+        width: cgImage.width,
+        height: cgImage.height,
+        premultiplied: cgImage.isPremultipliedAlpha
+    )
+    #endif
+}
+
+// MARK: - Non-UIKit Compatibility Shims
+
+#if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
 
 public enum UIUserInterfaceIdiom: Int, Equatable, Hashable, Sendable {
     case unspecified = -1
@@ -29,6 +173,7 @@ public final class UIDevice {
     public var model: String
     public var systemName: String
     public var systemVersion: String
+    public var identifierForVendor: UUID? = UUID()
 
     private init() {
         #if os(Android)
@@ -61,7 +206,16 @@ public final class UIScreen {
     public static let main = UIScreen()
 
     public var bounds: CGRect = CGRect(x: 0, y: 0, width: 1280, height: 800)
+    public var nativeBounds: CGRect {
+        CGRect(
+            x: bounds.origin.x * scale,
+            y: bounds.origin.y * scale,
+            width: bounds.size.width * scale,
+            height: bounds.size.height * scale
+        )
+    }
     public var scale: CGFloat = 2.0
+    public var nativeScale: CGFloat { scale }
 
     private init() {}
 }
@@ -91,6 +245,51 @@ public struct UITraitCollection: Equatable, Hashable, Sendable {
         self.displayScale = displayScale
     }
 }
+
+// MARK: - UIEdgeInsets & UIRectCorner
+
+public struct UIEdgeInsets: Equatable, Hashable, Sendable {
+    public var top: CGFloat
+    public var left: CGFloat
+    public var bottom: CGFloat
+    public var right: CGFloat
+
+    nonisolated public static let zero = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+
+    nonisolated public init(top: CGFloat = 0, left: CGFloat = 0, bottom: CGFloat = 0, right: CGFloat = 0) {
+        self.top = top
+        self.left = left
+        self.bottom = bottom
+        self.right = right
+    }
+}
+
+public extension EdgeInsets {
+    nonisolated init(_ uiEdgeInsets: UIEdgeInsets) {
+        self.init(
+            top: uiEdgeInsets.top,
+            leading: uiEdgeInsets.left,
+            bottom: uiEdgeInsets.bottom,
+            trailing: uiEdgeInsets.right
+        )
+    }
+}
+
+public struct UIRectCorner: OptionSet, Equatable, Hashable, Sendable {
+    public let rawValue: UInt
+
+    nonisolated public init(rawValue: UInt) {
+        self.rawValue = rawValue
+    }
+
+    nonisolated public static let topLeft = UIRectCorner(rawValue: 1 << 0)
+    nonisolated public static let topRight = UIRectCorner(rawValue: 1 << 1)
+    nonisolated public static let bottomLeft = UIRectCorner(rawValue: 1 << 2)
+    nonisolated public static let bottomRight = UIRectCorner(rawValue: 1 << 3)
+    nonisolated public static let allCorners: UIRectCorner = [.topLeft, .topRight, .bottomLeft, .bottomRight]
+}
+
+// MARK: - UIFontMetrics & UIFont
 
 public final class UIFontMetrics: Sendable {
     public struct TextStyle: RawRepresentable, Equatable, Hashable, Sendable {
@@ -124,21 +323,180 @@ public final class UIFontMetrics: Sendable {
         _ = traitCollection
         return value
     }
+
+    nonisolated public func scaledFont(for font: UIFont) -> UIFont {
+        font
+    }
+
+    nonisolated public func scaledFont(for font: UIFont, maximumPointSize: CGFloat) -> UIFont {
+        font.pointSize > maximumPointSize ? font.withSize(maximumPointSize) : font
+    }
 }
+
+public final class UIFont: Equatable, Hashable, Sendable {
+    public struct Weight: RawRepresentable, Equatable, Hashable, Sendable {
+        public let rawValue: CGFloat
+        nonisolated public init(rawValue: CGFloat) { self.rawValue = rawValue }
+
+        nonisolated public static let ultraLight = Weight(rawValue: -0.8)
+        nonisolated public static let thin = Weight(rawValue: -0.6)
+        nonisolated public static let light = Weight(rawValue: -0.4)
+        nonisolated public static let regular = Weight(rawValue: 0.0)
+        nonisolated public static let medium = Weight(rawValue: 0.23)
+        nonisolated public static let semibold = Weight(rawValue: 0.3)
+        nonisolated public static let bold = Weight(rawValue: 0.4)
+        nonisolated public static let heavy = Weight(rawValue: 0.56)
+        nonisolated public static let black = Weight(rawValue: 0.62)
+
+        nonisolated internal var tepWeight: Font.Weight {
+            switch rawValue {
+            case ..<(-0.7): return .ultraLight
+            case ..<(-0.5): return .thin
+            case ..<(-0.2): return .light
+            case ..<0.15: return .regular
+            case ..<0.27: return .medium
+            case ..<0.35: return .semibold
+            case ..<0.48: return .bold
+            case ..<0.60: return .heavy
+            default: return .black
+            }
+        }
+    }
+
+    public typealias TextStyle = UIFontMetrics.TextStyle
+
+    public let fontName: String
+    public let familyName: String
+    public let pointSize: CGFloat
+    public let fontWeight: Weight
+    public let design: Font.Design
+    public let isItalic: Bool
+
+    nonisolated public init(
+        fontName: String = ".SFUI-Regular",
+        familyName: String = ".SFUI",
+        pointSize: CGFloat,
+        weight: Weight = .regular,
+        design: Font.Design = .default,
+        isItalic: Bool = false
+    ) {
+        self.fontName = fontName
+        self.familyName = familyName
+        self.pointSize = pointSize
+        self.fontWeight = weight
+        self.design = design
+        self.isItalic = isItalic
+    }
+
+    nonisolated public convenience init?(name fontName: String, size fontSize: CGFloat) {
+        guard !fontName.isEmpty, fontSize > 0 else { return nil }
+        let lower = fontName.lowercased()
+        let design: Font.Design = lower.contains("mono") || lower.contains("courier") || lower.contains("menlo")
+            ? .monospaced
+            : (lower.contains("serif") || lower.contains("georgia") || lower.contains("times") ? .serif : .default)
+        let weight: Weight = lower.contains("bold") ? .bold : (lower.contains("semibold") ? .semibold : (lower.contains("medium") ? .medium : .regular))
+        let italic = lower.contains("italic") || lower.contains("oblique")
+        self.init(fontName: fontName, familyName: fontName, pointSize: fontSize, weight: weight, design: design, isItalic: italic)
+    }
+
+    nonisolated public static var systemFontSize: CGFloat { 17 }
+    nonisolated public static var smallSystemFontSize: CGFloat { 12 }
+    nonisolated public static var labelFontSize: CGFloat { 17 }
+    nonisolated public static var buttonFontSize: CGFloat { 18 }
+
+    nonisolated public static func systemFont(ofSize fontSize: CGFloat, weight: Weight = .regular) -> UIFont {
+        UIFont(pointSize: fontSize, weight: weight)
+    }
+
+    nonisolated public static func boldSystemFont(ofSize fontSize: CGFloat) -> UIFont {
+        UIFont(fontName: ".SFUI-Bold", pointSize: fontSize, weight: .bold)
+    }
+
+    nonisolated public static func italicSystemFont(ofSize fontSize: CGFloat) -> UIFont {
+        UIFont(fontName: ".SFUI-Italic", pointSize: fontSize, weight: .regular, isItalic: true)
+    }
+
+    nonisolated public static func monospacedSystemFont(ofSize fontSize: CGFloat, weight: Weight = .regular) -> UIFont {
+        UIFont(fontName: ".SFNSMono-Regular", familyName: "SF Mono", pointSize: fontSize, weight: weight, design: .monospaced)
+    }
+
+    nonisolated public static func monospacedDigitSystemFont(ofSize fontSize: CGFloat, weight: Weight = .regular) -> UIFont {
+        UIFont(pointSize: fontSize, weight: weight, design: .default)
+    }
+
+    nonisolated public static func preferredFont(forTextStyle style: TextStyle) -> UIFont {
+        let tepFont: Font
+        switch style {
+        case .largeTitle: tepFont = .largeTitle
+        case .title1: tepFont = .title
+        case .title2: tepFont = .title2
+        case .title3: tepFont = .title3
+        case .headline: tepFont = .headline
+        case .subheadline: tepFont = .subheadline
+        case .callout: tepFont = .callout
+        case .footnote: tepFont = .footnote
+        case .caption1: tepFont = .caption
+        case .caption2: tepFont = .caption2
+        default: tepFont = .body
+        }
+        return UIFont(pointSize: CGFloat(tepFont.pointSize), weight: tepFont.fontWeight == .bold ? .bold : (tepFont.fontWeight == .semibold ? .semibold : .regular))
+    }
+
+    nonisolated public func withSize(_ fontSize: CGFloat) -> UIFont {
+        UIFont(fontName: fontName, familyName: familyName, pointSize: fontSize, weight: fontWeight, design: design, isItalic: isItalic)
+    }
+
+    nonisolated public static func == (lhs: UIFont, rhs: UIFont) -> Bool {
+        lhs.fontName == rhs.fontName
+            && lhs.pointSize == rhs.pointSize
+            && lhs.fontWeight == rhs.fontWeight
+            && lhs.design == rhs.design
+            && lhs.isItalic == rhs.isItalic
+    }
+
+    nonisolated public func hash(into hasher: inout Hasher) {
+        hasher.combine(fontName)
+        hasher.combine(pointSize)
+        hasher.combine(fontWeight)
+        hasher.combine(design)
+        hasher.combine(isItalic)
+    }
+}
+
+public extension Font {
+    nonisolated init(_ uiFont: UIFont) {
+        self.init(
+            style: nil,
+            pointSize: Double(uiFont.pointSize),
+            weight: uiFont.fontWeight.tepWeight,
+            design: uiFont.design,
+            isItalic: uiFont.isItalic
+        )
+    }
+}
+
+// MARK: - UIColor
 
 public final class UIColor: Equatable, Hashable, Sendable {
     public let colorValue: ColorValue
+    private let darkColorValue: ColorValue?
 
-    nonisolated public init(colorValue: ColorValue) {
+    nonisolated public init(colorValue: ColorValue, darkColorValue: ColorValue? = nil) {
         self.colorValue = colorValue
+        self.darkColorValue = darkColorValue
     }
 
     nonisolated public init(dynamicProvider: (UITraitCollection) -> UIColor) {
-        self.colorValue = dynamicProvider(UITraitCollection(userInterfaceStyle: .light)).colorValue
+        let light = dynamicProvider(UITraitCollection(userInterfaceStyle: .light)).colorValue
+        let dark = dynamicProvider(UITraitCollection(userInterfaceStyle: .dark)).colorValue
+        self.colorValue = light
+        self.darkColorValue = dark == light ? nil : dark
     }
 
     nonisolated public func resolvedColor(with traitCollection: UITraitCollection) -> UIColor {
-        _ = traitCollection
+        if traitCollection.userInterfaceStyle == .dark, let darkColorValue {
+            return UIColor(colorValue: darkColorValue)
+        }
         return self
     }
 
@@ -149,6 +507,7 @@ public final class UIColor: Equatable, Hashable, Sendable {
             blue: Double(blue),
             opacity: Double(alpha)
         )
+        self.darkColorValue = nil
     }
 
     nonisolated public init(white: CGFloat, alpha: CGFloat) {
@@ -158,24 +517,76 @@ public final class UIColor: Equatable, Hashable, Sendable {
             blue: Double(white),
             opacity: Double(alpha)
         )
+        self.darkColorValue = nil
+    }
+
+    nonisolated public init(hue: CGFloat, saturation: CGFloat, brightness: CGFloat, alpha: CGFloat) {
+        let h = ((Double(hue).truncatingRemainder(dividingBy: 1.0)) + 1.0).truncatingRemainder(dividingBy: 1.0)
+        let s = min(max(Double(saturation), 0.0), 1.0)
+        let v = min(max(Double(brightness), 0.0), 1.0)
+        let i = Int(floor(h * 6.0))
+        let f = h * 6.0 - Double(i)
+        let p = v * (1.0 - s)
+        let q = v * (1.0 - f * s)
+        let t = v * (1.0 - (1.0 - f) * s)
+        let (r, g, b): (Double, Double, Double)
+        switch i % 6 {
+        case 0: (r, g, b) = (v, t, p)
+        case 1: (r, g, b) = (q, v, p)
+        case 2: (r, g, b) = (p, v, t)
+        case 3: (r, g, b) = (p, q, v)
+        case 4: (r, g, b) = (t, p, v)
+        default: (r, g, b) = (v, p, q)
+        }
+        self.colorValue = .rgba(red: r, green: g, blue: b, opacity: Double(alpha))
+        self.darkColorValue = nil
     }
 
     nonisolated public init(_ color: Color) {
         self.colorValue = color.value
+        self.darkColorValue = nil
     }
 
     nonisolated public func withAlphaComponent(_ alpha: CGFloat) -> UIColor {
         var next = colorValue
         next.opacity = Double(alpha)
-        return UIColor(colorValue: next)
+        var nextDark = darkColorValue
+        nextDark?.opacity = Double(alpha)
+        return UIColor(colorValue: next, darkColorValue: nextDark)
+    }
+
+    @discardableResult
+    nonisolated public func getRed(
+        _ red: UnsafeMutablePointer<CGFloat>?,
+        green: UnsafeMutablePointer<CGFloat>?,
+        blue: UnsafeMutablePointer<CGFloat>?,
+        alpha: UnsafeMutablePointer<CGFloat>?
+    ) -> Bool {
+        red?.pointee = CGFloat(colorValue.red)
+        green?.pointee = CGFloat(colorValue.green)
+        blue?.pointee = CGFloat(colorValue.blue)
+        alpha?.pointee = CGFloat(colorValue.opacity)
+        return true
+    }
+
+    @discardableResult
+    nonisolated public func getWhite(
+        _ white: UnsafeMutablePointer<CGFloat>?,
+        alpha: UnsafeMutablePointer<CGFloat>?
+    ) -> Bool {
+        let luminance = 0.2126 * colorValue.red + 0.7152 * colorValue.green + 0.0722 * colorValue.blue
+        white?.pointee = CGFloat(luminance)
+        alpha?.pointee = CGFloat(colorValue.opacity)
+        return true
     }
 
     nonisolated public static func == (lhs: UIColor, rhs: UIColor) -> Bool {
-        lhs.colorValue == rhs.colorValue
+        lhs.colorValue == rhs.colorValue && lhs.darkColorValue == rhs.darkColorValue
     }
 
     nonisolated public func hash(into hasher: inout Hasher) {
         hasher.combine(colorValue)
+        hasher.combine(darkColorValue)
     }
 
     // MARK: - Semantic UI Colors
@@ -195,6 +606,10 @@ public final class UIColor: Equatable, Hashable, Sendable {
     nonisolated public static let tertiarySystemGroupedBackground = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.92, green: 0.92, blue: 0.95, opacity: 1.0))
     nonisolated public static let separator = UIColor(colorValue: ColorValue(semantic: .separator, red: 0.5, green: 0.5, blue: 0.52, opacity: 0.35))
     nonisolated public static let opaqueSeparator = UIColor(colorValue: ColorValue(semantic: .separator, red: 0.78, green: 0.78, blue: 0.80, opacity: 1.0))
+    nonisolated public static let systemFill = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.47, green: 0.47, blue: 0.50, opacity: 0.20))
+    nonisolated public static let secondarySystemFill = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.47, green: 0.47, blue: 0.50, opacity: 0.16))
+    nonisolated public static let tertiarySystemFill = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.46, green: 0.46, blue: 0.50, opacity: 0.12))
+    nonisolated public static let quaternarySystemFill = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.45, green: 0.45, blue: 0.50, opacity: 0.08))
 
     // MARK: - Standard & System Palette Colors
 
@@ -246,6 +661,400 @@ public extension Color {
     }
 }
 
+// MARK: - UIImage & Image(uiImage:)
+
+public final class UIImage: Equatable, Hashable, @unchecked Sendable {
+    public enum Orientation: Int, Equatable, Hashable, Sendable {
+        case up = 0
+        case down = 1
+        case left = 2
+        case right = 3
+        case upMirrored = 4
+        case downMirrored = 5
+        case leftMirrored = 6
+        case rightMirrored = 7
+    }
+
+    public enum RenderingMode: Int, Equatable, Hashable, Sendable {
+        case automatic = 0
+        case alwaysOriginal = 1
+        case alwaysTemplate = 2
+    }
+
+    public let size: CGSize
+    public let scale: CGFloat
+    public let imageOrientation: Orientation
+    public let renderingMode: RenderingMode
+    public let cgImage: CGImage?
+    public let systemName: String?
+    public let assetName: String?
+    internal let encodedData: Data?
+
+    private init(
+        size: CGSize,
+        scale: CGFloat,
+        orientation: Orientation = .up,
+        renderingMode: RenderingMode = .automatic,
+        cgImage: CGImage? = nil,
+        systemName: String? = nil,
+        assetName: String? = nil,
+        encodedData: Data? = nil
+    ) {
+        self.size = size
+        self.scale = max(scale, 1.0)
+        self.imageOrientation = orientation
+        self.renderingMode = renderingMode
+        self.cgImage = cgImage
+        self.systemName = systemName
+        self.assetName = assetName
+        self.encodedData = encodedData
+    }
+
+    nonisolated public convenience init() {
+        self.init(size: .zero, scale: 1.0)
+    }
+
+    nonisolated public convenience init?(data: Data, scale: CGFloat = 1.0) {
+        guard !data.isEmpty else { return nil }
+        let effectiveScale = max(scale, 1.0)
+        let dims = _tepParseImagePixelSize(from: data)
+        let pointSize = dims.map { CGSize(width: CGFloat($0.width) / effectiveScale, height: CGFloat($0.height) / effectiveScale) } ?? .zero
+        self.init(size: pointSize, scale: effectiveScale, encodedData: data)
+    }
+
+    nonisolated public convenience init?(contentsOfFile path: String) {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return nil }
+        self.init(data: data, scale: 1.0)
+    }
+
+    nonisolated public convenience init(cgImage: CGImage, scale: CGFloat = 1.0, orientation: Orientation = .up) {
+        let effectiveScale = max(scale, 1.0)
+        let pointSize = CGSize(
+            width: CGFloat(cgImage.width) / effectiveScale,
+            height: CGFloat(cgImage.height) / effectiveScale
+        )
+        let png = _tepEncodeCGImageToPNG(cgImage)
+        self.init(
+            size: pointSize,
+            scale: effectiveScale,
+            orientation: orientation,
+            cgImage: cgImage,
+            encodedData: png
+        )
+    }
+
+    nonisolated public convenience init?(systemName: String) {
+        guard !systemName.isEmpty else { return nil }
+        self.init(size: CGSize(width: 24, height: 24), scale: 1.0, systemName: systemName)
+    }
+
+    nonisolated public convenience init?(
+        named name: String,
+        in bundle: Bundle? = nil,
+        compatibleWith traitCollection: UITraitCollection? = nil
+    ) {
+        _ = traitCollection
+        guard !name.isEmpty else { return nil }
+        if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: bundle),
+           let data = try? Data(contentsOf: URL(fileURLWithPath: resolved)) {
+            let dims = _tepParseImagePixelSize(from: data)
+            let pointSize = dims.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) } ?? .zero
+            self.init(size: pointSize, scale: 1.0, assetName: name, encodedData: data)
+        } else {
+            self.init(size: .zero, scale: 1.0, assetName: name)
+        }
+    }
+
+    nonisolated public func pngData() -> Data? {
+        if let encodedData, !encodedData.isEmpty {
+            return encodedData
+        }
+        if let cgImage {
+            return _tepEncodeCGImageToPNG(cgImage)
+        }
+        return nil
+    }
+
+    nonisolated public func jpegData(compressionQuality: CGFloat) -> Data? {
+        _ = compressionQuality
+        return encodedData
+    }
+
+    nonisolated public func withRenderingMode(_ renderingMode: RenderingMode) -> UIImage {
+        UIImage(
+            size: size,
+            scale: scale,
+            orientation: imageOrientation,
+            renderingMode: renderingMode,
+            cgImage: cgImage,
+            systemName: systemName,
+            assetName: assetName,
+            encodedData: encodedData
+        )
+    }
+
+    nonisolated public func withTintColor(_ color: UIColor, renderingMode: RenderingMode = .automatic) -> UIImage {
+        _ = color
+        return withRenderingMode(renderingMode)
+    }
+
+    nonisolated public static func == (lhs: UIImage, rhs: UIImage) -> Bool {
+        lhs.size == rhs.size
+            && lhs.scale == rhs.scale
+            && lhs.systemName == rhs.systemName
+            && lhs.assetName == rhs.assetName
+            && lhs.encodedData == rhs.encodedData
+    }
+
+    nonisolated public func hash(into hasher: inout Hasher) {
+        hasher.combine(Double(size.width))
+        hasher.combine(Double(size.height))
+        hasher.combine(Double(scale))
+        hasher.combine(systemName)
+        hasher.combine(assetName)
+        hasher.combine(encodedData?.count ?? 0)
+    }
+}
+
+public extension Image {
+    nonisolated init(uiImage: UIImage) {
+        if let systemName = uiImage.systemName {
+            self.init(systemName: systemName)
+        } else if let data = uiImage.pngData(), !data.isEmpty {
+            self.init(data: data, scale: uiImage.scale)
+        } else if let assetName = uiImage.assetName {
+            self.init(assetName)
+        } else {
+            self.init(data: Data(), scale: uiImage.scale)
+        }
+    }
+}
+
+// MARK: - UIBezierPath & Path(_ uiBezierPath:)
+
+public final class UIBezierPath: Equatable, Hashable {
+    public var path: Path
+    public var lineWidth: CGFloat = 1.0
+    public var usesEvenOddFillRule: Bool = false
+
+    nonisolated public init() {
+        self.path = Path()
+    }
+
+    nonisolated public init(rect: CGRect) {
+        self.path = Path(rect)
+    }
+
+    nonisolated public init(ovalIn rect: CGRect) {
+        self.path = Path(ellipseIn: rect)
+    }
+
+    nonisolated public init(roundedRect rect: CGRect, cornerRadius: CGFloat) {
+        self.path = Path(roundedRect: rect, cornerRadius: cornerRadius)
+    }
+
+    nonisolated public init(
+        roundedRect rect: CGRect,
+        byRoundingCorners corners: UIRectCorner,
+        cornerRadii: CGSize
+    ) {
+        if corners.isEmpty {
+            self.path = Path(rect)
+        } else {
+            let radius = (cornerRadii.width + cornerRadii.height) / 2.0
+            self.path = Path(roundedRect: rect, cornerRadius: radius)
+        }
+    }
+
+    nonisolated public var isEmpty: Bool { path.isEmpty }
+    nonisolated public var bounds: CGRect { path.boundingRect }
+
+    nonisolated public func move(to point: CGPoint) {
+        path.move(to: point)
+    }
+
+    nonisolated public func addLine(to point: CGPoint) {
+        path.addLine(to: point)
+    }
+
+    nonisolated public func addQuadCurve(to endPoint: CGPoint, controlPoint: CGPoint) {
+        path.addQuadCurve(to: endPoint, control: controlPoint)
+    }
+
+    nonisolated public func addCurve(to endPoint: CGPoint, controlPoint1: CGPoint, controlPoint2: CGPoint) {
+        path.addCurve(to: endPoint, control1: controlPoint1, control2: controlPoint2)
+    }
+
+    nonisolated public func addArc(
+        withCenter center: CGPoint,
+        radius: CGFloat,
+        startAngle: CGFloat,
+        endAngle: CGFloat,
+        clockwise: Bool
+    ) {
+        path.addArc(
+            center: LayoutPoint(x: Double(center.x), y: Double(center.y)),
+            radius: Double(radius),
+            startAngle: .radians(Double(startAngle)),
+            endAngle: .radians(Double(endAngle)),
+            clockwise: clockwise
+        )
+    }
+
+    nonisolated public func close() {
+        path.closeSubpath()
+    }
+
+    nonisolated public func removeAllPoints() {
+        path = Path()
+    }
+
+    nonisolated public func append(_ bezierPath: UIBezierPath) {
+        for element in bezierPath.path.elements {
+            switch element {
+            case .move(let pt): path.move(to: pt)
+            case .line(let pt): path.addLine(to: pt)
+            case .quadCurve(let pt, let c): path.addQuadCurve(to: pt, control: c)
+            case .curve(let pt, let c1, let c2): path.addCurve(to: pt, control1: c1, control2: c2)
+            case .rect(let r): path.addRect(r)
+            case .roundedRect(let r, let cr): path.addRoundedRect(in: r, cornerSize: LayoutSize(width: cr, height: cr))
+            case .ellipse(let r): path.addEllipse(in: r)
+            case .arc(let center, let radius, let s, let e, let cw):
+                path.addArc(center: center, radius: radius, startAngle: .radians(s), endAngle: .radians(e), clockwise: cw)
+            case .closeSubpath: path.closeSubpath()
+            }
+        }
+    }
+
+    nonisolated public static func == (lhs: UIBezierPath, rhs: UIBezierPath) -> Bool {
+        lhs.path == rhs.path && lhs.lineWidth == rhs.lineWidth
+    }
+
+    nonisolated public func hash(into hasher: inout Hasher) {
+        hasher.combine(path)
+        hasher.combine(Double(lineWidth))
+    }
+}
+
+public extension Path {
+    nonisolated init(_ uiBezierPath: UIBezierPath) {
+        self = uiBezierPath.path
+    }
+}
+
+// MARK: - UIFeedbackGenerator Family
+
+@MainActor
+open class UIFeedbackGenerator {
+    public init() {}
+    open func prepare() {}
+}
+
+@MainActor
+public final class UIImpactFeedbackGenerator: UIFeedbackGenerator {
+    public enum FeedbackStyle: Int, Equatable, Hashable, Sendable {
+        case light = 0
+        case medium = 1
+        case heavy = 2
+        case soft = 3
+        case rigid = 4
+
+        var tepStyle: TepHapticEvent.ImpactStyle {
+            switch self {
+            case .light: return .light
+            case .medium: return .medium
+            case .heavy: return .heavy
+            case .soft: return .soft
+            case .rigid: return .rigid
+            }
+        }
+    }
+
+    public let style: FeedbackStyle
+
+    public init(style: FeedbackStyle = .medium) {
+        self.style = style
+        super.init()
+    }
+
+    public func impactOccurred() {
+        TepPlatformHaptics.trigger(.impact(style: style.tepStyle, intensity: 1.0))
+    }
+
+    public func impactOccurred(intensity: CGFloat) {
+        TepPlatformHaptics.trigger(.impact(style: style.tepStyle, intensity: Double(intensity)))
+    }
+}
+
+@MainActor
+public final class UINotificationFeedbackGenerator: UIFeedbackGenerator {
+    public enum FeedbackType: Int, Equatable, Hashable, Sendable {
+        case success = 0
+        case warning = 1
+        case error = 2
+
+        var tepKind: TepHapticEvent.NotificationKind {
+            switch self {
+            case .success: return .success
+            case .warning: return .warning
+            case .error: return .error
+            }
+        }
+    }
+
+    public override init() {
+        super.init()
+    }
+
+    public func notificationOccurred(_ notificationType: FeedbackType) {
+        TepPlatformHaptics.trigger(.notification(notificationType.tepKind))
+    }
+}
+
+@MainActor
+public final class UISelectionFeedbackGenerator: UIFeedbackGenerator {
+    public override init() {
+        super.init()
+    }
+
+    public func selectionChanged() {
+        TepPlatformHaptics.trigger(.selection)
+    }
+}
+
+// MARK: - UIAccessibility
+
+@MainActor
+public enum UIAccessibility {
+    public struct Notification: RawRepresentable, Equatable, Hashable, Sendable {
+        public let rawValue: UInt32
+        nonisolated public init(rawValue: UInt32) { self.rawValue = rawValue }
+
+        nonisolated public static let screenChanged = Notification(rawValue: 1)
+        nonisolated public static let layoutChanged = Notification(rawValue: 2)
+        nonisolated public static let announcement = Notification(rawValue: 3)
+        nonisolated public static let pageScrolled = Notification(rawValue: 4)
+    }
+
+    public static var isVoiceOverRunning: Bool = false
+    public static var isReduceMotionEnabled: Bool = false
+    public static var isReduceTransparencyEnabled: Bool = false
+    public static var isInvertColorsEnabled: Bool = false
+    public static var isDarkerSystemColorsEnabled: Bool = false
+    public static var shouldDifferentiateWithoutColor: Bool = false
+    public static var isBoldTextEnabled: Bool = false
+    public static var isSwitchControlRunning: Bool = false
+
+    /// Optional hook invoked by `UIAccessibility.post(notification:argument:)`.
+    public static var onPost: (@MainActor (Notification, Any?) -> Void)?
+
+    public static func post(notification: Notification, argument: Any?) {
+        onPost?(notification, argument)
+    }
+}
+
+// MARK: - UIApplication
+
 @MainActor
 public final class UIApplication {
     public struct OpenExternalURLOptionsKey: RawRepresentable, Equatable, Hashable, Sendable {
@@ -257,8 +1066,10 @@ public final class UIApplication {
     public static let shared = UIApplication()
     public static let openSettingsURLString = "app-settings:"
 
-    /// Optional platform URL opener hook (wired by native hosts or inspected in tests).
+    /// Optional platform URL opener hook (overrides `TepPlatformURLOpener.handler` when set).
     public var urlOpener: (@MainActor (URL) -> Bool)?
+    public var isIdleTimerDisabled: Bool = false
+    public var applicationIconBadgeNumber: Int = 0
 
     private init() {}
 
@@ -272,10 +1083,18 @@ public final class UIApplication {
         completionHandler completion: (@MainActor @Sendable (Bool) -> Void)? = nil
     ) {
         _ = options
-        let opened = urlOpener?(url) ?? canOpenURL(url)
+        let opened = urlOpener?(url) ?? TepPlatformURLOpener.open(url)
         completion?(opened)
     }
+
+    @discardableResult
+    public func open(_ url: URL, options: [OpenExternalURLOptionsKey: Any] = [:]) async -> Bool {
+        _ = options
+        return urlOpener?(url) ?? TepPlatformURLOpener.open(url)
+    }
 }
+
+// MARK: - UIPasteboard (Synced with TepCore InMemoryClipboard)
 
 /// Lightweight cross-platform `UIPasteboard` shim (exposed through `TepCore` without creating
 /// a `UIKit` module so `#if canImport(UIKit)` remains `false` on non-Apple targets).
@@ -288,21 +1107,23 @@ public final class UIPasteboard {
     /// Optional native clipboard bridge hook invoked when `string` is read.
     public var onReadString: (@MainActor () -> String?)?
 
-    private var storedString: String?
     private var storedURL: URL?
 
     private init() {}
 
     public var string: String? {
-        get { onReadString?() ?? storedString }
+        get { onReadString?() ?? InMemoryClipboard.shared.getString() }
         set {
-            storedString = newValue
+            InMemoryClipboard.shared.setString(newValue ?? "")
             onWriteString?(newValue)
         }
     }
 
     public var strings: [String]? {
-        get { string.map { [$0] } }
+        get {
+            guard let value = string, !value.isEmpty else { return nil }
+            return [value]
+        }
         set { string = newValue?.first }
     }
 
@@ -320,48 +1141,4 @@ public final class UIPasteboard {
     }
 }
 
-#endif
-
-#if !canImport(AppKit)
-/// Lightweight cross-platform `NSPasteboard` shim on non-AppKit hosts.
-@MainActor
-public final class NSPasteboard {
-    public struct PasteboardType: RawRepresentable, Equatable, Hashable, Sendable {
-        public let rawValue: String
-        nonisolated public init(rawValue: String) { self.rawValue = rawValue }
-        nonisolated public init(_ rawValue: String) { self.rawValue = rawValue }
-        nonisolated public static let string = PasteboardType(rawValue: "public.utf8-plain-text")
-        nonisolated public static let html = PasteboardType(rawValue: "public.html")
-        nonisolated public static let png = PasteboardType(rawValue: "public.png")
-        nonisolated public static let pdf = PasteboardType(rawValue: "com.adobe.pdf")
-        nonisolated public static let URL = PasteboardType(rawValue: "public.url")
-    }
-
-    public static let general = NSPasteboard()
-
-    private var storage: [PasteboardType: String] = [:]
-    private var changeCountValue: Int = 0
-
-    private init() {}
-
-    public var changeCount: Int { changeCountValue }
-
-    @discardableResult
-    public func clearContents() -> Int {
-        storage.removeAll()
-        changeCountValue += 1
-        return changeCountValue
-    }
-
-    @discardableResult
-    public func setString(_ string: String, forType dataType: PasteboardType) -> Bool {
-        storage[dataType] = string
-        changeCountValue += 1
-        return true
-    }
-
-    public func string(forType dataType: PasteboardType) -> String? {
-        storage[dataType]
-    }
-}
 #endif

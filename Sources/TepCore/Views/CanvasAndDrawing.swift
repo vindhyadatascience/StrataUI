@@ -101,9 +101,9 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
 
     public private(set) var elements: [Element] = []
 
-    public var isEmpty: Bool { elements.isEmpty }
+    nonisolated public var isEmpty: Bool { elements.isEmpty }
 
-    public var boundingRect: CGRect {
+    nonisolated public var boundingRect: CGRect {
         guard !elements.isEmpty else { return .zero }
         var minX = Double.greatestFiniteMagnitude
         var minY = Double.greatestFiniteMagnitude
@@ -163,15 +163,15 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         self.elements = [.ellipse(rect)]
     }
 
-    public mutating func move(to point: LayoutPoint) {
+    nonisolated public mutating func move(to point: LayoutPoint) {
         elements.append(.move(to: point))
     }
 
-    public mutating func addLine(to point: LayoutPoint) {
+    nonisolated public mutating func addLine(to point: LayoutPoint) {
         elements.append(.line(to: point))
     }
 
-    public mutating func addLines(_ lines: [LayoutPoint]) {
+    nonisolated public mutating func addLines(_ lines: [LayoutPoint]) {
         guard let first = lines.first else { return }
         move(to: first)
         for pt in lines.dropFirst() {
@@ -179,15 +179,15 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         }
     }
 
-    public mutating func addQuadCurve(to end: LayoutPoint, control: LayoutPoint) {
+    nonisolated public mutating func addQuadCurve(to end: LayoutPoint, control: LayoutPoint) {
         elements.append(.quadCurve(to: end, control: control))
     }
 
-    public mutating func addCurve(to end: LayoutPoint, control1: LayoutPoint, control2: LayoutPoint) {
+    nonisolated public mutating func addCurve(to end: LayoutPoint, control1: LayoutPoint, control2: LayoutPoint) {
         elements.append(.curve(to: end, control1: control1, control2: control2))
     }
 
-    public mutating func addRect(_ rect: LayoutRect) {
+    nonisolated public mutating func addRect(_ rect: LayoutRect) {
         elements.append(.rect(rect))
     }
 
@@ -195,11 +195,11 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         elements.append(.roundedRect(rect, cornerRadius: (cornerSize.width + cornerSize.height) / 2.0))
     }
 
-    public mutating func addEllipse(in rect: LayoutRect) {
+    nonisolated public mutating func addEllipse(in rect: LayoutRect) {
         elements.append(.ellipse(rect))
     }
 
-    public mutating func addArc(
+    nonisolated public mutating func addArc(
         center: LayoutPoint,
         radius: Double,
         startAngle: Angle,
@@ -215,7 +215,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         ))
     }
 
-    public mutating func closeSubpath() {
+    nonisolated public mutating func closeSubpath() {
         elements.append(.closeSubpath)
     }
 
@@ -233,26 +233,26 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         self.init(ellipseIn: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)))
     }
 
-    public mutating func move(to point: CGPoint) {
+    nonisolated public mutating func move(to point: CGPoint) {
         move(to: LayoutPoint(x: Double(point.x), y: Double(point.y)))
     }
 
-    public mutating func addLine(to point: CGPoint) {
+    nonisolated public mutating func addLine(to point: CGPoint) {
         addLine(to: LayoutPoint(x: Double(point.x), y: Double(point.y)))
     }
 
-    public mutating func addLines(_ lines: [CGPoint]) {
+    nonisolated public mutating func addLines(_ lines: [CGPoint]) {
         addLines(lines.map { LayoutPoint(x: Double($0.x), y: Double($0.y)) })
     }
 
-    public mutating func addQuadCurve(to end: CGPoint, control: CGPoint) {
+    nonisolated public mutating func addQuadCurve(to end: CGPoint, control: CGPoint) {
         addQuadCurve(
             to: LayoutPoint(x: Double(end.x), y: Double(end.y)),
             control: LayoutPoint(x: Double(control.x), y: Double(control.y))
         )
     }
 
-    public mutating func addCurve(to end: CGPoint, control1: CGPoint, control2: CGPoint) {
+    nonisolated public mutating func addCurve(to end: CGPoint, control1: CGPoint, control2: CGPoint) {
         addCurve(
             to: LayoutPoint(x: Double(end.x), y: Double(end.y)),
             control1: LayoutPoint(x: Double(control1.x), y: Double(control1.y)),
@@ -260,7 +260,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         )
     }
 
-    public mutating func addRect(_ rect: CGRect) {
+    nonisolated public mutating func addRect(_ rect: CGRect) {
         addRect(LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)))
     }
 
@@ -276,11 +276,11 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         )
     }
 
-    public mutating func addEllipse(in rect: CGRect) {
+    nonisolated public mutating func addEllipse(in rect: CGRect) {
         addEllipse(in: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height)))
     }
 
-    public mutating func addArc(
+    nonisolated public mutating func addArc(
         center: CGPoint,
         radius: CGFloat,
         startAngle: Angle,

@@ -252,4 +252,26 @@ func counterIncrements() {
 | `String(localized:)` / `LocalizedStringResource` fails on non-Apple | Missing `TepCore`/`SwiftUI` import in non-UI file | Import `TepCore` or `SwiftUI` shim (TepCore provides non-Apple `String(localized:)` and `LocalizedStringResource` polyfills) |
 | `#if !SKIP` block fails with `no such module 'Security'` / `'SwiftData'` / `'CryptoKit'` / `'UIKit'` | Existing Skip app used `#if !SKIP` to mean "Apple platforms", which is `true` on native TepUI Android/Windows/Linux | Replace `#if !SKIP` around Apple-only SDKs with `#if canImport(<Module>)` or `#if os(macOS) \|\| os(iOS)`, and replace `#if os(macOS) ... #else import UIKit` with `#elseif canImport(UIKit)` |
 | `#if os(Android)` block fails with `cannot find 'ComposeView'` / `'androidx'` / `'android'` | Existing Skip app put Kotlin-transpiled escapes under `#if os(Android)` instead of `#if SKIP` | Guard Skip-transpiled Kotlin escapes with `#if SKIP` (not `#if os(Android)`) during incremental migration |
-| `URL.applicationSupportDirectory` / `URL.cachesDirectory` missing on Android/Linux | Apple Foundation convenience statics are absent in non-Apple Foundation Essentials | Use `FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first` (portable across Apple, Android, Linux, and Windows) |
+| `URL.applicationSupportDirectory` / `URL.cachesDirectory` missing on Android/Linux | Non-UI file doesn't import `TepCore` / `SwiftUI` | Import `TepCore` (which polyfills `URL.applicationSupportDirectory`, `cachesDirectory`, `documentsDirectory`, `UndoManager`, and `autoreleasepool` on non-Apple), or use `FileManager.default.urls(for:in:).first` in pure Foundation targets |
+
+---
+
+## 8. High-Value UIKit & AppKit Compatibility & Conversion Patterns
+
+Rebuilding all of `UIKit` or `AppKit` cross-platform is neither practical nor desirable; instead, TepUI combines **high-value drop-in shims** (already built into `TepCore`) with **1-line SwiftUI replacements** and **opt-in `UIKit`/`AppKit` shim products**:
+
+| Legacy UIKit / AppKit Pattern | Drop-In or Recommended Migration |
+| :--- | :--- |
+| `UIColor` / `NSColor` (`Color(uiColor:)`, `Color(nsColor:)`, semantic colors, `dynamicProvider`, `withAlphaComponent`) | **Works out-of-the-box via `TepCore`** (no rewrite needed). |
+| `UIImage` / `NSImage` (`init(data:)`, `init(cgImage:)`, `init(systemName:)`, `pngData()`, `Image(uiImage:)`, `Image(nsImage:)`) | **Works out-of-the-box via `TepCore`** (real PNG/JPEG dimension parsing + PNG encoding). For new code, prefer `Image(data:)` / `Image(rgba:width:height:)` / `Image(systemName:)`. |
+| `UIFont` / `NSFont` (`Font(_ uiFont:)`, `Font(_ nsFont:)`, `UIFontMetrics`) | **Works out-of-the-box via `TepCore`**. Prefer `Font.system(...)` for new views. |
+| `UIBezierPath` / `NSBezierPath` (`Path(_:)`) & `UIEdgeInsets` / `NSEdgeInsets` (`EdgeInsets(_:)`) | **Works out-of-the-box via `TepCore`**. Prefer SwiftUI `Path` & `EdgeInsets` directly. |
+| `UIPasteboard.general` / `NSPasteboard.general` | **Works out-of-the-box via `TepCore`** (synced with `InMemoryClipboard.shared` and `PasteButton`). Wire native clipboard hooks on host launch. |
+| `UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` / `UISelectionFeedbackGenerator` / `NSHapticFeedbackManager` | **Works out-of-the-box via `TepCore`** (dispatches to `TepPlatformHaptics.handler`). Prefer `.sensoryFeedback(_:trigger:)` in SwiftUI views. |
+| `UIApplication.shared.open(_:)` / `NSWorkspace.shared.open(_:)` | **Works out-of-the-box via `TepCore`** (dispatches to `TepPlatformURLOpener.handler`). Prefer `@Environment(\.openURL)` in views. |
+| `UIAccessibility` flags & `.post(notification:argument:)` | **Works out-of-the-box via `TepCore`** (hookable via `UIAccessibility.onPost`). Prefer `@Environment(\.accessibilityVoiceOverEnabled)` / `\.accessibilityReduceMotion`. |
+| `NSOpenPanel` / `NSSavePanel` / `UIDocumentPickerViewController` | Replace with SwiftUI `.fileImporter(...)` and `.fileExporter(...)` (1-line declarative replacement, supported natively across all 4 platforms). |
+| `UIActivityViewController` / `NSSharingServicePicker` | Replace with SwiftUI `ShareLink(item:)`. |
+| `UIViewRepresentable` / `NSViewRepresentable` / `UIWindowScene` / `NSWindow` | Keep behind `#if canImport(UIKit)` / `#if canImport(AppKit)` or extract an `@Environment` service seam (or `TepNativeViewRepresentable` for custom native widgets). |
+
+> **Opt-in `UIKit` & `AppKit` module products:** TepUI intentionally does **not** expose `UIKit` or `AppKit` through `SwiftUI`/`TepUI` so multiplatform `#if canImport(UIKit)` / `#if canImport(AppKit)` blocks stay `false` on Android/Windows/Linux. If you have a single-platform target that literally writes `import UIKit` or `import AppKit` only for the high-value types above, you can explicitly opt in to `.product(name: "UIKit", package: "TepUI", condition: .when(platforms: [.android, .windows, .linux]))` or `.product(name: "AppKit", ...)` in that target's dependencies.

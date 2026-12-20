@@ -72,7 +72,7 @@ Instead, **95%+ of migration work is cleanly separating non-UI Apple frameworks 
    | `AuthenticationServices` / `LocalAuthentication` | `AuthSessionService` / `BiometricService` protocol via `@Entry` |
    | `CryptoKit` | `swift-crypto` (`import Crypto`) — Apple-maintained, compiles natively on Apple, Android, Linux, and Windows |
    | `SwiftData` / `CoreData` | Repository protocol via `@Entry` (or portable SQLite / GRDB / SQLiteData behind a pure-Swift store layer) |
-   | `UIKit` / `AppKit` pasteboard, haptics, windowing | Standard SwiftUI (`@Environment(\.openURL)`, `\.openWindow`, `\.dismissWindow`, `ShareLink`, `.sensoryFeedback`) or a thin `PlatformUtilities` service protocol |
+   | `UIKit` / `AppKit` high-value helpers (`UIImage`/`NSImage`, `UIColor`/`NSColor`, `UIFont`/`NSFont`, `UIBezierPath`/`NSBezierPath`, `UIPasteboard`/`NSPasteboard`, haptics, `UIApplication.open`/`NSWorkspace.open`, `UIAccessibility`) | Built directly into `TepCore` (wired to real `Image`, `Color`, `Font`, `Path`, `InMemoryClipboard`, `TepPlatformHaptics`, and `TepPlatformURLOpener`) **without** breaking `#if canImport(UIKit)` / `#if canImport(AppKit)` guards. Legacy single-platform targets that literally `import UIKit` / `import AppKit` for this subset can also opt in to TepUI's `UIKit` / `AppKit` shim products. For full controllers/windows (`UIViewController`, `NSOpenPanel`, `UIActivityViewController`), replace with SwiftUI `.fileImporter`/`.fileExporter`, `ShareLink`, `@Environment(\.openURL)`/`\.openWindow`, or an `@Environment` service protocol. |
    | `Firebase*` / Analytics / Crash reporting | `TelemetryService` protocol via `@Entry` with no-op default for headless tests & desktop |
 
 3. **Establish an Android ARM64 compile gate immediately.**
