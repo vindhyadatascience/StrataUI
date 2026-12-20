@@ -104,11 +104,11 @@ public struct ChartContentBuilder {
         AnyChartContent(component?._tepChartEntries ?? [])
     }
 
-    nonisolated public static func buildEither<First: ChartContent, Second: ChartContent>(first: First) -> AnyChartContent {
+    nonisolated public static func buildEither<C: ChartContent>(first: C) -> AnyChartContent {
         AnyChartContent(first._tepChartEntries)
     }
 
-    nonisolated public static func buildEither<First: ChartContent, Second: ChartContent>(second: Second) -> AnyChartContent {
+    nonisolated public static func buildEither<C: ChartContent>(second: C) -> AnyChartContent {
         AnyChartContent(second._tepChartEntries)
     }
 
