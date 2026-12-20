@@ -250,6 +250,19 @@ struct GTK4LiveBackendTests {
         #expect(fixedPlan.isHomogeneous == false)
     }
 
+    @Test("GTK4 nativeWidgetName maps ToggleStyle variants to GtkCheckButton, GtkToggleButton, and GtkSwitch")
+    func gtk4ToggleStyleWidgetClassMapping() {
+        var checkProps = WidgetProperties()
+        checkProps.toggleStyleName = "checkbox"
+        #expect(GTK4AdwaitaBackend.nativeWidgetName(for: WidgetDescriptor(kind: .toggle, properties: checkProps)) == "GtkCheckButton")
+
+        var buttonProps = WidgetProperties()
+        buttonProps.toggleStyleName = "button"
+        #expect(GTK4AdwaitaBackend.nativeWidgetName(for: WidgetDescriptor(kind: .toggle, properties: buttonProps)) == "GtkToggleButton")
+
+        #expect(GTK4AdwaitaBackend.nativeWidgetName(for: WidgetDescriptor(kind: .toggle, properties: WidgetProperties())) == "GtkSwitch")
+    }
+
     #if os(Linux)
     @Test("Live GTK4 + libadwaita widgets mount, emit GObject signals, and patch state end-to-end")
     func liveGTK4SignalRoundTrip() {
@@ -2073,6 +2086,54 @@ struct GTK4LiveBackendTests {
                 backend.descriptor(for: $0)?.properties.placeholder == "Event title"
         }
         #expect(field != nil)
+    }
+
+    @Test("Live GTK4 mounts ToggleStyle checkbox/button, ButtonRole.confirm, and RGBA raster Image")
+    func liveGTK4ToggleStylesButtonRolesAndRGBAImage() {
+        struct ParityControlsView: View {
+            @State private var checked = true
+            @State private var chipOn = false
+
+            var body: some View {
+                VStack(spacing: 8) {
+                    Toggle("Check Item", isOn: $checked)
+                        .toggleStyle(.checkbox)
+                    Toggle("Chip Filter", isOn: $chipOn)
+                        .toggleStyle(.button)
+                    Button("Confirm", role: .confirm) {}
+                    Image(rgba: Data([255, 0, 128, 255, 0, 128, 255, 255, 32, 200, 64, 255, 255, 200, 0, 255]), width: 2, height: 2)
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ParityControlsView())
+
+        let root = backend.currentRoot!
+        let checkHandle = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .toggle &&
+                backend.descriptor(for: $0)?.properties.toggleStyleName == "checkbox"
+        }
+        let chipHandle = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .toggle &&
+                backend.descriptor(for: $0)?.properties.toggleStyleName == "button"
+        }
+        #expect(checkHandle != nil)
+        #expect(chipHandle != nil)
+        if let checkHandle {
+            #expect(backend.liveWidgetTypeName(for: checkHandle) == "GtkCheckButton")
+            #expect(backend.liveSwitchIsActive(for: checkHandle) == true)
+            backend.emitNativeSwitchToggle(for: checkHandle, isOn: false)
+            #expect(backend.liveSwitchIsActive(for: checkHandle) == false)
+        }
+        if let chipHandle {
+            #expect(backend.liveWidgetTypeName(for: chipHandle) == "GtkToggleButton")
+            #expect(backend.liveSwitchIsActive(for: chipHandle) == false)
+            backend.emitNativeSwitchToggle(for: chipHandle, isOn: true)
+            #expect(backend.liveSwitchIsActive(for: chipHandle) == true)
+        }
     }
 
     private func findFirstWidget(

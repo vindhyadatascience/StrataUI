@@ -323,4 +323,57 @@ public sealed class TepWinUIStoreTests
 
         Assert.Equal(8.0, store.Nodes[30].LineSpacing);
     }
+
+    [Fact]
+    public void ParsesToggleStylesAndConfirmButtonRole()
+    {
+        var store = new TepWinUIStore();
+        const string batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 31,
+              "widget": {
+                "kind": "toggle",
+                "nativeControl": "Microsoft.UI.Xaml.Controls.CheckBox",
+                "title": "Enable Telemetry",
+                "isOn": true,
+                "toggleStyle": "checkbox"
+              }
+            },
+            {
+              "op": "create",
+              "handle": 32,
+              "widget": {
+                "kind": "toggle",
+                "nativeControl": "Microsoft.UI.Xaml.Controls.Primitives.ToggleButton",
+                "title": "Pinned",
+                "isOn": false,
+                "toggleStyle": "button"
+              }
+            },
+            {
+              "op": "create",
+              "handle": 33,
+              "widget": {
+                "kind": "button",
+                "nativeControl": "Microsoft.UI.Xaml.Controls.Button",
+                "title": "Confirm",
+                "buttonRole": "confirm",
+                "fluentButtonStyle": "AccentButtonStyle"
+              }
+            }
+          ]
+        }
+        """;
+
+        store.ApplyMutationBatchJson(batch);
+
+        Assert.Equal("checkbox", store.Nodes[31].ToggleStyle);
+        Assert.Equal("button", store.Nodes[32].ToggleStyle);
+        Assert.Equal("confirm", store.Nodes[33].ButtonRole);
+        Assert.Equal("AccentButtonStyle", store.Nodes[33].FluentButtonStyle);
+    }
 }

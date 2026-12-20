@@ -81,8 +81,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     /// .draggable(payload) text, and .dropDestination (the view accepts drops).
     public let dragPayload: String?
     public let acceptsDrop: Bool?
-    /// .pickerStyle / .textFieldStyle / .listStyle names (automatic, menu, segmented, inline, plain,
-    /// roundedBorder, inset, insetGrouped, grouped, sidebar).
+    /// .toggleStyle / .pickerStyle / .textFieldStyle / .listStyle names (automatic, switch, checkbox,
+    /// button, menu, segmented, inline, plain, roundedBorder, inset, insetGrouped, grouped, sidebar).
+    public let toggleStyle: String?
     public let pickerStyle: String?
     public let textFieldStyle: String?
     public let listStyle: String?
@@ -212,6 +213,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.frameHorizontalAlignment = p.frame.map { Self.wireAlignment($0.alignment.horizontal) }
         self.frameVerticalAlignment = p.frame.map { Self.wireAlignment($0.alignment.vertical) }
         self.toolbarPlacement = p.toolbarPlacement
+        self.toggleStyle = p.toggleStyleName
         self.pickerStyle = p.pickerStyleName
         self.textFieldStyle = p.textFieldStyleName
         self.listStyle = p.listStyleName

@@ -455,6 +455,34 @@ public sealed partial class TepWinUIRenderer
                 return btn;
             }
 
+            case "toggle" when node.ToggleStyle == "checkbox":
+            {
+                var cb = new CheckBox { VerticalAlignment = VerticalAlignment.Center };
+                cb.Checked += (_, _) =>
+                {
+                    if (!_isApplyingProperties) _events.SendBoolChanged(handle, true);
+                };
+                cb.Unchecked += (_, _) =>
+                {
+                    if (!_isApplyingProperties) _events.SendBoolChanged(handle, false);
+                };
+                return cb;
+            }
+
+            case "toggle" when node.ToggleStyle == "button":
+            {
+                var tb = new ToggleButton { VerticalAlignment = VerticalAlignment.Center };
+                tb.Checked += (_, _) =>
+                {
+                    if (!_isApplyingProperties) _events.SendBoolChanged(handle, true);
+                };
+                tb.Unchecked += (_, _) =>
+                {
+                    if (!_isApplyingProperties) _events.SendBoolChanged(handle, false);
+                };
+                return tb;
+            }
+
             case "toggle":
             {
                 // SwiftUI's switch Toggle (and a Fluent settings row): label leading, switch trailing,
@@ -969,6 +997,18 @@ public sealed partial class TepWinUIRenderer
                         btn.Style = style;
                     }
                     ApplyKeyboardAccelerator(btn, node.AcceleratorKey, node.AcceleratorModifiers);
+                    break;
+
+                case CheckBox cb:
+                    cb.Content = node.Title ?? string.Empty;
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cb, node.Title ?? string.Empty);
+                    cb.IsChecked = node.IsOn;
+                    break;
+
+                case ToggleButton tb:
+                    tb.Content = node.Title ?? string.Empty;
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tb, node.Title ?? string.Empty);
+                    tb.IsChecked = node.IsOn;
                     break;
 
                 case Grid { Children: [TextBlock toggleLabel, ToggleSwitch toggle] } when node.Kind == "toggle":

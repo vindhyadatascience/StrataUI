@@ -351,6 +351,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// Whether a live GTK4 display server is initialized and backing widget handles.
     public private(set) var isLiveDisplayActive: Bool = false
 
+    /// Maps a descriptor (including style variants like `.toggleStyle(.checkbox/.button)`)
+    /// to its concrete GTK4 / libadwaita widget class name.
+    public static func nativeWidgetName(for descriptor: WidgetDescriptor) -> String {
+        if descriptor.kind == .toggle {
+            switch descriptor.properties.toggleStyleName {
+            case "checkbox": return "GtkCheckButton"
+            case "button": return "GtkToggleButton"
+            default: return "GtkSwitch"
+            }
+        }
+        return nativeWidgetName(for: descriptor.kind)
+    }
+
     /// Maps each logical SwiftUI control kind to its canonical GTK4 / libadwaita widget type.
     public static func nativeWidgetName(for kind: WidgetKind) -> String {
         switch kind {
@@ -1046,8 +1059,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
               let ctx = callbackContexts[handle] else {
             return
         }
+        let toggleStyle = liveWidgets[handle]?.properties.toggleStyleName
         let targetPtr: UnsafeMutablePointer<GtkWidget>
-        if kind == .toggle {
+        if kind == .toggle && toggleStyle != "checkbox" && toggleStyle != "button" {
             targetPtr = toggleSwitches[handle] ?? ptr
         } else {
             targetPtr = ptr
@@ -1058,13 +1072,21 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if handler != nil {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
             if kind == .toggle {
-                let signalID = tepui_connect_switch_active(targetPtr, { raw, active in
+                let cb: @convention(c) (UnsafeMutableRawPointer?, gboolean) -> Void = { raw, active in
                     guard let raw else { return }
                     let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                     MainActor.assumeIsolated {
                         box.backend?.handleNativeBoolChange(box.handle, isOn: active != 0)
                     }
-                }, rawCtx)
+                }
+                let signalID: gulong
+                if toggleStyle == "checkbox" {
+                    signalID = tepui_connect_check_button_toggled(targetPtr, cb, rawCtx)
+                } else if toggleStyle == "button" {
+                    signalID = tepui_connect_toggle_button_toggled(targetPtr, cb, rawCtx)
+                } else {
+                    signalID = tepui_connect_switch_active(targetPtr, cb, rawCtx)
+                }
                 boolSignalIDs[handle] = signalID
             } else if kind == .disclosureGroup {
                 let signalID = tepui_connect_expander_expanded(targetPtr, { raw, expanded in
@@ -1378,6 +1400,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func liveSwitchIsActive(for handle: WidgetHandle) -> Bool? {
         guard liveWidgets[handle]?.kind == .toggle else { return nil }
+        let style = liveWidgets[handle]?.properties.toggleStyleName
+        if style == "checkbox", let ptr = nativePointers[handle] {
+            return tepui_check_button_get_active(ptr) != 0
+        }
+        if style == "button", let ptr = nativePointers[handle] {
+            return tepui_toggle_button_get_active(ptr) != 0
+        }
         guard let sw = toggleSwitches[handle] ?? nativePointers[handle] else { return nil }
         return tepui_switch_get_active(sw) != 0
     }
@@ -1403,8 +1432,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
-    /// Mutates the live `GtkSwitch` as a user interaction (emitting `"notify::active"`).
+    /// Mutates the live toggle widget as a user interaction (emitting `"notify::active"` / `"toggled"`).
     public func emitNativeSwitchToggle(for handle: WidgetHandle, isOn: Bool) {
+        let style = liveWidgets[handle]?.properties.toggleStyleName
+        if style == "checkbox", let ptr = nativePointers[handle] {
+            tepui_check_button_set_active(ptr, isOn ? 1 : 0)
+            return
+        }
+        if style == "button", let ptr = nativePointers[handle] {
+            tepui_toggle_button_set_active(ptr, isOn ? 1 : 0)
+            return
+        }
         if let sw = toggleSwitches[handle] ?? nativePointers[handle] {
             tepui_switch_set_active(sw, isOn ? 1 : 0)
         }
@@ -2968,7 +3006,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .button:
             return gtk_button_new_with_label(descriptor.properties.title ?? "")
         case .toggle:
-            return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8)
+            switch descriptor.properties.toggleStyleName {
+            case "checkbox":
+                return gtk_check_button_new_with_label(descriptor.properties.title ?? "")
+            case "button":
+                return gtk_toggle_button_new_with_label(descriptor.properties.title ?? "")
+            default:
+                return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8)
+            }
         case .textField:
             let entry = gtk_entry_new()
             if let entry {
@@ -3149,7 +3194,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_button_set_label(ptr, title)
             }
             let isDestructive = props.buttonRole == "destructive"
-            let isProminent = props.buttonStyleName == "borderedProminent" || props.buttonStyleName == "glassProminent"
+            let isProminent = props.buttonStyleName == "borderedProminent"
+                || props.buttonStyleName == "glassProminent"
+                || (props.buttonStyleName == nil && props.buttonRole == "confirm")
             tepui_button_apply_style(ptr, isProminent ? 1 : 0, isDestructive ? 1 : 0)
             if descriptor.kind == .navigationLink || props.buttonStyleName == "plain" || props.buttonStyleName == "borderless" {
                 tepui_widget_add_css_class(ptr, "flat")
@@ -3160,14 +3207,23 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_widget_remove_css_class(ptr, "accent")
             }
         case .toggle:
-            ensureToggleRowStructure(for: handle, outerBox: ptr)
-            if let lbl = toggleLabels[handle] {
-                let title = props.title ?? ""
-                tepui_label_set_text(lbl, title)
-                tepui_widget_set_visible(lbl, title.isEmpty ? 0 : 1)
-            }
-            if let sw = toggleSwitches[handle] {
-                tepui_switch_set_active(sw, (props.isOn ?? false) ? 1 : 0)
+            switch props.toggleStyleName {
+            case "checkbox":
+                tepui_check_button_set_label(ptr, props.title ?? "")
+                tepui_check_button_set_active(ptr, (props.isOn ?? false) ? 1 : 0)
+            case "button":
+                tepui_button_set_label(ptr, props.title ?? "")
+                tepui_toggle_button_set_active(ptr, (props.isOn ?? false) ? 1 : 0)
+            default:
+                ensureToggleRowStructure(for: handle, outerBox: ptr)
+                if let lbl = toggleLabels[handle] {
+                    let title = props.title ?? ""
+                    tepui_label_set_text(lbl, title)
+                    tepui_widget_set_visible(lbl, title.isEmpty ? 0 : 1)
+                }
+                if let sw = toggleSwitches[handle] {
+                    tepui_switch_set_active(sw, (props.isOn ?? false) ? 1 : 0)
+                }
             }
         case .textField:
             let current = String(cString: tepui_entry_get_text(ptr))

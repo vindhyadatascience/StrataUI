@@ -179,17 +179,70 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.isDecorative = false
     }
 
-    nonisolated public init(data: Data) {
-        var hash: Int = 5381
-        for byte in data.prefix(64) {
-            hash = ((hash << 5) &+ hash) &+ Int(byte)
+    nonisolated private static func dataChecksum(_ data: Data) -> Int {
+        let count = data.count
+        var hash: Int = 5381 ^ count
+        guard count > 0 else { return hash }
+        let strideStep = max(1, count / 512)
+        data.withUnsafeBytes { rawBuf in
+            guard let base = rawBuf.bindMemory(to: UInt8.self).baseAddress else { return }
+            var index = 0
+            while index < count {
+                hash = ((hash << 5) &+ hash) &+ Int(base[index])
+                index += strideStep
+            }
+            // Always mix in the final byte so tail changes are never missed.
+            hash = ((hash << 5) &+ hash) &+ Int(base[count - 1])
         }
-        self.source = .data(byteCount: data.count, checksum: hash)
+        return hash
+    }
+
+    nonisolated public init(data: Data, scale: CGFloat = 1.0, label: Text? = nil) {
+        _ = scale
+        self.source = .data(byteCount: data.count, checksum: Self.dataChecksum(data))
         self.rawData = data
         self.isResizable = false
         self.contentMode = nil
-        self.accessibilityLabelText = nil
-        self.isDecorative = false
+        self.accessibilityLabelText = label?.content
+        self.isDecorative = label == nil
+    }
+
+    /// Creates a cross-platform `Image` from an in-memory RGBA8888 pixel buffer (`width * height * 4` bytes).
+    /// Encodes to standard PNG via `TepRasterImageEncoder` on Android, Windows, and Linux (and uses
+    /// zero-copy `CGImage` on Apple via `TepUI`).
+    nonisolated public init(
+        rgba: Data,
+        width: Int,
+        height: Int,
+        premultiplied: Bool = false,
+        scale: CGFloat = 1.0,
+        label: Text? = nil
+    ) {
+        let png = TepRasterImageEncoder.encodePNG(
+            rgba: rgba,
+            width: width,
+            height: height,
+            premultiplied: premultiplied
+        ) ?? Data()
+        self.init(data: png, scale: scale, label: label)
+    }
+
+    /// Creates a decorative cross-platform `Image` from an in-memory RGBA8888 pixel buffer.
+    nonisolated public init(
+        decorativeRGBA rgba: Data,
+        width: Int,
+        height: Int,
+        premultiplied: Bool = false,
+        scale: CGFloat = 1.0
+    ) {
+        self.init(
+            rgba: rgba,
+            width: width,
+            height: height,
+            premultiplied: premultiplied,
+            scale: scale,
+            label: nil
+        )
     }
 
     nonisolated public init(decorative name: String, bundle: Bundle? = nil) {
@@ -330,6 +383,151 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
             on: node,
             descriptor: WidgetDescriptor(kind: .image, properties: props)
         )
+    }
+}
+
+// MARK: - Zero-Dependency Pure-Swift RGBA8888 -> PNG Encoder
+
+/// Encodes raw RGBA8888 pixel buffers into valid standard PNG `Data` with zero native library
+/// dependencies (RFC 1950 zlib stored blocks + IEEE CRC32 + Adler-32), enabling identical
+/// in-memory raster rendering across Android (`BitmapFactory`), WinUI 3 (`BitmapImage`),
+/// and GTK4 (`gdk_texture_new_from_bytes`).
+public enum TepRasterImageEncoder {
+    private static let crc32Table: [UInt32] = {
+        (0..<256).map { n -> UInt32 in
+            var c = UInt32(n)
+            for _ in 0..<8 {
+                c = (c & 1) != 0 ? (0xEDB88320 ^ (c >> 1)) : (c >> 1)
+            }
+            return c
+        }
+    }()
+
+    nonisolated private static func crc32(_ bytes: [UInt8]) -> UInt32 {
+        var crc: UInt32 = 0xFFFF_FFFF
+        for b in bytes {
+            crc = crc32Table[Int((crc ^ UInt32(b)) & 0xFF)] ^ (crc >> 8)
+        }
+        return crc ^ 0xFFFF_FFFF
+    }
+
+    nonisolated private static func appendBE32(_ value: UInt32, to out: inout [UInt8]) {
+        out.append(UInt8((value >> 24) & 0xFF))
+        out.append(UInt8((value >> 16) & 0xFF))
+        out.append(UInt8((value >> 8) & 0xFF))
+        out.append(UInt8(value & 0xFF))
+    }
+
+    nonisolated private static func appendChunk(type: [UInt8], payload: [UInt8], to out: inout [UInt8]) {
+        appendBE32(UInt32(payload.count), to: &out)
+        var typeAndPayload = [UInt8]()
+        typeAndPayload.reserveCapacity(4 + payload.count)
+        typeAndPayload.append(contentsOf: type)
+        typeAndPayload.append(contentsOf: payload)
+        out.append(contentsOf: typeAndPayload)
+        appendBE32(crc32(typeAndPayload), to: &out)
+    }
+
+    /// Encodes `width * height * 4` RGBA8888 bytes into a valid PNG `Data`.
+    /// Returns `nil` if dimensions are non-positive or `rgba.count < width * height * 4`.
+    nonisolated public static func encodePNG(
+        rgba: Data,
+        width: Int,
+        height: Int,
+        premultiplied: Bool = false
+    ) -> Data? {
+        guard width > 0, height > 0 else { return nil }
+        let rowBytes = width * 4
+        let expectedBytes = rowBytes * height
+        guard rgba.count >= expectedBytes else { return nil }
+
+        // Build PNG filtered scanlines (filter type 0 = None per row).
+        let rawSize = height * (1 + rowBytes)
+        var raw = [UInt8]()
+        raw.reserveCapacity(rawSize)
+        rgba.withUnsafeBytes { rawBuf in
+            guard let base = rawBuf.bindMemory(to: UInt8.self).baseAddress else { return }
+            for y in 0..<height {
+                raw.append(0) // Filter type: None
+                let rowStart = y * rowBytes
+                if !premultiplied {
+                    for i in 0..<rowBytes {
+                        raw.append(base[rowStart + i])
+                    }
+                } else {
+                    for x in 0..<width {
+                        let idx = rowStart + x * 4
+                        let r = Int(base[idx])
+                        let g = Int(base[idx + 1])
+                        let b = Int(base[idx + 2])
+                        let a = Int(base[idx + 3])
+                        if a == 0 || a == 255 {
+                            raw.append(UInt8(r))
+                            raw.append(UInt8(g))
+                            raw.append(UInt8(b))
+                            raw.append(UInt8(a))
+                        } else {
+                            let half = a / 2
+                            raw.append(UInt8(min(255, (r * 255 + half) / a)))
+                            raw.append(UInt8(min(255, (g * 255 + half) / a)))
+                            raw.append(UInt8(min(255, (b * 255 + half) / a)))
+                            raw.append(UInt8(a))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Wrap raw scanlines in RFC 1950 zlib stream using uncompressed DEFLATE stored blocks.
+        let maxBlock = 65_535
+        let blockCount = max(1, (raw.count + maxBlock - 1) / maxBlock)
+        var zlib = [UInt8]()
+        zlib.reserveCapacity(2 + raw.count + blockCount * 5 + 4)
+        zlib.append(0x78) // CMF: deflate, 32K window
+        zlib.append(0x01) // FLG: no preset dict, check bits (0x7801 % 31 == 0)
+
+        var offset = 0
+        while offset < raw.count {
+            let chunkLen = min(maxBlock, raw.count - offset)
+            let isLast = (offset + chunkLen) >= raw.count
+            zlib.append(isLast ? 0x01 : 0x00)
+            let len16 = UInt16(chunkLen)
+            let nlen16 = ~len16
+            zlib.append(UInt8(len16 & 0xFF))
+            zlib.append(UInt8((len16 >> 8) & 0xFF))
+            zlib.append(UInt8(nlen16 & 0xFF))
+            zlib.append(UInt8((nlen16 >> 8) & 0xFF))
+            zlib.append(contentsOf: raw[offset..<(offset + chunkLen)])
+            offset += chunkLen
+        }
+
+        // Adler-32 over uncompressed scanline bytes.
+        var s1: UInt32 = 1
+        var s2: UInt32 = 0
+        for b in raw {
+            s1 = (s1 + UInt32(b)) % 65_521
+            s2 = (s2 + s1) % 65_521
+        }
+        appendBE32((s2 << 16) | s1, to: &zlib)
+
+        // Assemble final PNG file: signature + IHDR + IDAT + IEND.
+        var png = [UInt8]()
+        png.reserveCapacity(8 + 25 + 12 + zlib.count + 12)
+        png.append(contentsOf: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+
+        var ihdr = [UInt8]()
+        ihdr.reserveCapacity(13)
+        appendBE32(UInt32(width), to: &ihdr)
+        appendBE32(UInt32(height), to: &ihdr)
+        ihdr.append(8) // bit depth: 8
+        ihdr.append(6) // color type: RGBA
+        ihdr.append(0) // compression: deflate
+        ihdr.append(0) // filter: standard
+        ihdr.append(0) // interlace: none
+        appendChunk(type: [0x49, 0x48, 0x44, 0x52], payload: ihdr, to: &png) // IHDR
+        appendChunk(type: [0x49, 0x44, 0x41, 0x54], payload: zlib, to: &png) // IDAT
+        appendChunk(type: [0x49, 0x45, 0x4E, 0x44], payload: [], to: &png)   // IEND
+        return Data(png)
     }
 }
 

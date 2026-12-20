@@ -1458,6 +1458,18 @@ public struct TepModernSwiftUIDemoView: View {
                     .background(Color.green.opacity(0.16))
                     .cornerRadius(8)
 
+                Text("Procedural RGBA Raster Image")
+                    .font(.headline)
+
+                Image(
+                    decorativeRGBA: Self.makeGradientStripRGBA(width: 64, height: 24),
+                    width: 64,
+                    height: 24
+                )
+                .resizable()
+                .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40)
+                .cornerRadius(8)
+
                 Text("iOS 18 Custom Container Sections")
                     .font(.headline)
 
@@ -1500,6 +1512,22 @@ public struct TepModernSwiftUIDemoView: View {
             }
             .padding(16)
         }
+    }
+
+    private static func makeGradientStripRGBA(width: Int, height: Int) -> Data {
+        var bytes = [UInt8](repeating: 255, count: width * height * 4)
+        for y in 0..<height {
+            let fy = Double(y) / Double(max(1, height - 1))
+            for x in 0..<width {
+                let fx = Double(x) / Double(max(1, width - 1))
+                let idx = (y * width + x) * 4
+                bytes[idx] = UInt8(min(255, Int(28 + fx * 210)))
+                bytes[idx + 1] = UInt8(min(255, Int(90 + (1.0 - fy) * 120)))
+                bytes[idx + 2] = UInt8(min(255, Int(235 - fx * 150)))
+                bytes[idx + 3] = 255
+            }
+        }
+        return Data(bytes)
     }
 }
 

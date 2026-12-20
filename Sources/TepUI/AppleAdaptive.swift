@@ -2,6 +2,14 @@
 public import TepAdaptive
 public import TepCore
 import SwiftUI
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+#if canImport(AppKit)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 
 // MARK: - Re-exported Value Types (Exact Source Parity with TepAdaptive)
 
@@ -329,6 +337,86 @@ public struct AdaptiveCommandMenu: SwiftUI.Commands {
                 }
             }
         }
+    }
+}
+
+// MARK: - Cross-Platform In-Memory Raster & Encoded Data Image Parity
+
+public extension SwiftUI.Image {
+    /// Creates a native Apple `Image` from encoded PNG/JPEG/WebP bytes, matching `TepCore.Image(data:)`.
+    init(data: Data, scale: CGFloat = 1.0, label: SwiftUI.Text? = nil) {
+        _ = (scale, label)
+        #if canImport(AppKit)
+        if let nsImage = NSImage(data: data) {
+            self.init(nsImage: nsImage)
+            return
+        }
+        #elseif canImport(UIKit)
+        if let uiImage = UIImage(data: data, scale: scale) {
+            self.init(uiImage: uiImage)
+            return
+        }
+        #endif
+        self.init(systemName: "photo")
+    }
+
+    /// Creates a native Apple `Image` from an in-memory RGBA8888 pixel buffer (`width * height * 4` bytes)
+    /// via zero-copy `CGImage`, matching `TepCore.Image(rgba:width:height:premultiplied:scale:label:)`.
+    init(
+        rgba: Data,
+        width: Int,
+        height: Int,
+        premultiplied: Bool = false,
+        scale: CGFloat = 1.0,
+        label: SwiftUI.Text? = nil
+    ) {
+        #if canImport(CoreGraphics)
+        let expectedBytes = width * height * 4
+        if width > 0, height > 0, rgba.count >= expectedBytes,
+           let provider = CGDataProvider(data: rgba as CFData) {
+            let alphaInfo: CGImageAlphaInfo = premultiplied ? .premultipliedLast : .last
+            let bitmapInfo = CGBitmapInfo(rawValue: alphaInfo.rawValue)
+            if let cgImage = CGImage(
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bitsPerPixel: 32,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: bitmapInfo,
+                provider: provider,
+                decode: nil,
+                shouldInterpolate: true,
+                intent: .defaultIntent
+            ) {
+                if let label {
+                    self.init(cgImage, scale: scale, label: label)
+                } else {
+                    self.init(decorative: cgImage, scale: scale)
+                }
+                return
+            }
+        }
+        #endif
+        self.init(systemName: "photo")
+    }
+
+    /// Creates a decorative native Apple `Image` from an in-memory RGBA8888 pixel buffer.
+    init(
+        decorativeRGBA rgba: Data,
+        width: Int,
+        height: Int,
+        premultiplied: Bool = false,
+        scale: CGFloat = 1.0
+    ) {
+        self.init(
+            rgba: rgba,
+            width: width,
+            height: height,
+            premultiplied: premultiplied,
+            scale: scale,
+            label: nil
+        )
     }
 }
 #endif

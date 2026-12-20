@@ -125,7 +125,8 @@ public sealed record TepWinUIWidgetNode(
     IReadOnlyList<TepWinUIGradientStop>? GradientStops = null,
     string? CanvasCommandsJson = null,
     string? ImageDataBase64 = null,
-    IReadOnlyList<ulong>? Children = null
+    IReadOnlyList<ulong>? Children = null,
+    string? ToggleStyle = null
 )
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
@@ -396,7 +397,8 @@ public sealed class TepWinUIStore
             GradientStops: gradientStops,
             CanvasCommandsJson: canvasCommandsJson,
             ImageDataBase64: GetString(el, "imageDataBase64"),
-            Children: existingChildren
+            Children: existingChildren,
+            ToggleStyle: GetString(el, "toggleStyle")
         );
     }
 

@@ -30,9 +30,12 @@ public enum WinUI3StyleRenderer {
     /// the button (the host draws `.destructive` in the critical color), as in SwiftUI.
     public static func fluentButtonStyleResource(styleName: String?, role: String?) -> String? {
         switch styleName {
-        case "borderedProminent": return "AccentButtonStyle"
-        case "bordered": return "DefaultButtonStyle"
-        default: return nil
+        case "borderedProminent", "glassProminent": return "AccentButtonStyle"
+        case "bordered", "glass": return "DefaultButtonStyle"
+        default:
+            if role == "confirm" { return "AccentButtonStyle" }
+            if role == "close" || role == "cancel" { return "DefaultButtonStyle" }
+            return nil
         }
     }
 

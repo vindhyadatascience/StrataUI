@@ -674,4 +674,63 @@ struct SwiftUIDropInPass9Tests {
         await env.refresh?()
         #expect(await counter.count == 1)
     }
+
+    @Test("TepRasterImageEncoder encodes valid RGBA8888 PNGs and Image(rgba:) diffs distinct same-size rasters")
+    @MainActor
+    func rasterImageEncoderAndCrossPlatformImageRGBA() {
+        let width = 8
+        let height = 6
+        var rgbaA = Data(count: width * height * 4)
+        var rgbaB = Data(count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let idx = (y * width + x) * 4
+                // Top row identical white background; interior differs.
+                if y == 0 {
+                    rgbaA[idx] = 255; rgbaA[idx + 1] = 255; rgbaA[idx + 2] = 255; rgbaA[idx + 3] = 255
+                    rgbaB[idx] = 255; rgbaB[idx + 1] = 255; rgbaB[idx + 2] = 255; rgbaB[idx + 3] = 255
+                } else {
+                    rgbaA[idx] = UInt8(x * 30); rgbaA[idx + 1] = 60; rgbaA[idx + 2] = 220; rgbaA[idx + 3] = 255
+                    rgbaB[idx] = 220; rgbaB[idx + 1] = UInt8(y * 40); rgbaB[idx + 2] = 40; rgbaB[idx + 3] = 255
+                }
+            }
+        }
+
+        let pngA = TepRasterImageEncoder.encodePNG(rgba: rgbaA, width: width, height: height)
+        #expect(pngA != nil)
+        if let pngA {
+            // PNG signature + IHDR width/height/RGBA colorType=6 + IEND marker.
+            let bytes = [UInt8](pngA)
+            #expect(Array(bytes.prefix(8)) == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+            #expect(Array(bytes[12..<16]) == [0x49, 0x48, 0x44, 0x52]) // IHDR
+            #expect(bytes[19] == UInt8(width))
+            #expect(bytes[23] == UInt8(height))
+            #expect(bytes[24] == 8) // 8-bit
+            #expect(bytes[25] == 6) // RGBA
+            #expect(Array(bytes.suffix(8)) == [0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82]) // IEND + CRC
+        }
+
+        // Premultiplied alpha input encodes cleanly without failing.
+        let premulPixel = Data([64, 32, 0, 128])
+        #expect(TepRasterImageEncoder.encodePNG(rgba: premulPixel, width: 1, height: 1, premultiplied: true) != nil)
+        #expect(TepRasterImageEncoder.encodePNG(rgba: Data(), width: 4, height: 4) == nil)
+
+        // Two same-dimension rasters with identical headers must have distinct ImageSource checksums.
+        let imgA = Image(rgba: rgbaA, width: width, height: height, label: Text("Plot A"))
+        let imgB = Image(rgba: rgbaB, width: width, height: height, label: Text("Plot B"))
+        #expect(imgA.source != imgB.source)
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            imgA.resizable()
+            Image(decorativeRGBA: rgbaB, width: width, height: height)
+        })
+
+        let images = backend.widgets.values.filter { $0.descriptor.kind == .image }
+        #expect(images.count == 2)
+        #expect(images.allSatisfy { ($0.descriptor.properties.imageData?.count ?? 0) > 64 })
+        #expect(images.contains { $0.descriptor.properties.accessibilityLabel == "Plot A" })
+        #expect(images.contains { $0.descriptor.properties.accessibilityHidden == true })
+    }
 }

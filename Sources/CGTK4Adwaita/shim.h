@@ -199,6 +199,26 @@ static inline gboolean tepui_switch_get_active(GtkWidget *w) {
     return gtk_switch_get_active(GTK_SWITCH(w));
 }
 
+static inline void tepui_check_button_set_active(GtkWidget *w, gboolean active) {
+    gtk_check_button_set_active(GTK_CHECK_BUTTON(w), active);
+}
+
+static inline gboolean tepui_check_button_get_active(GtkWidget *w) {
+    return gtk_check_button_get_active(GTK_CHECK_BUTTON(w));
+}
+
+static inline void tepui_check_button_set_label(GtkWidget *w, const char *label) {
+    gtk_check_button_set_label(GTK_CHECK_BUTTON(w), label ? label : "");
+}
+
+static inline void tepui_toggle_button_set_active(GtkWidget *w, gboolean active) {
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(w), active);
+}
+
+static inline gboolean tepui_toggle_button_get_active(GtkWidget *w) {
+    return gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(w));
+}
+
 static inline void tepui_entry_set_text(GtkWidget *w, const char *text) {
     gtk_editable_set_text(GTK_EDITABLE(w), text ? text : "");
 }
@@ -792,6 +812,50 @@ static inline gulong tepui_connect_switch_active(GtkWidget *sw, tepui_bool_fn fn
         G_OBJECT(sw),
         "notify::active",
         G_CALLBACK(tepui_on_switch_notify_active),
+        c,
+        tepui_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline void tepui_on_check_button_toggled(GtkCheckButton *cb, gpointer user_data) {
+    tepui_bool_closure *c = (tepui_bool_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx, gtk_check_button_get_active(cb));
+    }
+}
+
+static inline gulong tepui_connect_check_button_toggled(GtkWidget *cb, tepui_bool_fn fn, void *ctx) {
+    tepui_bool_closure *c = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(cb),
+        "toggled",
+        G_CALLBACK(tepui_on_check_button_toggled),
+        c,
+        tepui_free_closure,
+        (GConnectFlags)0
+    );
+}
+
+static inline void tepui_on_toggle_button_toggled(GtkToggleButton *tb, gpointer user_data) {
+    tepui_bool_closure *c = (tepui_bool_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx, gtk_toggle_button_get_active(tb));
+    }
+}
+
+static inline gulong tepui_connect_toggle_button_toggled(GtkWidget *tb, tepui_bool_fn fn, void *ctx) {
+    tepui_bool_closure *c = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(tb),
+        "toggled",
+        G_CALLBACK(tepui_on_toggle_button_toggled),
         c,
         tepui_free_closure,
         (GConnectFlags)0

@@ -322,6 +322,11 @@ struct TepWinUIBridgeTests {
         #expect(combinedShape.strokeHex != nil)
         #expect(combinedShape.strokeWidth == 3)
         #expect(combinedShape.cornerRadius == 12)
+
+        #expect(payload(.toggle) { $0.toggleStyleName = "checkbox" }.toggleStyle == "checkbox")
+        #expect(payload(.toggle) { $0.toggleStyleName = "button" }.toggleStyle == "button")
+        #expect(payload(.button) { $0.buttonRole = "confirm" }.fluentButtonStyle == "AccentButtonStyle")
+        #expect(payload(.button) { $0.buttonRole = "close" }.fluentButtonStyle == "DefaultButtonStyle")
     }
 
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
