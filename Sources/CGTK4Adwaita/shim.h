@@ -1133,6 +1133,7 @@ static inline void tepui_overlay_clear_and_set(
                 gtk_widget_set_valign(children[i], tepui_align_from_code(valign_codes[i]));
             }
             gtk_overlay_add_overlay(GTK_OVERLAY(overlay), children[i]);
+            gtk_overlay_set_measure_overlay(GTK_OVERLAY(overlay), children[i], TRUE);
         }
     }
 }

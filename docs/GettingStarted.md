@@ -163,7 +163,24 @@ Use a standard SwiftUI `@main struct MyApp: App` in Xcode or SwiftPM. TepUI adds
 
 ### Linux (GTK4 + libadwaita)
 
-Mount any `View` (including an unmodified `import SwiftUI` view) inside `GTK4AppHost`:
+Any standard `@main struct MyApp: App` target linking the `SwiftUI` (or `TepUI`) product automatically bootstraps `GTK4AppHost` on Linux when `App.main()` runs—no `TepGTK` imports or platform entry-point wrapper required:
+
+```swift
+import SwiftUI
+
+@main
+struct MyApp: App {
+    var body: some Scene {
+        WindowGroup("My App") {
+            ContentView()
+        }
+    }
+}
+```
+
+> **Note for Linux model/ViewModel files:** Every file with `import SwiftUI` automatically receives `TepCombine` (`ObservableObject`, `@Published`) and `FoundationNetworking` (`URLSession`) on Linux. Pure `import Foundation` model or ViewModel files that rely on Apple's implicit SDK re-exports should explicitly import `Combine` (via TepUI's `Combine` product), `Observation`, or `FoundationNetworking` where needed.
+
+If you want explicit window geometry or application ID customization, you can also mount any `View` inside `GTK4AppHost` directly:
 
 ```swift
 import DropInSwiftUISample

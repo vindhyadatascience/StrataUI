@@ -1808,6 +1808,67 @@ struct GTK4LiveBackendTests {
         #expect(cmds.contains(.restore))
     }
 
+    @Test("Reference app polish APIs, ZStack overlay measurement, leading text xalign, and symbols (strata-9bo)")
+    func liveGTK4ReferenceAppPolishAPIsAndOverlayLayout() {
+        #expect(SemanticSymbol.lookup("arrowtriangle.up.circle").freedesktopIconName == "go-up-symbolic")
+        #expect(SemanticSymbol.lookup("ellipses.bubble").freedesktopIconName == "chat-message-new-symbolic")
+
+        let negAngle = -Angle.degrees(30)
+        #expect(abs(negAngle.degrees - (-30)) < 1e-9)
+        #expect(abs((Angle.degrees(10) + Angle.degrees(25)).degrees - 35) < 1e-9)
+        #expect(abs((Angle.degrees(40) - Angle.degrees(15)).degrees - 25) < 1e-9)
+
+        let transition = AnyTransition.scale(scale: 0.75, anchor: .bottom)
+            .combined(with: .offset(y: -24))
+            .animation(.easeInOut(duration: 0.3).delay(0.1).speed(1.5).repeatForever(autoreverses: true))
+        #expect(transition.name.contains("scale(0.75"))
+        #expect(transition.name.contains("offset(0.0,-24.0)"))
+
+        let rectPath = Rectangle().path(in: CGRect(x: 0, y: 0, width: 40, height: 20))
+        #expect(!rectPath.elements.isEmpty)
+
+        struct PolishView: View {
+            var body: some View {
+                NavigationStack {
+                    List {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Multi-line headline that defaults to leading alignment")
+                            ZStack(alignment: Alignment(horizontal: .leading, vertical: .center)) {
+                                Label("1,444", systemImage: "arrowtriangle.up.circle")
+                                Label("382", systemImage: "ellipses.bubble")
+                                    .padding(.leading, 96)
+                            }
+                            NavigationLink("Go Detail", destination: Text("Detail Body"))
+                            NavigationLink(destination: Text("Custom Dest")) {
+                                Text("Custom Label")
+                            }
+                        }
+                    }
+                    .listStyle(PlainListStyle())
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(PolishView())
+
+        let root = backend.currentRoot!
+        let headline = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .text &&
+                (backend.descriptor(for: $0)?.properties.text?.hasPrefix("Multi-line headline") ?? false)
+        }
+        #expect(headline != nil)
+        #expect(backend.liveLabelXAlign(for: headline!) == 0.0)
+
+        let navLink = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .navigationLink &&
+                backend.descriptor(for: $0)?.properties.title == "Go Detail"
+        }
+        #expect(navLink != nil)
+    }
+
     private func findFirstWidget(
         in backend: GTK4AdwaitaBackend,
         root: WidgetHandle,

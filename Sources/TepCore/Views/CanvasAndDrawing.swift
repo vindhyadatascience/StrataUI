@@ -25,6 +25,18 @@ public struct Angle: Equatable, Hashable, Sendable, Codable {
     public static let zero = Angle(radians: 0)
     public static func degrees(_ degrees: Double) -> Angle { Angle(degrees: degrees) }
     public static func radians(_ radians: Double) -> Angle { Angle(radians: radians) }
+
+    nonisolated public static prefix func - (angle: Angle) -> Angle {
+        Angle(radians: -angle.radians)
+    }
+
+    nonisolated public static func + (lhs: Angle, rhs: Angle) -> Angle {
+        Angle(radians: lhs.radians + rhs.radians)
+    }
+
+    nonisolated public static func - (lhs: Angle, rhs: Angle) -> Angle {
+        Angle(radians: lhs.radians - rhs.radians)
+    }
 }
 
 // MARK: - StrokeStyle

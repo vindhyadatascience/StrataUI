@@ -3028,14 +3028,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             tepui_label_set_text(ptr, displayText)
             tepui_label_set_line_limit(ptr, Int32(props.lineLimit ?? 0))
-            if let textAlignment = props.textAlignment {
-                let code: Int32 = switch textAlignment {
-                case .center: 1
-                case .trailing: 2
-                case .leading: 0
-                }
-                tepui_label_set_alignment(ptr, code)
+            let textAlignCode: Int32 = switch props.textAlignment ?? .leading {
+            case .center: 1
+            case .trailing: 2
+            case .leading: 0
             }
+            tepui_label_set_alignment(ptr, textAlignCode)
         case .button, .navigationLink:
             if let title = props.title {
                 tepui_button_set_label(ptr, title)

@@ -1102,6 +1102,18 @@ public extension AnyTransition {
         AnyTransition(name: "move(\(edge.rawValue))")
     }
 
+    static func scale(scale: CGFloat, anchor: UnitPoint = .center) -> AnyTransition {
+        AnyTransition(name: "scale(\(scale),\(anchor.x),\(anchor.y))")
+    }
+
+    static func offset(_ offset: CGSize) -> AnyTransition {
+        AnyTransition(name: "offset(\(offset.width),\(offset.height))")
+    }
+
+    static func offset(x: CGFloat = 0, y: CGFloat = 0) -> AnyTransition {
+        AnyTransition(name: "offset(\(x),\(y))")
+    }
+
     static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition {
         AnyTransition(name: "asymmetric(\(insertion.name),\(removal.name))")
     }

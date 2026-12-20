@@ -39,6 +39,14 @@ public struct ListStyleDescriptor: Equatable, Hashable, Sendable {
     public static let sidebar = ListStyleDescriptor(name: "sidebar")
 }
 
+/// Legacy SwiftUI `ListStyle` constructor helpers (`.listStyle(PlainListStyle())`, etc.).
+nonisolated public func DefaultListStyle() -> ListStyleDescriptor { .automatic }
+nonisolated public func PlainListStyle() -> ListStyleDescriptor { .plain }
+nonisolated public func InsetListStyle() -> ListStyleDescriptor { .inset }
+nonisolated public func InsetGroupedListStyle() -> ListStyleDescriptor { .insetGrouped }
+nonisolated public func GroupedListStyle() -> ListStyleDescriptor { .grouped }
+nonisolated public func SidebarListStyle() -> ListStyleDescriptor { .sidebar }
+
 // MARK: - TabViewStyle (SwiftUI Drop-In + Adaptive Presentation)
 
 public protocol TabViewStyle: Sendable {
@@ -124,6 +132,26 @@ public struct Animation: Equatable, Hashable, Sendable {
     public static func smooth(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {
         Animation(name: "smooth(\(duration),\(extraBounce))")
     }
+
+    nonisolated public func delay(_ delay: Double) -> Animation {
+        _ = delay
+        return self
+    }
+
+    nonisolated public func speed(_ speed: Double) -> Animation {
+        _ = speed
+        return self
+    }
+
+    nonisolated public func repeatCount(_ repeatCount: Int, autoreverses: Bool = true) -> Animation {
+        _ = (repeatCount, autoreverses)
+        return self
+    }
+
+    nonisolated public func repeatForever(autoreverses: Bool = true) -> Animation {
+        _ = autoreverses
+        return self
+    }
 }
 
 public struct AnyTransition: Equatable, Hashable, Sendable {
@@ -132,6 +160,11 @@ public struct AnyTransition: Equatable, Hashable, Sendable {
     public static let slide = AnyTransition(name: "slide")
     public static let scale = AnyTransition(name: "scale")
     public static let identity = AnyTransition(name: "identity")
+
+    nonisolated public func animation(_ animation: Animation?) -> AnyTransition {
+        _ = animation
+        return self
+    }
 }
 
 public struct Transaction: Equatable, Hashable, Sendable {
