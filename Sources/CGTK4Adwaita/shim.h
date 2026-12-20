@@ -1357,17 +1357,58 @@ static inline void tepui_adw_dialog_clear_focus(GtkWidget *dialog) {
     }
 }
 
+static inline gboolean tepui_adw_dialog_has_sheet_open_prop(GtkWidget *dialog, gboolean *out_open) {
+    if (!dialog) return FALSE;
+    GtkWidget *bin = gtk_widget_get_first_child(dialog);
+    if (!bin) return FALSE;
+    GtkWidget *sheet = gtk_widget_get_first_child(bin);
+    if (!sheet) return FALSE;
+    if (!g_object_class_find_property(G_OBJECT_GET_CLASS(sheet), "open")) return FALSE;
+    if (out_open) {
+        gboolean open = FALSE;
+        g_object_get(G_OBJECT(sheet), "open", &open, NULL);
+        *out_open = open;
+    }
+    return TRUE;
+}
+
+static inline void tepui_adw_dialog_wait_for_open(GtkWidget *dialog) {
+    if (!dialog) return;
+    GtkWidget *parent = gtk_widget_get_parent(dialog);
+    if (!parent || !gtk_widget_get_realized(parent)) return;
+    gboolean is_open = FALSE;
+    if (!tepui_adw_dialog_has_sheet_open_prop(dialog, &is_open)) return;
+    // Libadwaita 1.5.0 defers opening AdwFloatingSheet/AdwBottomSheet for 2 frame-clock ticks in
+    // map_tick_cb(); calling close/force_close while open == FALSE is a silent no-op that leaves
+    // the dialog stuck in AdwDialogHost. Pump until open == TRUE before closing.
+    for (int i = 0; i < 80 && !is_open; i++) {
+        while (g_main_context_pending(NULL)) {
+            g_main_context_iteration(NULL, FALSE);
+        }
+        if (!tepui_adw_dialog_has_sheet_open_prop(dialog, &is_open) || is_open) break;
+        g_usleep(3000);
+    }
+    while (g_main_context_pending(NULL)) {
+        g_main_context_iteration(NULL, FALSE);
+    }
+}
+
 static inline void tepui_adw_dialog_force_close(GtkWidget *dialog) {
     if (!dialog) return;
     g_object_ref(G_OBJECT(dialog));
+    tepui_adw_dialog_wait_for_open(dialog);
     tepui_adw_dialog_clear_focus(dialog);
     adw_dialog_force_close(ADW_DIALOG(dialog));
+    while (g_main_context_pending(NULL)) {
+        g_main_context_iteration(NULL, FALSE);
+    }
     g_object_unref(G_OBJECT(dialog));
 }
 
 static inline void tepui_adw_dialog_simulate_close(GtkWidget *dialog) {
     if (!dialog) return;
     g_object_ref(G_OBJECT(dialog));
+    tepui_adw_dialog_wait_for_open(dialog);
     tepui_adw_dialog_clear_focus(dialog);
     adw_dialog_close(ADW_DIALOG(dialog));
     while (g_main_context_pending(NULL)) {
@@ -1466,8 +1507,9 @@ static inline gulong tepui_adw_alert_dialog_connect_response(GtkWidget *dialog, 
 static inline void tepui_adw_alert_dialog_emit_response(GtkWidget *dialog, const char *id) {
     if (!dialog || !id) return;
     g_object_ref(G_OBJECT(dialog));
+    tepui_adw_dialog_wait_for_open(dialog);
     g_signal_emit_by_name(G_OBJECT(dialog), "response", id);
-    adw_dialog_force_close(ADW_DIALOG(dialog));
+    tepui_adw_dialog_force_close(dialog);
     g_object_unref(G_OBJECT(dialog));
 }
 
