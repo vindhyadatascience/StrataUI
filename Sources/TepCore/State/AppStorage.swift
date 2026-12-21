@@ -57,11 +57,19 @@ public final class UserDefaultsPreferencesStore: PreferencesStore {
     public func double(forKey key: String) -> Double? { defaults.object(forKey: key) == nil ? nil : defaults.double(forKey: key) }
     public func string(forKey key: String) -> String? { defaults.string(forKey: key) }
 
-    public func set(_ value: Bool, forKey key: String) { defaults.set(value, forKey: key) }
-    public func set(_ value: Int, forKey key: String) { defaults.set(value, forKey: key) }
-    public func set(_ value: Double, forKey key: String) { defaults.set(value, forKey: key) }
-    public func set(_ value: String, forKey key: String) { defaults.set(value, forKey: key) }
-    public func removeValue(forKey key: String) { defaults.removeObject(forKey: key) }
+    public func set(_ value: Bool, forKey key: String) { defaults.set(value, forKey: key); persist() }
+    public func set(_ value: Int, forKey key: String) { defaults.set(value, forKey: key); persist() }
+    public func set(_ value: Double, forKey key: String) { defaults.set(value, forKey: key); persist() }
+    public func set(_ value: String, forKey key: String) { defaults.set(value, forKey: key); persist() }
+    public func removeValue(forKey key: String) { defaults.removeObject(forKey: key); persist() }
+
+    /// Foundation off Apple writes defaults to disk only when synchronized (not at exit), so a
+    /// stored value is written at once; Apple's Foundation saves on its own.
+    private func persist() {
+        #if !canImport(Darwin)
+        defaults.synchronize()
+        #endif
+    }
 }
 
 /// Cross-platform JSON-backed `PreferencesStore` persisting atomically to a file URL

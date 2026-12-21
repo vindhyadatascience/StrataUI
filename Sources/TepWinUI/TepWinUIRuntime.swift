@@ -328,6 +328,9 @@ public func tepui_winui_destroy_session(_ sessionID: UInt64) {
     _ = TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.destroySession(id: sessionID)
     }
+    // Foundation on Windows writes UserDefaults to disk only when synchronized, not at exit:
+    // a closing window keeps what the app stored there directly.
+    UserDefaults.standard.synchronize()
 }
 
 @_cdecl("tepui_winui_string_free")
