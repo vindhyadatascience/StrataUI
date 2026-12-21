@@ -96,6 +96,8 @@ public final class Reconciler {
             rootNode = nil
         }
         renderPassCount += 1
+        let prevFlushing = isFlushing
+        isFlushing = true
         let node = reconcile(
             view: rootView,
             existing: nil,
@@ -106,12 +108,18 @@ public final class Reconciler {
         )
         rootNode = node
         syncRootWidget()
+        isFlushing = prevFlushing
+        if !isFlushing {
+            flushIfNeeded()
+        }
     }
 
     /// Updates the mounted root view with a new view value, preserving state and live widgets
     /// wherever structural identity matches.
     public func update<V: View>(_ rootView: V) {
         renderPassCount += 1
+        let prevFlushing = isFlushing
+        isFlushing = true
         let node = reconcile(
             view: rootView,
             existing: rootNode,
@@ -122,6 +130,10 @@ public final class Reconciler {
         )
         rootNode = node
         syncRootWidget()
+        isFlushing = prevFlushing
+        if !isFlushing {
+            flushIfNeeded()
+        }
     }
 
     /// Tears down the entire live tree and destroys all native widgets.
@@ -303,6 +315,17 @@ public final class Reconciler {
             }
         }
 
+        node.reevaluateSelf = { [weak self, weak node] in
+            guard let self, let node else { return }
+            self.reconcileComposite(
+                view: view,
+                node: node,
+                environment: node.environment,
+                modifiers: modifiers
+            )
+            self.propagateChildAttachmentUpward(from: node)
+        }
+
         let childIdentity = node.identity.appending(.slot(0))
         let existingChild = node.childrenByIdentity[childIdentity]
 
@@ -316,17 +339,6 @@ public final class Reconciler {
         )
 
         replaceChildren(of: node, with: [childNode])
-
-        node.reevaluateSelf = { [weak self, weak node] in
-            guard let self, let node else { return }
-            self.reconcileComposite(
-                view: view,
-                node: node,
-                environment: node.environment,
-                modifiers: modifiers
-            )
-            self.propagateChildAttachmentUpward(from: node)
-        }
     }
 
     func installDynamicProperties<V>(of view: V, into node: ViewNode, environment: EnvironmentValues) {
