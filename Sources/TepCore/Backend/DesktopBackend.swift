@@ -134,6 +134,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var canvasCommands: [CanvasDrawCommand]?
         public var imageSource: ImageSource?
         public var imageData: Data?
+        /// The size, in points, that encoded `imageData` is drawn at when its scale is not 1.
+        public var imagePointWidth: Double?
+        public var imagePointHeight: Double?
         public var imageContentMode: String?
         public var nativeViewType: String?
         /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".

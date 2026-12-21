@@ -135,6 +135,9 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public let accessibilityLabelText: String?
     nonisolated public let isDecorative: Bool
     nonisolated public var explicitAspectRatio: Double? = nil
+    /// Pixels per point of `rawData` (`Image(data:scale:)`, `Image(cgImage, scale:)`): a 3x
+    /// raster is drawn at a third of its pixel size, as on Apple platforms.
+    nonisolated public var dataScale: Double = 1.0
 
     nonisolated public var systemName: String {
         if case .systemSymbol(let name) = source { return name }
@@ -204,7 +207,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     }
 
     nonisolated public init(data: Data, scale: CGFloat = 1.0, label: Text? = nil) {
-        _ = scale
+        self.dataScale = Double(scale)
         self.source = .data(byteCount: data.count, checksum: Self.dataChecksum(data))
         self.rawData = data
         self.isResizable = false
@@ -285,28 +288,15 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.isDecorative = false
     }
     #else
+    // The PNG is made once per CGImage (`encodingCache`), not each time a body builds the view.
     nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
         _ = orientation
-        self.init(
-            rgba: cgImage.rgbaData,
-            width: cgImage.width,
-            height: cgImage.height,
-            premultiplied: cgImage.isPremultipliedAlpha,
-            scale: scale,
-            label: nil
-        )
+        self.init(data: _tepEncodeCGImageToPNG(cgImage) ?? Data(), scale: scale, label: nil)
     }
 
     nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
         _ = orientation
-        self.init(
-            rgba: cgImage.rgbaData,
-            width: cgImage.width,
-            height: cgImage.height,
-            premultiplied: cgImage.isPremultipliedAlpha,
-            scale: scale,
-            label: label
-        )
+        self.init(data: _tepEncodeCGImageToPNG(cgImage) ?? Data(), scale: scale, label: label)
     }
     #endif
 
@@ -397,6 +387,10 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         var props = WidgetProperties()
         props.imageSource = source
         props.imageData = rawData
+        if let rawData, dataScale > 0, dataScale != 1, let pixels = _tepParseImagePixelSize(from: rawData) {
+            props.imagePointWidth = Double(pixels.width) / dataScale
+            props.imagePointHeight = Double(pixels.height) / dataScale
+        }
         props.imageContentMode = contentMode?.rawValue
         if let explicitAspectRatio {
             props.aspectRatio = explicitAspectRatio
@@ -431,7 +425,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
 // MARK: - Zero-Dependency Pure-Swift RGBA8888 -> PNG Encoder
 
 /// Encodes raw RGBA8888 pixel buffers into valid standard PNG `Data` with zero native library
-/// dependencies (RFC 1950 zlib stored blocks + IEEE CRC32 + Adler-32), enabling identical
+/// dependencies (PNG row filters + `TepDeflate` + IEEE CRC32), enabling identical
 /// in-memory raster rendering across Android (`BitmapFactory`), WinUI 3 (`BitmapImage`),
 /// and GTK4 (`gdk_texture_new_from_bytes`).
 public enum TepRasterImageEncoder {
@@ -470,6 +464,15 @@ public enum TepRasterImageEncoder {
         appendBE32(crc32(typeAndPayload), to: &out)
     }
 
+    nonisolated private static func paethPredictor(_ a: Int, _ b: Int, _ c: Int) -> Int {
+        let p = a + b - c
+        let pa = abs(p - a)
+        let pb = abs(p - b)
+        let pc = abs(p - c)
+        if pa <= pb && pa <= pc { return a }
+        return pb <= pc ? b : c
+    }
+
     /// Encodes `width * height * 4` RGBA8888 bytes into a valid PNG `Data`.
     /// Returns `nil` if dimensions are non-positive or `rgba.count < width * height * 4`.
     nonisolated public static func encodePNG(
@@ -483,19 +486,19 @@ public enum TepRasterImageEncoder {
         let expectedBytes = rowBytes * height
         guard rgba.count >= expectedBytes else { return nil }
 
-        // Build PNG filtered scanlines (filter type 0 = None per row).
-        let rawSize = height * (1 + rowBytes)
+        // Build filtered scanlines: each row takes whichever standard filter (None, Sub, Up, Average,
+        // Paeth) leaves the smallest residuals, the usual heuristic, so flat fills compress well.
         var raw = [UInt8]()
-        raw.reserveCapacity(rawSize)
+        raw.reserveCapacity(height * (1 + rowBytes))
+        var prior = [UInt8](repeating: 0, count: rowBytes)
+        var current = [UInt8](repeating: 0, count: rowBytes)
+        var candidates = [[UInt8]](repeating: [UInt8](repeating: 0, count: rowBytes), count: 4)
         rgba.withUnsafeBytes { rawBuf in
             guard let base = rawBuf.bindMemory(to: UInt8.self).baseAddress else { return }
             for y in 0..<height {
-                raw.append(0) // Filter type: None
                 let rowStart = y * rowBytes
                 if !premultiplied {
-                    for i in 0..<rowBytes {
-                        raw.append(base[rowStart + i])
-                    }
+                    for i in 0..<rowBytes { current[i] = base[rowStart + i] }
                 } else {
                     for x in 0..<width {
                         let idx = rowStart + x * 4
@@ -504,53 +507,50 @@ public enum TepRasterImageEncoder {
                         let b = Int(base[idx + 2])
                         let a = Int(base[idx + 3])
                         if a == 0 || a == 255 {
-                            raw.append(UInt8(r))
-                            raw.append(UInt8(g))
-                            raw.append(UInt8(b))
-                            raw.append(UInt8(a))
+                            current[x * 4] = UInt8(r)
+                            current[x * 4 + 1] = UInt8(g)
+                            current[x * 4 + 2] = UInt8(b)
                         } else {
                             let half = a / 2
-                            raw.append(UInt8(min(255, (r * 255 + half) / a)))
-                            raw.append(UInt8(min(255, (g * 255 + half) / a)))
-                            raw.append(UInt8(min(255, (b * 255 + half) / a)))
-                            raw.append(UInt8(a))
+                            current[x * 4] = UInt8(min(255, (r * 255 + half) / a))
+                            current[x * 4 + 1] = UInt8(min(255, (g * 255 + half) / a))
+                            current[x * 4 + 2] = UInt8(min(255, (b * 255 + half) / a))
                         }
+                        current[x * 4 + 3] = UInt8(a)
                     }
                 }
+                var bestFilter = 0
+                var bestScore = Int.max
+                for filter in 0..<5 {
+                    var score = 0
+                    for i in 0..<rowBytes {
+                        let left = i >= 4 ? Int(current[i - 4]) : 0
+                        let up = Int(prior[i])
+                        let upLeft = i >= 4 ? Int(prior[i - 4]) : 0
+                        let predictor: Int
+                        switch filter {
+                        case 0: predictor = 0
+                        case 1: predictor = left
+                        case 2: predictor = up
+                        case 3: predictor = (left + up) / 2
+                        default: predictor = paethPredictor(left, up, upLeft)
+                        }
+                        let residual = UInt8(truncatingIfNeeded: Int(current[i]) - predictor)
+                        if filter > 0 { candidates[filter - 1][i] = residual }
+                        score += residual < 128 ? Int(residual) : 256 - Int(residual)
+                    }
+                    if score < bestScore {
+                        bestScore = score
+                        bestFilter = filter
+                    }
+                }
+                raw.append(UInt8(bestFilter))
+                raw.append(contentsOf: bestFilter == 0 ? current : candidates[bestFilter - 1])
+                swap(&prior, &current)
             }
         }
 
-        // Wrap raw scanlines in RFC 1950 zlib stream using uncompressed DEFLATE stored blocks.
-        let maxBlock = 65_535
-        let blockCount = max(1, (raw.count + maxBlock - 1) / maxBlock)
-        var zlib = [UInt8]()
-        zlib.reserveCapacity(2 + raw.count + blockCount * 5 + 4)
-        zlib.append(0x78) // CMF: deflate, 32K window
-        zlib.append(0x01) // FLG: no preset dict, check bits (0x7801 % 31 == 0)
-
-        var offset = 0
-        while offset < raw.count {
-            let chunkLen = min(maxBlock, raw.count - offset)
-            let isLast = (offset + chunkLen) >= raw.count
-            zlib.append(isLast ? 0x01 : 0x00)
-            let len16 = UInt16(chunkLen)
-            let nlen16 = ~len16
-            zlib.append(UInt8(len16 & 0xFF))
-            zlib.append(UInt8((len16 >> 8) & 0xFF))
-            zlib.append(UInt8(nlen16 & 0xFF))
-            zlib.append(UInt8((nlen16 >> 8) & 0xFF))
-            zlib.append(contentsOf: raw[offset..<(offset + chunkLen)])
-            offset += chunkLen
-        }
-
-        // Adler-32 over uncompressed scanline bytes.
-        var s1: UInt32 = 1
-        var s2: UInt32 = 0
-        for b in raw {
-            s1 = (s1 + UInt32(b)) % 65_521
-            s2 = (s2 + s1) % 65_521
-        }
-        appendBE32((s2 << 16) | s1, to: &zlib)
+        let zlib = TepDeflate.zlib(raw)
 
         // Assemble final PNG file: signature + IHDR + IDAT + IEND.
         var png = [UInt8]()

@@ -201,6 +201,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let gradientStops: [WinUIGradientStopPayload]?
     public let canvasCommands: [CanvasDrawCommand]?
     public let imageDataBase64: String?
+    public let imagePointWidth: Double?
+    public let imagePointHeight: Double?
 
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
@@ -344,6 +346,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.gradientStops = p.gradientStops?.map(WinUIGradientStopPayload.init)
         self.canvasCommands = p.canvasCommands
         self.imageDataBase64 = p.imageData?.base64EncodedString()
+        self.imagePointWidth = p.imagePointWidth
+        self.imagePointHeight = p.imagePointHeight
         self.aspectRatio = p.aspectRatio
         self.aspectRatioContentMode = p.aspectRatioContentMode
         self.fixedSizeHorizontal = p.fixedSizeHorizontal
