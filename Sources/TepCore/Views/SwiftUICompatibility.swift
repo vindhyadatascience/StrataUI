@@ -3209,10 +3209,10 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
             intervalSeconds = 60.0
         } else if let periodic = schedule as? PeriodicTimelineSchedule {
             cadence = periodic.interval >= 60 ? .minutes : (periodic.interval >= 1 ? .seconds : .live)
-            intervalSeconds = max(0.05, periodic.interval)
+            intervalSeconds = max(0.01, periodic.interval)
         } else if let anim = schedule as? AnimationTimelineSchedule {
             cadence = .live
-            intervalSeconds = anim.paused ? nil : max(0.05, anim.minimumInterval ?? (1.0 / 30.0))
+            intervalSeconds = anim.paused ? nil : max(0.01, anim.minimumInterval ?? (1.0 / 30.0))
         } else {
             cadence = .live
             intervalSeconds = nil
@@ -3229,24 +3229,6 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
             parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
-
-        let contentCopy = content
-        let envCopy = environment
-        let modsCopy = modifiers
-        node.reevaluateSelf = { [weak node, weak reconciler] in
-            guard let node, let reconciler else { return }
-            let nextCtx = TimelineViewDefaultContext(date: Date(), cadence: cadence)
-            let cID = node.identity.appending(.slot(0))
-            let nextChild = reconciler.reconcile(
-                view: contentCopy(nextCtx),
-                existing: node.childrenByIdentity[cID],
-                identity: cID,
-                environment: envCopy,
-                modifiers: modsCopy,
-                parent: node
-            )
-            reconciler.replaceChildren(of: node, with: [nextChild])
-        }
 
         if let intervalSeconds, node.activeTask == nil {
             let nanos = UInt64(min(Double(UInt64.max / 2), intervalSeconds * 1_000_000_000))

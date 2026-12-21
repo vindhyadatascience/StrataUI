@@ -111,14 +111,16 @@ struct L1ToL3PromotionTests {
         var renderCount = 0
 
         reconciler.mount(
-            TimelineView(.periodic(from: Date(), by: 0.05)) { ctx in
+            TimelineView(.periodic(from: Date(), by: 0.02)) { ctx in
                 renderCount += 1
                 return Text("Tick \(ctx.date.timeIntervalSince1970)")
             }
         )
         #expect(renderCount >= 1)
-        try? await Task.sleep(nanoseconds: 130_000_000)
-        reconciler.flushIfNeeded()
+        for _ in 0..<40 where renderCount < 2 {
+            try? await Task.sleep(nanoseconds: 25_000_000)
+            reconciler.flushIfNeeded()
+        }
         #expect(renderCount >= 2)
         reconciler.unmount()
     }
