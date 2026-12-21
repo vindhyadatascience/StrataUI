@@ -2714,6 +2714,9 @@ private fun TepWidgetNode.toComposeModifier(
                 decorated = decorated.border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f), glassShape)
             }
         }
+        if (!matchedGeometryID.isNullOrEmpty()) {
+            decorated = decorated.animateContentSize(animationSpec = tween(durationMillis = 220))
+        }
         if (borderColor != null && borderWidthDp != null && borderWidthDp > 0f) {
             decorated = decorated.border(borderWidthDp.dp, borderColor.resolve(colorScheme), decorationShape)
         }

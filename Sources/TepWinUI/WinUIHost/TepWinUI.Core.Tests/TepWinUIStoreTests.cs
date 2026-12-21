@@ -376,4 +376,64 @@ public sealed class TepWinUIStoreTests
         Assert.Equal("confirm", store.Nodes[33].ButtonRole);
         Assert.Equal("AccentButtonStyle", store.Nodes[33].FluentButtonStyle);
     }
+
+    [Fact]
+    public void ParsesSplitViewWindowSceneMatchedGeometryAndHostCommands()
+    {
+        var store = new TepWinUIStore();
+        const string batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 40,
+              "widget": {
+                "kind": "navigationSplitView",
+                "nativeControl": "Microsoft.UI.Xaml.Controls.NavigationView",
+                "columnVisibility": "detailOnly",
+                "sidebarWidth": 300.0
+              }
+            },
+            {
+              "op": "create",
+              "handle": 41,
+              "widget": {
+                "kind": "sheet",
+                "nativeControl": "Microsoft.UI.Xaml.Controls.ContentDialog",
+                "title": "Settings",
+                "isPresented": true,
+                "windowSceneID": "__tepui_settings__",
+                "matchedGeometryID": "ns-1:card"
+              }
+            }
+          ]
+        }
+        """;
+
+        store.ApplyMutationBatchJson(batch);
+
+        Assert.Equal("detailOnly", store.Nodes[40].ColumnVisibility);
+        Assert.Equal(300.0, store.Nodes[40].SidebarWidth);
+        Assert.Equal("__tepui_settings__", store.Nodes[41].WindowSceneID);
+        Assert.Equal("ns-1:card", store.Nodes[41].MatchedGeometryID);
+
+        var openCmd = System.Text.Json.JsonSerializer.Deserialize<TepWinUIHostCommand>(
+            """{"action":"open","id":"inspector","title":"Inspector","sessionID":7,"width":480,"height":360}""");
+        Assert.NotNull(openCmd);
+        Assert.Equal("open", openCmd!.Action);
+        Assert.Equal("inspector", openCmd.Id);
+        Assert.Equal(7UL, openCmd.SessionId);
+        Assert.Equal(480.0, openCmd.Width);
+
+        var urlCmd = System.Text.Json.JsonSerializer.Deserialize<TepWinUIHostCommand>(
+            """{"action":"openURL","url":"https://example.com"}""");
+        Assert.Equal("openURL", urlCmd!.Action);
+        Assert.Equal("https://example.com", urlCmd.Url);
+
+        var clipCmd = System.Text.Json.JsonSerializer.Deserialize<TepWinUIHostCommand>(
+            """{"action":"copyClipboard","clipboardText":"hello"}""");
+        Assert.Equal("copyClipboard", clipCmd!.Action);
+        Assert.Equal("hello", clipCmd.ClipboardText);
+    }
 }

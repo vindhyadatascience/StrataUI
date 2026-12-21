@@ -200,6 +200,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let columnVisibility: String?
     public let sidebarWidth: Double?
     public let windowSceneID: String?
+    public let matchedGeometryID: String?
 
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
@@ -360,6 +361,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.columnVisibility = p.columnVisibility
         self.sidebarWidth = p.sidebarWidth
         self.windowSceneID = p.windowSceneID
+        self.matchedGeometryID = p.matchedGeometryID
     }
 
     static func androidAcceleratorModifiers(from modifiers: EventModifiers) -> [String] {

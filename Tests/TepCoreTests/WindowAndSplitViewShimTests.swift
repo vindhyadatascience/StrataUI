@@ -394,4 +394,159 @@ struct WindowAndSplitViewShimTests {
         #expect(firstDescriptor(of: .navigationSplitView, in: backend)?.properties.columnVisibility == "all")
     }
     #endif
+
+    // MARK: - WinUI Viewport Resize, openURL, Clipboard & Remaining L1->L3 Promotions
+
+    @Test("Reconciler.setViewportSize and TepWinUISessionRegistry sync size classes, openURL, and clipboard host commands")
+    func winUIVersionViewportAndHostCommands() throws {
+        TepPlatformWindowManager.shared.reset()
+        TepPlatformWindowBridge.shared.reset()
+        defer {
+            TepPlatformWindowManager.shared.reset()
+            TepPlatformWindowBridge.shared.reset()
+            TepPlatformURLOpener.handler = nil
+        }
+
+        struct ResponsiveView: View {
+            @Environment(\.horizontalSizeClass) var hClass
+            @Environment(\.viewportSize) var vp
+            @Environment(\.openURL) var openURL
+            @Environment(\.clipboard) var clipboard
+            var body: some View {
+                VStack {
+                    Text("\(hClass == .compact ? "compact" : "regular")-\(Int(vp.width))x\(Int(vp.height))")
+                    Button("Go") { openURL(URL(string: "https://example.com")!) }
+                    Button("Copy") { clipboard.setString("copied-on-winui") }
+                }
+            }
+        }
+
+        TepWinUISessionRegistry.shared.installMultiWindowHooks()
+        let sid = TepWinUISessionRegistry.shared.createSession {
+            ResponsiveView()
+        }
+        defer { TepWinUISessionRegistry.shared.destroySession(id: sid) }
+
+        _ = TepWinUISessionRegistry.shared.drainBatchJSON(sessionID: sid)
+        let compactDiff = TepWinUISessionRegistry.shared.setViewportSizeJSON(sessionID: sid, width: 480, height: 700) ?? ""
+        #expect(compactDiff.contains("compact-480x700"))
+        #expect(TepPlatformWindowBridge.shared.frame.size.width == 480)
+
+        let regularDiff = TepWinUISessionRegistry.shared.setViewportSizeJSON(sessionID: sid, width: 1200, height: 800) ?? ""
+        #expect(regularDiff.contains("regular-1200x800"))
+
+        // Enqueue openURL & clipboard host commands
+        TepWinUISessionRegistry.shared.enqueueOpenURL(URL(string: "https://example.com/docs")!)
+        let urlCmd = TepWinUISessionRegistry.shared.popWindowCommandJSON() ?? ""
+        #expect(urlCmd.contains("\"action\":\"openURL\""))
+        #expect(urlCmd.contains("https:\\/\\/example.com\\/docs") || urlCmd.contains("https://example.com/docs"))
+
+        TepWinUISessionRegistry.shared.enqueueClipboardCopy("win-clip-42")
+        let clipCmd = TepWinUISessionRegistry.shared.popWindowCommandJSON() ?? ""
+        #expect(clipCmd.contains("\"action\":\"copyClipboard\""))
+        #expect(clipCmd.contains("win-clip-42"))
+    }
+
+    struct NamespaceAndVisualEffectView: View {
+        @Namespace private var heroNS
+        @State var tick = 0
+        var body: some View {
+            VStack {
+                Text("Hero \(tick)")
+                    .matchedGeometryEffect(id: "badge", in: heroNS)
+                    .visualEffect { content, proxy in
+                        content
+                            .opacity(proxy.size.width > 500 ? 0.85 : 0.5)
+                            .scaleEffect(1.25)
+                            .offset(x: 10, y: -4)
+                            .blur(radius: 2)
+                    }
+                Button("Tick") { tick += 1 }
+            }
+        }
+    }
+
+    @Test("@Namespace persists ID across re-renders, .matchedGeometryEffect wires ID, and .visualEffect applies live transforms")
+    func namespaceMatchedGeometryAndVisualEffect() {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.setViewportSize(CGSize(width: 900, height: 600))
+        reconciler.mount(NamespaceAndVisualEffectView())
+
+        let firstHero = backend.widgets.values.first { $0.descriptor.kind == .text && ($0.descriptor.properties.text?.hasPrefix("Hero") ?? false) }?.descriptor
+        let firstID = firstHero?.properties.matchedGeometryID
+        #expect(firstID != nil)
+        #expect(firstID?.hasSuffix(":badge") == true)
+        #expect(firstHero?.properties.opacity == 0.85)
+        #expect(firstHero?.properties.scaleX == 1.25)
+        #expect(firstHero?.properties.offsetX == 10)
+        #expect(firstHero?.properties.offsetY == -4)
+        #expect(firstHero?.properties.blurRadius == 2)
+
+        // Mutate @State and confirm @Namespace keeps the exact same stable UUID across re-renders!
+        let tickBtn = buttonHandle(titled: "Tick", in: backend)!
+        backend.tap(tickBtn)
+        let secondHero = backend.widgets.values.first { $0.descriptor.kind == .text && $0.descriptor.properties.text == "Hero 1" }?.descriptor
+        #expect(secondHero?.properties.matchedGeometryID == firstID)
+    }
+
+    struct SampleTextDocument: FileDocument {
+        static let readableContentTypes: [UTType] = [.plainText]
+        var text: String
+        init(text: String = "Initial Doc") { self.text = text }
+        init(configuration: ReadConfiguration) throws {
+            self.text = configuration.file.regularFileContents.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        }
+        func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+            FileWrapper(regularFileWithContents: Data(text.utf8))
+        }
+    }
+
+    struct DocAndMenuBarApp: App {
+        var body: some Scene {
+            DocumentGroup(newDocument: { SampleTextDocument() }) { config in
+                Text(config.document.text)
+            }
+            MenuBarExtra("Status", systemImage: "star.fill") {
+                Button("Quick Ping") {}
+            }
+        }
+    }
+
+    @Test("DocumentGroup mounts editor with File Open/Save commands and MenuBarExtra mounts as live command menu")
+    func documentGroupAndMenuBarExtraScenes() {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(app: DocAndMenuBarApp())
+
+        #expect(hasText("Initial Doc", in: backend))
+        #expect(buttonHandle(titled: "Open...", in: backend) != nil)
+        #expect(buttonHandle(titled: "Save", in: backend) != nil)
+        #expect(buttonHandle(titled: "Quick Ping", in: backend) != nil)
+        #expect(descriptors(in: backend).contains { $0.kind == .menu && $0.properties.title == "Status" && $0.properties.isCommandMenu == true })
+    }
+
+    @Test("PhaseAnimator advances phases on trigger change")
+    func phaseAnimatorAdvancesOnTrigger() {
+        struct TriggeredPhaseView: View {
+            @State var trigger = 0
+            var body: some View {
+                VStack {
+                    PhaseAnimator(["idle", "pulse", "settle"], trigger: trigger) { phase in
+                        Text("Phase: \(phase)")
+                    }
+                    Button("Go") { trigger += 1 }
+                }
+            }
+        }
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(TriggeredPhaseView())
+
+        #expect(hasText("Phase: idle", in: backend))
+        let goBtn = buttonHandle(titled: "Go", in: backend)!
+        backend.tap(goBtn)
+        #expect(hasText("Phase: pulse", in: backend))
+    }
 }

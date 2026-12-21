@@ -849,10 +849,10 @@ extension TupleScene: _SceneContentProvider {
 }
 
 @MainActor
-private protocol _PrimaryWindowScene {}
+protocol _PrimaryWindowScene {}
 
 @MainActor
-private protocol _SceneTitleProvider {
+protocol _SceneTitleProvider {
     func _extractPrimarySceneTitle() -> String?
 }
 

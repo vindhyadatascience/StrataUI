@@ -134,6 +134,9 @@ public enum GTK4StyleRenderer {
                 declarations.append("border-radius: 16px;")
             }
         }
+        if let matchedID = properties.matchedGeometryID, !matchedID.isEmpty {
+            declarations.append("transition: all 220ms ease;")
+        }
 
         let cls = cssClass(for: handle)
         var blocks: [String] = []

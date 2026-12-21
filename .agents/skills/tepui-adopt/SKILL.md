@@ -172,7 +172,8 @@ Do **not** attempt a big-bang rewrite. Follow this phased sequence:
    - Host individual TepUI screens directly inside existing Jetpack Compose routes via `TepComposeHost(sessionFactory = "tepui_app_create_android_session")` (or per-screen factory symbols).
    - Migrate screen-by-screen or tab-by-tab until the entire UI runs from one shared SwiftUI codebase, then retire duplicated Skip UI branches.
 5. **Expand to Windows & Linux desktop.**
-   - Wire the same `ContentView()` into `TepWinUISessionRegistry` (WinUI 3) and `TepGTK` (GTK4 + libadwaita), adding `NavigationSplitView` / `.commands` / `Table` or `TepAdaptive` where desktop density helps.
+   - Wire the same `ContentView()` (or `AppSceneView(MyApp())`) into `TepWinUISessionRegistry` (WinUI 3) and `TepGTK` (GTK4 + libadwaita), adding `NavigationSplitView` / `.commands` / `Table` or `TepAdaptive` where desktop density helps.
+   - On Windows, subclass `TepWinUIApplication` (overriding `NativeLibraryName` if your DLL is not named `TepApp.dll`) or run `TepWinUI.Launcher.exe --dll MyAppBridge.dll --entry tepui_app_create_winui_session`. `TepWinUIApplication.OpenSessionWindow` automatically wires live window resize (`@Environment(\.viewportSize)` & size classes), theme sync (`@Environment(\.colorScheme)`), native multi-window (`Window` / `Settings` / `openWindow`), `openURL` (`Windows.System.Launcher`), and Windows Clipboard.
 
 ---
 

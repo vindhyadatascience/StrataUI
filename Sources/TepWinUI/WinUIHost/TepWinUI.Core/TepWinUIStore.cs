@@ -146,7 +146,8 @@ public sealed record TepWinUIWidgetNode(
     bool GlassEffect = false,
     string? ColumnVisibility = null,
     double? SidebarWidth = null,
-    string? WindowSceneID = null
+    string? WindowSceneID = null,
+    string? MatchedGeometryID = null
 )
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
@@ -438,7 +439,8 @@ public sealed class TepWinUIStore
             GlassEffect: GetBool(el, "glassEffect") ?? false,
             ColumnVisibility: GetString(el, "columnVisibility"),
             SidebarWidth: GetDouble(el, "sidebarWidth"),
-            WindowSceneID: GetString(el, "windowSceneID")
+            WindowSceneID: GetString(el, "windowSceneID"),
+            MatchedGeometryID: GetString(el, "matchedGeometryID")
         );
     }
 

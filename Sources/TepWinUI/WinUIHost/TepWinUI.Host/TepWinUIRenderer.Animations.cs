@@ -31,7 +31,10 @@ public sealed partial class TepWinUIRenderer
         return name.StartsWith("spring") || name.StartsWith("bouncy") ? TimeSpan.FromSeconds(0.5) : TimeSpan.FromSeconds(0.35);
     }
 
-    private string? EffectiveAnimation(TepWinUIWidgetNode node) => node.AnimationName ?? _store.BatchAnimationName;
+    private string? EffectiveAnimation(TepWinUIWidgetNode node) =>
+        node.AnimationName
+        ?? _store.BatchAnimationName
+        ?? (string.IsNullOrEmpty(node.MatchedGeometryID) ? null : "easeInOut");
 
     /// <summary>
     /// Before a node's properties change: under an animation (its own .animation or the batch's

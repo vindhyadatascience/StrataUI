@@ -18,25 +18,76 @@ public final class TepWinUISessionRegistry {
     }
 
     public struct AuxiliaryWindowCommand: Encodable, Sendable {
-        public let action: String // "open" or "dismiss"
+        public let action: String // "open", "dismiss", "openURL", or "copyClipboard"
         public let id: String
         public let title: String?
         public let kind: String?
         public let sessionID: UInt64?
         public let width: Double?
         public let height: Double?
+        public let url: String?
+        public let clipboardText: String?
+
+        public init(
+            action: String,
+            id: String = "",
+            title: String? = nil,
+            kind: String? = nil,
+            sessionID: UInt64? = nil,
+            width: Double? = nil,
+            height: Double? = nil,
+            url: String? = nil,
+            clipboardText: String? = nil
+        ) {
+            self.action = action
+            self.id = id
+            self.title = title
+            self.kind = kind
+            self.sessionID = sessionID
+            self.width = width
+            self.height = height
+            self.url = url
+            self.clipboardText = clipboardText
+        }
+    }
+
+    @MainActor
+    private final class WinUIBridgedClipboard: TepClipboard {
+        private var cached: String?
+        private weak var registry: TepWinUISessionRegistry?
+
+        init(registry: TepWinUISessionRegistry) {
+            self.registry = registry
+        }
+
+        func setString(_ value: String) {
+            cached = value
+            InMemoryClipboard.shared.setString(value)
+            registry?.enqueueClipboardCopy(value)
+        }
+
+        func getString() -> String? {
+            cached ?? InMemoryClipboard.shared.getString()
+        }
     }
 
     private var nextID: UInt64 = 1
     private var sessions: [UInt64: Session] = [:]
     private var auxiliarySessionByWindowID: [String: UInt64] = [:]
     private var pendingWindowCommands: [AuxiliaryWindowCommand] = []
+    private var hostCommandsEnabled: Bool = false
 
     private init() {}
 
-    /// Installs `TepPlatformWindowManager` hooks so SwiftUI `openWindow(id:)`,
-    /// `Settings`, and `dismissWindow(id:)` spawn and close independent WinUI 3 sessions.
+    /// Installs `TepPlatformWindowManager`, `TepPlatformURLOpener`, and clipboard host command hooks
+    /// so SwiftUI `openWindow(id:)`, `Settings`, `dismissWindow(id:)`, `Link`/`openURL`, and
+    /// clipboard writes bridge natively into the WinUI 3 host.
     public func installMultiWindowHooks() {
+        hostCommandsEnabled = true
+        TepPlatformURLOpener.handler = { [weak self] url in
+            self?.enqueueOpenURL(url)
+            return true
+        }
         TepPlatformWindowManager.shared.onOpenWindow = { [weak self] request in
             guard let self else { return false }
             if let existingSessionID = self.auxiliarySessionByWindowID[request.id],
@@ -74,15 +125,27 @@ public final class TepWinUISessionRegistry {
             self.pendingWindowCommands.append(AuxiliaryWindowCommand(
                 action: "dismiss",
                 id: id,
-                title: nil,
-                kind: nil,
-                sessionID: sessionID,
-                width: nil,
-                height: nil
+                sessionID: sessionID
             ))
             self.destroySession(id: sessionID)
             return true
         }
+    }
+
+    public func enqueueOpenURL(_ url: URL) {
+        guard hostCommandsEnabled else { return }
+        pendingWindowCommands.append(AuxiliaryWindowCommand(
+            action: "openURL",
+            url: url.absoluteString
+        ))
+    }
+
+    public func enqueueClipboardCopy(_ text: String) {
+        guard hostCommandsEnabled else { return }
+        pendingWindowCommands.append(AuxiliaryWindowCommand(
+            action: "copyClipboard",
+            clipboardText: text
+        ))
     }
 
     public func popWindowCommandJSON() -> String? {
@@ -98,8 +161,15 @@ public final class TepWinUISessionRegistry {
     ) -> UInt64 {
         let id = nextID
         nextID += 1
+        var env = environment
+        if hostCommandsEnabled {
+            env.openURL = OpenURLAction { [weak self] url in
+                self?.enqueueOpenURL(url)
+            }
+            env.clipboard = WinUIBridgedClipboard(registry: self)
+        }
         let backend = WinUI3Backend()
-        let reconciler = Reconciler(backend: backend, environment: environment)
+        let reconciler = Reconciler(backend: backend, environment: env)
         reconciler.mount(rootView())
         sessions[id] = Session(id: id, backend: backend, reconciler: reconciler)
         return id
@@ -167,6 +237,17 @@ public final class TepWinUISessionRegistry {
         return json
     }
 
+    public func setViewportSizeJSON(sessionID: UInt64, width: Double, height: Double) -> String? {
+        guard let session = sessions[sessionID] else { return nil }
+        TepUIThread.drainMainQueue()
+        session.reconciler.setViewportSize(CGSize(width: width, height: height))
+        guard let data = try? session.backend.drainEncodedBatchJSON(),
+              let json = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return json
+    }
+
     public func destroySession(id: UInt64) {
         if let session = sessions.removeValue(forKey: id) {
             session.reconciler.unmount()
@@ -221,6 +302,22 @@ public func tepui_winui_set_color_scheme(
         TepWinUISessionRegistry.shared.setColorSchemeJSON(
             sessionID: sessionID,
             isDark: isDark != 0
+        )
+    } ?? nil
+    return diff.map(allocateWinUICString)
+}
+
+@_cdecl("tepui_winui_set_viewport_size")
+public func tepui_winui_set_viewport_size(
+    _ sessionID: UInt64,
+    _ width: Double,
+    _ height: Double
+) -> UnsafeMutablePointer<CChar>? {
+    let diff: String? = TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.setViewportSizeJSON(
+            sessionID: sessionID,
+            width: width,
+            height: height
         )
     } ?? nil
     return diff.map(allocateWinUICString)

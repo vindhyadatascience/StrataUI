@@ -1,6 +1,6 @@
 # TepUI Cross-Platform Compatibility Matrix (Theoretical × Empirical)
 
-> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-21 00:57 UTC**.
+> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-21 01:21 UTC**.
 >
 > **How to read this report:** TepUI tracks compatibility on **two complementary axes**:
 > 1. **Theoretical Surface Coverage** — all 165 canonical SwiftUI types, property wrappers, modifiers, scenes, and services in `Tools/compatibility/swiftui-surface.json`, objectively graded **L0–L4** per backend by introspecting `TepCore`, `TepGTK`, `TepAndroid`, `TepWinUI`, and `docs/conformance/*.md`.
@@ -21,9 +21,9 @@
 | Platform | Theoretical ≥L1 (Compiles) | Theoretical ≥L3 (Native) | Theoretical L4 (Harness) | Empirical ≥L1 (Weighted) | Empirical ≥L3 (Weighted) | Empirical L4 (Weighted) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Apple SwiftUI** (macOS/iOS) | 100.0% | 100.0% | 100.0% | **100.0%** | **100.0%** | **100.0%** |
-| **Linux** (GTK4 + libadwaita) | 100.0% | 95.8% | 46.7% | **100.0%** | **99.8%** | **84.8%** |
-| **Windows** (WinUI 3) | 100.0% | 95.8% | 46.7% | **100.0%** | **99.8%** | **84.8%** |
-| **Android** (Jetpack Compose M3) | 100.0% | 95.8% | 46.7% | **100.0%** | **99.8%** | **84.8%** |
+| **Linux** (GTK4 + libadwaita) | 100.0% | 99.4% | 46.7% | **100.0%** | **100.0%** | **84.8%** |
+| **Windows** (WinUI 3) | 100.0% | 99.4% | 46.7% | **100.0%** | **100.0%** | **84.8%** |
+| **Android** (Jetpack Compose M3) | 100.0% | 99.4% | 46.7% | **100.0%** | **100.0%** | **84.8%** |
 
 *Empirical weights derived from **4,426 SwiftUI call sites** across **15 apps** (**449 Swift files**, **365 portable** without Apple-proprietary framework imports).*
 
@@ -31,14 +31,14 @@
 
 | Domain | Symbols | GTK4 ≥L1 / ≥L3 / L4 | WinUI 3 ≥L1 / ≥L3 / L4 | Compose M3 ≥L1 / ≥L3 / L4 | L0 Missing |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **App & Scenes** | 12 | 12 / 10 / 5 | 12 / 10 / 5 | 12 / 10 / 5 | 0 |
-| **State & Data Flow** | 19 | 19 / 18 / 3 | 19 / 18 / 3 | 19 / 18 / 3 | 0 |
+| **App & Scenes** | 12 | 12 / 12 / 5 | 12 / 12 / 5 | 12 / 12 / 5 | 0 |
+| **State & Data Flow** | 19 | 19 / 19 / 3 | 19 / 19 / 3 | 19 / 19 / 3 | 0 |
 | **Layout & Geometry** | 25 | 25 / 25 / 13 | 25 / 25 / 13 | 25 / 25 / 13 | 0 |
 | **Structural Containers** | 14 | 14 / 14 / 8 | 14 / 14 / 8 | 14 / 14 / 8 | 0 |
 | **Navigation & Chrome** | 16 | 16 / 16 / 11 | 16 / 16 / 11 | 16 / 16 / 11 | 0 |
 | **Presentations & Menus** | 10 | 10 / 10 / 7 | 10 / 10 / 7 | 10 / 10 / 7 | 0 |
 | **Controls & Inputs** | 18 | 18 / 18 / 7 | 18 / 18 / 7 | 18 / 18 / 7 | 0 |
-| **Drawing, Media & Animation** | 16 | 16 / 13 / 7 | 16 / 13 / 7 | 16 / 13 / 7 | 0 |
+| **Drawing, Media & Animation** | 16 | 16 / 16 / 7 | 16 / 16 / 7 | 16 / 16 / 7 | 0 |
 | **Styling & Modifiers** | 19 | 19 / 19 / 12 | 19 / 19 / 12 | 19 / 19 / 12 | 0 |
 | **Accessibility, Input & Services** | 16 | 16 / 15 / 4 | 16 / 15 / 4 | 16 / 15 / 4 | 0 |
 
@@ -98,7 +98,6 @@
 
 | Symbol | Apps | Calls | GTK4 | WinUI 3 | Compose M3 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| `@Namespace` | 2 | 9 | L1 | L1 | L1 |
 
 ### 5.3 Top Live `swiftc` Error Clusters on Portable Subsets
 
@@ -152,9 +151,9 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | App & Scenes | `App` | protocol | L4 | L4 | L4 | L4 |
 | App & Scenes | `WindowGroup` | scene | L4 | L4 | L4 | L4 |
 | App & Scenes | `Settings` | scene | L4 | L3 | L3 | L3 |
-| App & Scenes | `DocumentGroup` | scene | L4 | L1 | L1 | L1 |
+| App & Scenes | `DocumentGroup` | scene | L4 | L3 | L3 | L3 |
 | App & Scenes | `Window` | scene | L4 | L3 | L3 | L3 |
-| App & Scenes | `MenuBarExtra` | scene | L4 | L1 | L1 | L1 |
+| App & Scenes | `MenuBarExtra` | scene | L4 | L3 | L3 | L3 |
 | App & Scenes | `Commands` | protocol | L4 | L4 | L4 | L4 |
 | App & Scenes | `CommandMenu` | scene | L4 | L4 | L4 | L4 |
 | App & Scenes | `CommandGroup` | scene | L4 | L4 | L4 | L4 |
@@ -173,7 +172,7 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | State & Data Flow | `@FocusState` | propertyWrapper | L4 | L3 | L3 | L3 |
 | State & Data Flow | `@FocusedValue` | propertyWrapper | L4 | L3 | L3 | L3 |
 | State & Data Flow | `@FocusedBinding` | propertyWrapper | L4 | L3 | L3 | L3 |
-| State & Data Flow | `@Namespace` | propertyWrapper | L4 | L1 | L1 | L1 |
+| State & Data Flow | `@Namespace` | propertyWrapper | L4 | L3 | L3 | L3 |
 | State & Data Flow | `PreferenceKey` | protocol | L4 | L3 | L3 | L3 |
 | State & Data Flow | `.task` | modifier | L4 | L3 | L3 | L3 |
 | State & Data Flow | `.onAppear` | modifier | L4 | L3 | L3 | L3 |
@@ -275,9 +274,9 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Drawing, Media & Animation | `TimelineView` | view | L4 | L3 | L3 | L3 |
 | Drawing, Media & Animation | `withAnimation / .animation` | modifier | L4 | L4 | L4 | L4 |
 | Drawing, Media & Animation | `.transition / AnyTransition` | modifier | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `PhaseAnimator / KeyframeAnimator` | view | L4 | L1 | L1 | L1 |
-| Drawing, Media & Animation | `.matchedGeometryEffect` | modifier | L4 | L1 | L1 | L1 |
-| Drawing, Media & Animation | `.visualEffect / .scrollTransition` | modifier | L4 | L1 | L1 | L1 |
+| Drawing, Media & Animation | `PhaseAnimator / KeyframeAnimator` | view | L4 | L3 | L3 | L3 |
+| Drawing, Media & Animation | `.matchedGeometryEffect` | modifier | L4 | L3 | L3 | L3 |
+| Drawing, Media & Animation | `.visualEffect / .scrollTransition` | modifier | L4 | L3 | L3 | L3 |
 | Drawing, Media & Animation | `ImageRenderer` | class | L4 | L3 | L3 | L3 |
 | Styling & Modifiers | `.font / Font` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `.foregroundStyle / .foregroundColor` | modifier | L4 | L4 | L4 | L4 |

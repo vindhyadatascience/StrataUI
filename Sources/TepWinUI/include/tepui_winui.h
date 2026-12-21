@@ -35,6 +35,11 @@ char *tepui_winui_dispatch_event(uint64_t session_id, const char *event_json);
 /// Caller must free non-NULL return values with `tepui_winui_string_free`.
 char *tepui_winui_set_color_scheme(uint64_t session_id, int32_t is_dark);
 
+/// Updates the session's live `@Environment(\.viewportSize)` and adaptive size classes
+/// when the WinUI 3 window resizes, returning any resulting diff batch JSON.
+/// Caller must free non-NULL return values with `tepui_winui_string_free`.
+char *tepui_winui_set_viewport_size(uint64_t session_id, double width, double height);
+
 /// Tears down the Swift reconciler session and frees associated native resources.
 void tepui_winui_destroy_session(uint64_t session_id);
 

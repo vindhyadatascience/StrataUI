@@ -61,6 +61,34 @@ public final class Reconciler {
         }
     }
 
+    /// Dynamically updates `@Environment(\.viewportSize)` along with adaptive horizontal/vertical
+    /// size classes and `TepPlatformWindowBridge.shared.frame` whenever the host window resizes,
+    /// keeping `GeometryReader`, `.containerRelativeFrame`, and `AdaptiveShell` in sync without
+    /// losing `@State`.
+    public func setViewportSize(_ size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let horizontal: UserInterfaceSizeClass = size.width < 600 ? .compact : .regular
+        let vertical: UserInterfaceSizeClass = size.height < 500 ? .compact : .regular
+        let sizeChanged = abs(rootEnvironment.viewportSize.width - size.width) > 0.5
+            || abs(rootEnvironment.viewportSize.height - size.height) > 0.5
+        let classChanged = rootEnvironment.horizontalSizeClass != horizontal
+            || rootEnvironment.verticalSizeClass != vertical
+        guard sizeChanged || classChanged else { return }
+
+        rootEnvironment.viewportSize = size
+        rootEnvironment.horizontalSizeClass = horizontal
+        rootEnvironment.verticalSizeClass = vertical
+        var frame = TepPlatformWindowBridge.shared.frame
+        frame.size = size
+        TepPlatformWindowBridge.shared.frame = frame
+
+        if let rootNode {
+            rootNode.environment = rootEnvironment
+            rootNode.markDirty()
+            flushIfNeeded()
+        }
+    }
+
     /// Mounts a root SwiftUI view onto the backend, creating its live native widget tree.
     public func mount<V: View>(_ rootView: V) {
         if let existing = rootNode {
@@ -504,6 +532,7 @@ public struct ModifierContext {
     public var blurRadius: Double?
     public var glassEffect: Bool?
     public var sidebarWidth: Double?
+    public var matchedGeometryID: String?
 
     public init() {}
 
@@ -577,5 +606,6 @@ public struct ModifierContext {
         if let blurRadius { properties.blurRadius = blurRadius }
         if let glassEffect { properties.glassEffect = glassEffect }
         if let sidebarWidth { properties.sidebarWidth = sidebarWidth }
+        if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
     }
 }

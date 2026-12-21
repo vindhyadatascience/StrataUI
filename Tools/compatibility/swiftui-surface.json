@@ -52,7 +52,11 @@
       "symbol": "DocumentGroup",
       "domain": "App & Scenes",
       "kind": "scene",
-      "core_regex": "struct DocumentGroup\\b"
+      "core_regex": "struct DocumentGroup\\b",
+      "wire_prop": "hostsCommandMenus",
+      "gtk_regex": "\\bhostsCommandMenus\\b",
+      "android_regex": "\\bTepCommandMenuBarItem\\b",
+      "winui_regex": "\\bCreateCommandMenuHost\\b"
     },
     {
       "symbol": "Window",
@@ -68,7 +72,11 @@
       "symbol": "MenuBarExtra",
       "domain": "App & Scenes",
       "kind": "scene",
-      "core_regex": "struct MenuBarExtra\\b"
+      "core_regex": "struct MenuBarExtra\\b",
+      "wire_prop": "isCommandMenu",
+      "gtk_regex": "\\bisCommandMenu\\b",
+      "android_regex": "\\bcommandMenuRole\\b",
+      "winui_regex": "\\bCommandMenuRole\\b"
     },
     {
       "symbol": "Commands",
@@ -218,7 +226,8 @@
       "symbol": "@Namespace",
       "domain": "State & Data Flow",
       "kind": "propertyWrapper",
-      "core_regex": "struct Namespace\\b"
+      "core_regex": "struct Namespace\\b",
+      "pure_core_l3": true
     },
     {
       "symbol": "PreferenceKey",
@@ -999,19 +1008,25 @@
       "symbol": "PhaseAnimator / KeyframeAnimator",
       "domain": "Drawing, Media & Animation",
       "kind": "view",
-      "core_regex": "struct PhaseAnimator<"
+      "core_regex": "struct PhaseAnimator<",
+      "pure_core_l3": true
     },
     {
       "symbol": ".matchedGeometryEffect",
       "domain": "Drawing, Media & Animation",
       "kind": "modifier",
-      "core_regex": "func matchedGeometryEffect<"
+      "core_regex": "func matchedGeometryEffect<",
+      "wire_prop": "matchedGeometryID",
+      "gtk_regex": "\\bmatchedGeometryID\\b",
+      "android_regex": "\\bmatchedGeometryID\\b",
+      "winui_regex": "\\bMatchedGeometryID\\b"
     },
     {
       "symbol": ".visualEffect / .scrollTransition",
       "domain": "Drawing, Media & Animation",
       "kind": "modifier",
-      "core_regex": "func visualEffect\\("
+      "core_regex": "func visualEffect\\(",
+      "pure_core_l3": true
     },
     {
       "symbol": "ImageRenderer",

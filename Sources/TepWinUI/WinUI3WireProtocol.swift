@@ -116,6 +116,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let columnVisibility: String?
     public let sidebarWidth: Double?
     public let windowSceneID: String?
+    public let matchedGeometryID: String?
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
@@ -360,6 +361,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.columnVisibility = p.columnVisibility
         self.sidebarWidth = p.sidebarWidth
         self.windowSceneID = p.windowSceneID
+        self.matchedGeometryID = p.matchedGeometryID
     }
 
     static func wireAlignment(_ a: HorizontalAlignment) -> String {

@@ -258,8 +258,58 @@ public struct DocumentGroup<Document, Content: View>: Scene {
     }
 }
 
-private struct _DocumentGroupHostView<Document, Content: View>: View {
+extension DocumentGroup: _SceneContentProvider, _PrimaryWindowScene, _SceneTitleProvider {
+    func _extractPrimarySceneView() -> AnyView? {
+        makeRoot()
+    }
+
+    func _extractPrimarySceneTitle() -> String? {
+        title.isEmpty ? nil : title
+    }
+
+    func _collectScenes(into collected: inout _CollectedScenes) {
+        if collected.primaryView == nil || !collected.primaryIsWindowGroup {
+            collected.primaryView = makeRoot()
+            collected.primaryIsWindowGroup = true
+        }
+        let openSaveMenu = CommandMenuDescriptor(
+            title: CommandGroupPlacement.newItem.menuTitle,
+            items: [
+                MenuCommandItem(title: "Open...", shortcut: KeyboardShortcutDescriptor(key: "o", modifiers: .command), role: "documentOpen"),
+                MenuCommandItem(title: "Save", shortcut: KeyboardShortcutDescriptor(key: "s", modifiers: .command), role: "documentSave"),
+            ],
+            placement: .saveItem,
+            content: AnyView(
+                VStack {
+                    Button("Open...") {
+                        TepDocumentCommandBridge.shared.requestOpen()
+                    }
+                    .keyboardShortcut("o", modifiers: .command)
+                    Button("Save") {
+                        TepDocumentCommandBridge.shared.requestSave()
+                    }
+                    .keyboardShortcut("s", modifiers: .command)
+                }
+            )
+        )
+        collected.primaryCommandMenus.append(openSaveMenu)
+    }
+}
+
+@MainActor
+final class TepDocumentCommandBridge {
+    static let shared = TepDocumentCommandBridge()
+    var onOpen: (@MainActor () -> Void)?
+    var onSave: (@MainActor () -> Void)?
+    private init() {}
+    func requestOpen() { onOpen?() }
+    func requestSave() { onSave?() }
+}
+
+private struct _DocumentGroupHostView<Document: FileDocument, Content: View>: View {
     @State private var document: Document
+    @State private var fileURL: URL?
+    @Environment(\.fileDialogHandler) private var fileDialogHandler
     let isEditable: Bool
     let editor: @MainActor (FileDocumentConfiguration<Document>) -> Content
 
@@ -269,12 +319,47 @@ private struct _DocumentGroupHostView<Document, Content: View>: View {
         editor: @escaping @MainActor (FileDocumentConfiguration<Document>) -> Content
     ) {
         self._document = State(initialValue: initialDocument())
+        self._fileURL = State(initialValue: nil)
         self.isEditable = isEditable
         self.editor = editor
     }
 
     var body: some View {
-        editor(FileDocumentConfiguration(document: $document, fileURL: nil, isEditable: isEditable))
+        let handler = fileDialogHandler
+        let docBinding = $document
+        let urlBinding = $fileURL
+        return editor(FileDocumentConfiguration(document: $document, fileURL: fileURL, isEditable: isEditable))
+            .onAppear {
+                TepDocumentCommandBridge.shared.onOpen = {
+                    guard let handler else { return }
+                    let result = handler.present(
+                        FileDialogRequest(mode: .open, allowedContentTypes: Document.readableContentTypes)
+                    )
+                    if case .success(let url) = result {
+                        urlBinding.wrappedValue = url
+                    }
+                }
+                TepDocumentCommandBridge.shared.onSave = {
+                    guard let handler else { return }
+                    let result = handler.present(
+                        FileDialogRequest(
+                            mode: .save,
+                            allowedContentTypes: Document.writableContentTypes,
+                            defaultFilename: urlBinding.wrappedValue?.lastPathComponent ?? "Untitled"
+                        )
+                    )
+                    if case .success(let url) = result,
+                       let wrapper = try? docBinding.wrappedValue.fileWrapper(
+                           configuration: FileDocumentWriteConfiguration(
+                               contentType: Document.writableContentTypes.first ?? .data
+                           )
+                       ),
+                       let data = wrapper.regularFileContents {
+                        try? data.write(to: url)
+                        urlBinding.wrappedValue = url
+                    }
+                }
+            }
     }
 }
 
@@ -344,6 +429,46 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene {
     nonisolated public func menuBarExtraStyle<S: MenuBarExtraStyle>(_ style: S) -> Self {
         _ = style
         return self
+    }
+}
+
+extension MenuBarExtra: _SceneContentProvider, _SceneTitleProvider {
+    func _extractPrimarySceneView() -> AnyView? {
+        AnyView(content)
+    }
+
+    func _extractPrimarySceneTitle() -> String? {
+        title.isEmpty ? nil : title
+    }
+
+    func _collectScenes(into collected: inout _CollectedScenes) {
+        let menuTitle = title.isEmpty ? "MenuBarExtra" : title
+        let menuView = AnyView(content)
+        let entries = _extractEntries(from: content)
+        let items = entries.compactMap { entry -> MenuCommandItem? in
+            guard !entry.title.isEmpty else { return nil }
+            return MenuCommandItem(title: entry.title)
+        }
+        collected.primaryCommandMenus.append(
+            CommandMenuDescriptor(
+                title: menuTitle,
+                items: items,
+                placement: nil,
+                content: menuView
+            )
+        )
+        let sceneID = "menubar-extra-\(menuTitle)"
+        collected.auxiliaryByID[sceneID] = _AuxiliarySceneRegistration(
+            id: sceneID,
+            title: menuTitle,
+            kind: "menuBarExtra",
+            defaultWidth: 320,
+            defaultHeight: 280,
+            makeView: { menuView }
+        )
+        if collected.primaryView == nil {
+            collected.primaryView = menuView
+        }
     }
 }
 

@@ -247,6 +247,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var sidebarWidth: Double?
     /// Scene identifier for an auxiliary `Window(id:)` / `Settings` presentation.
     public var windowSceneID: String?
+    /// Shared geometry transition group identifier from `.matchedGeometryEffect(id:in:)`.
+    public var matchedGeometryID: String?
 
     public init() {}
 }

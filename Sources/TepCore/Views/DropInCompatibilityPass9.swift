@@ -1703,49 +1703,90 @@ public struct _ContainerRelativeFrameView<Content: View>: _BuiltinView {
     }
 }
 
-public protocol VisualEffect: Sendable {}
+public protocol VisualEffect: Sendable {
+    var _recordedOpacity: Double? { get }
+    var _recordedScaleX: Double? { get }
+    var _recordedScaleY: Double? { get }
+    var _recordedOffsetX: Double? { get }
+    var _recordedOffsetY: Double? { get }
+    var _recordedBlurRadius: Double? { get }
+    var _recordedRotationDegrees: Double? { get }
+}
+
+public extension VisualEffect {
+    var _recordedOpacity: Double? { nil }
+    var _recordedScaleX: Double? { nil }
+    var _recordedScaleY: Double? { nil }
+    var _recordedOffsetX: Double? { nil }
+    var _recordedOffsetY: Double? { nil }
+    var _recordedBlurRadius: Double? { nil }
+    var _recordedRotationDegrees: Double? { nil }
+}
 
 public struct EmptyVisualEffect: VisualEffect, Sendable {
+    public var _recordedOpacity: Double?
+    public var _recordedScaleX: Double?
+    public var _recordedScaleY: Double?
+    public var _recordedOffsetX: Double?
+    public var _recordedOffsetY: Double?
+    public var _recordedBlurRadius: Double?
+    public var _recordedRotationDegrees: Double?
+
     nonisolated public init() {}
 
     nonisolated public func opacity(_ opacity: Double) -> EmptyVisualEffect {
-        _ = opacity
-        return self
+        var copy = self
+        copy._recordedOpacity = opacity
+        return copy
     }
 
     nonisolated public func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> EmptyVisualEffect {
-        _ = (s, anchor)
-        return self
+        _ = anchor
+        var copy = self
+        copy._recordedScaleX = Double(s)
+        copy._recordedScaleY = Double(s)
+        return copy
     }
 
     nonisolated public func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> EmptyVisualEffect {
-        _ = (x, y, anchor)
-        return self
+        _ = anchor
+        var copy = self
+        copy._recordedScaleX = Double(x)
+        copy._recordedScaleY = Double(y)
+        return copy
     }
 
     nonisolated public func scaleEffect(_ scale: CGSize, anchor: UnitPoint = .center) -> EmptyVisualEffect {
-        _ = (scale, anchor)
-        return self
+        _ = anchor
+        var copy = self
+        copy._recordedScaleX = Double(scale.width)
+        copy._recordedScaleY = Double(scale.height)
+        return copy
     }
 
     nonisolated public func offset(x: CGFloat = 0, y: CGFloat = 0) -> EmptyVisualEffect {
-        _ = (x, y)
-        return self
+        var copy = self
+        copy._recordedOffsetX = (copy._recordedOffsetX ?? 0) + Double(x)
+        copy._recordedOffsetY = (copy._recordedOffsetY ?? 0) + Double(y)
+        return copy
     }
 
     nonisolated public func offset(_ offset: CGSize) -> EmptyVisualEffect {
-        _ = offset
-        return self
+        self.offset(x: offset.width, y: offset.height)
     }
 
     nonisolated public func blur(radius: CGFloat, opaque: Bool = false) -> EmptyVisualEffect {
-        _ = (radius, opaque)
-        return self
+        _ = opaque
+        var copy = self
+        copy._recordedBlurRadius = Double(radius)
+        return copy
     }
 
     nonisolated public func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> EmptyVisualEffect {
-        _ = (angle, anchor)
-        return self
+        _ = anchor
+        var copy = self
+        copy._recordedRotationDegrees = angle.degrees
+        return copy
     }
 
     nonisolated public func rotation3DEffect(
@@ -1755,8 +1796,10 @@ public struct EmptyVisualEffect: VisualEffect, Sendable {
         anchorZ: CGFloat = 0,
         perspective: CGFloat = 1
     ) -> EmptyVisualEffect {
-        _ = (angle, axis, anchor, anchorZ, perspective)
-        return self
+        _ = (axis, anchor, anchorZ, perspective)
+        var copy = self
+        copy._recordedRotationDegrees = angle.degrees
+        return copy
     }
 
     nonisolated public func saturation(_ amount: Double) -> EmptyVisualEffect {
@@ -1889,6 +1932,43 @@ public extension ScrollTargetBehavior where Self == ViewAlignedScrollTargetBehav
     }
 }
 
+public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) let content: Content
+    let evaluate: @Sendable (GeometryProxy) -> any VisualEffect
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let proxy = GeometryProxy(size: environment.viewportSize)
+        let resolved = evaluate(proxy)
+        var nextModifiers = modifiers
+        if let op = resolved._recordedOpacity { nextModifiers.opacity = op }
+        if let sx = resolved._recordedScaleX { nextModifiers.scaleX = sx }
+        if let sy = resolved._recordedScaleY { nextModifiers.scaleY = sy }
+        if let ox = resolved._recordedOffsetX { nextModifiers.offsetX = (nextModifiers.offsetX ?? 0) + ox }
+        if let oy = resolved._recordedOffsetY { nextModifiers.offsetY = (nextModifiers.offsetY ?? 0) + oy }
+        if let blur = resolved._recordedBlurRadius { nextModifiers.blurRadius = blur }
+        if let rot = resolved._recordedRotationDegrees { nextModifiers.rotationDegrees = rot }
+
+        let childID = node.identity.appending(.slot(0))
+        let child = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: nextModifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [child])
+    }
+}
+
 public extension View {
     nonisolated func mask<Mask: View>(
         alignment: Alignment = .center,
@@ -1906,18 +1986,21 @@ public extension View {
 
     nonisolated func visualEffect(
         _ effect: @escaping @Sendable (EmptyVisualEffect, GeometryProxy) -> some VisualEffect
-    ) -> Self {
-        _ = effect
-        return self
+    ) -> _VisualEffectModifierView<Self> {
+        _VisualEffectModifierView(content: self) { proxy in
+            effect(EmptyVisualEffect(), proxy)
+        }
     }
 
     nonisolated func scrollTransition(
         _ configuration: ScrollTransitionConfiguration = .interactive,
         axis: Axis? = nil,
         transition: @escaping @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> some VisualEffect
-    ) -> Self {
-        _ = (configuration, axis, transition)
-        return self
+    ) -> _VisualEffectModifierView<Self> {
+        _ = (configuration, axis)
+        return _VisualEffectModifierView(content: self) { _ in
+            transition(EmptyVisualEffect(), .identity)
+        }
     }
 
     nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> Self {
@@ -2192,8 +2275,19 @@ public extension Animation {
     }
 }
 
-public struct PhaseAnimator<Phase: Equatable, Content: View>: View {
+@MainActor
+private final class _PhaseAnimatorState {
+    var phaseIndex: Int = 0
+    var lastTriggerKey: String?
+    var hasScheduledCycle: Bool = false
+}
+
+public struct PhaseAnimator<Phase: Equatable, Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
     nonisolated(unsafe) public let phases: [Phase]
+    private let triggerKey: String?
     nonisolated(unsafe) private let contentBuilder: (Phase) -> Content
     nonisolated(unsafe) private let animationBuilder: (Phase) -> Animation?
 
@@ -2203,6 +2297,7 @@ public struct PhaseAnimator<Phase: Equatable, Content: View>: View {
         animation: @escaping (Phase) -> Animation? = { _ in .default }
     ) where C.Element == Phase {
         self.phases = Array(phases)
+        self.triggerKey = nil
         self.contentBuilder = content
         self.animationBuilder = animation
     }
@@ -2213,18 +2308,88 @@ public struct PhaseAnimator<Phase: Equatable, Content: View>: View {
         @ViewBuilder content: @escaping (Phase) -> Content,
         animation: @escaping (Phase) -> Animation? = { _ in .default }
     ) where C.Element == Phase {
-        _ = trigger
         self.phases = Array(phases)
+        self.triggerKey = String(describing: trigger)
         self.contentBuilder = content
         self.animationBuilder = animation
     }
 
-    public var body: some View {
-        if let firstPhase = phases.first {
-            contentBuilder(firstPhase)
-                .animation(animationBuilder(firstPhase))
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let state: _PhaseAnimatorState
+        if let existing = node.stateBackings[92] as? _PhaseAnimatorState {
+            state = existing
         } else {
-            EmptyView()
+            let created = _PhaseAnimatorState()
+            created.lastTriggerKey = triggerKey
+            node.stateBackings[92] = created
+            state = created
+        }
+
+        let phaseCount = phases.count
+        if phaseCount > 1 {
+            if let triggerKey {
+                if state.lastTriggerKey != triggerKey {
+                    state.lastTriggerKey = triggerKey
+                    state.phaseIndex = 1 % phaseCount
+                    node.activeTask?.cancel()
+                    node.activeTask = Task { @MainActor [weak node, weak reconciler, weak state] in
+                        for step in 2...phaseCount {
+                            try? await Task.sleep(nanoseconds: 120_000_000)
+                            guard !Task.isCancelled, let node, let reconciler, let state else { return }
+                            state.phaseIndex = step % phaseCount
+                            node.markDirty()
+                            reconciler.flushIfNeeded()
+                        }
+                    }
+                }
+            } else if !state.hasScheduledCycle {
+                state.hasScheduledCycle = true
+                node.activeTask?.cancel()
+                node.activeTask = Task { @MainActor [weak node, weak reconciler, weak state] in
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 350_000_000)
+                        guard !Task.isCancelled, let node, let reconciler, let state else { return }
+                        state.phaseIndex = (state.phaseIndex + 1) % phaseCount
+                        node.markDirty()
+                        reconciler.flushIfNeeded()
+                    }
+                }
+            }
+        }
+
+        let renderedView: AnyView
+        if !phases.isEmpty {
+            let currentPhase = phases[state.phaseIndex % phases.count]
+            renderedView = AnyView(contentBuilder(currentPhase).animation(animationBuilder(currentPhase)))
+        } else {
+            renderedView = AnyView(EmptyView())
+        }
+
+        let childID = node.identity.appending(.slot(0))
+        let child = reconciler.reconcile(
+            view: renderedView,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [child])
+
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(
+                into: node,
+                reconciler: reconciler,
+                environment: node.environment,
+                modifiers: modifiers
+            )
+            reconciler.propagateChildAttachmentUpward(from: node)
         }
     }
 }
@@ -2419,9 +2584,20 @@ public struct KeyframesBuilder<Value> {
     }
 }
 
-public struct KeyframeAnimator<Value, KeyframePath: Keyframes, Content: View>: View where KeyframePath.Value == Value {
+@MainActor
+private final class _KeyframeAnimatorState {
+    var step: Int = 0
+    var lastTriggerKey: String?
+    var started: Bool = false
+}
+
+public struct KeyframeAnimator<Value, KeyframePath: Keyframes, Content: View>: _BuiltinView where KeyframePath.Value == Value {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
     nonisolated(unsafe) public let initialValue: Value
     nonisolated public let repeating: Bool
+    private let triggerKey: String?
     nonisolated(unsafe) private let contentBuilder: (Value) -> Content
     nonisolated(unsafe) private let keyframesBuilder: (Value) -> KeyframePath
 
@@ -2433,6 +2609,7 @@ public struct KeyframeAnimator<Value, KeyframePath: Keyframes, Content: View>: V
     ) {
         self.initialValue = initialValue
         self.repeating = repeating
+        self.triggerKey = nil
         self.contentBuilder = content
         self.keyframesBuilder = keyframes
     }
@@ -2443,16 +2620,79 @@ public struct KeyframeAnimator<Value, KeyframePath: Keyframes, Content: View>: V
         @ViewBuilder content: @escaping (Value) -> Content,
         @KeyframesBuilder<Value> keyframes: @escaping (Value) -> KeyframePath
     ) {
-        _ = trigger
         self.initialValue = initialValue
         self.repeating = false
+        self.triggerKey = String(describing: trigger)
         self.contentBuilder = content
         self.keyframesBuilder = keyframes
     }
 
-    public var body: some View {
-        let _ = keyframesBuilder(initialValue)
-        contentBuilder(initialValue)
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let state: _KeyframeAnimatorState
+        if let existing = node.stateBackings[93] as? _KeyframeAnimatorState {
+            state = existing
+        } else {
+            let created = _KeyframeAnimatorState()
+            created.lastTriggerKey = triggerKey
+            node.stateBackings[93] = created
+            state = created
+        }
+
+        _ = keyframesBuilder(initialValue)
+
+        if let triggerKey {
+            if state.lastTriggerKey != triggerKey {
+                state.lastTriggerKey = triggerKey
+                state.step += 1
+                node.activeTask?.cancel()
+                node.activeTask = Task { @MainActor [weak node, weak reconciler, weak state] in
+                    try? await Task.sleep(nanoseconds: 120_000_000)
+                    guard !Task.isCancelled, let node, let reconciler, let state else { return }
+                    state.step += 1
+                    node.markDirty()
+                    reconciler.flushIfNeeded()
+                }
+            }
+        } else if repeating && !state.started {
+            state.started = true
+            node.activeTask?.cancel()
+            node.activeTask = Task { @MainActor [weak node, weak reconciler, weak state] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    guard !Task.isCancelled, let node, let reconciler, let state else { return }
+                    state.step += 1
+                    node.markDirty()
+                    reconciler.flushIfNeeded()
+                }
+            }
+        }
+
+        let childID = node.identity.appending(.slot(0))
+        let child = reconciler.reconcile(
+            view: contentBuilder(initialValue),
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [child])
+
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(
+                into: node,
+                reconciler: reconciler,
+                environment: node.environment,
+                modifiers: modifiers
+            )
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
     }
 }
 
