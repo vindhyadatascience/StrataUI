@@ -434,19 +434,22 @@
       "symbol": ".layoutPriority",
       "domain": "Layout & Geometry",
       "kind": "modifier",
-      "core_regex": "func layoutPriority\\("
+      "core_regex": "func layoutPriority\\(",
+      "wire_prop": "layoutPriority"
     },
     {
       "symbol": ".ignoresSafeArea",
       "domain": "Layout & Geometry",
       "kind": "modifier",
-      "core_regex": "func ignoresSafeArea\\("
+      "core_regex": "func ignoresSafeArea\\(",
+      "wire_prop": "ignoresSafeArea"
     },
     {
       "symbol": ".containerRelativeFrame",
       "domain": "Layout & Geometry",
       "kind": "modifier",
-      "core_regex": "func containerRelativeFrame\\("
+      "core_regex": "func containerRelativeFrame\\(",
+      "pure_core_l3": true
     },
     {
       "symbol": "List",
@@ -941,13 +944,15 @@
       "symbol": "AngularGradient",
       "domain": "Drawing, Media & Animation",
       "kind": "view",
-      "core_regex": "struct AngularGradient\\b"
+      "core_regex": "struct AngularGradient\\b",
+      "widget_kind": "canvas"
     },
     {
       "symbol": "MeshGradient",
       "domain": "Drawing, Media & Animation",
       "kind": "view",
-      "core_regex": "struct MeshGradient\\b"
+      "core_regex": "struct MeshGradient\\b",
+      "widget_kind": "canvas"
     },
     {
       "symbol": "Canvas / GraphicsContext / Path",
@@ -960,7 +965,8 @@
       "symbol": "TimelineView",
       "domain": "Drawing, Media & Animation",
       "kind": "view",
-      "core_regex": "struct TimelineView<"
+      "core_regex": "struct TimelineView<",
+      "pure_core_l3": true
     },
     {
       "symbol": "withAnimation / .animation",
@@ -1126,7 +1132,9 @@
       "symbol": ".progressViewStyle / ProgressViewStyle",
       "domain": "Styling & Modifiers",
       "kind": "modifier",
-      "core_regex": "protocol ProgressViewStyle\\b"
+      "core_regex": "protocol ProgressViewStyle\\b",
+      "wire_prop": "progressViewStyle",
+      "gtk_regex": "progressViewStyleName"
     },
     {
       "symbol": ".tabViewStyle",
@@ -1170,13 +1178,15 @@
       "symbol": ".blur / .blendMode / .mask",
       "domain": "Styling & Modifiers",
       "kind": "modifier",
-      "core_regex": "func blur\\("
+      "core_regex": "func blur\\(",
+      "wire_prop": "blurRadius"
     },
     {
       "symbol": ".glassEffect (Liquid Glass)",
       "domain": "Styling & Modifiers",
       "kind": "modifier",
-      "core_regex": "func glassEffect\\("
+      "core_regex": "func glassEffect\\(",
+      "wire_prop": "glassEffect"
     },
     {
       "symbol": ".accessibilityLabel / Hint / Value / Hidden",

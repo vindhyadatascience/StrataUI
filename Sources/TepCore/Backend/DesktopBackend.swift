@@ -238,6 +238,11 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var webHTML: String?
     public var webBaseURL: String?
     public var webJavaScriptEnabled: Bool?
+    public var layoutPriority: Double?
+    public var ignoresSafeArea: Bool?
+    public var progressViewStyleName: String?
+    public var blurRadius: Double?
+    public var glassEffect: Bool?
 
     public init() {}
 }

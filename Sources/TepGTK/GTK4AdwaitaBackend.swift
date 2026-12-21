@@ -120,6 +120,20 @@ public enum GTK4StyleRenderer {
         if !transformParts.isEmpty {
             declarations.append("transform: \(transformParts.joined(separator: " "));")
         }
+        if let blur = properties.blurRadius, blur > 0.01 {
+            declarations.append("filter: blur(\(blur)px);")
+        }
+        if properties.glassEffect == true {
+            if properties.backgroundColor == nil {
+                declarations.append("background-color: alpha(@card_bg_color, 0.72);")
+            }
+            if properties.borderColor == nil {
+                declarations.append("border: 1px solid alpha(@borders, 0.35);")
+            }
+            if properties.cornerRadius == nil {
+                declarations.append("border-radius: 16px;")
+            }
+        }
 
         let cls = cssClass(for: handle)
         var blocks: [String] = []
@@ -3097,7 +3111,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let icon = Self.freedesktopIconName(for: props.systemImage ?? "")
             return gtk_image_new_from_icon_name(icon)
         case .progress:
-            if descriptor.properties.doubleValue != nil {
+            if descriptor.properties.progressViewStyleName == "linear"
+                || (descriptor.properties.progressViewStyleName != "circular" && descriptor.properties.doubleValue != nil) {
                 return gtk_progress_bar_new()
             }
             let spinner = gtk_spinner_new()
@@ -3667,6 +3682,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         if props.fixedSizeVertical == true {
             gtk_widget_set_vexpand(ptr, 0)
+        }
+        if let priority = props.layoutPriority, priority > 0 {
+            if props.fixedSizeHorizontal != true {
+                gtk_widget_set_hexpand(ptr, 1)
+            }
+        }
+        if props.ignoresSafeArea == true {
+            gtk_widget_set_margin_top(ptr, 0)
+            gtk_widget_set_margin_bottom(ptr, 0)
+            gtk_widget_set_margin_start(ptr, 0)
+            gtk_widget_set_margin_end(ptr, 0)
+            gtk_widget_set_hexpand(ptr, 1)
+            gtk_widget_set_vexpand(ptr, 1)
         }
 
         // Accessibility (a11y.*): GtkAccessible properties, identifier, and recursive hidden state.

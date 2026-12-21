@@ -179,9 +179,8 @@ public extension View {
         return self
     }
 
-    nonisolated func layoutPriority(_ value: Double) -> Self {
-        _ = value
-        return self
+    nonisolated func layoutPriority(_ value: Double) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.layoutPriority = value }
     }
 
     nonisolated func redacted(reason: RedactionReasons) -> Self {
@@ -218,9 +217,9 @@ public extension View {
         return self
     }
 
-    nonisolated func blur(radius: CGFloat, opaque: Bool = false) -> Self {
-        _ = (radius, opaque)
-        return self
+    nonisolated func blur(radius: CGFloat, opaque: Bool = false) -> ModifierView<Self> {
+        _ = opaque
+        return ModifierView(content: self) { $0.blurRadius = max(0, Double(radius)) }
     }
 
     nonisolated func grayscale(_ amount: Double) -> Self {

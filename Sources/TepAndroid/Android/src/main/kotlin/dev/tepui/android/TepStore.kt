@@ -182,6 +182,11 @@ data class TepWidgetNode(
     val webHTML: String? = null,
     val webBaseURL: String? = null,
     val webJavaScriptEnabled: Boolean = true,
+    val layoutPriority: Float? = null,
+    val ignoresSafeArea: Boolean = false,
+    val progressViewStyle: String? = null,
+    val blurRadiusDp: Float? = null,
+    val glassEffect: Boolean = false,
     val children: List<Long> = emptyList(),
 )
 
@@ -459,6 +464,11 @@ class TepStore {
             webHTML = obj.optStringOrNull("webHTML"),
             webBaseURL = obj.optStringOrNull("webBaseURL"),
             webJavaScriptEnabled = obj.optBoolean("webJavaScriptEnabled", true),
+            layoutPriority = if (obj.has("layoutPriority")) obj.optDouble("layoutPriority").toFloat() else null,
+            ignoresSafeArea = obj.optBoolean("ignoresSafeArea", false),
+            progressViewStyle = obj.optStringOrNull("progressViewStyle"),
+            blurRadiusDp = if (obj.has("blurRadius")) obj.optDouble("blurRadius").toFloat() else null,
+            glassEffect = obj.optBoolean("glassEffect", false),
             children = existingChildren,
         )
     }

@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-20T23:25:13.177960+00:00",
+  "generated_utc": "2026-12-21T00:19:12.953237+00:00",
   "theoretical": {
     "entries": [
       {
@@ -644,9 +644,9 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         },
         "conformance": null
       },
@@ -656,9 +656,9 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         },
         "conformance": null
       },
@@ -668,9 +668,9 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         },
         "conformance": null
       },
@@ -1448,9 +1448,9 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         },
         "conformance": null
       },
@@ -1460,9 +1460,9 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         },
         "conformance": null
       },
@@ -1484,9 +1484,9 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         },
         "conformance": null
       },
@@ -1712,9 +1712,9 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         },
         "conformance": null
       },
@@ -1772,9 +1772,9 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         },
         "conformance": null
       },
@@ -1784,9 +1784,9 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         },
         "conformance": null
       },
@@ -2001,39 +2001,39 @@
         "total": 165,
         "counts": {
           "L0": 0,
-          "L1": 19,
+          "L1": 10,
           "L2": 0,
-          "L3": 69,
+          "L3": 78,
           "L4": 77
         },
         "pct_ge_l1": 100.0,
-        "pct_ge_l3": 88.5,
+        "pct_ge_l3": 93.9,
         "pct_l4": 46.7
       },
       "android": {
         "total": 165,
         "counts": {
           "L0": 0,
-          "L1": 19,
+          "L1": 10,
           "L2": 0,
-          "L3": 69,
+          "L3": 78,
           "L4": 77
         },
         "pct_ge_l1": 100.0,
-        "pct_ge_l3": 88.5,
+        "pct_ge_l3": 93.9,
         "pct_l4": 46.7
       },
       "winui": {
         "total": 165,
         "counts": {
           "L0": 0,
-          "L1": 19,
+          "L1": 10,
           "L2": 0,
-          "L3": 69,
+          "L3": 78,
           "L4": 77
         },
         "pct_ge_l1": 100.0,
-        "pct_ge_l3": 88.5,
+        "pct_ge_l3": 93.9,
         "pct_l4": 46.7
       }
     },
@@ -2120,27 +2120,27 @@
         },
         "gtk4": {
           "ge_l1": 25,
-          "ge_l3": 22,
+          "ge_l3": 25,
           "l4": 13,
           "l0": 0,
           "pct_ge_l1": 100.0,
-          "pct_ge_l3": 88.0
+          "pct_ge_l3": 100.0
         },
         "android": {
           "ge_l1": 25,
-          "ge_l3": 22,
+          "ge_l3": 25,
           "l4": 13,
           "l0": 0,
           "pct_ge_l1": 100.0,
-          "pct_ge_l3": 88.0
+          "pct_ge_l3": 100.0
         },
         "winui": {
           "ge_l1": 25,
-          "ge_l3": 22,
+          "ge_l3": 25,
           "l4": 13,
           "l0": 0,
           "pct_ge_l1": 100.0,
-          "pct_ge_l3": 88.0
+          "pct_ge_l3": 100.0
         }
       },
       "Structural Containers": {
@@ -2295,27 +2295,27 @@
         },
         "gtk4": {
           "ge_l1": 16,
-          "ge_l3": 10,
+          "ge_l3": 13,
           "l4": 7,
           "l0": 0,
           "pct_ge_l1": 100.0,
-          "pct_ge_l3": 62.5
+          "pct_ge_l3": 81.2
         },
         "android": {
           "ge_l1": 16,
-          "ge_l3": 10,
+          "ge_l3": 13,
           "l4": 7,
           "l0": 0,
           "pct_ge_l1": 100.0,
-          "pct_ge_l3": 62.5
+          "pct_ge_l3": 81.2
         },
         "winui": {
           "ge_l1": 16,
-          "ge_l3": 10,
+          "ge_l3": 13,
           "l4": 7,
           "l0": 0,
           "pct_ge_l1": 100.0,
-          "pct_ge_l3": 62.5
+          "pct_ge_l3": 81.2
         }
       },
       "Styling & Modifiers": {
@@ -2330,27 +2330,27 @@
         },
         "gtk4": {
           "ge_l1": 19,
-          "ge_l3": 16,
+          "ge_l3": 19,
           "l4": 12,
           "l0": 0,
           "pct_ge_l1": 100.0,
-          "pct_ge_l3": 84.2
+          "pct_ge_l3": 100.0
         },
         "android": {
           "ge_l1": 19,
-          "ge_l3": 16,
+          "ge_l3": 19,
           "l4": 12,
           "l0": 0,
           "pct_ge_l1": 100.0,
-          "pct_ge_l3": 84.2
+          "pct_ge_l3": 100.0
         },
         "winui": {
           "ge_l1": 19,
-          "ge_l3": 16,
+          "ge_l3": 19,
           "l4": 12,
           "l0": 0,
           "pct_ge_l1": 100.0,
-          "pct_ge_l3": 84.2
+          "pct_ge_l3": 100.0
         }
       },
       "Accessibility, Input & Services": {
@@ -2974,19 +2974,19 @@
       "gtk4": {
         "total_call_sites": 4426,
         "pct_ge_l1": 100.0,
-        "pct_ge_l3": 99.2,
+        "pct_ge_l3": 99.7,
         "pct_l4": 84.8
       },
       "winui": {
         "total_call_sites": 4426,
         "pct_ge_l1": 100.0,
-        "pct_ge_l3": 99.2,
+        "pct_ge_l3": 99.7,
         "pct_l4": 84.8
       },
       "android": {
         "total_call_sites": 4426,
         "pct_ge_l1": 100.0,
-        "pct_ge_l3": 99.2,
+        "pct_ge_l3": 99.7,
         "pct_l4": 84.8
       }
     },
@@ -3734,9 +3734,9 @@
         "calls": 10,
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         }
       },
       {
@@ -4075,9 +4075,9 @@
         "calls": 4,
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         }
       },
       {
@@ -4207,9 +4207,9 @@
         "calls": 3,
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         }
       },
       {
@@ -4394,9 +4394,9 @@
         "calls": 2,
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         }
       },
       {
@@ -4471,9 +4471,9 @@
         "calls": 1,
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         }
       },
       {
@@ -4515,9 +4515,9 @@
         "calls": 1,
         "levels": {
           "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
+          "gtk4": "L3",
+          "android": "L3",
+          "winui": "L3"
         }
       },
       {
@@ -4601,17 +4601,6 @@
     "compile_blockers": [],
     "shim_upgrades": [
       {
-        "symbol": ".ignoresSafeArea",
-        "apps": 3,
-        "calls": 10,
-        "levels": {
-          "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
-        }
-      },
-      {
         "symbol": "@Namespace",
         "apps": 2,
         "calls": 9,
@@ -4634,62 +4623,7 @@
         }
       },
       {
-        "symbol": ".progressViewStyle / ProgressViewStyle",
-        "apps": 1,
-        "calls": 4,
-        "levels": {
-          "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
-        }
-      },
-      {
-        "symbol": ".containerRelativeFrame",
-        "apps": 1,
-        "calls": 3,
-        "levels": {
-          "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
-        }
-      },
-      {
-        "symbol": ".glassEffect (Liquid Glass)",
-        "apps": 1,
-        "calls": 2,
-        "levels": {
-          "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
-        }
-      },
-      {
         "symbol": "Settings",
-        "apps": 1,
-        "calls": 1,
-        "levels": {
-          "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
-        }
-      },
-      {
-        "symbol": "TimelineView",
-        "apps": 1,
-        "calls": 1,
-        "levels": {
-          "apple": "L4",
-          "gtk4": "L1",
-          "android": "L1",
-          "winui": "L1"
-        }
-      },
-      {
-        "symbol": ".blur / .blendMode / .mask",
         "apps": 1,
         "calls": 1,
         "levels": {

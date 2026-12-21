@@ -648,7 +648,7 @@ struct SwiftUIDropInPass9Tests {
 
         let shapeWidget = backend.widgets.values.first { $0.descriptor.kind == .shape }
         #expect(shapeWidget?.descriptor.properties.cornerRadius == 16)
-        #expect(backend.widgets.values.contains { $0.descriptor.kind == .linearGradient })
+        #expect(backend.widgets.values.contains { $0.descriptor.kind == .canvas && !($0.descriptor.properties.canvasCommands ?? []).isEmpty })
 
         let buttonTitles = Set(backend.widgets.values.compactMap {
             $0.descriptor.kind == .button ? $0.descriptor.properties.title : nil

@@ -1081,14 +1081,22 @@ public extension View {
         return self
     }
 
-    func progressViewStyle(_ style: ProgressViewStyleDescriptor) -> Self {
-        _ = style
-        return self
+    func progressViewStyle(_ style: ProgressViewStyleDescriptor) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.progressViewStyleName = style.name }
     }
 
-    func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> Self {
-        _ = style
-        return self
+    func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> ModifierView<Self> {
+        let styleName: String
+        if let desc = style as? ProgressViewStyleDescriptor {
+            styleName = desc.name
+        } else if style is LinearProgressViewStyle {
+            styleName = "linear"
+        } else if style is CircularProgressViewStyle {
+            styleName = "circular"
+        } else {
+            styleName = "automatic"
+        }
+        return ModifierView(content: self) { $0.progressViewStyleName = styleName }
     }
 
     func formStyle(_ style: FormStyleDescriptor) -> Self {
@@ -1127,9 +1135,9 @@ public extension View {
         return self
     }
 
-    func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> Self {
+    func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> ModifierView<Self> {
         _ = (regions, edges)
-        return self
+        return ModifierView(content: self) { $0.ignoresSafeArea = true }
     }
 
     func navigationSplitViewColumnWidth(_ width: CGFloat) -> Self {
@@ -2491,6 +2499,7 @@ public extension View {
     ) -> ModifierView<Self> {
         ModifierView(content: self) { props in
             guard glass.variant != .identity else { return }
+            props.glassEffect = true
             if let tint = glass.tintColor {
                 props.backgroundColor = tint.value
             } else if glass.variant == .regular, props.backgroundColor == nil {
@@ -3193,8 +3202,22 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let cadence: TimelineViewDefaultContext.Cadence =
-            (schedule is EveryMinuteTimelineSchedule) ? .minutes : .live
+        let cadence: TimelineViewDefaultContext.Cadence
+        let intervalSeconds: Double?
+        if schedule is EveryMinuteTimelineSchedule {
+            cadence = .minutes
+            intervalSeconds = 60.0
+        } else if let periodic = schedule as? PeriodicTimelineSchedule {
+            cadence = periodic.interval >= 60 ? .minutes : (periodic.interval >= 1 ? .seconds : .live)
+            intervalSeconds = max(0.05, periodic.interval)
+        } else if let anim = schedule as? AnimationTimelineSchedule {
+            cadence = .live
+            intervalSeconds = anim.paused ? nil : max(0.05, anim.minimumInterval ?? (1.0 / 30.0))
+        } else {
+            cadence = .live
+            intervalSeconds = nil
+        }
+
         let ctx = TimelineViewDefaultContext(date: Date(), cadence: cadence)
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
@@ -3206,5 +3229,37 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
             parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
+
+        let contentCopy = content
+        let envCopy = environment
+        let modsCopy = modifiers
+        node.reevaluateSelf = { [weak node, weak reconciler] in
+            guard let node, let reconciler else { return }
+            let nextCtx = TimelineViewDefaultContext(date: Date(), cadence: cadence)
+            let cID = node.identity.appending(.slot(0))
+            let nextChild = reconciler.reconcile(
+                view: contentCopy(nextCtx),
+                existing: node.childrenByIdentity[cID],
+                identity: cID,
+                environment: envCopy,
+                modifiers: modsCopy,
+                parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [nextChild])
+        }
+
+        if let intervalSeconds, node.activeTask == nil {
+            let nanos = UInt64(min(Double(UInt64.max / 2), intervalSeconds * 1_000_000_000))
+            node.activeTask = Task { @MainActor [weak node] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: nanos)
+                    guard !Task.isCancelled, let node else { break }
+                    node.markDirty()
+                }
+            }
+        } else if intervalSeconds == nil {
+            node.activeTask?.cancel()
+            node.activeTask = nil
+        }
     }
 }

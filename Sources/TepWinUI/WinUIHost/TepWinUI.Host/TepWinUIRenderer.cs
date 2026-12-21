@@ -663,7 +663,7 @@ public sealed partial class TepWinUIRenderer
             }
 
             case "progress":
-                return node.HasDoubleValue
+                return (node.ProgressViewStyle == "linear" || (node.ProgressViewStyle != "circular" && node.HasDoubleValue))
                     ? new ProgressBar()
                     : new ProgressRing { IsActive = true };
 
@@ -954,6 +954,33 @@ public sealed partial class TepWinUIRenderer
                 // stretches outside stacks (ScrollView content, Border children), which that pass skips.
                 if (node.FillMaxWidth && !node.FixedSizeHorizontal) fe.HorizontalAlignment = HorizontalAlignment.Stretch;
                 if (node.FillMaxHeight && !node.FixedSizeVertical) fe.VerticalAlignment = VerticalAlignment.Stretch;
+                if (node.LayoutPriority is double lp && lp > 0 && !node.FixedSizeHorizontal)
+                {
+                    fe.HorizontalAlignment = HorizontalAlignment.Stretch;
+                }
+                if (node.IgnoresSafeArea)
+                {
+                    fe.Margin = new Thickness(0);
+                    if (!node.FixedSizeHorizontal) fe.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    if (!node.FixedSizeVertical) fe.VerticalAlignment = VerticalAlignment.Stretch;
+                }
+                if (node.BlurRadius is double blur && blur > 0.01)
+                {
+                    fe.Opacity = Math.Min(fe.Opacity, Math.Clamp(1.0 - blur * 0.02, 0.35, 0.92));
+                }
+                if (node.GlassEffect && element is Border glassBorder)
+                {
+                    glassBorder.Background ??= new SolidColorBrush(Color.FromArgb(184, 245, 247, 250));
+                    glassBorder.BorderBrush ??= new SolidColorBrush(Color.FromArgb(90, 255, 255, 255));
+                    if (glassBorder.BorderThickness == new Thickness(0))
+                    {
+                        glassBorder.BorderThickness = new Thickness(1);
+                    }
+                    if (glassBorder.CornerRadius == new CornerRadius(0))
+                    {
+                        glassBorder.CornerRadius = new CornerRadius(16);
+                    }
+                }
                 if (node.RotationDegrees is not null || node.ScaleX is not null || node.ScaleY is not null || node.OffsetX is not null || node.OffsetY is not null)
                 {
                     fe.RenderTransformOrigin = new Point(0.5, 0.5);

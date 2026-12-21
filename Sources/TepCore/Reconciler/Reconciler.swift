@@ -498,6 +498,11 @@ public struct ModifierContext {
     public var aspectRatioContentMode: String?
     public var fixedSizeHorizontal: Bool?
     public var fixedSizeVertical: Bool?
+    public var layoutPriority: Double?
+    public var ignoresSafeArea: Bool?
+    public var progressViewStyleName: String?
+    public var blurRadius: Double?
+    public var glassEffect: Bool?
 
     public init() {}
 
@@ -565,5 +570,10 @@ public struct ModifierContext {
         if let aspectRatioContentMode { properties.aspectRatioContentMode = aspectRatioContentMode }
         if let fixedSizeHorizontal { properties.fixedSizeHorizontal = fixedSizeHorizontal }
         if let fixedSizeVertical { properties.fixedSizeVertical = fixedSizeVertical }
+        if let layoutPriority { properties.layoutPriority = layoutPriority }
+        if let ignoresSafeArea { properties.ignoresSafeArea = ignoresSafeArea }
+        if let progressViewStyleName { properties.progressViewStyleName = progressViewStyleName }
+        if let blurRadius { properties.blurRadius = blurRadius }
+        if let glassEffect { properties.glassEffect = glassEffect }
     }
 }

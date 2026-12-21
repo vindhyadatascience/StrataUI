@@ -138,7 +138,12 @@ public sealed record TepWinUIWidgetNode(
     double? OffsetY = null,
     string? WebHTML = null,
     string? WebBaseURL = null,
-    bool WebJavaScriptEnabled = true
+    bool WebJavaScriptEnabled = true,
+    double? LayoutPriority = null,
+    bool IgnoresSafeArea = false,
+    string? ProgressViewStyle = null,
+    double? BlurRadius = null,
+    bool GlassEffect = false
 )
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
@@ -422,7 +427,12 @@ public sealed class TepWinUIStore
             OffsetY: GetDouble(el, "offsetY"),
             WebHTML: GetString(el, "webHTML"),
             WebBaseURL: GetString(el, "webBaseURL"),
-            WebJavaScriptEnabled: GetBool(el, "webJavaScriptEnabled") ?? true
+            WebJavaScriptEnabled: GetBool(el, "webJavaScriptEnabled") ?? true,
+            LayoutPriority: GetDouble(el, "layoutPriority"),
+            IgnoresSafeArea: GetBool(el, "ignoresSafeArea") ?? false,
+            ProgressViewStyle: GetString(el, "progressViewStyle"),
+            BlurRadius: GetDouble(el, "blurRadius"),
+            GlassEffect: GetBool(el, "glassEffect") ?? false
         );
     }
 

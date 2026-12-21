@@ -192,6 +192,11 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let webHTML: String?
     public let webBaseURL: String?
     public let webJavaScriptEnabled: Bool?
+    public let layoutPriority: Double?
+    public let ignoresSafeArea: Bool?
+    public let progressViewStyle: String?
+    public let blurRadius: Double?
+    public let glassEffect: Bool?
 
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
@@ -344,6 +349,11 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.webHTML = p.webHTML
         self.webBaseURL = p.webBaseURL
         self.webJavaScriptEnabled = p.webJavaScriptEnabled
+        self.layoutPriority = p.layoutPriority
+        self.ignoresSafeArea = p.ignoresSafeArea
+        self.progressViewStyle = p.progressViewStyleName
+        self.blurRadius = p.blurRadius
+        self.glassEffect = p.glassEffect
     }
 
     static func androidAcceleratorModifiers(from modifiers: EventModifiers) -> [String] {

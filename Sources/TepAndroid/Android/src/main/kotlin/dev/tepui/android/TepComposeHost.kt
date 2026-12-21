@@ -48,6 +48,7 @@ import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.mimeTypes
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -807,10 +808,15 @@ private fun TepRenderNode(
 
         "progress" -> {
             val tint = node.tintColor?.resolve(colorScheme) ?: ProgressIndicatorDefaults.linearColor
-            if (node.hasDoubleValue) {
-                val denom = (node.rangeUpper - node.rangeLower).coerceAtLeast(0.0001)
-                val fraction = ((node.doubleValue - node.rangeLower) / denom).toFloat().coerceIn(0f, 1f)
-                LinearProgressIndicator(progress = { fraction }, color = tint, modifier = baseModifier.fillMaxWidth())
+            val isLinear = node.progressViewStyle == "linear" || (node.progressViewStyle != "circular" && node.hasDoubleValue)
+            if (isLinear) {
+                if (node.hasDoubleValue) {
+                    val denom = (node.rangeUpper - node.rangeLower).coerceAtLeast(0.0001)
+                    val fraction = ((node.doubleValue - node.rangeLower) / denom).toFloat().coerceIn(0f, 1f)
+                    LinearProgressIndicator(progress = { fraction }, color = tint, modifier = baseModifier.fillMaxWidth())
+                } else {
+                    LinearProgressIndicator(color = tint, modifier = baseModifier.fillMaxWidth())
+                }
             } else {
                 CircularProgressIndicator(color = tint, modifier = baseModifier)
             }
@@ -2693,6 +2699,15 @@ private fun TepWidgetNode.toComposeModifier(
         backgroundColor?.let { bg ->
             decorated = decorated.background(bg.resolve(colorScheme))
         }
+        if (glassEffect) {
+            val glassShape = cornerRadiusDp?.let { RoundedCornerShape(it.dp) } ?: RoundedCornerShape(16.dp)
+            if (backgroundColor == null) {
+                decorated = decorated.background(colorScheme.surfaceContainerHighest.copy(alpha = 0.78f), glassShape)
+            }
+            if (borderColor == null) {
+                decorated = decorated.border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f), glassShape)
+            }
+        }
         if (borderColor != null && borderWidthDp != null && borderWidthDp > 0f) {
             decorated = decorated.border(borderWidthDp.dp, borderColor.resolve(colorScheme), decorationShape)
         }
@@ -2761,6 +2776,15 @@ private fun TepWidgetNode.toComposeModifier(
         }
     } else if (effectiveOpacity < 1f) {
         mod = mod.alpha(effectiveOpacity)
+    }
+    if (ignoresSafeArea && !fixedSizeHorizontal) {
+        mod = mod.fillMaxWidth()
+    }
+    if (layoutPriority != null && layoutPriority > 0f && !fixedSizeHorizontal) {
+        mod = mod.fillMaxWidth()
+    }
+    if (blurRadiusDp != null && blurRadiusDp > 0.1f) {
+        mod = mod.blur(blurRadiusDp.dp)
     }
     return mod
 }

@@ -1266,9 +1266,13 @@ public extension View {
     nonisolated func containerRelativeFrame(
         _ axes: Axis.Set,
         alignment: Alignment = .center
-    ) -> Self {
-        _ = (axes, alignment)
-        return self
+    ) -> _ContainerRelativeFrameView<Self> {
+        _ContainerRelativeFrameView(
+            content: self,
+            axes: axes,
+            alignment: alignment,
+            sizer: { dim, _ in dim }
+        )
     }
 
     nonisolated func containerRelativeFrame(
@@ -1277,18 +1281,32 @@ public extension View {
         span: Int = 1,
         spacing: CGFloat,
         alignment: Alignment = .center
-    ) -> Self {
-        _ = (axes, count, span, spacing, alignment)
-        return self
+    ) -> _ContainerRelativeFrameView<Self> {
+        let safeCount = max(1, count)
+        let safeSpan = max(1, span)
+        return _ContainerRelativeFrameView(
+            content: self,
+            axes: axes,
+            alignment: alignment,
+            sizer: { dim, _ in
+                let totalSpacing = spacing * CGFloat(max(0, safeCount - 1))
+                let unit = max(0, (dim - totalSpacing) / CGFloat(safeCount))
+                return unit * CGFloat(safeSpan) + spacing * CGFloat(max(0, safeSpan - 1))
+            }
+        )
     }
 
     nonisolated func containerRelativeFrame(
         _ axes: Axis.Set,
         alignment: Alignment = .center,
-        _ length: @escaping (CGFloat, Axis) -> CGFloat
-    ) -> Self {
-        _ = (axes, alignment, length)
-        return self
+        _ length: @escaping @Sendable (CGFloat, Axis) -> CGFloat
+    ) -> _ContainerRelativeFrameView<Self> {
+        _ContainerRelativeFrameView(
+            content: self,
+            axes: axes,
+            alignment: alignment,
+            sizer: length
+        )
     }
 
     nonisolated func matchedTransitionSource(
@@ -1597,11 +1615,91 @@ public struct MeshGradient: View, ShapeStyle, Sendable {
     }
 
     public var body: some View {
-        LinearGradient(
-            colors: colors.isEmpty ? [background] : colors,
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
+        Canvas { context, size in
+            let w = Double(size.width)
+            let h = Double(size.height)
+            guard width >= 2, height >= 2, colors.count >= width * height else {
+                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(colors.first ?? background))
+                return
+            }
+            let subSteps = 4
+            let cols = (width - 1) * subSteps
+            let rows = (height - 1) * subSteps
+            let cellW = w / Double(cols)
+            let cellH = h / Double(rows)
+            for r in 0..<rows {
+                let v = (Double(r) + 0.5) / Double(rows) * Double(height - 1)
+                let r0 = min(height - 2, Int(v))
+                let ty = v - Double(r0)
+                for c in 0..<cols {
+                    let u = (Double(c) + 0.5) / Double(cols) * Double(width - 1)
+                    let c0 = min(width - 2, Int(u))
+                    let tx = u - Double(c0)
+                    let c00 = colors[r0 * width + c0].value
+                    let c10 = colors[r0 * width + c0 + 1].value
+                    let c01 = colors[(r0 + 1) * width + c0].value
+                    let c11 = colors[(r0 + 1) * width + c0 + 1].value
+                    let red = (1 - tx) * (1 - ty) * c00.red + tx * (1 - ty) * c10.red + (1 - tx) * ty * c01.red + tx * ty * c11.red
+                    let green = (1 - tx) * (1 - ty) * c00.green + tx * (1 - ty) * c10.green + (1 - tx) * ty * c01.green + tx * ty * c11.green
+                    let blue = (1 - tx) * (1 - ty) * c00.blue + tx * (1 - ty) * c10.blue + (1 - tx) * ty * c01.blue + tx * ty * c11.blue
+                    let alpha = (1 - tx) * (1 - ty) * c00.opacity + tx * (1 - ty) * c10.opacity + (1 - tx) * ty * c01.opacity + tx * ty * c11.opacity
+                    let rect = CGRect(x: Double(c) * cellW, y: Double(r) * cellH, width: cellW + 0.75, height: cellH + 0.75)
+                    context.fill(Path(rect), with: .color(Color(red: red, green: green, blue: blue, opacity: alpha)))
+                }
+            }
+        }
+    }
+}
+
+public struct _ContainerRelativeFrameView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) let content: Content
+    let axes: Axis.Set
+    let alignment: Alignment
+    let sizer: @Sendable (CGFloat, Axis) -> CGFloat
+
+    nonisolated public init(
+        content: Content,
+        axes: Axis.Set,
+        alignment: Alignment,
+        sizer: @escaping @Sendable (CGFloat, Axis) -> CGFloat
+    ) {
+        self.content = content
+        self.axes = axes
+        self.alignment = alignment
+        self.sizer = sizer
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var nextModifiers = modifiers
+        var frame = nextModifiers.frame ?? FrameConstraints(alignment: alignment)
+        let vp = environment.viewportSize
+        if axes.contains(.horizontal) {
+            frame.width = Double(max(0, sizer(vp.width, .horizontal)))
+        }
+        if axes.contains(.vertical) {
+            frame.height = Double(max(0, sizer(vp.height, .vertical)))
+        }
+        frame.alignment = alignment
+        nextModifiers.frame = frame
+
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: nextModifiers,
+            parent: node
         )
+        reconciler.replaceChildren(of: node, with: [childNode])
     }
 }
 
@@ -2654,15 +2752,62 @@ public struct AngularGradient: _BuiltinView, ShapeStyle, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let w = modifiers.frame?.width ?? modifiers.frame?.idealWidth ?? 200
+        let h = modifiers.frame?.height ?? modifiers.frame?.idealHeight ?? 200
+        let cx = w * center.x
+        let cy = h * center.y
+        let radius = hypot(max(cx, w - cx), max(cy, h - cy)) + 2.0
+        let stops = gradient.stops.isEmpty
+            ? [GradientStop(color: ColorValue.primary, location: 0), GradientStop(color: ColorValue.primary, location: 1)]
+            : gradient.stops
+        let slices = 48
+        let startRad = startAngle.radians
+        let sweepRad = endAngle.radians - startAngle.radians
+        var cmds: [CanvasDrawCommand] = []
+        cmds.reserveCapacity(slices)
+        for i in 0..<slices {
+            let t0 = Double(i) / Double(slices)
+            let t1 = Double(i + 1) / Double(slices)
+            let mid = (t0 + t1) * 0.5
+            let color = Self.interpolateColor(stops: stops, at: mid)
+            let a0 = startRad + sweepRad * t0
+            let a1 = startRad + sweepRad * t1 + 0.01
+            var path = Path()
+            path.move(to: LayoutPoint(x: cx, y: cy))
+            path.addLine(to: LayoutPoint(x: cx + cos(a0) * radius, y: cy + sin(a0) * radius))
+            path.addLine(to: LayoutPoint(x: cx + cos(a1) * radius, y: cy + sin(a1) * radius))
+            path.closeSubpath()
+            cmds.append(.fill(path: path.elements, color: color))
+        }
         var props = WidgetProperties()
-        props.gradientStops = gradient.stops
+        props.gradientStops = stops
         props.gradientStart = center
-        props.gradientEnd = UnitPoint(x: 1, y: 1)
+        props.canvasCommands = cmds
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .linearGradient, properties: props)
+            descriptor: WidgetDescriptor(kind: .canvas, properties: props)
         )
+    }
+
+    nonisolated private static func interpolateColor(stops: [GradientStop], at t: Double) -> ColorValue {
+        guard let first = stops.first else { return .primary }
+        guard stops.count > 1 else { return first.color }
+        let clamped = max(0.0, min(1.0, t))
+        for i in 0..<(stops.count - 1) {
+            let a = stops[i]
+            let b = stops[i + 1]
+            if clamped <= b.location || i == stops.count - 2 {
+                let span = max(0.0001, b.location - a.location)
+                let f = max(0.0, min(1.0, (clamped - a.location) / span))
+                let r = a.color.red + (b.color.red - a.color.red) * f
+                let g = a.color.green + (b.color.green - a.color.green) * f
+                let bl = a.color.blue + (b.color.blue - a.color.blue) * f
+                let al = a.color.opacity + (b.color.opacity - a.color.opacity) * f
+                return ColorValue(semantic: .custom, red: r, green: g, blue: bl, opacity: al)
+            }
+        }
+        return stops.last?.color ?? first.color
     }
 }
 

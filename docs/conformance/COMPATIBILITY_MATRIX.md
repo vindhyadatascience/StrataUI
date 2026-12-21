@@ -1,6 +1,6 @@
 # TepUI Cross-Platform Compatibility Matrix (Theoretical × Empirical)
 
-> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-20 23:25 UTC**.
+> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-21 00:19 UTC**.
 >
 > **How to read this report:** TepUI tracks compatibility on **two complementary axes**:
 > 1. **Theoretical Surface Coverage** — all 165 canonical SwiftUI types, property wrappers, modifiers, scenes, and services in `Tools/compatibility/swiftui-surface.json`, objectively graded **L0–L4** per backend by introspecting `TepCore`, `TepGTK`, `TepAndroid`, `TepWinUI`, and `docs/conformance/*.md`.
@@ -21,9 +21,9 @@
 | Platform | Theoretical ≥L1 (Compiles) | Theoretical ≥L3 (Native) | Theoretical L4 (Harness) | Empirical ≥L1 (Weighted) | Empirical ≥L3 (Weighted) | Empirical L4 (Weighted) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Apple SwiftUI** (macOS/iOS) | 100.0% | 100.0% | 100.0% | **100.0%** | **100.0%** | **100.0%** |
-| **Linux** (GTK4 + libadwaita) | 100.0% | 88.5% | 46.7% | **100.0%** | **99.2%** | **84.8%** |
-| **Windows** (WinUI 3) | 100.0% | 88.5% | 46.7% | **100.0%** | **99.2%** | **84.8%** |
-| **Android** (Jetpack Compose M3) | 100.0% | 88.5% | 46.7% | **100.0%** | **99.2%** | **84.8%** |
+| **Linux** (GTK4 + libadwaita) | 100.0% | 93.9% | 46.7% | **100.0%** | **99.7%** | **84.8%** |
+| **Windows** (WinUI 3) | 100.0% | 93.9% | 46.7% | **100.0%** | **99.7%** | **84.8%** |
+| **Android** (Jetpack Compose M3) | 100.0% | 93.9% | 46.7% | **100.0%** | **99.7%** | **84.8%** |
 
 *Empirical weights derived from **4,426 SwiftUI call sites** across **15 apps** (**449 Swift files**, **365 portable** without Apple-proprietary framework imports).*
 
@@ -33,13 +33,13 @@
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **App & Scenes** | 12 | 12 / 7 / 5 | 12 / 7 / 5 | 12 / 7 / 5 | 0 |
 | **State & Data Flow** | 19 | 19 / 18 / 3 | 19 / 18 / 3 | 19 / 18 / 3 | 0 |
-| **Layout & Geometry** | 25 | 25 / 22 / 13 | 25 / 22 / 13 | 25 / 22 / 13 | 0 |
+| **Layout & Geometry** | 25 | 25 / 25 / 13 | 25 / 25 / 13 | 25 / 25 / 13 | 0 |
 | **Structural Containers** | 14 | 14 / 14 / 8 | 14 / 14 / 8 | 14 / 14 / 8 | 0 |
 | **Navigation & Chrome** | 16 | 16 / 16 / 11 | 16 / 16 / 11 | 16 / 16 / 11 | 0 |
 | **Presentations & Menus** | 10 | 10 / 10 / 7 | 10 / 10 / 7 | 10 / 10 / 7 | 0 |
 | **Controls & Inputs** | 18 | 18 / 18 / 7 | 18 / 18 / 7 | 18 / 18 / 7 | 0 |
-| **Drawing, Media & Animation** | 16 | 16 / 10 / 7 | 16 / 10 / 7 | 16 / 10 / 7 | 0 |
-| **Styling & Modifiers** | 19 | 19 / 16 / 12 | 19 / 16 / 12 | 19 / 16 / 12 | 0 |
+| **Drawing, Media & Animation** | 16 | 16 / 13 / 7 | 16 / 13 / 7 | 16 / 13 / 7 | 0 |
+| **Styling & Modifiers** | 19 | 19 / 19 / 12 | 19 / 19 / 12 | 19 / 19 / 12 | 0 |
 | **Accessibility, Input & Services** | 16 | 16 / 15 / 4 | 16 / 15 / 4 | 16 / 15 / 4 | 0 |
 
 ## 3. Empirical Real-World Corpus Audit (15 Apps)
@@ -98,15 +98,9 @@
 
 | Symbol | Apps | Calls | GTK4 | WinUI 3 | Compose M3 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| `.ignoresSafeArea` | 3 | 10 | L1 | L1 | L1 |
 | `@Namespace` | 2 | 9 | L1 | L1 | L1 |
 | `SidebarCommands` | 3 | 3 | L1 | L1 | L1 |
-| `.progressViewStyle / ProgressViewStyle` | 1 | 4 | L1 | L1 | L1 |
-| `.containerRelativeFrame` | 1 | 3 | L1 | L1 | L1 |
-| `.glassEffect (Liquid Glass)` | 1 | 2 | L1 | L1 | L1 |
 | `Settings` | 1 | 1 | L1 | L1 | L1 |
-| `TimelineView` | 1 | 1 | L1 | L1 | L1 |
-| `.blur / .blendMode / .mask` | 1 | 1 | L1 | L1 | L1 |
 
 ### 5.3 Top Live `swiftc` Error Clusters on Portable Subsets
 
@@ -210,9 +204,9 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Layout & Geometry | `.background` | modifier | L4 | L4 | L4 | L4 |
 | Layout & Geometry | `.aspectRatio` | modifier | L4 | L3 | L3 | L3 |
 | Layout & Geometry | `.fixedSize` | modifier | L4 | L3 | L3 | L3 |
-| Layout & Geometry | `.layoutPriority` | modifier | L4 | L1 | L1 | L1 |
-| Layout & Geometry | `.ignoresSafeArea` | modifier | L4 | L1 | L1 | L1 |
-| Layout & Geometry | `.containerRelativeFrame` | modifier | L4 | L1 | L1 | L1 |
+| Layout & Geometry | `.layoutPriority` | modifier | L4 | L3 | L3 | L3 |
+| Layout & Geometry | `.ignoresSafeArea` | modifier | L4 | L3 | L3 | L3 |
+| Layout & Geometry | `.containerRelativeFrame` | modifier | L4 | L3 | L3 | L3 |
 | Structural Containers | `List` | view | L4 | L4 | L4 | L4 |
 | Structural Containers | `ForEach` | view | L4 | L4 | L4 | L4 |
 | Structural Containers | `ScrollView` | view | L4 | L4 | L4 | L4 |
@@ -277,10 +271,10 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Drawing, Media & Animation | `Shape (Rect/Circle/Capsule/RoundedRect)` | protocol | L4 | L4 | L4 | L4 |
 | Drawing, Media & Animation | `LinearGradient` | view | L4 | L4 | L4 | L4 |
 | Drawing, Media & Animation | `RadialGradient` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `AngularGradient` | view | L4 | L1 | L1 | L1 |
-| Drawing, Media & Animation | `MeshGradient` | view | L4 | L1 | L1 | L1 |
+| Drawing, Media & Animation | `AngularGradient` | view | L4 | L3 | L3 | L3 |
+| Drawing, Media & Animation | `MeshGradient` | view | L4 | L3 | L3 | L3 |
 | Drawing, Media & Animation | `Canvas / GraphicsContext / Path` | view | L4 | L3 | L3 | L3 |
-| Drawing, Media & Animation | `TimelineView` | view | L4 | L1 | L1 | L1 |
+| Drawing, Media & Animation | `TimelineView` | view | L4 | L3 | L3 | L3 |
 | Drawing, Media & Animation | `withAnimation / .animation` | modifier | L4 | L4 | L4 | L4 |
 | Drawing, Media & Animation | `.transition / AnyTransition` | modifier | L4 | L4 | L4 | L4 |
 | Drawing, Media & Animation | `PhaseAnimator / KeyframeAnimator` | view | L4 | L1 | L1 | L1 |
@@ -299,13 +293,13 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Styling & Modifiers | `.textFieldStyle` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `.listStyle` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `.toggleStyle / ToggleStyle` | modifier | L4 | L3 | L3 | L3 |
-| Styling & Modifiers | `.progressViewStyle / ProgressViewStyle` | modifier | L4 | L1 | L1 | L1 |
+| Styling & Modifiers | `.progressViewStyle / ProgressViewStyle` | modifier | L4 | L3 | L3 | L3 |
 | Styling & Modifiers | `.tabViewStyle` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `ViewModifier` | protocol | L4 | L3 | L3 | L3 |
 | Styling & Modifiers | `Material (.ultraThinMaterial, etc.)` | struct | L4 | L3 | L3 | L3 |
 | Styling & Modifiers | `.scaleEffect / .rotationEffect / .offset` | modifier | L4 | L3 | L3 | L3 |
-| Styling & Modifiers | `.blur / .blendMode / .mask` | modifier | L4 | L1 | L1 | L1 |
-| Styling & Modifiers | `.glassEffect (Liquid Glass)` | modifier | L4 | L1 | L1 | L1 |
+| Styling & Modifiers | `.blur / .blendMode / .mask` | modifier | L4 | L3 | L3 | L3 |
+| Styling & Modifiers | `.glassEffect (Liquid Glass)` | modifier | L4 | L3 | L3 | L3 |
 | Accessibility, Input & Services | `.accessibilityLabel / Hint / Value / Hidden` | modifier | L4 | L4 | L4 | L4 |
 | Accessibility, Input & Services | `.onTapGesture` | modifier | L4 | L3 | L3 | L3 |
 | Accessibility, Input & Services | `.onLongPressGesture` | modifier | L4 | L3 | L3 | L3 |
