@@ -1573,6 +1573,14 @@ public sealed partial class TepWinUIRenderer
                             scroller.VerticalScrollMode = ScrollMode.Auto;
                             break;
                     }
+                    if (node.ScrollIndicatorsHidden)
+                    {
+                        // Still scrolls (wheel, touch, keyboard); only the bars are hidden.
+                        if (scroller.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto)
+                            scroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
+                        if (scroller.VerticalScrollBarVisibility == ScrollBarVisibility.Auto)
+                            scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+                    }
                     break;
 
                 case NavigationView navView when node.Kind == "tabView":

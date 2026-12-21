@@ -1224,9 +1224,9 @@ public extension View {
         return self
     }
 
-    func scrollIndicators(_ visibility: ScrollIndicatorVisibility, axes: Axis.Set = [.vertical, .horizontal]) -> Self {
-        _ = (visibility, axes)
-        return self
+    func scrollIndicators(_ visibility: ScrollIndicatorVisibility, axes: Axis.Set = [.vertical, .horizontal]) -> ModifierView<Self> {
+        _ = axes
+        return ModifierView(content: self) { $0.scrollIndicatorsHidden = visibility == .hidden ? true : nil }
     }
 
     func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> ModifierView<Self> {

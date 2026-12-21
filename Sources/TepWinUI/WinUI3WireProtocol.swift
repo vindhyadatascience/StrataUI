@@ -53,6 +53,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let urlString: String?
     public let isExpanded: Bool?
     public let menuIndicatorHidden: Bool?
+    public let scrollIndicatorsHidden: Bool?
     public let sectionHasHeaderView: Bool?
     public let isCollapsible: Bool?
     public let buttonRole: String?
@@ -226,6 +227,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.urlString = p.urlString
         self.isExpanded = p.isExpanded
         self.menuIndicatorHidden = p.menuIndicatorHidden
+        self.scrollIndicatorsHidden = p.scrollIndicatorsHidden
         self.sectionHasHeaderView = p.sectionHasHeaderView
         self.isCollapsible = p.isCollapsible
         self.buttonRole = p.buttonRole

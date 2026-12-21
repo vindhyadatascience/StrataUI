@@ -222,6 +222,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var buttonStyleName: String?
         /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).
         public var menuIndicatorHidden: Bool?
+        /// `ScrollView(showsIndicators: false)` / `.scrollIndicators(.hidden)`: scrolls without visible scroll bars.
+        public var scrollIndicatorsHidden: Bool?
         public var toggleStyleName: String?
         public var textFieldStyleName: String?
         public var pickerStyleName: String?
