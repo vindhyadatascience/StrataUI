@@ -45,18 +45,137 @@ extern JNIEXPORT void JNICALL Java_dev_tepui_android_TepJniBridge_nativeDestroyS
     jlong session_id
 );
 
+struct tepui_mock_jstring {
+    jsize len;
+    jchar *utf16;
+    char *utf8;
+};
+
 static int g_active_utf_borrows = 0;
 
-static jstring mock_NewStringUTF(JNIEnv *env, const char *bytes) {
+static void mock_free_jstring(jstring s) {
+    if (!s) {
+        return;
+    }
+    free(s->utf16);
+    free(s->utf8);
+    free(s);
+}
+
+static const char *mock_jstring_utf8(jstring s) {
+    return s ? s->utf8 : NULL;
+}
+
+static jstring mock_NewString(JNIEnv *env, const jchar *unicodeChars, jsize len) {
     (void)env;
+    if (len < 0) {
+        return NULL;
+    }
+    struct tepui_mock_jstring *s = (struct tepui_mock_jstring *)calloc(1, sizeof(*s));
+    assert(s != NULL);
+    s->len = len;
+    s->utf16 = (jchar *)malloc(((size_t)len + 1) * sizeof(jchar));
+    assert(s->utf16 != NULL);
+    if (len > 0 && unicodeChars) {
+        memcpy(s->utf16, unicodeChars, (size_t)len * sizeof(jchar));
+    }
+    s->utf16[len] = 0;
+
+    /* Decode UTF-16 (with surrogate pairs) back to RFC 3629 UTF-8 for assertions. */
+    unsigned char *utf8 = (unsigned char *)malloc((size_t)len * 3 + 1);
+    assert(utf8 != NULL);
+    size_t out = 0;
+    for (jsize i = 0; i < len; ) {
+        uint32_t cp = s->utf16[i++];
+        if (cp >= 0xD800u && cp <= 0xDBFFu && i < len) {
+            uint32_t low = s->utf16[i];
+            if (low >= 0xDC00u && low <= 0xDFFFu) {
+                i += 1;
+                cp = 0x10000u + (((cp - 0xD800u) << 10) | (low - 0xDC00u));
+            }
+        }
+        if (cp < 0x80u) {
+            utf8[out++] = (unsigned char)cp;
+        } else if (cp < 0x800u) {
+            utf8[out++] = (unsigned char)(0xC0u | (cp >> 6));
+            utf8[out++] = (unsigned char)(0x80u | (cp & 0x3Fu));
+        } else if (cp <= 0xFFFFu) {
+            utf8[out++] = (unsigned char)(0xE0u | (cp >> 12));
+            utf8[out++] = (unsigned char)(0x80u | ((cp >> 6) & 0x3Fu));
+            utf8[out++] = (unsigned char)(0x80u | (cp & 0x3Fu));
+        } else {
+            utf8[out++] = (unsigned char)(0xF0u | (cp >> 18));
+            utf8[out++] = (unsigned char)(0x80u | ((cp >> 12) & 0x3Fu));
+            utf8[out++] = (unsigned char)(0x80u | ((cp >> 6) & 0x3Fu));
+            utf8[out++] = (unsigned char)(0x80u | (cp & 0x3Fu));
+        }
+    }
+    utf8[out] = '\0';
+    s->utf8 = (char *)utf8;
+    return s;
+}
+
+static jstring mock_NewStringUTF(JNIEnv *env, const char *bytes) {
     if (!bytes) {
         return NULL;
     }
-    size_t len = strlen(bytes);
-    char *copy = (char *)malloc(len + 1);
-    assert(copy != NULL);
-    memcpy(copy, bytes, len + 1);
-    return copy;
+    size_t n = strlen(bytes);
+    jchar *utf16 = (jchar *)malloc((n + 1) * sizeof(jchar));
+    assert(utf16 != NULL);
+    const unsigned char *src = (const unsigned char *)bytes;
+    size_t i = 0;
+    size_t out = 0;
+    while (i < n) {
+        uint32_t cp = 0xFFFDu;
+        unsigned char b0 = src[i];
+        if (b0 < 0x80u) {
+            cp = b0;
+            i += 1;
+        } else if ((b0 & 0xE0u) == 0xC0u && i + 1 < n) {
+            cp = ((uint32_t)(b0 & 0x1Fu) << 6) | (uint32_t)(src[i + 1] & 0x3Fu);
+            i += 2;
+        } else if ((b0 & 0xF0u) == 0xE0u && i + 2 < n) {
+            cp = ((uint32_t)(b0 & 0x0Fu) << 12) | ((uint32_t)(src[i + 1] & 0x3Fu) << 6) | (uint32_t)(src[i + 2] & 0x3Fu);
+            i += 3;
+        } else if ((b0 & 0xF8u) == 0xF0u && i + 3 < n) {
+            cp = ((uint32_t)(b0 & 0x07u) << 18) | ((uint32_t)(src[i + 1] & 0x3Fu) << 12)
+                | ((uint32_t)(src[i + 2] & 0x3Fu) << 6) | (uint32_t)(src[i + 3] & 0x3Fu);
+            i += 4;
+        } else {
+            i += 1;
+        }
+        if (cp <= 0xFFFFu) {
+            utf16[out++] = (jchar)cp;
+        } else {
+            uint32_t adj = cp - 0x10000u;
+            utf16[out++] = (jchar)(0xD800u + (adj >> 10));
+            utf16[out++] = (jchar)(0xDC00u + (adj & 0x3FFu));
+        }
+    }
+    jstring result = mock_NewString(env, utf16, (jsize)out);
+    free(utf16);
+    return result;
+}
+
+static jsize mock_GetStringLength(JNIEnv *env, jstring string) {
+    (void)env;
+    return string ? string->len : 0;
+}
+
+static const jchar *mock_GetStringChars(JNIEnv *env, jstring string, jboolean *isCopy) {
+    (void)env;
+    if (isCopy) {
+        *isCopy = 0;
+    }
+    g_active_utf_borrows += 1;
+    return string ? string->utf16 : NULL;
+}
+
+static void mock_ReleaseStringChars(JNIEnv *env, jstring string, const jchar *chars) {
+    (void)env;
+    (void)string;
+    (void)chars;
+    g_active_utf_borrows -= 1;
 }
 
 static const char *mock_GetStringUTFChars(JNIEnv *env, jstring string, jboolean *isCopy) {
@@ -65,7 +184,7 @@ static const char *mock_GetStringUTFChars(JNIEnv *env, jstring string, jboolean 
         *isCopy = 0;
     }
     g_active_utf_borrows += 1;
-    return (const char *)string;
+    return mock_jstring_utf8(string);
 }
 
 static void mock_ReleaseStringUTFChars(JNIEnv *env, jstring string, const char *utf) {
@@ -132,7 +251,7 @@ static uint64_t find_handle_near(const char *json, const char *marker) {
 struct worker_probe {
     JNIEnv *env;
     uint64_t session_id;
-    const char *event_json;
+    jstring event_json;
     jstring drain_result;
     jstring dispatch_result;
     uint64_t created_session;
@@ -143,7 +262,7 @@ static void run_worker_probe(struct worker_probe *probe) {
         probe->env, NULL, (jlong)probe->session_id
     );
     probe->dispatch_result = Java_dev_tepui_android_TepJniBridge_nativeDispatchEvent(
-        probe->env, NULL, (jlong)probe->session_id, (jstring)probe->event_json
+        probe->env, NULL, (jlong)probe->session_id, probe->event_json
     );
     /* Must be a no-op off the UI thread; the session is still used afterwards. */
     Java_dev_tepui_android_TepJniBridge_nativeDestroySession(
@@ -253,6 +372,10 @@ static int async_waiter_wait_ms(struct async_wakeup_waiter *w, int timeout_ms) {
 
 int main(void) {
     struct JNINativeInterface_ table = {
+        .NewString = mock_NewString,
+        .GetStringLength = mock_GetStringLength,
+        .GetStringChars = mock_GetStringChars,
+        .ReleaseStringChars = mock_ReleaseStringChars,
         .NewStringUTF = mock_NewStringUTF,
         .GetStringUTFChars = mock_GetStringUTFChars,
         .ReleaseStringUTFChars = mock_ReleaseStringUTFChars,
@@ -276,16 +399,17 @@ int main(void) {
         &env, NULL, (jlong)session_id
     );
     assert(initial_batch != NULL);
-    assert(strstr(initial_batch, "Count: 0") != NULL);
-    assert(strstr(initial_batch, "Async: Loading...") != NULL);
-    assert(strstr(initial_batch, "Increment") != NULL);
-    assert(strstr(initial_batch, "Search") != NULL);
-    assert(strstr(initial_batch, "Theme") != NULL);
+    const char *initial_json = mock_jstring_utf8(initial_batch);
+    assert(strstr(initial_json, "Count: 0") != NULL);
+    assert(strstr(initial_json, "Async: Loading...") != NULL);
+    assert(strstr(initial_json, "Increment") != NULL);
+    assert(strstr(initial_json, "Search") != NULL);
+    assert(strstr(initial_json, "Theme") != NULL);
 
-    uint64_t button_handle = find_handle_near(initial_batch, "\"Increment\"");
-    uint64_t textfield_handle = find_handle_near(initial_batch, "\"Search\"");
-    uint64_t picker_handle = find_handle_near(initial_batch, "\"Theme\"");
-    free(initial_batch);
+    uint64_t button_handle = find_handle_near(initial_json, "\"Increment\"");
+    uint64_t textfield_handle = find_handle_near(initial_json, "\"Search\"");
+    uint64_t picker_handle = find_handle_near(initial_json, "\"Theme\"");
+    mock_free_jstring(initial_batch);
 
     /* 3b. Async .task regression (strata-0cf): with ZERO user input, wait for the host wake-up
      *     callback triggered when `.task { await Task.sleep(...); asyncStatus = "Ready" }`
@@ -314,10 +438,10 @@ int main(void) {
             &env, NULL, (jlong)session_id
         );
         if (async_diff != NULL) {
-            if (strstr(async_diff, "Async: Ready") != NULL) {
+            if (strstr(mock_jstring_utf8(async_diff), "Async: Ready") != NULL) {
                 async_ready = 1;
             }
-            free(async_diff);
+            mock_free_jstring(async_diff);
         }
     }
     assert(async_ready == 1);
@@ -333,26 +457,30 @@ int main(void) {
         "{\"type\":\"click\",\"handle\":%llu}",
         (unsigned long long)button_handle
     );
+    jstring click_event = mock_NewStringUTF(&env, event_buf);
     jstring click_diff = Java_dev_tepui_android_TepJniBridge_nativeDispatchEvent(
-        &env, NULL, (jlong)session_id, event_buf
+        &env, NULL, (jlong)session_id, click_event
     );
+    mock_free_jstring(click_event);
     assert(click_diff != NULL);
-    assert(strstr(click_diff, "Count: 1") != NULL);
-    free(click_diff);
+    assert(strstr(mock_jstring_utf8(click_diff), "Count: 1") != NULL);
+    mock_free_jstring(click_diff);
 
-    /* 5. Dispatch live TextField textChanged event via tepui_jni.c. */
+    /* 5. Dispatch live TextField textChanged event (including 4-byte emoji UTF-16 surrogate pair). */
     snprintf(
         event_buf,
         sizeof(event_buf),
-        "{\"type\":\"textChanged\",\"handle\":%llu,\"textValue\":\"TepJNI\"}",
+        "{\"type\":\"textChanged\",\"handle\":%llu,\"textValue\":\"TepJNI \xF0\x9F\x9A\x80\"}",
         (unsigned long long)textfield_handle
     );
+    jstring text_event = mock_NewStringUTF(&env, event_buf);
     jstring text_diff = Java_dev_tepui_android_TepJniBridge_nativeDispatchEvent(
-        &env, NULL, (jlong)session_id, event_buf
+        &env, NULL, (jlong)session_id, text_event
     );
+    mock_free_jstring(text_event);
     assert(text_diff != NULL);
-    assert(strstr(text_diff, "TepJNI") != NULL);
-    free(text_diff);
+    assert(strstr(mock_jstring_utf8(text_diff), "TepJNI \xF0\x9F\x9A\x80") != NULL);
+    mock_free_jstring(text_diff);
 
     /* 6. Dispatch live Picker selectionChanged event via tepui_jni.c. */
     snprintf(
@@ -361,24 +489,26 @@ int main(void) {
         "{\"type\":\"selectionChanged\",\"handle\":%llu,\"intValue\":2}",
         (unsigned long long)picker_handle
     );
+    jstring picker_event = mock_NewStringUTF(&env, event_buf);
     jstring picker_diff = Java_dev_tepui_android_TepJniBridge_nativeDispatchEvent(
-        &env, NULL, (jlong)session_id, event_buf
+        &env, NULL, (jlong)session_id, picker_event
     );
+    mock_free_jstring(picker_event);
     assert(picker_diff != NULL);
-    assert(strstr(picker_diff, "\"selectedIndex\":2") != NULL);
-    free(picker_diff);
+    assert(strstr(mock_jstring_utf8(picker_diff), "\"selectedIndex\":2") != NULL);
+    mock_free_jstring(picker_diff);
 
     /* 6a. Sync live system color scheme via tepui_jni.c (dark -> light). */
     jstring dark_diff = Java_dev_tepui_android_TepJniBridge_nativeSetColorScheme(
         &env, NULL, (jlong)session_id, 1
     );
     assert(dark_diff != NULL);
-    free(dark_diff);
+    mock_free_jstring(dark_diff);
     jstring light_diff = Java_dev_tepui_android_TepJniBridge_nativeSetColorScheme(
         &env, NULL, (jlong)session_id, 0
     );
     assert(light_diff != NULL);
-    free(light_diff);
+    mock_free_jstring(light_diff);
 
     /* 6b. Calls from a worker thread are rejected cleanly (NULL / 0), and the session survives. */
     snprintf(
@@ -387,12 +517,14 @@ int main(void) {
         "{\"type\":\"click\",\"handle\":%llu}",
         (unsigned long long)button_handle
     );
+    jstring worker_event = mock_NewStringUTF(&env, event_buf);
+    struct tepui_mock_jstring sentinel = {0};
     struct worker_probe probe = {
         .env = &env,
         .session_id = session_id,
-        .event_json = event_buf,
-        .drain_result = (jstring)"sentinel",
-        .dispatch_result = (jstring)"sentinel",
+        .event_json = worker_event,
+        .drain_result = &sentinel,
+        .dispatch_result = &sentinel,
         .created_session = UINT64_MAX,
     };
     run_on_worker_thread(&probe);
@@ -401,11 +533,12 @@ int main(void) {
     assert(probe.created_session == 0);
 
     jstring after_worker = Java_dev_tepui_android_TepJniBridge_nativeDispatchEvent(
-        &env, NULL, (jlong)session_id, event_buf
+        &env, NULL, (jlong)session_id, worker_event
     );
+    mock_free_jstring(worker_event);
     assert(after_worker != NULL);
-    assert(strstr(after_worker, "Count: 2") != NULL);
-    free(after_worker);
+    assert(strstr(mock_jstring_utf8(after_worker), "Count: 2") != NULL);
+    mock_free_jstring(after_worker);
 
     /* 7. Destroy session and confirm subsequent drain returns NULL and zero JNI string borrows leaked. */
     Java_dev_tepui_android_TepJniBridge_nativeDestroySession(&env, NULL, (jlong)session_id);
