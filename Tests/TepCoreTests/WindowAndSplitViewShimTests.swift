@@ -1,0 +1,397 @@
+import Foundation
+import Testing
+@testable import TepCore
+@testable import TepAndroid
+@testable import TepWinUI
+
+@Suite("Window, Settings, SidebarCommands & Tier-1 UI/NSWindow + SplitViewController Shims")
+@MainActor
+struct WindowAndSplitViewShimTests {
+
+    private func descriptors(in backend: MockBackend) -> [WidgetDescriptor] {
+        backend.widgets.values.map(\.descriptor)
+    }
+
+    private func buttonHandle(titled title: String, in backend: MockBackend) -> WidgetHandle? {
+        backend.widgets.first { $0.value.descriptor.kind == .button && $0.value.descriptor.properties.title == title }?.key
+    }
+
+    private func hasText(_ text: String, in backend: MockBackend) -> Bool {
+        backend.widgets.values.contains { $0.descriptor.kind == .text && $0.descriptor.properties.text == text }
+    }
+
+    private func firstDescriptor(of kind: WidgetKind, in backend: MockBackend) -> WidgetDescriptor? {
+        backend.widgets.values.first { $0.descriptor.kind == kind }?.descriptor
+    }
+
+    // MARK: - SwiftUI Window, Settings, openWindow, openSettings, dismissWindow
+
+    struct MultiSceneApp: App {
+        struct MainContent: View {
+            @State var counter = 0
+            @Environment(\.openWindow) var openWindow
+            @Environment(\.dismissWindow) var dismissWindow
+            @Environment(\.openSettings) var openSettings
+
+            var body: some View {
+                VStack {
+                    Text("Count: \(counter)")
+                    Button("Increment") { counter += 1 }
+                    Button("Open Inspector") { openWindow(id: "inspector") }
+                    Button("Close Inspector") { dismissWindow(id: "inspector") }
+                    Button("Open Settings") { openSettings() }
+                }
+            }
+        }
+
+        struct InspectorContent: View {
+            @Environment(\.dismiss) var dismiss
+            var body: some View {
+                VStack {
+                    Text("Inspector Window Body")
+                    Button("Close Self") { dismiss() }
+                }
+            }
+        }
+
+        struct SettingsContent: View {
+            var body: some View {
+                Text("Preferences Pane")
+            }
+        }
+
+        var body: some Scene {
+            WindowGroup("Main App") {
+                MainContent()
+            }
+            .commands {
+                SidebarCommands()
+            }
+            Window("Inspector", id: "inspector") {
+                InspectorContent()
+            }
+            .defaultSize(width: 420, height: 320)
+            Settings {
+                SettingsContent()
+            }
+            .defaultSize(width: 500, height: 360)
+        }
+    }
+
+    @Test("Window & Settings scenes open as native sheets when no multi-window host is installed and preserve primary @State")
+    func auxiliaryScenesFallbackToSheetAndPreserveState() {
+        TepPlatformWindowManager.shared.reset()
+        defer { TepPlatformWindowManager.shared.reset() }
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(app: MultiSceneApp())
+
+        // Settings command item and SidebarCommands item are both emitted in command menus
+        #expect(buttonHandle(titled: "Settings...", in: backend) != nil)
+        #expect(buttonHandle(titled: "Toggle Sidebar", in: backend) != nil)
+
+        // Mutate primary @State before opening auxiliary window
+        let incHandle = buttonHandle(titled: "Increment", in: backend)
+        #expect(incHandle != nil)
+        backend.tap(incHandle!)
+        #expect(hasText("Count: 1", in: backend))
+
+        // Open Window("Inspector", id: "inspector")
+        let openInspector = buttonHandle(titled: "Open Inspector", in: backend)
+        backend.tap(openInspector!)
+
+        let sheet = descriptors(in: backend).first { $0.kind == .sheet && $0.properties.isPresented == true }
+        #expect(sheet?.properties.title == "Inspector")
+        #expect(sheet?.properties.windowSceneID == "inspector")
+        #expect(sheet?.properties.frame?.width == 420)
+        #expect(sheet?.properties.frame?.height == 320)
+        #expect(hasText("Inspector Window Body", in: backend))
+        // Primary @State preserved!
+        #expect(hasText("Count: 1", in: backend))
+
+        // Dismiss via @Environment(\.dismiss) inside the auxiliary Window
+        let closeSelf = buttonHandle(titled: "Close Self", in: backend)
+        #expect(closeSelf != nil)
+        backend.tap(closeSelf!)
+        #expect(!descriptors(in: backend).contains { $0.kind == .sheet && $0.properties.isPresented == true })
+        #expect(hasText("Count: 1", in: backend))
+
+        // Open Settings via @Environment(\.openSettings)
+        let openSettingsBtn = buttonHandle(titled: "Open Settings", in: backend)
+        backend.tap(openSettingsBtn!)
+        let settingsSheet = descriptors(in: backend).first { $0.kind == .sheet && $0.properties.isPresented == true }
+        #expect(settingsSheet?.properties.title == "Settings")
+        #expect(settingsSheet?.properties.windowSceneID == TepSceneIDs.settings)
+        #expect(hasText("Preferences Pane", in: backend))
+    }
+
+    @Test("TepPlatformWindowManager delegates openWindow, openSettings, and dismissWindow to native desktop hosts")
+    func nativeMultiWindowDelegation() {
+        TepPlatformWindowManager.shared.reset()
+        defer { TepPlatformWindowManager.shared.reset() }
+
+        var openedRequests: [TepWindowOpenRequest] = []
+        var dismissedIDs: [String] = []
+        TepPlatformWindowManager.shared.onOpenWindow = { req in
+            openedRequests.append(req)
+            return true
+        }
+        TepPlatformWindowManager.shared.onDismissWindow = { id in
+            dismissedIDs.append(id)
+            return true
+        }
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(app: MultiSceneApp())
+
+        let openInspector = buttonHandle(titled: "Open Inspector", in: backend)
+        backend.tap(openInspector!)
+        #expect(openedRequests.count == 1)
+        #expect(openedRequests[0].id == "inspector")
+        #expect(openedRequests[0].title == "Inspector")
+        #expect(openedRequests[0].defaultWidth == 420)
+        // Not presented as an in-app sheet because native host handled it
+        #expect(!descriptors(in: backend).contains { $0.kind == .sheet && $0.properties.isPresented == true })
+
+        let closeInspector = buttonHandle(titled: "Close Inspector", in: backend)
+        backend.tap(closeInspector!)
+        #expect(dismissedIDs == ["inspector"])
+
+        let openSettingsBtn = buttonHandle(titled: "Open Settings", in: backend)
+        backend.tap(openSettingsBtn!)
+        #expect(openedRequests.count == 2)
+        #expect(openedRequests[1].id == TepSceneIDs.settings)
+        #expect(openedRequests[1].kind == "settings")
+    }
+
+    // MARK: - SidebarCommands & NavigationSplitView Width
+
+    struct SplitHostApp: App {
+        var body: some Scene {
+            WindowGroup("Split App") {
+                NavigationSplitView {
+                    Text("Sidebar Pane")
+                        .navigationSplitViewColumnWidth(min: 200, ideal: 280, max: 360)
+                } detail: {
+                    Text("Detail Pane")
+                }
+            }
+            .commands {
+                SidebarCommands()
+            }
+        }
+    }
+
+    @Test("SidebarCommands toggles NavigationSplitView live and propagates .navigationSplitViewColumnWidth")
+    func sidebarCommandsTogglesSplitView() {
+        TepSidebarRegistry.shared.reset()
+        defer { TepSidebarRegistry.shared.reset() }
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(app: SplitHostApp())
+
+        let splitBefore = firstDescriptor(of: .navigationSplitView, in: backend)
+        #expect(splitBefore?.properties.columnVisibility == "automatic")
+        #expect(splitBefore?.properties.sidebarWidth == 280)
+        #expect(hasText("Sidebar Pane", in: backend))
+
+        let toggleBtn = buttonHandle(titled: "Toggle Sidebar", in: backend)
+        #expect(toggleBtn != nil)
+        backend.tap(toggleBtn!)
+
+        let splitHidden = firstDescriptor(of: .navigationSplitView, in: backend)
+        #expect(splitHidden?.properties.columnVisibility == "detailOnly")
+        #expect(!hasText("Sidebar Pane", in: backend))
+        #expect(hasText("Detail Pane", in: backend))
+
+        // Toggle back open
+        backend.tap(toggleBtn!)
+        let splitShown = firstDescriptor(of: .navigationSplitView, in: backend)
+        #expect(splitShown?.properties.columnVisibility == "all")
+        #expect(hasText("Sidebar Pane", in: backend))
+    }
+
+    // MARK: - Wire Serialization (WinUI 3 + Android Compose + Multi-Window Registry)
+
+    @Test("WinUI 3 and Android Compose wire protocols serialize columnVisibility, sidebarWidth, and windowSceneID")
+    func wireProtocolsSerializeSplitAndWindowFields() throws {
+        TepPlatformWindowManager.shared.reset()
+        TepSidebarRegistry.shared.reset()
+        defer {
+            TepPlatformWindowManager.shared.reset()
+            TepSidebarRegistry.shared.reset()
+        }
+
+        let winuiBackend = WinUI3Backend()
+        let winuiRec = Reconciler(backend: winuiBackend)
+        winuiRec.mount(app: SplitHostApp())
+        let winuiJSON = String(data: try winuiBackend.drainEncodedBatchJSON(), encoding: .utf8) ?? ""
+        #expect(winuiJSON.contains("\"columnVisibility\""))
+        #expect(winuiJSON.contains("\"sidebarWidth\""))
+
+        let androidBackend = ComposeBackend()
+        let androidRec = Reconciler(backend: androidBackend)
+        androidRec.mount(app: SplitHostApp())
+        let androidJSON = String(data: try androidBackend.drainEncodedBatchJSON(), encoding: .utf8) ?? ""
+        #expect(androidJSON.contains("\"columnVisibility\""))
+        #expect(androidJSON.contains("\"sidebarWidth\""))
+
+        // Verify WinUI multi-window session registry queues open & dismiss commands
+        TepWinUISessionRegistry.shared.installMultiWindowHooks()
+        let okOpen = TepPlatformWindowManager.shared.openWindow(
+            TepWindowOpenRequest(id: "aux-1", title: "Aux", kind: "window", defaultWidth: 500, defaultHeight: 400) {
+                AnyView(Text("Secondary WinUI Window"))
+            }
+        )
+        #expect(okOpen == true)
+        let openCmd = TepWinUISessionRegistry.shared.popWindowCommandJSON() ?? ""
+        #expect(openCmd.contains("\"action\":\"open\""))
+        #expect(openCmd.contains("\"id\":\"aux-1\""))
+
+        let okDismiss = TepPlatformWindowManager.shared.dismissWindow(id: "aux-1")
+        #expect(okDismiss == true)
+        let dismissCmd = TepWinUISessionRegistry.shared.popWindowCommandJSON() ?? ""
+        #expect(dismissCmd.contains("\"action\":\"dismiss\""))
+        #expect(dismissCmd.contains("\"id\":\"aux-1\""))
+    }
+
+    // MARK: - Tier-1 UIKit Window & SplitViewController Shims (macOS, Linux, Windows, Android)
+
+    #if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
+    struct SplitIntrospectHelper: UIViewControllerRepresentable {
+        final class Box {
+            var capturedSplit: UISplitViewController?
+            var capturedWindow: UIWindow?
+        }
+        let box: Box
+
+        func makeUIViewController(context: Context) -> UIViewController {
+            UIViewController()
+        }
+
+        func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
+            box.capturedSplit = uiViewController.splitViewController
+            box.capturedWindow = uiViewController.view.window
+        }
+    }
+
+    @Test("UIWindow, UIWindowScene, UIViewControllerRepresentable & UISplitViewController drive live NavigationSplitView")
+    func uiKitWindowAndSplitViewControllerShims() {
+        TepPlatformWindowBridge.shared.reset()
+        TepSidebarRegistry.shared.reset()
+        defer {
+            TepPlatformWindowBridge.shared.reset()
+            TepSidebarRegistry.shared.reset()
+        }
+
+        var observedTitle: String?
+        TepPlatformWindowBridge.shared.onTitleChanged = { observedTitle = $0 }
+        let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+        #expect(scene != nil)
+        scene?.title = "Cross-Platform UIKit Title"
+        #expect(observedTitle == "Cross-Platform UIKit Title")
+        #expect(UIApplication.shared.keyWindow != nil)
+        #expect(!UIApplication.shared.windows.isEmpty)
+
+        let box = SplitIntrospectHelper.Box()
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(
+            NavigationSplitView {
+                Text("UIKit Sidebar")
+            } detail: {
+                VStack {
+                    Text("UIKit Detail")
+                    SplitIntrospectHelper(box: box)
+                }
+            }
+        )
+
+        #expect(box.capturedWindow === UIWindow.primary)
+        #expect(box.capturedSplit != nil)
+
+        // Drive live NavigationSplitView via UISplitViewController shim
+        box.capturedSplit?.preferredPrimaryColumnWidth = 310
+        let widened = firstDescriptor(of: .navigationSplitView, in: backend)
+        #expect(widened?.properties.sidebarWidth == 310)
+
+        box.capturedSplit?.hide(.primary)
+        let hidden = firstDescriptor(of: .navigationSplitView, in: backend)
+        #expect(hidden?.properties.columnVisibility == "detailOnly")
+        #expect(box.capturedSplit?.displayMode == .secondaryOnly)
+
+        box.capturedSplit?.show(.primary)
+        let shown = firstDescriptor(of: .navigationSplitView, in: backend)
+        #expect(shown?.properties.columnVisibility == "all")
+        #expect(box.capturedSplit?.displayMode == .oneBesideSecondary)
+    }
+    #endif
+
+    // MARK: - Tier-1 AppKit Window & SplitViewController Shims (Linux, Windows, Android, iOS)
+
+    #if !(os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit))
+    struct AppKitIntrospectHelper: NSViewControllerRepresentable {
+        final class Box {
+            var capturedWindow: NSWindow?
+        }
+        let box: Box
+
+        func makeNSViewController(context: Context) -> NSViewController {
+            NSViewController()
+        }
+
+        func updateNSViewController(_ nsViewController: NSViewController, context: Context) {
+            box.capturedWindow = nsViewController.view.window
+        }
+    }
+
+    @Test("NSWindow, NSApplication, NSViewControllerRepresentable & NSSplitViewController drive live NavigationSplitView")
+    func appKitWindowAndSplitViewControllerShims() {
+        TepPlatformWindowBridge.shared.reset()
+        TepSidebarRegistry.shared.reset()
+        defer {
+            TepPlatformWindowBridge.shared.reset()
+            TepSidebarRegistry.shared.reset()
+        }
+
+        var toggledFullScreen = false
+        TepPlatformWindowBridge.shared.onToggleFullScreenRequested = { toggledFullScreen = true }
+        NSApplication.shared.keyWindow?.title = "Cross-Platform AppKit Title"
+        #expect(TepPlatformWindowBridge.shared.title == "Cross-Platform AppKit Title")
+        NSApplication.shared.keyWindow?.toggleFullScreen(nil)
+        #expect(toggledFullScreen == true)
+
+        let box = AppKitIntrospectHelper.Box()
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(
+            NavigationSplitView {
+                Text("AppKit Sidebar")
+            } detail: {
+                VStack {
+                    Text("AppKit Detail")
+                    AppKitIntrospectHelper(box: box)
+                }
+            }
+        )
+
+        #expect(box.capturedWindow === NSWindow.primary)
+
+        let splitVC = NSSplitViewController.active
+        let sidebarItem = NSSplitViewItem.sidebar(withViewController: NSViewController())
+        splitVC.addSplitViewItem(sidebarItem)
+        sidebarItem.minimumThickness = 295
+        #expect(firstDescriptor(of: .navigationSplitView, in: backend)?.properties.sidebarWidth == 295)
+
+        splitVC.toggleSidebar(nil)
+        #expect(firstDescriptor(of: .navigationSplitView, in: backend)?.properties.columnVisibility == "detailOnly")
+        #expect(sidebarItem.isCollapsed == true)
+
+        _ = NSApplication.shared.sendAction("toggleSidebar:", to: nil, from: nil)
+        #expect(firstDescriptor(of: .navigationSplitView, in: backend)?.properties.columnVisibility == "all")
+    }
+    #endif
+}

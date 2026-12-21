@@ -606,6 +606,53 @@ class TepComposeConformanceTest {
         assertTrue("3-column split should place Sidebar < Middle < Detail horizontally", sidebar.right.value <= middle.left.value && middle.right.value <= detail.left.value)
     }
 
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun navigationSplitViewDetailOnlyAndCustomSidebarWidth() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "navigationSplitView", "columnVisibility": "all", "sidebarWidth": 320.0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Wide Sidebar" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Main Detail" } },
+                { "op": "setChildren", "handle": 1, "children": [2, 3] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val detailWithSidebar = composeRule.onNodeWithText("Main Detail").getUnclippedBoundsInRoot()
+        assertTrue("Custom 320dp sidebar should shift detail pane >= 310dp (${detailWithSidebar.left.value})", detailWithSidebar.left.value >= 310f)
+
+        // Collapse to detailOnly (as triggered by SidebarCommands or SplitViewController shim)
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "update", "handle": 1, "widget": { "kind": "navigationSplitView", "columnVisibility": "detailOnly", "sidebarWidth": 320.0 } },
+                { "op": "setChildren", "handle": 1, "children": [3] }
+              ]
+            }
+            """.trimIndent(),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Wide Sidebar").assertDoesNotExist()
+        composeRule.onNodeWithText("Main Detail").assertIsDisplayed()
+    }
+
     // MARK: - 5. Hardware Shortcuts, FocusState Guard, 48dp Targets, Theme & DnD
 
     @Test

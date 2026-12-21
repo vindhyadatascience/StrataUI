@@ -17,10 +17,80 @@ public final class TepWinUISessionRegistry {
         public let reconciler: Reconciler
     }
 
+    public struct AuxiliaryWindowCommand: Encodable, Sendable {
+        public let action: String // "open" or "dismiss"
+        public let id: String
+        public let title: String?
+        public let kind: String?
+        public let sessionID: UInt64?
+        public let width: Double?
+        public let height: Double?
+    }
+
     private var nextID: UInt64 = 1
     private var sessions: [UInt64: Session] = [:]
+    private var auxiliarySessionByWindowID: [String: UInt64] = [:]
+    private var pendingWindowCommands: [AuxiliaryWindowCommand] = []
 
     private init() {}
+
+    /// Installs `TepPlatformWindowManager` hooks so SwiftUI `openWindow(id:)`,
+    /// `Settings`, and `dismissWindow(id:)` spawn and close independent WinUI 3 sessions.
+    public func installMultiWindowHooks() {
+        TepPlatformWindowManager.shared.onOpenWindow = { [weak self] request in
+            guard let self else { return false }
+            if let existingSessionID = self.auxiliarySessionByWindowID[request.id],
+               self.sessions[existingSessionID] != nil {
+                self.pendingWindowCommands.append(AuxiliaryWindowCommand(
+                    action: "open",
+                    id: request.id,
+                    title: request.title,
+                    kind: request.kind,
+                    sessionID: existingSessionID,
+                    width: request.defaultWidth,
+                    height: request.defaultHeight
+                ))
+                return true
+            }
+            let sessionID = self.createSession {
+                request.makeRootView()
+            }
+            self.auxiliarySessionByWindowID[request.id] = sessionID
+            self.pendingWindowCommands.append(AuxiliaryWindowCommand(
+                action: "open",
+                id: request.id,
+                title: request.title,
+                kind: request.kind,
+                sessionID: sessionID,
+                width: request.defaultWidth,
+                height: request.defaultHeight
+            ))
+            return true
+        }
+        TepPlatformWindowManager.shared.onDismissWindow = { [weak self] id in
+            guard let self, let sessionID = self.auxiliarySessionByWindowID.removeValue(forKey: id) else {
+                return false
+            }
+            self.pendingWindowCommands.append(AuxiliaryWindowCommand(
+                action: "dismiss",
+                id: id,
+                title: nil,
+                kind: nil,
+                sessionID: sessionID,
+                width: nil,
+                height: nil
+            ))
+            self.destroySession(id: sessionID)
+            return true
+        }
+    }
+
+    public func popWindowCommandJSON() -> String? {
+        guard !pendingWindowCommands.isEmpty else { return nil }
+        let cmd = pendingWindowCommands.removeFirst()
+        guard let data = try? JSONEncoder().encode(cmd) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
 
     public func createSession<Root: View>(
         environment: EnvironmentValues = EnvironmentValues(),
@@ -181,4 +251,19 @@ public func tepui_winui_create_registered_app_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createRegisteredAppSession()
     } ?? 0
+}
+
+@_cdecl("tepui_winui_enable_multi_window")
+public func tepui_winui_enable_multi_window() {
+    _ = TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.installMultiWindowHooks()
+    }
+}
+
+@_cdecl("tepui_winui_pop_window_command")
+public func tepui_winui_pop_window_command() -> UnsafeMutablePointer<CChar>? {
+    let json: String? = TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.popWindowCommandJSON()
+    } ?? nil
+    return json.map(allocateWinUICString)
 }

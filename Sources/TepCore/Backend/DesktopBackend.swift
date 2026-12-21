@@ -243,6 +243,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var progressViewStyleName: String?
     public var blurRadius: Double?
     public var glassEffect: Bool?
+    /// Preferred sidebar width in points for `NavigationSplitView` (from `.navigationSplitViewColumnWidth` or SplitViewController shims).
+    public var sidebarWidth: Double?
+    /// Scene identifier for an auxiliary `Window(id:)` / `Settings` presentation.
+    public var windowSceneID: String?
 
     public init() {}
 }

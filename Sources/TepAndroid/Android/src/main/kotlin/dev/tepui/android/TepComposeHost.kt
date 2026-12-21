@@ -1991,14 +1991,20 @@ private fun TepRenderNode(
 
         "navigationSplitView" -> BoxWithConstraints(modifier = baseModifier.fillMaxSize()) {
             val isExpandedWidth = maxWidth >= 600.dp
-            val isThreeColumn = node.children.size >= 3
-            val sidebar = node.children.getOrNull(0)
+            val isDetailOnly = node.columnVisibility == "detailOnly"
+            val isThreeColumn = !isDetailOnly && node.children.size >= 3
+            val sidebar = if (isDetailOnly) null else node.children.getOrNull(0)
             val middleContent = if (isThreeColumn) node.children.getOrNull(1) else null
-            val detail = if (isThreeColumn) node.children.getOrNull(2) else node.children.getOrNull(1)
+            val detail = when {
+                isDetailOnly -> node.children.getOrNull(0)
+                isThreeColumn -> node.children.getOrNull(2)
+                else -> node.children.getOrNull(1)
+            }
             val sidebarTitle = sidebar?.let { store.nodes[it]?.let { n -> resolveNavigationTitle(n, store) } }
             val middleTitle = middleContent?.let { store.nodes[it]?.let { n -> resolveNavigationTitle(n, store) } }
             if (isExpandedWidth) {
-                val sidebarWidth = if (isThreeColumn && maxWidth < 900.dp) 210.dp else 250.dp
+                val defaultSidebarWidth = if (isThreeColumn && maxWidth < 900.dp) 210.dp else 250.dp
+                val sidebarWidth = node.sidebarWidthDp?.takeIf { it > 0f }?.dp ?: defaultSidebarWidth
                 val middleWidth = if (maxWidth >= 1000.dp) 280.dp else 230.dp
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (sidebar != null) {

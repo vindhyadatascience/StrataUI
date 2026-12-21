@@ -197,6 +197,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let progressViewStyle: String?
     public let blurRadius: Double?
     public let glassEffect: Bool?
+    public let columnVisibility: String?
+    public let sidebarWidth: Double?
+    public let windowSceneID: String?
 
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
@@ -354,6 +357,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.progressViewStyle = p.progressViewStyleName
         self.blurRadius = p.blurRadius
         self.glassEffect = p.glassEffect
+        self.columnVisibility = p.columnVisibility
+        self.sidebarWidth = p.sidebarWidth
+        self.windowSceneID = p.windowSceneID
     }
 
     static func androidAcceleratorModifiers(from modifiers: EventModifiers) -> [String] {

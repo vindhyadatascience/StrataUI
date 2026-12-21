@@ -129,7 +129,28 @@ public struct SidebarCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public init() {}
-    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] {
+        let toggleView = AnyView(
+            Button("Toggle Sidebar") {
+                TepSidebarRegistry.shared.toggleSidebar()
+            }
+            .keyboardShortcut("s", modifiers: [.command, .option])
+        )
+        return [
+            CommandMenuDescriptor(
+                title: CommandGroupPlacement.sidebar.menuTitle,
+                items: [
+                    MenuCommandItem(
+                        title: "Toggle Sidebar",
+                        shortcut: KeyboardShortcutDescriptor(key: "s", modifiers: [.command, .option]),
+                        role: "sidebarToggle"
+                    )
+                ],
+                placement: .sidebar,
+                content: toggleView
+            )
+        ]
+    }
 }
 
 public struct TextEditingCommands: Commands {
@@ -265,6 +286,8 @@ public struct WindowGroup<Content: View>: Scene {
     public let title: String?
     public let content: @MainActor () -> Content
     public var commandMenus: [CommandMenuDescriptor]
+    public var defaultWindowWidth: Double?
+    public var defaultWindowHeight: Double?
 
     nonisolated public init(
         _ title: String? = nil,
@@ -275,6 +298,8 @@ public struct WindowGroup<Content: View>: Scene {
         self.id = id
         self.content = content
         self.commandMenus = []
+        self.defaultWindowWidth = nil
+        self.defaultWindowHeight = nil
     }
 
     public func commands(_ menus: [CommandMenuDescriptor]) -> WindowGroup<Content> {
@@ -287,20 +312,52 @@ public struct WindowGroup<Content: View>: Scene {
         commands(builder().asCommandDescriptors())
     }
 
+    public func defaultSize(width: CGFloat, height: CGFloat) -> WindowGroup<Content> {
+        var copy = self
+        copy.defaultWindowWidth = Double(width)
+        copy.defaultWindowHeight = Double(height)
+        return copy
+    }
+
+    public func defaultSize(_ size: CGSize) -> WindowGroup<Content> {
+        defaultSize(width: size.width, height: size.height)
+    }
+
     /// Mounts this window scene's root view into a `Reconciler`.
     public func mount(into reconciler: Reconciler) {
         reconciler.mount(content())
     }
 }
 
+public enum TepSceneIDs {
+    public static let settings = "__tepui_settings__"
+}
+
 public struct Settings<Content: View>: Scene {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
+    public static var sceneID: String { TepSceneIDs.settings }
+
     public let content: @MainActor () -> Content
+    public var defaultWindowWidth: Double?
+    public var defaultWindowHeight: Double?
 
     nonisolated public init(@ViewBuilder content: @escaping @MainActor () -> Content) {
         self.content = content
+        self.defaultWindowWidth = nil
+        self.defaultWindowHeight = nil
+    }
+
+    public func defaultSize(width: CGFloat, height: CGFloat) -> Settings<Content> {
+        var copy = self
+        copy.defaultWindowWidth = Double(width)
+        copy.defaultWindowHeight = Double(height)
+        return copy
+    }
+
+    public func defaultSize(_ size: CGSize) -> Settings<Content> {
+        defaultSize(width: size.width, height: size.height)
     }
 }
 
@@ -311,11 +368,38 @@ public struct Window<Content: View>: Scene {
     public let title: String
     public let id: String
     public let content: @MainActor () -> Content
+    public var commandMenus: [CommandMenuDescriptor]
+    public var defaultWindowWidth: Double?
+    public var defaultWindowHeight: Double?
 
     nonisolated public init(_ title: String, id: String, @ViewBuilder content: @escaping @MainActor () -> Content) {
         self.title = title
         self.id = id
         self.content = content
+        self.commandMenus = []
+        self.defaultWindowWidth = nil
+        self.defaultWindowHeight = nil
+    }
+
+    public func commands(_ menus: [CommandMenuDescriptor]) -> Window<Content> {
+        var copy = self
+        copy.commandMenus.append(contentsOf: menus)
+        return copy
+    }
+
+    public func commands<C: Commands>(@CommandsBuilder _ builder: () -> C) -> Window<Content> {
+        commands(builder().asCommandDescriptors())
+    }
+
+    public func defaultSize(width: CGFloat, height: CGFloat) -> Window<Content> {
+        var copy = self
+        copy.defaultWindowWidth = Double(width)
+        copy.defaultWindowHeight = Double(height)
+        return copy
+    }
+
+    public func defaultSize(_ size: CGSize) -> Window<Content> {
+        defaultSize(width: size.width, height: size.height)
     }
 }
 
@@ -407,11 +491,128 @@ public protocol App {
     nonisolated init()
 }
 
+// MARK: - OpenSettingsAction & Multi-Window Host Bridge
+
+public struct OpenSettingsAction: Sendable {
+    private let handler: @MainActor @Sendable () -> Void
+
+    nonisolated public init(_ handler: @escaping @MainActor @Sendable () -> Void = {}) {
+        self.handler = handler
+    }
+
+    @MainActor
+    public func callAsFunction() {
+        handler()
+    }
+}
+
+private struct OpenSettingsEnvironmentKey: EnvironmentKey {
+    static let defaultValue = OpenSettingsAction()
+}
+
+public extension EnvironmentValues {
+    var openSettings: OpenSettingsAction {
+        get { self[OpenSettingsEnvironmentKey.self] }
+        set { self[OpenSettingsEnvironmentKey.self] = newValue }
+    }
+}
+
+/// Request delivered to a platform host when a SwiftUI `Window(id:)`, `Settings`,
+/// or secondary `WindowGroup(id:)` scene is opened via `@Environment(\.openWindow)`
+/// or `@Environment(\.openSettings)`.
+@MainActor
+public struct TepWindowOpenRequest {
+    public let id: String
+    public let title: String
+    public let kind: String
+    public let defaultWidth: Double?
+    public let defaultHeight: Double?
+    public let makeRootView: @MainActor () -> AnyView
+    public let onDidClose: @MainActor () -> Void
+
+    public init(
+        id: String,
+        title: String,
+        kind: String,
+        defaultWidth: Double? = nil,
+        defaultHeight: Double? = nil,
+        makeRootView: @escaping @MainActor () -> AnyView,
+        onDidClose: @escaping @MainActor () -> Void = {}
+    ) {
+        self.id = id
+        self.title = title
+        self.kind = kind
+        self.defaultWidth = defaultWidth
+        self.defaultHeight = defaultHeight
+        self.makeRootView = makeRootView
+        self.onDidClose = onDidClose
+    }
+}
+
+/// Pluggable multi-window host manager used by desktop hosts (`TepGTK`, `TepWinUI`)
+/// to spawn real secondary OS windows for `Window(id:)` and `Settings` scenes.
+/// When no native handler is installed (or it returns `false`), `AppSceneView` presents
+/// the scene as a native sheet so Android and headless environments work seamlessly.
+@MainActor
+public final class TepPlatformWindowManager {
+    public static let shared = TepPlatformWindowManager()
+
+    /// Return `true` if the platform host opened (or focused) a native OS window.
+    public var onOpenWindow: (@MainActor (TepWindowOpenRequest) -> Bool)?
+    /// Return `true` if the platform host closed a native OS window matching `id`.
+    public var onDismissWindow: (@MainActor (String) -> Bool)?
+
+    private init() {}
+
+    @discardableResult
+    public func openWindow(_ request: TepWindowOpenRequest) -> Bool {
+        onOpenWindow?(request) ?? false
+    }
+
+    @discardableResult
+    public func dismissWindow(id: String) -> Bool {
+        onDismissWindow?(id) ?? false
+    }
+
+    public func reset() {
+        onOpenWindow = nil
+        onDismissWindow = nil
+    }
+}
+
 // MARK: - Reactive App & Scene Hosting
+
+@MainActor
+public struct _AuxiliarySceneRegistration {
+    public let id: String
+    public let title: String
+    public let kind: String
+    public let defaultWidth: Double?
+    public let defaultHeight: Double?
+    public let makeView: @MainActor () -> AnyView
+}
+
+@MainActor
+struct _CollectedScenes {
+    var primaryView: AnyView?
+    var primaryCommandMenus: [CommandMenuDescriptor] = []
+    var primaryIsWindowGroup: Bool = false
+    var auxiliaryByID: [String: _AuxiliarySceneRegistration] = [:]
+    var settingsScene: _AuxiliarySceneRegistration?
+}
 
 @MainActor
 protocol _SceneContentProvider {
     func _extractPrimarySceneView() -> AnyView?
+    func _collectScenes(into collected: inout _CollectedScenes)
+}
+
+extension _SceneContentProvider {
+    func _collectScenes(into collected: inout _CollectedScenes) {
+        if collected.primaryView == nil, let v = _extractPrimarySceneView() {
+            collected.primaryView = v
+        }
+    }
 }
 
 extension Scene {
@@ -422,6 +623,17 @@ extension Scene {
         }
         return body._resolvePrimarySceneView()
     }
+
+    @MainActor
+    func _collectAllScenes(into collected: inout _CollectedScenes) {
+        if let provider = self as? any _SceneContentProvider {
+            provider._collectScenes(into: &collected)
+            return
+        }
+        if Body.self != Never.self {
+            body._collectAllScenes(into: &collected)
+        }
+    }
 }
 
 extension Never: _SceneContentProvider {
@@ -431,6 +643,30 @@ extension Never: _SceneContentProvider {
 extension WindowGroup: _SceneContentProvider {
     func _extractPrimarySceneView() -> AnyView? {
         commandMenus.isEmpty ? AnyView(content()) : AnyView(_CommandMenuHost(menus: commandMenus, content: AnyView(content())))
+    }
+
+    func _collectScenes(into collected: inout _CollectedScenes) {
+        if collected.primaryView == nil || !collected.primaryIsWindowGroup {
+            collected.primaryView = AnyView(content())
+            collected.primaryCommandMenus = commandMenus
+            collected.primaryIsWindowGroup = true
+        }
+        if let id, !id.isEmpty {
+            let menus = commandMenus
+            let contentBuilder = content
+            collected.auxiliaryByID[id] = _AuxiliarySceneRegistration(
+                id: id,
+                title: title ?? id,
+                kind: "windowGroup",
+                defaultWidth: defaultWindowWidth,
+                defaultHeight: defaultWindowHeight,
+                makeView: {
+                    menus.isEmpty
+                        ? AnyView(contentBuilder())
+                        : AnyView(_CommandMenuHost(menus: menus, content: AnyView(contentBuilder())))
+                }
+            )
+        }
     }
 }
 
@@ -538,13 +774,54 @@ struct _CommandMenuView: _BuiltinView {
 
 extension Window: _SceneContentProvider {
     func _extractPrimarySceneView() -> AnyView? {
-        AnyView(content())
+        commandMenus.isEmpty ? AnyView(content()) : AnyView(_CommandMenuHost(menus: commandMenus, content: AnyView(content())))
+    }
+
+    func _collectScenes(into collected: inout _CollectedScenes) {
+        if collected.primaryView == nil {
+            collected.primaryView = AnyView(content())
+            collected.primaryCommandMenus = commandMenus
+        }
+        let menus = commandMenus
+        let contentBuilder = content
+        collected.auxiliaryByID[id] = _AuxiliarySceneRegistration(
+            id: id,
+            title: title.isEmpty ? id : title,
+            kind: "window",
+            defaultWidth: defaultWindowWidth,
+            defaultHeight: defaultWindowHeight,
+            makeView: {
+                menus.isEmpty
+                    ? AnyView(contentBuilder())
+                    : AnyView(_CommandMenuHost(menus: menus, content: AnyView(contentBuilder())))
+            }
+        )
     }
 }
 
 extension Settings: _SceneContentProvider {
     func _extractPrimarySceneView() -> AnyView? {
         AnyView(content())
+    }
+
+    func _collectScenes(into collected: inout _CollectedScenes) {
+        if collected.primaryView == nil {
+            collected.primaryView = AnyView(content())
+        }
+        let contentBuilder = content
+        let reg = _AuxiliarySceneRegistration(
+            id: Settings.sceneID,
+            title: "Settings",
+            kind: "settings",
+            defaultWidth: defaultWindowWidth ?? 560,
+            defaultHeight: defaultWindowHeight ?? 440,
+            makeView: { AnyView(contentBuilder()) }
+        )
+        collected.settingsScene = reg
+        collected.auxiliaryByID[Settings.sceneID] = reg
+        if collected.auxiliaryByID["settings"] == nil {
+            collected.auxiliaryByID["settings"] = reg
+        }
     }
 }
 
@@ -562,6 +839,12 @@ extension TupleScene: _SceneContentProvider {
             }
         }
         return fallback
+    }
+
+    func _collectScenes(into collected: inout _CollectedScenes) {
+        for scene in repeat each scenes {
+            scene._collectAllScenes(into: &collected)
+        }
     }
 }
 
@@ -609,9 +892,176 @@ extension TupleScene: _SceneTitleProvider {
     }
 }
 
+/// Persistent scene-window state backing `openWindow`, `openSettings`, and `dismissWindow`
+/// inside an `AppSceneView`.
+@MainActor
+private final class _AppSceneWindowState {
+    var openSheetSceneIDs: [String] = []
+    var nativeOpenWindowIDs: Set<String> = []
+    var registrations: [String: _AuxiliarySceneRegistration] = [:]
+    weak var reconciler: Reconciler?
+    weak var node: ViewNode?
+
+    func open(id: String) {
+        guard let reg = registrations[id] else { return }
+        let canonicalID = reg.id
+        let request = TepWindowOpenRequest(
+            id: canonicalID,
+            title: reg.title,
+            kind: reg.kind,
+            defaultWidth: reg.defaultWidth,
+            defaultHeight: reg.defaultHeight,
+            makeRootView: { [weak self] in
+                guard let self else { return reg.makeView() }
+                return AnyView(
+                    _AuxiliaryWindowDismissInjector(
+                        sceneID: canonicalID,
+                        onDismiss: { [weak self] in self?.dismiss(id: canonicalID) },
+                        content: reg.makeView()
+                    )
+                )
+            },
+            onDidClose: { [weak self] in
+                self?.nativeOpenWindowIDs.remove(canonicalID)
+            }
+        )
+        if TepPlatformWindowManager.shared.openWindow(request) {
+            nativeOpenWindowIDs.insert(canonicalID)
+            return
+        }
+        if !openSheetSceneIDs.contains(canonicalID) {
+            openSheetSceneIDs.append(canonicalID)
+            scheduleReconcile()
+        }
+    }
+
+    func dismiss(id: String?) {
+        if let id {
+            let canonicalID = registrations[id]?.id ?? id
+            if nativeOpenWindowIDs.remove(canonicalID) != nil {
+                _ = TepPlatformWindowManager.shared.dismissWindow(id: canonicalID)
+            }
+            if let idx = openSheetSceneIDs.firstIndex(of: canonicalID) {
+                openSheetSceneIDs.remove(at: idx)
+                scheduleReconcile()
+            }
+            return
+        }
+        if let last = openSheetSceneIDs.popLast() {
+            _ = last
+            scheduleReconcile()
+        } else if let firstNative = nativeOpenWindowIDs.first {
+            nativeOpenWindowIDs.remove(firstNative)
+            _ = TepPlatformWindowManager.shared.dismissWindow(id: firstNative)
+        }
+    }
+
+    private func scheduleReconcile() {
+        if let node {
+            node.markDirty()
+            reconciler?.flushIfNeeded()
+        }
+    }
+}
+
+private struct _AuxiliaryWindowDismissInjector: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    let sceneID: String
+    let onDismiss: @MainActor () -> Void
+    let content: AnyView
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var childEnv = environment
+        childEnv.dismiss = DismissAction(onDismiss)
+        let id = node.identity.appending(.slot(0))
+        let child = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[id],
+            identity: id,
+            environment: childEnv,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [child])
+    }
+}
+
+private struct _AuxiliarySceneSheetView: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    let base: AnyView
+    let registration: _AuxiliarySceneRegistration?
+    let onDismiss: @MainActor () -> Void
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        if let registration {
+            props.title = registration.title
+            props.isPresented = true
+            props.windowSceneID = registration.id
+            if let w = registration.defaultWidth, let h = registration.defaultHeight {
+                props.frame = FrameConstraints(width: w, height: h)
+            }
+        } else {
+            props.isPresented = false
+        }
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .sheet, properties: props),
+            action: onDismiss
+        )
+
+        var children: [ViewNode] = []
+        let baseID = node.identity.appending(.slot(0))
+        let baseNode = reconciler.reconcile(
+            view: base,
+            existing: node.childrenByIdentity[baseID],
+            identity: baseID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        children.append(baseNode)
+
+        if let registration {
+            var sheetEnv = environment
+            sheetEnv.dismiss = DismissAction(onDismiss)
+            let sheetID = node.identity.appending(.slot(1))
+            let sheetNode = reconciler.reconcile(
+                view: registration.makeView(),
+                existing: node.childrenByIdentity[sheetID],
+                identity: sheetID,
+                environment: sheetEnv,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            children.append(sheetNode)
+        }
+        reconciler.attachChildren(children, to: node)
+    }
+}
+
 /// Reconcilable root view that hosts a SwiftUI `App` struct so `@State`, `@StateObject`,
 /// `@ObservedObject`, `@AppStorage`, `@SceneStorage`, and `@Observable` properties declared on
 /// the `App` persist across renders and re-evaluate `app.body` whenever mutated.
+///
+/// Also indexes secondary `Window(id:)`, `Settings`, and keyed `WindowGroup(id:)` scenes so
+/// `@Environment(\.openWindow)`, `@Environment(\.openSettings)`, and `@Environment(\.dismissWindow)`
+/// open native desktop windows (when `TepPlatformWindowManager` is wired) or native sheets.
 public struct AppSceneView<A: App>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -630,11 +1080,83 @@ public struct AppSceneView<A: App>: _BuiltinView {
     ) {
         reconciler.installDynamicProperties(of: app, into: node, environment: environment)
 
+        let windowState: _AppSceneWindowState
+        if let existing = node.stateBackings[100] as? _AppSceneWindowState {
+            windowState = existing
+        } else {
+            let created = _AppSceneWindowState()
+            node.stateBackings[100] = created
+            windowState = created
+        }
+        windowState.reconciler = reconciler
+        windowState.node = node
+
         let nodeID = node.nodeID
-        let rootView: AnyView = ObservationBridge.track {
-            app.body._resolvePrimarySceneView() ?? AnyView(EmptyView())
+        let collected: _CollectedScenes = ObservationBridge.track {
+            var bucket = _CollectedScenes()
+            app.body._collectAllScenes(into: &bucket)
+            return bucket
         } onChange: { [weak reconciler] in
             reconciler?.enqueueDirtyNodeFromAnyThread(nodeID)
+        }
+        windowState.registrations = collected.auxiliaryByID
+
+        var sceneEnv = environment
+        sceneEnv.openWindow = OpenWindowAction { [weak windowState] id, _ in
+            guard let id else { return }
+            windowState?.open(id: id)
+        }
+        sceneEnv.dismissWindow = DismissWindowAction { [weak windowState] id, _ in
+            windowState?.dismiss(id: id)
+        }
+        sceneEnv.openSettings = OpenSettingsAction { [weak windowState] in
+            windowState?.open(id: TepSceneIDs.settings)
+        }
+
+        var menus = collected.primaryCommandMenus
+        if collected.settingsScene != nil {
+            let settingsItemView = AnyView(
+                Button("Settings...") { [weak windowState] in
+                    windowState?.open(id: TepSceneIDs.settings)
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            )
+            menus.append(
+                CommandMenuDescriptor(
+                    title: CommandGroupPlacement.appSettings.menuTitle,
+                    items: [
+                        MenuCommandItem(
+                            title: "Settings...",
+                            shortcut: KeyboardShortcutDescriptor(key: ",", modifiers: .command),
+                            role: "settings"
+                        )
+                    ],
+                    placement: .appSettings,
+                    content: settingsItemView
+                )
+            )
+        }
+
+        let basePrimary = collected.primaryView ?? AnyView(EmptyView())
+        let primaryHost: AnyView = menus.isEmpty
+            ? basePrimary
+            : AnyView(_CommandMenuHost(menus: menus, content: basePrimary))
+
+        let rootView: AnyView
+        if collected.auxiliaryByID.isEmpty {
+            rootView = primaryHost
+        } else {
+            let activeReg = windowState.openSheetSceneIDs.last.flatMap { collected.auxiliaryByID[$0] }
+            let activeID = activeReg?.id
+            rootView = AnyView(
+                _AuxiliarySceneSheetView(
+                    base: primaryHost,
+                    registration: activeReg,
+                    onDismiss: { [weak windowState] in
+                        if let activeID { windowState?.dismiss(id: activeID) }
+                    }
+                )
+            )
         }
 
         let childID = node.identity.appending(.slot(0))
@@ -642,7 +1164,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
             view: rootView,
             existing: node.childrenByIdentity[childID],
             identity: childID,
-            environment: environment,
+            environment: sceneEnv,
             modifiers: modifiers,
             parent: node
         )

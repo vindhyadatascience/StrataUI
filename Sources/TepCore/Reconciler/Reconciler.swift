@@ -503,6 +503,7 @@ public struct ModifierContext {
     public var progressViewStyleName: String?
     public var blurRadius: Double?
     public var glassEffect: Bool?
+    public var sidebarWidth: Double?
 
     public init() {}
 
@@ -575,5 +576,6 @@ public struct ModifierContext {
         if let progressViewStyleName { properties.progressViewStyleName = progressViewStyleName }
         if let blurRadius { properties.blurRadius = blurRadius }
         if let glassEffect { properties.glassEffect = glassEffect }
+        if let sidebarWidth { properties.sidebarWidth = sidebarWidth }
     }
 }

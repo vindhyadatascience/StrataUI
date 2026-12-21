@@ -1149,6 +1149,33 @@ static inline void tepui_window_present(GtkWidget *win) {
     }
 }
 
+static inline void tepui_window_set_title(GtkWidget *win, const char *title) {
+    if (win && title) {
+        gtk_window_set_title(GTK_WINDOW(win), title);
+    }
+}
+
+static inline void tepui_window_close(GtkWidget *win) {
+    if (win) {
+        gtk_window_close(GTK_WINDOW(win));
+    }
+}
+
+static inline void tepui_window_set_default_size(GtkWidget *win, int width, int height) {
+    if (win) {
+        gtk_window_set_default_size(GTK_WINDOW(win), width, height);
+    }
+}
+
+static inline void tepui_window_toggle_fullscreen(GtkWidget *win) {
+    if (!win) return;
+    if (gtk_window_is_fullscreen(GTK_WINDOW(win))) {
+        gtk_window_unfullscreen(GTK_WINDOW(win));
+    } else {
+        gtk_window_fullscreen(GTK_WINDOW(win));
+    }
+}
+
 static inline int tepui_adw_app_run(AdwApplication *app) {
     return g_application_run(G_APPLICATION(app), 0, NULL);
 }
@@ -1849,6 +1876,12 @@ static inline void tepui_split_view_set_collapsed(GtkWidget *splitView, gboolean
 static inline gboolean tepui_split_view_get_collapsed(GtkWidget *splitView) {
     if (!splitView) return FALSE;
     return adw_navigation_split_view_get_collapsed(ADW_NAVIGATION_SPLIT_VIEW(splitView));
+}
+
+static inline void tepui_split_view_set_sidebar_width(GtkWidget *splitView, double width) {
+    if (!splitView || width <= 0.0) return;
+    adw_navigation_split_view_set_min_sidebar_width(ADW_NAVIGATION_SPLIT_VIEW(splitView), width);
+    adw_navigation_split_view_set_max_sidebar_width(ADW_NAVIGATION_SPLIT_VIEW(splitView), width);
 }
 
 // MARK: - Accessibility (GtkAccessible + Testable Shadow Properties)

@@ -176,6 +176,11 @@ public sealed partial class TepWinUIRenderer
                 {
                     navView.Content = childElements.FirstOrDefault();
                 }
+                else if (parentNode.ColumnVisibility == "detailOnly" && childElements.Count == 1)
+                {
+                    navView.PaneCustomContent = null;
+                    navView.Content = childElements[0];
+                }
                 else
                 {
                     if (childElements.Count > 0)
@@ -967,6 +972,18 @@ public sealed partial class TepWinUIRenderer
                 if (node.BlurRadius is double blur && blur > 0.01)
                 {
                     fe.Opacity = Math.Min(fe.Opacity, Math.Clamp(1.0 - blur * 0.02, 0.35, 0.92));
+                }
+                if (node.Kind == "navigationSplitView" && element is NavigationView splitNav)
+                {
+                    if (node.SidebarWidth is double sw && sw > 0)
+                    {
+                        splitNav.OpenPaneLength = sw;
+                    }
+                    bool detailOnly = node.ColumnVisibility == "detailOnly";
+                    splitNav.PaneDisplayMode = detailOnly
+                        ? NavigationViewPaneDisplayMode.LeftMinimal
+                        : NavigationViewPaneDisplayMode.Left;
+                    splitNav.IsPaneOpen = !detailOnly;
                 }
                 if (node.GlassEffect && element is Border glassBorder)
                 {

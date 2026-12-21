@@ -143,7 +143,10 @@ public sealed record TepWinUIWidgetNode(
     bool IgnoresSafeArea = false,
     string? ProgressViewStyle = null,
     double? BlurRadius = null,
-    bool GlassEffect = false
+    bool GlassEffect = false,
+    string? ColumnVisibility = null,
+    double? SidebarWidth = null,
+    string? WindowSceneID = null
 )
 {
     public IReadOnlyList<ulong> SafeChildren => Children ?? Array.Empty<ulong>();
@@ -432,7 +435,10 @@ public sealed class TepWinUIStore
             IgnoresSafeArea: GetBool(el, "ignoresSafeArea") ?? false,
             ProgressViewStyle: GetString(el, "progressViewStyle"),
             BlurRadius: GetDouble(el, "blurRadius"),
-            GlassEffect: GetBool(el, "glassEffect") ?? false
+            GlassEffect: GetBool(el, "glassEffect") ?? false,
+            ColumnVisibility: GetString(el, "columnVisibility"),
+            SidebarWidth: GetDouble(el, "sidebarWidth"),
+            WindowSceneID: GetString(el, "windowSceneID")
         );
     }
 

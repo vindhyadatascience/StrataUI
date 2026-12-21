@@ -180,6 +180,48 @@ public final class GTK4AppHost {
         var retainedThemeObserver: GTK4ColorSchemeObserver?
         var retainedWakeupBridge: GTK4MainQueueBridge?
 
+        @MainActor
+        final class AuxiliaryWindowSession {
+            let window: UnsafeMutablePointer<GtkWidget>
+            let backend: GTK4AdwaitaBackend
+            let reconciler: Reconciler
+            let themeObserver: GTK4ColorSchemeObserver
+            let wakeupBridge: GTK4MainQueueBridge
+            let onDidClose: @MainActor () -> Void
+
+            @MainActor
+            init(
+                window: UnsafeMutablePointer<GtkWidget>,
+                backend: GTK4AdwaitaBackend,
+                reconciler: Reconciler,
+                themeObserver: GTK4ColorSchemeObserver,
+                wakeupBridge: GTK4MainQueueBridge,
+                onDidClose: @escaping @MainActor () -> Void
+            ) {
+                self.window = window
+                self.backend = backend
+                self.reconciler = reconciler
+                self.themeObserver = themeObserver
+                self.wakeupBridge = wakeupBridge
+                self.onDidClose = onDidClose
+            }
+
+            @MainActor
+            func close() {
+                wakeupBridge.stop()
+                themeObserver.stop()
+                backend.onRootChanged = nil
+                reconciler.unmount()
+                tepui_window_close(window)
+                onDidClose()
+            }
+        }
+        @MainActor
+        final class AuxiliaryWindowStore {
+            var sessions: [String: AuxiliaryWindowSession] = [:]
+        }
+        let auxiliaryWindows = AuxiliaryWindowStore()
+
         let box = GTKActivationBox {
             let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
             let window = tepui_adw_window_new(app, self.title, Int32(self.defaultWidth), Int32(self.defaultHeight))
@@ -192,6 +234,69 @@ public final class GTK4AppHost {
                     tepui_gtk_open_uri(window, cURI)
                 }
             }
+
+            TepPlatformWindowBridge.shared.title = self.title
+            TepPlatformWindowBridge.shared.frame = CGRect(
+                x: 0,
+                y: 0,
+                width: CGFloat(self.defaultWidth),
+                height: CGFloat(self.defaultHeight)
+            )
+            TepPlatformWindowBridge.shared.onTitleChanged = { newTitle in
+                newTitle.withCString { tepui_window_set_title(window, $0) }
+            }
+            TepPlatformWindowBridge.shared.onFrameChanged = { newFrame in
+                tepui_window_set_default_size(
+                    window,
+                    Int32(max(1, newFrame.size.width)),
+                    Int32(max(1, newFrame.size.height))
+                )
+            }
+            TepPlatformWindowBridge.shared.onCloseRequested = {
+                tepui_window_close(window)
+            }
+            TepPlatformWindowBridge.shared.onToggleFullScreenRequested = {
+                tepui_window_toggle_fullscreen(window)
+            }
+
+            TepPlatformWindowManager.shared.onOpenWindow = { request in
+                if let existing = auxiliaryWindows.sessions[request.id] {
+                    tepui_window_present(existing.window)
+                    return true
+                }
+                let auxWidth = Int32(request.defaultWidth ?? 640)
+                let auxHeight = Int32(request.defaultHeight ?? 480)
+                guard let auxWin = tepui_adw_window_new(app, request.title, auxWidth, auxHeight) else {
+                    return false
+                }
+                let auxBackend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+                var auxEnv = initialEnv
+                auxEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: auxWin)
+                let auxReconciler = Reconciler(backend: auxBackend, environment: auxEnv)
+                auxBackend.onRootChanged = { rootPtr in
+                    tepui_adw_window_set_content(auxWin, rootPtr)
+                }
+                let auxWakeup = GTK4MainQueueBridge(reconciler: auxReconciler)
+                auxReconciler.mount(request.makeRootView())
+                let auxTheme = GTK4ColorSchemeObserver(reconciler: auxReconciler)
+                tepui_window_present(auxWin)
+                auxiliaryWindows.sessions[request.id] = AuxiliaryWindowSession(
+                    window: auxWin,
+                    backend: auxBackend,
+                    reconciler: auxReconciler,
+                    themeObserver: auxTheme,
+                    wakeupBridge: auxWakeup,
+                    onDidClose: request.onDidClose
+                )
+                return true
+            }
+
+            TepPlatformWindowManager.shared.onDismissWindow = { id in
+                guard let session = auxiliaryWindows.sessions.removeValue(forKey: id) else { return false }
+                session.close()
+                return true
+            }
+
             let reconciler = Reconciler(backend: backend, environment: initialEnv)
 
             backend.onRootChanged = { rootPtr in
@@ -228,6 +333,12 @@ public final class GTK4AppHost {
         }, rawBox)
 
         let exitCode = tepui_adw_app_run(app)
+        TepPlatformWindowManager.shared.reset()
+        TepPlatformWindowBridge.shared.reset()
+        for session in auxiliaryWindows.sessions.values {
+            session.close()
+        }
+        auxiliaryWindows.sessions.removeAll()
         retainedWakeupBridge?.stop()
         retainedThemeObserver?.stop()
         Unmanaged<GTKActivationBox>.fromOpaque(rawBox).release()

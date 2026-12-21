@@ -43,7 +43,10 @@
       "domain": "App & Scenes",
       "kind": "scene",
       "core_regex": "struct Settings\\b",
-      "pure_core_l3": false
+      "wire_prop": "windowSceneID",
+      "gtk_regex": "\\bTepPlatformWindowManager\\b",
+      "android_regex": "\\bwindowSceneID\\b",
+      "winui_regex": "\\bWindowSceneID\\b"
     },
     {
       "symbol": "DocumentGroup",
@@ -55,7 +58,11 @@
       "symbol": "Window",
       "domain": "App & Scenes",
       "kind": "scene",
-      "core_regex": "struct Window\\b"
+      "core_regex": "struct Window\\b",
+      "wire_prop": "windowSceneID",
+      "gtk_regex": "\\bTepPlatformWindowManager\\b",
+      "android_regex": "\\bwindowSceneID\\b",
+      "winui_regex": "\\bWindowSceneID\\b"
     },
     {
       "symbol": "MenuBarExtra",
@@ -100,7 +107,11 @@
       "symbol": "SidebarCommands",
       "domain": "App & Scenes",
       "kind": "scene",
-      "core_regex": "struct SidebarCommands\\b"
+      "core_regex": "struct SidebarCommands\\b",
+      "wire_prop": "columnVisibility",
+      "gtk_regex": "\\bcolumnVisibility\\b",
+      "android_regex": "\\bcolumnVisibility\\b",
+      "winui_regex": "\\bColumnVisibility\\b"
     },
     {
       "symbol": "ScenePhase",

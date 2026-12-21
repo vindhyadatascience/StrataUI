@@ -187,6 +187,9 @@ data class TepWidgetNode(
     val progressViewStyle: String? = null,
     val blurRadiusDp: Float? = null,
     val glassEffect: Boolean = false,
+    val columnVisibility: String? = null,
+    val sidebarWidthDp: Float? = null,
+    val windowSceneID: String? = null,
     val children: List<Long> = emptyList(),
 )
 
@@ -469,6 +472,9 @@ class TepStore {
             progressViewStyle = obj.optStringOrNull("progressViewStyle"),
             blurRadiusDp = if (obj.has("blurRadius")) obj.optDouble("blurRadius").toFloat() else null,
             glassEffect = obj.optBoolean("glassEffect", false),
+            columnVisibility = obj.optStringOrNull("columnVisibility"),
+            sidebarWidthDp = if (obj.has("sidebarWidth")) obj.optDouble("sidebarWidth").toFloat() else null,
+            windowSceneID = obj.optStringOrNull("windowSceneID"),
             children = existingChildren,
         )
     }

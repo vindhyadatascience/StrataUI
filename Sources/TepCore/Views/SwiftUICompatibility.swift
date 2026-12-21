@@ -1140,18 +1140,24 @@ public extension View {
         return ModifierView(content: self) { $0.ignoresSafeArea = true }
     }
 
-    func navigationSplitViewColumnWidth(_ width: CGFloat) -> Self {
-        _ = width
-        return self
+    func navigationSplitViewColumnWidth(_ width: CGFloat) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.sidebarWidth = Double(width) }
     }
 
     func navigationSplitViewColumnWidth(
         min: CGFloat? = nil,
         ideal: CGFloat,
         max: CGFloat? = nil
-    ) -> Self {
-        _ = (min, ideal, max)
-        return self
+    ) -> ModifierView<Self> {
+        let clamped: Double
+        if let minVal = min, ideal < minVal {
+            clamped = Double(minVal)
+        } else if let maxVal = max, ideal > maxVal {
+            clamped = Double(maxVal)
+        } else {
+            clamped = Double(ideal)
+        }
+        return ModifierView(content: self) { $0.sidebarWidth = clamped }
     }
 
     func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {

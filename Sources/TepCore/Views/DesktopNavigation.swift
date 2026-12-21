@@ -23,6 +23,102 @@ public struct NavigationSplitViewStyleDescriptor: Equatable, Hashable, Sendable 
     public static let prominentDetail = NavigationSplitViewStyleDescriptor(name: "prominentDetail")
 }
 
+/// Live sidebar controller bridging `NavigationSplitView`, `SidebarCommands`,
+/// and `UISplitViewController` / `NSSplitViewController` compatibility shims.
+@MainActor
+public final class TepSidebarController {
+    weak var reconciler: Reconciler?
+    weak var node: ViewNode?
+    var visibilityBinding: Binding<NavigationSplitViewVisibility>?
+    public private(set) var overrideVisibility: NavigationSplitViewVisibility?
+    public var sidebarWidth: Double? {
+        didSet { scheduleReconcile() }
+    }
+    public var minimumSidebarWidth: Double? {
+        didSet { scheduleReconcile() }
+    }
+    public var maximumSidebarWidth: Double? {
+        didSet { scheduleReconcile() }
+    }
+
+    public init() {}
+
+    public var currentVisibility: NavigationSplitViewVisibility {
+        if let binding = visibilityBinding {
+            return binding.wrappedValue
+        }
+        return overrideVisibility ?? .automatic
+    }
+
+    public var resolvedSidebarWidth: Double? {
+        guard var width = sidebarWidth else { return nil }
+        if let minW = minimumSidebarWidth { width = max(width, minW) }
+        if let maxW = maximumSidebarWidth { width = min(width, maxW) }
+        return width
+    }
+
+    public func setVisibility(_ visibility: NavigationSplitViewVisibility) {
+        if let binding = visibilityBinding {
+            binding.wrappedValue = visibility
+        } else {
+            overrideVisibility = visibility
+        }
+        scheduleReconcile()
+    }
+
+    public func toggleSidebar() {
+        let next: NavigationSplitViewVisibility = currentVisibility == .detailOnly ? .all : .detailOnly
+        setVisibility(next)
+    }
+
+    func scheduleReconcile() {
+        if let node {
+            node.markDirty()
+            reconciler?.flushIfNeeded()
+        }
+    }
+}
+
+/// Tracks mounted `NavigationSplitView` sidebar controllers so `SidebarCommands`
+/// (`View -> Toggle Sidebar`) and `UI/NSSplitViewController` shims drive the live split view.
+@MainActor
+public final class TepSidebarRegistry {
+    public static let shared = TepSidebarRegistry()
+
+    private struct Entry {
+        weak var controller: TepSidebarController?
+    }
+
+    private var entries: [Entry] = []
+
+    private init() {}
+
+    public var activeController: TepSidebarController? {
+        entries.removeAll { $0.controller == nil }
+        return entries.last?.controller
+    }
+
+    public func register(_ controller: TepSidebarController) {
+        entries.removeAll { $0.controller == nil || $0.controller === controller }
+        entries.append(Entry(controller: controller))
+    }
+
+    public func unregister(_ controller: TepSidebarController) {
+        entries.removeAll { $0.controller == nil || $0.controller === controller }
+    }
+
+    @discardableResult
+    public func toggleSidebar() -> Bool {
+        guard let active = activeController else { return false }
+        active.toggleSidebar()
+        return true
+    }
+
+    public func reset() {
+        entries.removeAll()
+    }
+}
+
 public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -143,9 +239,30 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let visibility = columnVisibility?.wrappedValue ?? .automatic
+        let controller: TepSidebarController
+        if let existing = node.stateBackings[90] as? TepSidebarController {
+            controller = existing
+        } else {
+            let created = TepSidebarController()
+            node.stateBackings[90] = created
+            node.cleanupActions.append { [weak created] in
+                if let created {
+                    TepSidebarRegistry.shared.unregister(created)
+                }
+            }
+            controller = created
+        }
+        controller.reconciler = reconciler
+        controller.node = node
+        controller.visibilityBinding = columnVisibility
+        TepSidebarRegistry.shared.register(controller)
+
+        let visibility = controller.currentVisibility
         var props = WidgetProperties()
         props.columnVisibility = visibility.rawValue
+        if let width = controller.resolvedSidebarWidth {
+            props.sidebarWidth = width
+        }
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -179,6 +296,13 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
                 parent: node
             )
             children.append(sidebarNode)
+            if props.sidebarWidth == nil, let childWidth = Self.firstSidebarWidth(in: sidebarNode) {
+                props.sidebarWidth = childWidth
+                _ = reconciler.upsertWidget(
+                    on: node,
+                    descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props)
+                )
+            }
         }
 
         if showContent {
@@ -206,6 +330,29 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         children.append(detailNode)
 
         reconciler.attachChildren(children, to: node)
+
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(
+                into: node,
+                reconciler: reconciler,
+                environment: node.environment,
+                modifiers: modifiers
+            )
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
+    }
+
+    private static func firstSidebarWidth(in node: ViewNode) -> Double? {
+        if let w = node.lastDescriptor?.properties.sidebarWidth {
+            return w
+        }
+        for child in node.children {
+            if let w = firstSidebarWidth(in: child) {
+                return w
+            }
+        }
+        return nil
     }
 }
 

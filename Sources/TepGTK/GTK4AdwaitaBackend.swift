@@ -986,6 +986,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_button_set_child(parentPtr, first)
             }
         case .navigationSplitView:
+            if let sw = descriptor.properties.sidebarWidth, sw > 0 {
+                tepui_split_view_set_sidebar_width(parentPtr, sw)
+            }
             if descriptor.properties.columnVisibility == "detailOnly" && children.count == 1 {
                 let detail = childPtrs[0]
                 let detailTitle = resolvedNavigationTitle(for: children[0]) ?? "Detail"

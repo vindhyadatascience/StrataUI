@@ -1,12 +1,18 @@
 import Foundation
+#if os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit)
+import AppKit
+#endif
+#if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
+import UIKit
+#endif
 
-// Platform representable & native image/color compatibility shims for Apple SDKs
-// (`#if canImport(AppKit)` on macOS, `#if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)` on iOS/iPadOS/tvOS/visionOS).
+// Platform representable & native image/color compatibility shims for Apple SDKs and
+// cross-platform Tier-1 UIKit/AppKit shims (`NSViewRepresentable`, `NSViewControllerRepresentable`,
+// `UIViewRepresentable`, `UIViewControllerRepresentable`).
 //
-// When a SwiftUI codebase is compiled against `TepCore` (e.g. via `-DTEPUI_FORCE_DESKTOP`
-// or `-module-alias SwiftUI=TepUI`), `#if os(macOS)` / `#if os(iOS)` platform escape hatches
-// using `NSViewRepresentable`, `UIViewRepresentable`, `Image(nsImage:)`, `Color(nsColor:)`, etc.
-// continue to type-check and reconcile cleanly without crashing on `Never.body`.
+// Works on Apple SDKs (backed by real AppKit/UIKit) AND on Linux/Windows/Android
+// (backed by TepCore's Tier-1 `UIView`/`UIViewController`/`UIWindow`/`UISplitViewController`
+// and `NSView`/`NSViewController`/`NSWindow`/`NSSplitViewController` shims).
 
 extension Reconciler {
     func reconcilePlatformRepresentableIfApplicable<V: View>(
@@ -15,7 +21,6 @@ extension Reconciler {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) -> Bool {
-        #if os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit)
         if let nsViewRep = view as? any NSViewRepresentable {
             nsViewRep._reconcileNSViewRepresentable(
                 into: node,
@@ -34,8 +39,6 @@ extension Reconciler {
             )
             return true
         }
-        #endif
-        #if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
         if let uiViewRep = view as? any UIViewRepresentable {
             uiViewRep._reconcileUIViewRepresentable(
                 into: node,
@@ -54,14 +57,9 @@ extension Reconciler {
             )
             return true
         }
-        #endif
-        _ = (view, node, environment, modifiers)
         return false
     }
 }
-
-#if os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit)
-import AppKit
 
 @MainActor
 public struct NSViewRepresentableContext<Representable: NSViewRepresentable> {
@@ -148,6 +146,11 @@ extension NSViewRepresentable {
                 environment: environment
             )
             let nsView = makeNSView(context: context)
+            #if !(os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit))
+            if nsView.window == nil {
+                nsView.window = NSWindow.primary
+            }
+            #endif
             storage = NSViewRepresentableStorage(coordinator: coordinator, nsView: nsView)
             node.stateBackings[0] = storage
             node.cleanupActions.append { [storage] in
@@ -256,6 +259,11 @@ extension NSViewControllerRepresentable {
                 environment: environment
             )
             let controller = makeNSViewController(context: context)
+            #if !(os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit))
+            if controller.view.window == nil {
+                controller.view.window = NSWindow.primary
+            }
+            #endif
             storage = NSViewControllerRepresentableStorage(coordinator: coordinator, controller: controller)
             node.stateBackings[0] = storage
             node.cleanupActions.append { [storage] in
@@ -271,6 +279,7 @@ extension NSViewControllerRepresentable {
     }
 }
 
+#if os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit)
 public extension Image {
     nonisolated init(nsImage: NSImage) {
         if let tiff = nsImage.tiffRepresentation,
@@ -315,9 +324,6 @@ public extension NSColor {
     }
 }
 #endif
-
-#if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
-import UIKit
 
 @MainActor
 public struct UIViewRepresentableContext<Representable: UIViewRepresentable> {
@@ -404,6 +410,11 @@ extension UIViewRepresentable {
                 environment: environment
             )
             let uiView = makeUIView(context: context)
+            #if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
+            if uiView.window == nil {
+                uiView.window = UIWindow.primary
+            }
+            #endif
             storage = UIViewRepresentableStorage(coordinator: coordinator, uiView: uiView)
             node.stateBackings[0] = storage
             node.cleanupActions.append { [storage] in
@@ -512,6 +523,11 @@ extension UIViewControllerRepresentable {
                 environment: environment
             )
             let controller = makeUIViewController(context: context)
+            #if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
+            if controller.view.window == nil {
+                controller.view.window = UIWindow.primary
+            }
+            #endif
             storage = UIViewControllerRepresentableStorage(coordinator: coordinator, controller: controller)
             node.stateBackings[0] = storage
             node.cleanupActions.append { [storage] in
@@ -527,6 +543,7 @@ extension UIViewControllerRepresentable {
     }
 }
 
+#if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
 public extension Image {
     nonisolated init(uiImage: UIImage) {
         if let png = uiImage.pngData() {
