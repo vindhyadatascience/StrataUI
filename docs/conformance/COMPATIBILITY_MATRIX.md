@@ -1,6 +1,6 @@
 # TepUI Cross-Platform Compatibility Matrix (Theoretical × Empirical)
 
-> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-21 01:21 UTC**.
+> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-21 02:02 UTC**.
 >
 > **How to read this report:** TepUI tracks compatibility on **two complementary axes**:
 > 1. **Theoretical Surface Coverage** — all 165 canonical SwiftUI types, property wrappers, modifiers, scenes, and services in `Tools/compatibility/swiftui-surface.json`, objectively graded **L0–L4** per backend by introspecting `TepCore`, `TepGTK`, `TepAndroid`, `TepWinUI`, and `docs/conformance/*.md`.
@@ -21,9 +21,9 @@
 | Platform | Theoretical ≥L1 (Compiles) | Theoretical ≥L3 (Native) | Theoretical L4 (Harness) | Empirical ≥L1 (Weighted) | Empirical ≥L3 (Weighted) | Empirical L4 (Weighted) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Apple SwiftUI** (macOS/iOS) | 100.0% | 100.0% | 100.0% | **100.0%** | **100.0%** | **100.0%** |
-| **Linux** (GTK4 + libadwaita) | 100.0% | 99.4% | 46.7% | **100.0%** | **100.0%** | **84.8%** |
-| **Windows** (WinUI 3) | 100.0% | 99.4% | 46.7% | **100.0%** | **100.0%** | **84.8%** |
-| **Android** (Jetpack Compose M3) | 100.0% | 99.4% | 46.7% | **100.0%** | **100.0%** | **84.8%** |
+| **Linux** (GTK4 + libadwaita) | 100.0% | 100.0% | 46.7% | **100.0%** | **100.0%** | **84.8%** |
+| **Windows** (WinUI 3) | 100.0% | 100.0% | 46.7% | **100.0%** | **100.0%** | **84.8%** |
+| **Android** (Jetpack Compose M3) | 100.0% | 100.0% | 46.7% | **100.0%** | **100.0%** | **84.8%** |
 
 *Empirical weights derived from **4,426 SwiftUI call sites** across **15 apps** (**449 Swift files**, **365 portable** without Apple-proprietary framework imports).*
 
@@ -40,7 +40,7 @@
 | **Controls & Inputs** | 18 | 18 / 18 / 7 | 18 / 18 / 7 | 18 / 18 / 7 | 0 |
 | **Drawing, Media & Animation** | 16 | 16 / 16 / 7 | 16 / 16 / 7 | 16 / 16 / 7 | 0 |
 | **Styling & Modifiers** | 19 | 19 / 19 / 12 | 19 / 19 / 12 | 19 / 19 / 12 | 0 |
-| **Accessibility, Input & Services** | 16 | 16 / 15 / 4 | 16 / 15 / 4 | 16 / 15 / 4 | 0 |
+| **Accessibility, Input & Services** | 16 | 16 / 16 / 4 | 16 / 16 / 4 | 16 / 16 / 4 | 0 |
 
 ## 3. Empirical Real-World Corpus Audit (15 Apps)
 
@@ -300,7 +300,7 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Accessibility, Input & Services | `.accessibilityLabel / Hint / Value / Hidden` | modifier | L4 | L4 | L4 | L4 |
 | Accessibility, Input & Services | `.onTapGesture` | modifier | L4 | L3 | L3 | L3 |
 | Accessibility, Input & Services | `.onLongPressGesture` | modifier | L4 | L3 | L3 | L3 |
-| Accessibility, Input & Services | `DragGesture / MagnificationGesture` | struct | L4 | L1 | L1 | L1 |
+| Accessibility, Input & Services | `DragGesture / MagnificationGesture` | struct | L4 | L3 | L3 | L3 |
 | Accessibility, Input & Services | `.onHover` | modifier | L4 | L3 | L3 | L3 |
 | Accessibility, Input & Services | `.onKeyPress / KeyPress` | modifier | L4 | L3 | L3 | L3 |
 | Accessibility, Input & Services | `.keyboardShortcut` | modifier | L4 | L4 | L4 | L4 |

@@ -108,6 +108,7 @@ public final class WinUI3Backend: TepBackend {
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
+    private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
 
     public init() {}
 
@@ -144,6 +145,7 @@ public final class WinUI3Backend: TepBackend {
         selectionHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
+        gestureHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
         #if os(Windows) && canImport(WinUI)
         // Detach from visual tree and release WinRT COM reference.
@@ -204,6 +206,10 @@ public final class WinUI3Backend: TepBackend {
 
     public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
         keyPressHandlers[handle] = handler
+    }
+
+    public func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {
+        gestureHandlers[handle] = handler
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
@@ -271,6 +277,27 @@ public final class WinUI3Backend: TepBackend {
                 let pressEvent = KeyPressEvent(key: key, characters: String(key.character), modifiers: modifiers)
                 _ = keyPressHandlers[handle]?(pressEvent)
             }
+        case .drag:
+            let phase: GestureEvent.Phase = event.textValue == "ended" ? .ended : .changed
+            gestureHandlers[handle]?(
+                GestureEvent(
+                    kind: .drag,
+                    phase: phase,
+                    startX: event.startX ?? 0,
+                    startY: event.startY ?? 0,
+                    x: event.x ?? 0,
+                    y: event.y ?? 0
+                )
+            )
+        case .magnification:
+            let phase: GestureEvent.Phase = event.textValue == "ended" ? .ended : .changed
+            gestureHandlers[handle]?(
+                GestureEvent(
+                    kind: .magnification,
+                    phase: phase,
+                    scale: event.scale ?? event.doubleValue ?? 1.0
+                )
+            )
         }
     }
 

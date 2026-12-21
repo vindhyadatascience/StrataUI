@@ -18,6 +18,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -48,6 +50,7 @@ import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.mimeTypes
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -2522,6 +2525,36 @@ private fun TepRenderNode(
                 val gestureMod = when {
                     node.isDisabled -> baseModifier
                     node.gestureKind == "tap" -> baseModifier.clickable { bridge.onClick(handle) }
+                    node.gestureKind == "drag" -> baseModifier.pointerInput(handle) {
+                        var startX = 0.0
+                        var startY = 0.0
+                        var curX = 0.0
+                        var curY = 0.0
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                startX = offset.x.toDouble()
+                                startY = offset.y.toDouble()
+                                curX = startX
+                                curY = startY
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                curX += dragAmount.x.toDouble()
+                                curY += dragAmount.y.toDouble()
+                                bridge.onDrag(handle, "changed", startX, startY, curX, curY)
+                            },
+                            onDragEnd = {
+                                bridge.onDrag(handle, "ended", startX, startY, curX, curY)
+                            },
+                        )
+                    }
+                    node.gestureKind == "magnification" -> baseModifier.pointerInput(handle) {
+                        var cumulativeScale = 1.0
+                        detectTransformGestures { _, _, zoom, _ ->
+                            cumulativeScale *= zoom.toDouble()
+                            bridge.onMagnification(handle, "changed", cumulativeScale)
+                        }
+                    }
                     node.gestureKind == "longPress" -> baseModifier.combinedClickable(
                         onClick = {},
                         onLongClick = { bridge.onLongPress(handle) },

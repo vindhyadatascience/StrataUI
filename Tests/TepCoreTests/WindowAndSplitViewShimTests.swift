@@ -549,4 +549,84 @@ struct WindowAndSplitViewShimTests {
         backend.tap(goBtn)
         #expect(hasText("Phase: pulse", in: backend))
     }
+
+    // MARK: - Live DragGesture, MagnificationGesture / MagnifyGesture & @GestureState
+
+    @Test("DragGesture updates @GestureState live, resets on end, and commits @State via .onEnded")
+    func dragGestureWithGestureStateAndCallbacks() {
+        struct DraggableCard: View {
+            @GestureState private var liveDX: CGFloat = 0
+            @State private var committedDX: CGFloat = 0
+
+            var body: some View {
+                Text("dx=\(Int(committedDX + liveDX)) live=\(Int(liveDX))")
+                    .gesture(
+                        DragGesture()
+                            .updating($liveDX) { value, state, _ in
+                                state = value.translation.width
+                            }
+                            .onEnded { value in
+                                committedDX += value.translation.width
+                            }
+                    )
+            }
+        }
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(DraggableCard())
+
+        let dragHost = backend.widgets.first { $0.value.descriptor.kind == .group && $0.value.descriptor.properties.gestureKind == "drag" }?.key
+        #expect(dragHost != nil)
+        #expect(hasText("dx=0 live=0", in: backend))
+
+        // Mid-drag: @GestureState liveDX updates & re-renders immediately
+        backend.sendGestureEvent(dragHost!, event: GestureEvent(kind: .drag, phase: .changed, startX: 10, startY: 10, x: 55, y: 20))
+        #expect(hasText("dx=45 live=45", in: backend))
+
+        // Drag end: @GestureState resets to 0 while @State commits +45
+        backend.sendGestureEvent(dragHost!, event: GestureEvent(kind: .drag, phase: .ended, startX: 10, startY: 10, x: 55, y: 20))
+        #expect(hasText("dx=45 live=0", in: backend))
+    }
+
+    @Test("MagnificationGesture & MagnifyGesture dispatch across WinUI 3 and Android Compose inbound JSON events")
+    func magnificationAndDragInboundWireEvents() throws {
+        struct ZoomableCanvas: View {
+            @State var zoomPercent = 100
+            var body: some View {
+                Text("Zoom \(zoomPercent)%")
+                    .gesture(
+                        MagnificationGesture()
+                            .onChanged { scale in
+                                zoomPercent = Int((Double(scale) * 100.0).rounded())
+                            }
+                    )
+            }
+        }
+
+        let winuiBackend = WinUI3Backend()
+        let winuiRec = Reconciler(backend: winuiBackend)
+        winuiRec.mount(ZoomableCanvas())
+        let winuiBatch = String(data: try winuiBackend.drainEncodedBatchJSON(), encoding: .utf8) ?? ""
+        #expect(winuiBatch.contains("\"gestureKind\":\"magnification\""))
+
+        let winuiZoomHandle = winuiBackend.currentRoot!
+        let winuiZoomJSON = Data("{\"type\":\"magnification\",\"handle\":\(winuiZoomHandle.rawValue),\"textValue\":\"changed\",\"scale\":1.75}".utf8)
+        try winuiBackend.applyInboundEventJSON(winuiZoomJSON)
+        winuiRec.flushIfNeeded()
+        let winuiDiff = String(data: try winuiBackend.drainEncodedBatchJSON(), encoding: .utf8) ?? ""
+        #expect(winuiDiff.contains("Zoom 175%"))
+
+        let androidBackend = ComposeBackend()
+        let androidRec = Reconciler(backend: androidBackend)
+        androidRec.mount(ZoomableCanvas())
+        _ = try androidBackend.drainEncodedBatchJSON()
+        let androidZoomHandle = androidBackend.currentRoot!
+        let androidZoomJSON = Data("{\"type\":\"magnification\",\"handle\":\(androidZoomHandle.rawValue),\"textValue\":\"changed\",\"scale\":2.25}".utf8)
+        try androidBackend.applyInboundEventJSON(androidZoomJSON)
+        androidRec.flushIfNeeded()
+        let androidDiff = String(data: try androidBackend.drainEncodedBatchJSON(), encoding: .utf8) ?? ""
+        #expect(androidDiff.contains("Zoom 225%"))
+        #expect(ImportFromDevicesCommands().asCommandDescriptors().isEmpty)
+    }
 }

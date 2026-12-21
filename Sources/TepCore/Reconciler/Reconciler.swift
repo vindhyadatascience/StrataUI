@@ -359,7 +359,8 @@ public final class Reconciler {
         hoverChanged: (@MainActor (Bool) -> Void)? = nil,
         longPress: (@MainActor () -> Void)? = nil,
         keyPress: (@MainActor (KeyPressEvent) -> KeyPressResult)? = nil,
-        dropReceived: (@MainActor ([String]) -> Bool)? = nil
+        dropReceived: (@MainActor ([String]) -> Bool)? = nil,
+        gestureEvent: (@MainActor (GestureEvent) -> Void)? = nil
     ) -> WidgetHandle {
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
@@ -384,6 +385,7 @@ public final class Reconciler {
         backend.setLongPress(longPress, for: handle)
         backend.setKeyPress(keyPress, for: handle)
         backend.setDropReceived(dropReceived, for: handle)
+        backend.setGestureEvent(gestureEvent, for: handle)
         return handle
     }
 

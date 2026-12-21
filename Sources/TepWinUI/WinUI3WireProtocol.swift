@@ -447,6 +447,10 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case longPress
         /// Hardware key press event on a .onKeyPress host (`textValue` = wire key name, `intValue` = EventModifiers rawValue).
         case keyPress
+        /// Pointer/touch drag gesture event (`textValue` = "changed"/"ended", startX/startY/x/y).
+        case drag
+        /// Pinch/scale magnification gesture event (`textValue` = "changed"/"ended", scale).
+        case magnification
     }
 
     public let type: EventType
@@ -456,6 +460,11 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let doubleValue: Double?
     public let intValue: Int?
     public let textValues: [String]?
+    public let startX: Double?
+    public let startY: Double?
+    public let x: Double?
+    public let y: Double?
+    public let scale: Double?
 
     public init(
         type: EventType,
@@ -464,7 +473,12 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         textValue: String? = nil,
         doubleValue: Double? = nil,
         intValue: Int? = nil,
-        textValues: [String]? = nil
+        textValues: [String]? = nil,
+        startX: Double? = nil,
+        startY: Double? = nil,
+        x: Double? = nil,
+        y: Double? = nil,
+        scale: Double? = nil
     ) {
         self.textValues = textValues
         self.type = type
@@ -473,5 +487,10 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         self.textValue = textValue
         self.doubleValue = doubleValue
         self.intValue = intValue
+        self.startX = startX
+        self.startY = startY
+        self.x = x
+        self.y = y
+        self.scale = scale
     }
 }

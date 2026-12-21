@@ -16,6 +16,8 @@ interface TepEventBridge {
     fun onHoverChanged(handle: Long, isHovering: Boolean) {}
     fun onLongPress(handle: Long) {}
     fun onKeyPress(handle: Long, key: String, modifiers: Int = 0) {}
+    fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {}
+    fun onMagnification(handle: Long, phase: String, scale: Double) {}
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
 }
 
@@ -167,6 +169,29 @@ class TepJniBridge(
                 .put("handle", handle)
                 .put("textValue", key)
                 .put("intValue", modifiers),
+        )
+    }
+
+    override fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {
+        sendEvent(
+            JSONObject()
+                .put("type", "drag")
+                .put("handle", handle)
+                .put("textValue", phase)
+                .put("startX", startX)
+                .put("startY", startY)
+                .put("x", x)
+                .put("y", y),
+        )
+    }
+
+    override fun onMagnification(handle: Long, phase: String, scale: Double) {
+        sendEvent(
+            JSONObject()
+                .put("type", "magnification")
+                .put("handle", handle)
+                .put("textValue", phase)
+                .put("scale", scale),
         )
     }
 

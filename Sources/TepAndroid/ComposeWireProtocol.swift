@@ -458,6 +458,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case hoverChanged
         case longPress
         case keyPress
+        case drag
+        case magnification
     }
 
     public let type: EventType
@@ -467,6 +469,11 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
     public let doubleValue: Double?
     public let intValue: Int?
     public let textValues: [String]?
+    public let startX: Double?
+    public let startY: Double?
+    public let x: Double?
+    public let y: Double?
+    public let scale: Double?
 
     public init(
         type: EventType,
@@ -475,7 +482,12 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         textValue: String? = nil,
         doubleValue: Double? = nil,
         intValue: Int? = nil,
-        textValues: [String]? = nil
+        textValues: [String]? = nil,
+        startX: Double? = nil,
+        startY: Double? = nil,
+        x: Double? = nil,
+        y: Double? = nil,
+        scale: Double? = nil
     ) {
         self.type = type
         self.handle = handle
@@ -484,6 +496,11 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         self.doubleValue = doubleValue
         self.intValue = intValue
         self.textValues = textValues
+        self.startX = startX
+        self.startY = startY
+        self.x = x
+        self.y = y
+        self.scale = scale
     }
 }
 
@@ -546,6 +563,29 @@ public extension ComposeBackend {
                     event: KeyPressEvent(key: key, characters: String(key.character), modifiers: modifiers)
                 )
             }
+        case .drag:
+            let phase: GestureEvent.Phase = event.textValue == "ended" ? .ended : .changed
+            dispatchGestureEvent(
+                handle: handle,
+                event: GestureEvent(
+                    kind: .drag,
+                    phase: phase,
+                    startX: event.startX ?? 0,
+                    startY: event.startY ?? 0,
+                    x: event.x ?? 0,
+                    y: event.y ?? 0
+                )
+            )
+        case .magnification:
+            let phase: GestureEvent.Phase = event.textValue == "ended" ? .ended : .changed
+            dispatchGestureEvent(
+                handle: handle,
+                event: GestureEvent(
+                    kind: .magnification,
+                    phase: phase,
+                    scale: event.scale ?? event.doubleValue ?? 1.0
+                )
+            )
         }
     }
 }

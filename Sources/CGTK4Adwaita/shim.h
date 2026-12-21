@@ -2541,6 +2541,121 @@ static inline void tepui_simulate_long_press(GtkWidget *w) {
     }
 }
 
+typedef void (*tepui_drag_fn)(void *ctx, int phase, double startX, double startY, double offsetX, double offsetY);
+
+typedef struct {
+    tepui_drag_fn fn;
+    void *ctx;
+    double startX;
+    double startY;
+} tepui_drag_closure;
+
+static inline void tepui_on_drag_begin(GtkGestureDrag *g, double start_x, double start_y, gpointer user_data) {
+    (void)g;
+    tepui_drag_closure *c = (tepui_drag_closure *)user_data;
+    if (c) {
+        c->startX = start_x;
+        c->startY = start_y;
+    }
+}
+
+static inline void tepui_on_drag_update(GtkGestureDrag *g, double offset_x, double offset_y, gpointer user_data) {
+    (void)g;
+    tepui_drag_closure *c = (tepui_drag_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx, 0, c->startX, c->startY, offset_x, offset_y);
+    }
+}
+
+static inline void tepui_on_drag_end(GtkGestureDrag *g, double offset_x, double offset_y, gpointer user_data) {
+    (void)g;
+    tepui_drag_closure *c = (tepui_drag_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx, 1, c->startX, c->startY, offset_x, offset_y);
+    }
+}
+
+static inline void tepui_detach_drag_gesture(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-drag-ctrl");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "tepui-drag-ctrl", NULL);
+    }
+}
+
+static inline void tepui_attach_drag_gesture(GtkWidget *w, tepui_drag_fn fn, void *ctx) {
+    if (!w || !fn) return;
+    tepui_detach_drag_gesture(w);
+    GtkGesture *gesture = gtk_gesture_drag_new();
+    tepui_drag_closure *c = (tepui_drag_closure *)malloc(sizeof(tepui_drag_closure));
+    if (!c) {
+        g_object_unref(gesture);
+        return;
+    }
+    c->fn = fn;
+    c->ctx = ctx;
+    c->startX = 0.0;
+    c->startY = 0.0;
+    g_object_set_data_full(G_OBJECT(gesture), "tepui-drag-closure", c, free);
+    g_signal_connect(G_OBJECT(gesture), "drag-begin", G_CALLBACK(tepui_on_drag_begin), c);
+    g_signal_connect(G_OBJECT(gesture), "drag-update", G_CALLBACK(tepui_on_drag_update), c);
+    g_signal_connect(G_OBJECT(gesture), "drag-end", G_CALLBACK(tepui_on_drag_end), c);
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
+    g_object_set_data(G_OBJECT(w), "tepui-drag-ctrl", gesture);
+}
+
+typedef void (*tepui_zoom_fn)(void *ctx, int phase, double scale);
+
+typedef struct {
+    tepui_zoom_fn fn;
+    void *ctx;
+} tepui_zoom_closure;
+
+static inline void tepui_on_zoom_scale_changed(GtkGestureZoom *g, double scale, gpointer user_data) {
+    (void)g;
+    tepui_zoom_closure *c = (tepui_zoom_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx, 0, scale);
+    }
+}
+
+static inline void tepui_on_zoom_end(GtkGesture *g, GdkEventSequence *seq, gpointer user_data) {
+    (void)seq;
+    tepui_zoom_closure *c = (tepui_zoom_closure *)user_data;
+    if (c && c->fn) {
+        double scale = gtk_gesture_zoom_get_scale_delta(GTK_GESTURE_ZOOM(g));
+        c->fn(c->ctx, 1, scale);
+    }
+}
+
+static inline void tepui_detach_zoom_gesture(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-zoom-ctrl");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "tepui-zoom-ctrl", NULL);
+    }
+}
+
+static inline void tepui_attach_zoom_gesture(GtkWidget *w, tepui_zoom_fn fn, void *ctx) {
+    if (!w || !fn) return;
+    tepui_detach_zoom_gesture(w);
+    GtkGesture *gesture = gtk_gesture_zoom_new();
+    tepui_zoom_closure *c = (tepui_zoom_closure *)malloc(sizeof(tepui_zoom_closure));
+    if (!c) {
+        g_object_unref(gesture);
+        return;
+    }
+    c->fn = fn;
+    c->ctx = ctx;
+    g_object_set_data_full(G_OBJECT(gesture), "tepui-zoom-closure", c, free);
+    g_signal_connect(G_OBJECT(gesture), "scale-changed", G_CALLBACK(tepui_on_zoom_scale_changed), c);
+    g_signal_connect(G_OBJECT(gesture), "end", G_CALLBACK(tepui_on_zoom_end), c);
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
+    g_object_set_data(G_OBJECT(w), "tepui-zoom-ctrl", gesture);
+}
+
 typedef gboolean (*tepui_key_fn)(void *ctx, guint keyval, guint state);
 
 typedef struct {

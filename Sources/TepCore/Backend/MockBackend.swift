@@ -33,6 +33,7 @@ public final class MockBackend: DesktopBackend {
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
+    private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var pendingFlushes: [@MainActor () -> Void] = []
 
     /// When `true` (default), `scheduleFlush` executes immediately for ergonomic synchronous tests.
@@ -72,6 +73,7 @@ public final class MockBackend: DesktopBackend {
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
         dropHandlers.removeValue(forKey: handle)
+        gestureHandlers.removeValue(forKey: handle)
     }
 
     public func setChildren(_ children: [WidgetHandle], of parent: WidgetHandle) {
@@ -125,6 +127,10 @@ public final class MockBackend: DesktopBackend {
 
     public func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {
         dropHandlers[handle] = handler
+    }
+
+    public func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {
+        gestureHandlers[handle] = handler
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
@@ -188,6 +194,10 @@ public final class MockBackend: DesktopBackend {
     @discardableResult
     public func sendKeyPress(_ handle: WidgetHandle, event: KeyPressEvent) -> KeyPressResult {
         keyPressHandlers[handle]?(event) ?? .ignored
+    }
+
+    public func sendGestureEvent(_ handle: WidgetHandle, event: GestureEvent) {
+        gestureHandlers[handle]?(event)
     }
 
     @discardableResult

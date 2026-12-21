@@ -1250,19 +1250,19 @@ public extension View {
         OverlayPreferenceValueModifierView(content: self, transform: transform)
     }
 
-    func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> Self {
-        _ = (gesture, mask)
-        return self
+    func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
+        _ = mask
+        return GestureModifierView(content: self, gesture: gesture)
     }
 
-    func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> Self {
-        _ = (gesture, mask)
-        return self
+    func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
+        _ = mask
+        return GestureModifierView(content: self, gesture: gesture)
     }
 
-    func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> Self {
-        _ = (gesture, mask)
-        return self
+    func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
+        _ = mask
+        return GestureModifierView(content: self, gesture: gesture)
     }
 
     func onGeometryChange<T: Equatable>(

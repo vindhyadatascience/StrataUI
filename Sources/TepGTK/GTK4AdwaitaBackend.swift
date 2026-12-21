@@ -483,6 +483,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
+    private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
 
@@ -604,6 +605,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         focusHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
+        gestureHandlers.removeValue(forKey: handle)
         dropHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
         tableFocusedRow.removeValue(forKey: handle)
@@ -1373,6 +1375,69 @@ public final class GTK4AdwaitaBackend: TepBackend {
             syncDropTarget(for: handle, ptr: ptr)
         }
         #endif
+    }
+
+    public func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {
+        gestureHandlers[handle] = handler
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive,
+              let ptr = nativePointers[handle],
+              let ctx = callbackContexts[handle] else { return }
+        let kind = liveWidgets[handle]?.properties.gestureKind
+        if handler != nil {
+            let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
+            if kind == "magnification" {
+                tepui_attach_zoom_gesture(ptr, { raw, phase, scale in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativeZoom(box.handle, phase: phase == 0 ? .changed : .ended, scale: scale)
+                    }
+                }, rawCtx)
+            } else if kind == "drag" {
+                tepui_attach_drag_gesture(ptr, { raw, phase, startX, startY, offsetX, offsetY in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativeDrag(
+                            box.handle,
+                            phase: phase == 0 ? .changed : .ended,
+                            startX: startX,
+                            startY: startY,
+                            x: startX + offsetX,
+                            y: startY + offsetY
+                        )
+                    }
+                }, rawCtx)
+            }
+        } else {
+            tepui_detach_drag_gesture(ptr)
+            tepui_detach_zoom_gesture(ptr)
+        }
+        #endif
+    }
+
+    public func handleNativeDrag(
+        _ handle: WidgetHandle,
+        phase: GestureEvent.Phase,
+        startX: Double,
+        startY: Double,
+        x: Double,
+        y: Double
+    ) {
+        gestureHandlers[handle]?(
+            GestureEvent(kind: .drag, phase: phase, startX: startX, startY: startY, x: x, y: y)
+        )
+    }
+
+    public func handleNativeZoom(
+        _ handle: WidgetHandle,
+        phase: GestureEvent.Phase,
+        scale: Double
+    ) {
+        gestureHandlers[handle]?(
+            GestureEvent(kind: .magnification, phase: phase, scale: scale)
+        )
     }
 
     public func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {

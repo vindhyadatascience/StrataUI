@@ -28,6 +28,8 @@ public interface ITepWinUIEventSink
     void SendHoverChanged(ulong handle, bool isHovered) { }
     void SendLongPress(ulong handle) { }
     void SendKeyPress(ulong handle, string key, int modifiers = 0) { }
+    void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
+    void SendMagnification(ulong handle, string phase, double scale) { }
 }
 
 /// <summary>
@@ -296,6 +298,14 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// <summary>Hardware key press event fired on a .onKeyPress host.</summary>
     public void SendKeyPress(ulong handle, string key, int modifiers = 0) =>
         Dispatch(new { type = "keyPress", handle, textValue = key, intValue = modifiers });
+
+    /// <summary>Drag gesture update/end fired on a DragGesture host.</summary>
+    public void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) =>
+        Dispatch(new { type = "drag", handle, textValue = phase, startX, startY, x, y });
+
+    /// <summary>Pinch/scale magnification gesture update/end fired on a MagnificationGesture host.</summary>
+    public void SendMagnification(ulong handle, string phase, double scale) =>
+        Dispatch(new { type = "magnification", handle, textValue = phase, scale });
 
     private void Dispatch(object payload)
     {

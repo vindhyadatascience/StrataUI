@@ -33,11 +33,24 @@ final class _GestureStateBox<Value>: @unchecked Sendable {
     var value: Value
     let initialValue: Value
     let resetTransaction: Transaction
+    weak var ownerNode: ViewNode?
 
     nonisolated init(initialValue: Value, resetTransaction: Transaction = Transaction()) {
         self.value = initialValue
         self.initialValue = initialValue
         self.resetTransaction = resetTransaction
+    }
+
+    @MainActor
+    func notifyChanged() {
+        ownerNode?.markDirty()
+        ownerNode?.reconciler?.flushIfNeeded()
+    }
+
+    @MainActor
+    func resetAndNotify() {
+        value = initialValue
+        notifyChanged()
     }
 
     nonisolated func reset() {
@@ -46,23 +59,29 @@ final class _GestureStateBox<Value>: @unchecked Sendable {
 }
 
 @propertyWrapper
-public struct GestureState<Value>: @unchecked Sendable {
-    let box: _GestureStateBox<Value>
+public struct GestureState<Value>: @unchecked Sendable, StatePropertyInstallable {
+    private final class BoxRef: @unchecked Sendable {
+        var box: _GestureStateBox<Value>
+        nonisolated init(_ box: _GestureStateBox<Value>) { self.box = box }
+    }
+
+    private let ref: BoxRef
+    var box: _GestureStateBox<Value> { ref.box }
 
     nonisolated public init(wrappedValue: Value) {
-        self.box = _GestureStateBox(initialValue: wrappedValue)
+        self.ref = BoxRef(_GestureStateBox(initialValue: wrappedValue))
     }
 
     nonisolated public init(initialValue: Value) {
-        self.box = _GestureStateBox(initialValue: initialValue)
+        self.ref = BoxRef(_GestureStateBox(initialValue: initialValue))
     }
 
     nonisolated public init(wrappedValue: Value, resetTransaction: Transaction) {
-        self.box = _GestureStateBox(initialValue: wrappedValue, resetTransaction: resetTransaction)
+        self.ref = BoxRef(_GestureStateBox(initialValue: wrappedValue, resetTransaction: resetTransaction))
     }
 
     nonisolated public init(initialValue: Value, resetTransaction: Transaction) {
-        self.box = _GestureStateBox(initialValue: initialValue, resetTransaction: resetTransaction)
+        self.ref = BoxRef(_GestureStateBox(initialValue: initialValue, resetTransaction: resetTransaction))
     }
 
     nonisolated public init(
@@ -70,7 +89,7 @@ public struct GestureState<Value>: @unchecked Sendable {
         reset: @escaping (Value, inout Transaction) -> Void
     ) {
         _ = reset
-        self.box = _GestureStateBox(initialValue: wrappedValue)
+        self.ref = BoxRef(_GestureStateBox(initialValue: wrappedValue))
     }
 
     nonisolated public init(
@@ -78,21 +97,33 @@ public struct GestureState<Value>: @unchecked Sendable {
         reset: @escaping (Value, inout Transaction) -> Void
     ) {
         _ = reset
-        self.box = _GestureStateBox(initialValue: initialValue)
+        self.ref = BoxRef(_GestureStateBox(initialValue: initialValue))
     }
 
     nonisolated public var wrappedValue: Value {
-        box.value
+        ref.box.value
     }
 
     nonisolated public var projectedValue: GestureState<Value> {
         self
     }
+
+    @MainActor
+    func installState(into node: ViewNode, slot: Int) {
+        if let existing = node.stateBackings[slot] as? _GestureStateBox<Value> {
+            existing.ownerNode = node
+            ref.box = existing
+        } else {
+            let persistent = ref.box
+            persistent.ownerNode = node
+            node.stateBackings[slot] = persistent
+        }
+    }
 }
 
 public extension GestureState where Value: ExpressibleByNilLiteral {
     nonisolated init(resetTransaction: Transaction = Transaction()) {
-        self.box = _GestureStateBox(initialValue: nil, resetTransaction: resetTransaction)
+        self.ref = BoxRef(_GestureStateBox(initialValue: nil, resetTransaction: resetTransaction))
     }
 }
 
@@ -172,13 +203,16 @@ public struct GestureStateGesture<Base: Gesture, State>: Gesture {
         self.body = body
     }
 
+    @MainActor
     public func _applyUpdate(_ value: Base.Value) {
         var tx = state.box.resetTransaction
         body(value, &state.box.value, &tx)
+        state.box.notifyChanged()
     }
 
+    @MainActor
     public func _resetState() {
-        state.box.reset()
+        state.box.resetAndNotify()
     }
 }
 

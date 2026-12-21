@@ -181,6 +181,13 @@ public struct InspectorCommands: Commands {
     public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
 }
 
+public struct ImportFromDevicesCommands: Commands {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    nonisolated public init() {}
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+}
+
 public struct CommandDescriptorCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }

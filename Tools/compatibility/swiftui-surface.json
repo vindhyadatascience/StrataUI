@@ -1249,7 +1249,11 @@
       "symbol": "DragGesture / MagnificationGesture",
       "domain": "Accessibility, Input & Services",
       "kind": "struct",
-      "core_regex": "struct DragGesture\\b"
+      "core_regex": "struct DragGesture\\b",
+      "wire_prop": "gestureKind",
+      "gtk_regex": "\\btepui_attach_drag_gesture\\b",
+      "android_regex": "\\bdetectDragGestures\\b",
+      "winui_regex": "\\bManipulationDelta\\b"
     },
     {
       "symbol": ".onHover",

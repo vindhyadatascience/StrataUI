@@ -263,6 +263,46 @@ public struct WidgetDescriptor: Equatable, Hashable, Sendable {
     }
 }
 
+/// Structured pointer/touch gesture event delivered by native backends (GTK4, WinUI 3, Android)
+/// for `DragGesture`, `MagnificationGesture`, and `MagnifyGesture`.
+public struct GestureEvent: Equatable, Hashable, Sendable {
+    public enum Kind: String, Equatable, Hashable, Sendable {
+        case drag
+        case magnification
+    }
+
+    public enum Phase: String, Equatable, Hashable, Sendable {
+        case changed
+        case ended
+    }
+
+    public var kind: Kind
+    public var phase: Phase
+    public var startX: Double
+    public var startY: Double
+    public var x: Double
+    public var y: Double
+    public var scale: Double
+
+    nonisolated public init(
+        kind: Kind,
+        phase: Phase,
+        startX: Double = 0,
+        startY: Double = 0,
+        x: Double = 0,
+        y: Double = 0,
+        scale: Double = 1.0
+    ) {
+        self.kind = kind
+        self.phase = phase
+        self.startX = startX
+        self.startY = startY
+        self.x = x
+        self.y = y
+        self.scale = scale
+    }
+}
+
 /// Unified backend protocol implemented by `TepWinUI` (WinUI 3),
 /// `TepGTK` (GTK4 + libadwaita), `TepAndroid` (Jetpack Compose / Material 3),
 /// and `MockBackend` (headless test runner).
@@ -289,6 +329,7 @@ public protocol DesktopBackend: AnyObject {
     func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle)
     func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle)
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle)
+    func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle)
 
     func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize
     func scheduleFlush(_ callback: @escaping @MainActor () -> Void)
@@ -305,6 +346,7 @@ public extension DesktopBackend {
     func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {}
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {}
+    func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {}
 }
 
 /// Baseline deterministic widget measurement estimator used by headless backends
