@@ -263,6 +263,7 @@ public sealed partial class TepWinUIRenderer
         ApplyRootAlignment();
         SyncListRows();
         SyncNavigationTitles();
+        SyncNativeSidebars();
         SyncGridsAndTables();
         SyncPresentations();
         SyncAccessibilityHidden();
@@ -939,7 +940,8 @@ public sealed partial class TepWinUIRenderer
             case "navigationSplitView":
                 // A desktop NavigationSplitView keeps its sidebar beside the detail; Auto mode would
                 // hide it behind a hamburger below 1008px and lay the detail under the toggle.
-                return new NavigationView
+            {
+                var splitNav = new NavigationView
                 {
                     PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
                     IsPaneToggleButtonVisible = false,
@@ -948,6 +950,15 @@ public sealed partial class TepWinUIRenderer
                     IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
                     IsSettingsVisible = false,
                 };
+                // A native sidebar's item (see ApplyNativeSidebar) clicks the row it stands for.
+                splitNav.ItemInvoked += (_, args) =>
+                {
+                    if (!_isApplyingProperties && args.InvokedItemContainer is NavigationViewItem { Tag: ulong row })
+                        _events.SendClick(row);
+                };
+                splitNav.SizeChanged += (_, _) => ApplySplitPaneMode(splitNav);
+                return splitNav;
+            }
 
             case "navigationStack":
                 // Title row, then the screen; a screen that takes all the space fills the rest.
@@ -1214,10 +1225,8 @@ public sealed partial class TepWinUIRenderer
                     }
                     bool detailOnly = node.ColumnVisibility == "detailOnly" ||
                         (node.SplitColumns is { } columns && !columns.StartsWith("sidebar", StringComparison.Ordinal));
-                    splitNav.PaneDisplayMode = detailOnly
-                        ? NavigationViewPaneDisplayMode.LeftMinimal
-                        : NavigationViewPaneDisplayMode.Left;
-                    splitNav.IsPaneOpen = !detailOnly;
+                    _splitDetailOnly[splitNav] = detailOnly;
+                    ApplySplitPaneMode(splitNav);
                 }
                 if (node.GlassEffect && element is Border glassBorder)
                 {

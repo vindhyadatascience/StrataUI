@@ -18,6 +18,177 @@ public sealed partial class TepWinUIRenderer
     // The same title when it shares the detail toolbar's row (its leading slot), as a page header.
     private readonly Dictionary<NavigationView, TextBlock> _splitBarTitles = new();
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Grid, object?> _toolbarHosts = new();
+    // A split view's sidebar column (its node), and whether it shows native navigation items.
+    private readonly Dictionary<NavigationView, ulong> _splitSidebars = new();
+    private readonly HashSet<NavigationView> _nativeSidebars = new();
+    private readonly Dictionary<NavigationView, bool> _splitDetailOnly = new();
+
+    /// <summary>Below this width a native sidebar folds to its icon rail, as NavigationView's Auto mode does.</summary>
+    private const double SidebarCompactBelowWidth = 1008;
+
+    private sealed record SidebarRow(ulong Handle, string Title, TepWinUIWidgetNode? Symbol, bool IsSelected, string? Badge);
+    private sealed record SidebarHeader(string Title);
+
+    /// <summary>
+    /// A desktop sidebar of icon-and-title rows (`List(selection:) { Label(...).tag(...) }`,
+    /// NavigationLinks) reads as Fluent navigation items: the native selection indicator, hover,
+    /// keyboard and compact rail. Sections become item headers. Any richer row keeps the list.
+    /// </summary>
+    private List<object>? NativeSidebarEntries(ulong listHandle)
+    {
+        if (!_store.Nodes.TryGetValue(listHandle, out var list) || list.Kind != "list") return null;
+        var entries = new List<object>();
+
+        bool ReadLabel(TepWinUIWidgetNode node, List<string> texts, ref TepWinUIWidgetNode? symbol)
+        {
+            switch (node.Kind)
+            {
+                case "text":
+                    if (!string.IsNullOrEmpty(node.Text)) texts.Add(node.Text);
+                    return true;
+                case "image" when node.FluentIcon is not null || node.FluentGlyph is not null:
+                    if (symbol is not null) return false;
+                    symbol = node;
+                    return true;
+                case "spacer":
+                    return true;
+                case "hStack" or "group" or "label" or "zStack":
+                    foreach (var child in node.SafeChildren)
+                    {
+                        if (!_store.Nodes.TryGetValue(child, out var c) || !ReadLabel(c, texts, ref symbol)) return false;
+                    }
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        bool Walk(ulong handle)
+        {
+            if (!_store.Nodes.TryGetValue(handle, out var node)) return false;
+            switch (node.Kind)
+            {
+                case "navigationLink":
+                {
+                    var texts = new List<string>();
+                    TepWinUIWidgetNode? symbol = null;
+                    foreach (var child in node.SafeChildren)
+                    {
+                        if (!_store.Nodes.TryGetValue(child, out var c) || !ReadLabel(c, texts, ref symbol)) return false;
+                    }
+                    if (texts.Count != 1) return false;
+                    entries.Add(new SidebarRow(handle, texts[0], symbol, node.IsSelected, node.BadgeText));
+                    return true;
+                }
+                case "section":
+                    if (!string.IsNullOrEmpty(node.Title)) entries.Add(new SidebarHeader(node.Title));
+                    return node.SafeChildren.All(Walk);
+                case "group":
+                    return node.SafeChildren.All(Walk);
+                default:
+                    return false;
+            }
+        }
+
+        return list.SafeChildren.All(Walk) && entries.OfType<SidebarRow>().Any() ? entries : null;
+    }
+
+    /// <summary>Shows the split's sidebar as navigation items when it can; false keeps the list.</summary>
+    private bool ApplyNativeSidebar(NavigationView nav)
+    {
+        var entries = _splitSidebars.TryGetValue(nav, out var listHandle) ? NativeSidebarEntries(listHandle) : null;
+        if (entries is null)
+        {
+            if (_nativeSidebars.Remove(nav)) nav.MenuItems.Clear();
+            return false;
+        }
+        if (_nativeSidebars.Add(nav) || nav.PaneCustomContent is not null) nav.PaneCustomContent = null;
+
+        var existing = nav.MenuItems.OfType<NavigationViewItem>()
+            .Where(i => i.Tag is ulong)
+            .ToDictionary(i => (ulong)i.Tag);
+        var wanted = new List<object>();
+        NavigationViewItem? selected = null;
+        foreach (var entry in entries)
+        {
+            switch (entry)
+            {
+                case SidebarHeader header:
+                    var reuse = nav.MenuItems.OfType<NavigationViewItemHeader>()
+                        .FirstOrDefault(h => Equals(h.Content, header.Title) && !wanted.Contains(h));
+                    wanted.Add(reuse ?? new NavigationViewItemHeader { Content = header.Title });
+                    break;
+                case SidebarRow row:
+                    if (!existing.TryGetValue(row.Handle, out var item)) item = new NavigationViewItem { Tag = row.Handle };
+                    if (!Equals(item.Content, row.Title)) item.Content = row.Title;
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, row.Title);
+                    if (row.Symbol is { } symbol)
+                    {
+                        if (item.Icon is FontIcon icon) SetSymbol(icon, symbol.FluentIcon, symbol.FluentGlyph);
+                        else item.Icon = SymbolIcon(symbol.FluentIcon, symbol.FluentGlyph);
+                    }
+                    else if (item.Icon is not null)
+                    {
+                        item.Icon = null;
+                    }
+                    var badge = item.InfoBadge is { } b ? (b.Value >= 0 ? b.Value.ToString() : "•") : null;
+                    var wantedBadge = row.Badge is null ? null : (int.TryParse(row.Badge, out var n) ? n.ToString() : "•");
+                    if (badge != wantedBadge) item.InfoBadge = row.Badge is null ? null : MakeBadge(row.Badge);
+                    if (row.IsSelected) selected = item;
+                    wanted.Add(item);
+                    break;
+            }
+        }
+        if (!nav.MenuItems.SequenceEqual(wanted))
+        {
+            nav.MenuItems.Clear();
+            foreach (var item in wanted) nav.MenuItems.Add(item);
+        }
+        if (!ReferenceEquals(nav.SelectedItem, selected))
+        {
+            var wasApplying = _isApplyingProperties;
+            _isApplyingProperties = true;
+            try { nav.SelectedItem = selected; }
+            finally { _isApplyingProperties = wasApplying; }
+        }
+        return true;
+    }
+
+    /// <summary>Keeps native sidebars in step with their rows (selection, titles, badges).</summary>
+    private void SyncNativeSidebars()
+    {
+        foreach (var nav in _splitSidebars.Keys.ToList())
+        {
+            var wasNative = _nativeSidebars.Contains(nav);
+            if (ApplyNativeSidebar(nav) || !wasNative) continue;
+            // The rows outgrew navigation items: show the list itself again.
+            if (_elements.TryGetValue(_splitSidebars[nav], out var list))
+            {
+                DetachFromParent(list);
+                nav.PaneCustomContent = list;
+            }
+            ApplySplitPaneMode(nav);
+        }
+    }
+
+    /// <summary>
+    /// The pane beside the detail: closed when the split shows only its detail; a native sidebar
+    /// folds to its icon rail on a narrow window (with the toggle to open it); a hosted list stays open.
+    /// </summary>
+    private void ApplySplitPaneMode(NavigationView nav)
+    {
+        var detailOnly = _splitDetailOnly.GetValueOrDefault(nav);
+        var native = _nativeSidebars.Contains(nav);
+        var mode = detailOnly
+            ? NavigationViewPaneDisplayMode.LeftMinimal
+            : native && nav.ActualWidth > 0 && nav.ActualWidth < SidebarCompactBelowWidth
+                ? NavigationViewPaneDisplayMode.LeftCompact
+                : NavigationViewPaneDisplayMode.Left;
+        if (nav.PaneDisplayMode != mode) nav.PaneDisplayMode = mode;
+        nav.IsPaneToggleButtonVisible = native && !detailOnly;
+        if (mode == NavigationViewPaneDisplayMode.Left) nav.IsPaneOpen = true;
+        else if (mode == NavigationViewPaneDisplayMode.LeftMinimal) nav.IsPaneOpen = false;
+    }
 
     /// <summary>
     /// Places a NavigationSplitView's columns from the roles Swift sends ("sidebar+content+detail",
@@ -37,13 +208,17 @@ public sealed partial class TepWinUIRenderer
         var content = Column("content");
         var detail = Column("detail");
 
-        if (!ReferenceEquals(nav.PaneCustomContent, sidebar))
+        var sidebarIndex = Array.IndexOf(roles, "sidebar");
+        ulong? sidebarHandle = sidebarIndex >= 0 && sidebarIndex < childHandles.Count ? childHandles[sidebarIndex] : null;
+        if (sidebarHandle is ulong listHandle) _splitSidebars[nav] = listHandle;
+        else _splitSidebars.Remove(nav);
+        if (!ApplyNativeSidebar(nav) && !ReferenceEquals(nav.PaneCustomContent, sidebar))
         {
             if (sidebar is not null) DetachFromParent(sidebar);
             nav.PaneCustomContent = sidebar;
         }
-        nav.PaneDisplayMode = sidebar is null ? NavigationViewPaneDisplayMode.LeftMinimal : NavigationViewPaneDisplayMode.Left;
-        nav.IsPaneOpen = sidebar is not null;
+        _splitDetailOnly[nav] = sidebar is null;
+        ApplySplitPaneMode(nav);
 
         if (content is null)
         {
