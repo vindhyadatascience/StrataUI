@@ -808,7 +808,8 @@ public sealed partial class TepWinUIRenderer
                 return new HyperlinkButton();
 
             case "image":
-                if (!string.IsNullOrEmpty(node.ImageDataBase64) || !string.IsNullOrEmpty(node.ImageName) || !string.IsNullOrEmpty(node.UrlString))
+                // A point size without data: a raster still being encoded, whose data comes in an update.
+                if (node.ImagePointWidth is not null || !string.IsNullOrEmpty(node.ImageDataBase64) || !string.IsNullOrEmpty(node.ImageName) || !string.IsNullOrEmpty(node.UrlString))
                 {
                     return new Microsoft.UI.Xaml.Controls.Image { Stretch = Stretch.Uniform };
                 }

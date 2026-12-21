@@ -374,9 +374,21 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
 /// and `MockBackend` (headless test runner).
 public typealias TepBackend = DesktopBackend
 
+/// When a backend needs a large image's `imageData`. Its point size is always sent at once.
+public enum LargeImageDataTiming: Sendable {
+    /// With the widget: the image is encoded on the main thread, before it shows.
+    case immediately
+    /// In an update that follows: the image is encoded off the main thread.
+    case later
+    /// Never: the tree is only measured, not shown.
+    case never
+}
+
 @MainActor
 public protocol DesktopBackend: AnyObject {
     var backendName: String { get }
+    /// When an image widget needs the encoded data of a large image.
+    var largeImageData: LargeImageDataTiming { get }
 
     func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle
     func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor)
@@ -404,6 +416,7 @@ public protocol DesktopBackend: AnyObject {
 }
 
 public extension DesktopBackend {
+    var largeImageData: LargeImageDataTiming { .immediately }
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {}

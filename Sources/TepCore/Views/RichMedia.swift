@@ -169,7 +169,17 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     public var body: Never { fatalError() }
 
     nonisolated public let source: ImageSource
-    nonisolated public let rawData: Data?
+    /// The encoded image. For a large `CGImage` this encodes it if nothing has yet; showing the
+    /// image does that off the main thread where the host allows (`_reconcile`).
+    nonisolated public var rawData: Data? {
+        if let storedData { return storedData }
+        return largeCGImage.flatMap { _tepEncodeCGImageToPNG($0) }
+    }
+    nonisolated private let storedData: Data?
+    /// The `CGImage` shown, when it is too large to encode while a body builds the view.
+    nonisolated private var largeCGImage: CGImage? = nil
+    /// The most pixels encoded in place: a few milliseconds' work.
+    nonisolated static let inPlaceEncodingPixelLimit = 256 * 256
     nonisolated public let isResizable: Bool
     nonisolated public let contentMode: ContentMode?
     nonisolated public let accessibilityLabelText: String?
@@ -186,7 +196,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
 
     nonisolated public init(systemName: String) {
         self.source = .systemSymbol(systemName)
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = nil
@@ -199,7 +209,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         } else {
             self.source = .named(name)
         }
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = nil
@@ -212,7 +222,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         } else {
             self.source = .named(name)
         }
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = label.content
@@ -221,7 +231,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
 
     nonisolated public init(filePath: String) {
         self.source = .filePath(filePath)
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = nil
@@ -249,7 +259,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public init(data: Data, scale: CGFloat = 1.0, label: Text? = nil) {
         self.dataScale = Double(scale)
         self.source = .data(byteCount: data.count, checksum: Self.dataChecksum(data))
-        self.rawData = data
+        self.storedData = data
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = label?.content
@@ -300,7 +310,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         } else {
             self.source = .named(name)
         }
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = nil
@@ -311,7 +321,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
         _ = (scale, orientation)
         self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = nil
@@ -321,7 +331,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
         _ = (scale, orientation)
         self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = label.content
@@ -331,18 +341,36 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     // The PNG is made once per CGImage (`encodingCache`), not each time a body builds the view.
     nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
         _ = orientation
-        self.init(data: _tepEncodeCGImageToPNG(cgImage) ?? Data(), scale: scale, label: nil)
+        self.init(encoding: cgImage, scale: scale, label: nil)
+    }
+
+    nonisolated private init(encoding cgImage: CGImage, scale: CGFloat, label: Text?) {
+        guard cgImage.width * cgImage.height > Self.inPlaceEncodingPixelLimit else {
+            self.init(data: _tepEncodeCGImageToPNG(cgImage) ?? Data(), scale: scale, label: label)
+            return
+        }
+        self.init(
+            source: .data(byteCount: cgImage.rgbaData.count, checksum: Self.dataChecksum(cgImage.rgbaData)),
+            storedData: nil,
+            largeCGImage: cgImage,
+            isResizable: false,
+            contentMode: nil,
+            accessibilityLabelText: label?.content,
+            isDecorative: label == nil
+        )
+        self.dataScale = Double(scale)
     }
 
     nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
         _ = orientation
-        self.init(data: _tepEncodeCGImageToPNG(cgImage) ?? Data(), scale: scale, label: label)
+        self.init(encoding: cgImage, scale: scale, label: label)
     }
     #endif
 
     nonisolated private init(
         source: ImageSource,
-        rawData: Data?,
+        storedData: Data?,
+        largeCGImage: CGImage?,
         isResizable: Bool,
         contentMode: ContentMode?,
         accessibilityLabelText: String?,
@@ -350,7 +378,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         explicitAspectRatio: Double? = nil
     ) {
         self.source = source
-        self.rawData = rawData
+        self.storedData = storedData
+        self.largeCGImage = largeCGImage
         self.isResizable = isResizable
         self.contentMode = contentMode
         self.accessibilityLabelText = accessibilityLabelText
@@ -368,7 +397,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public func resizable() -> Image {
         Image(
             source: source,
-            rawData: rawData,
+            storedData: storedData,
+            largeCGImage: largeCGImage,
             isResizable: true,
             contentMode: contentMode,
             accessibilityLabelText: accessibilityLabelText,
@@ -390,7 +420,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> Image {
         Image(
             source: source,
-            rawData: rawData,
+            storedData: storedData,
+            largeCGImage: largeCGImage,
             isResizable: isResizable,
             contentMode: contentMode,
             accessibilityLabelText: accessibilityLabelText,
@@ -405,7 +436,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
             : explicitAspectRatio
         return Image(
             source: source,
-            rawData: rawData,
+            storedData: storedData,
+            largeCGImage: largeCGImage,
             isResizable: isResizable,
             contentMode: contentMode,
             accessibilityLabelText: accessibilityLabelText,
@@ -426,8 +458,26 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     ) {
         var props = WidgetProperties()
         props.imageSource = source
-        props.imageData = rawData
-        if let rawData, dataScale > 0, dataScale != 1, let pixels = _tepParseImagePixelSize(from: rawData) {
+        if let largeCGImage {
+            // Its size is known now, so nothing moves when the encoded image arrives.
+            switch reconciler.backend.largeImageData {
+            case .immediately: props.imageData = rawData
+            case .later: props.imageData = Self.encodedData(of: largeCGImage, for: node)
+            case .never: break
+            }
+            if dataScale > 0 {
+                props.imagePointWidth = Double(largeCGImage.width) / dataScale
+                props.imagePointHeight = Double(largeCGImage.height) / dataScale
+            }
+            node.reevaluateSelf = { [weak reconciler, weak node] in
+                guard let reconciler, let node else { return }
+                self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            }
+        } else {
+            props.imageData = storedData
+            node.reevaluateSelf = nil
+        }
+        if let rawData = storedData, dataScale > 0, dataScale != 1, let pixels = _tepParseImagePixelSize(from: rawData) {
             props.imagePointWidth = Double(pixels.width) / dataScale
             props.imagePointHeight = Double(pixels.height) / dataScale
         }
@@ -460,6 +510,39 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
             descriptor: WidgetDescriptor(kind: .image, properties: props)
         )
     }
+}
+
+extension Image {
+    /// The image's encoded form if it has been made. If not, makes it off the main thread, then
+    /// has `node` show it.
+    @MainActor
+    fileprivate static func encodedData(of cgImage: CGImage, for node: ViewNode) -> Data? {
+        #if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(CoreGraphics)
+        return _tepEncodeCGImageToPNG(cgImage)
+        #else
+        if let cached = cgImage.encodingCache.cachedPNG { return cached }
+        let state = node.stateBackings[_ImageEncodingState.slot] as? _ImageEncodingState ?? _ImageEncodingState()
+        node.stateBackings[_ImageEncodingState.slot] = state
+        guard state.encoding !== cgImage else { return nil }
+        state.encoding = cgImage
+        Task { @MainActor [weak node, weak state] in
+            await Task.detached(priority: .userInitiated) { _ = _tepEncodeCGImageToPNG(cgImage) }.value
+            // The view may have moved on to another image meanwhile, or the encoding failed.
+            guard let node, let state, state.encoding === cgImage else { return }
+            guard cgImage.encodingCache.cachedPNG != nil else { return }
+            state.encoding = nil
+            node.markDirty()
+        }
+        return nil
+        #endif
+    }
+}
+
+/// The large image a node is waiting to show.
+@MainActor
+final class _ImageEncodingState {
+    static let slot = 96
+    var encoding: CGImage?
 }
 
 // MARK: - Zero-Dependency Pure-Swift RGBA8888 -> PNG Encoder

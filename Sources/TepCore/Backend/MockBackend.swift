@@ -40,6 +40,7 @@ public final class MockBackend: DesktopBackend {
     /// When `true` (default), `scheduleFlush` executes immediately for ergonomic synchronous tests.
     /// Set to `false` to explicitly test coalescing and deferred flush batching via `drainFlushes()`.
     public var autoFlush: Bool
+    public var largeImageData = LargeImageDataTiming.immediately
 
     public init(autoFlush: Bool = true) {
         self.autoFlush = autoFlush

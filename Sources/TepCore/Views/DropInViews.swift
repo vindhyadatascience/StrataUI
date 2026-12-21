@@ -1324,6 +1324,7 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
         var chosenIndex = candidates.count - 1
         for (idx, candidate) in candidates.enumerated() {
             let probeBackend = MockBackend(autoFlush: true)
+            probeBackend.largeImageData = .never
             let probeReconciler = Reconciler(backend: probeBackend)
             probeReconciler.mount(EnvironmentModifierView(content: candidate) { $0 = environment })
             let ideal: LayoutSize

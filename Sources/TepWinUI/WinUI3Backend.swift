@@ -9,6 +9,7 @@ import TepCore
 @MainActor
 public final class WinUI3Backend: TepBackend {
     public let backendName = "WinUI3"
+    public let largeImageData = LargeImageDataTiming.later
 
     /// Curated WinRT namespaces required by `TepWinUI` when generating projections via `swift-winrt`.
     public static let requiredWinRTNamespaces: [String] = [
