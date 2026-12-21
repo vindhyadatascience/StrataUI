@@ -42,6 +42,7 @@ public sealed partial class TepWinUIRenderer
         foreach (var child in children)
         {
             if (child is FrameworkElement fe) fe.HorizontalAlignment = HorizontalAlignment.Center;
+            DetachFromParent(child); // WinUI refuses an element that still has a parent
             column.Children.Add(child);
         }
     }
