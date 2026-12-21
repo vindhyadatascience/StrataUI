@@ -146,6 +146,10 @@ public sealed partial class TepWinUIRenderer
                 }
                 break;
 
+            case Grid groupBox when parentNode.Kind == "groupBox":
+                SetGroupBoxChildren(groupBox, childElements);
+                break;
+
             case Grid contextHost when parentNode.Kind is "contextMenu" or "swipeActions":
                 SetContextMenuChildren(contextHost, childElements);
                 break;
@@ -290,6 +294,65 @@ public sealed partial class TepWinUIRenderer
     /// .contextMenu: the first child is the view, the rest its menu items, which open in a
     /// flyout on right-click (or Shift+F10 / the Menu key) instead of showing inline.
     /// </summary>
+    // A GroupBox as on desktop SwiftUI: its label above a rounded card that holds the content.
+    // Row 0 holds the title text (GroupBox("Title")) and any custom label view; row 1 the card.
+    private static Grid CreateGroupBox()
+    {
+        var host = new Grid { RowSpacing = 6 };
+        host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var label = new StackPanel { Visibility = Visibility.Collapsed };
+        label.Children.Add(new TextBlock
+        {
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Visibility = Visibility.Collapsed,
+        });
+        var card = new Border
+        {
+            Background = ThemeBrush("CardBackgroundFillColorDefaultBrush"),
+            BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12),
+        };
+        Grid.SetRow(card, 1);
+        host.Children.Add(label);
+        host.Children.Add(card);
+        return host;
+    }
+
+    private static void SetGroupBoxChildren(Grid host, IReadOnlyList<UIElement> childElements)
+    {
+        if (host.Children[0] is not StackPanel label || host.Children[1] is not Border card) return;
+        var content = childElements.Count > 0 ? childElements[0] : null;
+        if (!ReferenceEquals(card.Child, content))
+        {
+            if (content is not null) DetachFromParent(content);
+            card.Child = content;
+        }
+        while (label.Children.Count > 1) label.Children.RemoveAt(1);
+        if (childElements.Count > 1)
+        {
+            DetachFromParent(childElements[1]);
+            label.Children.Add(childElements[1]);
+        }
+        UpdateGroupBoxLabelVisibility(label);
+    }
+
+    private static void SyncGroupBoxTitle(Grid host, TepWinUIWidgetNode node)
+    {
+        if (host.Children.Count < 1 || host.Children[0] is not StackPanel label || label.Children[0] is not TextBlock title) return;
+        title.Text = node.Title ?? string.Empty;
+        title.Visibility = string.IsNullOrEmpty(node.Title) ? Visibility.Collapsed : Visibility.Visible;
+        UpdateGroupBoxLabelVisibility(label);
+    }
+
+    private static void UpdateGroupBoxLabelVisibility(StackPanel label) =>
+        label.Visibility = label.Children.Count > 1 || label.Children[0].Visibility == Visibility.Visible
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
     private void SetContextMenuChildren(Grid host, IReadOnlyList<UIElement> childElements)
     {
         // A closed flyout still owns the previous items; free them before reusing any.
@@ -791,8 +854,10 @@ public sealed partial class TepWinUIRenderer
             case "shape":
             case "linearGradient":
             case "radialGradient":
-            case "groupBox":
                 return new Border();
+
+            case "groupBox":
+                return CreateGroupBox();
 
             case "disclosureGroup":
             {
@@ -1093,6 +1158,7 @@ public sealed partial class TepWinUIRenderer
         {
             PrepareAnimatedChange(node, element);
             element.Opacity = node.Opacity;
+            if (node.Kind == "groupBox" && element is Grid groupBoxHost) SyncGroupBoxTitle(groupBoxHost, node);
 
             if (element is FrameworkElement fe)
             {
