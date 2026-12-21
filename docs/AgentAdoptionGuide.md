@@ -34,7 +34,7 @@ This app uses **TepUI** to compile one shared SwiftUI UI codebase natively acros
 ### Architecture Rules
 - **Keep `Sources/<AppName>UI/` unbranched vanilla `import SwiftUI`.** Do not scatter `#if os(...)` or `#if SKIP` forks through SwiftUI views. Use `TepAdaptive` (`AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `PlatformCapabilities`) or `@Environment(\.horizontalSizeClass)` when mobile and desktop chrome should differ.
 - **Never guard Apple-only code with `#if canImport(SwiftUI)`.** With TepUI, `canImport(SwiftUI)` is `true` on Android, Windows, and Linux. Always guard Apple-only APIs with `#if canImport(UIKit)`, `#if canImport(AppKit)`, or `#if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)`.
-- **Isolate non-UI Apple frameworks behind `@Environment` protocols.** Keep Keychain (`Security`), `CryptoKit`, `AuthenticationServices`, `LocalAuthentication`, `SwiftData`/`CoreData`, `CloudKit`, `StoreKit`, and platform host glue behind `Sendable` protocol interfaces exposed via `@Entry` on `EnvironmentValues`, with thin platform adapters injected at the host entry point.
+- **Isolate non-UI Apple frameworks behind `@Environment` protocols.** Keep Keychain (`Security`), `CryptoKit`, `AuthenticationServices`, `LocalAuthentication`, `SwiftData`/`CoreData`, `CloudKit`, in-app purchase billing (`StoreKit` products/transactions; note that `requestReview` is already shimmed via TepUI's `StoreKit` drop-in product), and platform host glue behind `Sendable` protocol interfaces exposed via `@Entry` on `EnvironmentValues`, with thin platform adapters injected at the host entry point.
 - **Do not hack around missing standard SwiftUI APIs with app-side `#if` forks.** Check TepUI's `docs/PlatformMappings.md` first; if a standard SwiftUI API is genuinely missing, use an equivalent supported SwiftUI API and file an upstream TepUI issue.
 
 ### Build, Test & Packaging Commands
@@ -50,7 +50,7 @@ This app uses **TepUI** to compile one shared SwiftUI UI codebase natively acros
 
 ## 3. Architectural Playbook: Adopting TepUI in an Existing SwiftUI App
 
-Real-world SwiftUI apps rarely fail to compile on TepUI because of missing SwiftUI views—TepUI covers modern SwiftUI broadly (`@Observable`, `@Entry`, `#Preview`, `NavigationStack`, `NavigationSplitView`, `TabView`/`Tab`/`TabSection`, `Table`, `List`, `Grid`, `PhaseAnimator`, `KeyframeAnimator`, `MeshGradient`, `Group(subviews:/sections:)`, `.searchable` with `\.isSearching`/`\.dismissSearch`, `TepCombine`, and more).
+Real-world SwiftUI apps rarely fail to compile on TepUI because of missing SwiftUI views—TepUI achieves **100% L4 conformance across all 165 canonical SwiftUI symbols** ([COMPATIBILITY_MATRIX.md](conformance/COMPATIBILITY_MATRIX.md)), including `@Observable`, `@Entry`, `#Preview`, stateful `ViewModifier`s (`@State`/`@Environment`), `onGeometryChange`, `NavigationStack`, `NavigationSplitView`, `TabView`/`Tab`/`TabSection`, `Table`, `List`, `Grid`, `PhaseAnimator`, `KeyframeAnimator`, `MeshGradient`, `Charts`, `Group(subviews:/sections:)`, `.searchable` with `\.isSearching`/`\.dismissSearch`, `TepCombine`, and more.
 
 Instead, **95%+ of migration work is cleanly separating non-UI Apple frameworks from SwiftUI views**.
 
@@ -67,7 +67,7 @@ Instead, **95%+ of migration work is cleanly separating non-UI Apple frameworks 
 
    | Apple Framework / Seam | Recommended Cross-Platform Strategy |
    | :--- | :--- |
-   | `UniformTypeIdentifiers` (`UTType`), `OSLog` / `os` (`Logger`, `OSAllocatedUnfairLock`), `CoreGraphics` (`CGImage`), `CoreTransferable` (`Transferable`), `Accessibility` (`AXChartDescriptor`) | Add TepUI's built-in non-Apple drop-in shim products (`UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`) conditioned `.when(platforms: [.android, .windows, .linux])` — no code stripping needed! `TepCore` also polyfills `URL.applicationSupportDirectory` / `cachesDirectory` / `documentsDirectory`, `startAccessingSecurityScopedResource()`, `UndoManager`, `UIPasteboard.general` / `NSPasteboard.general`, and `autoreleasepool` on non-Apple targets. |
+   | `UniformTypeIdentifiers` (`UTType`), `OSLog` / `os` (`Logger`, `OSAllocatedUnfairLock`), `CoreGraphics` (`CGImage`, `CFData`), `CoreTransferable` (`Transferable`), `Accessibility` (`AXChartDescriptor`, `AccessibilityNotification`), `StoreKit` (`requestReview`), `Charts` (`TepCharts`), `AVKit` (`VideoPlayer`), `PhotosUI` (`PhotosPicker`) | Add TepUI's built-in non-Apple drop-in shim products (`UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `StoreKit`, `Charts`, `AVKit`, `PhotosUI`) conditioned `.when(platforms: [.android, .windows, .linux])` — no code stripping needed! `TepCore` also polyfills `URL.applicationSupportDirectory` / `cachesDirectory` / `documentsDirectory`, `startAccessingSecurityScopedResource()`, `NSUserActivity`, `UndoManager`, `UIPasteboard.general` / `NSPasteboard.general`, and `autoreleasepool` on non-Apple targets; `TepWebKit` provides cross-platform `WebView`. |
    | `Security` / Keychain | `SecureStorageService` protocol via `@Entry` (Keychain on Apple, Android Keystore, Windows Credential Locker, Linux Secret Service) |
    | `AuthenticationServices` / `LocalAuthentication` | `AuthSessionService` / `BiometricService` protocol via `@Entry` |
    | `CryptoKit` | `swift-crypto` (`import Crypto`) — Apple-maintained, compiles natively on Apple, Android, Linux, and Windows |
@@ -123,4 +123,5 @@ When an existing Apple app relies on UIKit or AppKit types beyond TepUI's built-
 - [`docs/GettingStarted.md`](GettingStarted.md) — Prerequisites, `Package.swift` import strategies, and platform launch setup
 - [`docs/Packaging.md`](Packaging.md) — Cross-platform packaging recipes (`tepui package`, APK/AAB, DMG, AppImage/DEB/Flatpak, Windows NSIS/ZIP)
 - [`docs/PlatformMappings.md`](PlatformMappings.md) — Control, layout, and modifier mapping matrix across Apple, Android, Windows, and Linux
-- [`docs/conformance/README.md`](conformance/README.md) — Cross-platform SwiftUI conformance suite
+- [`docs/conformance/README.md`](conformance/README.md) — Cross-platform SwiftUI conformance suite (25 live scenarios)
+- [`docs/conformance/COMPATIBILITY_MATRIX.md`](conformance/COMPATIBILITY_MATRIX.md) — Auto-generated Theoretical × Empirical L0–L4 compatibility scorecard
