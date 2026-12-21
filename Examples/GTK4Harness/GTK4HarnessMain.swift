@@ -997,6 +997,7 @@ struct GTK4HarnessMain {
         let s = GTK4HarnessSession(title: "stateflow", width: 820, height: 680)
         defer { s.close() }
         r.mountAndCapture(s, TepStateFlowDemoView())
+        s.pump(ticks: 4)
 
         r.check("stateflow.initial-objects",
                 r.findText(s, "Observed: 0 | EnvObj: 0") != nil &&

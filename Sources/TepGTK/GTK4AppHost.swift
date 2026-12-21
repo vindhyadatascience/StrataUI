@@ -449,6 +449,7 @@ public final class GTK4HarnessSession {
     @discardableResult
     public func mountAndPresent<V: View>(_ view: V, maxTicks: Int = 60) -> Bool {
         reconciler.mount(view)
+        reconciler.flushIfNeeded()
         guard let win = window else { return false }
         return tepui_harness_window_present_and_pump(win, Int32(maxTicks)) != 0
     }
