@@ -146,6 +146,8 @@ public sealed record TepWinUIWidgetNode(
     bool GlassEffect = false,
     string? ColumnVisibility = null,
     double? SidebarWidth = null,
+    string? SplitColumns = null,
+    double? ContentColumnWidth = null,
     string? WindowSceneID = null,
     string? MatchedGeometryID = null
 )
@@ -439,6 +441,8 @@ public sealed class TepWinUIStore
             GlassEffect: GetBool(el, "glassEffect") ?? false,
             ColumnVisibility: GetString(el, "columnVisibility"),
             SidebarWidth: GetDouble(el, "sidebarWidth"),
+            SplitColumns: GetString(el, "splitColumns"),
+            ContentColumnWidth: GetDouble(el, "contentColumnWidth"),
             WindowSceneID: GetString(el, "windowSceneID"),
             MatchedGeometryID: GetString(el, "matchedGeometryID")
         );

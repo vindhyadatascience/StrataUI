@@ -9,6 +9,74 @@ public sealed partial class TepWinUIRenderer
 {
     private sealed record NavigationHeader(Grid Row, Button Back, TextBlock Title);
 
+    // ---- NavigationSplitView columns -------------------------------------------------------
+
+    private const double DefaultContentColumnWidth = 300;
+    private readonly Dictionary<NavigationView, Grid> _splitContentHosts = new();
+
+    /// <summary>
+    /// Places a NavigationSplitView's columns from the roles Swift sends ("sidebar+content+detail",
+    /// "content+detail", ...): the sidebar in the pane, and a content column beside the detail
+    /// (at its <c>.navigationSplitViewColumnWidth</c>, divided from it by a rule). A hidden
+    /// sidebar closes the pane; a content column of width 0 takes no space.
+    /// </summary>
+    private void SetSplitColumns(NavigationView nav, TepWinUIWidgetNode node, string splitColumns, IReadOnlyList<ulong> childHandles)
+    {
+        var roles = splitColumns.Split('+');
+        UIElement? Column(string role)
+        {
+            var index = Array.IndexOf(roles, role);
+            return index >= 0 && index < childHandles.Count && _elements.TryGetValue(childHandles[index], out var el) ? el : null;
+        }
+        var sidebar = Column("sidebar");
+        var content = Column("content");
+        var detail = Column("detail");
+
+        if (!ReferenceEquals(nav.PaneCustomContent, sidebar))
+        {
+            if (sidebar is not null) DetachFromParent(sidebar);
+            nav.PaneCustomContent = sidebar;
+        }
+        nav.PaneDisplayMode = sidebar is null ? NavigationViewPaneDisplayMode.LeftMinimal : NavigationViewPaneDisplayMode.Left;
+        nav.IsPaneOpen = sidebar is not null;
+
+        if (content is null)
+        {
+            if (!ReferenceEquals(nav.Content, detail))
+            {
+                if (detail is not null) DetachFromParent(detail);
+                nav.Content = detail;
+            }
+            return;
+        }
+
+        if (!_splitContentHosts.TryGetValue(nav, out var host))
+        {
+            host = new Grid();
+            host.ColumnDefinitions.Add(new ColumnDefinition());
+            host.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var rule = new Border { Width = 1, Background = DividerBrush() };
+            Grid.SetColumn(rule, 1);
+            host.Children.Add(rule);
+            _splitContentHosts[nav] = host;
+        }
+        var width = node.ContentColumnWidth ?? DefaultContentColumnWidth;
+        host.ColumnDefinitions[0].Width = new GridLength(Math.Max(0, width));
+        host.Children[0].Visibility = width > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        for (var i = host.Children.Count - 1; i >= 1; i--) host.Children.RemoveAt(i); // keep the rule
+        foreach (var (element, column) in new[] { (content, 0), (detail, 2) })
+        {
+            if (element is null) continue;
+            DetachFromParent(element);
+            Grid.SetColumn((FrameworkElement)element, column);
+            host.Children.Add(element);
+        }
+        if (!ReferenceEquals(nav.Content, host)) nav.Content = host;
+    }
+
+
     private readonly Dictionary<ulong, NavigationHeader> _navigationHeaders = new();
 
     /// <summary>The title row of a NavigationStack: back button (when it can pop) and title.</summary>

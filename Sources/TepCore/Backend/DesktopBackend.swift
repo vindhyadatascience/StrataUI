@@ -254,6 +254,11 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var glassEffect: Bool?
         /// Preferred sidebar width in points for `NavigationSplitView` (from `.navigationSplitViewColumnWidth` or SplitViewController shims).
         public var sidebarWidth: Double?
+        /// The `NavigationSplitView` columns sent as children, in order, joined with "+":
+        /// "sidebar+content+detail", "sidebar+detail", "content+detail" or "detail".
+        public var splitColumns: String?
+        /// Width of a three-column split's content column (its `.navigationSplitViewColumnWidth`).
+        public var contentColumnWidth: Double?
         /// Scene identifier for an auxiliary `Window(id:)` / `Settings` presentation.
         public var windowSceneID: String?
         /// Shared geometry transition group identifier from `.matchedGeometryEffect(id:in:)`.

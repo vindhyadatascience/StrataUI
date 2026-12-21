@@ -214,6 +214,49 @@ struct WindowAndSplitViewShimTests {
         #expect(hasText("Sidebar Pane", in: backend))
     }
 
+    // MARK: - Three-column split
+
+    private struct ThreeColumnView: View {
+        @State private var columns: NavigationSplitViewVisibility = .all
+
+        var body: some View {
+            NavigationSplitView(columnVisibility: $columns) {
+                Text("Sections")
+            } content: {
+                Text("Items").navigationSplitViewColumnWidth(260)
+            } detail: {
+                VStack {
+                    Text("Item Detail")
+                    Button("Focus") { columns = .doubleColumn }
+                    Button("Detail Only") { columns = .detailOnly }
+                }
+            }
+        }
+    }
+
+    @Test("NavigationSplitView names the columns it sends and the content column's width")
+    func splitViewReportsColumnRoles() throws {
+        TepSidebarRegistry.shared.reset()
+        defer { TepSidebarRegistry.shared.reset() }
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ThreeColumnView())
+
+        var split = firstDescriptor(of: .navigationSplitView, in: backend)
+        #expect(split?.properties.splitColumns == "sidebar+content+detail")
+        #expect(split?.properties.contentColumnWidth == 260)
+        #expect(split.map { WinUIWidgetPayload(descriptor: $0).splitColumns } == "sidebar+content+detail")
+
+        backend.tap(try #require(buttonHandle(titled: "Focus", in: backend)))
+        split = firstDescriptor(of: .navigationSplitView, in: backend)
+        #expect(split?.properties.splitColumns == "content+detail")
+
+        backend.tap(try #require(buttonHandle(titled: "Detail Only", in: backend)))
+        split = firstDescriptor(of: .navigationSplitView, in: backend)
+        #expect(split?.properties.splitColumns == "detail")
+        #expect(hasText("Item Detail", in: backend))
+    }
+
     // MARK: - Wire Serialization (WinUI 3 + Android Compose + Multi-Window Registry)
 
     @Test("WinUI 3 and Android Compose wire protocols serialize columnVisibility, sidebarWidth, and windowSceneID")

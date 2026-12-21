@@ -177,6 +177,10 @@ public sealed partial class TepWinUIRenderer
                 {
                     navView.Content = childElements.FirstOrDefault();
                 }
+                else if (parentNode.SplitColumns is { } splitColumns)
+                {
+                    SetSplitColumns(navView, parentNode, splitColumns, childHandles);
+                }
                 else if (parentNode.ColumnVisibility == "detailOnly" && childElements.Count == 1)
                 {
                     navView.PaneCustomContent = null;
@@ -1069,7 +1073,8 @@ public sealed partial class TepWinUIRenderer
                     {
                         splitNav.OpenPaneLength = sw;
                     }
-                    bool detailOnly = node.ColumnVisibility == "detailOnly";
+                    bool detailOnly = node.ColumnVisibility == "detailOnly" ||
+                        (node.SplitColumns is { } columns && !columns.StartsWith("sidebar", StringComparison.Ordinal));
                     splitNav.PaneDisplayMode = detailOnly
                         ? NavigationViewPaneDisplayMode.LeftMinimal
                         : NavigationViewPaneDisplayMode.Left;
