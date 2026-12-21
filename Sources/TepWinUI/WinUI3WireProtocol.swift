@@ -277,7 +277,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         } else {
             self.scrollAxes = nil
         }
-        self.fontSize = p.font?.pointSize
+        self.fontSize = p.font.map { WinUI3StyleRenderer.fluentFontSize(for: $0) }
         if p.isBold == true {
             self.fluentFontWeight = "Bold"
         } else {
