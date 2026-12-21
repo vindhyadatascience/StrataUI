@@ -95,7 +95,10 @@ public enum WinUI3StyleRenderer {
         case .primary: return "TextFillColorPrimaryBrush"
         case .secondary: return "TextFillColorSecondaryBrush"
         case .tertiary: return "TextFillColorTertiaryBrush"
-        case .background: return "SolidBackgroundFillColorBaseBrush"
+        // The content surface: a window's content sits on the layer fill over Mica, whose solid
+        // equal is Tertiary (#282828 dark, #F9F9F9 light). Base, the bare window color, reads as
+        // a dark band where a view paints .background to stay opaque over scrolled content.
+        case .background: return "SolidBackgroundFillColorTertiaryBrush"
         case .secondaryBackground: return "SolidBackgroundFillColorSecondaryBrush"
         case .tertiaryBackground: return "SolidBackgroundFillColorTertiaryBrush"
         case .material: return "AcrylicInAppFillColorDefaultBrush"

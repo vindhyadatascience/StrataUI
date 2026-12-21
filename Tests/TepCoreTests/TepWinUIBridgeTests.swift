@@ -27,7 +27,7 @@ struct TepWinUIBridgeTests {
         #expect(WinUI3StyleRenderer.fluentColorHex(.white) == "#FFFFFFFF")
         // Theme-dependent styles travel as Fluent theme brush keys (strata-637.15).
         #expect(WinUI3StyleRenderer.fluentColorSpec(.secondary) == "theme:TextFillColorSecondaryBrush")
-        #expect(WinUI3StyleRenderer.fluentColorSpec(BackgroundStyle().resolvedColorValue!) == "theme:SolidBackgroundFillColorBaseBrush")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(BackgroundStyle().resolvedColorValue!) == "theme:SolidBackgroundFillColorTertiaryBrush")
         #expect(WinUI3StyleRenderer.fluentColorSpec(Material.thinMaterial.resolvedColorValue!) == "theme:AcrylicInAppFillColorDefaultBrush")
         #expect(WinUI3StyleRenderer.fluentColorSpec(.red) == WinUI3StyleRenderer.fluentColorHex(.red))
         // A theme style made translucent keeps that fraction of the theme brush.

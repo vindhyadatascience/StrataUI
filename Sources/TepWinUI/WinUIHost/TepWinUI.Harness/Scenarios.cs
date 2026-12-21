@@ -505,8 +505,8 @@ public static class Scenarios
         ctx.Expect(fills.Count >= 4, $"theme.backgrounds: expected the four 160-wide swatches (found {fills.Count})");
         if (fills.Count >= 4)
         {
-            ctx.Expect(ReferenceEquals(fills[0].Background, Theme("SolidBackgroundFillColorBaseBrush")),
-                "theme.backgrounds: .background should use SolidBackgroundFillColorBaseBrush");
+            ctx.Expect(ReferenceEquals(fills[0].Background, Theme("SolidBackgroundFillColorTertiaryBrush")),
+                "theme.backgrounds: .background should use SolidBackgroundFillColorTertiaryBrush");
             ctx.Expect(ReferenceEquals(fills[1].Background, Theme("SolidBackgroundFillColorSecondaryBrush")),
                 "theme.backgrounds: .background.secondary should use SolidBackgroundFillColorSecondaryBrush");
             ctx.Expect(ReferenceEquals(fills[2].Background, Theme("AcrylicInAppFillColorDefaultBrush")),
