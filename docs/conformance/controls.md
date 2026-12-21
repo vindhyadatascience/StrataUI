@@ -1,0 +1,17 @@
+# Controls & structural containers (`controls.*`)
+
+Platform-neutral conformance cases using `TepControlsDemoView` (`Examples/TepNativeDemo/TepNativeDemo.swift`).
+
+| Case | SwiftUI source | Expectation | WinUI 3 | GTK4 (Linux) | Android |
+| --- | --- | --- | --- | --- | --- |
+| `controls.slider` | `Slider(value: $level, in: 0...100)` | Native range slider renders with valid bounds and reflects the bound value. | harness `controls` (`Slider`) | harness `controls` (`GtkScale`) | harness `controls` (`Slider`) |
+| `controls.stepper` | `Stepper("Step: \\(stepCount)", value: ...)` | Native stepper renders label and increment/decrement controls. | harness `controls` (`NumberBox` / buttons) | harness `controls` (`GtkSpinButton`) | harness `controls` (`Stepper` row) |
+| `controls.progress-styles` | `ProgressView(value: 0.65).progressViewStyle(.linear)` & `ProgressView().progressViewStyle(.circular)` | Linear style renders a horizontal bar; circular style renders an indeterminate spinner/ring. | harness `controls` (`ProgressBar` + `ProgressRing`) | harness `controls` (`GtkProgressBar` + `GtkSpinner`) | harness `controls` (`LinearProgressIndicator` + `CircularProgressIndicator`) |
+| `controls.gauge` | `Gauge(value: 0.72, in: 0...1) { Text("Load") }` | Native progress/gauge bar displays normalized value. | harness `controls` (`ProgressBar`) | harness `controls` (`GtkLevelBar`) | harness `controls` (`LinearProgressIndicator`) |
+| `controls.pickers` | `DatePicker("Launch Date", ...)` & `ColorPicker("Accent", ...)` | Native date and color pickers render with titles and selection state. | harness `controls` (`CalendarDatePicker` / `ColorPicker`) | harness `controls` (`GtkCalendar` / `GtkColorDialogButton`) | harness `controls` (M3 date/color pickers) |
+| `controls.editor-link` | `TextEditor(text: $notes)` & `Link("TepUI Docs", destination: ...)` | Multiline text editor and clickable hyperlink render natively. | harness `controls` (`TextBox` multiline + `HyperlinkButton`) | harness `controls` (`GtkTextView` + `GtkLinkButton`) | harness `controls` (multiline `OutlinedTextField` + `TextButton`) |
+| `controls.groupbox` | `GroupBox("Summary") { Text("Grouped metrics") }` | Container renders titled card framing its children. | harness `controls` (`Border` card) | harness `controls` (`GtkFrame`) | harness `controls` (`Card`) |
+| `controls.disclosure` | `DisclosureGroup("Advanced", isExpanded: $expanded)` | Starts collapsed (`Secret detail` absent); toggling reveals child content live. | harness `controls` (`Expander`) | harness `controls` (`GtkExpander`) | harness `controls` (M3 expandable section) |
+| `controls.disabled-help` | `Button("Disabled Action") {}.disabled(true).help("Unavailable right now")` | Disabled button is non-interactive and carries tooltip/help text. | harness `controls` (`IsEnabled == false` + `ToolTipService`) | harness `controls` (`sensitive == false` + `tooltip-text`) | harness `controls` (`enabled = false` + tooltip) |
+
+Entry points: `tepui_demo_create_winui_controls_session`, `tepui_demo_create_android_controls_session`.

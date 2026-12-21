@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-21T02:02:55.891841+00:00",
+  "generated_utc": "2026-12-21T02:40:14.238128+00:00",
   "theoretical": {
     "entries": [
       {
@@ -188,11 +188,11 @@
         "kind": "propertyWrapper",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "gestures"
       },
       {
         "symbol": "@StateObject",
@@ -236,11 +236,11 @@
         "kind": "propertyWrapper",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "gestures"
       },
       {
         "symbol": "@SceneStorage",
@@ -260,11 +260,11 @@
         "kind": "propertyWrapper",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "gestures"
       },
       {
         "symbol": "@FocusedValue",
@@ -296,11 +296,11 @@
         "kind": "propertyWrapper",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "gestures"
       },
       {
         "symbol": "PreferenceKey",
@@ -320,11 +320,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "gestures"
       },
       {
         "symbol": ".onAppear",
@@ -332,11 +332,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "gestures"
       },
       {
         "symbol": ".onDisappear",
@@ -356,11 +356,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "gestures"
       },
       {
         "symbol": ".onReceive",
@@ -488,11 +488,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": "LazyHStack",
@@ -512,11 +512,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "drawing"
       },
       {
         "symbol": "Layout",
@@ -548,11 +548,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "drawing"
       },
       {
         "symbol": "CGAffineTransform",
@@ -620,11 +620,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "drawing"
       },
       {
         "symbol": ".fixedSize",
@@ -632,11 +632,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "drawing"
       },
       {
         "symbol": ".layoutPriority",
@@ -644,11 +644,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "drawing"
       },
       {
         "symbol": ".ignoresSafeArea",
@@ -668,11 +668,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "drawing"
       },
       {
         "symbol": "List",
@@ -764,11 +764,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": "DisclosureGroup",
@@ -776,11 +776,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": "OutlineGroup",
@@ -1232,11 +1232,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": "Picker",
@@ -1256,11 +1256,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": "ColorPicker",
@@ -1268,11 +1268,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": "Slider",
@@ -1280,11 +1280,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": "Stepper",
@@ -1292,11 +1292,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": "ProgressView",
@@ -1304,11 +1304,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": "Gauge",
@@ -1316,11 +1316,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": "Link",
@@ -1328,11 +1328,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": "MultiDatePicker",
@@ -1448,11 +1448,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "drawing"
       },
       {
         "symbol": "MeshGradient",
@@ -1460,11 +1460,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "drawing"
       },
       {
         "symbol": "Canvas / GraphicsContext / Path",
@@ -1472,11 +1472,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "drawing"
       },
       {
         "symbol": "TimelineView",
@@ -1484,11 +1484,11 @@
         "kind": "view",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "gestures"
       },
       {
         "symbol": "withAnimation / .animation",
@@ -1532,11 +1532,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "gestures"
       },
       {
         "symbol": ".visualEffect / .scrollTransition",
@@ -1712,11 +1712,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": ".tabViewStyle",
@@ -1760,11 +1760,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "drawing"
       },
       {
         "symbol": ".blur / .blendMode / .mask",
@@ -1772,11 +1772,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "drawing"
       },
       {
         "symbol": ".glassEffect (Liquid Glass)",
@@ -1784,11 +1784,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "drawing"
       },
       {
         "symbol": ".accessibilityLabel / Hint / Value / Hidden",
@@ -1808,11 +1808,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "gestures"
       },
       {
         "symbol": ".onLongPressGesture",
@@ -1832,11 +1832,11 @@
         "kind": "struct",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "gestures"
       },
       {
         "symbol": ".onHover",
@@ -1844,11 +1844,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "gestures"
       },
       {
         "symbol": ".onKeyPress / KeyPress",
@@ -1892,11 +1892,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": ".disabled",
@@ -1904,11 +1904,11 @@
         "kind": "modifier",
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         },
-        "conformance": null
+        "conformance": "controls"
       },
       {
         "symbol": ".onSubmit",
@@ -2003,12 +2003,12 @@
           "L0": 0,
           "L1": 0,
           "L2": 0,
-          "L3": 88,
-          "L4": 77
+          "L3": 50,
+          "L4": 115
         },
         "pct_ge_l1": 100.0,
         "pct_ge_l3": 100.0,
-        "pct_l4": 46.7
+        "pct_l4": 69.7
       },
       "android": {
         "total": 165,
@@ -2016,12 +2016,12 @@
           "L0": 0,
           "L1": 0,
           "L2": 0,
-          "L3": 88,
-          "L4": 77
+          "L3": 50,
+          "L4": 115
         },
         "pct_ge_l1": 100.0,
         "pct_ge_l3": 100.0,
-        "pct_l4": 46.7
+        "pct_l4": 69.7
       },
       "winui": {
         "total": 165,
@@ -2029,12 +2029,12 @@
           "L0": 0,
           "L1": 0,
           "L2": 0,
-          "L3": 88,
-          "L4": 77
+          "L3": 50,
+          "L4": 115
         },
         "pct_ge_l1": 100.0,
         "pct_ge_l3": 100.0,
-        "pct_l4": 46.7
+        "pct_l4": 69.7
       }
     },
     "by_domain": {
@@ -2086,7 +2086,7 @@
         "gtk4": {
           "ge_l1": 19,
           "ge_l3": 19,
-          "l4": 3,
+          "l4": 10,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2094,7 +2094,7 @@
         "android": {
           "ge_l1": 19,
           "ge_l3": 19,
-          "l4": 3,
+          "l4": 10,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2102,7 +2102,7 @@
         "winui": {
           "ge_l1": 19,
           "ge_l3": 19,
-          "l4": 3,
+          "l4": 10,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2121,7 +2121,7 @@
         "gtk4": {
           "ge_l1": 25,
           "ge_l3": 25,
-          "l4": 13,
+          "l4": 20,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2129,7 +2129,7 @@
         "android": {
           "ge_l1": 25,
           "ge_l3": 25,
-          "l4": 13,
+          "l4": 20,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2137,7 +2137,7 @@
         "winui": {
           "ge_l1": 25,
           "ge_l3": 25,
-          "l4": 13,
+          "l4": 20,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2156,7 +2156,7 @@
         "gtk4": {
           "ge_l1": 14,
           "ge_l3": 14,
-          "l4": 8,
+          "l4": 10,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2164,7 +2164,7 @@
         "android": {
           "ge_l1": 14,
           "ge_l3": 14,
-          "l4": 8,
+          "l4": 10,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2172,7 +2172,7 @@
         "winui": {
           "ge_l1": 14,
           "ge_l3": 14,
-          "l4": 8,
+          "l4": 10,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2261,7 +2261,7 @@
         "gtk4": {
           "ge_l1": 18,
           "ge_l3": 18,
-          "l4": 7,
+          "l4": 15,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2269,7 +2269,7 @@
         "android": {
           "ge_l1": 18,
           "ge_l3": 18,
-          "l4": 7,
+          "l4": 15,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2277,7 +2277,7 @@
         "winui": {
           "ge_l1": 18,
           "ge_l3": 18,
-          "l4": 7,
+          "l4": 15,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2296,7 +2296,7 @@
         "gtk4": {
           "ge_l1": 16,
           "ge_l3": 16,
-          "l4": 7,
+          "l4": 12,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2304,7 +2304,7 @@
         "android": {
           "ge_l1": 16,
           "ge_l3": 16,
-          "l4": 7,
+          "l4": 12,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2312,7 +2312,7 @@
         "winui": {
           "ge_l1": 16,
           "ge_l3": 16,
-          "l4": 7,
+          "l4": 12,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2331,7 +2331,7 @@
         "gtk4": {
           "ge_l1": 19,
           "ge_l3": 19,
-          "l4": 12,
+          "l4": 16,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2339,7 +2339,7 @@
         "android": {
           "ge_l1": 19,
           "ge_l3": 19,
-          "l4": 12,
+          "l4": 16,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2347,7 +2347,7 @@
         "winui": {
           "ge_l1": 19,
           "ge_l3": 19,
-          "l4": 12,
+          "l4": 16,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2366,7 +2366,7 @@
         "gtk4": {
           "ge_l1": 16,
           "ge_l3": 16,
-          "l4": 4,
+          "l4": 9,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2374,7 +2374,7 @@
         "android": {
           "ge_l1": 16,
           "ge_l3": 16,
-          "l4": 4,
+          "l4": 9,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2382,7 +2382,7 @@
         "winui": {
           "ge_l1": 16,
           "ge_l3": 16,
-          "l4": 4,
+          "l4": 9,
           "l0": 0,
           "pct_ge_l1": 100.0,
           "pct_ge_l3": 100.0
@@ -2410,7 +2410,22 @@
         "winui": true,
         "android": true
       },
+      "controls": {
+        "gtk4": true,
+        "winui": true,
+        "android": true
+      },
       "decorations": {
+        "gtk4": true,
+        "winui": true,
+        "android": true
+      },
+      "drawing": {
+        "gtk4": true,
+        "winui": true,
+        "android": true
+      },
+      "gestures": {
         "gtk4": true,
         "winui": true,
         "android": true
@@ -2975,19 +2990,19 @@
         "total_call_sites": 4426,
         "pct_ge_l1": 100.0,
         "pct_ge_l3": 100.0,
-        "pct_l4": 84.8
+        "pct_l4": 92.7
       },
       "winui": {
         "total_call_sites": 4426,
         "pct_ge_l1": 100.0,
         "pct_ge_l3": 100.0,
-        "pct_l4": 84.8
+        "pct_l4": 92.7
       },
       "android": {
         "total_call_sites": 4426,
         "pct_ge_l1": 100.0,
         "pct_ge_l3": 100.0,
-        "pct_l4": 84.8
+        "pct_l4": 92.7
       }
     },
     "symbol_usage": [
@@ -3206,9 +3221,9 @@
         "calls": 64,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3316,9 +3331,9 @@
         "calls": 42,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3404,9 +3419,9 @@
         "calls": 29,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3426,9 +3441,9 @@
         "calls": 28,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3448,9 +3463,9 @@
         "calls": 24,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3481,9 +3496,9 @@
         "calls": 22,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3558,9 +3573,9 @@
         "calls": 16,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3602,9 +3617,9 @@
         "calls": 14,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3635,9 +3650,9 @@
         "calls": 14,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3668,9 +3683,9 @@
         "calls": 14,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3690,9 +3705,9 @@
         "calls": 13,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3767,9 +3782,9 @@
         "calls": 9,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3855,9 +3870,9 @@
         "calls": 7,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3910,9 +3925,9 @@
         "calls": 5,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -3976,9 +3991,9 @@
         "calls": 5,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4009,9 +4024,9 @@
         "calls": 5,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4053,9 +4068,9 @@
         "calls": 4,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4064,9 +4079,9 @@
         "calls": 4,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4075,9 +4090,9 @@
         "calls": 4,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4130,9 +4145,9 @@
         "calls": 3,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4141,9 +4156,9 @@
         "calls": 3,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4207,9 +4222,9 @@
         "calls": 3,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4240,9 +4255,9 @@
         "calls": 3,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4284,9 +4299,9 @@
         "calls": 2,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4295,9 +4310,9 @@
         "calls": 2,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4383,9 +4398,9 @@
         "calls": 2,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4394,9 +4409,9 @@
         "calls": 2,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4460,9 +4475,9 @@
         "calls": 1,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4471,9 +4486,9 @@
         "calls": 1,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4515,9 +4530,9 @@
         "calls": 1,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4570,9 +4585,9 @@
         "calls": 1,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4581,9 +4596,9 @@
         "calls": 1,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       },
       {
@@ -4592,9 +4607,9 @@
         "calls": 1,
         "levels": {
           "apple": "L4",
-          "gtk4": "L3",
-          "android": "L3",
-          "winui": "L3"
+          "gtk4": "L4",
+          "android": "L4",
+          "winui": "L4"
         }
       }
     ],

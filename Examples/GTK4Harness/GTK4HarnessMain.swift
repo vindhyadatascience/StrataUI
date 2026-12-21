@@ -21,6 +21,7 @@ struct GTK4HarnessMain {
         "demo", "layout", "showcase", "spacer", "presentation", "grid", "search",
         "split", "navigation", "theme", "unavailable", "decor", "symbols",
         "toolbar", "a11y", "commands", "styles", "motion", "table",
+        "controls", "drawing", "gestures",
     ]
 
     static func main() {
@@ -118,6 +119,9 @@ struct GTK4HarnessMain {
         case "styles": runStyles(runner)
         case "motion": runMotion(runner)
         case "table": runTable(runner)
+        case "controls": runControls(runner)
+        case "drawing": runDrawing(runner)
+        case "gestures": runGestures(runner)
         default:
             runner.check("harness.unknown", false, "Unknown scenario '\(name)'")
         }
@@ -885,6 +889,104 @@ struct GTK4HarnessMain {
             r.check("table.keyboard", false, "Missing Table")
             r.check("table.columns", false, "Missing Table")
         }
+    }
+
+    // MARK: - 20. controls (`controls.*`)
+    private static func runControls(_ r: ScenarioRunner) {
+        let s = GTK4HarnessSession(title: "controls", width: 820, height: 680)
+        defer { s.close() }
+        r.mountAndCapture(s, TepControlsDemoView())
+
+        r.check("controls.slider", r.find(s) { $0.kind == .slider } != nil, "Missing Slider")
+        r.check("controls.stepper", r.find(s) { $0.kind == .stepper } != nil, "Missing Stepper")
+        let progresses = r.findAll(s) { $0.kind == .progress }
+        r.check("controls.progress-styles", progresses.count >= 2, "Expected linear + circular ProgressView, got \(progresses.count)")
+        r.check("controls.gauge", r.find(s) { $0.kind == .gauge } != nil, "Missing Gauge")
+        r.check("controls.pickers", r.find(s) { $0.kind == .datePicker } != nil && r.find(s) { $0.kind == .colorPicker } != nil, "Missing DatePicker/ColorPicker")
+        r.check("controls.editor-link", r.find(s) { $0.kind == .textEditor } != nil && r.find(s) { $0.kind == .link } != nil, "Missing TextEditor/Link")
+        r.check("controls.groupbox", r.find(s) { $0.kind == .groupBox } != nil && r.findText(s, "Grouped metrics") != nil, "Missing GroupBox")
+        let disabledBtn = r.find(s) { $0.kind == .button && $0.properties.title == "Disabled Action" }
+        r.check("controls.disabled-help",
+                disabledBtn.flatMap { s.backend.descriptor(for: $0)?.properties.isDisabled } == true &&
+                disabledBtn.flatMap { s.backend.descriptor(for: $0)?.properties.helpText } == "Unavailable right now",
+                "Disabled/help props missing")
+
+        let toggleAdv = r.find(s) { $0.kind == .button && $0.properties.title == "Toggle Advanced" }
+        r.check("controls.disclosure-collapsed", r.findText(s, "Secret detail") == nil, "DisclosureGroup should start collapsed")
+        if let toggleAdv {
+            s.backend.emitNativeClick(for: toggleAdv)
+            s.pump(ticks: 4)
+            r.check("controls.disclosure-expanded", r.findText(s, "Secret detail") != nil, "DisclosureGroup should reveal content")
+        }
+    }
+
+    // MARK: - 21. drawing (`drawing.*`)
+    private static func runDrawing(_ r: ScenarioRunner) {
+        let s = GTK4HarnessSession(title: "drawing", width: 820, height: 640)
+        defer { s.close() }
+        r.mountAndCapture(s, TepDrawingDemoView())
+
+        let canvases = r.findAll(s) { $0.kind == .canvas }
+        r.check("drawing.canvas-and-gradients", canvases.count >= 3 && r.find(s) { $0.kind == .radialGradient } != nil,
+                "Expected Canvas + AngularGradient + MeshGradient (canvases=\(canvases.count)) and RadialGradient")
+        if let firstCanvas = canvases.first, let b = s.bounds(of: firstCanvas) {
+            r.check("drawing.canvas-bounds", b.width >= 150 && b.height >= 40, "Canvas bounds=\(b)")
+        } else {
+            r.check("drawing.canvas-bounds", false, "Missing Canvas bounds")
+        }
+        let glass = r.findText(s, "Glass Card")
+        let blur = r.findText(s, "Soft Blur")
+        let transformed = r.findText(s, "Transformed")
+        r.check("drawing.effects",
+                glass.flatMap { s.backend.descriptor(for: $0)?.properties.glassEffect } == true &&
+                (blur.flatMap { s.backend.descriptor(for: $0)?.properties.blurRadius } ?? 0) > 0 &&
+                (transformed.flatMap { s.backend.descriptor(for: $0)?.properties.scaleX } ?? 0) > 1.0,
+                "Missing glass/blur/transform props")
+        r.check("drawing.layout-modifiers",
+                r.findText(s, "Priority High") != nil &&
+                r.findText(s, "Fits Compact") != nil &&
+                r.find(s) { $0.kind == .text && ($0.properties.text?.hasPrefix("Viewport:") ?? false) } != nil &&
+                r.findText(s, "Relative Box") != nil,
+                "Missing layoutPriority/ViewThatFits/GeometryReader/containerRelativeFrame output")
+    }
+
+    // MARK: - 22. gestures (`gestures.*`)
+    private static func runGestures(_ r: ScenarioRunner) {
+        let s = GTK4HarnessSession(title: "gestures", width: 800, height: 640)
+        defer { s.close() }
+        r.mountAndCapture(s, TepGesturesDemoView())
+
+        // Pump .task async completion
+        for _ in 0..<25 {
+            if r.findText(s, "Appeared: yes | Task: ready") != nil { break }
+            s.pump(ticks: 3)
+            usleep(10_000)
+        }
+        r.check("gestures.lifecycle-task", r.findText(s, "Appeared: yes | Task: ready") != nil, "Missing onAppear + .task")
+
+        if let bump = r.find(s) { $0.kind == .button && $0.properties.title == "Bump Observable" } {
+            s.backend.emitNativeClick(for: bump)
+            s.pump(ticks: 4)
+        }
+        r.check("gestures.observable-onchange", r.findText(s, "Observable: 1 | Change: count=1") != nil, "Missing @Observable + .onChange update")
+
+        if let dragHost = r.find(s) { $0.kind == .group && $0.properties.gestureKind == "drag" } {
+            s.backend.handleNativeDrag(dragHost, phase: .ended, startX: 0, startY: 0, x: 42, y: 0)
+            s.pump(ticks: 4)
+        }
+        r.check("gestures.drag", r.findText(s, "Drag dx: 42") != nil, "DragGesture did not update Drag dx")
+
+        if let zoomHost = r.find(s) { $0.kind == .group && $0.properties.gestureKind == "magnification" } {
+            s.backend.handleNativeZoom(zoomHost, phase: .changed, scale: 1.5)
+            s.pump(ticks: 4)
+        }
+        r.check("gestures.magnification", r.findText(s, "Zoom: 150%") != nil, "MagnificationGesture did not update Zoom")
+
+        let hero = r.findText(s, "Hero Badge")
+        r.check("gestures.namespace-timeline",
+                (hero.flatMap { s.backend.descriptor(for: $0)?.properties.matchedGeometryID }?.hasSuffix(":hero") == true) &&
+                r.findText(s, "Timeline Ready") != nil,
+                "Missing matchedGeometryID or TimelineView")
     }
 }
 

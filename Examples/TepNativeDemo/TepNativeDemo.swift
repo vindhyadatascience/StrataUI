@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import TepCore
 import TepWinUI
 import TepAndroid
@@ -1537,6 +1538,279 @@ public func tepui_demo_create_android_modern_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepAndroidSessionRegistry.shared.createSession {
             TepModernSwiftUIDemoView()
+        }
+    } ?? 0
+}
+
+// MARK: - L4 Conformance Scenarios: controls, drawing, gestures (strata-910)
+
+/// Controls & structural containers conformance scenario (`controls.*` in docs/conformance/controls.md).
+public struct TepControlsDemoView: View {
+    @State private var level: Double = 40
+    @State private var stepCount: Int = 2
+    @State private var selectedDate: Date = Date(timeIntervalSince1970: 1_735_689_600)
+    @State private var pickedColor: Color = .blue
+    @State private var notes: String = "Editable notes"
+    @State private var expanded: Bool = false
+
+    public init() {}
+
+    public var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                Text("Controls Conformance")
+                    .font(.headline)
+
+                Text("Level: \(Int(level))")
+                Slider(value: $level, in: 0...100)
+
+                Stepper("Step: \(stepCount)", value: $stepCount, in: 0...10)
+
+                HStack(spacing: 12) {
+                    ProgressView(value: 0.65)
+                        .progressViewStyle(.linear)
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                }
+
+                Gauge(value: 0.72, in: 0...1) {
+                    Text("Load")
+                }
+
+                DatePicker("Launch Date", selection: $selectedDate)
+                ColorPicker("Accent", selection: $pickedColor)
+                TextEditor(text: $notes)
+                    .frame(height: 60)
+
+                Link("TepUI Docs", destination: URL(string: "https://example.com/tepui")!)
+
+                GroupBox("Summary") {
+                    Text("Grouped metrics")
+                }
+
+                HStack(spacing: 8) {
+                    Button("Toggle Advanced") {
+                        expanded.toggle()
+                    }
+                    Button("Disabled Action") {}
+                        .disabled(true)
+                        .help("Unavailable right now")
+                }
+
+                DisclosureGroup("Advanced", isExpanded: $expanded) {
+                    Text("Secret detail")
+                }
+            }
+            .padding(16)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_controls_session")
+public func tepui_demo_create_winui_controls_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepControlsDemoView()
+        }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_android_controls_session")
+public func tepui_demo_create_android_controls_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            TepControlsDemoView()
+        }
+    } ?? 0
+}
+
+/// Vector drawing, gradients, effects, and adaptive layout conformance scenario (`drawing.*` in docs/conformance/drawing.md).
+public struct TepDrawingDemoView: View {
+    public init() {}
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Drawing & Layout Conformance")
+                    .font(.headline)
+
+                Canvas { context, size in
+                    let rect = CGRect(x: 4, y: 4, width: max(10, size.width - 8), height: max(10, size.height - 8))
+                    context.fill(Path(roundedRect: rect, cornerRadius: 8), with: .color(.blue))
+                    context.stroke(Path(ellipseIn: rect.insetBy(dx: 8, dy: 8)), with: .color(.white), lineWidth: 2)
+                }
+                .frame(width: 180, height: 60)
+
+                HStack(spacing: 12) {
+                    RadialGradient(colors: [.blue, .purple], center: .center, startRadius: 4, endRadius: 40)
+                        .frame(width: 72, height: 48)
+                    AngularGradient(colors: [.orange, .pink, .blue], center: .center)
+                        .frame(width: 72, height: 48)
+                    MeshGradient(
+                        width: 2,
+                        height: 2,
+                        points: [[0, 0], [1, 0], [0, 1], [1, 1]],
+                        colors: [.cyan, .blue, .indigo, .purple]
+                    )
+                    .frame(width: 72, height: 48)
+                }
+
+                HStack(spacing: 12) {
+                    Text("Glass Card")
+                        .padding(10)
+                        .glassEffect()
+                    Text("Soft Blur")
+                        .blur(radius: 2)
+                    Text("Transformed")
+                        .scaleEffect(1.05)
+                        .rotationEffect(.degrees(2))
+                        .offset(x: 4, y: 0)
+                }
+
+                HStack(spacing: 8) {
+                    Text("Priority High")
+                        .layoutPriority(2)
+                    Text("Aspect")
+                        .aspectRatio(2.0, contentMode: .fit)
+                        .frame(height: 28)
+                    Text("Fixed")
+                        .fixedSize()
+                }
+
+                ViewThatFits {
+                    Text("Fits Compact")
+                }
+
+                GeometryReader { proxy in
+                    Text("Viewport: \(Int(proxy.size.width))x\(Int(proxy.size.height))")
+                }
+                .frame(height: 28)
+
+                Text("Relative Box")
+                    .padding(6)
+                    .background(Color.blue.opacity(0.15))
+                    .containerRelativeFrame(.horizontal) { len, _ in len * 0.5 }
+            }
+            .padding(16)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_drawing_session")
+public func tepui_demo_create_winui_drawing_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepDrawingDemoView()
+        }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_android_drawing_session")
+public func tepui_demo_create_android_drawing_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            TepDrawingDemoView()
+        }
+    } ?? 0
+}
+
+@Observable
+public final class TepGesturesDemoModel {
+    public var count: Int = 0
+    public init() {}
+}
+
+/// Gestures, @Observable, @AppStorage, @FocusState, @Namespace, TimelineView & lifecycle conformance (`gestures.*`).
+public struct TepGesturesDemoView: View {
+    @State private var model = TepGesturesDemoModel()
+    @State private var taps = 0
+    @State private var appeared = false
+    @State private var lastChange = "none"
+    @State private var taskStatus = "pending"
+    @State private var dragDX = 0
+    @State private var zoomPct = 100
+    @State private var hovered = false
+    @State private var focusedNote = ""
+    @FocusState private var isFocused: Bool
+    @AppStorage("tepui.conformance.flag") private var savedFlag = false
+    @Namespace private var heroNS
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Gestures & Lifecycle Conformance")
+                .font(.headline)
+
+            Text("Appeared: \(appeared ? "yes" : "no") | Task: \(taskStatus)")
+            Text("Observable: \(model.count) | Change: \(lastChange)")
+
+            Button("Bump Observable") {
+                model.count += 1
+            }
+
+            Text("Tap Target: \(taps)")
+                .padding(8)
+                .onTapGesture { taps += 1 }
+
+            Text("Drag dx: \(dragDX)")
+                .padding(8)
+                .gesture(
+                    DragGesture().onEnded { value in
+                        dragDX = Int(value.translation.width)
+                    }
+                )
+
+            Text("Zoom: \(zoomPct)%")
+                .padding(8)
+                .gesture(
+                    MagnificationGesture().onChanged { scale in
+                        zoomPct = Int((Double(scale) * 100.0).rounded())
+                    }
+                )
+
+            Text("Hover: \(hovered ? "in" : "out")")
+                .onHover { hovered = $0 }
+
+            Text("Hero Badge")
+                .matchedGeometryEffect(id: "hero", in: heroNS)
+
+            TextField("Focus Input", text: $focusedNote)
+                .focused($isFocused)
+
+            Toggle("Persist Flag", isOn: $savedFlag)
+
+            TimelineView(.periodic(from: Date(), by: 60)) { _ in
+                Text("Timeline Ready")
+            }
+        }
+        .padding(16)
+        .onAppear {
+            appeared = true
+        }
+        .onChange(of: model.count) { _, next in
+            lastChange = "count=\(next)"
+        }
+        .task {
+            taskStatus = "ready"
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_gestures_session")
+public func tepui_demo_create_winui_gestures_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepGesturesDemoView()
+        }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_android_gestures_session")
+public func tepui_demo_create_android_gestures_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            TepGesturesDemoView()
         }
     } ?? 0
 }

@@ -65,6 +65,12 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_motion_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_table_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_controls_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_drawing_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_gestures_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -87,6 +93,9 @@ public static class Scenarios
         ["table"] = new Scenario("table", tepui_demo_create_winui_table_session, CheckTableAsync),
         ["motion"] = new Scenario("motion", tepui_demo_create_winui_motion_session, CheckMotionAsync),
         ["presentation"] = new Scenario("presentation", tepui_demo_create_winui_presentation_session, CheckPresentationAsync),
+        ["controls"] = new Scenario("controls", tepui_demo_create_winui_controls_session, CheckControlsAsync),
+        ["drawing"] = new Scenario("drawing", tepui_demo_create_winui_drawing_session, CheckDrawingAsync),
+        ["gestures"] = new Scenario("gestures", tepui_demo_create_winui_gestures_session, CheckGesturesAsync),
     };
 
     public static Scenario Get(string name) =>
@@ -1306,5 +1315,63 @@ public static class Scenarios
             ctx.Expect(!VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Any(p => p.IsOpen && p.Child is FlyoutPresenter),
                 "menu flyout should close after choosing an item");
         }
+    }
+
+    /// <summary>TepControlsDemoView: Slider, Stepper, ProgressView styles, Gauge, DatePicker, ColorPicker, TextEditor, Link, GroupBox, DisclosureGroup, disabled, help.</summary>
+    private static async Task CheckControlsAsync(HarnessContext ctx)
+    {
+        ctx.ExpectText("Controls Conformance");
+        ctx.Expect(ctx.Find<Slider>(_ => true) is not null, "controls.slider: expected native Slider");
+        ctx.Expect(ctx.Find<ProgressBar>(_ => true) is not null, "controls.progress-linear: expected ProgressBar");
+        ctx.Expect(ctx.Find<ProgressRing>(_ => true) is not null, "controls.progress-circular: expected ProgressRing");
+        ctx.Expect(ctx.Find<HyperlinkButton>(_ => true) is not null, "controls.link: expected HyperlinkButton");
+        ctx.Expect(ctx.Find<Expander>(_ => true) is not null, "controls.disclosure: expected Expander");
+        ctx.ExpectText("Grouped metrics");
+
+        var disabledBtn = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Disabled Action");
+        ctx.Expect(disabledBtn is { IsEnabled: false }, "controls.disabled: Disabled Action button should have IsEnabled == false");
+
+        ctx.Expect(ctx.TextBlockWith("Secret detail") is null, "controls.disclosure: should start collapsed");
+        await ctx.InvokeButtonAsync("Toggle Advanced");
+        ctx.ExpectText("Secret detail");
+    }
+
+    /// <summary>TepDrawingDemoView: Canvas, Radial/Angular/Mesh gradients, glass/blur/transforms, layoutPriority, ViewThatFits, GeometryReader, containerRelativeFrame.</summary>
+    private static Task CheckDrawingAsync(HarnessContext ctx)
+    {
+        ctx.ExpectText("Drawing & Layout Conformance");
+        ctx.Expect(ctx.TepElements().OfType<Canvas>().Count() >= 3, "drawing.canvas: expected Canvas + AngularGradient + MeshGradient native Canvases");
+        ctx.ExpectText("Glass Card");
+        ctx.ExpectText("Soft Blur");
+        ctx.ExpectText("Transformed");
+        ctx.ExpectText("Priority High");
+        ctx.ExpectText("Fits Compact");
+        ctx.ExpectText("Relative Box");
+        ctx.Expect(ctx.Find<TextBlock>(tb => tb.Text.StartsWith("Viewport:", StringComparison.Ordinal)) is not null,
+            "drawing.geometry-reader: expected GeometryReader Viewport text");
+        return Task.CompletedTask;
+    }
+
+    /// <summary>TepGesturesDemoView: @Observable, .onAppear, .onChange, .task, onTapGesture, DragGesture, MagnificationGesture, @Namespace/.matchedGeometryEffect, @FocusState, @AppStorage, TimelineView.</summary>
+    private static async Task CheckGesturesAsync(HarnessContext ctx)
+    {
+        ctx.ExpectText("Gestures & Lifecycle Conformance");
+        for (var i = 0; i < 20 && ctx.TextBlockWith("Appeared: yes | Task: ready") is null; i++)
+        {
+            await Task.Delay(50);
+        }
+        ctx.ExpectText("Appeared: yes | Task: ready");
+
+        await ctx.InvokeButtonAsync("Bump Observable");
+        ctx.ExpectText("Observable: 1 | Change: count=1");
+
+        var tapHost = ctx.Find<TepWinUI.Host.TepTapGestureHost>(_ => true);
+        ctx.Expect(tapHost is not null, "gestures.tap: expected TepTapGestureHost");
+        if (tapHost is not null) await ctx.InvokeAsync(tapHost, "Tap Target");
+        ctx.ExpectText("Tap Target: 1");
+
+        ctx.ExpectText("Hero Badge");
+        ctx.ExpectText("Timeline Ready");
+        ctx.Expect(ctx.Find<ToggleSwitch>(_ => true) is not null, "gestures.appstorage-toggle: expected ToggleSwitch");
     }
 }

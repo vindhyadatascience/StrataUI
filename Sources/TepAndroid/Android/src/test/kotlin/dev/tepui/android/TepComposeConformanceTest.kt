@@ -722,4 +722,151 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Drag Source").assertIsDisplayed()
         composeRule.onNodeWithText("Drop Zone").assertIsDisplayed()
     }
+
+    // MARK: - 6. L4 Conformance Scenarios: controls, drawing, gestures (strata-910)
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun controlsConformanceLiveRenderingAndDisclosure() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 8.0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "slider", "doubleValue": 40.0, "rangeLower": 0.0, "rangeUpper": 100.0 } },
+                { "op": "create", "handle": 3, "widget": { "kind": "stepper", "title": "Step: 2", "doubleValue": 2.0, "rangeLower": 0.0, "rangeUpper": 10.0, "stepValue": 1.0 } },
+                { "op": "create", "handle": 4, "widget": { "kind": "progress", "doubleValue": 0.65, "hasDoubleValue": true, "progressViewStyle": "linear" } },
+                { "op": "create", "handle": 5, "widget": { "kind": "progress", "progressViewStyle": "circular" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "gauge", "title": "Load", "doubleValue": 0.72, "rangeLower": 0.0, "rangeUpper": 1.0 } },
+                { "op": "create", "handle": 7, "widget": { "kind": "datePicker", "title": "Launch Date", "doubleValue": 1735689600.0 } },
+                { "op": "create", "handle": 8, "widget": { "kind": "textEditor", "text": "Editable notes", "height": 60.0 } },
+                { "op": "create", "handle": 9, "widget": { "kind": "link", "title": "TepUI Docs", "urlString": "https://example.com/tepui" } },
+                { "op": "create", "handle": 10, "widget": { "kind": "groupBox", "title": "Summary" } },
+                { "op": "create", "handle": 11, "widget": { "kind": "text", "text": "Grouped metrics" } },
+                { "op": "create", "handle": 12, "widget": { "kind": "button", "title": "Disabled Action", "isDisabled": true, "helpText": "Unavailable right now" } },
+                { "op": "create", "handle": 13, "widget": { "kind": "disclosureGroup", "title": "Advanced", "isExpanded": false } },
+                { "op": "setChildren", "handle": 10, "children": [11] },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Grouped metrics").assertIsDisplayed()
+        composeRule.onNodeWithText("TepUI Docs").assertIsDisplayed()
+        composeRule.onNodeWithText("Disabled Action").assertIsNotEnabled()
+        composeRule.onNodeWithText("Secret detail").assertDoesNotExist()
+
+        // Expand DisclosureGroup and reveal child
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 14, "widget": { "kind": "text", "text": "Secret detail" } },
+                { "op": "update", "handle": 13, "widget": { "kind": "disclosureGroup", "title": "Advanced", "isExpanded": true } },
+                { "op": "setChildren", "handle": 13, "children": [14] }
+              ]
+            }
+            """.trimIndent(),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Secret detail").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun drawingAndEffectsConformanceLiveRendering() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 10.0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "canvas", "width": 180.0, "height": 60.0, "canvasCommands": [
+                    { "op": "fillRect", "x": 4.0, "y": 4.0, "width": 172.0, "height": 52.0, "color": { "r": 0.1, "g": 0.4, "b": 0.9, "a": 1.0 } }
+                  ] } },
+                { "op": "create", "handle": 3, "widget": { "kind": "radialGradient", "width": 72.0, "height": 48.0, "gradientStops": [
+                    { "location": 0.0, "color": { "r": 0.1, "g": 0.4, "b": 0.9, "a": 1.0 } },
+                    { "location": 1.0, "color": { "r": 0.6, "g": 0.2, "b": 0.8, "a": 1.0 } }
+                  ] } },
+                { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Glass Card", "glassEffect": true } },
+                { "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Soft Blur", "blurRadius": 2.0 } },
+                { "op": "create", "handle": 6, "widget": { "kind": "text", "text": "Transformed", "scaleX": 1.05, "scaleY": 1.05, "rotationDegrees": 2.0, "offsetX": 4.0 } },
+                { "op": "create", "handle": 7, "widget": { "kind": "text", "text": "Priority High", "layoutPriority": 2.0, "fixedSizeHorizontal": true, "matchedGeometryID": "ns:hero" } },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6, 7] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Glass Card").assertIsDisplayed()
+        composeRule.onNodeWithText("Soft Blur").assertIsDisplayed()
+        composeRule.onNodeWithText("Transformed").assertIsDisplayed()
+        composeRule.onNodeWithText("Priority High").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun gesturesAndLifecycleConformanceLiveInteraction() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 8.0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "tap" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Tap Target" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "group", "gestureKind": "drag" } },
+                { "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Drag Target" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "group", "gestureKind": "magnification" } },
+                { "op": "create", "handle": 7, "widget": { "kind": "text", "text": "Zoom Target" } },
+                { "op": "create", "handle": 8, "widget": { "kind": "text", "text": "Hero Badge", "matchedGeometryID": "ns:hero" } },
+                { "op": "setChildren", "handle": 2, "children": [3] },
+                { "op": "setChildren", "handle": 4, "children": [5] },
+                { "op": "setChildren", "handle": 6, "children": [7] },
+                { "op": "setChildren", "handle": 1, "children": [2, 4, 6, 8] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Tap Target").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Tap gesture host should emit onClick(2)", bridge.clicks.contains(2L))
+        composeRule.onNodeWithText("Drag Target").assertIsDisplayed()
+        composeRule.onNodeWithText("Zoom Target").assertIsDisplayed()
+        composeRule.onNodeWithText("Hero Badge").assertIsDisplayed()
+    }
 }
