@@ -45,6 +45,19 @@ struct SemanticSymbolTests {
         #expect(SemanticSymbol.lookup("trash.fill").sfSymbol == "trash.fill")
     }
 
+    @Test func compoundNamesHaveTheirOwnIcon() {
+        // Each would otherwise fall back to its first component, a different icon (or none).
+        let compounds = ["circle.hexagongrid.fill": "circle", "circle.grid.2x2": "circle", "square.grid.3x2": "square",
+                         "plus.circle": "plus", "minus.circle": "minus", "plus.rectangle": "plus", "chart.bar.xaxis": "chart.bar",
+                         "waveform.path": "waveform", "xmark.octagon.fill": "xmark", "doc.slash": "doc"]
+        for (name, base) in compounds {
+            #expect(SemanticSymbol.lookup(name).fluentIconRegular != SemanticSymbol.lookup(base).fluentIconRegular, "\(name)")
+        }
+        for name in ["safari", "testtube.2", "figure.child", "sparkle", "character.textbox"] {
+            #expect(SemanticSymbol.table[name]?.fluentIconSpec != nil, "\(name)")
+        }
+    }
+
     @Test func unknownNamesUseThePlaceholder() {
         let symbol = SemanticSymbol.lookup("definitely.not.a.symbol")
         #expect(symbol.fluentGlyph == placeholder)
