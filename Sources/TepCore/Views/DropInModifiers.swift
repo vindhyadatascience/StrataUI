@@ -385,7 +385,7 @@ public struct OverlayModifierView<Content: View, OverlayContent: View>: View {
     let overlayContent: OverlayContent
 
     public var body: some View {
-        ZStack(alignment: alignment) {
+        ZStack(alignment: alignment, sizedBy: "first") {
             content
             overlayContent
         }

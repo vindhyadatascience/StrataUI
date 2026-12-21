@@ -117,6 +117,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let sidebarWidth: Double?
     public let splitColumns: String?
     public let contentColumnWidth: Double?
+    public let stackSizedBy: String?
     public let windowSceneID: String?
     public let matchedGeometryID: String?
     public let width: Double?
@@ -364,6 +365,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.sidebarWidth = p.sidebarWidth
         self.splitColumns = p.splitColumns
         self.contentColumnWidth = p.contentColumnWidth
+        self.stackSizedBy = p.stackSizedBy
         self.windowSceneID = p.windowSceneID
         self.matchedGeometryID = p.matchedGeometryID
     }

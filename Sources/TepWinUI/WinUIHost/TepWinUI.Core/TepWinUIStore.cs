@@ -148,6 +148,7 @@ public sealed record TepWinUIWidgetNode(
     double? SidebarWidth = null,
     string? SplitColumns = null,
     double? ContentColumnWidth = null,
+    string? StackSizedBy = null,
     string? WindowSceneID = null,
     string? MatchedGeometryID = null
 )
@@ -443,6 +444,7 @@ public sealed class TepWinUIStore
             SidebarWidth: GetDouble(el, "sidebarWidth"),
             SplitColumns: GetString(el, "splitColumns"),
             ContentColumnWidth: GetDouble(el, "contentColumnWidth"),
+            StackSizedBy: GetString(el, "stackSizedBy"),
             WindowSceneID: GetString(el, "windowSceneID"),
             MatchedGeometryID: GetString(el, "matchedGeometryID")
         );

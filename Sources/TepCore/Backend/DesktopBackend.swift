@@ -259,6 +259,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var splitColumns: String?
         /// Width of a three-column split's content column (its `.navigationSplitViewColumnWidth`).
         public var contentColumnWidth: Double?
+        /// A ZStack standing for `.overlay` ("first": the modified view comes first) or
+        /// `.background` ("last"): that child alone decides the stack's size, as in SwiftUI.
+        public var stackSizedBy: String?
         /// Scene identifier for an auxiliary `Window(id:)` / `Settings` presentation.
         public var windowSceneID: String?
         /// Shared geometry transition group identifier from `.matchedGeometryEffect(id:in:)`.

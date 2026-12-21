@@ -656,7 +656,7 @@ public struct BackgroundModifierView<Content: View, BackgroundContent: View>: Vi
     let backgroundContent: BackgroundContent
 
     public var body: some View {
-        ZStack(alignment: alignment) {
+        ZStack(alignment: alignment, sizedBy: "last") {
             backgroundContent
             content
         }
