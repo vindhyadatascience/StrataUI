@@ -109,6 +109,7 @@ public protocol ContainerValueKey {
 
 public struct ContainerValues: @unchecked Sendable {
     private var storage: [ObjectIdentifier: Any] = [:]
+    internal var layoutValues: [ObjectIdentifier: Any] = [:]
 
     nonisolated public init() {}
 

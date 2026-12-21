@@ -19,9 +19,12 @@ data class TepColor(
 ) {
     fun resolve(colorScheme: ColorScheme): Color = when (semantic) {
         "primary" -> colorScheme.onSurface.copy(alpha = fallback.alpha)
-        "secondary" -> colorScheme.onSurfaceVariant
+        "secondary" -> {
+            val alpha = if (fallback.alpha >= 0.695f) 1f else (fallback.alpha / 0.7f).coerceIn(0f, 1f)
+            colorScheme.onSurfaceVariant.copy(alpha = alpha)
+        }
         "tertiary" -> {
-            val alpha = if (fallback.alpha < 0.4f) fallback.alpha.coerceIn(0.25f, 1f) else 0.65f
+            val alpha = (0.65f * (fallback.alpha / 0.45f)).coerceIn(0f, 1f)
             colorScheme.onSurfaceVariant.copy(alpha = alpha)
         }
         "accent" -> colorScheme.primary.copy(alpha = fallback.alpha)
@@ -29,7 +32,10 @@ data class TepColor(
         "secondaryBackground" -> colorScheme.surfaceContainerLow.copy(alpha = fallback.alpha)
         "tertiaryBackground" -> colorScheme.surfaceContainerHigh.copy(alpha = fallback.alpha)
         "material" -> colorScheme.surfaceContainer.copy(alpha = fallback.alpha.coerceIn(0f, 1f))
-        "separator" -> colorScheme.outlineVariant
+        "separator" -> {
+            val alpha = if (fallback.alpha >= 0.345f) 1f else (fallback.alpha / 0.35f).coerceIn(0f, 1f)
+            colorScheme.outlineVariant.copy(alpha = alpha)
+        }
         else -> fallback
     }
 }

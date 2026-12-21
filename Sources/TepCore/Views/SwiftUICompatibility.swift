@@ -352,12 +352,14 @@ public struct LayoutSubview: @unchecked Sendable {
         id: Int,
         priority: Double = 0,
         containerValues: ContainerValues = ContainerValues(),
+        layoutValues: [ObjectIdentifier: Any] = [:],
         measure: @escaping (ProposedViewSize) -> CGSize,
         place: @escaping (CGPoint, UnitPoint, ProposedViewSize) -> Void
     ) {
         self.id = id
         self.priority = priority
         self.containerValues = containerValues
+        self.values = layoutValues
         self.measureHandler = measure
         self.placeHandler = place
     }
@@ -619,6 +621,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             let proxy = LayoutSubview(
                 id: idx,
                 containerValues: subviewValues,
+                layoutValues: subviewValues.layoutValues,
                 measure: measure,
                 place: { point, anchor, subProposal in
                     let measuredSize = measure(subProposal)
@@ -2022,6 +2025,31 @@ public protocol ButtonStyle {
     func makeBody(configuration: Self.Configuration) -> Self.Body
 }
 
+public struct PlainButtonStyle: ButtonStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+public struct BorderlessButtonStyle: ButtonStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+public struct BorderedButtonStyle: ButtonStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+public struct BorderedProminentButtonStyle: ButtonStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+public struct DefaultButtonStyle: ButtonStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
 public struct ToggleStyleConfiguration {
     public struct Label: View {
         let content: AnyView
@@ -2570,7 +2598,15 @@ public extension View {
     @_disfavoredOverload
     func buttonStyle<S: ButtonStyle>(_ style: S) -> ModifierView<Self> {
         _ = style
-        return ModifierView(content: self) { $0.buttonStyleName = String(describing: S.self) }
+        let styleName: String = switch S.self {
+        case is PlainButtonStyle.Type: "plain"
+        case is BorderlessButtonStyle.Type: "borderless"
+        case is BorderedButtonStyle.Type: "bordered"
+        case is BorderedProminentButtonStyle.Type: "borderedProminent"
+        case is DefaultButtonStyle.Type: "automatic"
+        default: String(describing: S.self)
+        }
+        return ModifierView(content: self) { $0.buttonStyleName = styleName }
     }
 
     func buttonBorderShape(_ shape: ButtonBorderShape) -> Self {
@@ -2741,9 +2777,10 @@ public extension View {
         padding(insets)
     }
 
-    func layoutValue<K: LayoutValueKey>(key: K.Type, value: K.Value) -> Self {
-        _ = (key, value)
-        return self
+    nonisolated func layoutValue<K: LayoutValueKey>(key: K.Type, value: K.Value) -> ContainerValueModifierView<Self> {
+        ContainerValueModifierView(content: self) { values in
+            values.layoutValues[ObjectIdentifier(key)] = value
+        }
     }
 
     func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> Self {

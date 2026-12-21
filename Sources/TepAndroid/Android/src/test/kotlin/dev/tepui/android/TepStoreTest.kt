@@ -1120,4 +1120,28 @@ class TepStoreTest {
         assertEquals("first", store.nodes[421L]?.stackSizedBy)
         assertEquals("geometry", store.nodes[421L]?.gestureKind)
     }
+
+    @Test
+    fun semanticColorsPreserveAlphaInDarkMode() {
+        val scheme = androidx.compose.material3.darkColorScheme()
+        // Color.secondary (baseline alpha 0.7) with .opacity(0.12) => fallback alpha 0.084.
+        val secondaryTint = TepColor(
+            fallback = androidx.compose.ui.graphics.Color(0.5f, 0.5f, 0.5f, 0.7f * 0.12f),
+            semantic = "secondary",
+        ).resolve(scheme)
+        // Color.tertiary (baseline alpha 0.45) with .opacity(0.10) => fallback alpha 0.045.
+        val tertiaryTint = TepColor(
+            fallback = androidx.compose.ui.graphics.Color(0.5f, 0.5f, 0.5f, 0.45f * 0.10f),
+            semantic = "tertiary",
+        ).resolve(scheme)
+        // Separator (baseline alpha 0.35) with .opacity(0.25) => fallback alpha 0.0875.
+        val separatorTint = TepColor(
+            fallback = androidx.compose.ui.graphics.Color(0.5f, 0.5f, 0.5f, 0.35f * 0.25f),
+            semantic = "separator",
+        ).resolve(scheme)
+
+        assertEquals(0.12f, secondaryTint.alpha, 0.01f)
+        assertEquals(0.065f, tertiaryTint.alpha, 0.01f)
+        assertEquals(0.25f, separatorTint.alpha, 0.01f)
+    }
 }

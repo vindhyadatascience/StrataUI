@@ -647,8 +647,8 @@ public final class UIColor: Equatable, Hashable, Sendable {
     nonisolated public static let systemGray2 = UIColor(red: 0.68, green: 0.68, blue: 0.70, alpha: 1.0)
     nonisolated public static let systemGray3 = UIColor(red: 0.78, green: 0.78, blue: 0.80, alpha: 1.0)
     nonisolated public static let systemGray4 = UIColor(red: 0.82, green: 0.82, blue: 0.84, alpha: 1.0)
-    nonisolated public static let systemGray5 = UIColor(red: 0.90, green: 0.90, blue: 0.92, alpha: 1.0)
-    nonisolated public static let systemGray6 = UIColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1.0)
+    nonisolated public static let systemGray5 = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.90, green: 0.90, blue: 0.92, opacity: 1.0))
+    nonisolated public static let systemGray6 = UIColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
     nonisolated public static let tintColor = UIColor(colorValue: .accentColor)
 }
 

@@ -1166,6 +1166,47 @@ struct TepAndroidBridgeTests {
         #expect(imagePayload.imagePointHeight == 10.0)
         #expect(imagePayload.imageInterpolation == "none")
     }
+
+    @Test("Custom Layout reads LayoutValueKey values and PlainButtonStyle normalizes to plain")
+    func layoutValueKeyAndPlainButtonStyleNormalization() throws {
+        struct TrailingColumnKey: LayoutValueKey {
+            static let defaultValue = false
+        }
+
+        struct TwoColumnTestLayout: Layout {
+            func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+                CGSize(width: proposal.width ?? 600, height: 200)
+            }
+
+            func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+                for subview in subviews {
+                    let x: CGFloat = subview[TrailingColumnKey.self] ? 320 : 20
+                    subview.place(at: CGPoint(x: x, y: 10), proposal: ProposedViewSize(width: 260, height: nil))
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            TwoColumnTestLayout {
+                Button("Left") {}
+                    .buttonStyle(PlainButtonStyle())
+                Text("Right")
+                    .layoutValue(key: TrailingColumnKey.self, value: true)
+            }
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let ptr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        tepui_android_string_free(ptr)
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let leftBtn = try #require(widgets.first { $0.kind == "button" && $0.title == "Left" })
+        #expect(leftBtn.buttonStyle == "plain")
+        #expect(widgets.contains { $0.offsetX == 20.0 })
+        #expect(widgets.contains { $0.offsetX == 320.0 })
+    }
     #endif
 
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)

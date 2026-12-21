@@ -1238,4 +1238,45 @@ class TepComposeConformanceTest {
             bridge.sizeChanges.any { it.first == 30L && abs(it.second - 240.0) <= 2.0 && abs(it.third - 120.0) <= 2.0 },
         )
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1080dp-h720dp-mdpi")
+    fun overlayShapeFillsPrimaryAndFlexibleVStackKeepsFooterVisible() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "height": 420.0, "spacing": 0.0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "vStack", "fillMaxWidth": true, "fillMaxHeight": true } },
+                { "op": "create", "handle": 3, "widget": { "kind": "zStack", "stackSizedBy": "first", "alignment": "center" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "color", "width": 200.0, "height": 80.0 } },
+                { "op": "create", "handle": 5, "widget": { "kind": "shape", "shapeKind": "roundedRectangle", "cornerRadius": 10.0, "strokeWidth": 1.0, "accessibilityIdentifier": "overlay.strokeShape" } },
+                { "op": "setChildren", "handle": 3, "children": [4, 5] },
+                { "op": "setChildren", "handle": 2, "children": [3] },
+                { "op": "create", "handle": 6, "widget": { "kind": "button", "title": "Continue", "buttonStyle": "borderedProminent" } },
+                { "op": "setChildren", "handle": 1, "children": [2, 6] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val strokeBounds = composeRule.onNodeWithTag("overlay.strokeShape").getUnclippedBoundsInRoot()
+        assertTrue("Overlay shape should match primary width 200dp", abs((strokeBounds.right - strokeBounds.left).value - 200f) <= 2f)
+        assertTrue("Overlay shape should match primary height 80dp", abs((strokeBounds.bottom - strokeBounds.top).value - 80f) <= 2f)
+
+        composeRule.onNodeWithText("Continue").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue("Footer button in VStack with fillMaxHeight sibling should remain clickable", bridge.clicks.contains(6L))
+    }
 }
