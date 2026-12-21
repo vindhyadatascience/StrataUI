@@ -101,10 +101,11 @@ static inline void tepui_detach_from_parent(GtkWidget *w) {
             return;
         }
     } else if (ADW_IS_TOOLBAR_VIEW(parent)) {
-        if (adw_toolbar_view_get_content(ADW_TOOLBAR_VIEW(parent)) == w) {
-            adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(parent), NULL);
-            return;
-        }
+        adw_toolbar_view_remove(ADW_TOOLBAR_VIEW(parent), w);
+        return;
+    } else if (ADW_IS_HEADER_BAR(parent)) {
+        adw_header_bar_remove(ADW_HEADER_BAR(parent), w);
+        return;
     } else if (GTK_IS_CENTER_BOX(parent)) {
         if (gtk_center_box_get_start_widget(GTK_CENTER_BOX(parent)) == w) {
             gtk_center_box_set_start_widget(GTK_CENTER_BOX(parent), NULL);
@@ -615,6 +616,29 @@ static inline void tepui_list_box_clear_and_append(GtkWidget *listBox, GtkWidget
     }
 }
 
+static inline GtkWidget *tepui_split_view_wrap_pane(
+    GtkWidget *paneWidget,
+    gboolean showStartButtons,
+    gboolean showEndButtons,
+    GtkWidget **outHeaderBar
+) {
+    if (outHeaderBar) *outHeaderBar = NULL;
+    if (!paneWidget) return NULL;
+    tepui_detach_from_parent(paneWidget);
+    if (ADW_IS_TOOLBAR_VIEW(paneWidget)) {
+        return paneWidget;
+    }
+    GtkWidget *tv = adw_toolbar_view_new();
+    adw_toolbar_view_set_top_bar_style(ADW_TOOLBAR_VIEW(tv), ADW_TOOLBAR_FLAT);
+    GtkWidget *hb = adw_header_bar_new();
+    adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), showStartButtons);
+    adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hb), showEndButtons);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), paneWidget);
+    if (outHeaderBar) *outHeaderBar = hb;
+    return tv;
+}
+
 static inline void tepui_split_view_set_panes(
     GtkWidget *splitView,
     GtkWidget *sidebarWidget,
@@ -623,15 +647,29 @@ static inline void tepui_split_view_set_panes(
     const char *contentTitle
 ) {
     if (sidebarWidget) {
-        tepui_detach_from_parent(sidebarWidget);
-        AdwNavigationPage *sidebarPage = adw_navigation_page_new(sidebarWidget, sidebarTitle ? sidebarTitle : "Sidebar");
+        GtkWidget *sidebarHB = NULL;
+        GtkWidget *wrappedSidebar = tepui_split_view_wrap_pane(sidebarWidget, TRUE, FALSE, &sidebarHB);
+        AdwNavigationPage *sidebarPage = adw_navigation_page_new(wrappedSidebar, sidebarTitle ? sidebarTitle : "Sidebar");
         adw_navigation_split_view_set_sidebar(ADW_NAVIGATION_SPLIT_VIEW(splitView), sidebarPage);
+        g_object_set_data(G_OBJECT(splitView), "tepui-split-sidebar-hb", sidebarHB);
     }
     if (contentWidget) {
-        tepui_detach_from_parent(contentWidget);
-        AdwNavigationPage *contentPage = adw_navigation_page_new(contentWidget, contentTitle ? contentTitle : "Detail");
+        GtkWidget *contentHB = NULL;
+        GtkWidget *wrappedContent = tepui_split_view_wrap_pane(contentWidget, FALSE, TRUE, &contentHB);
+        AdwNavigationPage *contentPage = adw_navigation_page_new(wrappedContent, contentTitle ? contentTitle : "Detail");
         adw_navigation_split_view_set_content(ADW_NAVIGATION_SPLIT_VIEW(splitView), contentPage);
+        g_object_set_data(G_OBJECT(splitView), "tepui-split-content-hb", contentHB);
     }
+}
+
+static inline GtkWidget *tepui_split_view_get_sidebar_header_bar(GtkWidget *splitView) {
+    if (!splitView) return NULL;
+    return (GtkWidget *)g_object_get_data(G_OBJECT(splitView), "tepui-split-sidebar-hb");
+}
+
+static inline GtkWidget *tepui_split_view_get_content_header_bar(GtkWidget *splitView) {
+    if (!splitView) return NULL;
+    return (GtkWidget *)g_object_get_data(G_OBJECT(splitView), "tepui-split-content-hb");
 }
 
 // MARK: - Margins, Sizing & Scoped GtkCssProvider Styling
@@ -656,6 +694,32 @@ static inline void tepui_provider_destroy_notify(gpointer data) {
     if (provider) {
         g_object_unref(provider);
     }
+}
+
+static inline GtkCssProvider *tepui_shared_css_provider_new(void) {
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return NULL;
+    GtkCssProvider *provider = gtk_css_provider_new();
+    gtk_style_context_add_provider_for_display(
+        display,
+        GTK_STYLE_PROVIDER(provider),
+        GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
+    );
+    return provider;
+}
+
+static inline void tepui_shared_css_provider_update(GtkCssProvider *provider, const char *css_rules) {
+    if (!provider) return;
+    gtk_css_provider_load_from_string(provider, css_rules ? css_rules : "");
+}
+
+static inline void tepui_shared_css_provider_destroy(GtkCssProvider *provider) {
+    if (!provider) return;
+    GdkDisplay *display = gdk_display_get_default();
+    if (display) {
+        gtk_style_context_remove_provider_for_display(display, GTK_STYLE_PROVIDER(provider));
+    }
+    g_object_unref(provider);
 }
 
 static inline void tepui_apply_widget_css(GtkWidget *w, const char *css_class, const char *css_rules) {
@@ -1143,6 +1207,32 @@ static inline void tepui_adw_window_set_content(GtkWidget *win, GtkWidget *conte
     adw_application_window_set_content(ADW_APPLICATION_WINDOW(win), content);
 }
 
+static inline void tepui_adw_window_set_managed_content(
+    GtkWidget *win,
+    const char *title,
+    GtkWidget *content,
+    gboolean hasOwnHeaderBar
+) {
+    if (!win) return;
+    if (!content) {
+        adw_application_window_set_content(ADW_APPLICATION_WINDOW(win), NULL);
+        return;
+    }
+    tepui_detach_from_parent(content);
+    if (hasOwnHeaderBar) {
+        adw_application_window_set_content(ADW_APPLICATION_WINDOW(win), content);
+        return;
+    }
+    GtkWidget *tv = adw_toolbar_view_new();
+    adw_toolbar_view_set_top_bar_style(ADW_TOOLBAR_VIEW(tv), ADW_TOOLBAR_FLAT);
+    GtkWidget *hb = adw_header_bar_new();
+    GtkWidget *wt = adw_window_title_new(title ? title : "TepUI", "");
+    adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), wt);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), content);
+    adw_application_window_set_content(ADW_APPLICATION_WINDOW(win), tv);
+}
+
 static inline void tepui_window_present(GtkWidget *win) {
     if (win) {
         gtk_window_present(GTK_WINDOW(win));
@@ -1295,6 +1385,64 @@ static inline GtkWidget *tepui_center_box_get_end(GtkWidget *cb) {
     return cb ? gtk_center_box_get_end_widget(GTK_CENTER_BOX(cb)) : NULL;
 }
 
+static inline GtkWidget *tepui_toolbar_view_new(gboolean raisedTopBar) {
+    GtkWidget *tv = adw_toolbar_view_new();
+    adw_toolbar_view_set_top_bar_style(
+        ADW_TOOLBAR_VIEW(tv),
+        raisedTopBar ? ADW_TOOLBAR_RAISED_BORDER : ADW_TOOLBAR_FLAT
+    );
+    adw_toolbar_view_set_bottom_bar_style(ADW_TOOLBAR_VIEW(tv), ADW_TOOLBAR_RAISED_BORDER);
+    gtk_widget_set_hexpand(tv, TRUE);
+    gtk_widget_set_vexpand(tv, TRUE);
+    return tv;
+}
+
+static inline void tepui_toolbar_view_set_content(GtkWidget *tv, GtkWidget *content) {
+    if (!tv || !ADW_IS_TOOLBAR_VIEW(tv)) return;
+    if (content && adw_toolbar_view_get_content(ADW_TOOLBAR_VIEW(tv)) == content) return;
+    if (content) {
+        g_object_ref(content);
+        tepui_detach_from_parent(content);
+        adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), content);
+        g_object_unref(content);
+    } else {
+        adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), NULL);
+    }
+}
+
+static inline void tepui_toolbar_view_add_top_bar(GtkWidget *tv, GtkWidget *bar) {
+    if (!tv || !bar || !ADW_IS_TOOLBAR_VIEW(tv)) return;
+    if (gtk_widget_get_parent(bar) == tv) return;
+    g_object_ref(bar);
+    tepui_detach_from_parent(bar);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), bar);
+    g_object_unref(bar);
+}
+
+static inline void tepui_toolbar_view_add_bottom_bar(GtkWidget *tv, GtkWidget *bar) {
+    if (!tv || !bar || !ADW_IS_TOOLBAR_VIEW(tv)) return;
+    if (gtk_widget_get_parent(bar) == tv) return;
+    g_object_ref(bar);
+    tepui_detach_from_parent(bar);
+    adw_toolbar_view_add_bottom_bar(ADW_TOOLBAR_VIEW(tv), bar);
+    g_object_unref(bar);
+}
+
+static inline GtkWidget *tepui_window_title_new(const char *title) {
+    return adw_window_title_new(title ? title : "", "");
+}
+
+static inline void tepui_window_title_set_title(GtkWidget *wt, const char *title) {
+    if (!wt || !ADW_IS_WINDOW_TITLE(wt)) return;
+    adw_window_title_set_title(ADW_WINDOW_TITLE(wt), title ? title : "");
+}
+
+static inline const char *tepui_window_title_get_title(GtkWidget *wt) {
+    if (!wt || !ADW_IS_WINDOW_TITLE(wt)) return "";
+    const char *t = adw_window_title_get_title(ADW_WINDOW_TITLE(wt));
+    return t ? t : "";
+}
+
 static inline GtkWidget *tepui_inline_header_bar_new(void) {
     GtkWidget *hb = adw_header_bar_new();
     adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), FALSE);
@@ -1302,14 +1450,41 @@ static inline GtkWidget *tepui_inline_header_bar_new(void) {
     return hb;
 }
 
+static inline void tepui_header_bar_set_show_title_buttons(GtkWidget *hb, gboolean showStart, gboolean showEnd) {
+    if (!hb || !ADW_IS_HEADER_BAR(hb)) return;
+    adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), showStart);
+    adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hb), showEnd);
+}
+
 static inline void tepui_header_bar_set_title_widget(GtkWidget *hb, GtkWidget *title_widget) {
-    if (!hb) return;
-    adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), title_widget);
+    if (!hb || !ADW_IS_HEADER_BAR(hb)) return;
+    if (title_widget && adw_header_bar_get_title_widget(ADW_HEADER_BAR(hb)) == title_widget) return;
+    if (title_widget) {
+        g_object_ref(title_widget);
+        tepui_detach_from_parent(title_widget);
+        adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), title_widget);
+        g_object_unref(title_widget);
+    } else {
+        adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), NULL);
+    }
 }
 
 static inline void tepui_header_bar_pack_start(GtkWidget *hb, GtkWidget *child) {
-    if (!hb || !child) return;
+    if (!hb || !child || !ADW_IS_HEADER_BAR(hb)) return;
+    if (gtk_widget_get_parent(child) == hb) return;
+    g_object_ref(child);
+    tepui_detach_from_parent(child);
     adw_header_bar_pack_start(ADW_HEADER_BAR(hb), child);
+    g_object_unref(child);
+}
+
+static inline void tepui_header_bar_pack_end(GtkWidget *hb, GtkWidget *child) {
+    if (!hb || !child || !ADW_IS_HEADER_BAR(hb)) return;
+    if (gtk_widget_get_parent(child) == hb) return;
+    g_object_ref(child);
+    tepui_detach_from_parent(child);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(hb), child);
+    g_object_unref(child);
 }
 
 static inline GtkWidget *tepui_icon_button_new(const char *icon_name, const char *tooltip) {
@@ -1425,6 +1600,33 @@ static inline void tepui_adw_dialog_set_child(GtkWidget *dialog, GtkWidget *chil
     if (!dialog) return;
     if (child) tepui_detach_from_parent(child);
     adw_dialog_set_child(ADW_DIALOG(dialog), child);
+}
+
+static inline void tepui_adw_dialog_set_chrome_child(
+    GtkWidget *dialog,
+    const char *title,
+    GtkWidget *child,
+    gboolean hasOwnHeaderBar
+) {
+    if (!dialog) return;
+    if (!child) {
+        adw_dialog_set_child(ADW_DIALOG(dialog), NULL);
+        return;
+    }
+    tepui_detach_from_parent(child);
+    if (hasOwnHeaderBar || ADW_IS_TOOLBAR_VIEW(child)) {
+        adw_dialog_set_child(ADW_DIALOG(dialog), child);
+        return;
+    }
+    GtkWidget *tv = adw_toolbar_view_new();
+    adw_toolbar_view_set_top_bar_style(ADW_TOOLBAR_VIEW(tv), ADW_TOOLBAR_FLAT);
+    GtkWidget *hb = adw_header_bar_new();
+    if (title && title[0] != '\0') {
+        adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), adw_window_title_new(title, ""));
+    }
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), child);
+    adw_dialog_set_child(ADW_DIALOG(dialog), tv);
 }
 
 static inline gboolean tepui_widget_has_realized_root(GtkWidget *w) {
@@ -1880,8 +2082,12 @@ static inline gboolean tepui_split_view_get_collapsed(GtkWidget *splitView) {
 
 static inline void tepui_split_view_set_sidebar_width(GtkWidget *splitView, double width) {
     if (!splitView || width <= 0.0) return;
-    adw_navigation_split_view_set_min_sidebar_width(ADW_NAVIGATION_SPLIT_VIEW(splitView), width);
-    adw_navigation_split_view_set_max_sidebar_width(ADW_NAVIGATION_SPLIT_VIEW(splitView), width);
+    double minW = width * 0.85;
+    if (minW < 180.0) minW = 180.0;
+    if (minW > width) minW = width;
+    double maxW = width < 320.0 ? 320.0 : width;
+    adw_navigation_split_view_set_min_sidebar_width(ADW_NAVIGATION_SPLIT_VIEW(splitView), minW);
+    adw_navigation_split_view_set_max_sidebar_width(ADW_NAVIGATION_SPLIT_VIEW(splitView), maxW);
 }
 
 // MARK: - Accessibility (GtkAccessible + Testable Shadow Properties)

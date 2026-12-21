@@ -428,8 +428,8 @@ public extension View {
         ModifierView(content: self) { $0.isItalic = isActive }
     }
 
-    func monospacedDigit() -> Self {
-        self
+    func monospacedDigit() -> some View {
+        ModifierView(content: self) { $0.isMonospacedDigit = true }
     }
 
     func lineLimit(_ number: Int?) -> ModifierView<Self> {

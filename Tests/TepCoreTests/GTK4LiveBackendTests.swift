@@ -10,7 +10,7 @@ struct GTK4LiveBackendTests {
     @Test("GTK4StyleRenderer emits scoped CSS for font, foreground, and background modifiers")
     func cssRuleGeneration() {
         var props = WidgetProperties()
-        props.font = Font.title.monospaced()
+        props.font = Font.system(size: 28, weight: .semibold, design: .monospaced)
         props.foregroundColor = .blue
         props.backgroundColor = .white
         props.borderColor = .orange
@@ -38,6 +38,20 @@ struct GTK4LiveBackendTests {
         #expect(css.contains("border-radius: 8px;"))
         #expect(css.contains("box-shadow: 1px 2px 4px rgba("))
         #expect(css.contains("background-image: linear-gradient("))
+
+        // Semantic Font.TextStyle uses native libadwaita CSS classes instead of hardcoded Apple pt sizes
+        var semanticFontProps = WidgetProperties()
+        semanticFontProps.font = Font.title.monospaced()
+        semanticFontProps.isMonospacedDigit = true
+        semanticFontProps.foregroundColor = .secondary
+        let adwClasses = GTK4StyleRenderer.adwaitaCSSClasses(for: semanticFontProps, kind: .text)
+        #expect(adwClasses.contains("title-2"))
+        #expect(adwClasses.contains("monospace"))
+        #expect(adwClasses.contains("numeric"))
+        #expect(adwClasses.contains("dimmed"))
+        let semanticCSS = GTK4StyleRenderer.cssRules(for: semanticFontProps, handle: handle, kind: .text)
+        #expect(!semanticCSS.contains("font-size:"))
+        #expect(!semanticCSS.contains("color: alpha(@window_fg_color"))
 
         // Unstyled widget produces no CSS override so native Adwaita theme applies untouched
         let emptyCSS = GTK4StyleRenderer.cssRules(for: WidgetProperties(), handle: handle)
@@ -68,6 +82,7 @@ struct GTK4LiveBackendTests {
         #expect(GTK4StyleRenderer.cssColor(.secondary) == "alpha(@window_fg_color, 0.55)")
         #expect(GTK4StyleRenderer.cssColor(.tertiary) == "alpha(@window_fg_color, 0.38)")
         #expect(GTK4StyleRenderer.cssColor(.accentColor) == "@accent_color")
+        #expect(GTK4StyleRenderer.cssColor(.accentColor, role: .background) == "@accent_bg_color")
         #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().resolvedColorValue!) == "@window_bg_color")
         #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().secondary.resolvedColorValue!) == "@view_bg_color")
         #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().tertiary.resolvedColorValue!) == "@card_bg_color")
@@ -83,7 +98,7 @@ struct GTK4LiveBackendTests {
         cardProps.borderColor = SeparatorShapeStyle().resolvedColorValue
         cardProps.borderWidth = 1
         let css = GTK4StyleRenderer.cssRules(for: cardProps, handle: WidgetHandle(rawValue: 99))
-        #expect(css.contains("color: alpha(@window_fg_color, 0.55);"))
+        #expect(GTK4StyleRenderer.adwaitaCSSClasses(for: cardProps).contains("dimmed"))
         #expect(css.contains("background-color: @view_bg_color;"))
         #expect(css.contains("border: 1px solid @borders;"))
 
@@ -111,7 +126,9 @@ struct GTK4LiveBackendTests {
         var tintedProps = WidgetProperties()
         tintedProps.tintColor = .orange
         let tintCSS = GTK4StyleRenderer.cssRules(for: tintedProps, handle: WidgetHandle(rawValue: 102))
+        #expect(tintCSS.contains("--accent-bg-color: rgba("))
         #expect(tintCSS.contains(".tepui-w-102:checked"))
+        #expect(tintCSS.contains(".tepui-w-102 switch:checked"))
         #expect(tintCSS.contains("background-color: rgba("))
 
         #expect(GTK4StyleRenderer.animationDurationMs(for: Animation.easeInOut(duration: 0.4).name) == 400)
@@ -2179,6 +2196,62 @@ struct GTK4LiveBackendTests {
         }
         #expect(dirLabel != nil)
         #expect(backend.liveLabelText(for: dirLabel!) == "Dir: RTL Focused: N Data: 0")
+    }
+
+    @Test("Harmony Wave 1: NavigationStack + toolbar unify into AdwToolbarView with single hoisted AdwHeaderBar (strata-5x6)")
+    func liveGTK4UnifiedAdwToolbarViewAndHoisting() {
+        struct UnifiedChromeView: View {
+            var body: some View {
+                NavigationStack {
+                    VStack(alignment: .leading) {
+                        Text("Headline")
+                            .font(.title)
+                            .monospacedDigit()
+                        Text("Subtitle")
+                            .foregroundStyle(.secondary)
+                    }
+                    .navigationTitle("Unified")
+                    .toolbar {
+                        ToolbarItem(placement: .navigation) {
+                            Button("Lead") {}
+                        }
+                        ToolbarItem(placement: .primaryAction) {
+                            Button("Save") {}
+                        }
+                        ToolbarItem(placement: .bottomBar) {
+                            Button("Archive") {}
+                        }
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(UnifiedChromeView())
+
+        let root = backend.currentRoot!
+        let navStack = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .navigationStack
+        }
+        let toolbar = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .toolbar
+        }
+        #expect(navStack != nil)
+        #expect(toolbar != nil)
+        if let navStack {
+            #expect(backend.liveWidgetTypeName(for: navStack) == "AdwToolbarView")
+            #expect(backend.liveNavStackTitle(for: navStack) == "Unified")
+        }
+        if let toolbar {
+            #expect(backend.liveWidgetTypeName(for: toolbar) == "AdwToolbarView")
+            #expect(backend.liveToolbarHasTopBar(for: toolbar) == true)
+            let counts = backend.liveToolbarTopSlotCounts(for: toolbar)
+            #expect(counts?.leading == 1)
+            #expect(counts?.trailing == 1)
+            #expect(backend.liveToolbarBottomCount(for: toolbar) == 1)
+        }
     }
 
     private func findFirstWidget(

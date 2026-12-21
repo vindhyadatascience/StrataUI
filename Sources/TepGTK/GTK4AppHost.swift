@@ -225,6 +225,7 @@ public final class GTK4AppHost {
 
         let box = GTKActivationBox {
             let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+            backend.managesWindowChrome = true
             let window = tepui_adw_window_new(app, self.title, Int32(self.defaultWidth), Int32(self.defaultHeight))
             var initialEnv = EnvironmentValues()
             initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
@@ -271,11 +272,16 @@ public final class GTK4AppHost {
                     return false
                 }
                 let auxBackend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+                auxBackend.managesWindowChrome = true
                 var auxEnv = initialEnv
                 auxEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: auxWin)
                 let auxReconciler = Reconciler(backend: auxBackend, environment: auxEnv)
                 auxBackend.onRootChanged = { rootPtr in
-                    tepui_adw_window_set_content(auxWin, rootPtr)
+                    let rootKind = auxBackend.currentRoot.flatMap { auxBackend.descriptor(for: $0)?.kind }
+                    let hasOwnHeader = (rootKind == .navigationStack || rootKind == .navigationSplitView)
+                    request.title.withCString { cTitle in
+                        tepui_adw_window_set_managed_content(auxWin, cTitle, rootPtr, hasOwnHeader ? 1 : 0)
+                    }
                 }
                 let auxWakeup = GTK4MainQueueBridge(reconciler: auxReconciler)
                 auxReconciler.mount(request.makeRootView())
@@ -301,7 +307,11 @@ public final class GTK4AppHost {
             let reconciler = Reconciler(backend: backend, environment: initialEnv)
 
             backend.onRootChanged = { rootPtr in
-                tepui_adw_window_set_content(window, rootPtr)
+                let rootKind = backend.currentRoot.flatMap { backend.descriptor(for: $0)?.kind }
+                let hasOwnHeader = (rootKind == .navigationStack || rootKind == .navigationSplitView)
+                self.title.withCString { cTitle in
+                    tepui_adw_window_set_managed_content(window, cTitle, rootPtr, hasOwnHeader ? 1 : 0)
+                }
             }
 
             let wakeupBridge = GTK4MainQueueBridge(reconciler: reconciler)
