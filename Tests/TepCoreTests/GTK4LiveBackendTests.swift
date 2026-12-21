@@ -412,7 +412,8 @@ struct GTK4LiveBackendTests {
         let gaugeHandle = controls[3]
         let canvasHandle = controls[4]
 
-        #expect(backend.liveWidgetTypeName(for: pickerHandle) == "GtkDropDown")
+        #expect(backend.liveWidgetTypeName(for: pickerHandle) == "GtkBox")
+        #expect(backend.livePickerControlTypeName(for: pickerHandle) == "GtkDropDown")
         #expect(backend.liveWidgetTypeName(for: progressHandle) == "GtkProgressBar")
         #expect(backend.liveWidgetTypeName(for: gaugeHandle) == "GtkLevelBar")
         #expect(backend.liveWidgetTypeName(for: canvasHandle) == "GtkDrawingArea")
@@ -1501,7 +1502,7 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveWidgetTypeName(for: picture) == "GtkPicture")
         #expect(backend.liveImageHasTexture(for: picture) == true)
         #expect(backend.liveImageContentFit(for: picture) == "cover")
-        #expect(backend.liveWidgetTypeName(for: editor) == "GtkTextView")
+        #expect(backend.liveWidgetTypeName(for: editor) == "GtkScrolledWindow")
         #expect(backend.liveTextEditorText(for: editor) == "Initial")
         #expect(backend.liveStepperValue(for: stepper) == 2.0)
         #expect(backend.liveDisclosureExpanded(for: disclosure) == false)
@@ -2251,6 +2252,99 @@ struct GTK4LiveBackendTests {
             #expect(counts?.leading == 1)
             #expect(counts?.trailing == 1)
             #expect(backend.liveToolbarBottomCount(for: toolbar) == 1)
+        }
+    }
+
+    @Test("Harmony Wave 2: AdwPreferencesGroup, AdwViewSwitcher, AdwOverlaySplitView, AdwToggleGroup, compact DatePicker, SecureField peek & verified Adwaita icons (strata-pus)")
+    func liveGTK4HarmonyWave2NativeContainersAndControls() {
+        struct Wave2View: View {
+            @State private var selectedTab = 0
+            @State private var showInspector = true
+            @State private var secret = ""
+            @State private var mode = "a"
+            @State private var when = Date(timeIntervalSince1970: 1_766_275_200)
+            @State private var notes = "Hello Wave 2"
+            @State private var expanded = true
+
+            var body: some View {
+                VStack {
+                    TabView(selection: $selectedTab) {
+                        Form {
+                            Section("General") {
+                                SecureField("API Token", text: $secret)
+                                Picker("Mode", selection: $mode) {
+                                    Text("Alpha").tag("a")
+                                    Text("Beta").tag("b")
+                                }
+                                .pickerStyle(.segmented)
+                                DatePicker("Meeting", selection: $when, displayedComponents: [.date, .hourAndMinute])
+                                GroupBox {
+                                    TextEditor(text: $notes)
+                                } label: {
+                                    Text("Custom Header")
+                                }
+                                DisclosureGroup(isExpanded: $expanded) {
+                                    Text("Revealed Body")
+                                } label: {
+                                    Text("Custom Disclosure")
+                                }
+                            }
+                        }
+                        .tabItem { Label("Settings", systemImage: "gear") }
+                        .badge(3)
+                        .tag(0)
+
+                        Text("Second Tab")
+                            .tabItem { Label("Inbox", systemImage: "tray") }
+                            .tag(1)
+                    }
+                    .tabViewStyle(.tabBarOnly)
+                    .inspector(isPresented: $showInspector) {
+                        Text("Inspector Panel")
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Wave2View())
+
+        let root = backend.currentRoot!
+        let form = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .form }
+        let section = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .section }
+        let tabView = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .tabView }
+        let inspector = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .inspector }
+        let secure = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .secureField }
+        let picker = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .picker }
+        let datePicker = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .datePicker }
+        let groupBox = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .groupBox }
+
+        #expect(form != nil)
+        #expect(backend.liveWidgetTypeName(for: form!) == "GtkScrolledWindow")
+        #expect(section != nil)
+        #expect(backend.liveWidgetTypeName(for: section!) == "AdwPreferencesGroup")
+        #expect(backend.livePreferencesGroupTitle(for: section!) == "General")
+        #expect(tabView != nil)
+        #expect(backend.liveTabViewInnerTypeName(for: tabView!) == "AdwViewSwitcher")
+        #expect(inspector != nil)
+        #expect(backend.liveWidgetTypeName(for: inspector!) == "AdwOverlaySplitView")
+        #expect(backend.liveInspectorShown(for: inspector!) == true)
+        #expect(secure != nil)
+        #expect(backend.livePasswordHasPeekIcon(for: secure!) == true)
+        #expect(picker != nil)
+        #expect(backend.livePickerControlTypeName(for: picker!) == "AdwToggleGroup")
+        #expect(datePicker != nil)
+        #expect(backend.liveDatePickerButtonLabel(for: datePicker!)?.contains(":") == true)
+        #expect(groupBox != nil)
+        #expect(backend.liveWidgetTypeName(for: groupBox!) == "GtkBox")
+
+        // Verified Adwaita icon fallbacks never return image-missing-symbolic
+        for sf in ["tray", "fork.knife", "cup.and.saucer", "birthday.cake", "gear", "heart"] {
+            let resolved = GTK4AdwaitaBackend.freedesktopIconName(for: sf)
+            #expect(resolved != "image-missing-symbolic")
+            #expect(!resolved.isEmpty)
         }
     }
 

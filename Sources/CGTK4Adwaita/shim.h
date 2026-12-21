@@ -129,6 +129,29 @@ static inline void tepui_detach_from_parent(GtkWidget *w) {
             gtk_expander_set_child(GTK_EXPANDER(parent), NULL);
             return;
         }
+        if (gtk_expander_get_label_widget(GTK_EXPANDER(parent)) == w) {
+            gtk_expander_set_label_widget(GTK_EXPANDER(parent), NULL);
+            return;
+        }
+    } else if (ADW_IS_CLAMP(parent)) {
+        if (adw_clamp_get_child(ADW_CLAMP(parent)) == w) {
+            adw_clamp_set_child(ADW_CLAMP(parent), NULL);
+            return;
+        }
+    } else if (ADW_IS_OVERLAY_SPLIT_VIEW(parent)) {
+        if (adw_overlay_split_view_get_content(ADW_OVERLAY_SPLIT_VIEW(parent)) == w) {
+            adw_overlay_split_view_set_content(ADW_OVERLAY_SPLIT_VIEW(parent), NULL);
+            return;
+        }
+        if (adw_overlay_split_view_get_sidebar(ADW_OVERLAY_SPLIT_VIEW(parent)) == w) {
+            adw_overlay_split_view_set_sidebar(ADW_OVERLAY_SPLIT_VIEW(parent), NULL);
+            return;
+        }
+    } else if (GTK_IS_REVEALER(parent)) {
+        if (gtk_revealer_get_child(GTK_REVEALER(parent)) == w) {
+            gtk_revealer_set_child(GTK_REVEALER(parent), NULL);
+            return;
+        }
     } else if (GTK_IS_BUTTON(parent)) {
         if (gtk_button_get_child(GTK_BUTTON(parent)) == w) {
             gtk_button_set_child(GTK_BUTTON(parent), NULL);
@@ -611,9 +634,24 @@ static inline void tepui_list_box_clear_and_append(GtkWidget *listBox, GtkWidget
             if (gtk_widget_get_parent(children[i]) != NULL) {
                 tepui_detach_from_parent(children[i]);
             }
-            gtk_list_box_append(GTK_LIST_BOX(listBox), children[i]);
+            if (GTK_IS_LIST_BOX_ROW(children[i])) {
+                gtk_list_box_append(GTK_LIST_BOX(listBox), children[i]);
+            } else {
+                GtkWidget *row = gtk_list_box_row_new();
+                gtk_widget_add_css_class(row, "tepui-list-row");
+                gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), children[i]);
+                gtk_list_box_append(GTK_LIST_BOX(listBox), row);
+            }
         }
     }
+}
+
+static inline void tepui_list_box_set_selection_mode(GtkWidget *listBox, gboolean selectable) {
+    if (!listBox || !GTK_IS_LIST_BOX(listBox)) return;
+    gtk_list_box_set_selection_mode(
+        GTK_LIST_BOX(listBox),
+        selectable ? GTK_SELECTION_SINGLE : GTK_SELECTION_NONE
+    );
 }
 
 static inline GtkWidget *tepui_split_view_wrap_pane(
@@ -3626,6 +3664,901 @@ static inline void tepui_video_set_url(GtkWidget *w, const char *url_str) {
 static inline void tepui_video_set_autoplay(GtkWidget *w, int autoplay) {
     if (!w || !GTK_IS_VIDEO(w)) return;
     gtk_video_set_autoplay(GTK_VIDEO(w), autoplay ? TRUE : FALSE);
+}
+
+// MARK: - Harmony Wave 2: Native libadwaita 1.7 Containers, Controls & PangoCairo Canvas
+
+// 1. Form -> Scrollable AdwClamp(600)
+static inline GtkWidget *tepui_form_new(void) {
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_hexpand(sw, TRUE);
+    gtk_widget_set_vexpand(sw, TRUE);
+    GtkWidget *clamp = adw_clamp_new();
+    adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 600);
+    adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 400);
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 18);
+    gtk_widget_set_margin_top(box, 18);
+    gtk_widget_set_margin_bottom(box, 18);
+    gtk_widget_set_margin_start(box, 12);
+    gtk_widget_set_margin_end(box, 12);
+    gtk_widget_set_hexpand(box, TRUE);
+    adw_clamp_set_child(ADW_CLAMP(clamp), box);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), clamp);
+    g_object_set_data(G_OBJECT(sw), "tepui-form-box", box);
+    return sw;
+}
+
+static inline GtkWidget *tepui_form_get_box(GtkWidget *form) {
+    if (!form) return NULL;
+    return (GtkWidget *)g_object_get_data(G_OBJECT(form), "tepui-form-box");
+}
+
+// 2. Section -> AdwPreferencesGroup
+static inline GtkWidget *tepui_preferences_group_new(void) {
+    GtkWidget *grp = adw_preferences_group_new();
+    gtk_widget_set_hexpand(grp, TRUE);
+    return grp;
+}
+
+static inline void tepui_preferences_group_configure(GtkWidget *grp, const char *title, const char *description) {
+    if (!grp || !ADW_IS_PREFERENCES_GROUP(grp)) return;
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(grp), title ? title : "");
+    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(grp), description ? description : "");
+}
+
+static inline void tepui_preferences_group_free_tracked(gpointer data) {
+    if (data) g_ptr_array_unref((GPtrArray *)data);
+}
+
+static inline void tepui_preferences_group_set_children(GtkWidget *grp, GtkWidget *const *children, int count) {
+    if (!grp || !ADW_IS_PREFERENCES_GROUP(grp)) return;
+    GPtrArray *prev = (GPtrArray *)g_object_get_data(G_OBJECT(grp), "tepui-pref-children");
+    if (prev) {
+        for (guint i = 0; i < prev->len; i++) {
+            GtkWidget *old_child = (GtkWidget *)g_ptr_array_index(prev, i);
+            if (old_child && gtk_widget_get_parent(old_child) != NULL) {
+                adw_preferences_group_remove(ADW_PREFERENCES_GROUP(grp), old_child);
+            }
+        }
+    }
+    GPtrArray *next = g_ptr_array_new();
+    for (int i = 0; i < count; i++) {
+        if (children[i]) {
+            if (gtk_widget_get_parent(children[i]) != NULL) {
+                tepui_detach_from_parent(children[i]);
+            }
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), children[i]);
+            g_ptr_array_add(next, children[i]);
+        }
+    }
+    g_object_set_data_full(G_OBJECT(grp), "tepui-pref-children", next, tepui_preferences_group_free_tracked);
+}
+
+static inline const char *tepui_preferences_group_get_title(GtkWidget *grp) {
+    if (!grp || !ADW_IS_PREFERENCES_GROUP(grp)) return "";
+    const char *t = adw_preferences_group_get_title(ADW_PREFERENCES_GROUP(grp));
+    return t ? t : "";
+}
+
+// 3. TabView -> AdwViewStack + AdwViewSwitcher (top) & .navigation-sidebar GtkListBox (sidebar)
+typedef struct {
+    tepui_int_fn fn;
+    void *ctx;
+} tepui_tab_select_closure;
+
+static inline void tepui_on_view_stack_visible_changed(GObject *obj, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    tepui_tab_select_closure *c = (tepui_tab_select_closure *)user_data;
+    if (!c || !c->fn) return;
+    if (GPOINTER_TO_INT(g_object_get_data(obj, "tepui-syncing-tabs")) != 0) return;
+    const char *name = adw_view_stack_get_visible_child_name(ADW_VIEW_STACK(obj));
+    if (!name || strncmp(name, "tab-", 4) != 0) return;
+    int idx = atoi(name + 4);
+    c->fn(c->ctx, idx);
+}
+
+static inline void tepui_on_sidebar_tab_row_selected(GtkListBox *box, GtkListBoxRow *row, gpointer user_data) {
+    tepui_tab_select_closure *c = (tepui_tab_select_closure *)user_data;
+    if (!c || !c->fn || !row) return;
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(box), "tepui-syncing-tabs")) != 0) return;
+    int idx = gtk_list_box_row_get_index(row);
+    if (idx >= 0) {
+        c->fn(c->ctx, idx);
+    }
+}
+
+static inline void tepui_tab_bar_configure_top(
+    GtkWidget *container,
+    const char *const *titles,
+    const char *const *icons,
+    const char *const *badges,
+    int count,
+    int selected_index,
+    tepui_int_fn fn,
+    void *ctx
+) {
+    if (!container) return;
+    GtkWidget *switcher = (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-adw-view-switcher");
+    AdwViewStack *stack = (AdwViewStack *)g_object_get_data(G_OBJECT(container), "tepui-adw-view-stack");
+    if (!switcher || !stack) {
+        GtkWidget *child = gtk_widget_get_first_child(container);
+        while (child) {
+            GtkWidget *next = gtk_widget_get_next_sibling(child);
+            gtk_box_remove(GTK_BOX(container), child);
+            child = next;
+        }
+        stack = ADW_VIEW_STACK(adw_view_stack_new());
+        g_object_ref_sink(stack);
+        switcher = adw_view_switcher_new();
+        adw_view_switcher_set_policy(ADW_VIEW_SWITCHER(switcher), ADW_VIEW_SWITCHER_POLICY_WIDE);
+        adw_view_switcher_set_stack(ADW_VIEW_SWITCHER(switcher), stack);
+        gtk_widget_set_halign(switcher, GTK_ALIGN_CENTER);
+        gtk_widget_set_hexpand(switcher, TRUE);
+        gtk_box_append(GTK_BOX(container), switcher);
+        g_object_set_data(G_OBJECT(container), "tepui-adw-view-switcher", switcher);
+        g_object_set_data_full(G_OBJECT(container), "tepui-adw-view-stack", stack, g_object_unref);
+        g_object_set_data(G_OBJECT(container), "tepui-sidebar-tab-list", NULL);
+
+        if (fn) {
+            tepui_tab_select_closure *c = (tepui_tab_select_closure *)malloc(sizeof(tepui_tab_select_closure));
+            if (c) {
+                c->fn = fn;
+                c->ctx = ctx;
+                g_signal_connect_data(
+                    G_OBJECT(stack),
+                    "notify::visible-child-name",
+                    G_CALLBACK(tepui_on_view_stack_visible_changed),
+                    c,
+                    tepui_free_closure,
+                    (GConnectFlags)0
+                );
+            }
+        }
+    }
+
+    g_object_set_data(G_OBJECT(stack), "tepui-syncing-tabs", GINT_TO_POINTER(1));
+    // Clear existing placeholder pages from the backing AdwViewStack.
+    GtkWidget *page_child = gtk_widget_get_first_child(GTK_WIDGET(stack));
+    while (page_child) {
+        GtkWidget *next = gtk_widget_get_next_sibling(page_child);
+        adw_view_stack_remove(stack, page_child);
+        page_child = next;
+    }
+
+    for (int i = 0; i < count; i++) {
+        char name_buf[32];
+        snprintf(name_buf, sizeof(name_buf), "tab-%d", i);
+        GtkWidget *placeholder = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        const char *title = (titles && titles[i]) ? titles[i] : "";
+        const char *icon = (icons && icons[i] && icons[i][0] != '\0') ? icons[i] : NULL;
+        AdwViewStackPage *page = icon
+            ? adw_view_stack_add_titled_with_icon(stack, placeholder, name_buf, title, icon)
+            : adw_view_stack_add_titled(stack, placeholder, name_buf, title);
+        const char *badge = (badges && badges[i]) ? badges[i] : "";
+        if (badge[0] != '\0') {
+            char *endp = NULL;
+            long num = strtol(badge, &endp, 10);
+            if (endp && *endp == '\0' && num > 0) {
+                adw_view_stack_page_set_badge_number(page, (guint)num);
+            } else {
+                adw_view_stack_page_set_needs_attention(page, TRUE);
+            }
+        }
+    }
+    if (count > 0 && selected_index >= 0 && selected_index < count) {
+        char sel_buf[32];
+        snprintf(sel_buf, sizeof(sel_buf), "tab-%d", selected_index);
+        adw_view_stack_set_visible_child_name(stack, sel_buf);
+    }
+    g_object_set_data(G_OBJECT(stack), "tepui-syncing-tabs", GINT_TO_POINTER(0));
+}
+
+static inline void tepui_tab_bar_configure_sidebar(
+    GtkWidget *container,
+    const char *const *titles,
+    const char *const *icons,
+    const char *const *badges,
+    int count,
+    int selected_index,
+    tepui_int_fn fn,
+    void *ctx
+) {
+    if (!container) return;
+    GtkWidget *list = (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-sidebar-tab-list");
+    if (!list) {
+        GtkWidget *child = gtk_widget_get_first_child(container);
+        while (child) {
+            GtkWidget *next = gtk_widget_get_next_sibling(child);
+            gtk_box_remove(GTK_BOX(container), child);
+            child = next;
+        }
+        list = gtk_list_box_new();
+        gtk_widget_add_css_class(list, "navigation-sidebar");
+        gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_SINGLE);
+        gtk_widget_set_size_request(list, 176, -1);
+        gtk_widget_set_vexpand(list, TRUE);
+        gtk_box_append(GTK_BOX(container), list);
+        g_object_set_data(G_OBJECT(container), "tepui-sidebar-tab-list", list);
+        g_object_set_data(G_OBJECT(container), "tepui-adw-view-switcher", NULL);
+        g_object_set_data(G_OBJECT(container), "tepui-adw-view-stack", NULL);
+
+        if (fn) {
+            tepui_tab_select_closure *c = (tepui_tab_select_closure *)malloc(sizeof(tepui_tab_select_closure));
+            if (c) {
+                c->fn = fn;
+                c->ctx = ctx;
+                g_signal_connect_data(
+                    G_OBJECT(list),
+                    "row-selected",
+                    G_CALLBACK(tepui_on_sidebar_tab_row_selected),
+                    c,
+                    tepui_free_closure,
+                    (GConnectFlags)0
+                );
+            }
+        }
+    }
+
+    g_object_set_data(G_OBJECT(list), "tepui-syncing-tabs", GINT_TO_POINTER(1));
+    GtkWidget *row = gtk_widget_get_first_child(list);
+    while (row) {
+        GtkWidget *next = gtk_widget_get_next_sibling(row);
+        gtk_list_box_remove(GTK_LIST_BOX(list), row);
+        row = next;
+    }
+
+    for (int i = 0; i < count; i++) {
+        GtkWidget *hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+        gtk_widget_set_margin_top(hbox, 6);
+        gtk_widget_set_margin_bottom(hbox, 6);
+        gtk_widget_set_margin_start(hbox, 6);
+        gtk_widget_set_margin_end(hbox, 6);
+        const char *icon = (icons && icons[i] && icons[i][0] != '\0') ? icons[i] : NULL;
+        if (icon) {
+            GtkWidget *img = gtk_image_new_from_icon_name(icon);
+            gtk_box_append(GTK_BOX(hbox), img);
+        }
+        GtkWidget *lbl = gtk_label_new((titles && titles[i]) ? titles[i] : "");
+        gtk_label_set_xalign(GTK_LABEL(lbl), 0.0f);
+        gtk_widget_set_hexpand(lbl, TRUE);
+        gtk_box_append(GTK_BOX(hbox), lbl);
+        const char *badge = (badges && badges[i]) ? badges[i] : "";
+        if (badge[0] != '\0') {
+            GtkWidget *pill = gtk_label_new(badge);
+            gtk_widget_add_css_class(pill, "caption");
+            gtk_widget_add_css_class(pill, "numeric");
+            gtk_widget_add_css_class(pill, "tepui-tab-badge");
+            gtk_widget_set_valign(pill, GTK_ALIGN_CENTER);
+            gtk_box_append(GTK_BOX(hbox), pill);
+        }
+        gtk_list_box_append(GTK_LIST_BOX(list), hbox);
+    }
+    if (count > 0 && selected_index >= 0 && selected_index < count) {
+        GtkListBoxRow *selRow = gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), selected_index);
+        if (selRow) {
+            gtk_list_box_select_row(GTK_LIST_BOX(list), selRow);
+        }
+    }
+    g_object_set_data(G_OBJECT(list), "tepui-syncing-tabs", GINT_TO_POINTER(0));
+}
+
+static inline void tepui_tab_bar_select_index(GtkWidget *container, int index) {
+    if (!container || index < 0) return;
+    AdwViewStack *stack = (AdwViewStack *)g_object_get_data(G_OBJECT(container), "tepui-adw-view-stack");
+    if (stack) {
+        char sel_buf[32];
+        snprintf(sel_buf, sizeof(sel_buf), "tab-%d", index);
+        adw_view_stack_set_visible_child_name(stack, sel_buf);
+        return;
+    }
+    GtkWidget *list = (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-sidebar-tab-list");
+    if (list && GTK_IS_LIST_BOX(list)) {
+        GtkListBoxRow *row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), index);
+        if (row) {
+            gtk_list_box_select_row(GTK_LIST_BOX(list), row);
+        }
+    }
+}
+
+static inline const char *tepui_tab_bar_inner_type(GtkWidget *container) {
+    if (!container) return "";
+    GtkWidget *switcher = (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-adw-view-switcher");
+    if (switcher) return G_OBJECT_TYPE_NAME(switcher);
+    GtkWidget *list = (GtkWidget *)g_object_get_data(G_OBJECT(container), "tepui-sidebar-tab-list");
+    if (list) return G_OBJECT_TYPE_NAME(list);
+    return "";
+}
+
+// 4. Table column GtkSizeGroup helpers
+static inline void *tepui_size_group_new_horizontal(void) {
+    return (void *)gtk_size_group_new(GTK_SIZE_GROUP_HORIZONTAL);
+}
+
+static inline void tepui_size_group_add(void *sg, GtkWidget *w) {
+    if (sg && w) {
+        gtk_size_group_add_widget(GTK_SIZE_GROUP(sg), w);
+    }
+}
+
+static inline void tepui_size_group_unref(void *sg) {
+    if (sg) {
+        g_object_unref(G_OBJECT(sg));
+    }
+}
+
+// 5. Inspector -> AdwOverlaySplitView(END)
+static inline GtkWidget *tepui_inspector_new(void) {
+    GtkWidget *sv = adw_overlay_split_view_new();
+    adw_overlay_split_view_set_sidebar_position(ADW_OVERLAY_SPLIT_VIEW(sv), GTK_PACK_END);
+    adw_overlay_split_view_set_min_sidebar_width(ADW_OVERLAY_SPLIT_VIEW(sv), 240);
+    adw_overlay_split_view_set_max_sidebar_width(ADW_OVERLAY_SPLIT_VIEW(sv), 320);
+    adw_overlay_split_view_set_show_sidebar(ADW_OVERLAY_SPLIT_VIEW(sv), FALSE);
+    gtk_widget_set_hexpand(sv, TRUE);
+    gtk_widget_set_vexpand(sv, TRUE);
+    return sv;
+}
+
+static inline void tepui_inspector_configure(
+    GtkWidget *sv,
+    GtkWidget *content,
+    GtkWidget *sidebar,
+    gboolean show_sidebar
+) {
+    if (!sv || !ADW_IS_OVERLAY_SPLIT_VIEW(sv)) return;
+    if (content) {
+        g_object_ref(content);
+        if (adw_overlay_split_view_get_content(ADW_OVERLAY_SPLIT_VIEW(sv)) != content) {
+            tepui_detach_from_parent(content);
+            adw_overlay_split_view_set_content(ADW_OVERLAY_SPLIT_VIEW(sv), content);
+        }
+        g_object_unref(content);
+    } else {
+        adw_overlay_split_view_set_content(ADW_OVERLAY_SPLIT_VIEW(sv), NULL);
+    }
+    if (sidebar) {
+        g_object_ref(sidebar);
+        if (adw_overlay_split_view_get_sidebar(ADW_OVERLAY_SPLIT_VIEW(sv)) != sidebar) {
+            tepui_detach_from_parent(sidebar);
+            adw_overlay_split_view_set_sidebar(ADW_OVERLAY_SPLIT_VIEW(sv), sidebar);
+        }
+        g_object_unref(sidebar);
+    } else {
+        adw_overlay_split_view_set_sidebar(ADW_OVERLAY_SPLIT_VIEW(sv), NULL);
+    }
+    adw_overlay_split_view_set_show_sidebar(ADW_OVERLAY_SPLIT_VIEW(sv), show_sidebar ? TRUE : FALSE);
+}
+
+static inline gboolean tepui_inspector_get_show_sidebar(GtkWidget *sv) {
+    if (!sv || !ADW_IS_OVERLAY_SPLIT_VIEW(sv)) return FALSE;
+    return adw_overlay_split_view_get_show_sidebar(ADW_OVERLAY_SPLIT_VIEW(sv));
+}
+
+// 6. SwipeActions -> Horizontal row + hover-revealed flat GtkRevealer
+static inline void tepui_apply_flat_to_buttons_recursive(GtkWidget *w) {
+    if (!w) return;
+    if (GTK_IS_BUTTON(w)) {
+        gtk_widget_add_css_class(w, "flat");
+    }
+    GtkWidget *child = gtk_widget_get_first_child(w);
+    while (child) {
+        tepui_apply_flat_to_buttons_recursive(child);
+        child = gtk_widget_get_next_sibling(child);
+    }
+}
+
+static inline void tepui_swipe_motion_enter(GtkEventControllerMotion *ctrl, double x, double y, gpointer user_data) {
+    (void)ctrl; (void)x; (void)y;
+    GtkWidget *rev = (GtkWidget *)user_data;
+    if (rev && GTK_IS_REVEALER(rev)) {
+        gtk_revealer_set_reveal_child(GTK_REVEALER(rev), TRUE);
+    }
+}
+
+static inline void tepui_swipe_motion_leave(GtkEventControllerMotion *ctrl, gpointer user_data) {
+    (void)ctrl;
+    GtkWidget *rev = (GtkWidget *)user_data;
+    if (rev && GTK_IS_REVEALER(rev)) {
+        gtk_revealer_set_reveal_child(GTK_REVEALER(rev), FALSE);
+    }
+}
+
+static inline void tepui_swipe_actions_configure(
+    GtkWidget *outer_box,
+    GtkWidget *content,
+    GtkWidget *actions_widget,
+    gboolean is_leading
+) {
+    if (!outer_box || !GTK_IS_BOX(outer_box)) return;
+    GtkWidget *rev = (GtkWidget *)g_object_get_data(G_OBJECT(outer_box), "tepui-swipe-revealer");
+    if (!rev) {
+        rev = gtk_revealer_new();
+        gtk_revealer_set_transition_duration(GTK_REVEALER(rev), 160);
+        gtk_revealer_set_reveal_child(GTK_REVEALER(rev), FALSE);
+        g_object_set_data(G_OBJECT(outer_box), "tepui-swipe-revealer", rev);
+        GtkEventController *motion = gtk_event_controller_motion_new();
+        g_signal_connect(motion, "enter", G_CALLBACK(tepui_swipe_motion_enter), rev);
+        g_signal_connect(motion, "leave", G_CALLBACK(tepui_swipe_motion_leave), rev);
+        gtk_widget_add_controller(outer_box, motion);
+    }
+    gtk_revealer_set_transition_type(
+        GTK_REVEALER(rev),
+        is_leading ? GTK_REVEALER_TRANSITION_TYPE_SLIDE_RIGHT : GTK_REVEALER_TRANSITION_TYPE_SLIDE_LEFT
+    );
+    if (actions_widget) {
+        g_object_ref(actions_widget);
+        if (gtk_revealer_get_child(GTK_REVEALER(rev)) != actions_widget) {
+            tepui_detach_from_parent(actions_widget);
+            gtk_revealer_set_child(GTK_REVEALER(rev), actions_widget);
+        }
+        tepui_apply_flat_to_buttons_recursive(actions_widget);
+        g_object_unref(actions_widget);
+    } else {
+        gtk_revealer_set_child(GTK_REVEALER(rev), NULL);
+    }
+    if (content) {
+        gtk_widget_set_hexpand(content, TRUE);
+    }
+    GtkWidget *ordered[2];
+    int n = 0;
+    if (is_leading) {
+        ordered[n++] = rev;
+        if (content) ordered[n++] = content;
+    } else {
+        if (content) ordered[n++] = content;
+        ordered[n++] = rev;
+    }
+    g_object_ref(rev);
+    if (content) g_object_ref(content);
+    tepui_box_clear_and_append(outer_box, ordered, n);
+    if (content) g_object_unref(content);
+    g_object_unref(rev);
+}
+
+// 7. TextEditor -> Framed GtkScrolledWindow + word-wrapping padded GtkTextView
+static inline GtkWidget *tepui_text_editor_new(void) {
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_has_frame(GTK_SCROLLED_WINDOW(sw), TRUE);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(sw), 96);
+    gtk_widget_set_hexpand(sw, TRUE);
+    gtk_widget_set_vexpand(sw, TRUE);
+    gtk_widget_add_css_class(sw, "tepui-text-editor");
+
+    GtkWidget *tv = gtk_text_view_new();
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(tv), GTK_WRAP_WORD_CHAR);
+    gtk_text_view_set_top_margin(GTK_TEXT_VIEW(tv), 8);
+    gtk_text_view_set_bottom_margin(GTK_TEXT_VIEW(tv), 8);
+    gtk_text_view_set_left_margin(GTK_TEXT_VIEW(tv), 10);
+    gtk_text_view_set_right_margin(GTK_TEXT_VIEW(tv), 10);
+    gtk_widget_set_hexpand(tv, TRUE);
+    gtk_widget_set_vexpand(tv, TRUE);
+
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), tv);
+    g_object_set_data(G_OBJECT(sw), "tepui-text-view", tv);
+    return sw;
+}
+
+static inline GtkWidget *tepui_text_editor_get_view(GtkWidget *editor) {
+    if (!editor) return NULL;
+    if (GTK_IS_TEXT_VIEW(editor)) return editor;
+    return (GtkWidget *)g_object_get_data(G_OBJECT(editor), "tepui-text-view");
+}
+
+// 8. GroupBox -> Native .card vertical GtkBox with .heading title or customLabel
+static inline GtkWidget *tepui_group_box_new(void) {
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_add_css_class(box, "card");
+    gtk_widget_add_css_class(box, "tepui-group-box");
+    gtk_widget_set_hexpand(box, TRUE);
+    return box;
+}
+
+static inline void tepui_group_box_configure(
+    GtkWidget *box,
+    const char *title,
+    GtkWidget *custom_label,
+    GtkWidget *content
+) {
+    if (!box || !GTK_IS_BOX(box)) return;
+    GtkWidget *title_lbl = (GtkWidget *)g_object_get_data(G_OBJECT(box), "tepui-group-title");
+    GtkWidget *items[3];
+    int n = 0;
+    if (custom_label) {
+        g_object_ref(custom_label);
+        items[n++] = custom_label;
+    } else if (title && title[0] != '\0') {
+        if (!title_lbl) {
+            title_lbl = gtk_label_new(title);
+            gtk_widget_add_css_class(title_lbl, "heading");
+            gtk_label_set_xalign(GTK_LABEL(title_lbl), 0.0f);
+            g_object_ref_sink(title_lbl);
+            g_object_set_data_full(G_OBJECT(box), "tepui-group-title", title_lbl, g_object_unref);
+        } else {
+            gtk_label_set_text(GTK_LABEL(title_lbl), title);
+        }
+        items[n++] = title_lbl;
+    }
+    if (content) {
+        g_object_ref(content);
+        items[n++] = content;
+    }
+    tepui_box_clear_and_append(box, items, n);
+    if (custom_label) g_object_unref(custom_label);
+    if (content) g_object_unref(content);
+}
+
+// 9. DisclosureGroup custom label widget helper
+static inline void tepui_expander_set_label_widget(GtkWidget *expander, GtkWidget *label_widget) {
+    if (!expander || !GTK_IS_EXPANDER(expander)) return;
+    if (label_widget) {
+        g_object_ref(label_widget);
+        if (gtk_expander_get_label_widget(GTK_EXPANDER(expander)) != label_widget) {
+            tepui_detach_from_parent(label_widget);
+            gtk_expander_set_label_widget(GTK_EXPANDER(expander), label_widget);
+        }
+        g_object_unref(label_widget);
+    } else {
+        gtk_expander_set_label_widget(GTK_EXPANDER(expander), NULL);
+    }
+}
+
+// 10. Picker -> AdwToggleGroup (segmented) & Labeled Row wrapper
+static inline void tepui_on_toggle_group_active_changed(GObject *obj, GParamSpec *pspec, gpointer user_data) {
+    (void)pspec;
+    tepui_tab_select_closure *c = (tepui_tab_select_closure *)user_data;
+    if (!c || !c->fn) return;
+    if (GPOINTER_TO_INT(g_object_get_data(obj, "tepui-syncing-toggle-group")) != 0) return;
+    guint active = adw_toggle_group_get_active(ADW_TOGGLE_GROUP(obj));
+    if (active != GTK_INVALID_LIST_POSITION) {
+        c->fn(c->ctx, (int)active);
+    }
+}
+
+static inline GtkWidget *tepui_toggle_group_new(void) {
+    return adw_toggle_group_new();
+}
+
+static inline void tepui_toggle_group_configure(
+    GtkWidget *group,
+    const char *const *options,
+    int count,
+    int selected,
+    tepui_int_fn fn,
+    void *ctx
+) {
+    if (!group || !ADW_IS_TOGGLE_GROUP(group)) return;
+    if (fn && g_object_get_data(G_OBJECT(group), "tepui-tg-connected") == NULL) {
+        tepui_tab_select_closure *c = (tepui_tab_select_closure *)malloc(sizeof(tepui_tab_select_closure));
+        if (c) {
+            c->fn = fn;
+            c->ctx = ctx;
+            g_signal_connect_data(
+                G_OBJECT(group),
+                "notify::active",
+                G_CALLBACK(tepui_on_toggle_group_active_changed),
+                c,
+                tepui_free_closure,
+                (GConnectFlags)0
+            );
+            g_object_set_data(G_OBJECT(group), "tepui-tg-connected", GINT_TO_POINTER(1));
+        }
+    }
+    g_object_set_data(G_OBJECT(group), "tepui-syncing-toggle-group", GINT_TO_POINTER(1));
+    adw_toggle_group_remove_all(ADW_TOGGLE_GROUP(group));
+    for (int i = 0; i < count; i++) {
+        AdwToggle *t = adw_toggle_new();
+        adw_toggle_set_label(t, (options && options[i]) ? options[i] : "");
+        adw_toggle_group_add(ADW_TOGGLE_GROUP(group), t);
+    }
+    if (count > 0 && selected >= 0 && selected < count) {
+        adw_toggle_group_set_active(ADW_TOGGLE_GROUP(group), (guint)selected);
+    }
+    g_object_set_data(G_OBJECT(group), "tepui-syncing-toggle-group", GINT_TO_POINTER(0));
+}
+
+static inline void tepui_toggle_group_set_active(GtkWidget *group, int index) {
+    if (!group || !ADW_IS_TOGGLE_GROUP(group) || index < 0) return;
+    adw_toggle_group_set_active(ADW_TOGGLE_GROUP(group), (guint)index);
+}
+
+static inline int tepui_toggle_group_get_count(GtkWidget *group) {
+    if (!group || !ADW_IS_TOGGLE_GROUP(group)) return 0;
+    return (int)adw_toggle_group_get_n_toggles(ADW_TOGGLE_GROUP(group));
+}
+
+// 11. DatePicker -> Compact labeled GtkMenuButton + GtkPopover(GtkCalendar + Time SpinButtons)
+typedef struct {
+    tepui_double_fn fn;
+    void *ctx;
+    GtkWidget *root_box;
+} tepui_date_picker_closure;
+
+static inline double tepui_date_picker_compute_unix(GtkWidget *root_box) {
+    if (!root_box) return 0.0;
+    GtkWidget *cal = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-calendar");
+    GtkWidget *hour_spin = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-hour");
+    GtkWidget *min_spin = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-minute");
+    GDateTime *cal_dt = cal ? gtk_calendar_get_date(GTK_CALENDAR(cal)) : g_date_time_new_now_local();
+    int year = g_date_time_get_year(cal_dt);
+    int month = g_date_time_get_month(cal_dt);
+    int day = g_date_time_get_day_of_month(cal_dt);
+    int hour = hour_spin ? gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(hour_spin)) : 0;
+    int minute = min_spin ? gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(min_spin)) : 0;
+    g_date_time_unref(cal_dt);
+    GDateTime *combined = g_date_time_new_local(year, month, day, hour, minute, 0.0);
+    if (!combined) return 0.0;
+    double ts = (double)g_date_time_to_unix(combined);
+    g_date_time_unref(combined);
+    return ts;
+}
+
+static inline void tepui_date_picker_refresh_button_label(GtkWidget *root_box) {
+    if (!root_box) return;
+    GtkWidget *menu_btn = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-button");
+    GtkWidget *cal = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-calendar");
+    GtkWidget *hour_spin = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-hour");
+    GtkWidget *min_spin = (GtkWidget *)g_object_get_data(G_OBJECT(root_box), "tepui-dp-minute");
+    gboolean show_date = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(root_box), "tepui-dp-show-date")) != 0;
+    gboolean show_time = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(root_box), "tepui-dp-show-time")) != 0;
+    if (!menu_btn || !cal) return;
+    GDateTime *cal_dt = gtk_calendar_get_date(GTK_CALENDAR(cal));
+    int year = g_date_time_get_year(cal_dt);
+    int month = g_date_time_get_month(cal_dt);
+    int day = g_date_time_get_day_of_month(cal_dt);
+    g_date_time_unref(cal_dt);
+    int hour = hour_spin ? gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(hour_spin)) : 0;
+    int minute = min_spin ? gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(min_spin)) : 0;
+    char buf[64];
+    if (show_date && show_time) {
+        snprintf(buf, sizeof(buf), "%04d-%02d-%02d %02d:%02d", year, month, day, hour, minute);
+    } else if (show_time) {
+        snprintf(buf, sizeof(buf), "%02d:%02d", hour, minute);
+    } else {
+        snprintf(buf, sizeof(buf), "%04d-%02d-%02d", year, month, day);
+    }
+    gtk_menu_button_set_label(GTK_MENU_BUTTON(menu_btn), buf);
+}
+
+static inline void tepui_on_date_picker_changed(GtkWidget *widget, gpointer user_data) {
+    (void)widget;
+    tepui_date_picker_closure *c = (tepui_date_picker_closure *)user_data;
+    if (!c || !c->root_box) return;
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(c->root_box), "tepui-dp-syncing")) != 0) return;
+    tepui_date_picker_refresh_button_label(c->root_box);
+    if (c->fn) {
+        c->fn(c->ctx, tepui_date_picker_compute_unix(c->root_box));
+    }
+}
+
+static inline GtkWidget *tepui_date_picker_new(void) {
+    GtkWidget *root = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_widget_set_hexpand(root, TRUE);
+    GtkWidget *title_lbl = gtk_label_new("");
+    gtk_label_set_xalign(GTK_LABEL(title_lbl), 0.0f);
+    gtk_widget_set_hexpand(title_lbl, TRUE);
+    GtkWidget *menu_btn = gtk_menu_button_new();
+    gtk_menu_button_set_label(GTK_MENU_BUTTON(menu_btn), "Select Date");
+    GtkWidget *pop = gtk_popover_new();
+    GtkWidget *pop_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_set_margin_top(pop_box, 8);
+    gtk_widget_set_margin_bottom(pop_box, 8);
+    gtk_widget_set_margin_start(pop_box, 8);
+    gtk_widget_set_margin_end(pop_box, 8);
+    GtkWidget *cal = gtk_calendar_new();
+    GtkWidget *time_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtk_widget_set_halign(time_box, GTK_ALIGN_CENTER);
+    GtkWidget *hour_spin = gtk_spin_button_new_with_range(0, 23, 1);
+    gtk_spin_button_set_wrap(GTK_SPIN_BUTTON(hour_spin), TRUE);
+    GtkWidget *colon_lbl = gtk_label_new(":");
+    GtkWidget *min_spin = gtk_spin_button_new_with_range(0, 59, 1);
+    gtk_spin_button_set_wrap(GTK_SPIN_BUTTON(min_spin), TRUE);
+    gtk_box_append(GTK_BOX(time_box), hour_spin);
+    gtk_box_append(GTK_BOX(time_box), colon_lbl);
+    gtk_box_append(GTK_BOX(time_box), min_spin);
+    gtk_box_append(GTK_BOX(pop_box), cal);
+    gtk_box_append(GTK_BOX(pop_box), time_box);
+    gtk_popover_set_child(GTK_POPOVER(pop), pop_box);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu_btn), pop);
+
+    gtk_box_append(GTK_BOX(root), title_lbl);
+    gtk_box_append(GTK_BOX(root), menu_btn);
+
+    g_object_set_data(G_OBJECT(root), "tepui-dp-label", title_lbl);
+    g_object_set_data(G_OBJECT(root), "tepui-dp-button", menu_btn);
+    g_object_set_data(G_OBJECT(root), "tepui-dp-calendar", cal);
+    g_object_set_data(G_OBJECT(root), "tepui-dp-time-box", time_box);
+    g_object_set_data(G_OBJECT(root), "tepui-dp-hour", hour_spin);
+    g_object_set_data(G_OBJECT(root), "tepui-dp-minute", min_spin);
+    g_object_set_data(G_OBJECT(root), "tepui-dp-show-date", GINT_TO_POINTER(1));
+    g_object_set_data(G_OBJECT(root), "tepui-dp-show-time", GINT_TO_POINTER(0));
+    return root;
+}
+
+static inline void tepui_date_picker_configure(
+    GtkWidget *root,
+    const char *title,
+    double unix_time,
+    gboolean show_date,
+    gboolean show_time
+) {
+    if (!root) return;
+    GtkWidget *lbl = (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-dp-label");
+    GtkWidget *cal = (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-dp-calendar");
+    GtkWidget *time_box = (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-dp-time-box");
+    GtkWidget *hour_spin = (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-dp-hour");
+    GtkWidget *min_spin = (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-dp-minute");
+    if (lbl) {
+        gtk_label_set_text(GTK_LABEL(lbl), title ? title : "");
+        gtk_widget_set_visible(lbl, (title && title[0] != '\0') ? TRUE : FALSE);
+    }
+    if (cal) gtk_widget_set_visible(cal, show_date ? TRUE : FALSE);
+    if (time_box) gtk_widget_set_visible(time_box, show_time ? TRUE : FALSE);
+    g_object_set_data(G_OBJECT(root), "tepui-dp-show-date", GINT_TO_POINTER(show_date ? 1 : 0));
+    g_object_set_data(G_OBJECT(root), "tepui-dp-show-time", GINT_TO_POINTER(show_time ? 1 : 0));
+
+    g_object_set_data(G_OBJECT(root), "tepui-dp-syncing", GINT_TO_POINTER(1));
+    GDateTime *dt = g_date_time_new_from_unix_local((gint64)unix_time);
+    if (dt) {
+        if (cal) gtk_calendar_select_day(GTK_CALENDAR(cal), dt);
+        if (hour_spin) gtk_spin_button_set_value(GTK_SPIN_BUTTON(hour_spin), (double)g_date_time_get_hour(dt));
+        if (min_spin) gtk_spin_button_set_value(GTK_SPIN_BUTTON(min_spin), (double)g_date_time_get_minute(dt));
+        g_date_time_unref(dt);
+    }
+    tepui_date_picker_refresh_button_label(root);
+    g_object_set_data(G_OBJECT(root), "tepui-dp-syncing", GINT_TO_POINTER(0));
+}
+
+static inline void tepui_date_picker_connect_changed(GtkWidget *root, tepui_double_fn fn, void *ctx) {
+    if (!root || !fn) return;
+    if (g_object_get_data(G_OBJECT(root), "tepui-dp-connected") != NULL) return;
+    GtkWidget *cal = (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-dp-calendar");
+    GtkWidget *hour_spin = (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-dp-hour");
+    GtkWidget *min_spin = (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-dp-minute");
+    if (cal) {
+        tepui_date_picker_closure *c = (tepui_date_picker_closure *)malloc(sizeof(tepui_date_picker_closure));
+        if (c) {
+            c->fn = fn; c->ctx = ctx; c->root_box = root;
+            g_signal_connect_data(G_OBJECT(cal), "day-selected", G_CALLBACK(tepui_on_date_picker_changed), c, tepui_free_closure, (GConnectFlags)0);
+        }
+    }
+    if (hour_spin) {
+        tepui_date_picker_closure *c = (tepui_date_picker_closure *)malloc(sizeof(tepui_date_picker_closure));
+        if (c) {
+            c->fn = fn; c->ctx = ctx; c->root_box = root;
+            g_signal_connect_data(G_OBJECT(hour_spin), "value-changed", G_CALLBACK(tepui_on_date_picker_changed), c, tepui_free_closure, (GConnectFlags)0);
+        }
+    }
+    if (min_spin) {
+        tepui_date_picker_closure *c = (tepui_date_picker_closure *)malloc(sizeof(tepui_date_picker_closure));
+        if (c) {
+            c->fn = fn; c->ctx = ctx; c->root_box = root;
+            g_signal_connect_data(G_OBJECT(min_spin), "value-changed", G_CALLBACK(tepui_on_date_picker_changed), c, tepui_free_closure, (GConnectFlags)0);
+        }
+    }
+    g_object_set_data(G_OBJECT(root), "tepui-dp-connected", GINT_TO_POINTER(1));
+}
+
+static inline const char *tepui_date_picker_get_button_label(GtkWidget *root) {
+    if (!root) return "";
+    GtkWidget *menu_btn = (GtkWidget *)g_object_get_data(G_OBJECT(root), "tepui-dp-button");
+    if (!menu_btn || !GTK_IS_MENU_BUTTON(menu_btn)) return "";
+    const char *lbl = gtk_menu_button_get_label(GTK_MENU_BUTTON(menu_btn));
+    return lbl ? lbl : "";
+}
+
+// 12. SecureField peek icon + placeholder + activate
+static inline void tepui_password_entry_configure(GtkWidget *entry, const char *placeholder) {
+    if (!entry || !GTK_IS_PASSWORD_ENTRY(entry)) return;
+    gtk_password_entry_set_show_peek_icon(GTK_PASSWORD_ENTRY(entry), TRUE);
+    g_object_set(G_OBJECT(entry), "placeholder-text", placeholder ? placeholder : "", NULL);
+}
+
+static inline gboolean tepui_password_entry_has_peek_icon(GtkWidget *entry) {
+    if (!entry || !GTK_IS_PASSWORD_ENTRY(entry)) return FALSE;
+    return gtk_password_entry_get_show_peek_icon(GTK_PASSWORD_ENTRY(entry));
+}
+
+// 13. Orientable Divider helper
+static inline void tepui_orientable_set_vertical(GtkWidget *w, gboolean is_vertical) {
+    if (!w || !GTK_IS_ORIENTABLE(w)) return;
+    gtk_orientable_set_orientation(
+        GTK_ORIENTABLE(w),
+        is_vertical ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL
+    );
+}
+
+// 14. Freedesktop Icon Theme probe
+static inline gboolean tepui_icon_theme_has_icon(const char *icon_name) {
+    if (!icon_name || icon_name[0] == '\0') return FALSE;
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return FALSE;
+    GtkIconTheme *theme = gtk_icon_theme_get_for_display(display);
+    if (!theme) return FALSE;
+    return gtk_icon_theme_has_icon(theme, icon_name);
+}
+
+// 15. Dark-Mode & PangoCairo Canvas helpers
+static inline gboolean tepui_is_dark_mode(void) {
+    AdwStyleManager *sm = adw_style_manager_get_default();
+    return sm ? adw_style_manager_get_dark(sm) : FALSE;
+}
+
+static inline void tepui_widget_get_fg_rgba(GtkWidget *w, double *r, double *g, double *b, double *a) {
+    GdkRGBA rgba = { 0.12, 0.12, 0.12, 1.0 };
+    if (w) {
+        gtk_widget_get_color(w, &rgba);
+    } else if (tepui_is_dark_mode()) {
+        rgba.red = 1.0; rgba.green = 1.0; rgba.blue = 1.0; rgba.alpha = 1.0;
+    }
+    if (r) *r = rgba.red;
+    if (g) *g = rgba.green;
+    if (b) *b = rgba.blue;
+    if (a) *a = rgba.alpha;
+}
+
+static inline void tepui_cairo_draw_pango_text(
+    GtkWidget *w,
+    cairo_t *cr,
+    const char *text,
+    double x,
+    double y,
+    double font_size
+) {
+    if (!cr || !text || text[0] == '\0') return;
+    PangoLayout *layout = pango_cairo_create_layout(cr);
+    if (!layout) {
+        tepui_cairo_draw_text(cr, text, x, y, font_size);
+        return;
+    }
+    PangoFontDescription *desc = NULL;
+    if (w) {
+        PangoContext *pctx = gtk_widget_get_pango_context(w);
+        if (pctx) {
+            const PangoFontDescription *base = pango_context_get_font_description(pctx);
+            if (base) desc = pango_font_description_copy(base);
+        }
+    }
+    if (!desc) {
+        desc = pango_font_description_from_string("Sans 11");
+    }
+    if (font_size > 0.0) {
+        pango_font_description_set_absolute_size(desc, font_size * PANGO_SCALE);
+    }
+    pango_layout_set_font_description(layout, desc);
+    pango_layout_set_text(layout, text, -1);
+    cairo_save(cr);
+    cairo_move_to(cr, x, y);
+    pango_cairo_show_layout(cr, layout);
+    cairo_restore(cr);
+    pango_font_description_free(desc);
+    g_object_unref(layout);
+}
+
+static inline void tepui_cairo_set_dash(cairo_t *cr, const double *dashes, int count, double offset) {
+    if (!cr) return;
+    if (dashes && count > 0) {
+        cairo_set_dash(cr, dashes, count, offset);
+    } else {
+        cairo_set_dash(cr, NULL, 0, 0.0);
+    }
+}
+
+static inline void tepui_cairo_arc_dir(
+    cairo_t *cr,
+    double cx,
+    double cy,
+    double r,
+    double a1,
+    double a2,
+    gboolean clockwise
+) {
+    if (!cr) return;
+    if (clockwise) {
+        cairo_arc(cr, cx, cy, r, a1, a2);
+    } else {
+        cairo_arc_negative(cr, cx, cy, r, a1, a2);
+    }
 }
 
 #endif // TEPUI_CGTK4_ADWAITA_SHIM_H
