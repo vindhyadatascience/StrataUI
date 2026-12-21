@@ -459,6 +459,26 @@ public sealed partial class TepWinUIRenderer
         RootElementChanged?.Invoke(CurrentRootElement);
     }
 
+    /// <summary>
+    /// .onGeometryChange, GeometryReader and measured custom layouts: reports each new laid-out
+    /// size once layout settles. Sending from inside the layout pass would apply the resulting
+    /// batch mid-layout.
+    /// </summary>
+    private void ReportLaidOutSize(FrameworkElement element, ulong handle)
+    {
+        var reported = Size.Empty;
+        element.SizeChanged += (_, e) =>
+        {
+            var size = new Size(Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
+            if (size == reported) return;
+            reported = size;
+            element.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (reported == size) _events.SendSizeChanged(handle, size.Width, size.Height);
+            });
+        };
+    }
+
     private UIElement CreateNativeElement(TepWinUIWidgetNode node)
     {
         var handle = node.Handle;
@@ -834,7 +854,9 @@ public sealed partial class TepWinUIRenderer
 
             case "zStack":
                 // Grid children share one cell, so they overlay back-to-front like a ZStack.
-                return new Grid();
+                var zStack = new Grid();
+                if (node.GestureKind == "geometry") ReportLaidOutSize(zStack, handle); // a measured custom Layout
+                return zStack;
 
             case "group":
             {
@@ -959,20 +981,8 @@ public sealed partial class TepWinUIRenderer
                 }
                 if (node.GestureKind == "geometry")
                 {
-                    // .onGeometryChange: report each new laid-out size once layout settles. Sending
-                    // from inside the layout pass would apply the resulting batch mid-layout.
                     var geometryHost = new Grid();
-                    var reported = Size.Empty;
-                    geometryHost.SizeChanged += (_, e) =>
-                    {
-                        var size = new Size(Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
-                        if (size == reported) return;
-                        reported = size;
-                        geometryHost.DispatcherQueue.TryEnqueue(() =>
-                        {
-                            if (reported == size) _events.SendSizeChanged(handle, size.Width, size.Height);
-                        });
-                    };
+                    ReportLaidOutSize(geometryHost, handle);
                     return geometryHost;
                 }
                 if (node.GestureKind == "keyPress")
