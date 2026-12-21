@@ -148,7 +148,7 @@ public struct OnAppearView<Content: View>: _BuiltinView {
             parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
-        if !node.hasAppeared {
+        if !reconciler.isMeasurementProbe && !node.hasAppeared {
             node.hasAppeared = true
             action()
         }
@@ -168,7 +168,7 @@ public struct OnDisappearView<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        node.onDisappear = action
+        node.onDisappear = reconciler.isMeasurementProbe ? nil : action
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -209,6 +209,7 @@ public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
         )
         reconciler.replaceChildren(of: node, with: [childNode])
 
+        guard !reconciler.isMeasurementProbe else { return }
         if let previous = node.previousObservedValue as? Value {
             if previous != value {
                 node.previousObservedValue = value

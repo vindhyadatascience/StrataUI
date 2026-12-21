@@ -1279,4 +1279,53 @@ class TepComposeConformanceTest {
         composeRule.waitForIdle()
         assertTrue("Footer button in VStack with fillMaxHeight sibling should remain clickable", bridge.clicks.contains(6L))
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1080dp-h720dp-mdpi")
+    fun outerPaddingFixedFrameGradientZStackAndUnboundedLayoutMeasureSlot() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 8.0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "shape", "shapeKind": "circle", "width": 8.0, "height": 8.0, "padding": { "top": 6.0, "leading": 6.0, "bottom": 6.0, "trailing": 6.0 }, "paddingInsideFrame": false, "accessibilityIdentifier": "dot.outerPadding" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "zStack", "width": 64.0, "height": 64.0 } },
+                { "op": "create", "handle": 4, "widget": { "kind": "linearGradient", "gradientStops": [ { "color": { "r": 0.2, "g": 0.3, "b": 0.8, "a": 1.0 }, "location": 0.0 }, { "color": { "r": 0.6, "g": 0.2, "b": 0.7, "a": 1.0 }, "location": 1.0 } ], "accessibilityIdentifier": "zstack.gradient" } },
+                { "op": "create", "handle": 5, "widget": { "kind": "text", "text": "M" } },
+                { "op": "setChildren", "handle": 3, "children": [4, 5] },
+                { "op": "create", "handle": 6, "widget": { "kind": "zStack", "gestureKind": "geometry", "width": 300.0, "height": 40.0 } },
+                { "op": "create", "handle": 7, "widget": { "kind": "group", "gestureKind": "geometry", "width": 300.0 } },
+                { "op": "create", "handle": 8, "widget": { "kind": "color", "width": 300.0, "height": 220.0 } },
+                { "op": "setChildren", "handle": 7, "children": [8] },
+                { "op": "setChildren", "handle": 6, "children": [7] },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 6] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dotBounds = composeRule.onNodeWithTag("dot.outerPadding").getUnclippedBoundsInRoot()
+        assertTrue("Dot with outer padding should keep 8dp shape size, got ${dotBounds.right - dotBounds.left}", abs((dotBounds.right - dotBounds.left).value - 8f) <= 2f)
+        assertTrue("Dot height should stay 8dp", abs((dotBounds.bottom - dotBounds.top).value - 8f) <= 2f)
+
+        val gradBounds = composeRule.onNodeWithTag("zstack.gradient").getUnclippedBoundsInRoot()
+        assertTrue("LinearGradient inside framed ZStack should fill 64dp width", abs((gradBounds.right - gradBounds.left).value - 64f) <= 2f)
+        assertTrue("LinearGradient inside framed ZStack should fill 64dp height", abs((gradBounds.bottom - gradBounds.top).value - 64f) <= 2f)
+
+        assertTrue(
+            "Custom layout slot inside 40dp geometry ZStack should still report its true 220dp natural height, got ${bridge.sizeChanges}",
+            bridge.sizeChanges.any { it.first == 7L && abs(it.third - 220.0) <= 2.0 },
+        )
+    }
 }

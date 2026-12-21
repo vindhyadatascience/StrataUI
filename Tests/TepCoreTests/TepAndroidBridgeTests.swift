@@ -1207,6 +1207,26 @@ struct TepAndroidBridgeTests {
         #expect(widgets.contains { $0.offsetX == 20.0 })
         #expect(widgets.contains { $0.offsetX == 320.0 })
     }
+
+    @Test("ViewThatFits candidate probing suppresses onAppear and task side effects")
+    func viewThatFitsProbingSuppressesLifecycleSideEffects() throws {
+        final class ProbeCounter {
+            var appearCount = 0
+        }
+        let counter = ProbeCounter()
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            ViewThatFits(in: .horizontal) {
+                Text("Candidate A")
+                    .onAppear { counter.appearCount += 1 }
+                Text("Candidate B")
+                    .onAppear { counter.appearCount += 10 }
+            }
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        #expect(counter.appearCount == 1)
+    }
     #endif
 
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)

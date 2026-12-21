@@ -8,6 +8,9 @@ public final class Reconciler {
 
     public private(set) var rootNode: ViewNode?
     public private(set) var renderPassCount: Int = 0
+    /// When `true`, lifecycle side effects (`.onAppear`, `.onDisappear`, `.onChange`, `.task`)
+    /// are suppressed because the reconciler is only probing candidate layout metrics.
+    var isMeasurementProbe: Bool = false
 
     private var nextNodeID: UInt64 = 1
     private var nodesByID: [UInt64: ViewNode] = [:]

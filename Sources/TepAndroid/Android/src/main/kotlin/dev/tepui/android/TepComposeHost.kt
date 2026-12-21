@@ -2967,12 +2967,63 @@ private fun TepZStackNode(
                 }
             }
         }
+    } else if (node.gestureKind == "geometry") {
+        // Custom Layout container: honor the container's fitted height while measuring each slot
+        // with unbounded height so growing children always report their true natural height.
+        Layout(
+            content = {
+                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            },
+            modifier = zModifier,
+        ) { measurables, constraints ->
+            val childConstraints = Constraints(
+                minWidth = 0,
+                maxWidth = constraints.maxWidth,
+                minHeight = 0,
+                maxHeight = Constraints.Infinity,
+            )
+            val placeables = measurables.map { it.measure(childConstraints) }
+            val maxW = placeables.maxOfOrNull { it.width } ?: 0
+            val maxH = placeables.maxOfOrNull { it.height } ?: 0
+            val w = maxW.coerceIn(constraints.minWidth, constraints.maxWidth)
+            val h = maxH.coerceIn(constraints.minHeight, constraints.maxHeight)
+            layout(w, h) {
+                val containerSize = IntSize(w, h)
+                for (placeable in placeables) {
+                    val offset = zAlignment.align(
+                        size = IntSize(placeable.width, placeable.height),
+                        space = containerSize,
+                        layoutDirection = layoutDirection,
+                    )
+                    placeable.placeRelative(offset)
+                }
+            }
+        }
     } else {
+        val greedyKinds = setOf("color", "linearGradient", "radialGradient", "shape")
+        val hasGreedyContainerSize = node.widthDp != null || node.heightDp != null || node.fillMaxWidth || node.fillMaxHeight
+        val hasNonGreedyChild = node.children.any { id -> store.nodes[id]?.kind !in greedyKinds }
         Box(
             modifier = zModifier,
             contentAlignment = zAlignment,
         ) {
-            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            node.children.forEach { child ->
+                val childNode = store.nodes[child]
+                val shouldMatchParent = (hasGreedyContainerSize || hasNonGreedyChild) &&
+                    childNode?.kind in greedyKinds &&
+                    childNode?.widthDp == null &&
+                    childNode?.heightDp == null
+                if (shouldMatchParent) {
+                    Box(
+                        modifier = Modifier.matchParentSize(),
+                        propagateMinConstraints = true,
+                    ) {
+                        TepRenderNode(child, store, bridge)
+                    }
+                } else {
+                    TepRenderNode(child, store, bridge)
+                }
+            }
         }
     }
 }
@@ -3460,6 +3511,22 @@ private fun Modifier.applyTepWidgetModifiers(
     skipBoxShadow: Boolean = false,
 ): Modifier = with(node) {
     var mod: Modifier = this@applyTepWidgetModifiers
+    fun applyPadding(m: Modifier): Modifier {
+        val p = padding ?: return m
+        return m.padding(
+            start = p.leading.dp,
+            top = p.top.dp,
+            end = p.trailing.dp,
+            bottom = p.bottom.dp,
+        )
+    }
+    val paddingOutsideFixedFrame = padding != null &&
+        !paddingInsideFrame &&
+        !paddingInsideBackground &&
+        (widthDp != null || heightDp != null)
+    if (paddingOutsideFixedFrame) {
+        mod = applyPadding(mod)
+    }
     if (fillMaxWidth) {
         mod = mod.fillMaxWidth()
     }
@@ -3491,10 +3558,10 @@ private fun Modifier.applyTepWidgetModifiers(
         )
     }
     if (fixedSizeHorizontal) {
-        mod = mod.wrapContentWidth(unbounded = true)
+        mod = mod.wrapContentWidth(align = Alignment.Start, unbounded = true)
     }
     if (fixedSizeVertical) {
-        mod = mod.wrapContentHeight(unbounded = true)
+        mod = mod.wrapContentHeight(align = Alignment.Top, unbounded = true)
     }
     fun applyDecorations(m: Modifier): Modifier {
         var decorated = m
@@ -3535,15 +3602,6 @@ private fun Modifier.applyTepWidgetModifiers(
         }
         return decorated
     }
-    fun applyPadding(m: Modifier): Modifier {
-        val p = padding ?: return m
-        return m.padding(
-            start = p.leading.dp,
-            top = p.top.dp,
-            end = p.trailing.dp,
-            bottom = p.bottom.dp,
-        )
-    }
     fun applySemantics(m: Modifier): Modifier = when {
         accessibilityHidden -> m.clearAndSetSemantics {}
         accessibilityLabel != null || accessibilityHint != null || accessibilityValue != null || accessibilityIdentifier != null -> {
@@ -3556,10 +3614,10 @@ private fun Modifier.applyTepWidgetModifiers(
         }
         else -> m
     }
-    mod = if (paddingInsideBackground || paddingInsideFrame) {
-        applyPadding(applySemantics(applyDecorations(mod)))
-    } else {
-        applySemantics(applyDecorations(applyPadding(mod)))
+    mod = when {
+        paddingOutsideFixedFrame -> applySemantics(applyDecorations(mod))
+        paddingInsideBackground || paddingInsideFrame -> applyPadding(applySemantics(applyDecorations(mod)))
+        else -> applySemantics(applyDecorations(applyPadding(mod)))
     }
     if (offsetXDp != null || offsetYDp != null) {
         mod = mod.offset(x = (offsetXDp ?: 0f).dp, y = (offsetYDp ?: 0f).dp)

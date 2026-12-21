@@ -81,6 +81,7 @@ public final class TepAndroidSessionRegistry {
         do {
             TepUIThread.drainMainQueue()
             try session.backend.applyInboundEventJSON(data)
+            TepUIThread.drainMainQueue()
             session.reconciler.flushIfNeeded()
             let diffData = try session.backend.drainEncodedBatchJSON()
             return String(data: diffData, encoding: .utf8)

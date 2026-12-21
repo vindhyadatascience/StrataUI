@@ -1316,6 +1316,8 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
         for (idx, candidate) in candidates.enumerated() {
             let probeBackend = MockBackend(autoFlush: true)
             let probeReconciler = Reconciler(backend: probeBackend)
+            probeReconciler.isMeasurementProbe = true
+            defer { probeReconciler.unmount() }
             probeReconciler.mount(EnvironmentModifierView(content: candidate) { $0 = environment })
             let ideal: LayoutSize
             if let rootHandle = probeBackend.rootHandle {
