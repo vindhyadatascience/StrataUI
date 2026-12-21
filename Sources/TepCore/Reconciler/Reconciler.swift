@@ -507,6 +507,7 @@ public struct ModifierContext {
     public var onSubmit: (@MainActor () -> Void)?
     public var isBold: Bool?
     public var isItalic: Bool?
+    public var isMonospacedDigit: Bool?
     public var lineLimit: Int?
     public var lineSpacing: Double?
     public var textAlignment: TextAlignment?
@@ -581,6 +582,7 @@ public struct ModifierContext {
         if let isFocused { properties.isFocused = isFocused }
         if let isBold { properties.isBold = isBold }
         if let isItalic { properties.isItalic = isItalic }
+        if let isMonospacedDigit { properties.isMonospacedDigit = isMonospacedDigit }
         if let lineLimit { properties.lineLimit = lineLimit }
         if let lineSpacing { properties.lineSpacing = lineSpacing }
         if let textAlignment { properties.textAlignment = textAlignment }

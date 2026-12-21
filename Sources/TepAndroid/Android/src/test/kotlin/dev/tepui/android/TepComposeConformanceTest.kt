@@ -981,4 +981,142 @@ class TepComposeConformanceTest {
         composeRule.waitForIdle()
         assertTrue("RenameButton should emit onClick(5)", bridge.clicks.contains(5L))
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun harmonyWave3TypographyHoistedToolbarPillSearchAndDesktopBounds() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "navigationStack", "navigationTitle": "Inbox", "canGoBack": true } },
+                { "op": "create", "handle": 2, "widget": { "kind": "toolbar" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "button", "title": "Add", "toolbarPlacement": "primaryAction" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "button", "title": "Archive", "toolbarPlacement": "bottomBar" } },
+                { "op": "create", "handle": 5, "widget": { "kind": "searchBar", "text": "hello", "placeholder": "Search messages" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "form" } },
+                { "op": "create", "handle": 7, "widget": { "kind": "section", "title": "General" } },
+                { "op": "create", "handle": 8, "widget": { "kind": "text", "text": "Hero Title", "fontTextStyle": "largeTitle", "fontWeight": "semibold", "isMonospacedDigit": true } },
+                { "op": "create", "handle": 9, "widget": { "kind": "textField", "placeholder": "Standalone input", "accessibilityIdentifier": "field.standalone" } },
+                { "op": "setChildren", "handle": 7, "children": [8, 9] },
+                { "op": "setChildren", "handle": 6, "children": [7] },
+                { "op": "setChildren", "handle": 5, "children": [6] },
+                { "op": "setChildren", "handle": 2, "children": [3, 4, 5] },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Hoisted toolbar items render inside single TopAppBar / BottomAppBar + AutoMirrored Back button
+        composeRule.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Add").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Archive").assertIsDisplayed().performClick()
+        assertTrue("Back click should fire on navigationStack(1)", bridge.clicks.contains(1L))
+        assertTrue("Hoisted trailing action(3) should fire", bridge.clicks.contains(3L))
+        assertTrue("Hoisted bottomBar action(4) should fire", bridge.clicks.contains(4L))
+
+        // Pill SearchBar clear button emits empty query
+        composeRule.onNodeWithContentDescription("Clear search").assertIsDisplayed().performClick()
+        assertTrue("Clear search should emit empty text on searchBar(5)", bridge.textChanges.contains(5L to ""))
+
+        // Form/Section + typography + desktop width bound (<= 560dp on 1280dp viewport)
+        composeRule.onNodeWithText("General").assertIsDisplayed()
+        composeRule.onNodeWithText("Hero Title").assertIsDisplayed()
+        val standaloneBounds = composeRule.onNodeWithTag("field.standalone").getUnclippedBoundsInRoot()
+        val standaloneWidth = (standaloneBounds.right - standaloneBounds.left).value
+        assertTrue("Standalone desktop textField width ($standaloneWidth dp) should be <= 564dp", standaloneWidth <= 564f)
+
+        // Typography & FontWeight helper mapping sanity
+        val m3Type = androidx.compose.material3.Typography()
+        assertEquals(m3Type.displaySmall, resolveMaterialTypography("largeTitle", m3Type))
+        assertEquals(m3Type.bodyLarge, resolveMaterialTypography(null, m3Type))
+        assertEquals(androidx.compose.ui.text.font.FontWeight.SemiBold, resolveComposeFontWeight("semibold", false))
+        assertEquals(androidx.compose.ui.text.font.FontWeight.Light, resolveComposeFontWeight("light", false))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun harmonyWave4CanvasChartsColorDialogDateTimeSecureFieldStepperAndSwipeActions() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 8.0 } },
+                { "op": "create", "handle": 2, "widget": {
+                  "kind": "canvas", "width": 240.0, "height": 140.0,
+                  "canvasCommands": [
+                    { "save": {} },
+                    { "clip": { "rect": { "origin": { "x": 0.0, "y": 0.0 }, "size": { "width": 240.0, "height": 140.0 } } } },
+                    { "fill": { "path": [ { "roundedRect": { "_0": { "origin": { "x": 8.0, "y": 20.0 }, "size": { "width": 40.0, "height": 90.0 } }, "cornerRadius": 6.0 } } ], "color": { "red": 0.2, "green": 0.5, "blue": 0.95, "opacity": 1.0 } } },
+                    { "stroke": { "path": [ { "move": { "to": { "x": 10.0, "y": 110.0 } } }, { "quadCurve": { "to": { "x": 120.0, "y": 40.0 }, "control": { "x": 60.0, "y": 20.0 } } }, { "arc": { "center": { "x": 180.0, "y": 70.0 }, "radius": 28.0, "startAngleRadians": 0.0, "endAngleRadians": 3.14159, "clockwise": true } } ], "color": { "red": 0.9, "green": 0.3, "blue": 0.2, "opacity": 1.0 }, "lineWidth": 2.0, "dash": [4.0, 3.0] } },
+                    { "drawText": { "text": "Q1 Sales", "at": { "x": 12.0, "y": 4.0 }, "color": { "semantic": "primary", "red": 0.0, "green": 0.0, "blue": 0.0, "opacity": 1.0 }, "fontSize": 13.0 } },
+                    { "restore": {} }
+                  ]
+                } },
+                { "op": "create", "handle": 3, "widget": { "kind": "colorPicker", "title": "Accent", "isOn": true, "fillColor": { "red": 0.23, "green": 0.51, "blue": 0.96, "opacity": 1.0 } } },
+                { "op": "create", "handle": 4, "widget": { "kind": "datePicker", "title": "Launch", "doubleValue": 1735732800.0, "options": ["date", "hourAndMinute"] } },
+                { "op": "create", "handle": 5, "widget": { "kind": "secureField", "text": "s3cr3t", "placeholder": "Password" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "stepper", "title": "Maxed", "doubleValue": 10.0, "rangeLower": 0.0, "rangeUpper": 10.0, "stepValue": 1.0 } },
+                { "op": "create", "handle": 7, "widget": { "kind": "swipeActions", "subtitle": "trailing" } },
+                { "op": "create", "handle": 8, "widget": { "kind": "text", "text": "Swipeable Row" } },
+                { "op": "create", "handle": 9, "widget": { "kind": "button", "title": "Delete", "buttonRole": "destructive" } },
+                { "op": "setChildren", "handle": 7, "children": [8, 9] },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6, 7] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // ColorPicker dialog opens, shows opacity slider, and emits #AARRGGBB on OK
+        composeRule.onNodeWithText("Accent").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Opacity 100%").assertIsDisplayed()
+        composeRule.onNodeWithText("OK").performClick()
+        composeRule.waitForIdle()
+        assertTrue("ColorPicker should emit hex color on OK", bridge.textChanges.any { it.first == 3L && it.second.startsWith("#") })
+
+        // SecureField visibility eye toggle flips contentDescription
+        composeRule.onNodeWithContentDescription("Show password").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Hide password").assertIsDisplayed()
+
+        // Stepper at rangeUpper disables Increment button
+        composeRule.onNodeWithContentDescription("Increment").assertIsNotEnabled()
+
+        // SwipeActions displays its row content cleanly
+        composeRule.onNodeWithText("Swipeable Row").assertIsDisplayed()
+
+        // DatePicker UTC <-> local day round-trip preserves exact local Y/M/D without off-by-one shift
+        val sampleLocalMs = 1735732800000L
+        val utcMid = localMillisToUtcMidnightMillis(sampleLocalMs)
+        val roundTripped = combineUtcDateWithLocalTime(utcMid, sampleLocalMs)
+        val calBefore = java.util.Calendar.getInstance().apply { timeInMillis = sampleLocalMs }
+        val calAfter = java.util.Calendar.getInstance().apply { timeInMillis = roundTripped }
+        assertEquals(calBefore.get(java.util.Calendar.YEAR), calAfter.get(java.util.Calendar.YEAR))
+        assertEquals(calBefore.get(java.util.Calendar.MONTH), calAfter.get(java.util.Calendar.MONTH))
+        assertEquals(calBefore.get(java.util.Calendar.DAY_OF_MONTH), calAfter.get(java.util.Calendar.DAY_OF_MONTH))
+    }
 }

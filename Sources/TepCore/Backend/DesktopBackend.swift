@@ -200,6 +200,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var tableSelectionMode: String?
     public var isBold: Bool?
     public var isItalic: Bool?
+    public var isMonospacedDigit: Bool?
     public var lineLimit: Int?
     public var lineSpacing: Double?
     public var textAlignment: TextAlignment?
