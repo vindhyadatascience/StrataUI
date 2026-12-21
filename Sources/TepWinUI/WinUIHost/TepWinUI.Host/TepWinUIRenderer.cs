@@ -463,9 +463,20 @@ public sealed partial class TepWinUIRenderer
             var sizing = sizedBy == "last" ? node.SafeChildren[^1] : node.SafeChildren[0];
             return ChildMakesContainerGreedy(node, sizing, horizontal, depth);
         }
+        // A button or menu is as flexible as its label, as in SwiftUI (a full-width label makes a
+        // full-width button).
+        if (LabelOf(node) is ulong label) return IsGreedy(label, horizontal, depth + 1);
         return TransparentContainerKinds.Contains(node.Kind) &&
                node.SafeChildren.Any(c => ChildMakesContainerGreedy(node, c, horizontal, depth));
     }
+
+    /// <summary>The label view of a button, link or custom-label menu (a menu's is its last child).</summary>
+    private static ulong? LabelOf(TepWinUIWidgetNode node) => node.Kind switch
+    {
+        "button" or "navigationLink" when node.SafeChildren.Count > 0 => node.SafeChildren[0],
+        "menu" when string.IsNullOrEmpty(node.Title) && node.SafeChildren.Count >= 2 => node.SafeChildren[^1],
+        _ => null,
+    };
 
     /// <summary>
     /// A Spacer only expands along its stack's axis: an HStack with a Spacer is as wide as offered
@@ -512,11 +523,11 @@ public sealed partial class TepWinUIRenderer
     {
         // A button's label is offered the button's size: one that takes all the width (or
         // height) fills the button, as in SwiftUI, instead of sitting centered at its own size.
-        if (parent.Kind is "button" or "navigationLink" && childHandles.Count > 0 &&
+        if (LabelOf(parent) is ulong labelHandle &&
             TryGetContentElement(parent.Handle, out var labelHostElement) && labelHostElement is ContentControl labelHost)
         {
-            labelHost.HorizontalContentAlignment = IsGreedy(childHandles[0], horizontal: true) ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
-            labelHost.VerticalContentAlignment = IsGreedy(childHandles[0], horizontal: false) ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+            labelHost.HorizontalContentAlignment = IsGreedy(labelHandle, horizontal: true) ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+            labelHost.VerticalContentAlignment = IsGreedy(labelHandle, horizontal: false) ? VerticalAlignment.Stretch : VerticalAlignment.Center;
         }
         var wraps = parent.Kind is "group" or "searchBar" or "contextMenu" or "swipeActions" || IsPresentationKind(parent.Kind); // child fills the wrapper
         // A split view's columns center their content like a window, unless it takes all the space.
@@ -541,7 +552,15 @@ public sealed partial class TepWinUIRenderer
                 if (!_elements.TryGetValue(childHandle, out var childEl) ||
                     !_store.Nodes.TryGetValue(childHandle, out var childNode)) continue;
                 var isSpacer = childNode.Kind == "spacer";
-                TepStackLayoutPanel.SetFlexible(childEl, isSpacer || IsGreedy(childHandle, horizontalStack));
+                var greedyAlongAxis = IsGreedy(childHandle, horizontalStack);
+                TepStackLayoutPanel.SetFlexible(childEl, isSpacer || greedyAlongAxis);
+                // A flexible child fills its share: a control's own default alignment (a Button's
+                // is Left) would otherwise keep it at its natural length inside that share.
+                if (greedyAlongAxis && childEl is FrameworkElement flexibleChild)
+                {
+                    if (horizontalStack) flexibleChild.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    else flexibleChild.VerticalAlignment = VerticalAlignment.Stretch;
+                }
                 TepStackLayoutPanel.SetMinLength(childEl, isSpacer ? childNode.MinLength ?? 0 : 0);
             }
         }
