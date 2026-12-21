@@ -930,7 +930,7 @@ struct GTK4HarnessMain {
         r.check("drawing.canvas-and-gradients", canvases.count >= 3 && r.find(s) { $0.kind == .radialGradient } != nil,
                 "Expected Canvas + AngularGradient + MeshGradient (canvases=\(canvases.count)) and RadialGradient")
         if let firstCanvas = canvases.first, let b = s.bounds(of: firstCanvas) {
-            r.check("drawing.canvas-bounds", b.width >= 150 && b.height >= 40, "Canvas bounds=\(b)")
+            r.check("drawing.canvas-bounds", b.size.width >= 150 && b.size.height >= 40, "Canvas bounds=\(b)")
         } else {
             r.check("drawing.canvas-bounds", false, "Missing Canvas bounds")
         }
@@ -945,7 +945,7 @@ struct GTK4HarnessMain {
         r.check("drawing.layout-modifiers",
                 r.findText(s, "Priority High") != nil &&
                 r.findText(s, "Fits Compact") != nil &&
-                r.find(s) { $0.kind == .text && ($0.properties.text?.hasPrefix("Viewport:") ?? false) } != nil &&
+                r.find(s, matching: { $0.kind == .text && ($0.properties.text?.hasPrefix("Viewport:") ?? false) }) != nil &&
                 r.findText(s, "Relative Box") != nil,
                 "Missing layoutPriority/ViewThatFits/GeometryReader/containerRelativeFrame output")
     }
@@ -964,19 +964,19 @@ struct GTK4HarnessMain {
         }
         r.check("gestures.lifecycle-task", r.findText(s, "Appeared: yes | Task: ready") != nil, "Missing onAppear + .task")
 
-        if let bump = r.find(s) { $0.kind == .button && $0.properties.title == "Bump Observable" } {
+        if let bump = r.find(s, matching: { $0.kind == .button && $0.properties.title == "Bump Observable" }) {
             s.backend.emitNativeClick(for: bump)
             s.pump(ticks: 4)
         }
         r.check("gestures.observable-onchange", r.findText(s, "Observable: 1 | Change: count=1") != nil, "Missing @Observable + .onChange update")
 
-        if let dragHost = r.find(s) { $0.kind == .group && $0.properties.gestureKind == "drag" } {
+        if let dragHost = r.find(s, matching: { $0.kind == .group && $0.properties.gestureKind == "drag" }) {
             s.backend.handleNativeDrag(dragHost, phase: .ended, startX: 0, startY: 0, x: 42, y: 0)
             s.pump(ticks: 4)
         }
         r.check("gestures.drag", r.findText(s, "Drag dx: 42") != nil, "DragGesture did not update Drag dx")
 
-        if let zoomHost = r.find(s) { $0.kind == .group && $0.properties.gestureKind == "magnification" } {
+        if let zoomHost = r.find(s, matching: { $0.kind == .group && $0.properties.gestureKind == "magnification" }) {
             s.backend.handleNativeZoom(zoomHost, phase: .changed, scale: 1.5)
             s.pump(ticks: 4)
         }

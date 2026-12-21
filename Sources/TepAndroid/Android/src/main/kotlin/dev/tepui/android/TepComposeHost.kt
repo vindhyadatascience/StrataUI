@@ -53,12 +53,15 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -68,6 +71,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -146,6 +150,13 @@ fun TepComposeHost(
         val (horizontalRegular, verticalRegular) = resolveWindowSizeClasses(maxWidth.value, maxHeight.value)
         LaunchedEffect(bridge, horizontalRegular, verticalRegular) {
             bridge.setSizeClasses(horizontalRegular, verticalRegular)
+        }
+        val viewportWidthInt = maxWidth.value.toInt()
+        val viewportHeightInt = maxHeight.value.toInt()
+        LaunchedEffect(bridge, viewportWidthInt, viewportHeightInt) {
+            if (viewportWidthInt > 0 && viewportHeightInt > 0) {
+                bridge.setViewportSize(maxWidth.value.toDouble(), maxHeight.value.toDouble())
+            }
         }
         CompositionLocalProvider(
             LocalTepWindowWidthDp provides maxWidth,
@@ -879,68 +890,146 @@ private fun TepRenderNode(
         }
 
         "canvas" -> Canvas(
-            modifier = baseModifier.defaultMinSize(minWidth = 100.dp, minHeight = 100.dp),
+            modifier = baseModifier
+                .clipToBounds()
+                .defaultMinSize(minWidth = 100.dp, minHeight = 100.dp),
         ) {
             if (size.minDimension <= 0f) return@Canvas
             val raw = node.canvasCommandsJson ?: return@Canvas
             val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return@Canvas
             val scale = density
-            for (i in 0 until arr.length()) {
-                val cmd = arr.optJSONObject(i) ?: continue
-                val fillObj = cmd.optJSONObject("fill")
-                val strokeObj = cmd.optJSONObject("stroke")
-                val payload = fillObj ?: strokeObj ?: continue
-                val isStroke = strokeObj != null
-                val color = parseCanvasColor(payload.optJSONObject("color"), colorScheme)
-                val lineWidth = payload.optDouble("lineWidth", 1.0).toFloat() * scale
-                val pathArr = payload.optJSONArray("path") ?: continue
-                val path = Path()
-                var hasPathOps = false
-                for (j in 0 until pathArr.length()) {
-                    val el = pathArr.optJSONObject(j) ?: continue
-                    el.optJSONObject("move")?.optJSONObject("to")?.let { pt ->
-                        path.moveTo(pt.optDouble("x").toFloat() * scale, pt.optDouble("y").toFloat() * scale)
-                        hasPathOps = true
-                    }
-                    el.optJSONObject("line")?.optJSONObject("to")?.let { pt ->
-                        path.lineTo(pt.optDouble("x").toFloat() * scale, pt.optDouble("y").toFloat() * scale)
-                        hasPathOps = true
-                    }
-                    el.optJSONObject("rect")?.optJSONObject("_0")?.let { r ->
-                        val o = r.optJSONObject("origin")
-                        val s = r.optJSONObject("size")
-                        if (o != null && s != null) {
-                            val topLeft = Offset(o.optDouble("x").toFloat() * scale, o.optDouble("y").toFloat() * scale)
-                            val rectSize = Size(s.optDouble("width").toFloat() * scale, s.optDouble("height").toFloat() * scale)
-                            if (isStroke) {
-                                drawRect(color = color, topLeft = topLeft, size = rectSize, style = Stroke(width = lineWidth))
-                            } else {
-                                drawRect(color = color, topLeft = topLeft, size = rectSize)
+            clipRect {
+                for (i in 0 until arr.length()) {
+                    val cmd = arr.optJSONObject(i) ?: continue
+                    val fillObj = cmd.optJSONObject("fill")
+                    val strokeObj = cmd.optJSONObject("stroke")
+                    val payload = fillObj ?: strokeObj ?: continue
+                    val isStroke = strokeObj != null
+                    val color = parseCanvasColor(payload.optJSONObject("color"), colorScheme)
+                    val lineWidth = payload.optDouble("lineWidth", 1.0).toFloat() * scale
+                    val pathArr = payload.optJSONArray("path") ?: continue
+                    val path = Path()
+                    var hasPathOps = false
+                    for (j in 0 until pathArr.length()) {
+                        val el = pathArr.optJSONObject(j) ?: continue
+                        el.optJSONObject("move")?.optJSONObject("to")?.let { pt ->
+                            path.moveTo(pt.optDouble("x").toFloat() * scale, pt.optDouble("y").toFloat() * scale)
+                            hasPathOps = true
+                        }
+                        el.optJSONObject("line")?.optJSONObject("to")?.let { pt ->
+                            path.lineTo(pt.optDouble("x").toFloat() * scale, pt.optDouble("y").toFloat() * scale)
+                            hasPathOps = true
+                        }
+                        el.optJSONObject("quadCurve")?.let { qc ->
+                            val to = qc.optJSONObject("to")
+                            val ctrl = qc.optJSONObject("control")
+                            if (to != null && ctrl != null) {
+                                path.quadraticTo(
+                                    ctrl.optDouble("x").toFloat() * scale,
+                                    ctrl.optDouble("y").toFloat() * scale,
+                                    to.optDouble("x").toFloat() * scale,
+                                    to.optDouble("y").toFloat() * scale,
+                                )
+                                hasPathOps = true
                             }
                         }
-                    }
-                    el.optJSONObject("ellipse")?.optJSONObject("_0")?.let { r ->
-                        val o = r.optJSONObject("origin")
-                        val s = r.optJSONObject("size")
-                        if (o != null && s != null) {
-                            val topLeft = Offset(o.optDouble("x").toFloat() * scale, o.optDouble("y").toFloat() * scale)
-                            val ovalSize = Size(s.optDouble("width").toFloat() * scale, s.optDouble("height").toFloat() * scale)
-                            if (isStroke) {
-                                drawOval(color = color, topLeft = topLeft, size = ovalSize, style = Stroke(width = lineWidth))
-                            } else {
-                                drawOval(color = color, topLeft = topLeft, size = ovalSize)
+                        el.optJSONObject("curve")?.let { cc ->
+                            val to = cc.optJSONObject("to")
+                            val c1 = cc.optJSONObject("control1")
+                            val c2 = cc.optJSONObject("control2")
+                            if (to != null && c1 != null && c2 != null) {
+                                path.cubicTo(
+                                    c1.optDouble("x").toFloat() * scale,
+                                    c1.optDouble("y").toFloat() * scale,
+                                    c2.optDouble("x").toFloat() * scale,
+                                    c2.optDouble("y").toFloat() * scale,
+                                    to.optDouble("x").toFloat() * scale,
+                                    to.optDouble("y").toFloat() * scale,
+                                )
+                                hasPathOps = true
                             }
                         }
+                        el.optJSONObject("rect")?.optJSONObject("_0")?.let { r ->
+                            val o = r.optJSONObject("origin")
+                            val s = r.optJSONObject("size")
+                            if (o != null && s != null) {
+                                val topLeft = Offset(o.optDouble("x").toFloat() * scale, o.optDouble("y").toFloat() * scale)
+                                val rectSize = Size(s.optDouble("width").toFloat() * scale, s.optDouble("height").toFloat() * scale)
+                                if (isStroke) {
+                                    drawRect(color = color, topLeft = topLeft, size = rectSize, style = Stroke(width = lineWidth))
+                                } else {
+                                    drawRect(color = color, topLeft = topLeft, size = rectSize)
+                                }
+                            }
+                        }
+                        el.optJSONObject("roundedRect")?.let { rr ->
+                            val r = rr.optJSONObject("_0")
+                            val cornerPx = rr.optDouble("cornerRadius", 0.0).toFloat() * scale
+                            val o = r?.optJSONObject("origin")
+                            val s = r?.optJSONObject("size")
+                            if (o != null && s != null) {
+                                val topLeft = Offset(o.optDouble("x").toFloat() * scale, o.optDouble("y").toFloat() * scale)
+                                val rectSize = Size(s.optDouble("width").toFloat() * scale, s.optDouble("height").toFloat() * scale)
+                                val cr = CornerRadius(cornerPx, cornerPx)
+                                if (isStroke) {
+                                    drawRoundRect(
+                                        color = color,
+                                        topLeft = topLeft,
+                                        size = rectSize,
+                                        cornerRadius = cr,
+                                        style = Stroke(width = lineWidth),
+                                    )
+                                } else {
+                                    drawRoundRect(
+                                        color = color,
+                                        topLeft = topLeft,
+                                        size = rectSize,
+                                        cornerRadius = cr,
+                                    )
+                                }
+                            }
+                        }
+                        el.optJSONObject("ellipse")?.optJSONObject("_0")?.let { r ->
+                            val o = r.optJSONObject("origin")
+                            val s = r.optJSONObject("size")
+                            if (o != null && s != null) {
+                                val topLeft = Offset(o.optDouble("x").toFloat() * scale, o.optDouble("y").toFloat() * scale)
+                                val ovalSize = Size(s.optDouble("width").toFloat() * scale, s.optDouble("height").toFloat() * scale)
+                                if (isStroke) {
+                                    drawOval(color = color, topLeft = topLeft, size = ovalSize, style = Stroke(width = lineWidth))
+                                } else {
+                                    drawOval(color = color, topLeft = topLeft, size = ovalSize)
+                                }
+                            }
+                        }
+                        el.optJSONObject("arc")?.let { arc ->
+                            val c = arc.optJSONObject("center")
+                            val rad = arc.optDouble("radius", 0.0).toFloat() * scale
+                            if (c != null && rad > 0f) {
+                                val cx = c.optDouble("x").toFloat() * scale
+                                val cy = c.optDouble("y").toFloat() * scale
+                                val startDeg = Math.toDegrees(arc.optDouble("startAngleRadians", 0.0)).toFloat()
+                                val endDeg = Math.toDegrees(arc.optDouble("endAngleRadians", 0.0)).toFloat()
+                                val sweepDeg = endDeg - startDeg
+                                path.arcTo(
+                                    rect = Rect(cx - rad, cy - rad, cx + rad, cy + rad),
+                                    startAngleDegrees = startDeg,
+                                    sweepAngleDegrees = sweepDeg,
+                                    forceMoveTo = false,
+                                )
+                                hasPathOps = true
+                            }
+                        }
+                        if (el.has("closeSubpath")) {
+                            path.close()
+                        }
                     }
-                    if (el.has("closeSubpath")) {
-                        path.close()
-                    }
-                }
-                if (hasPathOps) {
-                    if (isStroke) {
-                        drawPath(path = path, color = color, style = Stroke(width = lineWidth))
-                    } else {
-                        drawPath(path = path, color = color)
+                    if (hasPathOps) {
+                        if (isStroke) {
+                            drawPath(path = path, color = color, style = Stroke(width = lineWidth))
+                        } else {
+                            drawPath(path = path, color = color)
+                        }
                     }
                 }
             }
@@ -1362,6 +1451,11 @@ private fun TepRenderNode(
                         childNode != null && childNode.widthDp == null &&
                             (childNode.fillMaxWidth || childNode.kind in setOf("textField", "secureField")) -> {
                             Box(modifier = Modifier.weight(1f)) {
+                                TepRenderNode(child, store, bridge)
+                            }
+                        }
+                        childNode != null && (childNode.layoutPriority ?: 0f) > 0f && childNode.widthDp == null && !childNode.fixedSizeHorizontal -> {
+                            Box(modifier = Modifier.weight(1f, fill = false)) {
                                 TepRenderNode(child, store, bridge)
                             }
                         }
@@ -2820,9 +2914,6 @@ private fun TepWidgetNode.toComposeModifier(
         mod = mod.alpha(effectiveOpacity)
     }
     if (ignoresSafeArea && !fixedSizeHorizontal) {
-        mod = mod.fillMaxWidth()
-    }
-    if (layoutPriority != null && layoutPriority > 0f && !fixedSizeHorizontal) {
         mod = mod.fillMaxWidth()
     }
     if (blurRadiusDp != null && blurRadiusDp > 0.1f) {

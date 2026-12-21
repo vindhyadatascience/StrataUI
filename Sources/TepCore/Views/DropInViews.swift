@@ -1173,8 +1173,8 @@ public struct GeometryReader<Content: View>: _BuiltinView {
     ) {
         let proxy = GeometryProxy(
             size: CGSize(
-                width: modifiers.frame?.width ?? 800,
-                height: modifiers.frame?.height ?? 600
+                width: modifiers.frame?.width ?? Double(environment.viewportSize.width),
+                height: modifiers.frame?.height ?? Double(environment.viewportSize.height)
             )
         )
         let childID = node.identity.appending(.slot(0))

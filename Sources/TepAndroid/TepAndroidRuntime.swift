@@ -118,6 +118,21 @@ public final class TepAndroidSessionRegistry {
         return json
     }
 
+    public func setViewportSizeJSON(
+        sessionID: UInt64,
+        width: Double,
+        height: Double
+    ) -> String? {
+        guard let session = sessions[sessionID] else { return nil }
+        TepUIThread.drainMainQueue()
+        session.reconciler.setViewportSize(CGSize(width: width, height: height))
+        guard let data = try? session.backend.drainEncodedBatchJSON(),
+              let json = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return json
+    }
+
     public func destroySession(id: UInt64) {
         if let session = sessions.removeValue(forKey: id) {
             session.reconciler.unmount()
@@ -188,6 +203,22 @@ public func tepui_android_set_size_class(
             sessionID: sessionID,
             horizontalIsRegular: horizontalRegular != 0,
             verticalIsRegular: verticalRegular != 0
+        )
+    } ?? nil
+    return diff.map(allocateCString)
+}
+
+@_cdecl("tepui_android_set_viewport_size")
+public func tepui_android_set_viewport_size(
+    _ sessionID: UInt64,
+    _ width: Double,
+    _ height: Double
+) -> UnsafeMutablePointer<CChar>? {
+    let diff: String? = TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.setViewportSizeJSON(
+            sessionID: sessionID,
+            width: width,
+            height: height
         )
     } ?? nil
     return diff.map(allocateCString)

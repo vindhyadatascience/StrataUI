@@ -45,6 +45,12 @@ char *tepui_android_set_color_scheme(uint64_t session_id, int32_t is_dark);
 /// Must be called on the Android Main Looper thread.
 char *tepui_android_set_size_class(uint64_t session_id, int32_t horizontal_regular, int32_t vertical_regular);
 
+/// Updates the session's live root viewport dimensions (in dp) for `GeometryReader` and
+/// full-width `Canvas` / `MeshGradient` views, returning any resulting diff batch JSON.
+/// Caller must free non-NULL return values with `tepui_android_string_free`.
+/// Must be called on the Android Main Looper thread.
+char *tepui_android_set_viewport_size(uint64_t session_id, double width, double height);
+
 /// Tears down the Swift reconciler session and frees associated native resources.
 void tepui_android_destroy_session(uint64_t session_id);
 

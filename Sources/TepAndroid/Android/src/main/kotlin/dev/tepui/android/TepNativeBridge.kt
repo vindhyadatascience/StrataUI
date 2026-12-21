@@ -19,6 +19,7 @@ interface TepEventBridge {
     fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {}
     fun onMagnification(handle: Long, phase: String, scale: Double) {}
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
+    fun setViewportSize(widthDp: Double, heightDp: Double) {}
 }
 
 /**
@@ -74,6 +75,7 @@ class TepJniBridge(
     external fun nativeDispatchEvent(sessionId: Long, eventJson: String): String?
     external fun nativeSetColorScheme(sessionId: Long, isDark: Boolean): String?
     external fun nativeSetSizeClass(sessionId: Long, horizontalRegular: Boolean, verticalRegular: Boolean): String?
+    external fun nativeSetViewportSize(sessionId: Long, width: Double, height: Double): String?
     external fun nativeDestroySession(sessionId: Long)
     external fun nativeSetWakeupCallback(callback: Runnable?)
 
@@ -108,6 +110,10 @@ class TepJniBridge(
      */
     override fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {
         nativeSetSizeClass(sessionId, horizontalRegular, verticalRegular)?.let(store::applyMutationBatchJson)
+    }
+
+    override fun setViewportSize(widthDp: Double, heightDp: Double) {
+        nativeSetViewportSize(sessionId, widthDp, heightDp)?.let(store::applyMutationBatchJson)
     }
 
     /**
