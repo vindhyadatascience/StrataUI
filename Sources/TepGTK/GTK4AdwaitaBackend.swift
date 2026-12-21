@@ -3697,7 +3697,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let hasTitle = !(descriptor.properties.title ?? "").isEmpty
             let style = descriptor.properties.pickerStyleName ?? "menu"
             if hasTitle {
-                return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10)
+                // Inline radio groups stack their title vertically above the option column
+                // (matching SwiftUI/GNOME HIG and avoiding GTK 4.14 horizontal-box baseline
+                // mismatches when a single-line label sits beside a tall multi-row radio stack).
+                return gtk_box_new(
+                    style == "inline" ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL,
+                    style == "inline" ? 4 : 10
+                )
             } else if style == "segmented" {
                 return tepui_toggle_group_new()
             } else if style == "inline" {
@@ -4426,7 +4432,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let lbl = gtk_label_new(props.title ?? "")
             if let lbl {
                 tepui_label_set_alignment(lbl, 0)
-                gtk_widget_set_hexpand(lbl, 1)
+                if style != "inline" {
+                    gtk_widget_set_hexpand(lbl, 1)
+                }
                 pickerLabels[handle] = lbl
             }
             let ctrl: UnsafeMutablePointer<GtkWidget>?
