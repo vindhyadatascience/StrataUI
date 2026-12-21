@@ -930,7 +930,7 @@ struct GTK4HarnessMain {
         r.check("drawing.canvas-and-gradients", canvases.count >= 3 && r.find(s) { $0.kind == .radialGradient } != nil,
                 "Expected Canvas + AngularGradient + MeshGradient (canvases=\(canvases.count)) and RadialGradient")
         if let firstCanvas = canvases.first, let b = s.bounds(of: firstCanvas) {
-            r.check("drawing.canvas-bounds", b.width >= 150 && b.height >= 40, "Canvas bounds=\(b)")
+            r.check("drawing.canvas-bounds", b.size.width >= 150 && b.size.height >= 40, "Canvas bounds=\(b)")
         } else {
             r.check("drawing.canvas-bounds", false, "Missing Canvas bounds")
         }
