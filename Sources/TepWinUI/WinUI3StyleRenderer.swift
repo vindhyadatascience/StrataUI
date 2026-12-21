@@ -28,10 +28,15 @@ public enum WinUI3StyleRenderer {
 
     /// Maps a SwiftUI button style to a WinUI 3 `ThemeResource` style key. A role only recolors
     /// the button (the host draws `.destructive` in the critical color), as in SwiftUI.
+    /// Not a XAML resource: tells the host to draw a button without its Fluent background and border.
+    public static let plainButtonStyleKey = "TepPlainButtonStyle"
+
     public static func fluentButtonStyleResource(styleName: String?, role: String?) -> String? {
         switch styleName {
         case "borderedProminent", "glassProminent": return "AccentButtonStyle"
         case "bordered", "glass": return "DefaultButtonStyle"
+        // No bezel: the host draws just the label (see the renderer's plain button styling).
+        case "plain", "borderless": return plainButtonStyleKey
         default:
             if role == "confirm" { return "AccentButtonStyle" }
             if role == "close" || role == "cancel" { return "DefaultButtonStyle" }

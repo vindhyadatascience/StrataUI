@@ -1230,6 +1230,7 @@ public sealed partial class TepWinUIRenderer
                     {
                         btn.Style = style;
                     }
+                    ApplyPlainButtonStyle(btn, node.FluentButtonStyle == PlainButtonStyleKey);
                     ApplyKeyboardAccelerator(btn, node.AcceleratorKey, node.AcceleratorModifiers);
                     break;
 
@@ -1315,6 +1316,9 @@ public sealed partial class TepWinUIRenderer
 
                 case FontIcon icon:
                     SetSymbol(icon, node.FluentIcon, node.FluentGlyph);
+                    // Image(systemName:).font(...) sizes the symbol like text, as in SwiftUI.
+                    if (node.FontSize is double symbolSize) icon.FontSize = symbolSize;
+                    else icon.ClearValue(FontIcon.FontSizeProperty);
                     break;
 
                 case Microsoft.UI.Xaml.Controls.Image img:

@@ -21,6 +21,8 @@ struct TepWinUIBridgeTests {
         #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: "bordered", role: nil) == "DefaultButtonStyle")
         #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: nil, role: "destructive") == nil) // role only recolors
         #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: "borderedProminent", role: "destructive") == "AccentButtonStyle")
+        #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: "plain", role: nil) == WinUI3StyleRenderer.plainButtonStyleKey)
+        #expect(WinUI3StyleRenderer.fluentButtonStyleResource(styleName: "borderless", role: nil) == WinUI3StyleRenderer.plainButtonStyleKey)
 
         #expect(WinUI3StyleRenderer.fluentColorHex(.white) == "#FFFFFFFF")
         // Theme-dependent styles travel as Fluent theme brush keys (strata-637.15).
