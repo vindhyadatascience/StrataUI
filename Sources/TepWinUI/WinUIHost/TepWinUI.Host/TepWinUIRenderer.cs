@@ -542,6 +542,17 @@ public sealed partial class TepWinUIRenderer
                     TepStackLayoutPanel.SetFlexible(screen, IsGreedy(childHandle, horizontal: false));
             }
         }
+        if (parent.Kind == "scrollView")
+        {
+            // Content shorter than the viewport starts at the top (leading edge when scrolling
+            // horizontally), as in SwiftUI; WinUI would center one with a fixed height.
+            foreach (var childHandle in childHandles)
+            {
+                if (!_elements.TryGetValue(childHandle, out var scrolled) || scrolled is not FrameworkElement content) continue;
+                if (parent.ScrollAxes is "horizontal" or "both") content.HorizontalAlignment = HorizontalAlignment.Left;
+                if (parent.ScrollAxes is not "horizontal") content.VerticalAlignment = VerticalAlignment.Top;
+            }
+        }
         if (!alignX && !alignY) return;
 
         if (parent.Kind is "vStack" or "hStack")
