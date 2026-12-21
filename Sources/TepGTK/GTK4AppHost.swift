@@ -9,6 +9,47 @@ private final class GTKActivationBox {
     init(_ activate: @escaping @MainActor () -> Void) { self.activate = activate }
 }
 
+@MainActor
+private final class GTK4AuxiliaryWindowSession {
+    let window: UnsafeMutablePointer<GtkWidget>
+    let backend: GTK4AdwaitaBackend
+    let reconciler: Reconciler
+    let themeObserver: GTK4ColorSchemeObserver
+    let wakeupBridge: GTK4MainQueueBridge
+    let onDidClose: @MainActor () -> Void
+
+    init(
+        window: UnsafeMutablePointer<GtkWidget>,
+        backend: GTK4AdwaitaBackend,
+        reconciler: Reconciler,
+        themeObserver: GTK4ColorSchemeObserver,
+        wakeupBridge: GTK4MainQueueBridge,
+        onDidClose: @escaping @MainActor () -> Void
+    ) {
+        self.window = window
+        self.backend = backend
+        self.reconciler = reconciler
+        self.themeObserver = themeObserver
+        self.wakeupBridge = wakeupBridge
+        self.onDidClose = onDidClose
+    }
+
+    func close() {
+        wakeupBridge.stop()
+        themeObserver.stop()
+        backend.onRootChanged = nil
+        reconciler.unmount()
+        tepui_window_close(window)
+        onDidClose()
+    }
+}
+
+@MainActor
+private final class GTK4AuxiliaryWindowStore {
+    var sessions: [String: GTK4AuxiliaryWindowSession] = [:]
+    init() {}
+}
+
 /// Observes `AdwStyleManager`'s `notify::dark` signal and forwards live GNOME / XDG Desktop
 /// Portal dark-mode changes into a `TepCore.Reconciler`.
 @MainActor
@@ -180,47 +221,7 @@ public final class GTK4AppHost {
         var retainedThemeObserver: GTK4ColorSchemeObserver?
         var retainedWakeupBridge: GTK4MainQueueBridge?
 
-        @MainActor
-        final class AuxiliaryWindowSession {
-            let window: UnsafeMutablePointer<GtkWidget>
-            let backend: GTK4AdwaitaBackend
-            let reconciler: Reconciler
-            let themeObserver: GTK4ColorSchemeObserver
-            let wakeupBridge: GTK4MainQueueBridge
-            let onDidClose: @MainActor () -> Void
-
-            @MainActor
-            init(
-                window: UnsafeMutablePointer<GtkWidget>,
-                backend: GTK4AdwaitaBackend,
-                reconciler: Reconciler,
-                themeObserver: GTK4ColorSchemeObserver,
-                wakeupBridge: GTK4MainQueueBridge,
-                onDidClose: @escaping @MainActor () -> Void
-            ) {
-                self.window = window
-                self.backend = backend
-                self.reconciler = reconciler
-                self.themeObserver = themeObserver
-                self.wakeupBridge = wakeupBridge
-                self.onDidClose = onDidClose
-            }
-
-            @MainActor
-            func close() {
-                wakeupBridge.stop()
-                themeObserver.stop()
-                backend.onRootChanged = nil
-                reconciler.unmount()
-                tepui_window_close(window)
-                onDidClose()
-            }
-        }
-        @MainActor
-        final class AuxiliaryWindowStore {
-            var sessions: [String: AuxiliaryWindowSession] = [:]
-        }
-        let auxiliaryWindows = AuxiliaryWindowStore()
+        let auxiliaryWindows = GTK4AuxiliaryWindowStore()
 
         let box = GTKActivationBox {
             let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
@@ -280,7 +281,7 @@ public final class GTK4AppHost {
                 auxReconciler.mount(request.makeRootView())
                 let auxTheme = GTK4ColorSchemeObserver(reconciler: auxReconciler)
                 tepui_window_present(auxWin)
-                auxiliaryWindows.sessions[request.id] = AuxiliaryWindowSession(
+                auxiliaryWindows.sessions[request.id] = GTK4AuxiliaryWindowSession(
                     window: auxWin,
                     backend: auxBackend,
                     reconciler: auxReconciler,
