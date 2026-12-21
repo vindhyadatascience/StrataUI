@@ -870,4 +870,68 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Zoom Target").assertIsDisplayed()
         composeRule.onNodeWithText("Hero Badge").assertIsDisplayed()
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun harmonyWave3TypographyHoistedToolbarPillSearchAndDesktopBounds() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "navigationStack", "navigationTitle": "Inbox", "canGoBack": true } },
+                { "op": "create", "handle": 2, "widget": { "kind": "toolbar" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "button", "title": "Add", "toolbarPlacement": "primaryAction" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "button", "title": "Archive", "toolbarPlacement": "bottomBar" } },
+                { "op": "create", "handle": 5, "widget": { "kind": "searchBar", "text": "hello", "placeholder": "Search messages" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "form" } },
+                { "op": "create", "handle": 7, "widget": { "kind": "section", "title": "General" } },
+                { "op": "create", "handle": 8, "widget": { "kind": "text", "text": "Hero Title", "fontTextStyle": "largeTitle", "fontWeight": "semibold", "isMonospacedDigit": true } },
+                { "op": "create", "handle": 9, "widget": { "kind": "textField", "placeholder": "Standalone input", "accessibilityIdentifier": "field.standalone" } },
+                { "op": "setChildren", "handle": 7, "children": [8, 9] },
+                { "op": "setChildren", "handle": 6, "children": [7] },
+                { "op": "setChildren", "handle": 5, "children": [6] },
+                { "op": "setChildren", "handle": 2, "children": [3, 4, 5] },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Hoisted toolbar items render inside single TopAppBar / BottomAppBar + AutoMirrored Back button
+        composeRule.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Add").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Archive").assertIsDisplayed().performClick()
+        assertTrue("Back click should fire on navigationStack(1)", bridge.clicks.contains(1L))
+        assertTrue("Hoisted trailing action(3) should fire", bridge.clicks.contains(3L))
+        assertTrue("Hoisted bottomBar action(4) should fire", bridge.clicks.contains(4L))
+
+        // Pill SearchBar clear button emits empty query
+        composeRule.onNodeWithContentDescription("Clear search").assertIsDisplayed().performClick()
+        assertTrue("Clear search should emit empty text on searchBar(5)", bridge.textChanges.contains(5L to ""))
+
+        // Form/Section + typography + desktop width bound (<= 560dp on 1280dp viewport)
+        composeRule.onNodeWithText("General").assertIsDisplayed()
+        composeRule.onNodeWithText("Hero Title").assertIsDisplayed()
+        val standaloneBounds = composeRule.onNodeWithTag("field.standalone").getUnclippedBoundsInRoot()
+        val standaloneWidth = (standaloneBounds.right - standaloneBounds.left).value
+        assertTrue("Standalone desktop textField width ($standaloneWidth dp) should be <= 564dp", standaloneWidth <= 564f)
+
+        // Typography & FontWeight helper mapping sanity
+        val m3Type = androidx.compose.material3.Typography()
+        assertEquals(m3Type.displaySmall, resolveMaterialTypography("largeTitle", m3Type))
+        assertEquals(m3Type.bodyLarge, resolveMaterialTypography(null, m3Type))
+        assertEquals(androidx.compose.ui.text.font.FontWeight.SemiBold, resolveComposeFontWeight("semibold", false))
+        assertEquals(androidx.compose.ui.text.font.FontWeight.Light, resolveComposeFontWeight("light", false))
+    }
 }

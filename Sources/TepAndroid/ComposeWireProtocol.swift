@@ -102,8 +102,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let textAlignment: String?
     public let scrollAxes: String?
     public let fontSize: Double?
+    public let fontTextStyle: String?
     public let fontWeight: String?
     public let isMonospaced: Bool?
+    public let isMonospacedDigit: Bool?
     public let isBold: Bool?
     public let isItalic: Bool?
     public let lineLimit: Int?
@@ -259,10 +261,12 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
             self.scrollAxes = nil
         }
         self.fontSize = p.font?.pointSize
+        self.fontTextStyle = p.font?.style?.rawValue
         self.fontWeight = p.font?.fontWeight.rawValue
         self.isMonospaced = p.font.map { $0.design == .monospaced }
+        self.isMonospacedDigit = p.isMonospacedDigit
         self.isBold = p.isBold
-        self.isItalic = p.isItalic
+        self.isItalic = (p.isItalic == true || p.font?.isItalic == true) ? true : nil
         self.lineLimit = p.lineLimit
         self.lineSpacing = p.lineSpacing
         self.foreground = p.foregroundColor.flatMap {
