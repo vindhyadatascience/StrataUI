@@ -57,6 +57,45 @@ struct ListSelectionLinkTests {
         #expect(link("Food")?.descriptor.properties.isSelected == false)
     }
 
+    private struct TaggedSidebar: View {
+        @State private var selection: Category? = .food
+        var body: some View {
+            VStack {
+                List(selection: $selection) {
+                    ForEach(Category.allCases) { category in
+                        Label(category.rawValue, systemImage: "fork.knife").tag(category)
+                    }
+                }
+                Text(selection.map { "Showing \($0.rawValue)" } ?? "Pick a category")
+            }
+        }
+    }
+
+    @Test("A tagged row in a selecting list is a selectable row that sets the selection")
+    func taggedRowSelects() throws {
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(TaggedSidebar())
+
+        func contains(_ root: WidgetHandle, _ target: WidgetHandle) -> Bool {
+            root == target || (backend.widgets[root]?.children ?? []).contains { contains($0, target) }
+        }
+        func row(_ title: String) -> MockBackend.WidgetRecord? {
+            backend.findWidgets(where: { $0.descriptor.kind == .navigationLink }).first { record in
+                backend.findWidgets(where: { $0.descriptor.properties.title == title || $0.descriptor.properties.text == title })
+                    .contains { contains(record.handle, $0.handle) }
+            }
+        }
+        #expect(row("Food")?.descriptor.properties.isSelected == true)
+        #expect(row("Drinks")?.descriptor.properties.isSelected == false)
+
+        backend.tap(try #require(row("Drinks")).handle)
+        reconciler.flushIfNeeded()
+        #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "Showing Drinks" }).count == 1)
+        #expect(row("Drinks")?.descriptor.properties.isSelected == true)
+        #expect(row("Food")?.descriptor.properties.isSelected == false)
+    }
+
     @Test("A value link inside a NavigationStack in a row still pushes")
     func stackInsideRowPushes() {
         let backend = MockBackend()
