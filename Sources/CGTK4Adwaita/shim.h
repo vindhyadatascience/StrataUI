@@ -3793,9 +3793,6 @@ static inline void tepui_tab_bar_configure_top(
         switcher = adw_view_switcher_new();
         adw_view_switcher_set_policy(ADW_VIEW_SWITCHER(switcher), ADW_VIEW_SWITCHER_POLICY_WIDE);
         adw_view_switcher_set_stack(ADW_VIEW_SWITCHER(switcher), stack);
-        // Clamp minimum height so libadwaita 1.5 AdwViewSwitcher + badge reports consistent
-        // height-for-width at for_size=-1 vs wide allocations under GTK 4.14 fatal-criticals.
-        gtk_widget_set_size_request(switcher, -1, 56);
         gtk_widget_set_halign(switcher, GTK_ALIGN_CENTER);
         gtk_widget_set_hexpand(switcher, TRUE);
         gtk_box_append(GTK_BOX(container), switcher);

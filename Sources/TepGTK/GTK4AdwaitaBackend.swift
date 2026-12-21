@@ -4442,6 +4442,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 parts.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(root, buf.baseAddress, Int32(buf.count))
                 }
+                // Keep inner label expansion scoped to this picker row so an enclosing HStack
+                // does not treat the picker as a greedy spacer (which starves sibling wrapping
+                // GtkLabels and triggers GTK 4.14 height-for-width criticals). Explicit
+                // `.frame(maxWidth: .infinity)` still enables hexpand in applyNativeProperties.
+                gtk_widget_set_hexpand(root, 0)
                 pickerControls[handle] = ctrl
                 return ctrl
             }
