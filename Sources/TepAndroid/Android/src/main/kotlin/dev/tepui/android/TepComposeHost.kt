@@ -146,6 +146,7 @@ private val LocalTepHoistedToolbarHandles = compositionLocalOf<Set<Long>> { empt
 private val LocalTepInHorizontalRow = compositionLocalOf { false }
 private val LocalTepInList = compositionLocalOf { false }
 private val LocalTepInVerticalScroll = compositionLocalOf { false }
+private val LocalTepInModal = compositionLocalOf { false }
 
 /**
  * Top-level Material 3 Jetpack Compose host for TepUI.
@@ -2146,12 +2147,108 @@ private fun TepRenderNode(
             val title = resolveNavigationTitle(node, store)
             val hasTopBar = title != null || node.canGoBack ||
                 (hoistedParts != null && (hoistedParts.leading.isNotEmpty() || hoistedParts.principal.isNotEmpty() || hoistedParts.trailing.isNotEmpty()))
+            val useDesktopPaneShell = LocalTepWindowWidthDp.current >= 840.dp && !LocalTepInModal.current
+            val mergedHoisted = LocalTepHoistedToolbarHandles.current + hoistedToolbarHandles.toSet()
+            if (useDesktopPaneShell) {
+                CompositionLocalProvider(LocalTepHoistedToolbarHandles provides mergedHoisted) {
+                    Surface(
+                        color = colorScheme.surfaceContainerLow,
+                        modifier = baseModifier.fillMaxSize(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom)),
+                        ) {
+                            if (hasTopBar) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    if (node.canGoBack) {
+                                        IconButton(onClick = { bridge.onClick(handle) }) {
+                                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                                        }
+                                    }
+                                    if (hoistedParts != null && hoistedParts.principal.isNotEmpty()) {
+                                        CompositionLocalProvider(LocalTepInToolbar provides true) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                hoistedParts.principal.forEach { TepRenderNode(it, store, bridge) }
+                                            }
+                                        }
+                                    } else if (!title.isNullOrEmpty()) {
+                                        Text(
+                                            text = title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (hoistedParts != null && hoistedParts.leading.isNotEmpty()) {
+                                        CompositionLocalProvider(LocalTepInToolbar provides true) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                hoistedParts.leading.forEach { TepRenderNode(it, store, bridge) }
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    if (hoistedParts != null && hoistedParts.trailing.isNotEmpty()) {
+                                        CompositionLocalProvider(LocalTepInToolbar provides true) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                hoistedParts.trailing.forEach { TepRenderNode(it, store, bridge) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Surface(
+                                color = colorScheme.surfaceContainerLowest,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                                }
+                            }
+                            if (hoistedParts != null && hoistedParts.bottom.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CompositionLocalProvider(LocalTepInToolbar provides true) {
+                                        hoistedParts.bottom.forEach { TepRenderNode(it, store, bridge) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
             Scaffold(
                 modifier = baseModifier,
                 containerColor = Color.Transparent,
                 topBar = {
                     if (hasTopBar) {
                         TopAppBar(
+                            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                             title = {
                                 if (hoistedParts != null && hoistedParts.principal.isNotEmpty()) {
                                     CompositionLocalProvider(LocalTepInToolbar provides true) {
@@ -2163,22 +2260,30 @@ private fun TepRenderNode(
                                         }
                                     }
                                 } else {
-                                    Text(title.orEmpty())
+                                    Text(
+                                        text = title.orEmpty(),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             },
                             navigationIcon = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    if (node.canGoBack) {
-                                        IconButton(onClick = { bridge.onClick(handle) }) {
-                                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                                val hasLeading = node.canGoBack || (hoistedParts != null && hoistedParts.leading.isNotEmpty())
+                                if (hasLeading) {
+                                    Row(
+                                        modifier = Modifier.padding(end = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        if (node.canGoBack) {
+                                            IconButton(onClick = { bridge.onClick(handle) }) {
+                                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                                            }
                                         }
-                                    }
-                                    if (hoistedParts != null && hoistedParts.leading.isNotEmpty()) {
-                                        CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                            hoistedParts.leading.forEach { TepRenderNode(it, store, bridge) }
+                                        if (hoistedParts != null && hoistedParts.leading.isNotEmpty()) {
+                                            CompositionLocalProvider(LocalTepInToolbar provides true) {
+                                                hoistedParts.leading.forEach { TepRenderNode(it, store, bridge) }
+                                            }
                                         }
                                     }
                                 }
@@ -2216,11 +2321,12 @@ private fun TepRenderNode(
                     }
                 },
             ) { innerPadding ->
-                CompositionLocalProvider(LocalTepHoistedToolbarHandles provides hoistedToolbarHandles.toSet()) {
+                CompositionLocalProvider(LocalTepHoistedToolbarHandles provides mergedHoisted) {
                     Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
                         node.children.forEach { child -> TepRenderNode(child, store, bridge) }
                     }
                 }
+            }
             }
         }
 
@@ -2384,7 +2490,9 @@ private fun TepRenderNode(
                                     .heightIn(max = 680.dp),
                             ) {
                                 Box(modifier = Modifier.padding(16.dp)) {
-                                    TepRenderNode(sheetChild, store, bridge)
+                                    CompositionLocalProvider(LocalTepInModal provides true) {
+                                        TepRenderNode(sheetChild, store, bridge)
+                                    }
                                 }
                             }
                         }
@@ -2395,7 +2503,9 @@ private fun TepRenderNode(
                         ) {
                             val escMod = Modifier.tepImmediateEsc(handle, bridge)
                             Box(modifier = escMod) {
-                                TepRenderNode(sheetChild, store, bridge)
+                                CompositionLocalProvider(LocalTepInModal provides true) {
+                                    TepRenderNode(sheetChild, store, bridge)
+                                }
                             }
                         }
                     }
@@ -3486,7 +3596,13 @@ private fun TepGroupNode(
             else -> modifier
         }
         if (node.children.size <= 1) {
-            Box(modifier = gestureMod) {
+            Box(
+                modifier = gestureMod,
+                contentAlignment = resolveFrameAlignment(
+                    node.frameHorizontalAlignment,
+                    node.frameVerticalAlignment,
+                ),
+            ) {
                 node.children.forEach { child -> TepRenderNode(child, store, bridge) }
             }
         } else {
@@ -3578,6 +3694,11 @@ private fun Modifier.applyTepWidgetModifiers(
     skipBoxShadow: Boolean = false,
 ): Modifier = with(node) {
     var mod: Modifier = this@applyTepWidgetModifiers
+    // Apply layout/view offset BEFORE size, clip, background, border, and clickable so the
+    // entire decorated view and its pointer hit-target move together (matching SwiftUI).
+    if (offsetXDp != null || offsetYDp != null) {
+        mod = mod.offset(x = (offsetXDp ?: 0f).dp, y = (offsetYDp ?: 0f).dp)
+    }
     fun applyPadding(m: Modifier): Modifier {
         val p = padding ?: return m
         return m.padding(
@@ -3685,9 +3806,6 @@ private fun Modifier.applyTepWidgetModifiers(
         paddingOutsideFixedFrame -> applySemantics(applyDecorations(mod))
         paddingInsideBackground || paddingInsideFrame -> applyPadding(applySemantics(applyDecorations(mod)))
         else -> applySemantics(applyDecorations(applyPadding(mod)))
-    }
-    if (offsetXDp != null || offsetYDp != null) {
-        mod = mod.offset(x = (offsetXDp ?: 0f).dp, y = (offsetYDp ?: 0f).dp)
     }
     val hasExplicitTransform = rotationDegrees != null || scaleX != null || scaleY != null
     val hasActiveTransition = transitionName != null && transitionProgress < 0.999f

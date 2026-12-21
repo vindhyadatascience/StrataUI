@@ -1286,6 +1286,110 @@ struct TepAndroidBridgeTests {
         #expect(abs(parsed.dark.green - (66.0 / 255.0)) < 0.01)
         #expect(abs(parsed.dark.blue - (162.0 / 255.0)) < 0.01)
     }
+
+    @Test("Button action spawning an async Task mutating TabView @State updates selection via wakeup/drain")
+    func asyncTaskFromButtonActionMutatesTabViewState() async throws {
+        enum SampleTab: Hashable { case first, second }
+        struct ChildView: View {
+            var onTrigger: () -> Void
+            var body: some View {
+                Button("Trigger Async") {
+                    onTrigger()
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        struct RootTabHost: View {
+            @State private var selectedTab: SampleTab = .first
+            var body: some View {
+                TabView(selection: $selectedTab) {
+                    ChildView {
+                        Task { await switchToSecond() }
+                    }
+                    .tabItem { Label("First", systemImage: "house") }
+                    .tag(SampleTab.first)
+
+                    Text("Second Tab Body")
+                        .tabItem { Label("Second", systemImage: "chart.bar") }
+                        .tag(SampleTab.second)
+                }
+            }
+
+            func switchToSecond() async {
+                selectedTab = .second
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            RootTabHost()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let initialPtr = try #require(tepui_android_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        tepui_android_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+        let buttonHandle = try #require(initialBatch.mutations.first { $0.widget?.kind == "button" }?.handle)
+
+        let clickEvent = try String(
+            decoding: JSONEncoder().encode(WireInboundEvent(type: .click, handle: buttonHandle)),
+            as: UTF8.self
+        )
+        let clickPtr = try #require(clickEvent.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        let clickJSON = String(cString: clickPtr)
+        tepui_android_string_free(clickPtr)
+
+        var allMutations = (try JSONDecoder().decode(WireMutationBatch.self, from: Data(clickJSON.utf8))).mutations
+        for _ in 0..<20 {
+            if allMutations.contains(where: { $0.widget?.text == "Second Tab Body" }) {
+                break
+            }
+            await Task.yield()
+            try await Task.sleep(for: .milliseconds(10))
+            if let drainPtr = tepui_android_drain_batch(sessionID) {
+                let drainJSON = String(cString: drainPtr)
+                tepui_android_string_free(drainPtr)
+                allMutations.append(contentsOf: (try JSONDecoder().decode(WireMutationBatch.self, from: Data(drainJSON.utf8))).mutations)
+            }
+        }
+        #expect(allMutations.contains(where: { $0.widget?.text == "Second Tab Body" }))
+    }
+
+    @Test("Chained .padding() accumulates edges and chained .frame() preserves outer centering container")
+    func chainedPaddingAndFramesPreserveLayoutConstraints() throws {
+        struct ChainedHeader: View {
+            var body: some View {
+                Text("Header Banner")
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
+                    .frame(maxWidth: 960, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            ChainedHeader()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let rawPtr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: rawPtr)
+        tepui_android_string_free(rawPtr)
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let outerCenter = try #require(widgets.first { $0.kind == "group" && $0.fillMaxWidth == true })
+        #expect(outerCenter.frameHorizontalAlignment == "center")
+
+        let textWidget = try #require(widgets.first { $0.kind == "text" && $0.text == "Header Banner" })
+        #expect(textWidget.maxWidth == 960)
+        #expect(textWidget.frameHorizontalAlignment == "leading")
+        #expect(textWidget.padding?.leading == 20)
+        #expect(textWidget.padding?.trailing == 20)
+        #expect(textWidget.padding?.top == 8)
+        #expect(textWidget.padding?.bottom == 12)
+    }
     #endif
 
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
