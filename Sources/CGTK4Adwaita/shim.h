@@ -4203,7 +4203,8 @@ static inline void tepui_expander_set_label_widget(GtkWidget *expander, GtkWidge
     }
 }
 
-// 10. Picker -> AdwToggleGroup (segmented) & Labeled Row wrapper
+// 10. Picker -> AdwToggleGroup (segmented, libadwaita >= 1.7) with linked GtkToggleButton box fallback (< 1.7)
+#if ADW_CHECK_VERSION(1, 7, 0)
 static inline void tepui_on_toggle_group_active_changed(GObject *obj, GParamSpec *pspec, gpointer user_data) {
     (void)pspec;
     tepui_tab_select_closure *c = (tepui_tab_select_closure *)user_data;
@@ -4266,6 +4267,98 @@ static inline int tepui_toggle_group_get_count(GtkWidget *group) {
     if (!group || !ADW_IS_TOGGLE_GROUP(group)) return 0;
     return (int)adw_toggle_group_get_n_toggles(ADW_TOGGLE_GROUP(group));
 }
+#else
+typedef struct {
+    tepui_int_fn fn;
+    void *ctx;
+    GtkWidget *group;
+    int index;
+} tepui_toggle_box_item_closure;
+
+static inline void tepui_on_toggle_box_item_toggled(GtkToggleButton *btn, gpointer user_data) {
+    tepui_toggle_box_item_closure *c = (tepui_toggle_box_item_closure *)user_data;
+    if (!c || !c->fn || !c->group) return;
+    if (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(c->group), "tepui-syncing-toggle-group")) != 0) return;
+    if (gtk_toggle_button_get_active(btn)) {
+        c->fn(c->ctx, c->index);
+    }
+}
+
+static inline GtkWidget *tepui_toggle_group_new(void) {
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_add_css_class(box, "linked");
+    return box;
+}
+
+static inline void tepui_toggle_group_configure(
+    GtkWidget *group,
+    const char *const *options,
+    int count,
+    int selected,
+    tepui_int_fn fn,
+    void *ctx
+) {
+    if (!group || !GTK_IS_BOX(group)) return;
+    g_object_set_data(G_OBJECT(group), "tepui-syncing-toggle-group", GINT_TO_POINTER(1));
+    GtkWidget *child = gtk_widget_get_first_child(group);
+    while (child) {
+        GtkWidget *next = gtk_widget_get_next_sibling(child);
+        gtk_box_remove(GTK_BOX(group), child);
+        child = next;
+    }
+    GtkWidget *first_btn = NULL;
+    for (int i = 0; i < count; i++) {
+        GtkWidget *btn = gtk_toggle_button_new_with_label((options && options[i]) ? options[i] : "");
+        if (!first_btn) {
+            first_btn = btn;
+        } else {
+            gtk_toggle_button_set_group(GTK_TOGGLE_BUTTON(btn), GTK_TOGGLE_BUTTON(first_btn));
+        }
+        if (i == selected) {
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(btn), TRUE);
+        }
+        if (fn) {
+            tepui_toggle_box_item_closure *c = (tepui_toggle_box_item_closure *)malloc(sizeof(tepui_toggle_box_item_closure));
+            if (c) {
+                c->fn = fn;
+                c->ctx = ctx;
+                c->group = group;
+                c->index = i;
+                g_signal_connect_data(
+                    G_OBJECT(btn),
+                    "toggled",
+                    G_CALLBACK(tepui_on_toggle_box_item_toggled),
+                    c,
+                    tepui_free_closure,
+                    (GConnectFlags)0
+                );
+            }
+        }
+        gtk_box_append(GTK_BOX(group), btn);
+    }
+    g_object_set_data(G_OBJECT(group), "tepui-syncing-toggle-group", GINT_TO_POINTER(0));
+}
+
+static inline void tepui_toggle_group_set_active(GtkWidget *group, int index) {
+    if (!group || !GTK_IS_BOX(group) || index < 0) return;
+    int i = 0;
+    for (GtkWidget *child = gtk_widget_get_first_child(group); child; child = gtk_widget_get_next_sibling(child), i++) {
+        if (i == index && GTK_IS_TOGGLE_BUTTON(child)) {
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(child), TRUE);
+            return;
+        }
+    }
+}
+
+static inline int tepui_toggle_group_get_count(GtkWidget *group) {
+    if (!group || !GTK_IS_BOX(group)) return 0;
+    int count = 0;
+    for (GtkWidget *child = gtk_widget_get_first_child(group); child; child = gtk_widget_get_next_sibling(child)) {
+        count++;
+    }
+    return count;
+}
+#endif
 
 // 11. DatePicker -> Compact labeled GtkMenuButton + GtkPopover(GtkCalendar + Time SpinButtons)
 typedef struct {
