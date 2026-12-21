@@ -47,8 +47,26 @@ public enum WinUI3StyleRenderer {
     /// A color for the wire: `theme:<ResourceKey>` for styles that follow the light/dark theme
     /// (the host resolves the Fluent brush), otherwise `#AARRGGBB`.
     public static func fluentColorSpec(_ color: ColorValue) -> String {
-        if let key = fluentThemeBrushKey(color.semantic) { return "theme:" + key }
+        if let key = fluentThemeBrushKey(color.semantic) {
+            // `.secondary.opacity(0.1)` and the like: the theme brush carries the style's own
+            // alpha, so send how much of it to keep ("theme:<Key>@0.1000").
+            let base = themeBaseOpacity(color.semantic)
+            let keep = base > 0 ? min(1, max(0, color.opacity / base)) : 1
+            return keep >= 0.9995 ? "theme:" + key : "theme:" + key + String(format: "@%.4f", keep)
+        }
         return fluentColorHex(color)
+    }
+
+    /// The opacity a theme-dependent style has before any `.opacity(_:)`: the theme brush
+    /// stands for exactly that.
+    static func themeBaseOpacity(_ semantic: ColorValue.Semantic) -> Double {
+        switch semantic {
+        case .secondary: return ColorValue.secondary.opacity
+        case .tertiary: return ColorValue.tertiary.opacity
+        case .material: return 0.85
+        case .separator: return 0.35
+        default: return 1
+        }
     }
 
     /// The Fluent theme brush for a theme-dependent semantic color, if it has one.

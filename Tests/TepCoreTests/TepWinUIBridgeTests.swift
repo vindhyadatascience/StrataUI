@@ -30,6 +30,8 @@ struct TepWinUIBridgeTests {
         #expect(WinUI3StyleRenderer.fluentColorSpec(BackgroundStyle().resolvedColorValue!) == "theme:SolidBackgroundFillColorBaseBrush")
         #expect(WinUI3StyleRenderer.fluentColorSpec(Material.thinMaterial.resolvedColorValue!) == "theme:AcrylicInAppFillColorDefaultBrush")
         #expect(WinUI3StyleRenderer.fluentColorSpec(.red) == WinUI3StyleRenderer.fluentColorHex(.red))
+        // A theme style made translucent keeps that fraction of the theme brush.
+        #expect(WinUI3StyleRenderer.fluentColorSpec(Color.secondary.opacity(0.1).value) == "theme:TextFillColorSecondaryBrush@0.1000")
         #expect(WinUI3StyleRenderer.fluentColorHex(.black) == "#FF000000")
 
         // SwiftUI .command translates to Windows Control accelerator!
