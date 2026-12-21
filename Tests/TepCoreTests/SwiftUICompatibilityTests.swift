@@ -282,6 +282,21 @@ struct SwiftUICompatibilityTests {
         }
     }
 
+    /// Apple's view modifiers are nonisolated: a `nonisolated extension View` helper may chain them.
+    nonisolated private static func chainNonisolatedModifiers<V: View>(_ view: V) -> some View {
+        view
+            .navigationTitle("Title")
+            .help("Tip")
+            .autocorrectionDisabled(true)
+            .contentShape(Rectangle())
+            .contentShape(.interaction, Rectangle())
+            .contentTransition(.opacity)
+            .formStyle(.grouped)
+            .listSectionSeparator(.hidden)
+            .alignmentGuide(.leading) { $0[.leading] }
+            .alignmentGuide(.top) { $0[.top] }
+    }
+
     nonisolated private static func buildNonisolatedPreviewViews() -> (AnyView, Image, VStack<TupleView<Text, EmptyView>>, Color.Resolved) {
         let wrapped = AnyView(EmptyView())
         let icon = Image(systemName: "star.fill").resizable().aspectRatio(1.5, contentMode: .fit)
@@ -297,6 +312,7 @@ struct SwiftUICompatibilityTests {
     func pass6CompatibilitySurface() throws {
         // 1. Verify nonisolated view value construction & Color.resolve(in:)
         let (wrapped, icon, stack, resolved) = Self.buildNonisolatedPreviewViews()
+        _ = Self.chainNonisolatedModifiers(Text("Chained"))
         #expect(icon.isResizable == true)
         #expect(icon.contentMode == .fit)
         #expect(stack.spacing == 4)
@@ -924,4 +940,20 @@ struct SwiftUICompatibilityTests {
         activity.title = "Item"
         #expect(activity.activityType == "dev.tepui.test.activity" && activity.title == "Item")
     }
+
+    #if !canImport(Darwin)
+    @Test("Accessibility announcements reach the backend's post hook off Apple")
+    @MainActor
+    func accessibilityAnnouncementPosts() {
+        var posted: [(UIAccessibility.Notification, String?)] = []
+        let previous = UIAccessibility.onPost
+        UIAccessibility.onPost = { notification, argument in posted.append((notification, argument as? String)) }
+        defer { UIAccessibility.onPost = previous }
+        AccessibilityNotification.Announcement("Loaded 3 items").post()
+        AccessibilityNotification.LayoutChanged().post()
+        #expect(posted.count == 2)
+        #expect(posted.first?.0 == .announcement && posted.first?.1 == "Loaded 3 items")
+        #expect(posted.last?.0 == .layoutChanged)
+    }
+    #endif
 }

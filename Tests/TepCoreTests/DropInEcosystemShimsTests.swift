@@ -66,6 +66,14 @@ struct DropInEcosystemShimsTests {
         #expect(collector.records[1].message == "Network failed")
     }
 
+    @Test("TepCoreGraphics CFData bridges with Data both ways, as on Apple")
+    func coreGraphicsCFDataBridgesWithData() {
+        let bytes: [UInt8] = [1, 2, 3, 4]
+        let provider = TepCoreGraphics.CGDataProvider(data: Data(bytes) as TepCoreGraphics.CFData)!
+        let back = provider.data as Data?
+        #expect(back.map { [UInt8]($0) } == bytes)
+    }
+
     @Test("TepCoreGraphics CGImage normalizes RGBA8888, BGRA32 little-endian, and grayscale buffers into PNGs")
     func coreGraphicsInMemoryCGImage() {
         // 2x1 BGRA32 little-endian (memory: B, G, R, A -> logical ARGB premultipliedFirst)

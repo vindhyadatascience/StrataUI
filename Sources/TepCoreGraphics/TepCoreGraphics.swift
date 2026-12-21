@@ -106,6 +106,11 @@ public enum CGColorRenderingIntent: Int32, Equatable, Hashable, Sendable {
     case saturation = 4
 }
 
+/// Off Apple, `CFData` is `Data`: `Data(bytes) as CFData` and `provider.data as Data?` compile as on
+/// Apple, where the two bridge toll-free. Read the bytes through `Data` (`withUnsafeBytes`), not
+/// `CFDataGetBytePtr`, which has no safe equivalent over a Swift value.
+public typealias CFData = Data
+
 public final class CGDataProvider: Equatable, Hashable, Sendable {
     public let data: Data?
 

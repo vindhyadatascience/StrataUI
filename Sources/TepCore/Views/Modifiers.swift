@@ -282,7 +282,7 @@ public extension View {
         }
     }
 
-    func navigationTitle(_ title: String) -> ModifierView<Self> {
+    nonisolated func navigationTitle(_ title: String) -> ModifierView<Self> {
         ModifierView(content: self) { $0.navigationTitle = title }
     }
 
@@ -304,7 +304,7 @@ public extension View {
         accessibilityLabel(labelKey.stringValue)
     }
 
-    func help(_ text: String) -> ModifierView<Self> {
+    nonisolated func help(_ text: String) -> ModifierView<Self> {
         ModifierView(content: self) { $0.helpText = text }
     }
 

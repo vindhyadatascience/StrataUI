@@ -879,17 +879,17 @@ public extension View {
         }
     }
 
-    func autocorrectionDisabled(_ disable: Bool = true) -> Self {
+    nonisolated func autocorrectionDisabled(_ disable: Bool = true) -> Self {
         _ = disable
         return self
     }
 
-    func contentShape<S: Shape>(_ shape: S, eoFill: Bool = false) -> Self {
+    nonisolated func contentShape<S: Shape>(_ shape: S, eoFill: Bool = false) -> Self {
         _ = (shape, eoFill)
         return self
     }
 
-    func contentShape<S: Shape>(_ kind: ContentShapeKinds, _ shape: S, eoFill: Bool = false) -> Self {
+    nonisolated func contentShape<S: Shape>(_ kind: ContentShapeKinds, _ shape: S, eoFill: Bool = false) -> Self {
         _ = (kind, shape, eoFill)
         return self
     }
@@ -1099,7 +1099,7 @@ public extension View {
         return ModifierView(content: self) { $0.progressViewStyleName = styleName }
     }
 
-    func formStyle(_ style: FormStyleDescriptor) -> Self {
+    nonisolated func formStyle(_ style: FormStyleDescriptor) -> Self {
         _ = style
         return self
     }
@@ -1283,7 +1283,7 @@ public extension View {
         return self
     }
 
-    func alignmentGuide(
+    nonisolated func alignmentGuide(
         _ g: HorizontalAlignment,
         computeValue: @escaping (ViewDimensions) -> CGFloat
     ) -> Self {
@@ -1291,7 +1291,7 @@ public extension View {
         return self
     }
 
-    func alignmentGuide(
+    nonisolated func alignmentGuide(
         _ g: VerticalAlignment,
         computeValue: @escaping (ViewDimensions) -> CGFloat
     ) -> Self {
@@ -2321,6 +2321,42 @@ public final class AXChartDescriptor {
     }
 }
 
+/// Cross-platform `AccessibilityNotification`: announcements and layout/screen changes post through
+/// `UIAccessibility.post(notification:argument:)`, whose `onPost` hook a backend forwards to the
+/// platform's assistive technology.
+public enum AccessibilityNotification {
+    public struct Announcement {
+        public let message: String
+
+        nonisolated public init(_ message: String) {
+            self.message = message
+        }
+
+        @MainActor
+        public func post() {
+            UIAccessibility.post(notification: .announcement, argument: message)
+        }
+    }
+
+    public struct LayoutChanged {
+        nonisolated public init() {}
+
+        @MainActor
+        public func post() {
+            UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        }
+    }
+
+    public struct ScreenChanged {
+        nonisolated public init() {}
+
+        @MainActor
+        public func post() {
+            UIAccessibility.post(notification: .screenChanged, argument: nil)
+        }
+    }
+}
+
 /// An axis of an `AXChartDescriptor`.
 public protocol AXDataAxisDescriptor: AnyObject {
     var title: String { get set }
@@ -2517,7 +2553,7 @@ public extension View {
         return self
     }
 
-    func contentTransition(_ transition: ContentTransition) -> Self {
+    nonisolated func contentTransition(_ transition: ContentTransition) -> Self {
         _ = transition
         return self
     }
@@ -2545,7 +2581,7 @@ public extension View {
         return self
     }
 
-    func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
+    nonisolated func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
         _ = (visibility, edges)
         return self
     }
