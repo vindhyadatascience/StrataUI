@@ -111,6 +111,9 @@ public final class ComposeBackend: TepBackend {
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
+    private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    private var isApplyingEvents = false
+    private var deferredFlushes: [@MainActor () -> Void] = []
 
     public init() {}
 
@@ -142,6 +145,7 @@ public final class ComposeBackend: TepBackend {
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
+        geometryHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
     }
 
@@ -199,13 +203,40 @@ public final class ComposeBackend: TepBackend {
         gestureHandlers[handle] = handler
     }
 
+    public func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {
+        geometryHandlers[handle] = handler
+    }
+
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
         guard let descriptor = liveWidgets[handle] else { return .zero }
         return DefaultMetricEstimator.estimate(descriptor: descriptor, proposal: proposal)
     }
 
     public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {
+        // Hold renders until all inbound events in a batch have been applied so multiple state
+        // or laid-out size updates settle in a single reconciliation pass.
+        if isApplyingEvents {
+            deferredFlushes.append(callback)
+            return
+        }
         callback()
+    }
+
+    /// Runs `body` while coalescing any `scheduleFlush` calls into a single flush at the end.
+    internal func withDeferredFlushes(_ body: () throws -> Void) rethrows {
+        let wasApplying = isApplyingEvents
+        isApplyingEvents = true
+        defer {
+            isApplyingEvents = wasApplying
+            if !wasApplying {
+                let flushes = deferredFlushes
+                deferredFlushes.removeAll()
+                for flush in flushes {
+                    flush()
+                }
+            }
+        }
+        try body()
     }
 
     /// Drains and returns all queued mutations since the last commit, notifying `onCommitBatch` if attached.
@@ -268,6 +299,10 @@ public final class ComposeBackend: TepBackend {
 
     public func dispatchGestureEvent(handle: WidgetHandle, event: GestureEvent) {
         gestureHandlers[handle]?(event)
+    }
+
+    public func dispatchGeometryChange(handle: WidgetHandle, size: CGSize) {
+        geometryHandlers[handle]?(size)
     }
 
     public var currentRoot: WidgetHandle? {

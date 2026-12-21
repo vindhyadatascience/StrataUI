@@ -138,6 +138,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var imagePointWidth: Double?
         public var imagePointHeight: Double?
         public var imageContentMode: String?
+        /// Sampling quality from `Image.interpolation(_:)` or `CGImage.shouldInterpolate`:
+        /// "none" (nearest-neighbor), "low", "medium", or "high".
+        public var imageInterpolation: String?
         public var nativeViewType: String?
         /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".
         /// Backends need it because all three share `.group` and an action.

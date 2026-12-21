@@ -72,6 +72,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
@@ -94,6 +95,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -291,7 +296,10 @@ private fun TepRenderNode(
         val hoverCursor = when (node.kind) {
             "button", "link", "toggle", "picker", "menu", "navigationLink", "disclosureGroup", "datePicker" -> PointerIcon.Hand
             "textField", "secureField", "textEditor", "searchBar" -> PointerIcon.Text
-            "group" -> if (node.gestureKind != null) PointerIcon.Hand else null
+            "group" -> when (node.gestureKind) {
+                "tap", "longPress", "drag", "magnification" -> PointerIcon.Hand
+                else -> null
+            }
             else -> null
         }
         if (hoverCursor != null) {
@@ -934,87 +942,12 @@ private fun TepRenderNode(
             }
         }
 
-        "image" -> {
-            val context = LocalContext.current
-            val bitmap = remember(node.imageDataBase64, node.imageName) {
-                node.imageDataBase64?.let { b64 ->
-                    runCatching {
-                        val bytes = Base64.decode(b64, Base64.DEFAULT)
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                    }.getOrNull()
-                } ?: node.imageName?.takeIf { it.isNotEmpty() }?.let { assetName ->
-                    val candidates = listOf(
-                        "$assetName.png",
-                        "$assetName.jpg",
-                        "$assetName.webp",
-                        "Assets/$assetName.png",
-                        assetName,
-                    )
-                    var decoded: androidx.compose.ui.graphics.ImageBitmap? = null
-                    for (path in candidates) {
-                        decoded = runCatching {
-                            context.assets.open(path).use { stream ->
-                                BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                            }
-                        }.getOrNull()
-                        if (decoded != null) break
-                    }
-                    if (decoded == null) {
-                        val resName = assetName.lowercase().replace('-', '_').replace('.', '_')
-                        val resId = resolveDynamicDrawableId(context, resName)
-                        if (resId != 0) {
-                            decoded = runCatching {
-                                BitmapFactory.decodeResource(context.resources, resId)?.asImageBitmap()
-                            }.getOrNull()
-                        }
-                    }
-                    decoded
-                }
-            }
-            if (bitmap != null) {
-                if (hasFixedFrame && !node.imageResizable) {
-                    Box(
-                        modifier = baseModifier,
-                        contentAlignment = resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment),
-                    ) {
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
-                            contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
-                        )
-                    }
-                } else {
-                    Image(
-                        bitmap = bitmap,
-                        contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
-                        contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
-                        modifier = baseModifier,
-                    )
-                }
-            } else if (hasFixedFrame) {
-                Box(
-                    modifier = baseModifier,
-                    contentAlignment = resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment),
-                ) {
-                    Icon(
-                        imageVector = resolveMaterialIcon(node.materialIcon ?: "help_outline"),
-                        contentDescription = node.accessibilityLabel ?: node.title,
-                        tint = node.foregroundColor?.resolve(colorScheme)
-                            ?: node.tintColor?.resolve(colorScheme)
-                            ?: LocalContentColor.current,
-                    )
-                }
-            } else {
-                Icon(
-                    imageVector = resolveMaterialIcon(node.materialIcon ?: "help_outline"),
-                    contentDescription = node.accessibilityLabel ?: node.title,
-                    modifier = baseModifier,
-                    tint = node.foregroundColor?.resolve(colorScheme)
-                        ?: node.tintColor?.resolve(colorScheme)
-                        ?: LocalContentColor.current,
-                )
-            }
-        }
+        "image" -> TepImageNode(
+            node = node,
+            hasFixedFrame = hasFixedFrame,
+            colorScheme = colorScheme,
+            modifier = baseModifier,
+        )
 
         "progress" -> {
             val tint = node.tintColor?.resolve(colorScheme) ?: ProgressIndicatorDefaults.linearColor
@@ -1578,22 +1511,13 @@ private fun TepRenderNode(
             }
         }
 
-        "zStack" -> Box(
+        "zStack" -> TepZStackNode(
+            handle = handle,
+            node = node,
+            store = store,
+            bridge = bridge,
             modifier = baseModifier,
-            contentAlignment = when (node.alignment) {
-                "top_leading" -> Alignment.TopStart
-                "top_center" -> Alignment.TopCenter
-                "top_trailing" -> Alignment.TopEnd
-                "center_leading" -> Alignment.CenterStart
-                "center_trailing" -> Alignment.CenterEnd
-                "bottom_leading" -> Alignment.BottomStart
-                "bottom_center" -> Alignment.BottomCenter
-                "bottom_trailing" -> Alignment.BottomEnd
-                else -> Alignment.Center
-            },
-        ) {
-            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
-        }
+        )
 
         "hSplitView" -> {
             val first = node.children.getOrNull(0)
@@ -2023,286 +1947,14 @@ private fun TepRenderNode(
             }
         }
 
-        "table" -> {
-            val windowWidthDp = LocalTepWindowWidthDp.current
-            val isCompactTable = windowWidthDp < 600.dp && node.columnTitles.size > 2
-            val totalRows = node.totalRowCount ?: node.children.size
-            val isVirtualized = node.totalRowCount != null && node.totalRowCount > node.children.size
-            val listState = rememberLazyListState()
-            val tableScope = rememberCoroutineScope()
-            val tableFocusRequester = remember(handle) { FocusRequester() }
-            var focusedRowIndex by remember(handle) { mutableIntStateOf(-1) }
-            var showColumnsMenu by remember(handle) { mutableStateOf(false) }
-            var headerMenuOffset by remember(handle) { mutableStateOf(DpOffset.Zero) }
-            val density = LocalDensity.current
-            val hasCustomizableCols = node.tableColumnIDs.isNotEmpty() && node.tableColumnTitles.size == node.tableColumnIDs.size
-
-            fun moveTableFocus(action: String): Boolean {
-                if (totalRows <= 0) return false
-                val next = computeTableNextFocusIndex(focusedRowIndex, totalRows, action)
-                if (next < 0) return false
-                focusedRowIndex = next
-                if (node.totalRowCount != null) {
-                    if (isVirtualized && (next < node.visibleRowStart || next >= node.visibleRowEnd)) {
-                        val targetStart = (next - 10).coerceAtLeast(0)
-                        bridge.onTextChanged(handle, "window:$targetStart")
-                    }
-                    bridge.onTextChanged(handle, "select:$next")
-                } else {
-                    val rowHandle = node.children.getOrNull(next)
-                    val rowNode = rowHandle?.let { store.nodes[it] }
-                    if (rowHandle != null && rowNode?.kind == "tableRow") {
-                        bridge.onClick(rowHandle)
-                    } else {
-                        bridge.onSelectionChanged(handle, next)
-                    }
-                }
-                tableScope.launch {
-                    if (kotlin.math.abs(next - listState.firstVisibleItemIndex) > 15) {
-                        listState.scrollToItem(next)
-                    } else {
-                        listState.animateScrollToItem(next)
-                    }
-                }
-                return true
-            }
-
-            Column(
-                modifier = baseModifier
-                    .fillMaxWidth()
-                    .focusRequester(tableFocusRequester)
-                    .focusable()
-                    .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        when (keyEvent.key) {
-                            Key.DirectionDown -> moveTableFocus("down")
-                            Key.DirectionUp -> moveTableFocus("up")
-                            Key.MoveHome -> moveTableFocus("home")
-                            Key.MoveEnd -> moveTableFocus("end")
-                            Key.Spacebar, Key.Enter, Key.NumPadEnter -> {
-                                val targetIdx = if (focusedRowIndex in 0 until totalRows) focusedRowIndex else 0
-                                if (totalRows > 0) {
-                                    focusedRowIndex = targetIdx
-                                    bridge.onSelectionChanged(handle, targetIdx)
-                                    true
-                                } else {
-                                    false
-                                }
-                            }
-                            else -> false
-                        }
-                    },
-            ) {
-                if (node.columnTitles.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pointerSecondaryClick(enabled = hasCustomizableCols) { pos ->
-                                headerMenuOffset = with(density) { DpOffset(pos.x.toDp(), pos.y.toDp()) }
-                                showColumnsMenu = true
-                            },
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val headerTitles = if (isCompactTable) node.columnTitles.take(1) else node.columnTitles
-                            headerTitles.forEachIndexed { colIdx, col ->
-                                val fixedW = if (isCompactTable) null else node.tableColumnWidths.getOrNull(colIdx)
-                                val indicator = if (node.sortColumnIndex == colIdx) {
-                                    if (node.sortAscending) " ▲" else " ▼"
-                                } else {
-                                    ""
-                                }
-                                val colMod = if (fixedW != null && fixedW > 0f) {
-                                    Modifier.width(fixedW.dp)
-                                } else {
-                                    Modifier.weight(1f)
-                                }
-                                Text(
-                                    text = col + indicator,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = colMod
-                                        .heightIn(min = 40.dp)
-                                        .pointerHoverIcon(PointerIcon.Hand)
-                                        .clickable { bridge.onDoubleChanged(handle, colIdx.toDouble()) }
-                                        .padding(vertical = 8.dp),
-                                )
-                            }
-                            if (hasCustomizableCols) {
-                                IconButton(
-                                    onClick = {
-                                        headerMenuOffset = DpOffset.Zero
-                                        showColumnsMenu = true
-                                    },
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .pointerHoverIcon(PointerIcon.Hand),
-                                ) {
-                                    Icon(Icons.Rounded.ViewColumn, contentDescription = "Columns")
-                                }
-                            }
-                        }
-                        if (hasCustomizableCols) {
-                            DropdownMenu(
-                                expanded = showColumnsMenu,
-                                onDismissRequest = { showColumnsMenu = false },
-                                offset = headerMenuOffset,
-                            ) {
-                                node.tableColumnIDs.forEachIndexed { idx, colId ->
-                                    val colTitle = node.tableColumnTitles.getOrNull(idx) ?: colId
-                                    val isShown = node.tableColumnShown.getOrNull(idx) ?: true
-                                    DropdownMenuItem(
-                                        text = { Text(colTitle) },
-                                        leadingIcon = {
-                                            if (isShown) {
-                                                Icon(Icons.Rounded.Check, contentDescription = "Visible")
-                                            }
-                                        },
-                                        onClick = {
-                                            showColumnsMenu = false
-                                            bridge.onTextChanged(handle, "column:$colId")
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    HorizontalDivider()
-                }
-                if (isVirtualized) {
-                    LaunchedEffect(handle, totalRows) {
-                        snapshotFlow { listState.firstVisibleItemIndex }
-                            .collect { firstIdx ->
-                                val curNode = store.nodes[handle] ?: return@collect
-                                val winStart = curNode.visibleRowStart
-                                val winEnd = curNode.visibleRowEnd
-                                if (firstIdx < winStart + 5 || firstIdx + 12 > winEnd) {
-                                    val targetStart = (firstIdx - 10).coerceAtLeast(0)
-                                    if (targetStart != winStart) {
-                                        bridge.onTextChanged(handle, "window:$targetStart")
-                                    }
-                                }
-                            }
-                    }
-                }
-
-                @Composable
-                fun RenderTableRow(globalRowIdx: Int, rowHandle: Long?, rowNode: TepWidgetNode?) {
-                    if (rowHandle != null && rowNode != null) {
-                        val isFocusedRow = focusedRowIndex == globalRowIdx
-                        val bg = if (rowNode.isSelected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            Color.Transparent
-                        }
-                        var rowMod = Modifier
-                            .fillMaxWidth()
-                            .background(bg)
-                        if (isFocusedRow) {
-                            rowMod = rowMod.border(1.5.dp, MaterialTheme.colorScheme.primary)
-                        }
-                        rowMod = rowMod
-                            .pointerHoverIcon(PointerIcon.Hand)
-                            .clickable {
-                                focusedRowIndex = globalRowIdx
-                                runCatching { tableFocusRequester.requestFocus() }
-                                if (node.totalRowCount != null) {
-                                    bridge.onTextChanged(handle, "select:$globalRowIdx")
-                                } else if (rowNode.kind == "tableRow") {
-                                    bridge.onClick(rowHandle)
-                                } else {
-                                    bridge.onSelectionChanged(handle, globalRowIdx)
-                                }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 10.dp)
-
-                        if (isCompactTable && rowNode.children.size > 1) {
-                            Column(
-                                modifier = rowMod,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                TepRenderNode(rowNode.children[0], store, bridge)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    rowNode.children.drop(1).forEachIndexed { offsetIdx, cellHandle ->
-                                        val colTitle = node.columnTitles.getOrNull(offsetIdx + 1)
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            if (!colTitle.isNullOrEmpty()) {
-                                                Text(
-                                                    text = "$colTitle:",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                            TepRenderNode(cellHandle, store, bridge)
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            Row(
-                                modifier = rowMod,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                rowNode.children.forEachIndexed { cellIdx, cellHandle ->
-                                    val fixedW = node.tableColumnWidths.getOrNull(cellIdx)
-                                    val cellMod = if (fixedW != null && fixedW > 0f) {
-                                        Modifier.width(fixedW.dp)
-                                    } else {
-                                        Modifier.weight(1f)
-                                    }
-                                    Box(modifier = cellMod) {
-                                        TepRenderNode(cellHandle, store, bridge)
-                                    }
-                                }
-                                if (hasCustomizableCols) {
-                                    Spacer(Modifier.width(48.dp))
-                                }
-                            }
-                        }
-                    } else {
-                        Box(modifier = Modifier.fillMaxWidth().height(40.dp))
-                    }
-                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.5f))
-                }
-
-                Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        if (isVirtualized) {
-                            items(count = totalRows, key = { it }) { globalRowIdx ->
-                                val localIdx = globalRowIdx - node.visibleRowStart
-                                val rowHandle = node.children.getOrNull(localIdx)
-                                val rowNode = rowHandle?.let { store.nodes[it] }
-                                RenderTableRow(globalRowIdx, rowHandle, rowNode)
-                            }
-                        } else {
-                            itemsIndexed(node.children, key = { _, id -> id }) { idx, rowHandle ->
-                                val rowNode = store.nodes[rowHandle]
-                                val globalRowIdx = node.visibleRowStart + idx
-                                RenderTableRow(globalRowIdx, rowHandle, rowNode)
-                            }
-                        }
-                    }
-                    TepLazyVerticalScrollbar(
-                        listState = listState,
-                        totalItemCount = totalRows,
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                    )
-                }
-            }
-        }
+        "table" -> TepTableNode(
+            handle = handle,
+            node = node,
+            store = store,
+            bridge = bridge,
+            colorScheme = colorScheme,
+            modifier = baseModifier,
+        )
 
         "navigationSplitView" -> BoxWithConstraints(modifier = baseModifier.fillMaxSize()) {
             val isExpandedWidth = maxWidth >= 600.dp
@@ -2918,99 +2570,13 @@ private fun TepRenderNode(
             }
         }
 
-        "group" -> {
-            if (!node.isDisabled && node.gestureKind == "refresh") {
-                var isRefreshing by remember(handle) { mutableStateOf(false) }
-                val refreshScope = rememberCoroutineScope()
-                PullToRefreshBox(
-                    isRefreshing = isRefreshing,
-                    onRefresh = {
-                        isRefreshing = true
-                        bridge.onClick(handle)
-                        refreshScope.launch {
-                            delay(350)
-                            isRefreshing = false
-                        }
-                    },
-                    modifier = baseModifier,
-                ) {
-                    if (node.children.size <= 1) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
-                            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
-                        }
-                    }
-                }
-            } else {
-                val gestureMod = when {
-                    node.isDisabled -> baseModifier
-                    node.gestureKind == "tap" -> baseModifier.clickable { bridge.onClick(handle) }
-                    node.gestureKind == "drag" -> baseModifier.pointerInput(handle) {
-                        var startX = 0.0
-                        var startY = 0.0
-                        var curX = 0.0
-                        var curY = 0.0
-                        detectDragGestures(
-                            onDragStart = { offset ->
-                                startX = offset.x.toDouble()
-                                startY = offset.y.toDouble()
-                                curX = startX
-                                curY = startY
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                curX += dragAmount.x.toDouble()
-                                curY += dragAmount.y.toDouble()
-                                bridge.onDrag(handle, "changed", startX, startY, curX, curY)
-                            },
-                            onDragEnd = {
-                                bridge.onDrag(handle, "ended", startX, startY, curX, curY)
-                            },
-                        )
-                    }
-                    node.gestureKind == "magnification" -> baseModifier.pointerInput(handle) {
-                        var cumulativeScale = 1.0
-                        detectTransformGestures { _, _, zoom, _ ->
-                            cumulativeScale *= zoom.toDouble()
-                            bridge.onMagnification(handle, "changed", cumulativeScale)
-                        }
-                    }
-                    node.gestureKind == "longPress" -> baseModifier.combinedClickable(
-                        onClick = {},
-                        onLongClick = { bridge.onLongPress(handle) },
-                    )
-                    node.gestureKind == "keyPress" -> baseModifier
-                        .focusable()
-                        .onPreviewKeyEvent { keyEvent ->
-                            if (keyEvent.type == KeyEventType.KeyDown) {
-                                val wireKey = mapComposeKeyToWireName(keyEvent.key)
-                                if (wireKey != null) {
-                                    var mods = 0
-                                    if (keyEvent.isShiftPressed) mods = mods or (1 shl 0)
-                                    if (keyEvent.isCtrlPressed) mods = mods or (1 shl 1)
-                                    if (keyEvent.isAltPressed) mods = mods or (1 shl 2)
-                                    if (keyEvent.isMetaPressed) mods = mods or (1 shl 3)
-                                    bridge.onKeyPress(handle, wireKey, mods)
-                                }
-                            }
-                            false
-                        }
-                    else -> baseModifier
-                }
-                if (node.children.size <= 1) {
-                    Box(modifier = gestureMod) {
-                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
-                    }
-                } else {
-                    Column(modifier = gestureMod, verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
-                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
-                    }
-                }
-            }
-        }
+        "group" -> TepGroupNode(
+            handle = handle,
+            node = node,
+            store = store,
+            bridge = bridge,
+            modifier = baseModifier,
+        )
 
         else -> Column(modifier = baseModifier) {
             node.children.forEach { child -> TepRenderNode(child, store, bridge) }
@@ -3029,6 +2595,600 @@ private fun TepRenderNode(
         }
     } else {
         renderNodeContent()
+    }
+}
+
+@Composable
+private fun TepImageNode(
+    node: TepWidgetNode,
+    hasFixedFrame: Boolean,
+    colorScheme: ColorScheme,
+    modifier: Modifier,
+) {
+    val context = LocalContext.current
+    val bitmap = remember(node.imageDataBase64, node.imageName) {
+        node.imageDataBase64?.let { b64 ->
+            runCatching {
+                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        } ?: node.imageName?.takeIf { it.isNotEmpty() }?.let { assetName ->
+            val candidates = listOf(
+                "$assetName.png",
+                "$assetName.jpg",
+                "$assetName.webp",
+                "Assets/$assetName.png",
+                assetName,
+            )
+            var decoded: androidx.compose.ui.graphics.ImageBitmap? = null
+            for (path in candidates) {
+                decoded = runCatching {
+                    context.assets.open(path).use { stream ->
+                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                    }
+                }.getOrNull()
+                if (decoded != null) break
+            }
+            if (decoded == null) {
+                val resName = assetName.lowercase().replace('-', '_').replace('.', '_')
+                val resId = resolveDynamicDrawableId(context, resName)
+                if (resId != 0) {
+                    decoded = runCatching {
+                        BitmapFactory.decodeResource(context.resources, resId)?.asImageBitmap()
+                    }.getOrNull()
+                }
+            }
+            decoded
+        }
+    }
+    if (bitmap != null) {
+        val filterQuality = when (node.imageInterpolation) {
+            "none" -> FilterQuality.None
+            "medium" -> FilterQuality.Medium
+            "high" -> FilterQuality.High
+            else -> FilterQuality.Low
+        }
+        val intrinsicPointModifier = if (!node.imageResizable && !hasFixedFrame &&
+            node.imagePointWidthDp != null && node.imagePointHeightDp != null &&
+            node.imagePointWidthDp > 0f && node.imagePointHeightDp > 0f
+        ) {
+            modifier.size(node.imagePointWidthDp.dp, node.imagePointHeightDp.dp)
+        } else {
+            modifier
+        }
+        if (hasFixedFrame && !node.imageResizable) {
+            Box(
+                modifier = modifier,
+                contentAlignment = resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment),
+            ) {
+                val innerModifier = if (
+                    node.imagePointWidthDp != null && node.imagePointHeightDp != null &&
+                    node.imagePointWidthDp > 0f && node.imagePointHeightDp > 0f
+                ) {
+                    Modifier.size(node.imagePointWidthDp.dp, node.imagePointHeightDp.dp)
+                } else {
+                    Modifier
+                }
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                    contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
+                    filterQuality = filterQuality,
+                    modifier = innerModifier,
+                )
+            }
+        } else {
+            Image(
+                bitmap = bitmap,
+                contentDescription = node.accessibilityLabel ?: node.imageName ?: node.title,
+                contentScale = if (node.imageContentMode == "fill") ContentScale.Crop else ContentScale.Fit,
+                filterQuality = filterQuality,
+                modifier = intrinsicPointModifier,
+            )
+        }
+    } else if (hasFixedFrame) {
+        Box(
+            modifier = modifier,
+            contentAlignment = resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment),
+        ) {
+            Icon(
+                imageVector = resolveMaterialIcon(node.materialIcon ?: "help_outline"),
+                contentDescription = node.accessibilityLabel ?: node.title,
+                tint = node.foregroundColor?.resolve(colorScheme)
+                    ?: node.tintColor?.resolve(colorScheme)
+                    ?: LocalContentColor.current,
+            )
+        }
+    } else {
+        Icon(
+            imageVector = resolveMaterialIcon(node.materialIcon ?: "help_outline"),
+            contentDescription = node.accessibilityLabel ?: node.title,
+            modifier = modifier,
+            tint = node.foregroundColor?.resolve(colorScheme)
+                ?: node.tintColor?.resolve(colorScheme)
+                ?: LocalContentColor.current,
+        )
+    }
+}
+
+@Composable
+private fun TepZStackNode(
+    handle: Long,
+    node: TepWidgetNode,
+    store: TepStore,
+    bridge: TepEventBridge,
+    modifier: Modifier,
+) {
+    val zAlignment = when (node.alignment) {
+        "top_leading" -> Alignment.TopStart
+        "top_center" -> Alignment.TopCenter
+        "top_trailing" -> Alignment.TopEnd
+        "center_leading" -> Alignment.CenterStart
+        "center_trailing" -> Alignment.CenterEnd
+        "bottom_leading" -> Alignment.BottomStart
+        "bottom_center" -> Alignment.BottomCenter
+        "bottom_trailing" -> Alignment.BottomEnd
+        else -> Alignment.Center
+    }
+    val zDensity = LocalDensity.current.density
+    var lastZSize by remember(handle) { mutableStateOf<Pair<Double, Double>?>(null) }
+    val zModifier = if (node.gestureKind == "geometry") {
+        modifier.onSizeChanged { intSize ->
+            val w = kotlin.math.round(intSize.width / zDensity).toDouble()
+            val h = kotlin.math.round(intSize.height / zDensity).toDouble()
+            val next = w to h
+            if (next != lastZSize) {
+                lastZSize = next
+                bridge.onSizeChanged(handle, w, h)
+            }
+        }
+    } else {
+        modifier
+    }
+    if ((node.stackSizedBy == "first" || node.stackSizedBy == "last") && node.children.size >= 2) {
+        Layout(
+            content = {
+                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            },
+            modifier = zModifier,
+        ) { measurables, constraints ->
+            if (measurables.isEmpty()) {
+                return@Layout layout(constraints.minWidth, constraints.minHeight) {}
+            }
+            val primaryIdx = if (node.stackSizedBy == "first") 0 else measurables.lastIndex
+            val primary = measurables[primaryIdx].measure(constraints)
+            val w = primary.width
+            val h = primary.height
+            val secondaryConstraints = Constraints(
+                minWidth = 0,
+                maxWidth = w,
+                minHeight = 0,
+                maxHeight = h,
+            )
+            val placeables = Array(measurables.size) { idx ->
+                if (idx == primaryIdx) primary else measurables[idx].measure(secondaryConstraints)
+            }
+            layout(w, h) {
+                val containerSize = IntSize(w, h)
+                for (placeable in placeables) {
+                    val offset = zAlignment.align(
+                        size = IntSize(placeable.width, placeable.height),
+                        space = containerSize,
+                        layoutDirection = layoutDirection,
+                    )
+                    placeable.placeRelative(offset)
+                }
+            }
+        }
+    } else {
+        Box(
+            modifier = zModifier,
+            contentAlignment = zAlignment,
+        ) {
+            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+        }
+    }
+}
+
+@Composable
+private fun TepTableNode(
+    handle: Long,
+    node: TepWidgetNode,
+    store: TepStore,
+    bridge: TepEventBridge,
+    colorScheme: ColorScheme,
+    modifier: Modifier,
+) {
+    val windowWidthDp = LocalTepWindowWidthDp.current
+    val isCompactTable = windowWidthDp < 600.dp && node.columnTitles.size > 2
+    val totalRows = node.totalRowCount ?: node.children.size
+    val isVirtualized = node.totalRowCount != null && node.totalRowCount > node.children.size
+    val listState = rememberLazyListState()
+    val tableScope = rememberCoroutineScope()
+    val tableFocusRequester = remember(handle) { FocusRequester() }
+    var focusedRowIndex by remember(handle) { mutableIntStateOf(-1) }
+    var showColumnsMenu by remember(handle) { mutableStateOf(false) }
+    var headerMenuOffset by remember(handle) { mutableStateOf(DpOffset.Zero) }
+    val density = LocalDensity.current
+    val hasCustomizableCols = node.tableColumnIDs.isNotEmpty() && node.tableColumnTitles.size == node.tableColumnIDs.size
+
+    fun moveTableFocus(action: String): Boolean {
+        if (totalRows <= 0) return false
+        val next = computeTableNextFocusIndex(focusedRowIndex, totalRows, action)
+        if (next < 0) return false
+        focusedRowIndex = next
+        if (node.totalRowCount != null) {
+            if (isVirtualized && (next < node.visibleRowStart || next >= node.visibleRowEnd)) {
+                val targetStart = (next - 10).coerceAtLeast(0)
+                bridge.onTextChanged(handle, "window:$targetStart")
+            }
+            bridge.onTextChanged(handle, "select:$next")
+        } else {
+            val rowHandle = node.children.getOrNull(next)
+            val rowNode = rowHandle?.let { store.nodes[it] }
+            if (rowHandle != null && rowNode?.kind == "tableRow") {
+                bridge.onClick(rowHandle)
+            } else {
+                bridge.onSelectionChanged(handle, next)
+            }
+        }
+        tableScope.launch {
+            if (kotlin.math.abs(next - listState.firstVisibleItemIndex) > 15) {
+                listState.scrollToItem(next)
+            } else {
+                listState.animateScrollToItem(next)
+            }
+        }
+        return true
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .focusRequester(tableFocusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (keyEvent.key) {
+                    Key.DirectionDown -> moveTableFocus("down")
+                    Key.DirectionUp -> moveTableFocus("up")
+                    Key.MoveHome -> moveTableFocus("home")
+                    Key.MoveEnd -> moveTableFocus("end")
+                    Key.Spacebar, Key.Enter, Key.NumPadEnter -> {
+                        val targetIdx = if (focusedRowIndex in 0 until totalRows) focusedRowIndex else 0
+                        if (totalRows > 0) {
+                            focusedRowIndex = targetIdx
+                            bridge.onSelectionChanged(handle, targetIdx)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    else -> false
+                }
+            },
+    ) {
+        if (node.columnTitles.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerSecondaryClick(enabled = hasCustomizableCols) { pos ->
+                        headerMenuOffset = with(density) { DpOffset(pos.x.toDp(), pos.y.toDp()) }
+                        showColumnsMenu = true
+                    },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val headerTitles = if (isCompactTable) node.columnTitles.take(1) else node.columnTitles
+                    headerTitles.forEachIndexed { colIdx, col ->
+                        val fixedW = if (isCompactTable) null else node.tableColumnWidths.getOrNull(colIdx)
+                        val indicator = if (node.sortColumnIndex == colIdx) {
+                            if (node.sortAscending) " ▲" else " ▼"
+                        } else {
+                            ""
+                        }
+                        val colMod = if (fixedW != null && fixedW > 0f) {
+                            Modifier.width(fixedW.dp)
+                        } else {
+                            Modifier.weight(1f)
+                        }
+                        Text(
+                            text = col + indicator,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = colMod
+                                .heightIn(min = 40.dp)
+                                .pointerHoverIcon(PointerIcon.Hand)
+                                .clickable { bridge.onDoubleChanged(handle, colIdx.toDouble()) }
+                                .padding(vertical = 8.dp),
+                        )
+                    }
+                    if (hasCustomizableCols) {
+                        IconButton(
+                            onClick = {
+                                headerMenuOffset = DpOffset.Zero
+                                showColumnsMenu = true
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .pointerHoverIcon(PointerIcon.Hand),
+                        ) {
+                            Icon(Icons.Rounded.ViewColumn, contentDescription = "Columns")
+                        }
+                    }
+                }
+                if (hasCustomizableCols) {
+                    DropdownMenu(
+                        expanded = showColumnsMenu,
+                        onDismissRequest = { showColumnsMenu = false },
+                        offset = headerMenuOffset,
+                    ) {
+                        node.tableColumnIDs.forEachIndexed { idx, colId ->
+                            val colTitle = node.tableColumnTitles.getOrNull(idx) ?: colId
+                            val isShown = node.tableColumnShown.getOrNull(idx) ?: true
+                            DropdownMenuItem(
+                                text = { Text(colTitle) },
+                                leadingIcon = {
+                                    if (isShown) {
+                                        Icon(Icons.Rounded.Check, contentDescription = "Visible")
+                                    }
+                                },
+                                onClick = {
+                                    showColumnsMenu = false
+                                    bridge.onTextChanged(handle, "column:$colId")
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            HorizontalDivider()
+        }
+        if (isVirtualized) {
+            LaunchedEffect(handle, totalRows) {
+                snapshotFlow { listState.firstVisibleItemIndex }
+                    .collect { firstIdx ->
+                        val curNode = store.nodes[handle] ?: return@collect
+                        val winStart = curNode.visibleRowStart
+                        val winEnd = curNode.visibleRowEnd
+                        if (firstIdx < winStart + 5 || firstIdx + 12 > winEnd) {
+                            val targetStart = (firstIdx - 10).coerceAtLeast(0)
+                            if (targetStart != winStart) {
+                                bridge.onTextChanged(handle, "window:$targetStart")
+                            }
+                        }
+                    }
+            }
+        }
+
+        @Composable
+        fun RenderTableRow(globalRowIdx: Int, rowHandle: Long?, rowNode: TepWidgetNode?) {
+            if (rowHandle != null && rowNode != null) {
+                val isFocusedRow = focusedRowIndex == globalRowIdx
+                val bg = if (rowNode.isSelected) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    Color.Transparent
+                }
+                var rowMod = Modifier
+                    .fillMaxWidth()
+                    .background(bg)
+                if (isFocusedRow) {
+                    rowMod = rowMod.border(1.5.dp, MaterialTheme.colorScheme.primary)
+                }
+                rowMod = rowMod
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .clickable {
+                        focusedRowIndex = globalRowIdx
+                        runCatching { tableFocusRequester.requestFocus() }
+                        if (node.totalRowCount != null) {
+                            bridge.onTextChanged(handle, "select:$globalRowIdx")
+                        } else if (rowNode.kind == "tableRow") {
+                            bridge.onClick(rowHandle)
+                        } else {
+                            bridge.onSelectionChanged(handle, globalRowIdx)
+                        }
+                    }
+                    .padding(horizontal = 8.dp, vertical = 10.dp)
+
+                if (isCompactTable && rowNode.children.size > 1) {
+                    Column(
+                        modifier = rowMod,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        TepRenderNode(rowNode.children[0], store, bridge)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            rowNode.children.drop(1).forEachIndexed { offsetIdx, cellHandle ->
+                                val colTitle = node.columnTitles.getOrNull(offsetIdx + 1)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (!colTitle.isNullOrEmpty()) {
+                                        Text(
+                                            text = "$colTitle:",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    TepRenderNode(cellHandle, store, bridge)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = rowMod,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        rowNode.children.forEachIndexed { cellIdx, cellHandle ->
+                            val fixedW = node.tableColumnWidths.getOrNull(cellIdx)
+                            val cellMod = if (fixedW != null && fixedW > 0f) {
+                                Modifier.width(fixedW.dp)
+                            } else {
+                                Modifier.weight(1f)
+                            }
+                            Box(modifier = cellMod) {
+                                TepRenderNode(cellHandle, store, bridge)
+                            }
+                        }
+                        if (hasCustomizableCols) {
+                            Spacer(Modifier.width(48.dp))
+                        }
+                    }
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxWidth().height(40.dp))
+            }
+            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.5f))
+        }
+
+        Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (isVirtualized) {
+                    items(count = totalRows, key = { it }) { globalRowIdx ->
+                        val localIdx = globalRowIdx - node.visibleRowStart
+                        val rowHandle = node.children.getOrNull(localIdx)
+                        val rowNode = rowHandle?.let { store.nodes[it] }
+                        RenderTableRow(globalRowIdx, rowHandle, rowNode)
+                    }
+                } else {
+                    itemsIndexed(node.children, key = { _, id -> id }) { idx, rowHandle ->
+                        val rowNode = store.nodes[rowHandle]
+                        val globalRowIdx = node.visibleRowStart + idx
+                        RenderTableRow(globalRowIdx, rowHandle, rowNode)
+                    }
+                }
+            }
+            TepLazyVerticalScrollbar(
+                listState = listState,
+                totalItemCount = totalRows,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun TepGroupNode(
+    handle: Long,
+    node: TepWidgetNode,
+    store: TepStore,
+    bridge: TepEventBridge,
+    modifier: Modifier,
+) {
+    if (!node.isDisabled && node.gestureKind == "refresh") {
+        var isRefreshing by remember(handle) { mutableStateOf(false) }
+        val refreshScope = rememberCoroutineScope()
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                isRefreshing = true
+                bridge.onClick(handle)
+                refreshScope.launch {
+                    delay(350)
+                    isRefreshing = false
+                }
+            },
+            modifier = modifier,
+        ) {
+            if (node.children.size <= 1) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
+                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                }
+            }
+        }
+    } else {
+        val groupDensity = LocalDensity.current.density
+        var lastGroupSize by remember(handle) { mutableStateOf<Pair<Double, Double>?>(null) }
+        val gestureMod = when {
+            node.gestureKind == "geometry" -> modifier.onSizeChanged { intSize ->
+                val w = kotlin.math.round(intSize.width / groupDensity).toDouble()
+                val h = kotlin.math.round(intSize.height / groupDensity).toDouble()
+                val next = w to h
+                if (next != lastGroupSize) {
+                    lastGroupSize = next
+                    bridge.onSizeChanged(handle, w, h)
+                }
+            }
+            node.isDisabled -> modifier
+            node.gestureKind == "tap" -> modifier.clickable { bridge.onClick(handle) }
+            node.gestureKind == "drag" -> modifier.pointerInput(handle) {
+                var startX = 0.0
+                var startY = 0.0
+                var curX = 0.0
+                var curY = 0.0
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        startX = offset.x.toDouble()
+                        startY = offset.y.toDouble()
+                        curX = startX
+                        curY = startY
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        curX += dragAmount.x.toDouble()
+                        curY += dragAmount.y.toDouble()
+                        bridge.onDrag(handle, "changed", startX, startY, curX, curY)
+                    },
+                    onDragEnd = {
+                        bridge.onDrag(handle, "ended", startX, startY, curX, curY)
+                    },
+                )
+            }
+            node.gestureKind == "magnification" -> modifier.pointerInput(handle) {
+                var cumulativeScale = 1.0
+                detectTransformGestures { _, _, zoom, _ ->
+                    cumulativeScale *= zoom.toDouble()
+                    bridge.onMagnification(handle, "changed", cumulativeScale)
+                }
+            }
+            node.gestureKind == "longPress" -> modifier.combinedClickable(
+                onClick = {},
+                onLongClick = { bridge.onLongPress(handle) },
+            )
+            node.gestureKind == "keyPress" -> modifier
+                .focusable()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type == KeyEventType.KeyDown) {
+                        val wireKey = mapComposeKeyToWireName(keyEvent.key)
+                        if (wireKey != null) {
+                            var mods = 0
+                            if (keyEvent.isShiftPressed) mods = mods or (1 shl 0)
+                            if (keyEvent.isCtrlPressed) mods = mods or (1 shl 1)
+                            if (keyEvent.isAltPressed) mods = mods or (1 shl 2)
+                            if (keyEvent.isMetaPressed) mods = mods or (1 shl 3)
+                            bridge.onKeyPress(handle, wireKey, mods)
+                        }
+                    }
+                    false
+                }
+            else -> modifier
+        }
+        if (node.children.size <= 1) {
+            Box(modifier = gestureMod) {
+                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            }
+        } else {
+            Column(modifier = gestureMod, verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
+                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            }
+        }
     }
 }
 

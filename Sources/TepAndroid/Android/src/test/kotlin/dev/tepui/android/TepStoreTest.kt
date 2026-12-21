@@ -1080,4 +1080,44 @@ class TepStoreTest {
         assertEquals("button", store.nodes[411L]?.toggleStyle)
         assertEquals("close", store.nodes[412L]?.buttonRole)
     }
+
+    @Test
+    fun parsesImagePointSizeInterpolationAndStackSizedBy() {
+        val store = TepStore()
+        val batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 420,
+              "widget": {
+                "kind": "image",
+                "imagePointWidth": 200.0,
+                "imagePointHeight": 100.0,
+                "imageInterpolation": "none",
+                "imageResizable": false
+              }
+            },
+            {
+              "op": "create",
+              "handle": 421,
+              "widget": {
+                "kind": "zStack",
+                "stackSizedBy": "first",
+                "gestureKind": "geometry"
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+
+        store.applyMutationBatchJson(batch)
+
+        assertEquals(200f, store.nodes[420L]?.imagePointWidthDp)
+        assertEquals(100f, store.nodes[420L]?.imagePointHeightDp)
+        assertEquals("none", store.nodes[420L]?.imageInterpolation)
+        assertEquals("first", store.nodes[421L]?.stackSizedBy)
+        assertEquals("geometry", store.nodes[421L]?.gestureKind)
+    }
 }

@@ -18,6 +18,7 @@ interface TepEventBridge {
     fun onKeyPress(handle: Long, key: String, modifiers: Int = 0) {}
     fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {}
     fun onMagnification(handle: Long, phase: String, scale: Double) {}
+    fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {}
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
 }
@@ -80,10 +81,17 @@ class TepJniBridge(
     @Volatile
     private var isDestroyed: Boolean = false
     private var wakeupHandler: Handler? = null
+    private val mainLooperHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
+    private val pendingSizeEvents = LinkedHashMap<Long, Pair<Double, Double>>()
+    private var sizeFlushScheduled = false
     private val pendingDrainRunnable = Runnable {
         if (!isDestroyed) {
             drainPending()
         }
+    }
+    private val flushSizeEventsRunnable = Runnable {
+        sizeFlushScheduled = false
+        flushPendingSizeEvents()
     }
 
     external fun nativeAbiVersion(): Int
@@ -230,9 +238,42 @@ class TepJniBridge(
         )
     }
 
+    override fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {
+        if (isDestroyed) return
+        pendingSizeEvents[handle] = widthDp to heightDp
+        if (!sizeFlushScheduled) {
+            sizeFlushScheduled = true
+            (wakeupHandler ?: mainLooperHandler).post(flushSizeEventsRunnable)
+        }
+    }
+
+    private fun flushPendingSizeEvents() {
+        if (isDestroyed || pendingSizeEvents.isEmpty()) {
+            pendingSizeEvents.clear()
+            return
+        }
+        val batch = JSONArray()
+        for ((handle, size) in pendingSizeEvents) {
+            batch.put(
+                JSONObject()
+                    .put("type", "sizeChanged")
+                    .put("handle", handle)
+                    .put("doubleValue", size.first)
+                    .put("heightValue", size.second),
+            )
+        }
+        pendingSizeEvents.clear()
+        val diffJson = nativeDispatchEvent(sessionId, batch.toString()) ?: return
+        store.applyMutationBatchJson(diffJson)
+    }
+
     fun destroy() {
         if (isDestroyed) return
         isDestroyed = true
+        pendingSizeEvents.clear()
+        sizeFlushScheduled = false
+        wakeupHandler?.removeCallbacks(flushSizeEventsRunnable)
+        mainLooperHandler.removeCallbacks(flushSizeEventsRunnable)
         stopAsyncWakeups()
         nativeDestroySession(sessionId)
     }

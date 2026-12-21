@@ -63,6 +63,7 @@ class TepComposeConformanceTest {
         val focusChanges = mutableListOf<Pair<Long, Boolean>>()
         val drops = mutableListOf<Pair<Long, List<String>>>()
         val hoverChanges = mutableListOf<Pair<Long, Boolean>>()
+        val sizeChanges = mutableListOf<Triple<Long, Double, Double>>()
         val sizeClassUpdates = mutableListOf<Pair<Boolean, Boolean>>()
 
         override fun onClick(handle: Long) {
@@ -95,6 +96,10 @@ class TepComposeConformanceTest {
 
         override fun onHoverChanged(handle: Long, isHovering: Boolean) {
             hoverChanges += handle to isHovering
+        }
+
+        override fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {
+            sizeChanges += Triple(handle, widthDp, heightDp)
         }
 
         override fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {
@@ -1169,5 +1174,68 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Add").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("GitHub Repo").assertIsDisplayed().performClick()
         assertTrue(bridge.clicks.containsAll(listOf(3L, 5L, 8L)))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1080dp-h720dp-mdpi")
+    fun overlaySizingIntrinsicRasterSizeAndGeometryCallback() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        // 1x1 red PNG
+        val oneByOnePngBase64 =
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "horizontalAlignment": "leading", "spacing": 12.0 } },
+
+                { "op": "create", "handle": 10, "widget": { "kind": "zStack", "stackSizedBy": "first", "alignment": "center", "accessibilityIdentifier": "overlay.sizedByFirst" } },
+                { "op": "create", "handle": 11, "widget": { "kind": "color", "width": 180.0, "height": 60.0 } },
+                { "op": "create", "handle": 12, "widget": { "kind": "color", "fillMaxWidth": true, "fillMaxHeight": true } },
+                { "op": "setChildren", "handle": 10, "children": [11, 12] },
+
+                { "op": "create", "handle": 20, "widget": { "kind": "zStack", "stackSizedBy": "last", "alignment": "center", "accessibilityIdentifier": "background.sizedByLast" } },
+                { "op": "create", "handle": 21, "widget": { "kind": "color", "fillMaxWidth": true, "fillMaxHeight": true } },
+                { "op": "create", "handle": 22, "widget": { "kind": "color", "width": 160.0, "height": 50.0 } },
+                { "op": "setChildren", "handle": 20, "children": [21, 22] },
+
+                { "op": "create", "handle": 30, "widget": { "kind": "group", "gestureKind": "geometry", "width": 240.0, "height": 120.0, "accessibilityIdentifier": "geo.box" } },
+                { "op": "create", "handle": 31, "widget": { "kind": "text", "text": "Measured" } },
+                { "op": "setChildren", "handle": 30, "children": [31] },
+
+                { "op": "create", "handle": 40, "widget": { "kind": "image", "imageDataBase64": "$oneByOnePngBase64", "imagePointWidth": 64.0, "imagePointHeight": 32.0, "imageInterpolation": "none", "imageResizable": false, "accessibilityIdentifier": "img.pointSized" } },
+
+                { "op": "setChildren", "handle": 1, "children": [10, 20, 30, 40] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val overlayBounds = composeRule.onNodeWithTag("overlay.sizedByFirst").getUnclippedBoundsInRoot()
+        assertTrue("stackSizedBy=first width should stay 180dp", abs((overlayBounds.right - overlayBounds.left).value - 180f) <= 2f)
+        assertTrue("stackSizedBy=first height should stay 60dp", abs((overlayBounds.bottom - overlayBounds.top).value - 60f) <= 2f)
+
+        val bgBounds = composeRule.onNodeWithTag("background.sizedByLast").getUnclippedBoundsInRoot()
+        assertTrue("stackSizedBy=last width should stay 160dp", abs((bgBounds.right - bgBounds.left).value - 160f) <= 2f)
+        assertTrue("stackSizedBy=last height should stay 50dp", abs((bgBounds.bottom - bgBounds.top).value - 50f) <= 2f)
+
+        val imgBounds = composeRule.onNodeWithTag("img.pointSized").getUnclippedBoundsInRoot()
+        assertTrue("point-sized image width should be 64dp", abs((imgBounds.right - imgBounds.left).value - 64f) <= 2f)
+        assertTrue("point-sized image height should be 32dp", abs((imgBounds.bottom - imgBounds.top).value - 32f) <= 2f)
+
+        assertTrue(
+            "Expected geometry onSizeChanged(30, 240.0, 120.0), got ${bridge.sizeChanges}",
+            bridge.sizeChanges.any { it.first == 30L && abs(it.second - 240.0) <= 2.0 && abs(it.third - 120.0) <= 2.0 },
+        )
     }
 }

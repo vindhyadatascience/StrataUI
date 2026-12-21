@@ -4183,6 +4183,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                             _ = tepui_picture_set_from_bytes(ptr, base, gsize(rawBuf.count))
                         }
                     }
+                    if props.isOn != true, props.frame?.width == nil, props.frame?.height == nil,
+                       let pw = props.imagePointWidth, let ph = props.imagePointHeight,
+                       pw > 0, ph > 0 {
+                        gtk_widget_set_size_request(ptr, Int32(pw.rounded()), Int32(ph.rounded()))
+                    }
                 } else if case .filePath(let path) = props.imageSource {
                     _ = tepui_picture_set_from_file(ptr, path)
                 } else if case .named(let name) = props.imageSource {

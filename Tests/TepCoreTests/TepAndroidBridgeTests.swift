@@ -1067,6 +1067,107 @@ struct TepAndroidBridgeTests {
         #expect(diffBatch.mutations.contains { $0.widget?.text == "Status: 🎉 Ready — 日本語" })
     }
 
+    @Test("Android wire protocol encodes raster point size, interpolation quality, stackSizedBy, and coalesced sizeChanged batches")
+    func rasterPointSizeInterpolationOverlayAndCoalescedGeometryEvents() throws {
+        struct GeometryAndRasterView: View {
+            @State private var measuredA = CGSize.zero
+            @State private var measuredB = CGSize.zero
+
+            private var rgbaData: Data {
+                Data(repeating: 0xFF, count: 60 * 30 * 4)
+            }
+
+            var body: some View {
+                VStack {
+                    Image(rgba: rgbaData, width: 60, height: 30, scale: 3.0)
+                        .interpolation(.none)
+                    Text("Decorated")
+                        .overlay { Color.blue }
+                        .background { Color.gray }
+                    Text("A: \(Int(measuredA.width))x\(Int(measuredA.height))")
+                        .onGeometryChange(for: CGSize.self, of: { $0.size }) { measuredA = $0 }
+                    Text("B: \(Int(measuredB.width))x\(Int(measuredB.height))")
+                        .onGeometryChange(for: CGSize.self, of: { $0.size }) { measuredB = $0 }
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            GeometryAndRasterView()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let initialPtr = try #require(tepui_android_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        tepui_android_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+
+        let imagePayload = try #require(initialBatch.mutations.compactMap(\.widget).first { $0.kind == "image" })
+        #expect(imagePayload.imagePointWidth == 20.0)
+        #expect(imagePayload.imagePointHeight == 10.0)
+        #expect(imagePayload.imageInterpolation == "none")
+
+        let zStacks = initialBatch.mutations.compactMap(\.widget).filter { $0.kind == "zStack" }
+        #expect(zStacks.contains { $0.stackSizedBy == "first" })
+        #expect(zStacks.contains { $0.stackSizedBy == "last" })
+
+        let geomHandles = initialBatch.mutations
+            .filter { $0.widget?.kind == "group" && $0.widget?.gestureKind == "geometry" }
+            .compactMap(\.handle)
+        #expect(geomHandles.count == 2)
+
+        // Dispatch both laid-out sizes in a single JSON array and verify one coalesced diff updates both texts.
+        let events = [
+            WireInboundEvent(type: .sizeChanged, handle: geomHandles[0], doubleValue: 320, heightValue: 180),
+            WireInboundEvent(type: .sizeChanged, handle: geomHandles[1], doubleValue: 640, heightValue: 240),
+        ]
+        let arrayJSON = try String(decoding: JSONEncoder().encode(events), as: UTF8.self)
+        let diffPtr = try #require(arrayJSON.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        let diffJSON = String(cString: diffPtr)
+        tepui_android_string_free(diffPtr)
+        let diffBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(diffJSON.utf8))
+
+        #expect(diffBatch.mutations.contains { $0.widget?.text == "A: 320x180" })
+        #expect(diffBatch.mutations.contains { $0.widget?.text == "B: 640x240" })
+    }
+
+    #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+    @Test("CGImage shouldInterpolate == false propagates nearest-neighbor interpolation to Android wire payload")
+    func cgImageShouldInterpolatePropagatesToWirePayload() throws {
+        let pixels = Data(repeating: 0xFF, count: 40 * 20 * 4)
+        let provider = try #require(CGDataProvider(data: pixels))
+        let cgImage = try #require(CGImage(
+            width: 40,
+            height: 20,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: 40 * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+            provider: provider,
+            shouldInterpolate: false
+        ))
+
+        #expect(cgImage.shouldInterpolate == false)
+        let img = Image(decorative: cgImage, scale: 2.0)
+        #expect(img.imageInterpolation == Image.Interpolation.none)
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            img
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let ptr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        tepui_android_string_free(ptr)
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let imagePayload = try #require(batch.mutations.compactMap(\.widget).first { $0.kind == "image" })
+        #expect(imagePayload.imagePointWidth == 20.0)
+        #expect(imagePayload.imagePointHeight == 10.0)
+        #expect(imagePayload.imageInterpolation == "none")
+    }
+    #endif
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through TepAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {

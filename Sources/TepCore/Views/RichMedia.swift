@@ -138,6 +138,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     /// Pixels per point of `rawData` (`Image(data:scale:)`, `Image(cgImage, scale:)`): a 3x
     /// raster is drawn at a third of its pixel size, as on Apple platforms.
     nonisolated public var dataScale: Double = 1.0
+    /// Sampling quality for raster images (`Image.interpolation(_:)` or `CGImage.shouldInterpolate`).
+    nonisolated public var imageInterpolation: Interpolation? = nil
 
     nonisolated public var systemName: String {
         if case .systemSymbol(let name) = source { return name }
@@ -297,11 +299,17 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
         _ = orientation
         self.init(data: _tepEncodeCGImageToPNG(cgImage) ?? Data(), scale: scale, label: nil)
+        if !cgImage.shouldInterpolate {
+            self.imageInterpolation = Image.Interpolation.none
+        }
     }
 
     nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
         _ = orientation
         self.init(data: _tepEncodeCGImageToPNG(cgImage) ?? Data(), scale: scale, label: label)
+        if !cgImage.shouldInterpolate {
+            self.imageInterpolation = Image.Interpolation.none
+        }
     }
     #endif
 
@@ -312,7 +320,9 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         contentMode: ContentMode?,
         accessibilityLabelText: String?,
         isDecorative: Bool,
-        explicitAspectRatio: Double? = nil
+        explicitAspectRatio: Double? = nil,
+        dataScale: Double = 1.0,
+        imageInterpolation: Interpolation? = nil
     ) {
         self.source = source
         self.rawData = rawData
@@ -321,6 +331,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.accessibilityLabelText = accessibilityLabelText
         self.isDecorative = isDecorative
         self.explicitAspectRatio = explicitAspectRatio
+        self.dataScale = dataScale
+        self.imageInterpolation = imageInterpolation
     }
 
     public enum Interpolation: String, Equatable, Hashable, Sendable {
@@ -338,13 +350,24 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
             contentMode: contentMode,
             accessibilityLabelText: accessibilityLabelText,
             isDecorative: isDecorative,
-            explicitAspectRatio: explicitAspectRatio
+            explicitAspectRatio: explicitAspectRatio,
+            dataScale: dataScale,
+            imageInterpolation: imageInterpolation
         )
     }
 
     nonisolated public func interpolation(_ interpolation: Interpolation) -> Image {
-        _ = interpolation
-        return self
+        Image(
+            source: source,
+            rawData: rawData,
+            isResizable: isResizable,
+            contentMode: contentMode,
+            accessibilityLabelText: accessibilityLabelText,
+            isDecorative: isDecorative,
+            explicitAspectRatio: explicitAspectRatio,
+            dataScale: dataScale,
+            imageInterpolation: interpolation
+        )
     }
 
     nonisolated public func antialiased(_ isAntialiased: Bool) -> Image {
@@ -360,7 +383,9 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
             contentMode: contentMode,
             accessibilityLabelText: accessibilityLabelText,
             isDecorative: isDecorative,
-            explicitAspectRatio: aspectRatio.flatMap { $0 > 0 ? Double($0) : nil } ?? explicitAspectRatio
+            explicitAspectRatio: aspectRatio.flatMap { $0 > 0 ? Double($0) : nil } ?? explicitAspectRatio,
+            dataScale: dataScale,
+            imageInterpolation: imageInterpolation
         )
     }
 
@@ -375,7 +400,9 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
             contentMode: contentMode,
             accessibilityLabelText: accessibilityLabelText,
             isDecorative: isDecorative,
-            explicitAspectRatio: ratio
+            explicitAspectRatio: ratio,
+            dataScale: dataScale,
+            imageInterpolation: imageInterpolation
         )
     }
 
@@ -397,6 +424,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
             props.imagePointHeight = Double(pixels.height) / dataScale
         }
         props.imageContentMode = contentMode?.rawValue
+        props.imageInterpolation = imageInterpolation?.rawValue
         if let explicitAspectRatio {
             props.aspectRatio = explicitAspectRatio
         }

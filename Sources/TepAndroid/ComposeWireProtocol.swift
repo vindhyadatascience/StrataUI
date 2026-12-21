@@ -172,6 +172,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let imageName: String?
     public let imageResizable: Bool?
     public let imageContentMode: String?
+    public let imagePointWidth: Double?
+    public let imagePointHeight: Double?
+    public let imageInterpolation: String?
     public let animationName: String?
     public let transitionName: String?
     public let dragPayload: String?
@@ -201,6 +204,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let glassEffect: Bool?
     public let columnVisibility: String?
     public let sidebarWidth: Double?
+    public let stackSizedBy: String?
     public let windowSceneID: String?
     public let matchedGeometryID: String?
 
@@ -333,6 +337,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         if case .named(let name)? = p.imageSource { self.imageName = name } else { self.imageName = nil }
         self.imageResizable = p.imageSource == nil ? nil : (p.isOn ?? false)
         self.imageContentMode = p.imageContentMode
+        self.imagePointWidth = p.imagePointWidth
+        self.imagePointHeight = p.imagePointHeight
+        self.imageInterpolation = p.imageInterpolation
         self.animationName = p.animationName
         self.transitionName = p.transitionName
         self.dragPayload = p.dragPayload
@@ -364,6 +371,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.glassEffect = p.glassEffect
         self.columnVisibility = p.columnVisibility
         self.sidebarWidth = p.sidebarWidth
+        self.stackSizedBy = p.stackSizedBy
         self.windowSceneID = p.windowSceneID
         self.matchedGeometryID = p.matchedGeometryID
     }
@@ -464,6 +472,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case keyPress
         case drag
         case magnification
+        case sizeChanged
     }
 
     public let type: EventType
@@ -471,6 +480,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
     public let boolValue: Bool?
     public let textValue: String?
     public let doubleValue: Double?
+    public let heightValue: Double?
     public let intValue: Int?
     public let textValues: [String]?
     public let startX: Double?
@@ -485,6 +495,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         boolValue: Bool? = nil,
         textValue: String? = nil,
         doubleValue: Double? = nil,
+        heightValue: Double? = nil,
         intValue: Int? = nil,
         textValues: [String]? = nil,
         startX: Double? = nil,
@@ -498,6 +509,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         self.boolValue = boolValue
         self.textValue = textValue
         self.doubleValue = doubleValue
+        self.heightValue = heightValue
         self.intValue = intValue
         self.textValues = textValues
         self.startX = startX
@@ -523,9 +535,21 @@ public extension ComposeBackend {
         return try encoder.encode(batch)
     }
 
-    /// Decodes an inbound JSON UI event from Kotlin Compose and dispatches it to the matching widget handler.
+    /// Decodes one inbound JSON UI event or a JSON array of events from Kotlin Compose and
+    /// dispatches them in order, coalescing reconciliation flushes across the entire batch.
     func applyInboundEventJSON(_ data: Data) throws {
-        let event = try JSONDecoder().decode(WireInboundEvent.self, from: data)
+        try withDeferredFlushes {
+            if data.first(where: { $0 != 0x20 && $0 != 0x09 && $0 != 0x0A && $0 != 0x0D }) == UInt8(ascii: "[") {
+                for event in try JSONDecoder().decode([WireInboundEvent].self, from: data) {
+                    applyInboundEvent(event)
+                }
+            } else {
+                applyInboundEvent(try JSONDecoder().decode(WireInboundEvent.self, from: data))
+            }
+        }
+    }
+
+    private func applyInboundEvent(_ event: WireInboundEvent) {
         let handle = WidgetHandle(rawValue: event.handle)
         switch event.type {
         case .click:
@@ -590,6 +614,10 @@ public extension ComposeBackend {
                     scale: event.scale ?? event.doubleValue ?? 1.0
                 )
             )
+        case .sizeChanged:
+            if let width = event.doubleValue, let height = event.heightValue {
+                dispatchGeometryChange(handle: handle, size: CGSize(width: width, height: height))
+            }
         }
     }
 }
