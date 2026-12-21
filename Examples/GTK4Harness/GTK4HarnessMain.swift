@@ -1022,8 +1022,8 @@ struct GTK4HarnessMain {
                 r.findText(s, "Disappeared: yes | Received: 1") != nil,
                 ".onDisappear did not fire when transient child unmounted")
 
-        let checkToggle = r.find(s, matching: { $0.kind == .toggle && $0.properties.toggleStyle == "checkbox" })
-        let chipToggle = r.find(s, matching: { $0.kind == .toggle && $0.properties.toggleStyle == "button" })
+        let checkToggle = r.find(s, matching: { $0.kind == .toggle && $0.properties.toggleStyleName == "checkbox" })
+        let chipToggle = r.find(s, matching: { $0.kind == .toggle && $0.properties.toggleStyleName == "button" })
         r.check("stateflow.toggle-styles-and-inputs",
                 checkToggle != nil && chipToggle != nil &&
                 r.findText(s, "LongPress: 0") != nil &&

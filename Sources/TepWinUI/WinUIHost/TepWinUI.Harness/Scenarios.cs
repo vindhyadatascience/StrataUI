@@ -1440,6 +1440,7 @@ public static class Scenarios
         ctx.ExpectText("Visual Effect");
         ctx.ExpectText("Scroll Transition");
         ctx.ExpectText("Material Card");
+        ctx.ExpectText("WinUI Native Host");
 
         await ctx.InvokeButtonAsync("Rename");
         ctx.ExpectText("Renamed: 1 | Pasted: none");
