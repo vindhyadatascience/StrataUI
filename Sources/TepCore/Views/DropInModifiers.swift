@@ -27,6 +27,7 @@ public struct PickerStyleDescriptor: Equatable, Hashable, Sendable {
     public static let menu = PickerStyleDescriptor(name: "menu")
     public static let segmented = PickerStyleDescriptor(name: "segmented")
     public static let inline = PickerStyleDescriptor(name: "inline")
+    public static let wheel = PickerStyleDescriptor(name: "wheel")
 }
 
 public struct ListStyleDescriptor: Equatable, Hashable, Sendable {

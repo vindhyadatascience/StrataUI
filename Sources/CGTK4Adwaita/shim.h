@@ -355,6 +355,24 @@ static inline void tepui_menu_button_set_label(GtkWidget *w, const char *label) 
     gtk_menu_button_set_label(GTK_MENU_BUTTON(w), (label && label[0] != '\0') ? label : "Menu");
 }
 
+static inline void tepui_menu_button_set_child(GtkWidget *w, GtkWidget *child) {
+    if (!w) return;
+    if (gtk_menu_button_get_child(GTK_MENU_BUTTON(w)) == child) return;
+    if (child) tepui_detach_from_parent(child);
+    gtk_menu_button_set_child(GTK_MENU_BUTTON(w), child);
+}
+
+static inline void tepui_link_button_set_uri(GtkWidget *w, const char *uri) {
+    if (!w || !GTK_IS_LINK_BUTTON(w) || !uri) return;
+    gtk_link_button_set_uri(GTK_LINK_BUTTON(w), uri);
+}
+
+static inline void tepui_drawing_area_set_content_size(GtkWidget *area, int width, int height) {
+    if (!area || !GTK_IS_DRAWING_AREA(area)) return;
+    if (width > 0) gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(area), width);
+    if (height > 0) gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(area), height);
+}
+
 static inline GtkWidget *tepui_menu_button_get_box(GtkWidget *w) {
     if (!w) return NULL;
     return (GtkWidget *)g_object_get_data(G_OBJECT(w), "tepui-menu-box");
@@ -601,6 +619,8 @@ static inline void tepui_expander_set_expanded(GtkWidget *expander, gboolean exp
 }
 
 static inline void tepui_button_set_child(GtkWidget *button, GtkWidget *child) {
+    if (!button) return;
+    if (gtk_button_get_child(GTK_BUTTON(button)) == child) return;
     if (child) tepui_detach_from_parent(child);
     gtk_button_set_child(GTK_BUTTON(button), child);
 }
@@ -654,6 +674,21 @@ static inline void tepui_list_box_set_selection_mode(GtkWidget *listBox, gboolea
     );
 }
 
+static inline gboolean tepui_widget_contains_toolbar_view(GtkWidget *w, int depth) {
+    if (!w || depth > 8) return FALSE;
+    if (ADW_IS_TOOLBAR_VIEW(w)) return TRUE;
+    if (ADW_IS_NAVIGATION_SPLIT_VIEW(w) || GTK_IS_LIST_BOX(w) || GTK_IS_SCROLLED_WINDOW(w)) {
+        return FALSE;
+    }
+    if (GTK_IS_BOX(w) || GTK_IS_OVERLAY(w)) {
+        GtkWidget *first = gtk_widget_get_first_child(w);
+        if (first && tepui_widget_contains_toolbar_view(first, depth + 1)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 static inline GtkWidget *tepui_split_view_wrap_pane(
     GtkWidget *paneWidget,
     gboolean showStartButtons,
@@ -663,7 +698,7 @@ static inline GtkWidget *tepui_split_view_wrap_pane(
     if (outHeaderBar) *outHeaderBar = NULL;
     if (!paneWidget) return NULL;
     tepui_detach_from_parent(paneWidget);
-    if (ADW_IS_TOOLBAR_VIEW(paneWidget)) {
+    if (ADW_IS_TOOLBAR_VIEW(paneWidget) || tepui_widget_contains_toolbar_view(paneWidget, 0)) {
         return paneWidget;
     }
     GtkWidget *tv = adw_toolbar_view_new();

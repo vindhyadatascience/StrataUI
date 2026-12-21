@@ -2342,11 +2342,81 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveWidgetTypeName(for: groupBox!) == "GtkBox")
 
         // Verified Adwaita icon fallbacks never return image-missing-symbolic
-        for sf in ["tray", "fork.knife", "cup.and.saucer", "birthday.cake", "gear", "heart"] {
+        for sf in ["tray", "fork.knife", "cup.and.saucer", "birthday.cake", "gear", "heart", "gauge", "gauge.with.needle", "list.dash.header.rectangle", "apps.iphone", "person.3.fill"] {
             let resolved = GTK4AdwaitaBackend.freedesktopIconName(for: sf)
             #expect(resolved != "image-missing-symbolic")
             #expect(!resolved.isEmpty)
         }
+    }
+
+    @Test("Nested NavigationSplitView + NavigationStack + chained toolbars + custom Link + Canvas sizing")
+    func nestedSplitViewMultiToolbarCustomLinkAndCanvas() {
+        struct AdoptionPatternView: View {
+            @State var showAlert = false
+            var body: some View {
+                NavigationSplitView {
+                    List {
+                        Text("Dashboard")
+                    }
+                    .navigationTitle("App")
+                } detail: {
+                    NavigationStack {
+                        VStack {
+                            Canvas { ctx, size in
+                                ctx.fill(
+                                    Path(CGRect(x: 0, y: 0, width: size.width, height: size.height)),
+                                    with: .color(.blue)
+                                )
+                            }
+                            .frame(height: 180)
+                            Link(destination: URL(string: "https://example.com")!) {
+                                Label("GitHub Repo", systemImage: "doc.badge.plus")
+                            }
+                        }
+                        .navigationTitle(Text("Dashboard"))
+                        .alert(Text("Alert"), isPresented: $showAlert) {
+                            Button("OK") { showAlert = false }
+                        }
+                        .toolbar {
+                            ToolbarItemGroup(placement: .primaryAction) {
+                                Menu {
+                                    Button("All") {}
+                                } label: {
+                                    Image(systemName: "line.3.horizontal.decrease")
+                                }
+                                Button("Add") {}
+                            }
+                        }
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("Share") {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(AdoptionPatternView())
+
+        let root = backend.currentRoot!
+        let split = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .navigationSplitView }
+        let navStack = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .navigationStack }
+        let canvas = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .canvas }
+        let link = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .link }
+
+        #expect(split != nil)
+        #expect(backend.liveWidgetHExpand(for: split!) == true)
+        #expect(navStack != nil)
+        #expect(backend.liveNavStackTitle(for: navStack!) == "Dashboard")
+        #expect(backend.liveNavStackHeaderVisible(for: navStack!) == true)
+        #expect(canvas != nil)
+        #expect(backend.liveWidgetHExpand(for: canvas!) == true)
+        #expect(link != nil)
+        #expect(!(backend.children(of: link!).isEmpty))
     }
 
     private func findFirstWidget(

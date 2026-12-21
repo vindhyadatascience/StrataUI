@@ -326,6 +326,42 @@ public extension View {
         navigationTitle(titleKey.stringValue)
     }
 
+    nonisolated func navigationTitle(_ title: Text) -> ModifierView<Self> {
+        navigationTitle(title.content)
+    }
+
+    nonisolated func accessibilityShowsLargeContentViewer() -> Self {
+        self
+    }
+
+    nonisolated func accessibilityShowsLargeContentViewer<V: View>(
+        @ViewBuilder _ largeContentView: () -> V
+    ) -> Self {
+        _ = largeContentView
+        return self
+    }
+
+    nonisolated func dynamicTypeSize(_ size: DynamicTypeSize) -> EnvironmentModifierView<Self> {
+        EnvironmentModifierView(content: self) { env in
+            env.dynamicTypeSize = size
+        }
+    }
+
+    nonisolated func dynamicTypeSize<T: RangeExpression>(
+        _ range: T
+    ) -> EnvironmentModifierView<Self> where T.Bound == DynamicTypeSize {
+        nonisolated(unsafe) let allowed = range
+        return EnvironmentModifierView(content: self) { env in
+            let current = env.dynamicTypeSize
+            if !allowed.contains(current) {
+                if let clamped = DynamicTypeSize.allCases.last(where: { allowed.contains($0) && $0 < current })
+                    ?? DynamicTypeSize.allCases.first(where: { allowed.contains($0) }) {
+                    env.dynamicTypeSize = clamped
+                }
+            }
+        }
+    }
+
     func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.keyboardShortcut = KeyboardShortcutDescriptor(key: String(key.character), modifiers: modifiers)

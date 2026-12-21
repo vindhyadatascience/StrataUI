@@ -924,5 +924,9 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         entry("homepodmini",                           nil       , "audio-speakers-symbolic", "speaker", fluent: 0x0EB42, filled: 0x0EB4B),
         entry("appletv",                               nil       , "video-display-symbolic", "tv", fluent: 0x0EDC2, filled: 0x0EDC2),
         entry("visionpro",                             nil       , "video-display-symbolic", "view_in_ar", fluent: 0x0E6AA, filled: 0x0E6B7),
+        entry("gauge",                                 "\u{EC4A}", "power-profile-performance-symbolic", "speed", fluent: 0x0EA35, filled: 0x0EA43),
+        entry("gauge.with.needle",                     "\u{EC4A}", "power-profile-performance-symbolic", "speed", fluent: 0x0EA35, filled: 0x0EA43),
+        entry("list.dash.header.rectangle",            "\u{E8FD}", "view-list-symbolic", "list_alt", fluent: 0x0ECD9, filled: 0x0ECD7),
+        entry("apps.iphone",                           "\u{E8EA}", "view-app-grid-symbolic", "apps", fluent: 0x0F5E0, filled: 0x0F5EA),
     ])
 }

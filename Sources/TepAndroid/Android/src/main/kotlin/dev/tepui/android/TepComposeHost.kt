@@ -137,7 +137,7 @@ private val LocalTepTextInputFocused = compositionLocalOf<MutableState<Boolean>>
     mutableStateOf(false)
 }
 private val LocalTepInToolbar = compositionLocalOf { false }
-private val LocalTepHoistedToolbarHandle = compositionLocalOf<Long?> { null }
+private val LocalTepHoistedToolbarHandles = compositionLocalOf<Set<Long>> { emptySet() }
 private val LocalTepInHorizontalRow = compositionLocalOf { false }
 
 /**
@@ -1264,7 +1264,16 @@ private fun TepRenderNode(
             onClick = { bridge.onClick(handle) },
             modifier = baseModifier,
         ) {
-            Text(node.title ?: node.urlString.orEmpty())
+            if (node.children.isNotEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                }
+            } else {
+                Text(node.title ?: node.urlString.orEmpty())
+            }
         }
 
         "contentUnavailable" -> Box(
@@ -1306,7 +1315,7 @@ private fun TepRenderNode(
 
         "toolbar" -> {
             val parts = partitionToolbarChildren(node.children, store)
-            if (LocalTepHoistedToolbarHandle.current == handle) {
+            if (handle in LocalTepHoistedToolbarHandles.current) {
                 Box(modifier = baseModifier.fillMaxSize()) {
                     if (parts.content.size == 1) {
                         TepRenderNode(parts.content[0], store, bridge)
@@ -2436,9 +2445,26 @@ private fun TepRenderNode(
             BackHandler(enabled = node.canGoBack) {
                 bridge.onClick(handle)
             }
-            val hoistedToolbarHandle = findHoistableToolbar(node.children, store)
-            val hoistedParts = hoistedToolbarHandle?.let { h ->
-                store.nodes[h]?.let { partitionToolbarChildren(it.children, store) }
+            val hoistedToolbarHandles = findHoistableToolbars(node.children, store)
+            val hoistedParts = if (hoistedToolbarHandles.isNotEmpty()) {
+                val leading = mutableListOf<Long>()
+                val principal = mutableListOf<Long>()
+                val trailing = mutableListOf<Long>()
+                val bottom = mutableListOf<Long>()
+                val content = mutableListOf<Long>()
+                hoistedToolbarHandles.forEach { h ->
+                    store.nodes[h]?.let { tbNode ->
+                        val p = partitionToolbarChildren(tbNode.children, store)
+                        leading.addAll(p.leading)
+                        principal.addAll(p.principal)
+                        trailing.addAll(p.trailing)
+                        bottom.addAll(p.bottom)
+                        content.addAll(p.content)
+                    }
+                }
+                ToolbarPartitions(leading, principal, trailing, bottom, content)
+            } else {
+                null
             }
             val title = resolveNavigationTitle(node, store)
             val hasTopBar = title != null || node.canGoBack ||
@@ -2513,7 +2539,7 @@ private fun TepRenderNode(
                     }
                 },
             ) { innerPadding ->
-                CompositionLocalProvider(LocalTepHoistedToolbarHandle provides hoistedToolbarHandle) {
+                CompositionLocalProvider(LocalTepHoistedToolbarHandles provides hoistedToolbarHandles.toSet()) {
                     Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
                         node.children.forEach { child -> TepRenderNode(child, store, bridge) }
                     }
@@ -3271,19 +3297,32 @@ private fun contrastingContentColor(container: Color): Color {
     return if (luminance > 0.55f) Color.Black else Color.White
 }
 
-internal fun findHoistableToolbar(children: List<Long>, store: TepStore): Long? {
+internal fun findHoistableToolbar(children: List<Long>, store: TepStore): Long? =
+    findHoistableToolbars(children, store).firstOrNull()
+
+internal fun findHoistableToolbars(children: List<Long>, store: TepStore, maxDepth: Int = 16): List<Long> {
+    if (maxDepth <= 0) return emptyList()
+    val result = mutableListOf<Long>()
     for (handle in children) {
         val node = store.nodes[handle] ?: continue
         when (node.kind) {
-            "toolbar" -> return handle
+            "toolbar" -> {
+                result.add(handle)
+                val contentKids = node.children.filter { store.nodes[it]?.toolbarPlacement == null }
+                result.addAll(findHoistableToolbars(contentKids, store, maxDepth - 1))
+            }
             "navigationStack", "navigationSplitView", "tabView" -> continue
-            "group", "searchBar", "sheet", "popover", "alert", "confirmationDialog", "contextMenu", "inspector" -> {
-                val nested = findHoistableToolbar(node.children, store)
-                if (nested != null) return nested
+            "sheet", "popover", "alert", "confirmationDialog", "contextMenu" -> {
+                node.children.firstOrNull()?.let { base ->
+                    result.addAll(findHoistableToolbars(listOf(base), store, maxDepth - 1))
+                }
+            }
+            "group", "searchBar", "inspector", "zStack" -> {
+                result.addAll(findHoistableToolbars(node.children, store, maxDepth - 1))
             }
         }
     }
-    return null
+    return result
 }
 
 @Composable
@@ -4052,13 +4091,19 @@ internal fun computeLazyGridColumnCount(
     return specs.size.coerceAtLeast(1)
 }
 
-internal fun resolveNavigationTitle(node: TepWidgetNode, store: TepStore, maxDepth: Int = 4): String? {
+internal fun resolveNavigationTitle(node: TepWidgetNode, store: TepStore, maxDepth: Int = 12): String? {
     if (!node.navigationTitle.isNullOrEmpty()) return node.navigationTitle
     if (maxDepth <= 0) return null
-    for (childHandle in node.children) {
+    val presentationKinds = setOf("sheet", "popover", "alert", "confirmationDialog", "contextMenu")
+    val childrenToCheck = if (node.kind in presentationKinds) {
+        listOfNotNull(node.children.firstOrNull())
+    } else {
+        node.children
+    }
+    for (childHandle in childrenToCheck) {
         val child = store.nodes[childHandle] ?: continue
         if (!child.navigationTitle.isNullOrEmpty()) return child.navigationTitle
-        if (child.kind in setOf("toolbar", "searchBar", "group", "vStack")) {
+        if (child.kind in setOf("toolbar", "searchBar", "group", "vStack", "zStack") || child.kind in presentationKinds) {
             val nested = resolveNavigationTitle(child, store, maxDepth - 1)
             if (!nested.isNullOrEmpty()) return nested
         }

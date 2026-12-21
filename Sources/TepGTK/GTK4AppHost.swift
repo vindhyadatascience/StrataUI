@@ -229,6 +229,9 @@ public final class GTK4AppHost {
             let window = tepui_adw_window_new(app, self.title, Int32(self.defaultWidth), Int32(self.defaultHeight))
             var initialEnv = EnvironmentValues()
             initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
+            initialEnv.viewportSize = CGSize(width: Double(self.defaultWidth), height: Double(self.defaultHeight))
+            initialEnv.horizontalSizeClass = self.defaultWidth >= 700 ? .regular : .compact
+            initialEnv.verticalSizeClass = self.defaultHeight >= 500 ? .regular : .compact
             initialEnv.clipboard = GTK4Clipboard()
             initialEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: window)
             initialEnv.openURL = OpenURLAction { url in
@@ -443,6 +446,9 @@ public final class GTK4HarnessSession {
         self.backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
         var initialEnv = EnvironmentValues()
         initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
+        initialEnv.viewportSize = CGSize(width: Double(width), height: Double(height))
+        initialEnv.horizontalSizeClass = width >= 700 ? .regular : .compact
+        initialEnv.verticalSizeClass = height >= 500 ? .regular : .compact
         self.reconciler = Reconciler(backend: backend, environment: initialEnv)
         self.themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
         self.wakeupBridge = GTK4MainQueueBridge(reconciler: reconciler)

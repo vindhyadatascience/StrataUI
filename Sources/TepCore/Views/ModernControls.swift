@@ -33,6 +33,41 @@ public struct DatePicker: _BuiltinView {
         self.displayedComponents = displayedComponents
     }
 
+    nonisolated public init(
+        _ titleKey: LocalizedStringKey,
+        selection: Binding<Date>,
+        in range: ClosedRange<Date>? = nil,
+        displayedComponents: DatePickerComponents = [.date, .hourAndMinute]
+    ) {
+        self.init(
+            titleKey.stringValue,
+            selection: selection,
+            in: range,
+            displayedComponents: displayedComponents
+        )
+    }
+
+    nonisolated public init<Label: View>(
+        selection: Binding<Date>,
+        in range: ClosedRange<Date>? = nil,
+        displayedComponents: DatePickerComponents = [.date, .hourAndMinute],
+        @ViewBuilder label: () -> Label
+    ) {
+        let built = label()
+        let extracted: String
+        if let textLabel = built as? Text {
+            extracted = textLabel.content
+        } else {
+            extracted = ""
+        }
+        self.init(
+            extracted,
+            selection: selection,
+            in: range,
+            displayedComponents: displayedComponents
+        )
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,

@@ -1110,6 +1110,7 @@ public final class UIPasteboard {
     public var onReadString: (@MainActor () -> String?)?
 
     private var storedURL: URL?
+    private var typedValues: [String: Any] = [:]
 
     private init() {}
 
@@ -1140,6 +1141,35 @@ public final class UIPasteboard {
     public var hasStrings: Bool {
         guard let s = string else { return false }
         return !s.isEmpty
+    }
+
+    public func setValue(_ value: Any, forPasteboardType pasteboardType: String) {
+        typedValues[pasteboardType] = value
+        if let str = value as? String {
+            self.string = str
+        } else if let u = value as? URL {
+            self.url = u
+        } else if let data = value as? Data, let str = String(data: data, encoding: .utf8) {
+            self.string = str
+        }
+    }
+
+    public func value(forPasteboardType pasteboardType: String) -> Any? {
+        typedValues[pasteboardType] ?? string
+    }
+
+    public func setData(_ data: Data, forPasteboardType pasteboardType: String) {
+        typedValues[pasteboardType] = data
+        if let str = String(data: data, encoding: .utf8) {
+            self.string = str
+        }
+    }
+
+    public func data(forPasteboardType pasteboardType: String) -> Data? {
+        if let data = typedValues[pasteboardType] as? Data {
+            return data
+        }
+        return string?.data(using: .utf8)
     }
 }
 

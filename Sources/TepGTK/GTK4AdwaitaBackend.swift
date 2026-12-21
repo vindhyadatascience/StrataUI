@@ -685,7 +685,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var navStackBackButtons: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var navStackContentBoxes: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
     private var navStackBackSignalIDs: [WidgetHandle: gulong] = [:]
-    private var navStackHoistedToolbar: [WidgetHandle: WidgetHandle] = [:]
+    private var navStackHoistedToolbars: [WidgetHandle: Set<WidgetHandle>] = [:]
     nonisolated(unsafe) private var sharedCSSProvider: UnsafeMutablePointer<GtkCssProvider>?
     private var widgetCSSRules: [WidgetHandle: String] = [:]
     private var appliedAdwaitaClasses: [WidgetHandle: Set<String>] = [:]
@@ -823,11 +823,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         navStackHeaderBars.removeValue(forKey: handle)
         navStackContentBoxes.removeValue(forKey: handle)
-        navStackHoistedToolbar.removeValue(forKey: handle)
+        navStackHoistedToolbars.removeValue(forKey: handle)
         if let host = hoistedToolbarHost.removeValue(forKey: handle) {
-            if navStackHoistedToolbar[host] == handle {
-                navStackHoistedToolbar.removeValue(forKey: host)
-            }
+            navStackHoistedToolbars[host]?.remove(handle)
         }
         toolbarTopBars.removeValue(forKey: handle)
         if let wt = toolbarWindowTitles.removeValue(forKey: handle) { tepui_unref_widget(wt) }
@@ -1184,8 +1182,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
         case .menu:
+            let hasCustomLabel = (descriptor.properties.title ?? "").isEmpty && childPtrs.count >= 2
+            if hasCustomLabel, let labelPtr = childPtrs.last ?? nil {
+                tepui_menu_button_set_child(parentPtr, labelPtr)
+            }
             if let menuBox = tepui_menu_button_get_box(parentPtr) {
-                childPtrs.withUnsafeBufferPointer { buf in
+                let itemPtrs = hasCustomLabel ? Array(childPtrs.dropLast()) : childPtrs
+                itemPtrs.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(menuBox, buf.baseAddress, Int32(buf.count))
                 }
             }
@@ -1211,7 +1214,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 tepui_expander_set_child(parentPtr, childPtrs.first ?? nil)
             }
-        case .button, .navigationLink:
+        case .button, .navigationLink, .link:
             if let first = childPtrs.first ?? nil {
                 tepui_button_set_child(parentPtr, first)
             }
@@ -1224,6 +1227,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let detailTitle = resolvedNavigationTitle(for: children[0]) ?? "Detail"
                 tepui_split_view_set_panes(parentPtr, nil, "Sidebar", detail, detailTitle)
                 tepui_split_view_set_collapsed(parentPtr, 1, 1)
+                configureSplitPaneNestedNavStackChrome(under: children[0], showStart: true, showEnd: true)
             } else if children.count >= 3, let middlePaned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL) {
                 let sidebar = childPtrs[0]
                 let middle = childPtrs[1]
@@ -1233,6 +1237,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let detailTitle = resolvedNavigationTitle(for: children[2]) ?? resolvedNavigationTitle(for: children[1]) ?? "Detail"
                 tepui_split_view_set_panes(parentPtr, sidebar, sidebarTitle, middlePaned, detailTitle)
                 tepui_split_view_set_collapsed(parentPtr, 0, 1)
+                configureSplitPaneNestedNavStackChrome(under: children[0], showStart: true, showEnd: false)
+                configureSplitPaneNestedNavStackChrome(under: children[2], showStart: false, showEnd: true)
             } else {
                 let sidebar = childPtrs.count > 0 ? childPtrs[0] : nil
                 let detail = childPtrs.count > 1 ? childPtrs[1] : nil
@@ -1240,6 +1246,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let detailTitle = children.count > 1 ? resolvedNavigationTitle(for: children[1]) : nil
                 tepui_split_view_set_panes(parentPtr, sidebar, sidebarTitle ?? "Sidebar", detail, detailTitle ?? "Detail")
                 tepui_split_view_set_collapsed(parentPtr, 0, 1)
+                if children.count > 0 {
+                    configureSplitPaneNestedNavStackChrome(under: children[0], showStart: true, showEnd: false)
+                }
+                if children.count > 1 {
+                    configureSplitPaneNestedNavStackChrome(under: children[1], showStart: false, showEnd: true)
+                }
             }
             hoistDescendantToolbars(under: parent)
             if let sidebarRoot = children.first, descriptor.properties.columnVisibility != "detailOnly" {
@@ -2551,7 +2563,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
              .navigationStack, .navigationSplitView, .toolbar, .tabView, .grid,
              .lazyVGrid, .lazyHGrid, .contentUnavailable, .hStack, .vStack,
              .hSplitView, .vSplitView, .form, .section, .groupBox, .disclosureGroup,
-             .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .window:
+             .canvas, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .window:
             return true
         default:
             return false
@@ -3132,7 +3144,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         var child = toolbarHandle
         var current = parentMap[toolbarHandle]
         var hops = 0
-        while let ancestor = current, hops < 8 {
+        while let ancestor = current, hops < 16 {
             hops += 1
             guard let kind = liveWidgets[ancestor]?.kind else { break }
             switch kind {
@@ -3142,8 +3154,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let kids = childMap[ancestor] ?? []
                 let isSidebar = kids.first == child
                 return (ancestor, isSidebar)
-            case .tabView, .sheet, .popover, .alert, .confirmationDialog:
+            case .tabView:
                 return nil
+            case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
+                // Only walk through the base view (child[0]); modal contents keep their own chrome.
+                guard childMap[ancestor]?.first == child else { return nil }
+                child = ancestor
+                current = parentMap[ancestor]
             default:
                 child = ancestor
                 current = parentMap[ancestor]
@@ -3153,14 +3170,49 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private func hoistDescendantToolbars(under ancestor: WidgetHandle, depth: Int = 0) {
-        guard depth < 6 else { return }
+        guard depth < 16 else { return }
         for child in childMap[ancestor] ?? [] {
             guard let kind = liveWidgets[child]?.kind else { continue }
             if kind == .toolbar {
                 syncToolbarPlacement(for: child)
-            } else if kind != .navigationStack && kind != .navigationSplitView && kind != .tabView && kind != .sheet {
+                // Also hoist chained inner `.toolbar` modifiers attached to this toolbar's content.
+                for inner in childMap[child] ?? [] where liveWidgets[inner]?.properties.toolbarPlacement == nil {
+                    if liveWidgets[inner]?.kind == .toolbar {
+                        syncToolbarPlacement(for: inner)
+                        hoistDescendantToolbars(under: inner, depth: depth + 1)
+                    } else {
+                        hoistDescendantToolbars(under: inner, depth: depth + 1)
+                    }
+                }
+            } else if kind == .sheet || kind == .popover || kind == .alert || kind == .confirmationDialog || kind == .contextMenu {
+                if let base = childMap[child]?.first {
+                    if liveWidgets[base]?.kind == .toolbar {
+                        syncToolbarPlacement(for: base)
+                    }
+                    hoistDescendantToolbars(under: base, depth: depth + 1)
+                }
+            } else if kind != .navigationStack && kind != .navigationSplitView && kind != .tabView {
                 hoistDescendantToolbars(under: child, depth: depth + 1)
             }
+        }
+    }
+
+    private func configureSplitPaneNestedNavStackChrome(
+        under paneRoot: WidgetHandle,
+        showStart: Bool,
+        showEnd: Bool,
+        depth: Int = 0
+    ) {
+        guard depth < 10, let kind = liveWidgets[paneRoot]?.kind else { return }
+        if kind == .navigationStack {
+            if let navHB = navStackHeaderBars[paneRoot] {
+                tepui_header_bar_set_show_title_buttons(navHB, showStart ? 1 : 0, showEnd ? 1 : 0)
+            }
+            return
+        }
+        if kind == .navigationSplitView || kind == .list || kind == .scrollView { return }
+        if let first = childMap[paneRoot]?.first {
+            configureSplitPaneNestedNavStackChrome(under: first, showStart: showStart, showEnd: showEnd, depth: depth + 1)
         }
     }
 
@@ -3188,7 +3240,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                let navHB = navStackHeaderBars[host],
                let navTitle = navStackWindowTitles[host] {
                 hoistedToolbarHost[handle] = host
-                navStackHoistedToolbar[host] = handle
+                navStackHoistedToolbars[host, default: []].insert(handle)
                 tepui_widget_set_visible(topBar, 0)
                 if hasLeading {
                     tepui_header_bar_pack_start(navHB, leadingBox)
@@ -3203,7 +3255,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 if hasPrincipal {
                     tepui_header_bar_set_title_widget(navHB, principalBox)
                 } else {
-                    tepui_header_bar_set_title_widget(navHB, navTitle)
+                    let anyOtherPrincipal = (navStackHoistedToolbars[host] ?? []).contains { other in
+                        other != handle && (toolbarPrincipalBoxes[other].map { tepui_box_child_count($0) > 0 } ?? false)
+                    }
+                    if !anyOtherPrincipal {
+                        tepui_header_bar_set_title_widget(navHB, navTitle)
+                    }
                 }
                 updateNavigationStackHeader(for: host)
                 return
@@ -3235,9 +3292,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
         // Standalone toolbar (or direct AdwToolbarView pane of a NavigationSplitView):
         // pack slots into its own AdwHeaderBar on its AdwToolbarView, showing its pane title if present.
-        if let prevHost = hoistedToolbarHost.removeValue(forKey: handle),
-           navStackHoistedToolbar[prevHost] == handle {
-            navStackHoistedToolbar.removeValue(forKey: prevHost)
+        if let prevHost = hoistedToolbarHost.removeValue(forKey: handle) {
+            navStackHoistedToolbars[prevHost]?.remove(handle)
         }
         let ownNavTitle = resolvedNavigationTitle(for: handle) ?? ""
         if hasLeading {
@@ -3318,23 +3374,31 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_widget_set_visible(backBtn, canGoBack ? 1 : 0)
 
         var hasHoistedTopItems = false
-        if let tb = navStackHoistedToolbar[handle] {
+        for tb in navStackHoistedToolbars[handle] ?? [] {
             let l = toolbarLeadingBoxes[tb].map { tepui_box_child_count($0) > 0 } ?? false
             let p = toolbarPrincipalBoxes[tb].map { tepui_box_child_count($0) > 0 } ?? false
             let t = toolbarTrailingBoxes[tb].map { tepui_box_child_count($0) > 0 } ?? false
-            hasHoistedTopItems = l || p || t
+            if l || p || t {
+                hasHoistedTopItems = true
+                break
+            }
         }
         let showHeader = canGoBack || !title.isEmpty || hasHoistedTopItems || (managesWindowChrome && rootHandle == handle)
         tepui_widget_set_visible(headerBar, showHeader ? 1 : 0)
     }
 
     private func resolvedNavigationTitle(for handle: WidgetHandle, depth: Int = 0) -> String? {
-        guard depth < 12, let descriptor = liveWidgets[handle] else { return nil }
+        guard depth < 16, let descriptor = liveWidgets[handle] else { return nil }
         if let title = descriptor.properties.navigationTitle, !title.isEmpty {
             return title
         }
         switch descriptor.kind {
         case .navigationStack, .navigationSplitView, .tabView:
+            return nil
+        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
+            if let base = childMap[handle]?.first {
+                return resolvedNavigationTitle(for: base, depth: depth + 1)
+            }
             return nil
         default:
             for child in childMap[handle] ?? [] {
@@ -3686,7 +3750,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .color, .shape, .linearGradient, .radialGradient:
             return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0)
         case .canvas:
-            return gtk_drawing_area_new()
+            let area = gtk_drawing_area_new()
+            if let area {
+                tepui_drawing_area_set_content_size(area, 300, 200)
+                gtk_widget_set_hexpand(area, 1)
+            }
+            return area
         case .webView:
             return tepui_webkit_web_view_new()
         case .videoPlayer:
@@ -3779,7 +3848,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .groupBox:
             return tepui_group_box_new()
         case .navigationSplitView:
-            return adw_navigation_split_view_new()
+            let sv = adw_navigation_split_view_new()
+            if let sv {
+                gtk_widget_set_hexpand(sv, 1)
+                gtk_widget_set_vexpand(sv, 1)
+            }
+            return sv
         case .navigationLink:
             return gtk_button_new_with_label(descriptor.properties.title ?? "")
         case .window:
@@ -3820,7 +3894,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             tepui_label_set_alignment(ptr, textAlignCode)
         case .button, .navigationLink:
-            if let title = props.title {
+            if let title = props.title, !title.isEmpty, (childMap[handle]?.isEmpty ?? true) {
                 tepui_button_set_label(ptr, title)
             }
             let isDestructive = props.buttonRole == "destructive"
@@ -3835,6 +3909,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_widget_add_css_class(ptr, "accent")
             } else {
                 tepui_widget_remove_css_class(ptr, "accent")
+            }
+        case .link:
+            if let url = props.urlString, !url.isEmpty {
+                tepui_link_button_set_uri(ptr, url)
+            }
+            if let title = props.title, !title.isEmpty, (childMap[handle]?.isEmpty ?? true) {
+                tepui_button_set_label(ptr, title)
             }
         case .toggle:
             switch props.toggleStyleName {
@@ -4016,6 +4097,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let val = props.doubleValue ?? lo
             tepui_level_bar_configure(ptr, lo, hi, val)
         case .canvas:
+            let contentW = (props.frame?.width ?? props.frame?.idealWidth ?? props.frame?.minWidth)
+                .flatMap { $0.isFinite && $0 > 0 ? Int32($0.rounded()) : nil } ?? 300
+            let contentH = (props.frame?.height ?? props.frame?.idealHeight ?? props.frame?.minHeight)
+                .flatMap { $0.isFinite && $0 > 0 ? Int32($0.rounded()) : nil } ?? 200
+            tepui_drawing_area_set_content_size(ptr, contentW, contentH)
             if let ctx = callbackContexts[handle] {
                 let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
                 tepui_drawing_area_set_draw_fn(ptr, { raw, cr, _, _ in
@@ -4124,7 +4210,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_scrolled_window_set_axes(ptr, 0, 1)
             }
         case .menu:
-            tepui_menu_button_set_label(ptr, props.title ?? "Menu")
+            let hasCustomLabel = (props.title ?? "").isEmpty && (childMap[handle]?.count ?? 0) >= 2
+            if !hasCustomLabel {
+                tepui_menu_button_set_label(ptr, props.title ?? "Menu")
+            }
             if props.isCommandMenu == true {
                 tepui_widget_add_css_class(ptr, "flat")
             }

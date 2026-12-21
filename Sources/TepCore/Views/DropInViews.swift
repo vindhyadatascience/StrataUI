@@ -311,7 +311,9 @@ public struct Link<LabelView: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.title = title
+        if customLabel == nil {
+            props.title = title
+        }
         props.urlString = destination.absoluteString
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(

@@ -86,6 +86,15 @@ public struct TepPlottableValue<Value: TepPlottable>: Sendable where Value: Send
     nonisolated public static func value<L: StringProtocol>(_ label: L, _ value: Value) -> TepPlottableValue<Value> {
         TepPlottableValue(String(label), value)
     }
+
+    nonisolated public static func value<L: StringProtocol>(
+        _ label: L,
+        _ value: Date,
+        unit: Calendar.Component
+    ) -> TepPlottableValue<Date> where Value == Date {
+        _ = unit
+        return TepPlottableValue<Date>(String(label), value)
+    }
 }
 
 public enum TepChartMarkKind: String, Equatable, Hashable, Sendable {
@@ -306,9 +315,10 @@ public enum TepChartRenderer {
         let plotH = max(16.0, height - topPad - bottomPad)
         let plotRect = LayoutRect(x: leftPad, y: topPad, width: plotW, height: plotH)
 
-        // Discover X categories vs numeric domain
+        // Discover X categories vs numeric / date domain
         var xCategories: [String] = []
         var xNumericValues: [Double] = []
+        var isDateX = false
         for e in entries {
             if let x = e.x {
                 switch x {
@@ -317,6 +327,7 @@ public enum TepChartRenderer {
                 case .numeric(let v):
                     xNumericValues.append(v)
                 case .date(let d):
+                    isDateX = true
                     xNumericValues.append(d.timeIntervalSince1970)
                 }
             }
@@ -393,11 +404,18 @@ public enum TepChartRenderer {
                     context.draw(TepCore.Text(cat), at: LayoutPoint(x: max(plotRect.origin.x, xPos - 14), y: baseY + 6), color: axisLabelColor, fontSize: 10)
                 }
             } else {
-                for i in 0...3 {
-                    let val = xMinRaw + xSpan * (Double(i) / 3.0)
+                let tickCountX = 3
+                for i in 0...tickCountX {
+                    let val = xMinRaw + xSpan * (Double(i) / Double(tickCountX))
                     let xPos = mapX(.numeric(val))
-                    let label = TepChartAxisValue.numeric(val).labelText
-                    context.draw(TepCore.Text(label), at: LayoutPoint(x: max(plotRect.origin.x, xPos - 10), y: baseY + 6), color: axisLabelColor, fontSize: 10)
+                    let label = isDateX
+                        ? TepChartAxisValue.date(Date(timeIntervalSince1970: val)).labelText
+                        : TepChartAxisValue.numeric(val).labelText
+                    let clampedX = min(
+                        max(plotRect.origin.x, xPos - (i == tickCountX ? 34 : 14)),
+                        max(plotRect.origin.x, width - 48)
+                    )
+                    context.draw(TepCore.Text(label), at: LayoutPoint(x: clampedX, y: baseY + 6), color: axisLabelColor, fontSize: 10)
                 }
             }
         }
@@ -453,16 +471,29 @@ public enum TepChartRenderer {
         if !lineEntries.isEmpty {
             let grouped = Dictionary(grouping: lineEntries) { $0.element.series ?? $0.element.foregroundGroup ?? "__default__" }
             for (_, seriesItems) in grouped {
-                let pts: [LayoutPoint] = seriesItems.compactMap { _, item in
+                let sortedItems = seriesItems.sorted { lhs, rhs in
+                    (lhs.element.x?.numericValue ?? 0) < (rhs.element.x?.numericValue ?? 0)
+                }
+                let pts: [LayoutPoint] = sortedItems.compactMap { _, item in
                     guard let xv = item.x, let yv = item.y?.numericValue else { return nil }
                     return LayoutPoint(x: mapX(xv), y: mapY(yv))
                 }
-                guard pts.count >= 2 else { continue }
-                var path = TepCore.Path()
-                path.addLines(pts)
-                let first = seriesItems[0].element
-                let col = colorFor(first, index: seriesItems[0].offset).opacity(first.opacity)
-                context.stroke(path, with: .color(col), style: TepCore.StrokeStyle(lineWidth: first.lineWidth, dash: first.dash))
+                guard !pts.isEmpty else { continue }
+                let first = sortedItems[0].element
+                let col = colorFor(first, index: sortedItems[0].offset).opacity(first.opacity)
+                if pts.count >= 2 {
+                    var path = TepCore.Path()
+                    path.addLines(pts)
+                    context.stroke(path, with: .color(col), style: TepCore.StrokeStyle(lineWidth: first.lineWidth, dash: first.dash))
+                }
+                // Draw subtle vertex symbols when series/group symbols or single-point lines are present.
+                if pts.count == 1 || first.series != nil || first.foregroundGroup != nil {
+                    let r = max(2.5, min(4.0, first.symbolSize * 0.5))
+                    for pt in pts {
+                        let rect = LayoutRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)
+                        context.fill(TepCore.Path(ellipseIn: rect), with: .color(col))
+                    }
+                }
             }
         }
 

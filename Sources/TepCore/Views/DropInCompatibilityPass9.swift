@@ -2131,7 +2131,7 @@ public struct InlinePickerStyle: _ConcretePickerStyle, Sendable {
 
 public struct WheelPickerStyle: _ConcretePickerStyle, Sendable {
     nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .automatic }
+    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .wheel }
 }
 
 public struct PalettePickerStyle: _ConcretePickerStyle, Sendable {

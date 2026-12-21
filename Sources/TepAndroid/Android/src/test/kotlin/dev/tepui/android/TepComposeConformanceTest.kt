@@ -1119,4 +1119,55 @@ class TepComposeConformanceTest {
         assertEquals(calBefore.get(java.util.Calendar.MONTH), calAfter.get(java.util.Calendar.MONTH))
         assertEquals(calBefore.get(java.util.Calendar.DAY_OF_MONTH), calAfter.get(java.util.Calendar.DAY_OF_MONTH))
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1080dp-h720dp-mdpi")
+    fun multiToolbarHoistingThroughAlertAndCustomLabelLink() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "toolbar" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "button", "title": "Share", "toolbarPlacement": "navigationBarLeading" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "toolbar" } },
+                { "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Add", "toolbarPlacement": "primaryAction" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "alert", "title": "Error", "isPresented": false } },
+                { "op": "create", "handle": 7, "widget": { "kind": "vStack", "navigationTitle": "Dashboard" } },
+                { "op": "create", "handle": 8, "widget": { "kind": "link", "urlString": "https://github.com/mikaelacaron/Basic-Car-Maintenance" } },
+                { "op": "create", "handle": 9, "widget": { "kind": "text", "text": "GitHub Repo" } },
+                { "op": "setChildren", "handle": 8, "children": [9] },
+                { "op": "setChildren", "handle": 7, "children": [8] },
+                { "op": "setChildren", "handle": 6, "children": [7] },
+                { "op": "setChildren", "handle": 4, "children": [6, 5] },
+                { "op": "setChildren", "handle": 2, "children": [4, 3] },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        // Both chained toolbars hoist into the NavigationStack
+        val hoisted = findHoistableToolbars(store.nodes[1L]!!.children, store)
+        assertEquals(listOf(2L, 4L), hoisted)
+        // Navigation title resolves through nested toolbars + alert base view
+        assertEquals("Dashboard", resolveNavigationTitle(store.nodes[1L]!!, store))
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Dashboard").assertIsDisplayed()
+        composeRule.onNodeWithText("Share").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Add").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("GitHub Repo").assertIsDisplayed().performClick()
+        assertTrue(bridge.clicks.containsAll(listOf(3L, 5L, 8L)))
+    }
 }

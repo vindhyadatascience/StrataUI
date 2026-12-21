@@ -166,6 +166,11 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         self.isDecorative = false
     }
 
+    /// Creates an `Image` from an Xcode 15+ asset-catalog `ImageResource` symbol (e.g. `Image(.heroBanner)`).
+    nonisolated public init(_ resource: ImageResource) {
+        self.init(resource.name, bundle: resource.bundle)
+    }
+
     nonisolated public init(_ name: String, bundle: Bundle? = nil, label: Text) {
         if let resolved = TepAssetCatalog.resolveImagePath(named: name, bundle: bundle) {
             self.source = .filePath(resolved)

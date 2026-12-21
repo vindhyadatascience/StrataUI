@@ -736,6 +736,9 @@ public struct Canvas: _BuiltinView {
             if modifiers.frame?.maxWidth == .infinity { return max(1, Double(environment.viewportSize.width)) }
             if let maxW = modifiers.frame?.maxWidth, maxW.isFinite { return maxW }
             if let minW = modifiers.frame?.minWidth { return minW }
+            let vpW = Double(environment.viewportSize.width)
+            if vpW >= 700 { return min(680, max(320, vpW * 0.62)) }
+            if vpW > 0 { return max(260, min(360, vpW - 48)) }
             return 300
         }()
         let resolvedHeight: Double = {
