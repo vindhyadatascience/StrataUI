@@ -54,6 +54,9 @@ public sealed partial class TepWinUIRenderer
         _store.BatchStarting += OnBatchStarting;
     }
 
+    /// <summary>The element that renders a node, for diagnostics and host-side tooling.</summary>
+    public bool TryGetElement(ulong handle, out UIElement? element) => _elements.TryGetValue(handle, out element);
+
     public UIElement? CurrentRootElement =>
         _store.RootHandle is ulong root && _elements.TryGetValue(root, out var el) ? el : null;
 
