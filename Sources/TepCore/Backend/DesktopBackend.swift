@@ -146,6 +146,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".
         /// Backends need it because all three share `.group` and an action.
         public var gestureKind: String?
+        /// A custom `Layout`'s subview slot: the host lays its content out at its ideal height
+        /// (unbounded, as when a layout proposes only a width) and reports that size.
+        public var measuresIdealHeight: Bool?
         public var dragPayload: String?
         public var acceptsDrop: Bool?
         public var selectedIndex: Int?

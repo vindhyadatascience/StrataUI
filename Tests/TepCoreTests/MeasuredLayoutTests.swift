@@ -32,6 +32,21 @@ struct MeasuredLayoutTests {
         }
     }
 
+    @Test("A custom Layout's subview slots ask the host for their content's ideal height")
+    func slotsMeasureIdealHeight() throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page())
+        let slots = backend.widgets.values.filter {
+            $0.descriptor.kind == .group && $0.descriptor.properties.gestureKind == "geometry"
+        }
+        #expect(slots.count == 2)
+        #expect(slots.allSatisfy { $0.descriptor.properties.measuresIdealHeight == true })
+        // The container is not a slot: it is laid out at the height the layout computed.
+        let container = try #require(backend.widgets.values.first { $0.descriptor.kind == .zStack && $0.descriptor.properties.gestureKind == "geometry" })
+        #expect(container.descriptor.properties.measuresIdealHeight == nil)
+    }
+
     @Test("A custom Layout lays out again with the sizes its host reports")
     func layoutUsesReportedSizes() throws {
         let backend = MockBackend(autoFlush: true)

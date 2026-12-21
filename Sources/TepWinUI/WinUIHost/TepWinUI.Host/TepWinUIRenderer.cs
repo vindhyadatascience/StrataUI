@@ -452,6 +452,7 @@ public sealed partial class TepWinUIRenderer
     {
         if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node)) return false;
         if (horizontal ? node.FillMaxWidth : node.FillMaxHeight) return true; // frame(max…: .infinity)
+        if (!horizontal && node.MeasuresIdealHeight) return false; // a Layout slot is its content's ideal height
         if ((horizontal ? node.Width : node.Height) is not null) return false; // explicit frame
         if (node.Kind == "progress") return horizontal && node.HasDoubleValue; // linear bar vs spinner
         // A horizontal ScrollView is as tall as its content, as in SwiftUI; only its scrolling axis fills.
@@ -1164,7 +1165,7 @@ public sealed partial class TepWinUIRenderer
                 }
                 if (node.GestureKind == "geometry")
                 {
-                    var geometryHost = new Grid();
+                    var geometryHost = node.MeasuresIdealHeight ? new TepIdealHeightHost() : new Grid();
                     ReportLaidOutSize(geometryHost, handle);
                     return geometryHost;
                 }

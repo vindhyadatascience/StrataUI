@@ -745,6 +745,10 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
     ) {
         var props = WidgetProperties()
         props.gestureKind = "geometry"
+        // Report the content's own height, not the height of the container it is laid out in
+        // (which the layout sized from the previous report): a view that fills its container
+        // would otherwise report back whatever height it was first given.
+        props.measuresIdealHeight = true
         props.frame = FrameConstraints(width: width, alignment: .topLeading)
         _ = reconciler.upsertWidget(
             on: node,

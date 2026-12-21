@@ -67,6 +67,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let minLength: Double?
     /// For `group`: "tap" | "longPress" | "refresh".
     public let gestureKind: String?
+    public let measuresIdealHeight: Bool?
     /// For `nativeHost`: the Swift type name of the `TepNativeViewRepresentable`.
     public let nativeViewType: String?
     public let padding: WinUIInsetsPayload?
@@ -239,6 +240,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.horizontalAlignment = (p.horizontalAlignment ?? p.alignment?.horizontal).map(Self.wireAlignment)
         self.verticalAlignment = (p.verticalAlignment ?? p.alignment?.vertical).map(Self.wireAlignment)
         self.gestureKind = p.gestureKind
+        self.measuresIdealHeight = p.measuresIdealHeight
         self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
         self.nativeViewType = p.nativeViewType
         self.padding = p.padding.map(WinUIInsetsPayload.init)
