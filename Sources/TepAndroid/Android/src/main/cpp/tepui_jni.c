@@ -174,6 +174,7 @@ typedef void (*tepui_destroy_session_fn)(uint64_t);
 typedef void (*tepui_set_wakeup_callback_fn)(tepui_android_wakeup_callback_t, void *);
 typedef void (*tepui_string_free_fn)(char *);
 typedef uint64_t (*tepui_session_factory_fn)(void);
+typedef void (*tepui_void_fn)(void);
 
 static void *g_app_lib_handle = NULL;
 static char g_bound_so_name[256] = {0};
@@ -349,6 +350,29 @@ Java_dev_tepui_android_TepJniBridge_nativeCreateSession(
     }
     (*env)->ReleaseStringUTFChars(env, factory_symbol, sym);
     return (jlong)factory();
+}
+
+JNIEXPORT jboolean JNICALL
+Java_dev_tepui_android_TepJniBridge_nativeInvokeVoid(
+    JNIEnv *env,
+    jclass clazz,
+    jstring symbol_name
+) {
+    (void)clazz;
+    if (!g_app_lib_handle || !symbol_name) {
+        return JNI_FALSE;
+    }
+    const char *sym = (*env)->GetStringUTFChars(env, symbol_name, NULL);
+    if (!sym) {
+        return JNI_FALSE;
+    }
+    tepui_void_fn fn = (tepui_void_fn)dlsym(g_app_lib_handle, sym);
+    (*env)->ReleaseStringUTFChars(env, symbol_name, sym);
+    if (!fn) {
+        return JNI_FALSE;
+    }
+    fn();
+    return JNI_TRUE;
 }
 
 static void tepui_jni_wakeup_trampoline(void *userdata) {

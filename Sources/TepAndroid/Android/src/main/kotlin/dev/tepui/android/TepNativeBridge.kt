@@ -1,9 +1,12 @@
 package dev.tepui.android
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.system.Os
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 interface TepEventBridge {
     fun onClick(handle: Long)
@@ -45,6 +48,93 @@ class TepJniBridge(
 
         @JvmStatic
         private external fun nativeCreateSession(factorySymbol: String): Long
+
+        @JvmStatic
+        private external fun nativeInvokeVoid(symbolName: String): Boolean
+
+        /**
+         * Configures POSIX environment variables (`HOME`, `XDG_*`, `TMPDIR`, `TEPUI_ASSETS_DIR`,
+         * and `PACKAGE_RESOURCE_BUNDLE_PATH`) to point inside the Android app's sandboxed
+         * `filesDir` and `cacheDir` so Swift `Foundation`, `UserDefaults`, `FileManager`, and
+         * `TepAssetCatalog` have writable app-private storage before native initialization runs.
+         */
+        fun configureEnvironment(context: Context): File {
+            val appCtx = context.applicationContext
+            val filesDir = appCtx.filesDir
+            val cacheDir = appCtx.cacheDir
+            val dataDir = File(filesDir, "data").apply { mkdirs() }
+            val configDir = File(filesDir, "config").apply { mkdirs() }
+            val resourcesDir = File(filesDir, "resources").apply { mkdirs() }
+            val tmpDir = File(cacheDir, "tmp").apply { mkdirs() }
+
+            runCatching {
+                Os.setenv("HOME", filesDir.absolutePath, true)
+                Os.setenv("XDG_DATA_HOME", dataDir.absolutePath, true)
+                Os.setenv("XDG_CONFIG_HOME", configDir.absolutePath, true)
+                Os.setenv("XDG_CACHE_HOME", cacheDir.absolutePath, true)
+                Os.setenv("TMPDIR", tmpDir.absolutePath, true)
+                Os.setenv("TEPUI_ASSETS_DIR", resourcesDir.absolutePath, true)
+                Os.setenv("PACKAGE_RESOURCE_BUNDLE_PATH", resourcesDir.absolutePath, true)
+            }
+            return resourcesDir
+        }
+
+        /**
+         * Extracts a packaged asset bundle directory (for example `"MyPkg_MyTarget.bundle"`) from
+         * APK `assets/<assetBundleName>` into `filesDir/resources/<assetBundleName>` once per APK
+         * install/update so Swift `Bundle.module` and `TepAssetCatalog` can read files via POSIX I/O.
+         */
+        fun extractAssetBundleIfNeeded(context: Context, assetBundleName: String): File {
+            val appCtx = context.applicationContext
+            val resourcesDir = configureEnvironment(appCtx)
+            val targetDir = File(resourcesDir, assetBundleName)
+            val stampFile = File(targetDir, ".tepui_extract_stamp")
+            val apkStamp = runCatching {
+                @Suppress("DEPRECATION")
+                val info = appCtx.packageManager.getPackageInfo(appCtx.packageName, 0)
+                "${info.lastUpdateTime}:${info.longVersionCode}"
+            }.getOrDefault("0")
+
+            if (targetDir.isDirectory && stampFile.isFile && runCatching { stampFile.readText() }.getOrNull() == apkStamp) {
+                return targetDir
+            }
+
+            targetDir.mkdirs()
+            copyAssetTree(appCtx.assets, assetBundleName, targetDir)
+            runCatching { stampFile.writeText(apkStamp) }
+            return targetDir
+        }
+
+        private fun copyAssetTree(assets: android.content.res.AssetManager, assetPath: String, destDir: File) {
+            val children = assets.list(assetPath) ?: return
+            if (children.isEmpty()) {
+                return
+            }
+            destDir.mkdirs()
+            for (child in children) {
+                val childAssetPath = "$assetPath/$child"
+                val subChildren = assets.list(childAssetPath)
+                if (!subChildren.isNullOrEmpty()) {
+                    copyAssetTree(assets, childAssetPath, File(destDir, child))
+                } else {
+                    val outFile = File(destDir, child)
+                    assets.open(childAssetPath).use { input ->
+                        outFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                }
+            }
+        }
+
+        /**
+         * Invokes an exported Swift `@_cdecl` void lifecycle callback (for example on Activity
+         * pause/resume/stop/low-memory) inside the loaded app library without app-specific JNI glue.
+         */
+        fun invokeVoidSymbol(symbolName: String): Boolean {
+            if (loadedLibraries.isEmpty()) return false
+            return nativeInvokeVoid(symbolName)
+        }
 
         /**
          * Loads the Swift-compiled app library and `libtepui_jni.so`, then binds the

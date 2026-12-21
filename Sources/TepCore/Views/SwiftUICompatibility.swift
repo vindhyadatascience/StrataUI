@@ -3001,7 +3001,7 @@ public extension View {
         return navigationTitle(title.content)
     }
 
-    func navigationBarTitleDisplayMode(_ displayMode: NavigationBarItem.TitleDisplayMode) -> Self {
+    nonisolated func navigationBarTitleDisplayMode(_ displayMode: NavigationBarItem.TitleDisplayMode) -> Self {
         _ = displayMode
         return self
     }
@@ -3028,12 +3028,12 @@ public extension View {
         }
     }
 
-    func navigationViewStyle(_ style: NavigationViewStyleDescriptor) -> Self {
+    nonisolated func navigationViewStyle(_ style: NavigationViewStyleDescriptor) -> Self {
         _ = style
         return self
     }
 
-    func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> Self {
+    nonisolated func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> Self {
         _ = (visibility, bars)
         return self
     }
@@ -3047,28 +3047,28 @@ public extension View {
         return self.padding(edges, 16)
     }
 
-    func textInputAutocapitalization(_ autocapitalization: TextInputAutocapitalization?) -> ModifierView<Self> {
+    nonisolated func textInputAutocapitalization(_ autocapitalization: TextInputAutocapitalization?) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.autocapitalization = autocapitalization?.rawValue
         }
     }
 
-    func previewLayout(_ value: PreviewLayout) -> Self {
+    nonisolated func previewLayout(_ value: PreviewLayout) -> Self {
         _ = value
         return self
     }
 
-    func previewDevice(_ value: PreviewDevice?) -> Self {
+    nonisolated func previewDevice(_ value: PreviewDevice?) -> Self {
         _ = value
         return self
     }
 
-    func previewDisplayName(_ value: String?) -> Self {
+    nonisolated func previewDisplayName(_ value: String?) -> Self {
         _ = value
         return self
     }
 
-    func previewInterfaceOrientation(_ value: InterfaceOrientation) -> Self {
+    nonisolated func previewInterfaceOrientation(_ value: InterfaceOrientation) -> Self {
         _ = value
         return self
     }
