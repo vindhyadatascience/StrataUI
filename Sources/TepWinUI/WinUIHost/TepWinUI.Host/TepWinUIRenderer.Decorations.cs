@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -115,7 +116,7 @@ public sealed partial class TepWinUIRenderer
         wrapper.Padding = inside ? pad : new Thickness(0);
         wrapper.Margin = inside ? new Thickness(0) : pad;
         wrapper.Background = BrushFrom(node.BackgroundHex);
-        wrapper.CornerRadius = new CornerRadius(node.CornerRadius ?? 0);
+        SetCornerRadius(wrapper, node.CornerRadius ?? 0);
         if (BrushFrom(node.BorderHex) is { } borderBrush && node.BorderWidth is double bw)
         {
             wrapper.BorderBrush = borderBrush;
@@ -148,6 +149,49 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
+    // Requested radii, for elements whose radius follows their size (see SetCornerRadius).
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, StrongBox<double>> _requestedRadii = new();
+
+    /// <summary>
+    /// Sets a corner radius the way SwiftUI draws it: never more than half the shorter side, so
+    /// a capsule (or any radius larger than the view) is a pill. WinUI instead stretches an
+    /// oversized radius into an ellipse.
+    /// </summary>
+    internal static void SetCornerRadius(FrameworkElement element, double requested)
+    {
+        if (!_requestedRadii.TryGetValue(element, out var box))
+        {
+            if (requested <= 0 && ReadCornerRadius(element) is null or { TopLeft: 0 }) return;
+            box = new StrongBox<double>(requested);
+            _requestedRadii.Add(element, box);
+            element.SizeChanged += (_, _) => ApplyCornerRadius(element, box.Value);
+        }
+        box.Value = requested;
+        ApplyCornerRadius(element, requested);
+    }
+
+    private static void ApplyCornerRadius(FrameworkElement element, double requested)
+    {
+        var shorter = Math.Min(element.ActualWidth, element.ActualHeight);
+        var radius = new CornerRadius(shorter > 0 ? Math.Min(requested, shorter / 2) : double.IsInfinity(requested) ? 0 : requested);
+        switch (element)
+        {
+            case Border border when border.CornerRadius != radius: border.CornerRadius = radius; break;
+            case StackPanel stack when stack.CornerRadius != radius: stack.CornerRadius = radius; break;
+            case Grid grid when grid.CornerRadius != radius: grid.CornerRadius = radius; break;
+            case Control control when control.CornerRadius != radius: control.CornerRadius = radius; break;
+        }
+    }
+
+    private static CornerRadius? ReadCornerRadius(FrameworkElement element) => element switch
+    {
+        Border border => border.CornerRadius,
+        StackPanel stack => stack.CornerRadius,
+        Grid grid => grid.CornerRadius,
+        Control control => control.CornerRadius,
+        _ => null,
+    };
+
     private static void MoveSize(FrameworkElement from, FrameworkElement to, DependencyProperty property, double? value)
     {
         from.ClearValue(property);
@@ -158,7 +202,7 @@ public sealed partial class TepWinUIRenderer
     private static void ApplyNativeDecoration(TepWinUIWidgetNode node, UIElement element)
     {
         var background = BrushFrom(node.BackgroundHex);
-        var radius = new CornerRadius(node.CornerRadius ?? 0);
+        var radius = node.CornerRadius ?? 0;
         var insidePadding = node.PaddingInsideBackground && node.Padding is not null;
         switch (element)
         {
@@ -166,17 +210,17 @@ public sealed partial class TepWinUIRenderer
                 return; // shapes, colors and Borders handle their own fill and corners
             case StackPanel stack:
                 if (background is not null) stack.Background = background;
-                stack.CornerRadius = radius;
+                SetCornerRadius(stack, radius);
                 if (insidePadding) { stack.Padding = ToThickness(node.Padding); stack.Margin = new Thickness(0); }
                 break;
             case Grid grid:
                 if (background is not null) grid.Background = background;
-                grid.CornerRadius = radius;
+                SetCornerRadius(grid, radius);
                 if (insidePadding) { grid.Padding = ToThickness(node.Padding); grid.Margin = new Thickness(0); }
                 break;
             case Control control:
                 if (background is not null) control.Background = background;
-                control.CornerRadius = radius;
+                SetCornerRadius(control, radius);
                 if (insidePadding) { control.Padding = ToThickness(node.Padding); control.Margin = new Thickness(0); }
                 break;
         }

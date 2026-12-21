@@ -1670,15 +1670,15 @@ public sealed partial class TepWinUIRenderer
                 case Border border:
                     if (node.ShapeKind is "circle" or "capsule")
                     {
-                        border.CornerRadius = new CornerRadius(9999);
+                        SetCornerRadius(border, double.PositiveInfinity);
                     }
                     else if (node.CornerRadius is double cr)
                     {
-                        border.CornerRadius = new CornerRadius(cr);
+                        SetCornerRadius(border, cr);
                     }
                     else if (node.ShapeKind == "roundedRectangle")
                     {
-                        border.CornerRadius = new CornerRadius(8);
+                        SetCornerRadius(border, 8);
                     }
                     if (node.GradientStops is { Count: >= 2 } stops)
                     {
