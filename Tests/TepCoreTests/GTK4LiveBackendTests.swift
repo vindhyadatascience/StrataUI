@@ -2027,7 +2027,8 @@ struct GTK4LiveBackendTests {
         #expect(abs(translated.x - 10) < 1e-6 && abs(translated.y - 2) < 1e-6)
 
         // 3. Standard Commands structs (Apple FocusCookbook)
-        #expect(SidebarCommands().asCommandDescriptors().isEmpty)
+        #expect(SidebarCommands().asCommandDescriptors().first?.title == "View")
+        #expect(SidebarCommands().asCommandDescriptors().first?.items.first?.title == "Toggle Sidebar")
         #expect(TextEditingCommands().asCommandDescriptors().isEmpty)
         #expect(TextFormattingCommands().asCommandDescriptors().isEmpty)
         #expect(ToolbarCommands().asCommandDescriptors().isEmpty)
