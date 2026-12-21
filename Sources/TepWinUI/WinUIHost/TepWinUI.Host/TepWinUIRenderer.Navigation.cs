@@ -15,6 +15,9 @@ public sealed partial class TepWinUIRenderer
     private readonly Dictionary<NavigationView, Grid> _splitContentHosts = new();
     // The detail's title row in a three-column split (the header would span the content column).
     private readonly Dictionary<NavigationView, TextBlock> _splitDetailTitles = new();
+    // The same title when it shares the detail toolbar's row (its leading slot), as a page header.
+    private readonly Dictionary<NavigationView, TextBlock> _splitBarTitles = new();
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Grid, object?> _toolbarHosts = new();
 
     /// <summary>
     /// Places a NavigationSplitView's columns from the roles Swift sends ("sidebar+content+detail",
@@ -133,6 +136,43 @@ public sealed partial class TepWinUIRenderer
     /// not on the container: each container shows the first title in the subtree it displays
     /// (a nested stack shows its own). Runs once per batch.
     /// </summary>
+    /// <summary>
+    /// Shows a three-column split's detail title: on the detail toolbar's row when that toolbar
+    /// has items but nothing leading (the title then leads, its actions trail), else on its own row.
+    /// </summary>
+    private void PlaceSplitDetailTitle(NavigationView nav, Grid host, TextBlock rowTitle, string? title)
+    {
+        if (!_splitBarTitles.TryGetValue(nav, out var barTitle))
+        {
+            barTitle = new TextBlock
+            {
+                Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
+                Margin = new Thickness(16, 0, 12, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            _splitBarTitles[nav] = barTitle;
+        }
+        var detail = host.Children.OfType<FrameworkElement>()
+            .FirstOrDefault(c => !ReferenceEquals(c, rowTitle) && Grid.GetColumn(c) == 2);
+        StackPanel? leading = null;
+        if (detail is Grid toolbar && _toolbarHosts.TryGetValue(toolbar, out _) &&
+            toolbar.Children[0] is Grid { Visibility: Visibility.Visible } bar && bar.Children[0] is StackPanel slot &&
+            slot.Children.All(c => ReferenceEquals(c, barTitle)))
+        {
+            leading = slot;
+        }
+        var shareBar = title is not null && leading is not null;
+        if (barTitle.Parent is Panel owner && (!shareBar || !ReferenceEquals(owner, leading))) owner.Children.Remove(barTitle);
+        if (shareBar)
+        {
+            barTitle.Text = title;
+            if (barTitle.Parent is null) leading!.Children.Add(barTitle);
+        }
+        rowTitle.Text = title ?? string.Empty;
+        rowTitle.Visibility = title is null || shareBar ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void SyncNavigationTitles()
     {
         foreach (var stale in _navigationHeaders.Keys.Where(h => !_store.Nodes.ContainsKey(h)).ToList())
@@ -178,8 +218,7 @@ public sealed partial class TepWinUIRenderer
                         _splitDetailTitles.TryGetValue(nav, out var detailTitleRow))
                     {
                         // Three columns: the title heads the detail, not the content column too.
-                        detailTitleRow.Text = detailTitle ?? string.Empty;
-                        detailTitleRow.Visibility = detailTitle is null ? Visibility.Collapsed : Visibility.Visible;
+                        PlaceSplitDetailTitle(nav, _splitContentHosts[nav], detailTitleRow, detailTitle);
                         detailTitle = null;
                     }
                     nav.Header = detailTitle;

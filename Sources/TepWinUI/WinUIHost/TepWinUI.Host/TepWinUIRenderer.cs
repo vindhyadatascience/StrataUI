@@ -927,7 +927,11 @@ public sealed partial class TepWinUIRenderer
                 return CreateContentUnavailable();
 
             case "toolbar":
-                return CreateToolbarHost();
+            {
+                var toolbarHost = CreateToolbarHost();
+                _toolbarHosts.Add(toolbarHost, null);
+                return toolbarHost;
+            }
 
             case "scrollView":
                 return new ScrollViewer();
