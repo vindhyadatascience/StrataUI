@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
@@ -20,7 +21,7 @@ namespace TepWinUI.Host;
 /// <item>The documented load order: the Swift native library is loaded on the UI thread before any
 /// session is created (see <see cref="TepWinUINativeBridge.Preload"/>).</item>
 /// </list>
-/// Start it from <c>Main</c> with <see cref="Application.Start"/>, and build the app with
+/// Start it from <c>Main</c> with <see cref="Run"/> (or <see cref="Application.Start"/>), and build the app with
 /// <c>DISABLE_XAML_GENERATED_MAIN</c>, an app.manifest declaring Windows 10/11 and PerMonitorV2,
 /// and Windows App SDK 1.8 or later. Examples/WinUIDemo is a complete example.
 /// </summary>
@@ -38,6 +39,50 @@ public abstract class TepWinUIApplication : Application, IXamlMetadataProvider
     /// Override this in custom hosts or launchers that load an app-specific DLL filename.
     /// </summary>
     protected virtual string NativeLibraryName => "TepApp";
+
+    /// <summary>
+    /// The UI thread's stack size under <see cref="Run"/>: 8 MB, what a macOS app's main thread
+    /// has. A Windows process's main thread gets the executable's default of 1 MB, which a deep
+    /// SwiftUI view tree can exhaust while it renders (Swift frames are large, much larger in
+    /// unoptimized builds), ending the process with a stack overflow.
+    /// </summary>
+    public const int DefaultUIThreadStackSize = 8 * 1024 * 1024;
+
+    /// <summary>
+    /// Runs the app: starts WinUI on a new STA thread with a SwiftUI-sized stack, creates the
+    /// application there with <paramref name="createApp"/>, and returns when it exits. Call it from
+    /// <c>Main</c> before anything loads the Swift library, so the UI thread is the one that loads
+    /// it (the Swift runtime takes that thread as its main thread; see
+    /// <see cref="TepWinUINativeBridge.Preload"/>).
+    /// </summary>
+    public static void Run(Func<Application> createApp, int stackSize = DefaultUIThreadStackSize)
+    {
+        ExceptionDispatchInfo? failure = null;
+        var uiThread = new Thread(() =>
+        {
+            try
+            {
+                WinRT.ComWrappersSupport.InitializeComWrappers();
+                Application.Start(launch =>
+                {
+                    SynchronizationContext.SetSynchronizationContext(
+                        new Microsoft.UI.Dispatching.DispatcherQueueSynchronizationContext(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()));
+                    createApp();
+                });
+            }
+            catch (Exception error)
+            {
+                failure = ExceptionDispatchInfo.Capture(error);
+            }
+        }, stackSize)
+        {
+            Name = "UI",
+        };
+        uiThread.SetApartmentState(ApartmentState.STA);
+        uiThread.Start();
+        uiThread.Join();
+        failure?.Throw();
+    }
 
     public IXamlType GetXamlType(Type type) => XamlMetadata.GetXamlType(type);
     public IXamlType GetXamlType(string fullName) => XamlMetadata.GetXamlType(fullName);
