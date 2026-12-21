@@ -1034,6 +1034,39 @@ struct TepAndroidBridgeTests {
         #expect(caption.fontWeight == "light")
     }
 
+    @Test("Android C-ABI round-trips 4-byte UTF-8 emojis and supplementary Unicode across Text and TextField")
+    func androidWireRoundTripsEmojiAndUnicode() throws {
+        struct EmojiScreen: View {
+            @State private var note = "🚀 Launch"
+            var body: some View {
+                VStack {
+                    Text("Status: \(note)")
+                    TextField("Note", text: $note)
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession { EmojiScreen() }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let initialPtr = try #require(tepui_android_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        tepui_android_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+        #expect(initialBatch.mutations.contains { $0.widget?.text == "Status: 🚀 Launch" })
+        let fieldHandle = try #require(initialBatch.mutations.first { $0.widget?.kind == "textField" }?.handle)
+
+        let inbound = try String(
+            decoding: JSONEncoder().encode(WireInboundEvent(type: .textChanged, handle: fieldHandle, textValue: "🎉 Ready — 日本語")),
+            as: UTF8.self
+        )
+        let diffPtr = try #require(inbound.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        let diffJSON = String(cString: diffPtr)
+        tepui_android_string_free(diffPtr)
+        let diffBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(diffJSON.utf8))
+        #expect(diffBatch.mutations.contains { $0.widget?.text == "Status: 🎉 Ready — 日本語" })
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through TepAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {

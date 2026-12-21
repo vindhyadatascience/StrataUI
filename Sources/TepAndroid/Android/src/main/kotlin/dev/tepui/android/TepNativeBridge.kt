@@ -37,6 +37,8 @@ class TepJniBridge(
     companion object {
         const val EXPECTED_ABI_VERSION = 1
 
+        private val loadedLibraries = mutableSetOf<String>()
+
         @JvmStatic
         private external fun nativeBindAppLibrary(libraryName: String): Boolean
 
@@ -48,12 +50,17 @@ class TepJniBridge(
          * `tepui_android_*` symbols across Android's Bionic `RTLD_LOCAL` linker namespace.
          * Must be called on the Android Main Looper thread before any background thread touches Swift.
          */
+        @Synchronized
         fun loadNativeLibraries(appLibraryName: String = "TepApp") {
+            if (loadedLibraries.contains(appLibraryName)) {
+                return
+            }
             System.loadLibrary(appLibraryName)
             System.loadLibrary("tepui_jni")
             check(nativeBindAppLibrary(appLibraryName)) {
                 "Failed to bind tepui_android_* exports from lib$appLibraryName.so"
             }
+            loadedLibraries.add(appLibraryName)
         }
 
         /**
@@ -70,6 +77,15 @@ class TepJniBridge(
         }
     }
 
+    @Volatile
+    private var isDestroyed: Boolean = false
+    private var wakeupHandler: Handler? = null
+    private val pendingDrainRunnable = Runnable {
+        if (!isDestroyed) {
+            drainPending()
+        }
+    }
+
     external fun nativeAbiVersion(): Int
     external fun nativeDrainBatch(sessionId: Long): String?
     external fun nativeDispatchEvent(sessionId: Long, eventJson: String): String?
@@ -80,6 +96,7 @@ class TepJniBridge(
     external fun nativeSetWakeupCallback(callback: Runnable?)
 
     fun syncInitialTree() {
+        if (isDestroyed) return
         check(nativeAbiVersion() == EXPECTED_ABI_VERSION) {
             "TepAndroid ABI mismatch: expected $EXPECTED_ABI_VERSION"
         }
@@ -92,6 +109,7 @@ class TepJniBridge(
      * Android Main Looper thread.
      */
     fun drainPending() {
+        if (isDestroyed) return
         nativeDrainBatch(sessionId)?.let(store::applyMutationBatchJson)
     }
 
@@ -100,6 +118,7 @@ class TepJniBridge(
      * and applies any resulting widget mutations to [store].
      */
     fun setColorScheme(isDark: Boolean) {
+        if (isDestroyed) return
         nativeSetColorScheme(sessionId, isDark)?.let(store::applyMutationBatchJson)
     }
 
@@ -109,10 +128,12 @@ class TepJniBridge(
      * and applies any resulting widget mutations to [store].
      */
     override fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {
+        if (isDestroyed) return
         nativeSetSizeClass(sessionId, horizontalRegular, verticalRegular)?.let(store::applyMutationBatchJson)
     }
 
     override fun setViewportSize(widthDp: Double, heightDp: Double) {
+        if (isDestroyed) return
         nativeSetViewportSize(sessionId, widthDp, heightDp)?.let(store::applyMutationBatchJson)
     }
 
@@ -121,12 +142,20 @@ class TepJniBridge(
      * marshal a [drainPending] call onto [mainHandler] with zero user input.
      */
     fun startAsyncWakeups(mainHandler: Handler = Handler(Looper.getMainLooper())) {
+        if (isDestroyed) return
+        wakeupHandler?.removeCallbacks(pendingDrainRunnable)
+        wakeupHandler = mainHandler
         nativeSetWakeupCallback(Runnable {
-            mainHandler.post { drainPending() }
+            if (!isDestroyed) {
+                mainHandler.removeCallbacks(pendingDrainRunnable)
+                mainHandler.post(pendingDrainRunnable)
+            }
         })
     }
 
     fun stopAsyncWakeups() {
+        wakeupHandler?.removeCallbacks(pendingDrainRunnable)
+        wakeupHandler = null
         nativeSetWakeupCallback(null)
     }
 
@@ -202,11 +231,14 @@ class TepJniBridge(
     }
 
     fun destroy() {
+        if (isDestroyed) return
+        isDestroyed = true
         stopAsyncWakeups()
         nativeDestroySession(sessionId)
     }
 
     private fun sendEvent(event: JSONObject) {
+        if (isDestroyed) return
         val diffJson = nativeDispatchEvent(sessionId, event.toString()) ?: return
         store.applyMutationBatchJson(diffJson)
     }

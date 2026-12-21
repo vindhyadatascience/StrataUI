@@ -1,5 +1,6 @@
 package dev.tepui.android
 
+import android.annotation.SuppressLint
 import android.content.ClipDescription
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -265,7 +266,8 @@ private fun TepRenderNode(
     }
     val hasFixedFrame = node.widthDp != null || node.heightDp != null
     val usesTextGlyphShadow = node.kind == "text" && node.backgroundColor == null && (node.shadowRadiusDp ?: 0f) > 0f
-    var baseModifier = node.toComposeModifier(
+    var baseModifier = Modifier.applyTepWidgetModifiers(
+        node = node,
         colorScheme = colorScheme,
         effectiveOpacity = animatedAlpha,
         transitionName = node.transitionName,
@@ -596,7 +598,7 @@ private fun TepRenderNode(
         }
 
         "textField" -> {
-            val focusMod = rememberTepTextInputFocusModifier(handle, node.isFocused, bridge)
+            val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
             val isDesktopStandalone = LocalTepWindowWidthDp.current >= 840.dp &&
                 !LocalTepInHorizontalRow.current &&
                 node.widthDp == null &&
@@ -663,7 +665,7 @@ private fun TepRenderNode(
         }
 
         "searchBar" -> {
-            val focusMod = rememberTepTextInputFocusModifier(handle, node.isFocused, bridge)
+            val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
             val query = node.text.orEmpty()
             val isDesktop = LocalTepWindowWidthDp.current >= 840.dp
             Column(
@@ -829,7 +831,7 @@ private fun TepRenderNode(
         }
 
         "secureField" -> {
-            val focusMod = rememberTepTextInputFocusModifier(handle, node.isFocused, bridge)
+            val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
             var passwordVisible by remember(handle) { mutableStateOf(false) }
             val isDesktopStandalone = LocalTepWindowWidthDp.current >= 840.dp &&
                 !LocalTepInHorizontalRow.current &&
@@ -866,7 +868,7 @@ private fun TepRenderNode(
         }
 
         "textEditor" -> {
-            val focusMod = rememberTepTextInputFocusModifier(handle, node.isFocused, bridge)
+            val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
             OutlinedTextField(
                 value = node.text.orEmpty(),
                 onValueChange = { bridge.onTextChanged(handle, it) },
@@ -959,7 +961,7 @@ private fun TepRenderNode(
                     }
                     if (decoded == null) {
                         val resName = assetName.lowercase().replace('-', '_').replace('.', '_')
-                        val resId = context.resources.getIdentifier(resName, "drawable", context.packageName)
+                        val resId = resolveDynamicDrawableId(context, resName)
                         if (resId != 0) {
                             decoded = runCatching {
                                 BitmapFactory.decodeResource(context.resources, resId)?.asImageBitmap()
@@ -1105,7 +1107,7 @@ private fun TepRenderNode(
         "canvas" -> TepCanvasNode(
             node = node,
             colorScheme = colorScheme,
-            baseModifier = baseModifier,
+            modifier = baseModifier,
         )
 
         "lazyVGrid" -> BoxWithConstraints(modifier = baseModifier.fillMaxWidth()) {
@@ -1247,7 +1249,7 @@ private fun TepRenderNode(
             handle = handle,
             node = node,
             bridge = bridge,
-            baseModifier = baseModifier,
+            modifier = baseModifier,
         )
 
         "colorPicker" -> TepColorPickerNode(
@@ -1255,7 +1257,7 @@ private fun TepRenderNode(
             node = node,
             colorScheme = colorScheme,
             bridge = bridge,
-            baseModifier = baseModifier,
+            modifier = baseModifier,
         )
 
         "link" -> TextButton(
@@ -1416,7 +1418,7 @@ private fun TepRenderNode(
             store = store,
             bridge = bridge,
             colorScheme = colorScheme,
-            baseModifier = baseModifier,
+            modifier = baseModifier,
         )
 
         "vStack" -> {
@@ -1690,13 +1692,16 @@ private fun TepRenderNode(
                 modifier = baseModifier,
                 factory = { ctx ->
                     android.webkit.WebView(ctx).apply {
-                        settings.javaScriptEnabled = node.webJavaScriptEnabled
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        configureWebViewJavaScript(settings, node.webJavaScriptEnabled)
                         webViewClient = android.webkit.WebViewClient()
                     }
                 },
                 update = { wv ->
                     if (wv.settings.javaScriptEnabled != node.webJavaScriptEnabled) {
-                        wv.settings.javaScriptEnabled = node.webJavaScriptEnabled
+                        configureWebViewJavaScript(wv.settings, node.webJavaScriptEnabled)
                     }
                     if (wv.tag != contentSignature) {
                         wv.tag = contentSignature
@@ -2017,7 +2022,7 @@ private fun TepRenderNode(
             val listState = rememberLazyListState()
             val tableScope = rememberCoroutineScope()
             val tableFocusRequester = remember(handle) { FocusRequester() }
-            var focusedRowIndex by remember(handle) { mutableStateOf(-1) }
+            var focusedRowIndex by remember(handle) { mutableIntStateOf(-1) }
             var showColumnsMenu by remember(handle) { mutableStateOf(false) }
             var headerMenuOffset by remember(handle) { mutableStateOf(DpOffset.Zero) }
             val density = LocalDensity.current
@@ -2666,7 +2671,7 @@ private fun TepRenderNode(
                             onDismissRequest = { bridge.onClick(handle) },
                             properties = DialogProperties(usePlatformDefaultWidth = false),
                         ) {
-                            val escMod = rememberImmediateEscModifier(handle, bridge)
+                            val escMod = Modifier.tepImmediateEsc(handle, bridge)
                             Surface(
                                 shape = RoundedCornerShape(24.dp),
                                 tonalElevation = 6.dp,
@@ -2685,7 +2690,7 @@ private fun TepRenderNode(
                             onDismissRequest = { bridge.onClick(handle) },
                             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                         ) {
-                            val escMod = rememberImmediateEscModifier(handle, bridge)
+                            val escMod = Modifier.tepImmediateEsc(handle, bridge)
                             Box(modifier = escMod) {
                                 TepRenderNode(sheetChild, store, bridge)
                             }
@@ -2709,7 +2714,7 @@ private fun TepRenderNode(
                             expanded = true,
                             onDismissRequest = { bridge.onClick(handle) },
                         ) {
-                            val escMod = rememberImmediateEscModifier(handle, bridge)
+                            val escMod = Modifier.tepImmediateEsc(handle, bridge)
                             Box(
                                 modifier = escMod
                                     .widthIn(min = 240.dp, max = 420.dp)
@@ -2723,7 +2728,7 @@ private fun TepRenderNode(
                             onDismissRequest = { bridge.onClick(handle) },
                             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                         ) {
-                            val escMod = rememberImmediateEscModifier(handle, bridge)
+                            val escMod = Modifier.tepImmediateEsc(handle, bridge)
                             Box(modifier = escMod) {
                                 TepRenderNode(popoverChild, store, bridge)
                             }
@@ -2745,7 +2750,7 @@ private fun TepRenderNode(
                 if (node.isPresented) {
                     AlertDialog(
                         onDismissRequest = { bridge.onClick(handle) },
-                        modifier = rememberImmediateEscModifier(handle, bridge),
+                        modifier = Modifier.tepImmediateEsc(handle, bridge),
                         title = { Text(node.alertTitle.orEmpty()) },
                         text = node.alertMessage?.let { { Text(it) } },
                         confirmButton = {
@@ -2823,7 +2828,7 @@ private fun TepRenderNode(
                             onDismissRequest = { bridge.onClick(handle) },
                             properties = DialogProperties(usePlatformDefaultWidth = false),
                         ) {
-                            val escMod = rememberImmediateEscModifier(handle, bridge)
+                            val escMod = Modifier.tepImmediateEsc(handle, bridge)
                             Surface(
                                 shape = RoundedCornerShape(24.dp),
                                 tonalElevation = 6.dp,
@@ -2839,7 +2844,7 @@ private fun TepRenderNode(
                             onDismissRequest = { bridge.onClick(handle) },
                             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                         ) {
-                            val escMod = rememberImmediateEscModifier(handle, bridge)
+                            val escMod = Modifier.tepImmediateEsc(handle, bridge)
                             ConfirmationDialogBody(escMod)
                         }
                     }
@@ -3001,8 +3006,17 @@ private fun TepRenderNode(
     }
 }
 
+@SuppressLint("DiscouragedApi")
+private fun resolveDynamicDrawableId(context: android.content.Context, resName: String): Int =
+    context.resources.getIdentifier(resName, "drawable", context.packageName)
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun configureWebViewJavaScript(settings: android.webkit.WebSettings, enabled: Boolean) {
+    settings.javaScriptEnabled = enabled
+}
+
 @Composable
-private fun rememberTepTextInputFocusModifier(
+private fun Modifier.tepTextInputFocus(
     handle: Long,
     isFocused: Boolean,
     bridge: TepEventBridge,
@@ -3015,7 +3029,7 @@ private fun rememberTepTextInputFocusModifier(
             runCatching { focusRequester.requestFocus() }
         }
     }
-    return Modifier
+    return this
         .focusRequester(focusRequester)
         .onFocusChanged { focusState ->
             val nowFocused = focusState.isFocused
@@ -3028,7 +3042,7 @@ private fun rememberTepTextInputFocusModifier(
 }
 
 @Composable
-private fun rememberImmediateEscModifier(
+private fun Modifier.tepImmediateEsc(
     handle: Long,
     bridge: TepEventBridge,
 ): Modifier {
@@ -3036,7 +3050,7 @@ private fun rememberImmediateEscModifier(
     LaunchedEffect(handle) {
         runCatching { focusRequester.requestFocus() }
     }
-    return Modifier
+    return this
         .focusRequester(focusRequester)
         .focusable()
         .onPreviewKeyEvent { keyEvent ->
@@ -3064,14 +3078,15 @@ private class AutoCloseDrawerBridge(
     }
 }
 
-private fun TepWidgetNode.toComposeModifier(
+private fun Modifier.applyTepWidgetModifiers(
+    node: TepWidgetNode,
     colorScheme: ColorScheme,
-    effectiveOpacity: Float = opacity,
+    effectiveOpacity: Float = node.opacity,
     transitionName: String? = null,
     transitionProgress: Float = 1f,
     skipBoxShadow: Boolean = false,
-): Modifier {
-    var mod: Modifier = Modifier
+): Modifier = with(node) {
+    var mod: Modifier = this@applyTepWidgetModifiers
     if (fillMaxWidth) {
         mod = mod.fillMaxWidth()
     }
@@ -3217,7 +3232,7 @@ private fun TepWidgetNode.toComposeModifier(
     if (blurRadiusDp != null && blurRadiusDp > 0.1f) {
         mod = mod.blur(blurRadiusDp.dp)
     }
-    return mod
+    mod
 }
 
 internal fun resolveMaterialTypography(textStyle: String?, typography: Typography): TextStyle = when (textStyle) {
@@ -3522,7 +3537,7 @@ internal fun combineUtcDateWithLocalTime(utcDateMillis: Long, existingLocalMilli
 private fun TepCanvasNode(
     node: TepWidgetNode,
     colorScheme: ColorScheme,
-    baseModifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val parsedCommands = remember(node.canvasCommandsJson) {
         node.canvasCommandsJson?.let { raw -> runCatching { JSONArray(raw) }.getOrNull() }
@@ -3530,7 +3545,7 @@ private fun TepCanvasNode(
     val textMeasurer = rememberTextMeasurer()
     val baseCanvasTextStyle = MaterialTheme.typography.bodyMedium
     Canvas(
-        modifier = baseModifier
+        modifier = modifier
             .clipToBounds()
             .defaultMinSize(minWidth = 100.dp, minHeight = 100.dp),
     ) {
@@ -3696,7 +3711,7 @@ private fun TepDatePickerNode(
     handle: Long,
     node: TepWidgetNode,
     bridge: TepEventBridge,
-    baseModifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     var showDateDialog by remember { mutableStateOf(false) }
     var showTimeDialog by remember { mutableStateOf(false) }
@@ -3706,7 +3721,7 @@ private fun TepDatePickerNode(
     val formattedDate = remember(millis) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis)) }
     val formattedTime = remember(millis) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(millis)) }
     Row(
-        modifier = baseModifier.fillMaxWidth().heightIn(min = 48.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -3792,7 +3807,7 @@ private fun TepColorPickerNode(
     node: TepWidgetNode,
     colorScheme: ColorScheme,
     bridge: TepEventBridge,
-    baseModifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     var showDialog by remember { mutableStateOf(false) }
     val currentColor = node.fillColor?.resolve(colorScheme) ?: Color(0xFF3B82F6)
@@ -3814,7 +3829,7 @@ private fun TepColorPickerNode(
             )
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = baseModifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(MaterialTheme.shapes.small)
@@ -3910,7 +3925,7 @@ private fun TepSwipeActionsNode(
     store: TepStore,
     bridge: TepEventBridge,
     colorScheme: ColorScheme,
-    baseModifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val baseChild = node.children.getOrNull(0)
     val actionsChild = node.children.getOrNull(1)
@@ -3934,7 +3949,7 @@ private fun TepSwipeActionsNode(
         state = dismissState,
         enableDismissFromStartToEnd = isLeading && actionsChild != null,
         enableDismissFromEndToStart = !isLeading && actionsChild != null,
-        modifier = baseModifier
+        modifier = modifier
             .fillMaxWidth()
             .hoverable(hoverSource),
         backgroundContent = {
