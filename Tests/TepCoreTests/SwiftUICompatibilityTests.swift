@@ -278,11 +278,7 @@ struct SwiftUICompatibilityTests {
 
     private struct SampleChartDescriptor: AXChartDescriptorRepresentable {
         func makeChartDescriptor() -> AXChartDescriptor {
-            #if canImport(Accessibility)
-            return AXChartDescriptor(title: "Sample", summary: nil, xAxis: AXNumericDataAxisDescriptor(title: "X", range: 0...1, gridlinePositions: []) { "\($0)" }, yAxis: nil, series: [])
-            #else
-            return AXChartDescriptor(title: "Sample", summary: nil)
-            #endif
+            AXChartDescriptor(title: "Sample", summary: nil, xAxis: AXNumericDataAxisDescriptor(title: "X", range: 0...1, gridlinePositions: []) { "\($0)" }, yAxis: nil, series: [])
         }
     }
 
@@ -903,5 +899,29 @@ struct SwiftUICompatibilityTests {
         #expect(openedURL == sampleURL)
         #expect(callbackResult == true)
         #endif
+    }
+
+    @Test("Chart descriptors and user activities written for Apple compile and keep their contents on every platform")
+    func appleAccessibilityAndActivitySurface() {
+        let points = [
+            AXDataPoint(x: "North", y: 4.5, additionalValues: [], label: "n = 12"),
+            AXDataPoint(x: "South", y: 2.0),
+        ]
+        let series = AXDataSeriesDescriptor(name: "Rainfall", isContinuous: false, dataPoints: points)
+        let xAxis: any AXDataAxisDescriptor = AXCategoricalDataAxisDescriptor(title: "Group", categoryOrder: ["North", "South"])
+        let yAxis = AXNumericDataAxisDescriptor(title: "Level", range: 0...10, gridlinePositions: [5]) { "\($0) units" }
+        let chart = AXChartDescriptor(title: "Levels", summary: "Two groups", xAxis: xAxis, yAxis: yAxis,
+                                      additionalAxes: [], series: [series])
+        #expect(chart.title == "Levels" && chart.summary == "Two groups")
+        #expect(chart.xAxis.title == "Group")
+        #expect(chart.yAxis?.valueDescriptionProvider(2) == "2.0 units")
+        #expect(chart.series.first?.dataPoints.first?.xValue.category == "North")
+        #expect(chart.series.first?.dataPoints.first?.yValue?.number == 4.5)
+        #expect(chart.series.first?.dataPoints.first?.label == "n = 12")
+        #expect(AXDataPoint(x: 3.0).xValue.number == 3.0)
+
+        let activity = NSUserActivity(activityType: "dev.tepui.test.activity")
+        activity.title = "Item"
+        #expect(activity.activityType == "dev.tepui.test.activity" && activity.title == "Item")
     }
 }

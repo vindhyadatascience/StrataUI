@@ -33,7 +33,7 @@ Your goal as an agent adopting TepUI is to keep the **UI layer minimally branche
 Pick **one** strategy per target:
 
 ### Strategy A — Drop-In `SwiftUI` & Ecosystem Shim Products (Recommended for Libraries & Existing Apps)
-Use when targets are reusable SwiftPM libraries (no `.unsafeFlags` required). TepUI also vends drop-in non-Apple shims for `Combine`, `UniformTypeIdentifiers` (`UTType`), `OSLog` / `os` (`Logger`, `OSAllocatedUnfairLock`), `CoreTransferable` (`Transferable`), and in-memory `CoreGraphics` (`CGImage` / `CGColorSpace` / `CGDataProvider` wired directly to `Image(decorative: cgImage, scale:)`):
+Use when targets are reusable SwiftPM libraries (no `.unsafeFlags` required). TepUI also vends drop-in non-Apple shims for `Combine`, `UniformTypeIdentifiers` (`UTType`), `OSLog` / `os` (`Logger`, `OSAllocatedUnfairLock`), `CoreTransferable` (`Transferable`), `Accessibility` (`AXChartDescriptor` and its axis, series and data-point descriptors), and in-memory `CoreGraphics` (`CGImage` / `CGColorSpace` / `CGDataProvider` wired directly to `Image(decorative: cgImage, scale:)`):
 
 ```swift
 .target(
@@ -47,6 +47,7 @@ Use when targets are reusable SwiftPM libraries (no `.unsafeFlags` required). Te
         .product(name: "os", package: "TepUI", condition: .when(platforms: [.android, .windows, .linux])),
         .product(name: "CoreGraphics", package: "TepUI", condition: .when(platforms: [.android, .windows, .linux])),
         .product(name: "CoreTransferable", package: "TepUI", condition: .when(platforms: [.android, .windows, .linux])),
+        .product(name: "Accessibility", package: "TepUI", condition: .when(platforms: [.android, .windows, .linux])),
     ]
 )
 ```

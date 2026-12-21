@@ -1324,6 +1324,9 @@ public final class TepUserActivity {
         self.activityType = activityType
     }
 }
+
+/// Unmodified code that names `NSUserActivity` (handoff, Siri and Spotlight hooks) compiles off Apple.
+public typealias NSUserActivity = TepUserActivity
 #endif
 
 public protocol DynamicProperty {}
@@ -2281,17 +2284,132 @@ private struct RequestReviewActionKey: EnvironmentKey {
     static let defaultValue = RequestReviewAction()
 }
 
-#if canImport(Accessibility)
+#if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(Accessibility)
 @_exported import Accessibility
 #else
-/// Cross-platform stub for `AXChartDescriptor` on non-Apple targets.
-public struct AXChartDescriptor: Sendable {
-    public let title: String?
-    public let summary: String?
+/// Cross-platform `AXChartDescriptor` for non-Apple targets: the same initializers and properties as
+/// Apple's Accessibility framework, so chart descriptions written for VoiceOver compile unchanged.
+/// Backends may read it to describe a chart to the platform's assistive technology.
+public final class AXChartDescriptor {
+    public var title: String?
+    public var summary: String?
+    public var xAxis: any AXDataAxisDescriptor
+    public var yAxis: AXNumericDataAxisDescriptor?
+    public var additionalAxes: [any AXDataAxisDescriptor]
+    public var series: [AXDataSeriesDescriptor]
 
-    nonisolated public init(title: String? = nil, summary: String? = nil) {
+    nonisolated public init(
+        title: String? = nil,
+        summary: String? = nil,
+        xAxis: any AXDataAxisDescriptor,
+        yAxis: AXNumericDataAxisDescriptor? = nil,
+        additionalAxes: [any AXDataAxisDescriptor] = [],
+        series: [AXDataSeriesDescriptor]
+    ) {
         self.title = title
         self.summary = summary
+        self.xAxis = xAxis
+        self.yAxis = yAxis
+        self.additionalAxes = additionalAxes
+        self.series = series
+    }
+
+    /// A chart with no axes or data, described by its title and summary alone.
+    nonisolated public convenience init(title: String? = nil, summary: String? = nil) {
+        self.init(title: title, summary: summary,
+                  xAxis: AXCategoricalDataAxisDescriptor(title: "", categoryOrder: []), series: [])
+    }
+}
+
+/// An axis of an `AXChartDescriptor`.
+public protocol AXDataAxisDescriptor: AnyObject {
+    var title: String { get set }
+}
+
+/// A numeric axis: its range, gridlines, and how a value on it is spoken.
+public final class AXNumericDataAxisDescriptor: AXDataAxisDescriptor {
+    public enum ScaleType: Int, Sendable {
+        case linear, ln, log10
+    }
+
+    public var title: String
+    public var scaleType: ScaleType = .linear
+    public var range: ClosedRange<Double>
+    public var gridlinePositions: [Double]
+    public var valueDescriptionProvider: (Double) -> String
+
+    nonisolated public init(
+        title: String,
+        range: ClosedRange<Double>,
+        gridlinePositions: [Double],
+        valueDescriptionProvider: @escaping (Double) -> String
+    ) {
+        self.title = title
+        self.range = range
+        self.gridlinePositions = gridlinePositions
+        self.valueDescriptionProvider = valueDescriptionProvider
+    }
+}
+
+/// A categorical axis, its categories in display order.
+public final class AXCategoricalDataAxisDescriptor: AXDataAxisDescriptor {
+    public var title: String
+    public var categoryOrder: [String]
+
+    nonisolated public init(title: String, categoryOrder: [String]) {
+        self.title = title
+        self.categoryOrder = categoryOrder
+    }
+}
+
+/// One series of a chart and its points.
+public final class AXDataSeriesDescriptor {
+    public var name: String?
+    public var isContinuous: Bool
+    public var dataPoints: [AXDataPoint]
+
+    nonisolated public init(name: String?, isContinuous: Bool, dataPoints: [AXDataPoint]) {
+        self.name = name
+        self.isContinuous = isContinuous
+        self.dataPoints = dataPoints
+    }
+}
+
+/// One point of a series: a categorical or numeric x, an optional y, and an optional label.
+public final class AXDataPoint {
+    /// A value on an axis: a number or a category.
+    public struct Value: Sendable, Equatable {
+        public var number: Double?
+        public var category: String?
+
+        nonisolated public init(number: Double) {
+            self.number = number
+            self.category = nil
+        }
+
+        nonisolated public init(category: String) {
+            self.number = nil
+            self.category = category
+        }
+    }
+
+    public var xValue: Value
+    public var yValue: Value?
+    public var additionalValues: [Value]
+    public var label: String?
+
+    nonisolated public init(x: String, y: Double? = nil, additionalValues: [Value] = [], label: String? = nil) {
+        self.xValue = Value(category: x)
+        self.yValue = y.map { Value(number: $0) }
+        self.additionalValues = additionalValues
+        self.label = label
+    }
+
+    nonisolated public init(x: Double, y: Double? = nil, additionalValues: [Value] = [], label: String? = nil) {
+        self.xValue = Value(number: x)
+        self.yValue = y.map { Value(number: $0) }
+        self.additionalValues = additionalValues
+        self.label = label
     }
 }
 #endif
