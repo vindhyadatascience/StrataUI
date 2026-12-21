@@ -36,12 +36,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
@@ -549,21 +551,28 @@ internal fun TepLazyVerticalScrollbar(
     totalItemCount: Int,
     modifier: Modifier = Modifier,
 ) {
-    val visibleCount = listState.layoutInfo.visibleItemsInfo.size
-    val canScroll = listState.canScrollForward || listState.canScrollBackward
+    val visibleCount by remember(listState) {
+        derivedStateOf { listState.layoutInfo.visibleItemsInfo.size }
+    }
+    val canScroll by remember(listState) {
+        derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+    }
     if (totalItemCount <= 0 || visibleCount <= 0 || totalItemCount <= visibleCount || !canScroll) return
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var recentlyActive by remember { mutableStateOf(false) }
-    LaunchedEffect(listState.isScrollInProgress, listState.firstVisibleItemIndex) {
-        if (listState.isScrollInProgress) {
-            recentlyActive = true
-        } else if (recentlyActive) {
-            delay(900)
-            recentlyActive = false
-        }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to listState.firstVisibleItemIndex }
+            .collect { (scrolling, _) ->
+                if (scrolling) {
+                    recentlyActive = true
+                } else if (recentlyActive) {
+                    delay(900)
+                    recentlyActive = false
+                }
+            }
     }
     val thumbAlpha by animateFloatAsState(
         targetValue = if (isHovered || recentlyActive) 0.55f else 0f,
@@ -575,8 +584,6 @@ internal fun TepLazyVerticalScrollbar(
     val thumbHeightPx = with(density) { thumbHeightDp.toPx() }
     val usableTrackPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
     val maxScrollIndex = (totalItemCount - visibleCount.coerceAtLeast(1)).coerceAtLeast(1)
-    val fraction = (listState.firstVisibleItemIndex.toFloat() / maxScrollIndex.toFloat()).coerceIn(0f, 1f)
-    val thumbOffsetPx = (fraction * usableTrackPx).roundToInt()
 
     Box(
         modifier = modifier
@@ -598,7 +605,11 @@ internal fun TepLazyVerticalScrollbar(
     ) {
         Box(
             modifier = Modifier
-                .offset { IntOffset(0, thumbOffsetPx) }
+                .offset {
+                    val fraction = (listState.firstVisibleItemIndex.toFloat() / maxScrollIndex.toFloat())
+                        .coerceIn(0f, 1f)
+                    IntOffset(0, (fraction * usableTrackPx).roundToInt())
+                }
                 .fillMaxWidth()
                 .height(thumbHeightDp)
                 .alpha(thumbAlpha)
