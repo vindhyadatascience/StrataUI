@@ -331,6 +331,8 @@ public protocol DesktopBackend: AnyObject {
     func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle)
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle)
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle)
+    /// The host reports the laid-out size of a `.onGeometryChange` host (gestureKind "geometry").
+    func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle)
 
     func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize
     func scheduleFlush(_ callback: @escaping @MainActor () -> Void)
@@ -348,6 +350,7 @@ public extension DesktopBackend {
     func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {}
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {}
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {}
+    func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {}
 }
 
 /// Baseline deterministic widget measurement estimator used by headless backends

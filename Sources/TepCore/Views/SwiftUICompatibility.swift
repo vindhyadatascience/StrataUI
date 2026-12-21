@@ -222,29 +222,13 @@ public struct ModifiedContent<Content: View, Modifier: ViewModifier>: _BuiltinVi
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let wrapped = content
-        let placeholder = _ViewModifier_Content<Modifier> { holderNode, rec, env, mods in
-            let innerID = holderNode.identity.appending(.slot(0))
-            return rec.reconcile(
-                view: wrapped,
-                existing: holderNode.childrenByIdentity[innerID],
-                identity: innerID,
-                environment: env,
-                modifiers: mods,
-                parent: holderNode
-            )
-        }
-        let bodyView = modifier.body(content: placeholder)
-        let bodyID = node.identity.appending(.slot(0))
-        let childNode = reconciler.reconcile(
-            view: bodyView,
-            existing: node.childrenByIdentity[bodyID],
-            identity: bodyID,
+        reconciler.reconcileModifier(
+            content: content,
+            modifier: modifier,
+            node: node,
             environment: environment,
-            modifiers: modifiers,
-            parent: node
+            modifiers: modifiers
         )
-        reconciler.replaceChildren(of: node, with: [childNode])
     }
 }
 
@@ -1269,18 +1253,18 @@ public extension View {
         for type: T.Type,
         of transform: @escaping (GeometryProxy) -> T,
         action: @escaping @MainActor (_ newValue: T) -> Void
-    ) -> Self {
-        _ = (type, transform, action)
-        return self
+    ) -> GeometryChangeModifierView<Self, T> {
+        _ = type
+        return GeometryChangeModifierView(content: self, transform: transform, action: { _, newValue in action(newValue) })
     }
 
     func onGeometryChange<T: Equatable>(
         for type: T.Type,
         of transform: @escaping (GeometryProxy) -> T,
         action: @escaping @MainActor (_ oldValue: T, _ newValue: T) -> Void
-    ) -> Self {
-        _ = (type, transform, action)
-        return self
+    ) -> GeometryChangeModifierView<Self, T> {
+        _ = type
+        return GeometryChangeModifierView(content: self, transform: transform, action: action)
     }
 
     nonisolated func alignmentGuide(

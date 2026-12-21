@@ -138,6 +138,7 @@ public sealed partial class TepWinUIRenderer
                 foreach (var child in childElements)
                 {
                     Grid.SetRow((FrameworkElement)child, 1);
+                    DetachFromParent(child); // a reconciled child may still sit in its old parent
                     searchHost.Children.Add(child);
                 }
                 break;
@@ -201,6 +202,13 @@ public sealed partial class TepWinUIRenderer
                 if (hasCustomLabel)
                 {
                     menuBtn.Content = childElements[^1];
+                }
+                // The previous update's items stay owned by its flyout's panel even while the flyout
+                // is closed (their Parent reads null there), and WinUI refuses to add an owned
+                // element elsewhere: empty the old panel before reusing its items.
+                if (menuBtn.Flyout is Flyout { Content: Panel previousItems })
+                {
+                    previousItems.Children.Clear();
                 }
                 if (itemCount > 0)
                 {
@@ -941,6 +949,24 @@ public sealed partial class TepWinUIRenderer
                         }
                     };
                     return refreshHost;
+                }
+                if (node.GestureKind == "geometry")
+                {
+                    // .onGeometryChange: report each new laid-out size once layout settles. Sending
+                    // from inside the layout pass would apply the resulting batch mid-layout.
+                    var geometryHost = new Grid();
+                    var reported = Size.Empty;
+                    geometryHost.SizeChanged += (_, e) =>
+                    {
+                        var size = new Size(Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
+                        if (size == reported) return;
+                        reported = size;
+                        geometryHost.DispatcherQueue.TryEnqueue(() =>
+                        {
+                            if (reported == size) _events.SendSizeChanged(handle, size.Width, size.Height);
+                        });
+                    };
+                    return geometryHost;
                 }
                 if (node.GestureKind == "keyPress")
                 {

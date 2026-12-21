@@ -30,6 +30,7 @@ public interface ITepWinUIEventSink
     void SendKeyPress(ulong handle, string key, int modifiers = 0) { }
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
     void SendMagnification(ulong handle, string phase, double scale) { }
+    void SendSizeChanged(ulong handle, double width, double height) { }
 }
 
 /// <summary>
@@ -306,6 +307,10 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// <summary>Pinch/scale magnification gesture update/end fired on a MagnificationGesture host.</summary>
     public void SendMagnification(ulong handle, string phase, double scale) =>
         Dispatch(new { type = "magnification", handle, textValue = phase, scale });
+
+    /// <summary>A .onGeometryChange host was laid out at a new size.</summary>
+    public void SendSizeChanged(ulong handle, double width, double height) =>
+        Dispatch(new { type = "sizeChanged", handle, doubleValue = width, heightValue = height });
 
     private void Dispatch(object payload)
     {

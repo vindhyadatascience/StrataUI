@@ -451,6 +451,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case drag
         /// Pinch/scale magnification gesture event (`textValue` = "changed"/"ended", scale).
         case magnification
+        /// A .onGeometryChange host was laid out (`doubleValue` = width, `heightValue` = height).
+        case sizeChanged
     }
 
     public let type: EventType
@@ -465,6 +467,7 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let x: Double?
     public let y: Double?
     public let scale: Double?
+    public let heightValue: Double?
 
     public init(
         type: EventType,
@@ -478,9 +481,11 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         startY: Double? = nil,
         x: Double? = nil,
         y: Double? = nil,
-        scale: Double? = nil
+        scale: Double? = nil,
+        heightValue: Double? = nil
     ) {
         self.textValues = textValues
+        self.heightValue = heightValue
         self.type = type
         self.handle = handle
         self.boolValue = boolValue

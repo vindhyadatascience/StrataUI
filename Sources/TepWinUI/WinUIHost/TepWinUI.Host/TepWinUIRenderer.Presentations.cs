@@ -206,6 +206,12 @@ public sealed partial class TepWinUIRenderer
 
     private void FillDialog(TepWinUIWidgetNode node, PresentationState state, ContentDialog dialog)
     {
+        // A refill reuses the previous body's views. Until the dialog is shown they report no
+        // Parent, so Detach cannot free them; empty the previous body first.
+        if (dialog.Content is Panel previousBody)
+        {
+            previousBody.Children.Clear();
+        }
         var body = new StackPanel { Spacing = 12 };
         state.PrimaryButton = state.SecondaryButton = state.CloseButton = null;
         dialog.PrimaryButtonText = dialog.SecondaryButtonText = dialog.CloseButtonText = "";
