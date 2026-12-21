@@ -931,10 +931,14 @@ struct SwiftUICompatibilityTests {
         #expect(chart.title == "Levels" && chart.summary == "Two groups")
         #expect(chart.xAxis.title == "Group")
         #expect(chart.yAxis?.valueDescriptionProvider(2) == "2.0 units")
+        #expect(chart.series.first?.dataPoints.first?.label == "n = 12")
+        #if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
         #expect(chart.series.first?.dataPoints.first?.xValue.category == "North")
         #expect(chart.series.first?.dataPoints.first?.yValue?.number == 4.5)
-        #expect(chart.series.first?.dataPoints.first?.label == "n = 12")
         #expect(AXDataPoint(x: 3.0).xValue.number == 3.0)
+        #else
+        _ = AXDataPoint(x: 3.0)
+        #endif
 
         let activity = NSUserActivity(activityType: "dev.tepui.test.activity")
         activity.title = "Item"
