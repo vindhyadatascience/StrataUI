@@ -97,6 +97,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -395,7 +396,11 @@ private fun TepRenderNode(
                         Icon(resolveMaterialIcon(iconName), contentDescription = node.title)
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(node.title.orEmpty())
+                    Text(
+                        text = node.title.orEmpty(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             when (node.buttonStyle) {
@@ -1782,6 +1787,9 @@ private fun TepRenderNode(
         }
 
         "disclosureGroup" -> OutlinedCard(modifier = baseModifier.fillMaxWidth()) {
+            val hasCustomHeader = node.title.isNullOrEmpty() && node.children.isNotEmpty()
+            val headerChild = if (hasCustomHeader) node.children.first() else null
+            val bodyChildren = if (hasCustomHeader) node.children.drop(1) else node.children
             Column(modifier = Modifier.padding(12.dp)) {
                 Row(
                     modifier = Modifier
@@ -1792,15 +1800,21 @@ private fun TepRenderNode(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(node.title.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                    if (headerChild != null) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            TepRenderNode(headerChild, store, bridge)
+                        }
+                    } else {
+                        Text(node.title.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                    }
                     Icon(
                         if (node.isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.ChevronRight,
                         contentDescription = null,
                     )
                 }
-                if (node.isExpanded) {
+                if (node.isExpanded && bodyChildren.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    bodyChildren.forEach { child -> TepRenderNode(child, store, bridge) }
                 }
             }
         }

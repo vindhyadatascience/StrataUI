@@ -75,6 +75,9 @@ internal val TepDemoScenarios = listOf(
     DemoScenario("Controls", "Slider, Stepper, ProgressView styles, Gauge, Pickers, GroupBox & DisclosureGroup", "tepui_demo_create_android_controls_session"),
     DemoScenario("Drawing & Effects", "Canvas, Radial/Angular/Mesh gradients, glass, blur & layout modifiers", "tepui_demo_create_android_drawing_session"),
     DemoScenario("Gestures & Lifecycle", "Drag, Magnification, Tap, @Observable, @Namespace, @FocusState & TimelineView", "tepui_demo_create_android_gestures_session"),
+    DemoScenario("State & Data Flow", "@StateObject, @ObservedObject, @EnvironmentObject, @SceneStorage, @FocusedValue & ToggleStyle", "tepui_demo_create_android_stateflow_session"),
+    DemoScenario("Containers & Splits", "HSplitView/VSplitView, OutlineGroup, AnyLayout, Inspector, FullScreenCover & TabSection", "tepui_demo_create_android_containers_session"),
+    DemoScenario("Scenes & Media", "Window, Settings, DocumentGroup, MenuBarExtra, MultiDatePicker, AsyncImage & Animators", "tepui_demo_create_android_scenes_session"),
 )
 
 internal const val DefaultDemoSessionFactory = "tepui_demo_create_android_showcase_session"

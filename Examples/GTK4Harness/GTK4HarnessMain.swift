@@ -21,7 +21,7 @@ struct GTK4HarnessMain {
         "demo", "layout", "showcase", "spacer", "presentation", "grid", "search",
         "split", "navigation", "theme", "unavailable", "decor", "symbols",
         "toolbar", "a11y", "commands", "styles", "motion", "table",
-        "controls", "drawing", "gestures",
+        "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
     ]
 
     static func main() {
@@ -122,6 +122,9 @@ struct GTK4HarnessMain {
         case "controls": runControls(runner)
         case "drawing": runDrawing(runner)
         case "gestures": runGestures(runner)
+        case "stateflow": runStateFlow(runner)
+        case "containers": runContainers(runner)
+        case "scenes": runScenes(runner)
         default:
             runner.check("harness.unknown", false, "Unknown scenario '\(name)'")
         }
@@ -987,6 +990,108 @@ struct GTK4HarnessMain {
                 (hero.flatMap { s.backend.descriptor(for: $0)?.properties.matchedGeometryID }?.hasSuffix(":hero") == true) &&
                 r.findText(s, "Timeline Ready") != nil,
                 "Missing matchedGeometryID or TimelineView")
+    }
+
+    // MARK: - 23. stateflow (`stateflow.*`)
+    private static func runStateFlow(_ r: ScenarioRunner) {
+        let s = GTK4HarnessSession(title: "stateflow", width: 820, height: 680)
+        defer { s.close() }
+        r.mountAndCapture(s, TepStateFlowDemoView())
+
+        r.check("stateflow.initial-objects",
+                r.findText(s, "Observed: 0 | EnvObj: 0") != nil &&
+                r.findText(s, "Focused: ActiveDoc | Flag: on") != nil &&
+                r.findText(s, "Scene: draft | Pref: ready") != nil,
+                "Missing initial StateObject/ObservedObject/EnvironmentObject/FocusedValue/PreferenceKey state")
+
+        if let bump = r.find(s, matching: { $0.kind == .button && $0.properties.title == "Bump StateObject" }) {
+            s.backend.emitNativeClick(for: bump)
+            s.pump(ticks: 4)
+        }
+        r.check("stateflow.object-receive-scene",
+                r.findText(s, "Observed: 1 | EnvObj: 1") != nil &&
+                r.findText(s, "Scene: saved-1 | Pref: ready") != nil &&
+                r.findText(s, "Disappeared: no | Received: 1") != nil,
+                "Bump StateObject did not update Observed/EnvObj/SceneStorage/onReceive")
+
+        if let toggleTransient = r.find(s, matching: { $0.kind == .button && $0.properties.title == "Toggle Transient" }) {
+            s.backend.emitNativeClick(for: toggleTransient)
+            s.pump(ticks: 4)
+        }
+        r.check("stateflow.on-disappear",
+                r.findText(s, "Disappeared: yes | Received: 1") != nil,
+                ".onDisappear did not fire when transient child unmounted")
+
+        let checkToggle = r.find(s, matching: { $0.kind == .toggle && $0.properties.toggleStyle == "checkbox" })
+        let chipToggle = r.find(s, matching: { $0.kind == .toggle && $0.properties.toggleStyle == "button" })
+        r.check("stateflow.toggle-styles-and-inputs",
+                checkToggle != nil && chipToggle != nil &&
+                r.findText(s, "LongPress: 0") != nil &&
+                r.findText(s, "Key: none") != nil,
+                "Missing checkbox/button toggle styles or input targets")
+    }
+
+    // MARK: - 24. containers (`containers.*`)
+    private static func runContainers(_ r: ScenarioRunner) {
+        let s = GTK4HarnessSession(title: "containers", width: 860, height: 720)
+        defer { s.close() }
+        r.mountAndCapture(s, TepContainersDemoView())
+
+        r.check("containers.layout-and-splits",
+                r.findText(s, "Transform tx: 12 | Refreshed: 0") != nil &&
+                r.findText(s, "Layout A") != nil &&
+                r.findText(s, "Layout B") != nil &&
+                r.findText(s, "Chip 0") != nil &&
+                r.findText(s, "Left Split") != nil &&
+                r.findText(s, "Top Right") != nil &&
+                r.findText(s, "Bottom Right") != nil &&
+                r.findText(s, "Row Alpha") != nil &&
+                r.find(s, matching: { $0.kind == .hSplitView }) != nil &&
+                r.find(s, matching: { $0.kind == .vSplitView }) != nil,
+                "Missing AnyLayout/LazyHStack/HSplitView/VSplitView/List/CGAffineTransform")
+
+        if let toggleInsp = r.find(s, matching: { $0.kind == .button && $0.properties.title == "Toggle Inspector" }) {
+            s.backend.emitNativeClick(for: toggleInsp)
+            s.pump(ticks: 4)
+        }
+        r.check("containers.inspector",
+                r.findText(s, "Inspector Panel") != nil,
+                ".inspector did not present Inspector Panel")
+
+        if let showCover = r.find(s, matching: { $0.kind == .button && $0.properties.title == "Show Cover" }) {
+            s.backend.emitNativeClick(for: showCover)
+            s.pump(ticks: 4)
+        }
+        r.check("containers.full-screen-cover",
+                r.findText(s, "Full Screen Cover Body") != nil,
+                ".fullScreenCover did not present cover content")
+    }
+
+    // MARK: - 25. scenes (`scenes.*`)
+    private static func runScenes(_ r: ScenarioRunner) {
+        let s = GTK4HarnessSession(title: "scenes", width: 820, height: 680)
+        defer { s.close() }
+        r.mountAndCapture(s, TepScenesAndMediaDemoView())
+
+        r.check("scenes.descriptors-and-media",
+                r.find(s, matching: { $0.kind == .text && ($0.properties.text?.contains("conformance-aux") ?? false) }) != nil &&
+                r.findText(s, "Async Placeholder") != nil &&
+                r.findText(s, "Phase Ready") != nil &&
+                r.findText(s, "Keyframe 100%") != nil &&
+                r.findText(s, "Visual Effect") != nil &&
+                r.findText(s, "Scroll Transition") != nil &&
+                r.findText(s, "Material Card") != nil &&
+                r.find(s, matching: { $0.kind == .nativeHost }) != nil,
+                "Missing scenes/AsyncImage/PhaseAnimator/KeyframeAnimator/Material/NativeHost")
+
+        if let renameBtn = r.find(s, matching: { $0.kind == .button && $0.properties.title == "Rename" }) {
+            s.backend.emitNativeClick(for: renameBtn)
+            s.pump(ticks: 4)
+        }
+        r.check("scenes.rename-and-multidate",
+                r.findText(s, "Renamed: 1 | Pasted: none") != nil &&
+                r.findText(s, "0 selected") != nil,
+                "RenameButton or MultiDatePicker did not render/update")
     }
 }
 

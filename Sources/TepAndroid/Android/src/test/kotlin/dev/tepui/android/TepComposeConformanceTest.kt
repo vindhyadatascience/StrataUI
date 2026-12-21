@@ -870,4 +870,115 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Zoom Target").assertIsDisplayed()
         composeRule.onNodeWithText("Hero Badge").assertIsDisplayed()
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun stateFlowAndInputConformanceLiveInteraction() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 8.0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Observed: 0 | EnvObj: 0" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Focused: ActiveDoc | Flag: on" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "toggle", "title": "Check Style", "isOn": true, "toggleStyle": "checkbox" } },
+                { "op": "create", "handle": 5, "widget": { "kind": "toggle", "title": "Chip Style", "isOn": false, "toggleStyle": "button" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "button", "title": "Bump StateObject" } },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Observed: 0 | EnvObj: 0").assertIsDisplayed()
+        composeRule.onNodeWithText("Focused: ActiveDoc | Flag: on").assertIsDisplayed()
+        composeRule.onNodeWithText("Check Style").assertIsDisplayed()
+        composeRule.onNodeWithText("Chip Style").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Button toggle style should emit boolChanged(5, true)", bridge.boolChanges.contains(5L to true))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun containersAndSplitConformanceLiveInteraction() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "hSplitView", "height": 120.0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Left Split" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "vSplitView" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Top Right" } },
+                { "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Bottom Right" } },
+                { "op": "setChildren", "handle": 3, "children": [4, 5] },
+                { "op": "setChildren", "handle": 1, "children": [2, 3] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Left Split").assertIsDisplayed()
+        composeRule.onNodeWithText("Top Right").assertIsDisplayed()
+        composeRule.onNodeWithText("Bottom Right").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-mdpi")
+    fun scenesAndMediaConformanceLiveRendering() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 8.0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Async Placeholder" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Phase Ready" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Material Card", "backgroundColor": { "red": 0.9, "green": 0.9, "blue": 0.95, "opacity": 0.7 } } },
+                { "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Rename" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "nativeHost", "title": "ConformanceHost", "width": 120.0, "height": 32.0 } },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Async Placeholder").assertIsDisplayed()
+        composeRule.onNodeWithText("Phase Ready").assertIsDisplayed()
+        composeRule.onNodeWithText("Material Card").assertIsDisplayed()
+        composeRule.onNodeWithText("Rename").performClick()
+        composeRule.waitForIdle()
+        assertTrue("RenameButton should emit onClick(5)", bridge.clicks.contains(5L))
+    }
 }

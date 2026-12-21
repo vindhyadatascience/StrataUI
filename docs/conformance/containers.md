@@ -1,0 +1,11 @@
+# Containers, adaptive splits & presentations (`containers.*`)
+
+Platform-neutral conformance cases using `TepContainersDemoView` (`Examples/TepNativeDemo/TepNativeDemo.swift`).
+
+| Case | SwiftUI source | Expectation | WinUI 3 | GTK4 (Linux) | Android |
+| --- | --- | --- | --- | --- | --- |
+| `containers.layout-and-splits` | `NavigationView`, `Tab` / `TabSection`, `ScrollViewReader`, `OutlineGroup`, `HSplitView` / `VSplitView`, `LazyHStack`, `Layout`, `AnyLayout`, `CGAffineTransform`, `.ignoresSafeArea`, `.refreshable`, `.swipeActions`, `EditButton` / `.onDelete` / `.onMove`, `ShareLink` | Custom `Layout` via `AnyLayout`, horizontal `LazyHStack`, recursive `OutlineGroup`, nested `HSplitView`/`VSplitView`, swipeable `List`, and `TabSection` all mount natively. | harness `containers` (`SplitView` + `ListView` + `NavigationView`) | harness `containers` (`GtkPaned` + `GtkListBox` + `AdwViewStack`) | harness `containers` (`TepComposeConformanceTest`) |
+| `containers.inspector` | `.inspector(isPresented:)` | Clicking `"Toggle Inspector"` presents `"Inspector Panel"` live. | harness `containers` (`SplitView` pane) | harness `containers` (`AdwOverlaySplitView` / side pane) | harness `containers` (`TepComposeConformanceTest`) |
+| `containers.full-screen-cover` | `.fullScreenCover(isPresented:)`, `.fileImporter` / `.fileExporter` | Clicking `"Show Cover"` presents modal `"Full Screen Cover Body"` and dismisses cleanly. | harness `containers` (`ContentDialog`) | harness `containers` (`AdwDialog`) | harness `containers` (`ModalBottomSheet` / `Dialog`) |
+
+Entry points: `tepui_demo_create_winui_containers_session`, `tepui_demo_create_android_containers_session`.

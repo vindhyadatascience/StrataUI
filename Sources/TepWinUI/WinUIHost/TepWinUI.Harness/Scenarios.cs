@@ -71,6 +71,12 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_drawing_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_gestures_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_stateflow_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_containers_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_scenes_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -96,6 +102,9 @@ public static class Scenarios
         ["controls"] = new Scenario("controls", tepui_demo_create_winui_controls_session, CheckControlsAsync),
         ["drawing"] = new Scenario("drawing", tepui_demo_create_winui_drawing_session, CheckDrawingAsync),
         ["gestures"] = new Scenario("gestures", tepui_demo_create_winui_gestures_session, CheckGesturesAsync),
+        ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
+        ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
+        ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
     };
 
     public static Scenario Get(string name) =>
@@ -1373,5 +1382,67 @@ public static class Scenarios
         ctx.ExpectText("Hero Badge");
         ctx.ExpectText("Timeline Ready");
         ctx.Expect(ctx.Find<ToggleSwitch>(_ => true) is not null, "gestures.appstorage-toggle: expected ToggleSwitch");
+    }
+
+    /// <summary>TepStateFlowDemoView: @StateObject, @ObservedObject, @EnvironmentObject, @SceneStorage, @FocusedValue, @FocusedBinding, PreferenceKey, .onDisappear, .onReceive, .onSubmit, .onLongPressGesture, .onKeyPress, openURL, layoutDirection, ViewModifier, ToggleStyle.</summary>
+    private static async Task CheckStateFlowAsync(HarnessContext ctx)
+    {
+        ctx.ExpectText("State & Data Flow Conformance");
+        ctx.ExpectText("Observed: 0 | EnvObj: 0");
+        ctx.ExpectText("Focused: ActiveDoc | Flag: on");
+        ctx.ExpectText("Scene: draft | Pref: ready");
+
+        await ctx.InvokeButtonAsync("Bump StateObject");
+        ctx.ExpectText("Observed: 1 | EnvObj: 1");
+        ctx.ExpectText("Scene: saved-1 | Pref: ready");
+        ctx.ExpectText("Disappeared: no | Received: 1");
+
+        await ctx.InvokeButtonAsync("Toggle Transient");
+        ctx.ExpectText("Disappeared: yes | Received: 1");
+
+        ctx.Expect(ctx.Find<CheckBox>(_ => true) is not null, "stateflow.checkbox-toggle: expected native CheckBox");
+        ctx.Expect(ctx.Find<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>(_ => true) is not null, "stateflow.button-toggle: expected native ToggleButton");
+    }
+
+    /// <summary>TepContainersDemoView: NavigationView, TabSection, inspector, refreshable, swipeActions, ScrollViewReader, OutlineGroup, HSplitView/VSplitView, EditButton/onDelete/onMove, LazyHStack, Layout/AnyLayout, CGAffineTransform, ignoresSafeArea, fullScreenCover, fileImporter, ShareLink.</summary>
+    private static async Task CheckContainersAsync(HarnessContext ctx)
+    {
+        ctx.ExpectText("Containers & Layout Conformance");
+        ctx.ExpectText("Transform tx: 12 | Refreshed: 0");
+        ctx.ExpectText("Layout A");
+        ctx.ExpectText("Layout B");
+        ctx.ExpectText("Chip 0");
+        ctx.ExpectText("Left Split");
+        ctx.ExpectText("Top Right");
+        ctx.ExpectText("Bottom Right");
+        ctx.ExpectText("Row Alpha");
+
+        await ctx.InvokeButtonAsync("Toggle Inspector");
+        ctx.ExpectText("Inspector Panel");
+
+        await ctx.InvokeButtonAsync("Show Cover");
+        await Task.Delay(400);
+        ctx.Expect(ctx.OpenDialog() is not null && ctx.PopupHasText("Full Screen Cover Body"),
+            "containers.fullScreenCover: expected ContentDialog showing Full Screen Cover Body");
+        ctx.OpenDialog()?.Hide();
+        await Task.Delay(200);
+    }
+
+    /// <summary>TepScenesAndMediaDemoView: Settings, DocumentGroup, Window, MenuBarExtra, SidebarCommands, ScenePhase, MultiDatePicker, PasteButton, RenameButton, AsyncImage, PhaseAnimator/KeyframeAnimator, visualEffect/scrollTransition, ImageRenderer, Material, AssetCatalog, NativeRepresentable.</summary>
+    private static async Task CheckScenesAsync(HarnessContext ctx)
+    {
+        ctx.ExpectText("Scenes & Media Conformance");
+        ctx.Expect(ctx.Find<TextBlock>(tb => tb.Text.Contains("conformance-aux", StringComparison.Ordinal)) is not null,
+            "scenes.descriptors: expected Window/Settings/DocumentGroup/MenuBarExtra summary");
+        ctx.ExpectText("Async Placeholder");
+        ctx.ExpectText("Phase Ready");
+        ctx.ExpectText("Keyframe 100%");
+        ctx.ExpectText("Visual Effect");
+        ctx.ExpectText("Scroll Transition");
+        ctx.ExpectText("Material Card");
+
+        await ctx.InvokeButtonAsync("Rename");
+        ctx.ExpectText("Renamed: 1 | Pasted: none");
+        ctx.ExpectText("0 selected");
     }
 }
