@@ -574,6 +574,7 @@ public struct ModifierContext {
     public var textAlignment: TextAlignment?
     public var cornerRadius: Double?
     public var buttonStyleName: String?
+    public var menuIndicatorHidden: Bool?
     public var toggleStyleName: String?
     public var textFieldStyleName: String?
     public var pickerStyleName: String?
@@ -649,6 +650,7 @@ public struct ModifierContext {
         if let textAlignment { properties.textAlignment = textAlignment }
         if let cornerRadius { properties.cornerRadius = cornerRadius }
         if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
+        if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
         if let toggleStyleName { properties.toggleStyleName = toggleStyleName }
         if let textFieldStyleName { properties.textFieldStyleName = textFieldStyleName }
         if let pickerStyleName { properties.pickerStyleName = pickerStyleName }

@@ -220,6 +220,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var lineSpacing: Double?
         public var textAlignment: TextAlignment?
         public var buttonStyleName: String?
+        /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).
+        public var menuIndicatorHidden: Bool?
         public var toggleStyleName: String?
         public var textFieldStyleName: String?
         public var pickerStyleName: String?

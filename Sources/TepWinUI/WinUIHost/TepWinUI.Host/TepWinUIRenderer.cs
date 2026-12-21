@@ -1364,6 +1364,7 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case DropDownButton menuBtn:
+                    SetMenuIndicatorHidden(menuBtn, node.MenuIndicatorHidden);
                     if (!string.IsNullOrEmpty(node.Title) || node.SafeChildren.Count < 2)
                     {
                         menuBtn.Content = node.Title ?? "Menu"; // else slot 1 is a custom label view

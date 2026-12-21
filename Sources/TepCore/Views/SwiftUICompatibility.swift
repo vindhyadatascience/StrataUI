@@ -2632,9 +2632,8 @@ public extension View {
         return self
     }
 
-    func menuIndicator(_ visibility: Visibility) -> Self {
-        _ = visibility
-        return self
+    func menuIndicator(_ visibility: Visibility) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.menuIndicatorHidden = visibility == .hidden ? true : nil }
     }
 
     func presentationDetents(_ detents: Set<PresentationDetent>) -> Self {

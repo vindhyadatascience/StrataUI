@@ -6,6 +6,53 @@ namespace TepWinUI.Host;
 
 public sealed partial class TepWinUIRenderer
 {
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DropDownButton, object> _hiddenMenuIndicators = new();
+
+    /// <summary>
+    /// .menuIndicator(.hidden): collapse the DropDownButton's own chevron (its template's
+    /// "ChevronIcon"), for a menu whose label draws its own. Applied again once the template loads.
+    /// </summary>
+    private void SetMenuIndicatorHidden(DropDownButton button, bool hidden)
+    {
+        if (hidden) _hiddenMenuIndicators.AddOrUpdate(button, true);
+        else _hiddenMenuIndicators.Remove(button);
+        if (!ApplyMenuIndicator(button) && hidden)
+        {
+            void OnLoaded(object sender, RoutedEventArgs e)
+            {
+                button.Loaded -= OnLoaded;
+                ApplyMenuIndicator(button);
+            }
+            button.Loaded += OnLoaded;
+        }
+    }
+
+    private bool ApplyMenuIndicator(DropDownButton button)
+    {
+        var hidden = _hiddenMenuIndicators.TryGetValue(button, out _);
+        var found = false;
+        foreach (var part in Descendants(button))
+        {
+            if (part is FrameworkElement { Name: "ChevronIcon" or "ChevronTextBlock" } chevron)
+            {
+                chevron.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+                found = true;
+            }
+        }
+        return found;
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        var count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var nested in Descendants(child)) yield return nested;
+        }
+    }
+
     // Per MenuBarItem: a signature of the items it was last built from, so an unchanged menu
     // (and an open one) isn't rebuilt every batch.
     private readonly Dictionary<MenuBarItem, string> _commandMenuSignatures = new();
