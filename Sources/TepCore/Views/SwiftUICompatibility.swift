@@ -1234,19 +1234,19 @@ public extension View {
         OverlayPreferenceValueModifierView(content: self, transform: transform)
     }
 
-    func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> Self {
-        _ = (gesture, mask)
-        return self
+    func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
+        _ = mask
+        return GestureModifierView(content: self, gesture: gesture)
     }
 
-    func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> Self {
-        _ = (gesture, mask)
-        return self
+    func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
+        _ = mask
+        return GestureModifierView(content: self, gesture: gesture)
     }
 
-    func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> Self {
-        _ = (gesture, mask)
-        return self
+    func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
+        _ = mask
+        return GestureModifierView(content: self, gesture: gesture)
     }
 
     func onGeometryChange<T: Equatable>(
@@ -2179,16 +2179,34 @@ public struct ScrollGeometry: Equatable, Sendable {
 }
 
 @propertyWrapper
-public struct Namespace: Sendable {
+public struct Namespace: @unchecked Sendable, StatePropertyInstallable {
     public struct ID: Equatable, Hashable, Sendable {
-        private let rawID: UUID
+        public let rawID: UUID
         nonisolated public init() { self.rawID = UUID() }
     }
 
-    public let wrappedValue: ID
+    private final class Box: @unchecked Sendable {
+        var id: ID
+        nonisolated init(_ id: ID) { self.id = id }
+    }
+
+    private let box: Box
+
+    public var wrappedValue: ID {
+        box.id
+    }
 
     nonisolated public init() {
-        self.wrappedValue = ID()
+        self.box = Box(ID())
+    }
+
+    @MainActor
+    func installState(into node: ViewNode, slot: Int) {
+        if let existing = node.stateBackings[slot] as? Box {
+            box.id = existing.id
+        } else {
+            node.stateBackings[slot] = Box(box.id)
+        }
     }
 }
 
@@ -2692,9 +2710,10 @@ public extension View {
         properties: MatchedGeometryProperties = .frame,
         anchor: UnitPoint = .center,
         isSource: Bool = true
-    ) -> Self {
-        _ = (id, namespace, properties, anchor, isSource)
-        return self
+    ) -> ModifierView<Self> {
+        _ = (properties, anchor, isSource)
+        let key = "\(namespace.rawID.uuidString):\(String(describing: id))"
+        return ModifierView(content: self) { $0.matchedGeometryID = key }
     }
 
     func transaction(_ transform: @escaping (inout Transaction) -> Void) -> Self {

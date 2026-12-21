@@ -3,6 +3,9 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.XamlTypeInfo;
 using TepWinUI.Core;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics;
+using Windows.System;
 
 namespace TepWinUI.Host;
 
@@ -14,7 +17,7 @@ namespace TepWinUI.Host;
 /// cannot resolve control types and startup fails.</item>
 /// <item>The Fluent control styles (<see cref="XamlControlsResources"/>), which Tep's renderer
 /// looks up (for example AccentButtonStyle).</item>
-/// <item>The documented load order: <c>TepApp.dll</c> is loaded on the UI thread before any
+/// <item>The documented load order: the Swift native library is loaded on the UI thread before any
 /// session is created (see <see cref="TepWinUINativeBridge.Preload"/>).</item>
 /// </list>
 /// Start it from <c>Main</c> with <see cref="Application.Start"/>, and build the app with
@@ -23,10 +26,18 @@ namespace TepWinUI.Host;
 /// </summary>
 public abstract class TepWinUIApplication : Application, IXamlMetadataProvider
 {
+    private static readonly Dictionary<string, TepWinUIWindow> AuxiliaryWindows = new();
+
     // Created on first lookup, as XAML-generated apps do: a field initializer would run before the
     // Application base constructor and create a WinUI object before the Application exists.
     private XamlControlsXamlMetaDataProvider? _xamlMetadata;
     private XamlControlsXamlMetaDataProvider XamlMetadata => _xamlMetadata ??= new();
+
+    /// <summary>
+    /// Native Swift library name or full path to preload on the UI thread (defaults to <c>"TepApp"</c>).
+    /// Override this in custom hosts or launchers that load an app-specific DLL filename.
+    /// </summary>
+    protected virtual string NativeLibraryName => "TepApp";
 
     public IXamlType GetXamlType(Type type) => XamlMetadata.GetXamlType(type);
     public IXamlType GetXamlType(string fullName) => XamlMetadata.GetXamlType(fullName);
@@ -35,18 +46,19 @@ public abstract class TepWinUIApplication : Application, IXamlMetadataProvider
     protected sealed override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
-        TepWinUINativeBridge.Preload();
+        TepWinUINativeBridge.Preload(NativeLibraryName);
         OnTepLaunched(args);
     }
 
-    /// <summary>Called once WinUI resources are loaded and <c>TepApp.dll</c> is preloaded.</summary>
+    /// <summary>Called once WinUI resources are loaded and the Swift native library is preloaded.</summary>
     protected abstract void OnTepLaunched(LaunchActivatedEventArgs args);
 
     /// <summary>
-    /// Opens a window on a Swift session created by one of <c>TepApp.dll</c>'s exported
+    /// Opens a window on a Swift session created by one of the Swift DLL's exported
     /// <c>tepui_*_create_winui_session</c> functions. The window owns the session: closing it
-    /// disposes the bridge, which destroys the Swift session. Call <see cref="Window.Activate"/>
-    /// on the result to show it.
+    /// disposes the bridge, which destroys the Swift session. Also wires Swift multi-window
+    /// (<c>Window</c>/<c>Settings</c>), <c>openURL</c>, and clipboard host commands automatically.
+    /// Call <see cref="Window.Activate"/> on the result to show it.
     /// </summary>
     /// <param name="beforeInitialSync">Runs after the window exists and before the first tree
     /// sync, e.g. to subscribe to <see cref="TepWinUIRenderer.UnsupportedNodeRendered"/>.</param>
@@ -58,15 +70,67 @@ public abstract class TepWinUIApplication : Application, IXamlMetadataProvider
         {
             throw new InvalidOperationException(
                 "Swift session creation returned 0. Create sessions on the UI thread after Preload(); " +
-                "TepApp.dll writes the reason to stderr.");
+                "the Swift library writes the reason to stderr.");
         }
 
         var store = new TepWinUIStore();
         var bridge = new TepWinUINativeBridge(sessionId, store);
+        bridge.EnableMultiWindow();
+        bridge.HostCommandReceived += HandleHostCommand;
         var window = new TepWinUIWindow(title, store, bridge);
         window.Closed += (_, _) => bridge.Dispose();
         beforeInitialSync?.Invoke(window);
         bridge.SyncInitialTree(); // after the window: the renderer subscribes to store events
         return window;
+    }
+
+    private static void HandleHostCommand(TepWinUIHostCommand cmd)
+    {
+        switch (cmd.Action)
+        {
+            case "open" when !string.IsNullOrEmpty(cmd.Id) && cmd.SessionId is ulong sid && sid != 0:
+            {
+                if (AuxiliaryWindows.TryGetValue(cmd.Id, out var existing))
+                {
+                    existing.Activate();
+                    return;
+                }
+                var auxTitle = string.IsNullOrWhiteSpace(cmd.Title) ? cmd.Id : cmd.Title;
+                var auxWindow = OpenSessionWindow(auxTitle, sid);
+                if (cmd.Width is double w && cmd.Height is double h && w > 0 && h > 0)
+                {
+                    auxWindow.AppWindow.Resize(new SizeInt32(
+                        Math.Clamp((int)Math.Round(w), 280, 3840),
+                        Math.Clamp((int)Math.Round(h), 200, 2160)));
+                }
+                AuxiliaryWindows[cmd.Id] = auxWindow;
+                auxWindow.Closed += (_, _) => AuxiliaryWindows.Remove(cmd.Id);
+                auxWindow.Activate();
+                break;
+            }
+            case "dismiss" when !string.IsNullOrEmpty(cmd.Id):
+            {
+                if (AuxiliaryWindows.Remove(cmd.Id, out var existing))
+                {
+                    existing.Close();
+                }
+                break;
+            }
+            case "openURL" when !string.IsNullOrWhiteSpace(cmd.Url):
+            {
+                if (Uri.TryCreate(cmd.Url, UriKind.Absolute, out var uri))
+                {
+                    _ = Launcher.LaunchUriAsync(uri);
+                }
+                break;
+            }
+            case "copyClipboard" when cmd.ClipboardText is not null:
+            {
+                var pkg = new DataPackage();
+                pkg.SetText(cmd.ClipboardText);
+                Clipboard.SetContent(pkg);
+                break;
+            }
+        }
     }
 }

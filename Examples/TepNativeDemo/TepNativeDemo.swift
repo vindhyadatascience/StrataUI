@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import TepCore
 import TepWinUI
 import TepAndroid
@@ -1537,6 +1538,735 @@ public func tepui_demo_create_android_modern_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepAndroidSessionRegistry.shared.createSession {
             TepModernSwiftUIDemoView()
+        }
+    } ?? 0
+}
+
+// MARK: - L4 Conformance Scenarios: controls, drawing, gestures (strata-910)
+
+/// Controls & structural containers conformance scenario (`controls.*` in docs/conformance/controls.md).
+public struct TepControlsDemoView: View {
+    @State private var level: Double = 40
+    @State private var stepCount: Int = 2
+    @State private var selectedDate: Date = Date(timeIntervalSince1970: 1_735_689_600)
+    @State private var pickedColor: Color = .blue
+    @State private var notes: String = "Editable notes"
+    @State private var expanded: Bool = false
+
+    public init() {}
+
+    public var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                Text("Controls Conformance")
+                    .font(.headline)
+
+                Text("Level: \(Int(level))")
+                Slider(value: $level, in: 0...100)
+
+                Stepper("Step: \(stepCount)", value: $stepCount, in: 0...10)
+
+                HStack(spacing: 12) {
+                    ProgressView(value: 0.65)
+                        .progressViewStyle(.linear)
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                }
+
+                Gauge(value: 0.72, in: 0...1) {
+                    Text("Load")
+                }
+
+                DatePicker("Launch Date", selection: $selectedDate)
+                ColorPicker("Accent", selection: $pickedColor)
+                TextEditor(text: $notes)
+                    .frame(height: 60)
+
+                Link("TepUI Docs", destination: URL(string: "https://example.com/tepui")!)
+
+                GroupBox("Summary") {
+                    Text("Grouped metrics")
+                }
+
+                HStack(spacing: 8) {
+                    Button("Toggle Advanced") {
+                        expanded.toggle()
+                    }
+                    Button("Disabled Action") {}
+                        .disabled(true)
+                        .help("Unavailable right now")
+                }
+
+                DisclosureGroup("Advanced", isExpanded: $expanded) {
+                    Text("Secret detail")
+                }
+            }
+            .padding(16)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_controls_session")
+public func tepui_demo_create_winui_controls_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepControlsDemoView()
+        }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_android_controls_session")
+public func tepui_demo_create_android_controls_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            TepControlsDemoView()
+        }
+    } ?? 0
+}
+
+/// Vector drawing, gradients, effects, and adaptive layout conformance scenario (`drawing.*` in docs/conformance/drawing.md).
+public struct TepDrawingDemoView: View {
+    public init() {}
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Drawing & Layout Conformance")
+                    .font(.headline)
+
+                Canvas { context, size in
+                    let rect = CGRect(x: 4, y: 4, width: max(10, size.width - 8), height: max(10, size.height - 8))
+                    context.fill(Path(roundedRect: rect, cornerRadius: 8), with: .color(.blue))
+                    context.stroke(Path(ellipseIn: rect.insetBy(dx: 8, dy: 8)), with: .color(.white), lineWidth: 2)
+                }
+                .frame(width: 180, height: 60)
+
+                HStack(spacing: 12) {
+                    RadialGradient(colors: [.blue, .purple], center: .center, startRadius: 4, endRadius: 40)
+                        .frame(width: 72, height: 48)
+                    AngularGradient(colors: [.orange, .pink, .blue], center: .center)
+                        .frame(width: 72, height: 48)
+                    MeshGradient(
+                        width: 2,
+                        height: 2,
+                        points: [[0, 0], [1, 0], [0, 1], [1, 1]],
+                        colors: [.cyan, .blue, .indigo, .purple]
+                    )
+                    .frame(width: 72, height: 48)
+                }
+
+                HStack(spacing: 12) {
+                    Text("Glass Card")
+                        .padding(10)
+                        .glassEffect()
+                    Text("Soft Blur")
+                        .blur(radius: 2)
+                    Text("Transformed")
+                        .scaleEffect(1.05)
+                        .rotationEffect(.degrees(2))
+                        .offset(x: 4, y: 0)
+                }
+
+                HStack(spacing: 8) {
+                    Text("Priority High")
+                        .layoutPriority(2)
+                    Text("Aspect")
+                        .aspectRatio(2.0, contentMode: .fit)
+                        .frame(height: 28)
+                    Text("Fixed")
+                        .fixedSize()
+                }
+
+                ViewThatFits {
+                    Text("Fits Compact")
+                }
+
+                GeometryReader { proxy in
+                    Text("Viewport: \(Int(proxy.size.width))x\(Int(proxy.size.height))")
+                }
+                .frame(height: 28)
+
+                Text("Relative Box")
+                    .padding(6)
+                    .background(Color.blue.opacity(0.15))
+                    .containerRelativeFrame(.horizontal) { len, _ in len * 0.5 }
+            }
+            .padding(16)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_drawing_session")
+public func tepui_demo_create_winui_drawing_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepDrawingDemoView()
+        }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_android_drawing_session")
+public func tepui_demo_create_android_drawing_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            TepDrawingDemoView()
+        }
+    } ?? 0
+}
+
+@Observable
+public final class TepGesturesDemoModel {
+    public var count: Int = 0
+    public init() {}
+}
+
+/// Gestures, @Observable, @AppStorage, @FocusState, @Namespace, TimelineView & lifecycle conformance (`gestures.*`).
+public struct TepGesturesDemoView: View {
+    @State private var model = TepGesturesDemoModel()
+    @State private var taps = 0
+    @State private var appeared = false
+    @State private var lastChange = "none"
+    @State private var taskStatus = "pending"
+    @State private var dragDX = 0
+    @State private var zoomPct = 100
+    @State private var hovered = false
+    @State private var focusedNote = ""
+    @FocusState private var isFocused: Bool
+    @AppStorage("tepui.conformance.flag") private var savedFlag = false
+    @Namespace private var heroNS
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Gestures & Lifecycle Conformance")
+                .font(.headline)
+
+            Text("Appeared: \(appeared ? "yes" : "no") | Task: \(taskStatus)")
+            Text("Observable: \(model.count) | Change: \(lastChange)")
+
+            Button("Bump Observable") {
+                model.count += 1
+            }
+
+            Text("Tap Target: \(taps)")
+                .padding(8)
+                .onTapGesture { taps += 1 }
+
+            Text("Drag dx: \(dragDX)")
+                .padding(8)
+                .gesture(
+                    DragGesture().onEnded { value in
+                        dragDX = Int(value.translation.width)
+                    }
+                )
+
+            Text("Zoom: \(zoomPct)%")
+                .padding(8)
+                .gesture(
+                    MagnificationGesture().onChanged { scale in
+                        zoomPct = Int((Double(scale) * 100.0).rounded())
+                    }
+                )
+
+            Text("Hover: \(hovered ? "in" : "out")")
+                .onHover { hovered = $0 }
+
+            Text("Hero Badge")
+                .matchedGeometryEffect(id: "hero", in: heroNS)
+
+            TextField("Focus Input", text: $focusedNote)
+                .focused($isFocused)
+
+            Toggle("Persist Flag", isOn: $savedFlag)
+
+            TimelineView(.periodic(from: Date(), by: 60)) { _ in
+                Text("Timeline Ready")
+            }
+        }
+        .padding(16)
+        .onAppear {
+            appeared = true
+        }
+        .onChange(of: model.count) { _, next in
+            lastChange = "count=\(next)"
+        }
+        .task {
+            taskStatus = "ready"
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_gestures_session")
+public func tepui_demo_create_winui_gestures_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepGesturesDemoView()
+        }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_android_gestures_session")
+public func tepui_demo_create_android_gestures_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            TepGesturesDemoView()
+        }
+    } ?? 0
+}
+
+// MARK: - State, Data Flow & Input Conformance (`stateflow.*`)
+
+public final class TepStateFlowModel: TepCore.ObservableObject {
+    @TepCore.Published public var count: Int = 0
+    public let pingPublisher = TepCore.ObservableObjectPublisher()
+    public init() {}
+}
+
+private struct TepConformanceTitlePrefKey: PreferenceKey {
+    static let defaultValue: String = ""
+    static func reduce(value: inout String, nextValue: () -> String) {
+        let next = nextValue()
+        if !next.isEmpty { value = next }
+    }
+}
+
+private struct TepConformanceFocusedTitleKey: FocusedValueKey {
+    typealias Value = String
+}
+
+private struct TepConformanceFocusedFlagKey: FocusedValueKey {
+    typealias Value = Binding<Bool>
+}
+
+private extension FocusedValues {
+    var conformanceFocusedTitle: String? {
+        get { self[TepConformanceFocusedTitleKey.self] }
+        set { self[TepConformanceFocusedTitleKey.self] = newValue }
+    }
+    var conformanceFocusedFlag: Binding<Bool>? {
+        get { self[TepConformanceFocusedFlagKey.self] }
+        set { self[TepConformanceFocusedFlagKey.self] = newValue }
+    }
+}
+
+private struct TepBadgeCardModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(6)
+            .background(Color.blue.opacity(0.12))
+            .cornerRadius(8)
+    }
+}
+
+private struct TepObservedChildView: View {
+    @ObservedObject var model: TepStateFlowModel
+    @EnvironmentObject var envModel: TepStateFlowModel
+    @FocusedValue(\.conformanceFocusedTitle) private var focusedTitle
+    @FocusedBinding(\.conformanceFocusedFlag) private var focusedFlag
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Observed: \(model.count) | EnvObj: \(envModel.count)")
+            Text("Focused: \(focusedTitle ?? "none") | Flag: \((focusedFlag ?? false) ? "on" : "off")")
+        }
+    }
+}
+
+/// State & Data Flow, Input, ViewModifier & ToggleStyle conformance scenario (`stateflow.*`).
+public struct TepStateFlowDemoView: View {
+    @StateObject private var model = TepStateFlowModel()
+    @SceneStorage("tepui.conformance.sceneLabel") private var sceneLabel = "draft"
+    @State private var focusedFlag = true
+    @State private var prefTitle = "waiting"
+    @State private var showTransient = true
+    @State private var disappeared = false
+    @State private var receivedCount = 0
+    @State private var submitText = ""
+    @State private var submittedText = "none"
+    @State private var longPressed = 0
+    @State private var keyPressed = "none"
+    @State private var checkboxOn = true
+    @State private var chipOn = false
+    @Environment(\.openURL) private var openURL
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    public init() {}
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("State & Data Flow Conformance")
+                    .font(.headline)
+
+                TepObservedChildView(model: model)
+                    .environmentObject(model)
+
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        Button("Bump StateObject") {
+                            model.count += 1
+                            model.pingPublisher.send()
+                            sceneLabel = "saved-\(model.count)"
+                        }
+                        Button("Toggle Transient") {
+                            showTransient.toggle()
+                        }
+                        Button("Open Link") {
+                            if let u = URL(string: "https://github.com/vindhyadatascience/TepUI") {
+                                openURL(u)
+                            }
+                        }
+                    }
+                }
+
+                if showTransient {
+                    Text("Transient Child")
+                        .onDisappear { disappeared = true }
+                }
+
+                Text("Scene: \(sceneLabel) | Pref: \(prefTitle)")
+                    .preference(key: TepConformanceTitlePrefKey.self, value: "ready")
+                Text("Disappeared: \(disappeared ? "yes" : "no") | Received: \(receivedCount)")
+                Text("Dir: \(layoutDirection == .leftToRight ? "LTR" : "RTL") | Submitted: \(submittedText)")
+
+                TextField("Submit Input", text: $submitText)
+                    .onSubmit { submittedText = submitText.isEmpty ? "submitted" : submitText }
+
+                HStack(spacing: 12) {
+                    Text("LongPress: \(longPressed)")
+                        .modifier(TepBadgeCardModifier())
+                        .onLongPressGesture { longPressed += 1 }
+                    Text("Key: \(keyPressed)")
+                        .modifier(TepBadgeCardModifier())
+                        .onKeyPress { ev in
+                            keyPressed = ev.characters
+                            return .handled
+                        }
+                }
+
+                HStack(spacing: 12) {
+                    Toggle("Check Style", isOn: $checkboxOn)
+                        .toggleStyle(.checkbox)
+                    Toggle("Chip Style", isOn: $chipOn)
+                        .toggleStyle(.button)
+                }
+            }
+            .padding(16)
+            .focusedValue(\.conformanceFocusedTitle, "ActiveDoc")
+            .focusedValue(\.conformanceFocusedFlag, $focusedFlag)
+            .onPreferenceChange(TepConformanceTitlePrefKey.self) { next in
+                if !next.isEmpty { prefTitle = next }
+            }
+            .onReceive(model.pingPublisher) { _ in
+                receivedCount += 1
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_stateflow_session")
+public func tepui_demo_create_winui_stateflow_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepStateFlowDemoView()
+        }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_android_stateflow_session")
+public func tepui_demo_create_android_stateflow_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            TepStateFlowDemoView()
+        }
+    } ?? 0
+}
+
+// MARK: - Containers, Adaptive Layout & Presentations Conformance (`containers.*`)
+
+private struct TepOutlineItem: Identifiable, Sendable {
+    let id: String
+    let title: String
+    let children: [TepOutlineItem]?
+}
+
+private struct TepCompactRowLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let totalW = subviews.reduce(0.0) { $0 + $1.sizeThatFits(proposal).width }
+        let maxH = subviews.map { $0.sizeThatFits(proposal).height }.max() ?? 24
+        return CGSize(width: max(totalW, 120), height: maxH)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for sub in subviews {
+            let sz = sub.sizeThatFits(proposal)
+            sub.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(sz))
+            x += sz.width + 8
+        }
+    }
+}
+
+/// Structural containers, navigation chrome, custom Layout & fullScreenCover conformance (`containers.*`).
+public struct TepContainersDemoView: View {
+    @State private var showInspector = false
+    @State private var showCover = false
+    @State private var showImporter = false
+    @State private var refreshed = 0
+    @State private var items = ["Alpha", "Beta", "Gamma"]
+    @State private var selectedTab = 0
+
+    private let outlineRoots: [TepOutlineItem] = [
+        TepOutlineItem(id: "root", title: "Root Folder", children: [
+            TepOutlineItem(id: "leaf", title: "Child Leaf", children: nil),
+        ]),
+    ]
+
+    public init() {}
+
+    public var body: some View {
+        NavigationView {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Containers & Layout Conformance")
+                            .font(.headline)
+                            .ignoresSafeArea()
+
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 8) {
+                                Button("Toggle Inspector") { showInspector.toggle() }
+                                Button("Show Cover") { showCover = true }
+                                Button("Import File") { showImporter = true }
+                                EditButton()
+                                ShareLink("Share", item: "https://github.com/vindhyadatascience/TepUI")
+                            }
+                        }
+
+                        let transform = CGAffineTransform(translationX: 12, y: 4)
+                        Text("Transform tx: \(Int(transform.tx)) | Refreshed: \(refreshed)")
+
+                        AnyLayout(TepCompactRowLayout()) {
+                            Text("Layout A")
+                            Text("Layout B")
+                        }
+
+                        ScrollView(.horizontal) {
+                            LazyHStack(spacing: 8) {
+                                ForEach(0..<4, id: \.self) { idx in
+                                    Text("Chip \(idx)").id("chip-\(idx)")
+                                }
+                            }
+                        }
+                        Button("Scroll Chip 3") {
+                            proxy.scrollTo("chip-3", anchor: .trailing)
+                        }
+
+                        OutlineGroup(outlineRoots, children: \.children) { node in
+                            Text(node.title)
+                        }
+
+                        HSplitView {
+                            Text("Left Split")
+                            VSplitView {
+                                Text("Top Right")
+                                Text("Bottom Right")
+                            }
+                        }
+                        .frame(height: 80)
+
+                        List {
+                            ForEach(items, id: \.self) { row in
+                                Text("Row \(row)")
+                                    .swipeActions {
+                                        Button("Archive") {}
+                                    }
+                            }
+                            .onDelete { offsets in
+                                for idx in offsets.sorted(by: >) where items.indices.contains(idx) {
+                                    items.remove(at: idx)
+                                }
+                            }
+                            .onMove { from, to in
+                                guard let first = from.first, items.indices.contains(first) else { return }
+                                let moved = items.remove(at: first)
+                                let dest = min(max(0, to), items.count)
+                                items.insert(moved, at: dest)
+                            }
+                        }
+                        .frame(height: 110)
+                        .refreshable { refreshed += 1 }
+
+                        TabView(selection: $selectedTab) {
+                            TabSection("Workspace") {
+                                Tab("Feed", systemImage: "list.bullet", value: 0) {
+                                    Text("Tab Feed Content")
+                                }
+                                Tab("Saved", systemImage: "bookmark", value: 1) {
+                                    Text("Tab Saved Content")
+                                }
+                            }
+                        }
+                        .frame(height: 110)
+                    }
+                    .padding(16)
+                }
+            }
+            .inspector(isPresented: $showInspector) {
+                Text("Inspector Panel")
+                    .padding(12)
+            }
+            .fullScreenCover(isPresented: $showCover) {
+                VStack(spacing: 8) {
+                    Text("Full Screen Cover Body")
+                    Button("Close Cover") { showCover = false }
+                }
+                .padding(16)
+            }
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.plainText]) { _ in }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_containers_session")
+public func tepui_demo_create_winui_containers_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepContainersDemoView()
+        }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_android_containers_session")
+public func tepui_demo_create_android_containers_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            TepContainersDemoView()
+        }
+    } ?? 0
+}
+
+// MARK: - Scenes, Media, Animators & Escape Hatch Conformance (`scenes.*`)
+
+private struct TepConformanceTextDocument: FileDocument {
+    static let readableContentTypes: [UTType] = [.plainText]
+    var text: String = "Hello Document"
+    init(text: String = "Hello Document") { self.text = text }
+    init(configuration: FileDocumentReadConfiguration) throws {
+        self.text = configuration.file.regularFileContents.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+    func fileWrapper(configuration: FileDocumentWriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
+private final class TepConformanceNativeHandle: NSObject {}
+
+private struct TepConformanceNativeHost: TepNativeViewRepresentable {
+    var nativeViewTypeName: String { "ConformanceHost" }
+    func makeNativeView(context: TepNativeViewContext<Void>) -> TepConformanceNativeHandle {
+        TepConformanceNativeHandle()
+    }
+    func updateNativeView(_ nativeView: TepConformanceNativeHandle, context: TepNativeViewContext<Void>) {}
+}
+
+/// App scenes, media, animators, materials & native representable conformance (`scenes.*`).
+public struct TepScenesAndMediaDemoView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var selectedDates: Set<DateComponents> = []
+    @State private var renamedCount = 0
+    @State private var pastedText = "none"
+    @State private var animatorPulse = false
+
+    public init() {}
+
+    public var body: some View {
+        let auxWindow = Window("Inspector Window", id: "conformance-aux") { Text("Aux Window") }
+        let _ = Settings { Text("App Settings") }
+        let docScene = DocumentGroup(newDocument: { TepConformanceTextDocument() }) { _ in Text("Doc Editor") }
+        let menuExtra = MenuBarExtra("Status", systemImage: "star") { Text("Status Menu") }
+        let sidebarCmds = SidebarCommands().asCommandDescriptors()
+        let renderer = ImageRenderer(content: Text("Rendered Snapshot"))
+        let assetResolved = TepAssetCatalog.resolveColor(named: "BrandAccent") != nil
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Scenes & Media Conformance")
+                    .font(.headline)
+
+                Text("Phase: \(scenePhase.rawValue) | Scenes: \(auxWindow.id),\(TepSceneIDs.settings),\(docScene.title),\(menuExtra.title)")
+                Text("SidebarCmds: \(sidebarCmds.count) | RendererScale: \(Int(renderer.scale)) | Asset: \(assetResolved ? "found" : "fallback")")
+
+                HStack(spacing: 10) {
+                    PasteButton(payloadType: String.self) { items in
+                        pastedText = items.first ?? "empty"
+                    }
+                    RenameButton()
+                        .renameAction { renamedCount += 1 }
+                    Text("Renamed: \(renamedCount) | Pasted: \(pastedText)")
+                }
+
+                MultiDatePicker("Milestone Dates", selection: $selectedDates)
+
+                AsyncImage(url: nil) { phase in
+                    switch phase {
+                    case .empty:
+                        Text("Async Placeholder")
+                    case .success(let image):
+                        image
+                    case .failure:
+                        Text("Async Failed")
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    PhaseAnimator([false, true], trigger: animatorPulse) { active in
+                        Text(active ? "Phase Active" : "Phase Ready")
+                            .opacity(active ? 0.9 : 1.0)
+                    }
+                    KeyframeAnimator(initialValue: 1.0, trigger: animatorPulse) { scale in
+                        Text("Keyframe \(Int(scale * 100))%")
+                    } keyframes: { _ in
+                        KeyframeTrack {
+                            LinearKeyframe(1.0, duration: 0.1)
+                        }
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Text("Visual Effect")
+                        .visualEffect { effect, _ in effect.opacity(0.95) }
+                    Text("Scroll Transition")
+                        .scrollTransition { effect, _ in effect.opacity(1.0) }
+                    Text("Material Card")
+                        .padding(8)
+                        .background(.ultraThinMaterial)
+                        .cornerRadius(8)
+                }
+
+                TepConformanceNativeHost()
+                    .frame(width: 140, height: 32)
+            }
+            .padding(16)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_scenes_session")
+public func tepui_demo_create_winui_scenes_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepScenesAndMediaDemoView()
+        }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_android_scenes_session")
+public func tepui_demo_create_android_scenes_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.createSession {
+            TepScenesAndMediaDemoView()
         }
     } ?? 0
 }

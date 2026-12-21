@@ -30,6 +30,11 @@ public extension URL {
             ?? documentsDirectory
     }
 
+    nonisolated static var libraryDirectory: URL {
+        FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first
+            ?? applicationSupportDirectory
+    }
+
     nonisolated static var temporaryDirectory: URL {
         FileManager.default.temporaryDirectory
     }

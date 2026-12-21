@@ -845,6 +845,70 @@ public sealed partial class TepWinUIRenderer
                     };
                     return tapHost;
                 }
+                if (node.GestureKind == "drag")
+                {
+                    var dragHost = new Grid
+                    {
+                        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                        ManipulationMode = ManipulationModes.TranslateX | ManipulationModes.TranslateY,
+                    };
+                    double dragStartX = 0, dragStartY = 0;
+                    dragHost.ManipulationStarted += (_, e) =>
+                    {
+                        dragStartX = e.Position.X;
+                        dragStartY = e.Position.Y;
+                    };
+                    dragHost.ManipulationDelta += (_, e) =>
+                    {
+                        if (!_isApplyingProperties)
+                        {
+                            _events.SendDrag(
+                                handle,
+                                "changed",
+                                dragStartX,
+                                dragStartY,
+                                dragStartX + e.Cumulative.Translation.X,
+                                dragStartY + e.Cumulative.Translation.Y);
+                        }
+                    };
+                    dragHost.ManipulationCompleted += (_, e) =>
+                    {
+                        if (!_isApplyingProperties)
+                        {
+                            _events.SendDrag(
+                                handle,
+                                "ended",
+                                dragStartX,
+                                dragStartY,
+                                dragStartX + e.Cumulative.Translation.X,
+                                dragStartY + e.Cumulative.Translation.Y);
+                        }
+                    };
+                    return dragHost;
+                }
+                if (node.GestureKind == "magnification")
+                {
+                    var zoomHost = new Grid
+                    {
+                        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                        ManipulationMode = ManipulationModes.Scale,
+                    };
+                    zoomHost.ManipulationDelta += (_, e) =>
+                    {
+                        if (!_isApplyingProperties)
+                        {
+                            _events.SendMagnification(handle, "changed", e.Cumulative.Scale);
+                        }
+                    };
+                    zoomHost.ManipulationCompleted += (_, e) =>
+                    {
+                        if (!_isApplyingProperties)
+                        {
+                            _events.SendMagnification(handle, "ended", e.Cumulative.Scale);
+                        }
+                    };
+                    return zoomHost;
+                }
                 if (node.GestureKind == "longPress")
                 {
                     var longPressHost = new Grid { IsHoldingEnabled = true };

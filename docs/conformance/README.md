@@ -25,6 +25,12 @@ entry point, so the same view runs on every target.
 | [Menu commands](commands.md) | `commands.*` (`.commands`, `CommandMenu`, `CommandGroup`) | `TepCommandsDemoApp` | `commands` |
 | [Styles, tint, badges, images](styles.md) | `styles.*` (`.pickerStyle`, `.textFieldStyle`, `.listStyle`, `.tint`, `.badge`, `Image` modes) | `TepStylesDemoView` | `styles` |
 | [Animation, transitions, drag and drop](animation.md) | `motion.*` (`withAnimation`, `.animation(_:value:)`, `.transition`, `.draggable`, `.dropDestination`) | `TepMotionDemoView` | `motion` |
+| [Controls & structural containers](controls.md) | `controls.*` (`Slider`, `Stepper`, `ProgressView` styles, `Gauge`, `DatePicker`, `ColorPicker`, `TextEditor`, `Link`, `GroupBox`, `DisclosureGroup`, `.disabled`, `.help`, `LazyVStack`) | `TepControlsDemoView` | `controls` |
+| [Vector drawing, effects & layout](drawing.md) | `drawing.*` (`Canvas`, `RadialGradient`, `AngularGradient`, `MeshGradient`, `.glassEffect`, `.blur`, transforms, `.layoutPriority`, `.aspectRatio`, `.fixedSize`, `GeometryReader`, `ViewThatFits`, `.containerRelativeFrame`) | `TepDrawingDemoView` | `drawing` |
+| [Gestures, observation & lifecycle](gestures.md) | `gestures.*` (`@Observable`, `@AppStorage`, `@FocusState`, `@Namespace`, `.matchedGeometryEffect`, `.onAppear`, `.onChange`, `.task`, `.onTapGesture`, `DragGesture`, `MagnificationGesture`, `.onHover`, `TimelineView`) | `TepGesturesDemoView` | `gestures` |
+| [State, data flow & input](stateflow.md) | `stateflow.*` (`@StateObject`, `@ObservedObject`, `@EnvironmentObject`, `@SceneStorage`, `@FocusedValue`, `@FocusedBinding`, `PreferenceKey`, `.onDisappear`, `.onReceive`, `.onSubmit`, `.onLongPressGesture`, `.onKeyPress`, `openURL`, `layoutDirection`, `ViewModifier`, `.toggleStyle`) | `TepStateFlowDemoView` | `stateflow` |
+| [Containers, splits & presentations](containers.md) | `containers.*` (`NavigationView`, `Tab` / `TabSection`, `.inspector`, `.refreshable`, `.swipeActions`, `ScrollViewReader`, `OutlineGroup`, `HSplitView` / `VSplitView`, `EditButton` / `.onDelete` / `.onMove`, `LazyHStack`, `Layout`, `AnyLayout`, `CGAffineTransform`, `.ignoresSafeArea`, `.fullScreenCover`, `.fileImporter` / `.fileExporter`, `ShareLink`) | `TepContainersDemoView` | `containers` |
+| [Scenes, media & animators](scenes.md) | `scenes.*` (`Window`, `Settings`, `DocumentGroup`, `MenuBarExtra`, `SidebarCommands`, `ScenePhase`, `#Preview`, `MultiDatePicker`, `PasteButton`, `RenameButton`, `AsyncImage`, `PhaseAnimator` / `KeyframeAnimator`, `.visualEffect` / `.scrollTransition`, `ImageRenderer`, `Material`, `Asset Catalog`, `TepNativeViewRepresentable`) | `TepScenesAndMediaDemoView` | `scenes` |
 
 The Showcase (`showcase`) and the counter demo (`demo`) are broader smoke scenarios.
 
@@ -49,7 +55,7 @@ python3 Tools/compatibility/audit-compatibility.py --empirical --fetch \
 `GTK4Harness` opens every shared demo view inside a real `AdwWindow` under Xvfb, pumps `GMainLoop`
 until layout allocation completes, checks real pixel bounds (`gtk_widget_compute_bounds`), drives
 native GObject interactions, and writes Cairo PNG screenshots (`<scenario>.png`) and native widget
-tree dumps (`<scenario>.tree.txt`). CI runs all 19 scenarios with `G_DEBUG=fatal-criticals`.
+tree dumps (`<scenario>.tree.txt`). CI runs all 25 scenarios with `G_DEBUG=fatal-criticals`.
 
 ```bash
 G_DEBUG=fatal-criticals xvfb-run -a swift run GTK4Harness --scenario all --out /tmp/gtk4-harness

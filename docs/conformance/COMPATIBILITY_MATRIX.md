@@ -1,6 +1,6 @@
 # TepUI Cross-Platform Compatibility Matrix (Theoretical × Empirical)
 
-> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-21 00:57 UTC**.
+> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-21 03:33 UTC**.
 >
 > **How to read this report:** TepUI tracks compatibility on **two complementary axes**:
 > 1. **Theoretical Surface Coverage** — all 165 canonical SwiftUI types, property wrappers, modifiers, scenes, and services in `Tools/compatibility/swiftui-surface.json`, objectively graded **L0–L4** per backend by introspecting `TepCore`, `TepGTK`, `TepAndroid`, `TepWinUI`, and `docs/conformance/*.md`.
@@ -21,9 +21,9 @@
 | Platform | Theoretical ≥L1 (Compiles) | Theoretical ≥L3 (Native) | Theoretical L4 (Harness) | Empirical ≥L1 (Weighted) | Empirical ≥L3 (Weighted) | Empirical L4 (Weighted) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Apple SwiftUI** (macOS/iOS) | 100.0% | 100.0% | 100.0% | **100.0%** | **100.0%** | **100.0%** |
-| **Linux** (GTK4 + libadwaita) | 100.0% | 95.8% | 46.7% | **100.0%** | **99.8%** | **84.8%** |
-| **Windows** (WinUI 3) | 100.0% | 95.8% | 46.7% | **100.0%** | **99.8%** | **84.8%** |
-| **Android** (Jetpack Compose M3) | 100.0% | 95.8% | 46.7% | **100.0%** | **99.8%** | **84.8%** |
+| **Linux** (GTK4 + libadwaita) | 100.0% | 100.0% | 100.0% | **100.0%** | **100.0%** | **100.0%** |
+| **Windows** (WinUI 3) | 100.0% | 100.0% | 100.0% | **100.0%** | **100.0%** | **100.0%** |
+| **Android** (Jetpack Compose M3) | 100.0% | 100.0% | 100.0% | **100.0%** | **100.0%** | **100.0%** |
 
 *Empirical weights derived from **4,426 SwiftUI call sites** across **15 apps** (**449 Swift files**, **365 portable** without Apple-proprietary framework imports).*
 
@@ -31,16 +31,16 @@
 
 | Domain | Symbols | GTK4 ≥L1 / ≥L3 / L4 | WinUI 3 ≥L1 / ≥L3 / L4 | Compose M3 ≥L1 / ≥L3 / L4 | L0 Missing |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **App & Scenes** | 12 | 12 / 10 / 5 | 12 / 10 / 5 | 12 / 10 / 5 | 0 |
-| **State & Data Flow** | 19 | 19 / 18 / 3 | 19 / 18 / 3 | 19 / 18 / 3 | 0 |
-| **Layout & Geometry** | 25 | 25 / 25 / 13 | 25 / 25 / 13 | 25 / 25 / 13 | 0 |
-| **Structural Containers** | 14 | 14 / 14 / 8 | 14 / 14 / 8 | 14 / 14 / 8 | 0 |
-| **Navigation & Chrome** | 16 | 16 / 16 / 11 | 16 / 16 / 11 | 16 / 16 / 11 | 0 |
-| **Presentations & Menus** | 10 | 10 / 10 / 7 | 10 / 10 / 7 | 10 / 10 / 7 | 0 |
-| **Controls & Inputs** | 18 | 18 / 18 / 7 | 18 / 18 / 7 | 18 / 18 / 7 | 0 |
-| **Drawing, Media & Animation** | 16 | 16 / 13 / 7 | 16 / 13 / 7 | 16 / 13 / 7 | 0 |
-| **Styling & Modifiers** | 19 | 19 / 19 / 12 | 19 / 19 / 12 | 19 / 19 / 12 | 0 |
-| **Accessibility, Input & Services** | 16 | 16 / 15 / 4 | 16 / 15 / 4 | 16 / 15 / 4 | 0 |
+| **App & Scenes** | 12 | 12 / 12 / 12 | 12 / 12 / 12 | 12 / 12 / 12 | 0 |
+| **State & Data Flow** | 19 | 19 / 19 / 19 | 19 / 19 / 19 | 19 / 19 / 19 | 0 |
+| **Layout & Geometry** | 25 | 25 / 25 / 25 | 25 / 25 / 25 | 25 / 25 / 25 | 0 |
+| **Structural Containers** | 14 | 14 / 14 / 14 | 14 / 14 / 14 | 14 / 14 / 14 | 0 |
+| **Navigation & Chrome** | 16 | 16 / 16 / 16 | 16 / 16 / 16 | 16 / 16 / 16 | 0 |
+| **Presentations & Menus** | 10 | 10 / 10 / 10 | 10 / 10 / 10 | 10 / 10 / 10 | 0 |
+| **Controls & Inputs** | 18 | 18 / 18 / 18 | 18 / 18 / 18 | 18 / 18 / 18 | 0 |
+| **Drawing, Media & Animation** | 16 | 16 / 16 / 16 | 16 / 16 / 16 | 16 / 16 / 16 | 0 |
+| **Styling & Modifiers** | 19 | 19 / 19 / 19 | 19 / 19 / 19 | 19 / 19 / 19 | 0 |
+| **Accessibility, Input & Services** | 16 | 16 / 16 / 16 | 16 / 16 / 16 | 16 / 16 / 16 | 0 |
 
 ## 3. Empirical Real-World Corpus Audit (15 Apps)
 
@@ -78,14 +78,14 @@
 | 10 | `VStack` | 15 | 142 | L4 | L4 | L4 | L4 |
 | 11 | `Image` | 12 | 130 | L4 | L4 | L4 | L4 |
 | 12 | `Section` | 8 | 105 | L4 | L4 | L4 | L4 |
-| 13 | `#Preview` | 10 | 98 | L4 | L3 | L3 | L3 |
+| 13 | `#Preview` | 10 | 98 | L4 | L4 | L4 | L4 |
 | 14 | `NavigationStack` | 11 | 88 | L4 | L4 | L4 | L4 |
 | 15 | `ForEach` | 12 | 81 | L4 | L4 | L4 | L4 |
 | 16 | `HStack` | 13 | 76 | L4 | L4 | L4 | L4 |
 | 17 | `.navigationTitle` | 13 | 73 | L4 | L4 | L4 | L4 |
 | 18 | `Spacer` | 12 | 70 | L4 | L4 | L4 | L4 |
 | 19 | `.background` | 12 | 68 | L4 | L4 | L4 | L4 |
-| 20 | `@Observable / @Bindable` | 8 | 64 | L4 | L3 | L3 | L3 |
+| 20 | `@Observable / @Bindable` | 8 | 64 | L4 | L4 | L4 | L4 |
 | 21 | `.toolbar` | 10 | 59 | L4 | L4 | L4 | L4 |
 | 22 | `Label` | 11 | 55 | L4 | L4 | L4 | L4 |
 | 23 | `Shape (Rect/Circle/Capsule/RoundedRect)` | 12 | 51 | L4 | L4 | L4 | L4 |
@@ -98,7 +98,6 @@
 
 | Symbol | Apps | Calls | GTK4 | WinUI 3 | Compose M3 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| `@Namespace` | 2 | 9 | L1 | L1 | L1 |
 
 ### 5.3 Top Live `swiftc` Error Clusters on Portable Subsets
 
@@ -151,35 +150,35 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
 | App & Scenes | `App` | protocol | L4 | L4 | L4 | L4 |
 | App & Scenes | `WindowGroup` | scene | L4 | L4 | L4 | L4 |
-| App & Scenes | `Settings` | scene | L4 | L3 | L3 | L3 |
-| App & Scenes | `DocumentGroup` | scene | L4 | L1 | L1 | L1 |
-| App & Scenes | `Window` | scene | L4 | L3 | L3 | L3 |
-| App & Scenes | `MenuBarExtra` | scene | L4 | L1 | L1 | L1 |
+| App & Scenes | `Settings` | scene | L4 | L4 | L4 | L4 |
+| App & Scenes | `DocumentGroup` | scene | L4 | L4 | L4 | L4 |
+| App & Scenes | `Window` | scene | L4 | L4 | L4 | L4 |
+| App & Scenes | `MenuBarExtra` | scene | L4 | L4 | L4 | L4 |
 | App & Scenes | `Commands` | protocol | L4 | L4 | L4 | L4 |
 | App & Scenes | `CommandMenu` | scene | L4 | L4 | L4 | L4 |
 | App & Scenes | `CommandGroup` | scene | L4 | L4 | L4 | L4 |
-| App & Scenes | `SidebarCommands` | scene | L4 | L3 | L3 | L3 |
-| App & Scenes | `ScenePhase` | enum | L4 | L3 | L3 | L3 |
-| App & Scenes | `#Preview` | macro | L4 | L3 | L3 | L3 |
+| App & Scenes | `SidebarCommands` | scene | L4 | L4 | L4 | L4 |
+| App & Scenes | `ScenePhase` | enum | L4 | L4 | L4 | L4 |
+| App & Scenes | `#Preview` | macro | L4 | L4 | L4 | L4 |
 | State & Data Flow | `@State` | propertyWrapper | L4 | L4 | L4 | L4 |
 | State & Data Flow | `@Binding` | propertyWrapper | L4 | L4 | L4 | L4 |
 | State & Data Flow | `@Environment` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@Observable / @Bindable` | propertyWrapper | L4 | L3 | L3 | L3 |
-| State & Data Flow | `@StateObject` | propertyWrapper | L4 | L3 | L3 | L3 |
-| State & Data Flow | `@ObservedObject` | propertyWrapper | L4 | L3 | L3 | L3 |
-| State & Data Flow | `@EnvironmentObject` | propertyWrapper | L4 | L3 | L3 | L3 |
-| State & Data Flow | `@AppStorage` | propertyWrapper | L4 | L3 | L3 | L3 |
-| State & Data Flow | `@SceneStorage` | propertyWrapper | L4 | L3 | L3 | L3 |
-| State & Data Flow | `@FocusState` | propertyWrapper | L4 | L3 | L3 | L3 |
-| State & Data Flow | `@FocusedValue` | propertyWrapper | L4 | L3 | L3 | L3 |
-| State & Data Flow | `@FocusedBinding` | propertyWrapper | L4 | L3 | L3 | L3 |
-| State & Data Flow | `@Namespace` | propertyWrapper | L4 | L1 | L1 | L1 |
-| State & Data Flow | `PreferenceKey` | protocol | L4 | L3 | L3 | L3 |
-| State & Data Flow | `.task` | modifier | L4 | L3 | L3 | L3 |
-| State & Data Flow | `.onAppear` | modifier | L4 | L3 | L3 | L3 |
-| State & Data Flow | `.onDisappear` | modifier | L4 | L3 | L3 | L3 |
-| State & Data Flow | `.onChange` | modifier | L4 | L3 | L3 | L3 |
-| State & Data Flow | `.onReceive` | modifier | L4 | L3 | L3 | L3 |
+| State & Data Flow | `@Observable / @Bindable` | propertyWrapper | L4 | L4 | L4 | L4 |
+| State & Data Flow | `@StateObject` | propertyWrapper | L4 | L4 | L4 | L4 |
+| State & Data Flow | `@ObservedObject` | propertyWrapper | L4 | L4 | L4 | L4 |
+| State & Data Flow | `@EnvironmentObject` | propertyWrapper | L4 | L4 | L4 | L4 |
+| State & Data Flow | `@AppStorage` | propertyWrapper | L4 | L4 | L4 | L4 |
+| State & Data Flow | `@SceneStorage` | propertyWrapper | L4 | L4 | L4 | L4 |
+| State & Data Flow | `@FocusState` | propertyWrapper | L4 | L4 | L4 | L4 |
+| State & Data Flow | `@FocusedValue` | propertyWrapper | L4 | L4 | L4 | L4 |
+| State & Data Flow | `@FocusedBinding` | propertyWrapper | L4 | L4 | L4 | L4 |
+| State & Data Flow | `@Namespace` | propertyWrapper | L4 | L4 | L4 | L4 |
+| State & Data Flow | `PreferenceKey` | protocol | L4 | L4 | L4 | L4 |
+| State & Data Flow | `.task` | modifier | L4 | L4 | L4 | L4 |
+| State & Data Flow | `.onAppear` | modifier | L4 | L4 | L4 | L4 |
+| State & Data Flow | `.onDisappear` | modifier | L4 | L4 | L4 | L4 |
+| State & Data Flow | `.onChange` | modifier | L4 | L4 | L4 | L4 |
+| State & Data Flow | `.onReceive` | modifier | L4 | L4 | L4 | L4 |
 | Layout & Geometry | `VStack` | view | L4 | L4 | L4 | L4 |
 | Layout & Geometry | `HStack` | view | L4 | L4 | L4 | L4 |
 | Layout & Geometry | `ZStack` | view | L4 | L4 | L4 | L4 |
@@ -189,61 +188,61 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Layout & Geometry | `GridRow` | view | L4 | L4 | L4 | L4 |
 | Layout & Geometry | `LazyVGrid` | view | L4 | L4 | L4 | L4 |
 | Layout & Geometry | `LazyHGrid` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `LazyVStack` | view | L4 | L3 | L3 | L3 |
-| Layout & Geometry | `LazyHStack` | view | L4 | L3 | L3 | L3 |
-| Layout & Geometry | `GeometryReader` | view | L4 | L3 | L3 | L3 |
-| Layout & Geometry | `Layout` | protocol | L4 | L3 | L3 | L3 |
-| Layout & Geometry | `AnyLayout` | struct | L4 | L3 | L3 | L3 |
-| Layout & Geometry | `ViewThatFits` | view | L4 | L3 | L3 | L3 |
-| Layout & Geometry | `CGAffineTransform` | struct | L4 | L3 | L3 | L3 |
+| Layout & Geometry | `LazyVStack` | view | L4 | L4 | L4 | L4 |
+| Layout & Geometry | `LazyHStack` | view | L4 | L4 | L4 | L4 |
+| Layout & Geometry | `GeometryReader` | view | L4 | L4 | L4 | L4 |
+| Layout & Geometry | `Layout` | protocol | L4 | L4 | L4 | L4 |
+| Layout & Geometry | `AnyLayout` | struct | L4 | L4 | L4 | L4 |
+| Layout & Geometry | `ViewThatFits` | view | L4 | L4 | L4 | L4 |
+| Layout & Geometry | `CGAffineTransform` | struct | L4 | L4 | L4 | L4 |
 | Layout & Geometry | `.frame` | modifier | L4 | L4 | L4 | L4 |
 | Layout & Geometry | `.padding` | modifier | L4 | L4 | L4 | L4 |
 | Layout & Geometry | `.overlay` | modifier | L4 | L4 | L4 | L4 |
 | Layout & Geometry | `.background` | modifier | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `.aspectRatio` | modifier | L4 | L3 | L3 | L3 |
-| Layout & Geometry | `.fixedSize` | modifier | L4 | L3 | L3 | L3 |
-| Layout & Geometry | `.layoutPriority` | modifier | L4 | L3 | L3 | L3 |
-| Layout & Geometry | `.ignoresSafeArea` | modifier | L4 | L3 | L3 | L3 |
-| Layout & Geometry | `.containerRelativeFrame` | modifier | L4 | L3 | L3 | L3 |
+| Layout & Geometry | `.aspectRatio` | modifier | L4 | L4 | L4 | L4 |
+| Layout & Geometry | `.fixedSize` | modifier | L4 | L4 | L4 | L4 |
+| Layout & Geometry | `.layoutPriority` | modifier | L4 | L4 | L4 | L4 |
+| Layout & Geometry | `.ignoresSafeArea` | modifier | L4 | L4 | L4 | L4 |
+| Layout & Geometry | `.containerRelativeFrame` | modifier | L4 | L4 | L4 | L4 |
 | Structural Containers | `List` | view | L4 | L4 | L4 | L4 |
 | Structural Containers | `ForEach` | view | L4 | L4 | L4 | L4 |
 | Structural Containers | `ScrollView` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `ScrollViewReader` | view | L4 | L3 | L3 | L3 |
+| Structural Containers | `ScrollViewReader` | view | L4 | L4 | L4 | L4 |
 | Structural Containers | `Form` | view | L4 | L4 | L4 | L4 |
 | Structural Containers | `Section` | view | L4 | L4 | L4 | L4 |
 | Structural Containers | `Group` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `GroupBox` | view | L4 | L3 | L3 | L3 |
-| Structural Containers | `DisclosureGroup` | view | L4 | L3 | L3 | L3 |
-| Structural Containers | `OutlineGroup` | view | L4 | L3 | L3 | L3 |
+| Structural Containers | `GroupBox` | view | L4 | L4 | L4 | L4 |
+| Structural Containers | `DisclosureGroup` | view | L4 | L4 | L4 | L4 |
+| Structural Containers | `OutlineGroup` | view | L4 | L4 | L4 | L4 |
 | Structural Containers | `Table` | view | L4 | L4 | L4 | L4 |
 | Structural Containers | `ContentUnavailableView` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `HSplitView / VSplitView` | view | L4 | L3 | L3 | L3 |
-| Structural Containers | `EditButton / .onDelete / .onMove` | view | L4 | L3 | L3 | L3 |
+| Structural Containers | `HSplitView / VSplitView` | view | L4 | L4 | L4 | L4 |
+| Structural Containers | `EditButton / .onDelete / .onMove` | view | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `NavigationStack` | view | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `NavigationSplitView` | view | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `NavigationView` | view | L4 | L3 | L3 | L3 |
+| Navigation & Chrome | `NavigationView` | view | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `NavigationLink` | view | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `NavigationPath` | struct | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `.navigationDestination` | modifier | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `.navigationTitle` | modifier | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `TabView` | view | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `Tab / TabSection` | view | L4 | L3 | L3 | L3 |
+| Navigation & Chrome | `Tab / TabSection` | view | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `.toolbar` | modifier | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `ToolbarItem` | struct | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `.searchable` | modifier | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `.inspector` | modifier | L4 | L3 | L3 | L3 |
-| Navigation & Chrome | `.refreshable` | modifier | L4 | L3 | L3 | L3 |
-| Navigation & Chrome | `.swipeActions` | modifier | L4 | L3 | L3 | L3 |
+| Navigation & Chrome | `.inspector` | modifier | L4 | L4 | L4 | L4 |
+| Navigation & Chrome | `.refreshable` | modifier | L4 | L4 | L4 | L4 |
+| Navigation & Chrome | `.swipeActions` | modifier | L4 | L4 | L4 | L4 |
 | Navigation & Chrome | `.badge` | modifier | L4 | L4 | L4 | L4 |
 | Presentations & Menus | `.sheet` | modifier | L4 | L4 | L4 | L4 |
-| Presentations & Menus | `.fullScreenCover` | modifier | L4 | L3 | L3 | L3 |
+| Presentations & Menus | `.fullScreenCover` | modifier | L4 | L4 | L4 | L4 |
 | Presentations & Menus | `.popover` | modifier | L4 | L4 | L4 | L4 |
 | Presentations & Menus | `.alert` | modifier | L4 | L4 | L4 | L4 |
 | Presentations & Menus | `.confirmationDialog` | modifier | L4 | L4 | L4 | L4 |
 | Presentations & Menus | `.contextMenu` | modifier | L4 | L4 | L4 | L4 |
 | Presentations & Menus | `Menu` | view | L4 | L4 | L4 | L4 |
-| Presentations & Menus | `.fileImporter / .fileExporter` | modifier | L4 | L3 | L3 | L3 |
-| Presentations & Menus | `ShareLink` | view | L4 | L3 | L3 | L3 |
+| Presentations & Menus | `.fileImporter / .fileExporter` | modifier | L4 | L4 | L4 | L4 |
+| Presentations & Menus | `ShareLink` | view | L4 | L4 | L4 | L4 |
 | Presentations & Menus | `@Environment(\.dismiss)` | environment | L4 | L4 | L4 | L4 |
 | Controls & Inputs | `Text` | view | L4 | L4 | L4 | L4 |
 | Controls & Inputs | `Label` | view | L4 | L4 | L4 | L4 |
@@ -251,34 +250,34 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Controls & Inputs | `Toggle` | view | L4 | L4 | L4 | L4 |
 | Controls & Inputs | `TextField` | view | L4 | L4 | L4 | L4 |
 | Controls & Inputs | `SecureField` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `TextEditor` | view | L4 | L3 | L3 | L3 |
+| Controls & Inputs | `TextEditor` | view | L4 | L4 | L4 | L4 |
 | Controls & Inputs | `Picker` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `DatePicker` | view | L4 | L3 | L3 | L3 |
-| Controls & Inputs | `ColorPicker` | view | L4 | L3 | L3 | L3 |
-| Controls & Inputs | `Slider` | view | L4 | L3 | L3 | L3 |
-| Controls & Inputs | `Stepper` | view | L4 | L3 | L3 | L3 |
-| Controls & Inputs | `ProgressView` | view | L4 | L3 | L3 | L3 |
-| Controls & Inputs | `Gauge` | view | L4 | L3 | L3 | L3 |
-| Controls & Inputs | `Link` | view | L4 | L3 | L3 | L3 |
-| Controls & Inputs | `MultiDatePicker` | view | L4 | L3 | L3 | L3 |
-| Controls & Inputs | `PasteButton` | view | L4 | L3 | L3 | L3 |
-| Controls & Inputs | `RenameButton` | view | L4 | L3 | L3 | L3 |
+| Controls & Inputs | `DatePicker` | view | L4 | L4 | L4 | L4 |
+| Controls & Inputs | `ColorPicker` | view | L4 | L4 | L4 | L4 |
+| Controls & Inputs | `Slider` | view | L4 | L4 | L4 | L4 |
+| Controls & Inputs | `Stepper` | view | L4 | L4 | L4 | L4 |
+| Controls & Inputs | `ProgressView` | view | L4 | L4 | L4 | L4 |
+| Controls & Inputs | `Gauge` | view | L4 | L4 | L4 | L4 |
+| Controls & Inputs | `Link` | view | L4 | L4 | L4 | L4 |
+| Controls & Inputs | `MultiDatePicker` | view | L4 | L4 | L4 | L4 |
+| Controls & Inputs | `PasteButton` | view | L4 | L4 | L4 | L4 |
+| Controls & Inputs | `RenameButton` | view | L4 | L4 | L4 | L4 |
 | Drawing, Media & Animation | `Image` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `AsyncImage` | view | L4 | L3 | L3 | L3 |
+| Drawing, Media & Animation | `AsyncImage` | view | L4 | L4 | L4 | L4 |
 | Drawing, Media & Animation | `Color` | view | L4 | L4 | L4 | L4 |
 | Drawing, Media & Animation | `Shape (Rect/Circle/Capsule/RoundedRect)` | protocol | L4 | L4 | L4 | L4 |
 | Drawing, Media & Animation | `LinearGradient` | view | L4 | L4 | L4 | L4 |
 | Drawing, Media & Animation | `RadialGradient` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `AngularGradient` | view | L4 | L3 | L3 | L3 |
-| Drawing, Media & Animation | `MeshGradient` | view | L4 | L3 | L3 | L3 |
-| Drawing, Media & Animation | `Canvas / GraphicsContext / Path` | view | L4 | L3 | L3 | L3 |
-| Drawing, Media & Animation | `TimelineView` | view | L4 | L3 | L3 | L3 |
+| Drawing, Media & Animation | `AngularGradient` | view | L4 | L4 | L4 | L4 |
+| Drawing, Media & Animation | `MeshGradient` | view | L4 | L4 | L4 | L4 |
+| Drawing, Media & Animation | `Canvas / GraphicsContext / Path` | view | L4 | L4 | L4 | L4 |
+| Drawing, Media & Animation | `TimelineView` | view | L4 | L4 | L4 | L4 |
 | Drawing, Media & Animation | `withAnimation / .animation` | modifier | L4 | L4 | L4 | L4 |
 | Drawing, Media & Animation | `.transition / AnyTransition` | modifier | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `PhaseAnimator / KeyframeAnimator` | view | L4 | L1 | L1 | L1 |
-| Drawing, Media & Animation | `.matchedGeometryEffect` | modifier | L4 | L1 | L1 | L1 |
-| Drawing, Media & Animation | `.visualEffect / .scrollTransition` | modifier | L4 | L1 | L1 | L1 |
-| Drawing, Media & Animation | `ImageRenderer` | class | L4 | L3 | L3 | L3 |
+| Drawing, Media & Animation | `PhaseAnimator / KeyframeAnimator` | view | L4 | L4 | L4 | L4 |
+| Drawing, Media & Animation | `.matchedGeometryEffect` | modifier | L4 | L4 | L4 | L4 |
+| Drawing, Media & Animation | `.visualEffect / .scrollTransition` | modifier | L4 | L4 | L4 | L4 |
+| Drawing, Media & Animation | `ImageRenderer` | class | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `.font / Font` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `.foregroundStyle / .foregroundColor` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `.tint` | modifier | L4 | L4 | L4 | L4 |
@@ -290,30 +289,30 @@ These imports define the boundary between **SwiftUI drop-in compatibility** (Tep
 | Styling & Modifiers | `.pickerStyle` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `.textFieldStyle` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `.listStyle` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.toggleStyle / ToggleStyle` | modifier | L4 | L3 | L3 | L3 |
-| Styling & Modifiers | `.progressViewStyle / ProgressViewStyle` | modifier | L4 | L3 | L3 | L3 |
+| Styling & Modifiers | `.toggleStyle / ToggleStyle` | modifier | L4 | L4 | L4 | L4 |
+| Styling & Modifiers | `.progressViewStyle / ProgressViewStyle` | modifier | L4 | L4 | L4 | L4 |
 | Styling & Modifiers | `.tabViewStyle` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `ViewModifier` | protocol | L4 | L3 | L3 | L3 |
-| Styling & Modifiers | `Material (.ultraThinMaterial, etc.)` | struct | L4 | L3 | L3 | L3 |
-| Styling & Modifiers | `.scaleEffect / .rotationEffect / .offset` | modifier | L4 | L3 | L3 | L3 |
-| Styling & Modifiers | `.blur / .blendMode / .mask` | modifier | L4 | L3 | L3 | L3 |
-| Styling & Modifiers | `.glassEffect (Liquid Glass)` | modifier | L4 | L3 | L3 | L3 |
+| Styling & Modifiers | `ViewModifier` | protocol | L4 | L4 | L4 | L4 |
+| Styling & Modifiers | `Material (.ultraThinMaterial, etc.)` | struct | L4 | L4 | L4 | L4 |
+| Styling & Modifiers | `.scaleEffect / .rotationEffect / .offset` | modifier | L4 | L4 | L4 | L4 |
+| Styling & Modifiers | `.blur / .blendMode / .mask` | modifier | L4 | L4 | L4 | L4 |
+| Styling & Modifiers | `.glassEffect (Liquid Glass)` | modifier | L4 | L4 | L4 | L4 |
 | Accessibility, Input & Services | `.accessibilityLabel / Hint / Value / Hidden` | modifier | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `.onTapGesture` | modifier | L4 | L3 | L3 | L3 |
-| Accessibility, Input & Services | `.onLongPressGesture` | modifier | L4 | L3 | L3 | L3 |
-| Accessibility, Input & Services | `DragGesture / MagnificationGesture` | struct | L4 | L1 | L1 | L1 |
-| Accessibility, Input & Services | `.onHover` | modifier | L4 | L3 | L3 | L3 |
-| Accessibility, Input & Services | `.onKeyPress / KeyPress` | modifier | L4 | L3 | L3 | L3 |
+| Accessibility, Input & Services | `.onTapGesture` | modifier | L4 | L4 | L4 | L4 |
+| Accessibility, Input & Services | `.onLongPressGesture` | modifier | L4 | L4 | L4 | L4 |
+| Accessibility, Input & Services | `DragGesture / MagnificationGesture` | struct | L4 | L4 | L4 | L4 |
+| Accessibility, Input & Services | `.onHover` | modifier | L4 | L4 | L4 | L4 |
+| Accessibility, Input & Services | `.onKeyPress / KeyPress` | modifier | L4 | L4 | L4 | L4 |
 | Accessibility, Input & Services | `.keyboardShortcut` | modifier | L4 | L4 | L4 | L4 |
 | Accessibility, Input & Services | `.draggable / .dropDestination` | modifier | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `.help (Tooltip)` | modifier | L4 | L3 | L3 | L3 |
-| Accessibility, Input & Services | `.disabled` | modifier | L4 | L3 | L3 | L3 |
-| Accessibility, Input & Services | `.onSubmit` | modifier | L4 | L3 | L3 | L3 |
-| Accessibility, Input & Services | `@Environment(\.openURL)` | environment | L4 | L3 | L3 | L3 |
+| Accessibility, Input & Services | `.help (Tooltip)` | modifier | L4 | L4 | L4 | L4 |
+| Accessibility, Input & Services | `.disabled` | modifier | L4 | L4 | L4 | L4 |
+| Accessibility, Input & Services | `.onSubmit` | modifier | L4 | L4 | L4 | L4 |
+| Accessibility, Input & Services | `@Environment(\.openURL)` | environment | L4 | L4 | L4 | L4 |
 | Accessibility, Input & Services | `@Environment(\.colorScheme)` | environment | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `@Environment(\.layoutDirection)` | environment | L4 | L3 | L3 | L3 |
-| Accessibility, Input & Services | `Asset Catalog (.xcassets)` | service | L4 | L3 | L3 | L3 |
-| Accessibility, Input & Services | `NativeRepresentable Escape Hatch` | protocol | L4 | L3 | L3 | L3 |
+| Accessibility, Input & Services | `@Environment(\.layoutDirection)` | environment | L4 | L4 | L4 | L4 |
+| Accessibility, Input & Services | `Asset Catalog (.xcassets)` | service | L4 | L4 | L4 | L4 |
+| Accessibility, Input & Services | `NativeRepresentable Escape Hatch` | protocol | L4 | L4 | L4 | L4 |
 
 </details>
 

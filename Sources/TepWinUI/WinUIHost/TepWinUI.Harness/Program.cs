@@ -113,8 +113,14 @@ public sealed class HarnessApp : TepWinUIApplication
         }
 
         _window = OpenSessionWindow($"Tep harness: {scenario.Name}", sessionId, window =>
+        {
+            window.Renderer.NativeViewFactories["ConformanceHost"] = _ => new Border
+            {
+                Child = new TextBlock { Text = "WinUI Native Host" },
+            };
             window.Renderer.UnsupportedNodeRendered += node =>
-                _unsupported.Add($"Swift sent '{node.Kind}' (handle {node.Handle}{(node.NativeViewType is { } t ? $", {t}" : "")}) with no WinUI mapping"));
+                _unsupported.Add($"Swift sent '{node.Kind}' (handle {node.Handle}{(node.NativeViewType is { } t ? $", {t}" : "")}) with no WinUI mapping");
+        });
         Log($"initial tree synced: {_window.Store.Nodes.Count} nodes");
         _window.AppWindow.Resize(new Windows.Graphics.SizeInt32(900, 700));
         _window.Activate();

@@ -57,7 +57,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
-    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.robolectric:robolectric:4.18")
+    testImplementation("org.conscrypt:conscrypt-openjdk-uber:2.9.0")
     testImplementation(platform("androidx.compose:compose-bom:2025.02.00"))
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation(platform("androidx.compose:compose-bom:2025.02.00"))

@@ -26,7 +26,7 @@ data class TepColor(
         }
         "accent" -> colorScheme.primary.copy(alpha = fallback.alpha)
         "background" -> colorScheme.surface.copy(alpha = fallback.alpha)
-        "secondaryBackground" -> colorScheme.surfaceVariant.copy(alpha = fallback.alpha)
+        "secondaryBackground" -> colorScheme.surfaceContainerLow.copy(alpha = fallback.alpha)
         "tertiaryBackground" -> colorScheme.surfaceContainerHigh.copy(alpha = fallback.alpha)
         "material" -> colorScheme.surfaceContainer.copy(alpha = fallback.alpha.coerceIn(0f, 1f))
         "separator" -> colorScheme.outlineVariant
@@ -95,9 +95,12 @@ data class TepWidgetNode(
     val textAlignment: String? = null,
     val scrollAxes: String? = null,
     val fontSizeSp: Float? = null,
+    val fontTextStyle: String? = null,
+    val fontWeightName: String? = null,
     val isBold: Boolean = false,
     val isItalic: Boolean = false,
     val isMonospaced: Boolean = false,
+    val isMonospacedDigit: Boolean = false,
     val lineLimit: Int? = null,
     val lineSpacingSp: Float? = null,
     val foregroundColor: TepColor? = null,
@@ -190,6 +193,7 @@ data class TepWidgetNode(
     val columnVisibility: String? = null,
     val sidebarWidthDp: Float? = null,
     val windowSceneID: String? = null,
+    val matchedGeometryID: String? = null,
     val children: List<Long> = emptyList(),
 )
 
@@ -380,9 +384,12 @@ class TepStore {
             textAlignment = obj.optStringOrNull("textAlignment"),
             scrollAxes = obj.optStringOrNull("scrollAxes"),
             fontSizeSp = if (obj.has("fontSize")) obj.optDouble("fontSize").toFloat() else null,
+            fontTextStyle = obj.optStringOrNull("fontTextStyle"),
+            fontWeightName = obj.optStringOrNull("fontWeight"),
             isBold = obj.optBoolean("isBold", false) || obj.optString("fontWeight") in listOf("bold", "semibold", "heavy", "black"),
             isItalic = obj.optBoolean("isItalic", false),
             isMonospaced = obj.optBoolean("isMonospaced", false),
+            isMonospacedDigit = obj.optBoolean("isMonospacedDigit", false),
             lineLimit = if (obj.has("lineLimit")) obj.optInt("lineLimit") else null,
             lineSpacingSp = if (obj.has("lineSpacing")) obj.optDouble("lineSpacing").toFloat() else null,
             foregroundColor = parseColor(obj.optJSONObject("foreground")),
@@ -475,6 +482,7 @@ class TepStore {
             columnVisibility = obj.optStringOrNull("columnVisibility"),
             sidebarWidthDp = if (obj.has("sidebarWidth")) obj.optDouble("sidebarWidth").toFloat() else null,
             windowSceneID = obj.optStringOrNull("windowSceneID"),
+            matchedGeometryID = obj.optStringOrNull("matchedGeometryID"),
             children = existingChildren,
         )
     }

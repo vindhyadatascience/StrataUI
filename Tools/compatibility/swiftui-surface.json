@@ -46,13 +46,19 @@
       "wire_prop": "windowSceneID",
       "gtk_regex": "\\bTepPlatformWindowManager\\b",
       "android_regex": "\\bwindowSceneID\\b",
-      "winui_regex": "\\bWindowSceneID\\b"
+      "winui_regex": "\\bWindowSceneID\\b",
+      "conformance": "scenes"
     },
     {
       "symbol": "DocumentGroup",
       "domain": "App & Scenes",
       "kind": "scene",
-      "core_regex": "struct DocumentGroup\\b"
+      "core_regex": "struct DocumentGroup\\b",
+      "wire_prop": "hostsCommandMenus",
+      "gtk_regex": "\\bhostsCommandMenus\\b",
+      "android_regex": "\\bTepCommandMenuBarItem\\b",
+      "winui_regex": "\\bCreateCommandMenuHost\\b",
+      "conformance": "scenes"
     },
     {
       "symbol": "Window",
@@ -62,13 +68,19 @@
       "wire_prop": "windowSceneID",
       "gtk_regex": "\\bTepPlatformWindowManager\\b",
       "android_regex": "\\bwindowSceneID\\b",
-      "winui_regex": "\\bWindowSceneID\\b"
+      "winui_regex": "\\bWindowSceneID\\b",
+      "conformance": "scenes"
     },
     {
       "symbol": "MenuBarExtra",
       "domain": "App & Scenes",
       "kind": "scene",
-      "core_regex": "struct MenuBarExtra\\b"
+      "core_regex": "struct MenuBarExtra\\b",
+      "wire_prop": "isCommandMenu",
+      "gtk_regex": "\\bisCommandMenu\\b",
+      "android_regex": "\\bcommandMenuRole\\b",
+      "winui_regex": "\\bCommandMenuRole\\b",
+      "conformance": "scenes"
     },
     {
       "symbol": "Commands",
@@ -111,21 +123,24 @@
       "wire_prop": "columnVisibility",
       "gtk_regex": "\\bcolumnVisibility\\b",
       "android_regex": "\\bcolumnVisibility\\b",
-      "winui_regex": "\\bColumnVisibility\\b"
+      "winui_regex": "\\bColumnVisibility\\b",
+      "conformance": "scenes"
     },
     {
       "symbol": "ScenePhase",
       "domain": "App & Scenes",
       "kind": "enum",
       "core_regex": "enum ScenePhase\\b",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "scenes"
     },
     {
       "symbol": "#Preview",
       "domain": "App & Scenes",
       "kind": "macro",
       "core_regex": "macro Preview\\b",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "scenes"
     },
     {
       "symbol": "@State",
@@ -156,111 +171,128 @@
       "domain": "State & Data Flow",
       "kind": "propertyWrapper",
       "core_regex": "struct Bindable<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "gestures"
     },
     {
       "symbol": "@StateObject",
       "domain": "State & Data Flow",
       "kind": "propertyWrapper",
       "core_regex": "struct StateObject<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "stateflow"
     },
     {
       "symbol": "@ObservedObject",
       "domain": "State & Data Flow",
       "kind": "propertyWrapper",
       "core_regex": "struct ObservedObject<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "stateflow"
     },
     {
       "symbol": "@EnvironmentObject",
       "domain": "State & Data Flow",
       "kind": "propertyWrapper",
       "core_regex": "struct EnvironmentObject<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "stateflow"
     },
     {
       "symbol": "@AppStorage",
       "domain": "State & Data Flow",
       "kind": "propertyWrapper",
       "core_regex": "struct AppStorage<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "gestures"
     },
     {
       "symbol": "@SceneStorage",
       "domain": "State & Data Flow",
       "kind": "propertyWrapper",
       "core_regex": "struct SceneStorage<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "stateflow"
     },
     {
       "symbol": "@FocusState",
       "domain": "State & Data Flow",
       "kind": "propertyWrapper",
       "core_regex": "struct FocusState<",
-      "wire_prop": "isFocused"
+      "wire_prop": "isFocused",
+      "conformance": "gestures"
     },
     {
       "symbol": "@FocusedValue",
       "domain": "State & Data Flow",
       "kind": "propertyWrapper",
       "core_regex": "struct FocusedValue<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "stateflow"
     },
     {
       "symbol": "@FocusedBinding",
       "domain": "State & Data Flow",
       "kind": "propertyWrapper",
       "core_regex": "struct FocusedBinding<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "stateflow"
     },
     {
       "symbol": "@Namespace",
       "domain": "State & Data Flow",
       "kind": "propertyWrapper",
-      "core_regex": "struct Namespace\\b"
+      "core_regex": "struct Namespace\\b",
+      "pure_core_l3": true,
+      "conformance": "gestures"
     },
     {
       "symbol": "PreferenceKey",
       "domain": "State & Data Flow",
       "kind": "protocol",
       "core_regex": "protocol PreferenceKey\\b",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "stateflow"
     },
     {
       "symbol": ".task",
       "domain": "State & Data Flow",
       "kind": "modifier",
       "core_regex": "func task\\(",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "gestures"
     },
     {
       "symbol": ".onAppear",
       "domain": "State & Data Flow",
       "kind": "modifier",
       "core_regex": "func onAppear\\(",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "gestures"
     },
     {
       "symbol": ".onDisappear",
       "domain": "State & Data Flow",
       "kind": "modifier",
       "core_regex": "func onDisappear\\(",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "stateflow"
     },
     {
       "symbol": ".onChange",
       "domain": "State & Data Flow",
       "kind": "modifier",
       "core_regex": "func onChange<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "gestures"
     },
     {
       "symbol": ".onReceive",
       "domain": "State & Data Flow",
       "kind": "modifier",
       "core_regex": "func onReceive<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "stateflow"
     },
     {
       "symbol": "VStack",
@@ -339,49 +371,56 @@
       "domain": "Layout & Geometry",
       "kind": "view",
       "core_regex": "struct LazyVStack<",
-      "widget_kind": "vStack"
+      "widget_kind": "vStack",
+      "conformance": "controls"
     },
     {
       "symbol": "LazyHStack",
       "domain": "Layout & Geometry",
       "kind": "view",
       "core_regex": "struct LazyHStack<",
-      "widget_kind": "hStack"
+      "widget_kind": "hStack",
+      "conformance": "containers"
     },
     {
       "symbol": "GeometryReader",
       "domain": "Layout & Geometry",
       "kind": "view",
       "core_regex": "struct GeometryReader<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "drawing"
     },
     {
       "symbol": "Layout",
       "domain": "Layout & Geometry",
       "kind": "protocol",
       "core_regex": "protocol Layout\\b",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "containers"
     },
     {
       "symbol": "AnyLayout",
       "domain": "Layout & Geometry",
       "kind": "struct",
       "core_regex": "struct AnyLayout\\b",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "containers"
     },
     {
       "symbol": "ViewThatFits",
       "domain": "Layout & Geometry",
       "kind": "view",
       "core_regex": "struct ViewThatFits<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "drawing"
     },
     {
       "symbol": "CGAffineTransform",
       "domain": "Layout & Geometry",
       "kind": "struct",
       "core_regex": "struct CGAffineTransform\\b",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "containers"
     },
     {
       "symbol": ".frame",
@@ -429,7 +468,8 @@
       "wire_prop": "aspectRatio",
       "gtk_regex": "\\baspectRatio\\b",
       "android_regex": "\\baspectRatio\\b",
-      "winui_regex": "\\bAspectRatio\\b"
+      "winui_regex": "\\bAspectRatio\\b",
+      "conformance": "drawing"
     },
     {
       "symbol": ".fixedSize",
@@ -439,28 +479,32 @@
       "wire_prop": "fixedSizeHorizontal",
       "gtk_regex": "\\bfixedSizeHorizontal\\b",
       "android_regex": "\\bfixedSizeHorizontal\\b",
-      "winui_regex": "\\bFixedSizeHorizontal\\b"
+      "winui_regex": "\\bFixedSizeHorizontal\\b",
+      "conformance": "drawing"
     },
     {
       "symbol": ".layoutPriority",
       "domain": "Layout & Geometry",
       "kind": "modifier",
       "core_regex": "func layoutPriority\\(",
-      "wire_prop": "layoutPriority"
+      "wire_prop": "layoutPriority",
+      "conformance": "drawing"
     },
     {
       "symbol": ".ignoresSafeArea",
       "domain": "Layout & Geometry",
       "kind": "modifier",
       "core_regex": "func ignoresSafeArea\\(",
-      "wire_prop": "ignoresSafeArea"
+      "wire_prop": "ignoresSafeArea",
+      "conformance": "containers"
     },
     {
       "symbol": ".containerRelativeFrame",
       "domain": "Layout & Geometry",
       "kind": "modifier",
       "core_regex": "func containerRelativeFrame\\(",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "drawing"
     },
     {
       "symbol": "List",
@@ -491,7 +535,8 @@
       "domain": "Structural Containers",
       "kind": "view",
       "core_regex": "struct ScrollViewReader<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "containers"
     },
     {
       "symbol": "Form",
@@ -522,21 +567,24 @@
       "domain": "Structural Containers",
       "kind": "view",
       "core_regex": "struct GroupBox<",
-      "widget_kind": "groupBox"
+      "widget_kind": "groupBox",
+      "conformance": "controls"
     },
     {
       "symbol": "DisclosureGroup",
       "domain": "Structural Containers",
       "kind": "view",
       "core_regex": "struct DisclosureGroup<",
-      "widget_kind": "disclosureGroup"
+      "widget_kind": "disclosureGroup",
+      "conformance": "controls"
     },
     {
       "symbol": "OutlineGroup",
       "domain": "Structural Containers",
       "kind": "view",
       "core_regex": "struct OutlineGroup<",
-      "widget_kind": "disclosureGroup"
+      "widget_kind": "disclosureGroup",
+      "conformance": "containers"
     },
     {
       "symbol": "Table",
@@ -559,14 +607,16 @@
       "domain": "Structural Containers",
       "kind": "view",
       "core_regex": "struct HSplitView<",
-      "widget_kind": "hSplitView"
+      "widget_kind": "hSplitView",
+      "conformance": "containers"
     },
     {
       "symbol": "EditButton / .onDelete / .onMove",
       "domain": "Structural Containers",
       "kind": "view",
       "core_regex": "struct EditButton\\b",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "containers"
     },
     {
       "symbol": "NavigationStack",
@@ -589,7 +639,8 @@
       "domain": "Navigation & Chrome",
       "kind": "view",
       "core_regex": "struct NavigationView<",
-      "widget_kind": "navigationStack"
+      "widget_kind": "navigationStack",
+      "conformance": "containers"
     },
     {
       "symbol": "NavigationLink",
@@ -636,7 +687,8 @@
       "domain": "Navigation & Chrome",
       "kind": "view",
       "core_regex": "struct Tab<",
-      "widget_kind": "tabView"
+      "widget_kind": "tabView",
+      "conformance": "containers"
     },
     {
       "symbol": ".toolbar",
@@ -667,7 +719,8 @@
       "domain": "Navigation & Chrome",
       "kind": "modifier",
       "core_regex": "func inspector<",
-      "widget_kind": "inspector"
+      "widget_kind": "inspector",
+      "conformance": "containers"
     },
     {
       "symbol": ".refreshable",
@@ -677,14 +730,16 @@
       "wire_prop": "gestureKind",
       "gtk_regex": "gestureKind\\s*==\\s*\\\"refresh\\\"",
       "android_regex": "gestureKind\\s*==\\s*\\\"refresh\\\"",
-      "winui_regex": "GestureKind\\s*==\\s*\\\"refresh\\\""
+      "winui_regex": "GestureKind\\s*==\\s*\\\"refresh\\\"",
+      "conformance": "containers"
     },
     {
       "symbol": ".swipeActions",
       "domain": "Navigation & Chrome",
       "kind": "modifier",
       "core_regex": "func swipeActions<",
-      "widget_kind": "swipeActions"
+      "widget_kind": "swipeActions",
+      "conformance": "containers"
     },
     {
       "symbol": ".badge",
@@ -707,7 +762,8 @@
       "domain": "Presentations & Menus",
       "kind": "modifier",
       "core_regex": "func fullScreenCover<",
-      "widget_kind": "sheet"
+      "widget_kind": "sheet",
+      "conformance": "containers"
     },
     {
       "symbol": ".popover",
@@ -754,14 +810,16 @@
       "domain": "Presentations & Menus",
       "kind": "modifier",
       "core_regex": "func fileImporter\\(",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "containers"
     },
     {
       "symbol": "ShareLink",
       "domain": "Presentations & Menus",
       "kind": "view",
       "core_regex": "struct ShareLink\\b",
-      "widget_kind": "button"
+      "widget_kind": "button",
+      "conformance": "containers"
     },
     {
       "symbol": "@Environment(\\.dismiss)",
@@ -824,7 +882,8 @@
       "domain": "Controls & Inputs",
       "kind": "view",
       "core_regex": "struct TextEditor\\b",
-      "widget_kind": "textEditor"
+      "widget_kind": "textEditor",
+      "conformance": "controls"
     },
     {
       "symbol": "Picker",
@@ -839,70 +898,80 @@
       "domain": "Controls & Inputs",
       "kind": "view",
       "core_regex": "struct DatePicker\\b",
-      "widget_kind": "datePicker"
+      "widget_kind": "datePicker",
+      "conformance": "controls"
     },
     {
       "symbol": "ColorPicker",
       "domain": "Controls & Inputs",
       "kind": "view",
       "core_regex": "struct ColorPicker\\b",
-      "widget_kind": "colorPicker"
+      "widget_kind": "colorPicker",
+      "conformance": "controls"
     },
     {
       "symbol": "Slider",
       "domain": "Controls & Inputs",
       "kind": "view",
       "core_regex": "struct Slider\\b",
-      "widget_kind": "slider"
+      "widget_kind": "slider",
+      "conformance": "controls"
     },
     {
       "symbol": "Stepper",
       "domain": "Controls & Inputs",
       "kind": "view",
       "core_regex": "struct Stepper\\b",
-      "widget_kind": "stepper"
+      "widget_kind": "stepper",
+      "conformance": "controls"
     },
     {
       "symbol": "ProgressView",
       "domain": "Controls & Inputs",
       "kind": "view",
       "core_regex": "struct ProgressView\\b",
-      "widget_kind": "progress"
+      "widget_kind": "progress",
+      "conformance": "controls"
     },
     {
       "symbol": "Gauge",
       "domain": "Controls & Inputs",
       "kind": "view",
       "core_regex": "struct Gauge<",
-      "widget_kind": "gauge"
+      "widget_kind": "gauge",
+      "conformance": "controls"
     },
     {
       "symbol": "Link",
       "domain": "Controls & Inputs",
       "kind": "view",
       "core_regex": "struct Link<",
-      "widget_kind": "link"
+      "widget_kind": "link",
+      "conformance": "controls"
     },
     {
       "symbol": "MultiDatePicker",
       "domain": "Controls & Inputs",
       "kind": "view",
       "core_regex": "struct MultiDatePicker\\b",
-      "widget_kind": "datePicker"
+      "widget_kind": "datePicker",
+      "conformance": "scenes"
     },
     {
       "symbol": "PasteButton",
       "domain": "Controls & Inputs",
       "kind": "view",
       "core_regex": "struct PasteButton\\b",
-      "widget_kind": "button"
+      "widget_kind": "button",
+      "conformance": "scenes"
     },
     {
       "symbol": "RenameButton",
       "domain": "Controls & Inputs",
       "kind": "view",
       "core_regex": "struct RenameButton\\b",
-      "widget_kind": "button"
+      "widget_kind": "button",
+      "conformance": "scenes"
     },
     {
       "symbol": "Image",
@@ -917,7 +986,8 @@
       "domain": "Drawing, Media & Animation",
       "kind": "view",
       "core_regex": "struct AsyncImage<",
-      "widget_kind": "image"
+      "widget_kind": "image",
+      "conformance": "scenes"
     },
     {
       "symbol": "Color",
@@ -956,28 +1026,32 @@
       "domain": "Drawing, Media & Animation",
       "kind": "view",
       "core_regex": "struct AngularGradient\\b",
-      "widget_kind": "canvas"
+      "widget_kind": "canvas",
+      "conformance": "drawing"
     },
     {
       "symbol": "MeshGradient",
       "domain": "Drawing, Media & Animation",
       "kind": "view",
       "core_regex": "struct MeshGradient\\b",
-      "widget_kind": "canvas"
+      "widget_kind": "canvas",
+      "conformance": "drawing"
     },
     {
       "symbol": "Canvas / GraphicsContext / Path",
       "domain": "Drawing, Media & Animation",
       "kind": "view",
       "core_regex": "struct Canvas\\b",
-      "widget_kind": "canvas"
+      "widget_kind": "canvas",
+      "conformance": "drawing"
     },
     {
       "symbol": "TimelineView",
       "domain": "Drawing, Media & Animation",
       "kind": "view",
       "core_regex": "struct TimelineView<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "gestures"
     },
     {
       "symbol": "withAnimation / .animation",
@@ -999,26 +1073,36 @@
       "symbol": "PhaseAnimator / KeyframeAnimator",
       "domain": "Drawing, Media & Animation",
       "kind": "view",
-      "core_regex": "struct PhaseAnimator<"
+      "core_regex": "struct PhaseAnimator<",
+      "pure_core_l3": true,
+      "conformance": "scenes"
     },
     {
       "symbol": ".matchedGeometryEffect",
       "domain": "Drawing, Media & Animation",
       "kind": "modifier",
-      "core_regex": "func matchedGeometryEffect<"
+      "core_regex": "func matchedGeometryEffect<",
+      "wire_prop": "matchedGeometryID",
+      "gtk_regex": "\\bmatchedGeometryID\\b",
+      "android_regex": "\\bmatchedGeometryID\\b",
+      "winui_regex": "\\bMatchedGeometryID\\b",
+      "conformance": "gestures"
     },
     {
       "symbol": ".visualEffect / .scrollTransition",
       "domain": "Drawing, Media & Animation",
       "kind": "modifier",
-      "core_regex": "func visualEffect\\("
+      "core_regex": "func visualEffect\\(",
+      "pure_core_l3": true,
+      "conformance": "scenes"
     },
     {
       "symbol": "ImageRenderer",
       "domain": "Drawing, Media & Animation",
       "kind": "class",
       "core_regex": "class ImageRenderer<",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "scenes"
     },
     {
       "symbol": ".font / Font",
@@ -1137,7 +1221,8 @@
       "wire_prop": "toggleStyleName",
       "gtk_regex": "\\btoggleStyleName\\b",
       "android_regex": "\\btoggleStyle\\b",
-      "winui_regex": "\\bToggleStyle\\b"
+      "winui_regex": "\\bToggleStyle\\b",
+      "conformance": "stateflow"
     },
     {
       "symbol": ".progressViewStyle / ProgressViewStyle",
@@ -1145,7 +1230,8 @@
       "kind": "modifier",
       "core_regex": "protocol ProgressViewStyle\\b",
       "wire_prop": "progressViewStyle",
-      "gtk_regex": "progressViewStyleName"
+      "gtk_regex": "progressViewStyleName",
+      "conformance": "controls"
     },
     {
       "symbol": ".tabViewStyle",
@@ -1163,7 +1249,8 @@
       "domain": "Styling & Modifiers",
       "kind": "protocol",
       "core_regex": "protocol ViewModifier\\b",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "stateflow"
     },
     {
       "symbol": "Material (.ultraThinMaterial, etc.)",
@@ -1173,7 +1260,8 @@
       "wire_prop": "backgroundColor",
       "gtk_regex": "\\bmaterial\\b",
       "android_regex": "material.*surface|surfaceContainer|\\\"thinMaterial\\\"|\\\"regularMaterial\\\"",
-      "winui_regex": "\\\"thinMaterial\\\"|AcrylicInAppFillColor"
+      "winui_regex": "\\\"thinMaterial\\\"|AcrylicInAppFillColor",
+      "conformance": "scenes"
     },
     {
       "symbol": ".scaleEffect / .rotationEffect / .offset",
@@ -1183,21 +1271,24 @@
       "wire_prop": "rotationDegrees",
       "gtk_regex": "\\brotationDegrees\\b",
       "android_regex": "\\brotationDegrees\\b",
-      "winui_regex": "\\bRotationDegrees\\b"
+      "winui_regex": "\\bRotationDegrees\\b",
+      "conformance": "drawing"
     },
     {
       "symbol": ".blur / .blendMode / .mask",
       "domain": "Styling & Modifiers",
       "kind": "modifier",
       "core_regex": "func blur\\(",
-      "wire_prop": "blurRadius"
+      "wire_prop": "blurRadius",
+      "conformance": "drawing"
     },
     {
       "symbol": ".glassEffect (Liquid Glass)",
       "domain": "Styling & Modifiers",
       "kind": "modifier",
       "core_regex": "func glassEffect\\(",
-      "wire_prop": "glassEffect"
+      "wire_prop": "glassEffect",
+      "conformance": "drawing"
     },
     {
       "symbol": ".accessibilityLabel / Hint / Value / Hidden",
@@ -1218,7 +1309,8 @@
       "wire_prop": "gestureKind",
       "gtk_regex": "\\btepui_connect_tap_gesture\\b",
       "android_regex": "gestureKind\\s*==\\s*\\\"tap\\\"",
-      "winui_regex": "GestureKind\\s*==\\s*\\\"tap\\\""
+      "winui_regex": "GestureKind\\s*==\\s*\\\"tap\\\"",
+      "conformance": "gestures"
     },
     {
       "symbol": ".onLongPressGesture",
@@ -1228,13 +1320,19 @@
       "wire_prop": "gestureKind",
       "gtk_regex": "\\bhandleNativeLongPress\\b",
       "android_regex": "gestureKind\\s*==\\s*\\\"longPress\\\"",
-      "winui_regex": "GestureKind\\s*==\\s*\\\"longPress\\\""
+      "winui_regex": "GestureKind\\s*==\\s*\\\"longPress\\\"",
+      "conformance": "stateflow"
     },
     {
       "symbol": "DragGesture / MagnificationGesture",
       "domain": "Accessibility, Input & Services",
       "kind": "struct",
-      "core_regex": "struct DragGesture\\b"
+      "core_regex": "struct DragGesture\\b",
+      "wire_prop": "gestureKind",
+      "gtk_regex": "\\btepui_attach_drag_gesture\\b",
+      "android_regex": "\\bdetectDragGestures\\b",
+      "winui_regex": "\\bManipulationDelta\\b",
+      "conformance": "gestures"
     },
     {
       "symbol": ".onHover",
@@ -1244,7 +1342,8 @@
       "wire_prop": "gestureKind",
       "gtk_regex": "\\btepui_attach_hover_controller\\b",
       "android_regex": "\\bonHoverChanged\\b",
-      "winui_regex": "\\bSendHoverChanged\\b"
+      "winui_regex": "\\bSendHoverChanged\\b",
+      "conformance": "gestures"
     },
     {
       "symbol": ".onKeyPress / KeyPress",
@@ -1254,7 +1353,8 @@
       "wire_prop": "keyboardShortcut",
       "gtk_regex": "\\bhandleNativeKeyPress\\b",
       "android_regex": "\\bonKeyPress\\b|\\bkeyPress\\b",
-      "winui_regex": "\\bSendKeyPress\\b|\\bonKeyPress\\b"
+      "winui_regex": "\\bSendKeyPress\\b|\\bonKeyPress\\b",
+      "conformance": "stateflow"
     },
     {
       "symbol": ".keyboardShortcut",
@@ -1283,28 +1383,32 @@
       "wire_prop": "helpText",
       "gtk_regex": "\\bgtk_widget_set_tooltip_text\\b",
       "android_regex": "\\bTooltipBox\\b|\\btooltipText\\b|\\bhelpText\\b",
-      "winui_regex": "\\bToolTipService\\.SetToolTip\\b"
+      "winui_regex": "\\bToolTipService\\.SetToolTip\\b",
+      "conformance": "controls"
     },
     {
       "symbol": ".disabled",
       "domain": "Accessibility, Input & Services",
       "kind": "modifier",
       "core_regex": "func disabled\\(",
-      "wire_prop": "isDisabled"
+      "wire_prop": "isDisabled",
+      "conformance": "controls"
     },
     {
       "symbol": ".onSubmit",
       "domain": "Accessibility, Input & Services",
       "kind": "modifier",
       "core_regex": "func onSubmit\\(",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "stateflow"
     },
     {
       "symbol": "@Environment(\\.openURL)",
       "domain": "Accessibility, Input & Services",
       "kind": "environment",
       "core_regex": "var openURL: OpenURLAction",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "stateflow"
     },
     {
       "symbol": "@Environment(\\.colorScheme)",
@@ -1319,21 +1423,24 @@
       "domain": "Accessibility, Input & Services",
       "kind": "environment",
       "core_regex": "var layoutDirection: LayoutDirection",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "stateflow"
     },
     {
       "symbol": "Asset Catalog (.xcassets)",
       "domain": "Accessibility, Input & Services",
       "kind": "service",
       "core_regex": "enum TepAssetCatalog\\b",
-      "pure_core_l3": true
+      "pure_core_l3": true,
+      "conformance": "scenes"
     },
     {
       "symbol": "NativeRepresentable Escape Hatch",
       "domain": "Accessibility, Input & Services",
       "kind": "protocol",
       "core_regex": "protocol TepNativeViewRepresentable\\b",
-      "widget_kind": "nativeHost"
+      "widget_kind": "nativeHost",
+      "conformance": "scenes"
     }
   ]
 }

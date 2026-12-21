@@ -200,6 +200,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var tableSelectionMode: String?
     public var isBold: Bool?
     public var isItalic: Bool?
+    public var isMonospacedDigit: Bool?
     public var lineLimit: Int?
     public var lineSpacing: Double?
     public var textAlignment: TextAlignment?
@@ -247,6 +248,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
     public var sidebarWidth: Double?
     /// Scene identifier for an auxiliary `Window(id:)` / `Settings` presentation.
     public var windowSceneID: String?
+    /// Shared geometry transition group identifier from `.matchedGeometryEffect(id:in:)`.
+    public var matchedGeometryID: String?
 
     public init() {}
 }
@@ -258,6 +261,46 @@ public struct WidgetDescriptor: Equatable, Hashable, Sendable {
     public init(kind: WidgetKind, properties: WidgetProperties = WidgetProperties()) {
         self.kind = kind
         self.properties = properties
+    }
+}
+
+/// Structured pointer/touch gesture event delivered by native backends (GTK4, WinUI 3, Android)
+/// for `DragGesture`, `MagnificationGesture`, and `MagnifyGesture`.
+public struct GestureEvent: Equatable, Hashable, Sendable {
+    public enum Kind: String, Equatable, Hashable, Sendable {
+        case drag
+        case magnification
+    }
+
+    public enum Phase: String, Equatable, Hashable, Sendable {
+        case changed
+        case ended
+    }
+
+    public var kind: Kind
+    public var phase: Phase
+    public var startX: Double
+    public var startY: Double
+    public var x: Double
+    public var y: Double
+    public var scale: Double
+
+    nonisolated public init(
+        kind: Kind,
+        phase: Phase,
+        startX: Double = 0,
+        startY: Double = 0,
+        x: Double = 0,
+        y: Double = 0,
+        scale: Double = 1.0
+    ) {
+        self.kind = kind
+        self.phase = phase
+        self.startX = startX
+        self.startY = startY
+        self.x = x
+        self.y = y
+        self.scale = scale
     }
 }
 
@@ -287,6 +330,7 @@ public protocol DesktopBackend: AnyObject {
     func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle)
     func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle)
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle)
+    func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle)
     /// The host reports the laid-out size of a `.onGeometryChange` host (gestureKind "geometry").
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle)
 
@@ -305,6 +349,7 @@ public extension DesktopBackend {
     func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {}
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {}
+    func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {}
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {}
 }
 

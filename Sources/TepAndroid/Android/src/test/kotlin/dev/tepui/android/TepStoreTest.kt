@@ -571,8 +571,8 @@ class TepStoreTest {
         assertTrue("Dark background must be dark", bg.resolve(dark).luminance() < 0.2f)
 
         val secondaryBg = store.nodes[43L]!!.fillColor!!
-        assertEquals(light.surfaceVariant, secondaryBg.resolve(light))
-        assertEquals(dark.surfaceVariant, secondaryBg.resolve(dark))
+        assertEquals(light.surfaceContainerLow, secondaryBg.resolve(light))
+        assertEquals(dark.surfaceContainerLow, secondaryBg.resolve(dark))
         assertTrue("Dark secondary background must be dark", secondaryBg.resolve(dark).luminance() < 0.25f)
 
         val material = store.nodes[44L]!!.fillColor!!

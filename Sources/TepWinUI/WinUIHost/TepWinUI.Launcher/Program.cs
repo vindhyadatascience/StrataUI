@@ -93,6 +93,17 @@ public sealed class GenericTepApp : TepWinUIApplication
         _manifest = manifest;
     }
 
+    protected override string NativeLibraryName
+    {
+        get
+        {
+            var dllPath = Path.IsPathRooted(_manifest.DllName)
+                ? _manifest.DllName
+                : Path.Combine(AppContext.BaseDirectory, _manifest.DllName);
+            return File.Exists(dllPath) ? dllPath : _manifest.DllName;
+        }
+    }
+
     protected override void OnTepLaunched(LaunchActivatedEventArgs args)
     {
         var sessionId = CreateSwiftSession();
@@ -108,10 +119,7 @@ public sealed class GenericTepApp : TepWinUIApplication
 
     private ulong CreateSwiftSession()
     {
-        var dllPath = Path.IsPathRooted(_manifest.DllName)
-            ? _manifest.DllName
-            : Path.Combine(AppContext.BaseDirectory, _manifest.DllName);
-        var lib = NativeLibrary.Load(File.Exists(dllPath) ? dllPath : _manifest.DllName);
+        var lib = TepWinUI.Core.TepWinUINativeBridge.Preload(NativeLibraryName);
 
         string[] candidates =
         [

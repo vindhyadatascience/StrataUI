@@ -61,6 +61,34 @@ public final class Reconciler {
         }
     }
 
+    /// Dynamically updates `@Environment(\.viewportSize)` along with adaptive horizontal/vertical
+    /// size classes and `TepPlatformWindowBridge.shared.frame` whenever the host window resizes,
+    /// keeping `GeometryReader`, `.containerRelativeFrame`, and `AdaptiveShell` in sync without
+    /// losing `@State`.
+    public func setViewportSize(_ size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let horizontal: UserInterfaceSizeClass = size.width < 600 ? .compact : .regular
+        let vertical: UserInterfaceSizeClass = size.height < 500 ? .compact : .regular
+        let sizeChanged = abs(rootEnvironment.viewportSize.width - size.width) > 0.5
+            || abs(rootEnvironment.viewportSize.height - size.height) > 0.5
+        let classChanged = rootEnvironment.horizontalSizeClass != horizontal
+            || rootEnvironment.verticalSizeClass != vertical
+        guard sizeChanged || classChanged else { return }
+
+        rootEnvironment.viewportSize = size
+        rootEnvironment.horizontalSizeClass = horizontal
+        rootEnvironment.verticalSizeClass = vertical
+        var frame = TepPlatformWindowBridge.shared.frame
+        frame.size = size
+        TepPlatformWindowBridge.shared.frame = frame
+
+        if let rootNode {
+            rootNode.environment = rootEnvironment
+            rootNode.markDirty()
+            flushIfNeeded()
+        }
+    }
+
     /// Mounts a root SwiftUI view onto the backend, creating its live native widget tree.
     public func mount<V: View>(_ rootView: V) {
         if let existing = rootNode {
@@ -68,6 +96,8 @@ public final class Reconciler {
             rootNode = nil
         }
         renderPassCount += 1
+        let prevFlushing = isFlushing
+        isFlushing = true
         let node = reconcile(
             view: rootView,
             existing: nil,
@@ -78,12 +108,18 @@ public final class Reconciler {
         )
         rootNode = node
         syncRootWidget()
+        isFlushing = prevFlushing
+        if !isFlushing {
+            flushIfNeeded()
+        }
     }
 
     /// Updates the mounted root view with a new view value, preserving state and live widgets
     /// wherever structural identity matches.
     public func update<V: View>(_ rootView: V) {
         renderPassCount += 1
+        let prevFlushing = isFlushing
+        isFlushing = true
         let node = reconcile(
             view: rootView,
             existing: rootNode,
@@ -94,6 +130,10 @@ public final class Reconciler {
         )
         rootNode = node
         syncRootWidget()
+        isFlushing = prevFlushing
+        if !isFlushing {
+            flushIfNeeded()
+        }
     }
 
     /// Tears down the entire live tree and destroys all native widgets.
@@ -275,6 +315,17 @@ public final class Reconciler {
             }
         }
 
+        node.reevaluateSelf = { [weak self, weak node] in
+            guard let self, let node else { return }
+            self.reconcileComposite(
+                view: view,
+                node: node,
+                environment: node.environment,
+                modifiers: modifiers
+            )
+            self.propagateChildAttachmentUpward(from: node)
+        }
+
         let childIdentity = node.identity.appending(.slot(0))
         let existingChild = node.childrenByIdentity[childIdentity]
 
@@ -288,17 +339,6 @@ public final class Reconciler {
         )
 
         replaceChildren(of: node, with: [childNode])
-
-        node.reevaluateSelf = { [weak self, weak node] in
-            guard let self, let node else { return }
-            self.reconcileComposite(
-                view: view,
-                node: node,
-                environment: node.environment,
-                modifiers: modifiers
-            )
-            self.propagateChildAttachmentUpward(from: node)
-        }
     }
 
     /// A `ViewModifier` is evaluated like a composite view: its `@State`, `@Environment` and
@@ -391,6 +431,7 @@ public final class Reconciler {
         longPress: (@MainActor () -> Void)? = nil,
         keyPress: (@MainActor (KeyPressEvent) -> KeyPressResult)? = nil,
         dropReceived: (@MainActor ([String]) -> Bool)? = nil,
+        gestureEvent: (@MainActor (GestureEvent) -> Void)? = nil,
         geometryChanged: (@MainActor (CGSize) -> Void)? = nil
     ) -> WidgetHandle {
         let handle: WidgetHandle
@@ -416,6 +457,7 @@ public final class Reconciler {
         backend.setLongPress(longPress, for: handle)
         backend.setKeyPress(keyPress, for: handle)
         backend.setDropReceived(dropReceived, for: handle)
+        backend.setGestureEvent(gestureEvent, for: handle)
         backend.setGeometryChanged(geometryChanged, for: handle)
         return handle
     }
@@ -526,6 +568,7 @@ public struct ModifierContext {
     public var onSubmit: (@MainActor () -> Void)?
     public var isBold: Bool?
     public var isItalic: Bool?
+    public var isMonospacedDigit: Bool?
     public var lineLimit: Int?
     public var lineSpacing: Double?
     public var textAlignment: TextAlignment?
@@ -565,6 +608,7 @@ public struct ModifierContext {
     public var blurRadius: Double?
     public var glassEffect: Bool?
     public var sidebarWidth: Double?
+    public var matchedGeometryID: String?
 
     public init() {}
 
@@ -599,6 +643,7 @@ public struct ModifierContext {
         if let isFocused { properties.isFocused = isFocused }
         if let isBold { properties.isBold = isBold }
         if let isItalic { properties.isItalic = isItalic }
+        if let isMonospacedDigit { properties.isMonospacedDigit = isMonospacedDigit }
         if let lineLimit { properties.lineLimit = lineLimit }
         if let lineSpacing { properties.lineSpacing = lineSpacing }
         if let textAlignment { properties.textAlignment = textAlignment }
@@ -638,5 +683,6 @@ public struct ModifierContext {
         if let blurRadius { properties.blurRadius = blurRadius }
         if let glassEffect { properties.glassEffect = glassEffect }
         if let sidebarWidth { properties.sidebarWidth = sidebarWidth }
+        if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
     }
 }

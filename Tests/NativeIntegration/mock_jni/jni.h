@@ -10,6 +10,7 @@
 
 typedef int32_t jint;
 typedef int64_t jlong;
+typedef double jdouble;
 typedef uint8_t jboolean;
 typedef void *jobject;
 typedef char *jstring;

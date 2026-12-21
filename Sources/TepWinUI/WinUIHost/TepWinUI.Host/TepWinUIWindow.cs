@@ -54,6 +54,15 @@ public sealed class TepWinUIWindow : Window
         // The host re-resolves theme brushes it has applied (dividers, secondary text, fills).
         RootHost.ActualThemeChanged += (sender, _) => Renderer.ApplyTheme(sender.ActualTheme);
         RootHost.Loaded += (_, _) => Renderer.ApplyTheme(RootHost.ActualTheme);
+        // Report live window dimensions into Swift (@Environment(\.viewportSize) & size classes).
+        RootHost.SizeChanged += (_, e) => _nativeBridge?.SetViewportSize(e.NewSize.Width, e.NewSize.Height);
+        RootHost.Loaded += (_, _) =>
+        {
+            if (RootHost.ActualWidth > 0 && RootHost.ActualHeight > 0)
+            {
+                _nativeBridge?.SetViewportSize(RootHost.ActualWidth, RootHost.ActualHeight);
+            }
+        };
 
         Content = RootHost;
         AttachRootElement(Renderer.CurrentRootElement);

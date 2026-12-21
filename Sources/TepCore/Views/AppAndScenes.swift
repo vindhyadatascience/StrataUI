@@ -181,6 +181,13 @@ public struct InspectorCommands: Commands {
     public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
 }
 
+public struct ImportFromDevicesCommands: Commands {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+    nonisolated public init() {}
+    public func asCommandDescriptors() -> [CommandMenuDescriptor] { [] }
+}
+
 public struct CommandDescriptorCommands: Commands {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -849,10 +856,10 @@ extension TupleScene: _SceneContentProvider {
 }
 
 @MainActor
-private protocol _PrimaryWindowScene {}
+protocol _PrimaryWindowScene {}
 
 @MainActor
-private protocol _SceneTitleProvider {
+protocol _SceneTitleProvider {
     func _extractPrimarySceneTitle() -> String?
 }
 

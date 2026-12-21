@@ -116,6 +116,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let columnVisibility: String?
     public let sidebarWidth: Double?
     public let windowSceneID: String?
+    public let matchedGeometryID: String?
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
@@ -360,6 +361,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.columnVisibility = p.columnVisibility
         self.sidebarWidth = p.sidebarWidth
         self.windowSceneID = p.windowSceneID
+        self.matchedGeometryID = p.matchedGeometryID
     }
 
     static func wireAlignment(_ a: HorizontalAlignment) -> String {
@@ -445,6 +447,10 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case longPress
         /// Hardware key press event on a .onKeyPress host (`textValue` = wire key name, `intValue` = EventModifiers rawValue).
         case keyPress
+        /// Pointer/touch drag gesture event (`textValue` = "changed"/"ended", startX/startY/x/y).
+        case drag
+        /// Pinch/scale magnification gesture event (`textValue` = "changed"/"ended", scale).
+        case magnification
         /// A .onGeometryChange host was laid out (`doubleValue` = width, `heightValue` = height).
         case sizeChanged
     }
@@ -456,6 +462,11 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let doubleValue: Double?
     public let intValue: Int?
     public let textValues: [String]?
+    public let startX: Double?
+    public let startY: Double?
+    public let x: Double?
+    public let y: Double?
+    public let scale: Double?
     public let heightValue: Double?
 
     public init(
@@ -466,6 +477,11 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         doubleValue: Double? = nil,
         intValue: Int? = nil,
         textValues: [String]? = nil,
+        startX: Double? = nil,
+        startY: Double? = nil,
+        x: Double? = nil,
+        y: Double? = nil,
+        scale: Double? = nil,
         heightValue: Double? = nil
     ) {
         self.textValues = textValues
@@ -476,5 +492,10 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         self.textValue = textValue
         self.doubleValue = doubleValue
         self.intValue = intValue
+        self.startX = startX
+        self.startY = startY
+        self.x = x
+        self.y = y
+        self.scale = scale
     }
 }

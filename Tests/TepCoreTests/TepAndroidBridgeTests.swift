@@ -968,6 +968,72 @@ struct TepAndroidBridgeTests {
         #expect(confirmBtn.title == "Confirm")
     }
 
+    @Test("tepui_android_set_viewport_size syncs live GeometryReader viewport dimensions")
+    func viewportSizeUpdatesGeometryReaderLive() throws {
+        struct ViewportProbe: View {
+            var body: some View {
+                GeometryReader { proxy in
+                    Text("VP:\(Int(proxy.size.width))x\(Int(proxy.size.height))")
+                }
+                .frame(height: 28)
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            ViewportProbe()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        if let initialPtr = tepui_android_drain_batch(sessionID) {
+            tepui_android_string_free(initialPtr)
+        }
+
+        let resizedPtr = try #require(tepui_android_set_viewport_size(sessionID, 412, 915))
+        let resizedJSON = String(cString: resizedPtr)
+        tepui_android_string_free(resizedPtr)
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(resizedJSON.utf8))
+        #expect(batch.mutations.contains { $0.widget?.text == "VP:412x28" })
+    }
+
+    @Test("Harmony Wave 3: Font.TextStyle, FontWeight, font.italic() & monospacedDigit serialize on Android wire (strata-nhz)")
+    func harmonyWave3TypographyWireSerialization() throws {
+        struct TypeScreen: View {
+            var body: some View {
+                VStack {
+                    Text("Display")
+                        .font(.largeTitle)
+                    Text("Counter")
+                        .font(.headline.italic())
+                        .monospacedDigit()
+                    Text("Light Caption")
+                        .font(.caption.weight(.light))
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession { TypeScreen() }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let rawPtr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: rawPtr)
+        tepui_android_string_free(rawPtr)
+
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let texts = batch.mutations.compactMap(\.widget).filter { $0.kind == "text" }
+
+        let display = try #require(texts.first { $0.text == "Display" })
+        #expect(display.fontTextStyle == "largeTitle")
+
+        let counter = try #require(texts.first { $0.text == "Counter" })
+        #expect(counter.fontTextStyle == "headline")
+        #expect(counter.isItalic == true)
+        #expect(counter.isMonospacedDigit == true)
+
+        let caption = try #require(texts.first { $0.text == "Light Caption" })
+        #expect(caption.fontTextStyle == "caption")
+        #expect(caption.fontWeight == "light")
+    }
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through TepAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {

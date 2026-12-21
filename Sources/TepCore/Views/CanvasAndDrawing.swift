@@ -731,10 +731,20 @@ public struct Canvas: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let size = CGSize(
-            width: modifiers.frame?.width ?? modifiers.frame?.idealWidth ?? 300,
-            height: modifiers.frame?.height ?? modifiers.frame?.idealHeight ?? 200
-        )
+        let resolvedWidth: Double = {
+            if let w = modifiers.frame?.width ?? modifiers.frame?.idealWidth { return w }
+            if modifiers.frame?.maxWidth == .infinity { return max(1, Double(environment.viewportSize.width)) }
+            if let maxW = modifiers.frame?.maxWidth, maxW.isFinite { return maxW }
+            if let minW = modifiers.frame?.minWidth { return minW }
+            return 300
+        }()
+        let resolvedHeight: Double = {
+            if let h = modifiers.frame?.height ?? modifiers.frame?.idealHeight { return h }
+            if let maxH = modifiers.frame?.maxHeight, maxH.isFinite { return maxH }
+            if let minH = modifiers.frame?.minHeight { return minH }
+            return 200
+        }()
+        let size = CGSize(width: resolvedWidth, height: resolvedHeight)
         var context = GraphicsContext()
         renderer(&context, size)
 

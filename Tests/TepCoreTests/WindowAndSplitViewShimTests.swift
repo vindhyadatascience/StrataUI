@@ -394,4 +394,239 @@ struct WindowAndSplitViewShimTests {
         #expect(firstDescriptor(of: .navigationSplitView, in: backend)?.properties.columnVisibility == "all")
     }
     #endif
+
+    // MARK: - WinUI Viewport Resize, openURL, Clipboard & Remaining L1->L3 Promotions
+
+    @Test("Reconciler.setViewportSize and TepWinUISessionRegistry sync size classes, openURL, and clipboard host commands")
+    func winUIVersionViewportAndHostCommands() throws {
+        TepPlatformWindowManager.shared.reset()
+        TepPlatformWindowBridge.shared.reset()
+        defer {
+            TepPlatformWindowManager.shared.reset()
+            TepPlatformWindowBridge.shared.reset()
+            TepPlatformURLOpener.handler = nil
+        }
+
+        struct ResponsiveView: View {
+            @Environment(\.horizontalSizeClass) var hClass
+            @Environment(\.viewportSize) var vp
+            @Environment(\.openURL) var openURL
+            @Environment(\.clipboard) var clipboard
+            var body: some View {
+                VStack {
+                    Text("\(hClass == .compact ? "compact" : "regular")-\(Int(vp.width))x\(Int(vp.height))")
+                    Button("Go") { openURL(URL(string: "https://example.com")!) }
+                    Button("Copy") { clipboard.setString("copied-on-winui") }
+                }
+            }
+        }
+
+        TepWinUISessionRegistry.shared.installMultiWindowHooks()
+        let sid = TepWinUISessionRegistry.shared.createSession {
+            ResponsiveView()
+        }
+        defer { TepWinUISessionRegistry.shared.destroySession(id: sid) }
+
+        _ = TepWinUISessionRegistry.shared.drainBatchJSON(sessionID: sid)
+        let compactDiff = TepWinUISessionRegistry.shared.setViewportSizeJSON(sessionID: sid, width: 480, height: 700) ?? ""
+        #expect(compactDiff.contains("compact-480x700"))
+        #expect(TepPlatformWindowBridge.shared.frame.size.width == 480)
+
+        let regularDiff = TepWinUISessionRegistry.shared.setViewportSizeJSON(sessionID: sid, width: 1200, height: 800) ?? ""
+        #expect(regularDiff.contains("regular-1200x800"))
+
+        // Enqueue openURL & clipboard host commands
+        TepWinUISessionRegistry.shared.enqueueOpenURL(URL(string: "https://example.com/docs")!)
+        let urlCmd = TepWinUISessionRegistry.shared.popWindowCommandJSON() ?? ""
+        #expect(urlCmd.contains("\"action\":\"openURL\""))
+        #expect(urlCmd.contains("https:\\/\\/example.com\\/docs") || urlCmd.contains("https://example.com/docs"))
+
+        TepWinUISessionRegistry.shared.enqueueClipboardCopy("win-clip-42")
+        let clipCmd = TepWinUISessionRegistry.shared.popWindowCommandJSON() ?? ""
+        #expect(clipCmd.contains("\"action\":\"copyClipboard\""))
+        #expect(clipCmd.contains("win-clip-42"))
+    }
+
+    struct NamespaceAndVisualEffectView: View {
+        @Namespace private var heroNS
+        @State var tick = 0
+        var body: some View {
+            VStack {
+                Text("Hero \(tick)")
+                    .matchedGeometryEffect(id: "badge", in: heroNS)
+                    .visualEffect { content, proxy in
+                        content
+                            .opacity(proxy.size.width > 500 ? 0.85 : 0.5)
+                            .scaleEffect(1.25)
+                            .offset(x: 10, y: -4)
+                            .blur(radius: 2)
+                    }
+                Button("Tick") { tick += 1 }
+            }
+        }
+    }
+
+    @Test("@Namespace persists ID across re-renders, .matchedGeometryEffect wires ID, and .visualEffect applies live transforms")
+    func namespaceMatchedGeometryAndVisualEffect() {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.setViewportSize(CGSize(width: 900, height: 600))
+        reconciler.mount(NamespaceAndVisualEffectView())
+
+        let firstHero = backend.widgets.values.first { $0.descriptor.kind == .text && ($0.descriptor.properties.text?.hasPrefix("Hero") ?? false) }?.descriptor
+        let firstID = firstHero?.properties.matchedGeometryID
+        #expect(firstID != nil)
+        #expect(firstID?.hasSuffix(":badge") == true)
+        #expect(firstHero?.properties.opacity == 0.85)
+        #expect(firstHero?.properties.scaleX == 1.25)
+        #expect(firstHero?.properties.offsetX == 10)
+        #expect(firstHero?.properties.offsetY == -4)
+        #expect(firstHero?.properties.blurRadius == 2)
+
+        // Mutate @State and confirm @Namespace keeps the exact same stable UUID across re-renders!
+        let tickBtn = buttonHandle(titled: "Tick", in: backend)!
+        backend.tap(tickBtn)
+        let secondHero = backend.widgets.values.first { $0.descriptor.kind == .text && $0.descriptor.properties.text == "Hero 1" }?.descriptor
+        #expect(secondHero?.properties.matchedGeometryID == firstID)
+    }
+
+    struct SampleTextDocument: FileDocument {
+        static let readableContentTypes: [UTType] = [.plainText]
+        var text: String
+        init(text: String = "Initial Doc") { self.text = text }
+        init(configuration: ReadConfiguration) throws {
+            self.text = configuration.file.regularFileContents.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        }
+        func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+            FileWrapper(regularFileWithContents: Data(text.utf8))
+        }
+    }
+
+    struct DocAndMenuBarApp: App {
+        var body: some Scene {
+            DocumentGroup(newDocument: { SampleTextDocument() }) { config in
+                Text(config.document.text)
+            }
+            MenuBarExtra("Status", systemImage: "star.fill") {
+                Button("Quick Ping") {}
+            }
+        }
+    }
+
+    @Test("DocumentGroup mounts editor with File Open/Save commands and MenuBarExtra mounts as live command menu")
+    func documentGroupAndMenuBarExtraScenes() {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(app: DocAndMenuBarApp())
+
+        #expect(hasText("Initial Doc", in: backend))
+        #expect(buttonHandle(titled: "Open...", in: backend) != nil)
+        #expect(buttonHandle(titled: "Save", in: backend) != nil)
+        #expect(buttonHandle(titled: "Quick Ping", in: backend) != nil)
+        #expect(descriptors(in: backend).contains { $0.kind == .menu && $0.properties.title == "Status" && $0.properties.isCommandMenu == true })
+    }
+
+    @Test("PhaseAnimator advances phases on trigger change")
+    func phaseAnimatorAdvancesOnTrigger() {
+        struct TriggeredPhaseView: View {
+            @State var trigger = 0
+            var body: some View {
+                VStack {
+                    PhaseAnimator(["idle", "pulse", "settle"], trigger: trigger) { phase in
+                        Text("Phase: \(phase)")
+                    }
+                    Button("Go") { trigger += 1 }
+                }
+            }
+        }
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(TriggeredPhaseView())
+
+        #expect(hasText("Phase: idle", in: backend))
+        let goBtn = buttonHandle(titled: "Go", in: backend)!
+        backend.tap(goBtn)
+        #expect(hasText("Phase: pulse", in: backend))
+    }
+
+    // MARK: - Live DragGesture, MagnificationGesture / MagnifyGesture & @GestureState
+
+    @Test("DragGesture updates @GestureState live, resets on end, and commits @State via .onEnded")
+    func dragGestureWithGestureStateAndCallbacks() {
+        struct DraggableCard: View {
+            @GestureState private var liveDX: CGFloat = 0
+            @State private var committedDX: CGFloat = 0
+
+            var body: some View {
+                Text("dx=\(Int(committedDX + liveDX)) live=\(Int(liveDX))")
+                    .gesture(
+                        DragGesture()
+                            .updating($liveDX) { value, state, _ in
+                                state = value.translation.width
+                            }
+                            .onEnded { value in
+                                committedDX += value.translation.width
+                            }
+                    )
+            }
+        }
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(DraggableCard())
+
+        let dragHost = backend.widgets.first { $0.value.descriptor.kind == .group && $0.value.descriptor.properties.gestureKind == "drag" }?.key
+        #expect(dragHost != nil)
+        #expect(hasText("dx=0 live=0", in: backend))
+
+        // Mid-drag: @GestureState liveDX updates & re-renders immediately
+        backend.sendGestureEvent(dragHost!, event: GestureEvent(kind: .drag, phase: .changed, startX: 10, startY: 10, x: 55, y: 20))
+        #expect(hasText("dx=45 live=45", in: backend))
+
+        // Drag end: @GestureState resets to 0 while @State commits +45
+        backend.sendGestureEvent(dragHost!, event: GestureEvent(kind: .drag, phase: .ended, startX: 10, startY: 10, x: 55, y: 20))
+        #expect(hasText("dx=45 live=0", in: backend))
+    }
+
+    @Test("MagnificationGesture & MagnifyGesture dispatch across WinUI 3 and Android Compose inbound JSON events")
+    func magnificationAndDragInboundWireEvents() throws {
+        struct ZoomableCanvas: View {
+            @State var zoomPercent = 100
+            var body: some View {
+                Text("Zoom \(zoomPercent)%")
+                    .gesture(
+                        MagnificationGesture()
+                            .onChanged { scale in
+                                zoomPercent = Int((Double(scale) * 100.0).rounded())
+                            }
+                    )
+            }
+        }
+
+        let winuiBackend = WinUI3Backend()
+        let winuiRec = Reconciler(backend: winuiBackend)
+        winuiRec.mount(ZoomableCanvas())
+        let winuiBatch = String(data: try winuiBackend.drainEncodedBatchJSON(), encoding: .utf8) ?? ""
+        #expect(winuiBatch.contains("\"gestureKind\":\"magnification\""))
+
+        let winuiZoomHandle = winuiBackend.currentRoot!
+        let winuiZoomJSON = Data("{\"type\":\"magnification\",\"handle\":\(winuiZoomHandle.rawValue),\"textValue\":\"changed\",\"scale\":1.75}".utf8)
+        try winuiBackend.applyInboundEventJSON(winuiZoomJSON)
+        winuiRec.flushIfNeeded()
+        let winuiDiff = String(data: try winuiBackend.drainEncodedBatchJSON(), encoding: .utf8) ?? ""
+        #expect(winuiDiff.contains("Zoom 175%"))
+
+        let androidBackend = ComposeBackend()
+        let androidRec = Reconciler(backend: androidBackend)
+        androidRec.mount(ZoomableCanvas())
+        _ = try androidBackend.drainEncodedBatchJSON()
+        let androidZoomHandle = androidBackend.currentRoot!
+        let androidZoomJSON = Data("{\"type\":\"magnification\",\"handle\":\(androidZoomHandle.rawValue),\"textValue\":\"changed\",\"scale\":2.25}".utf8)
+        try androidBackend.applyInboundEventJSON(androidZoomJSON)
+        androidRec.flushIfNeeded()
+        let androidDiff = String(data: try androidBackend.drainEncodedBatchJSON(), encoding: .utf8) ?? ""
+        #expect(androidDiff.contains("Zoom 225%"))
+        #expect(ImportFromDevicesCommands().asCommandDescriptors().isEmpty)
+    }
 }

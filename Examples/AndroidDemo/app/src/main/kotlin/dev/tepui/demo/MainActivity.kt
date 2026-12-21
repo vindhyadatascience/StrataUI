@@ -14,16 +14,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Menu as MenuIcon
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -72,6 +76,12 @@ internal val TepDemoScenarios = listOf(
     DemoScenario("Table", "Virtualized 1,000-row sortable multi-column Table", "tepui_demo_create_android_table_session"),
     DemoScenario("Drop-In SwiftUI", "Unmodified `import SwiftUI` DropInSampleView", "tepui_demo_create_android_dropin_session"),
     DemoScenario("Modern SwiftUI", "Chained fill+stroke, lineSpacing, Optional & iOS 18 sections", "tepui_demo_create_android_modern_session"),
+    DemoScenario("Controls", "Slider, Stepper, ProgressView styles, Gauge, Pickers, GroupBox & DisclosureGroup", "tepui_demo_create_android_controls_session"),
+    DemoScenario("Drawing & Effects", "Canvas, Radial/Angular/Mesh gradients, glass, blur & layout modifiers", "tepui_demo_create_android_drawing_session"),
+    DemoScenario("Gestures & Lifecycle", "Drag, Magnification, Tap, @Observable, @Namespace, @FocusState & TimelineView", "tepui_demo_create_android_gestures_session"),
+    DemoScenario("State & Data Flow", "@StateObject, @ObservedObject, @EnvironmentObject, @SceneStorage, @FocusedValue & ToggleStyle", "tepui_demo_create_android_stateflow_session"),
+    DemoScenario("Containers & Splits", "HSplitView/VSplitView, OutlineGroup, AnyLayout, Inspector, FullScreenCover & TabSection", "tepui_demo_create_android_containers_session"),
+    DemoScenario("Scenes & Media", "Window, Settings, DocumentGroup, MenuBarExtra, MultiDatePicker, AsyncImage & Animators", "tepui_demo_create_android_scenes_session"),
 )
 
 internal const val DefaultDemoSessionFactory = "tepui_demo_create_android_showcase_session"
@@ -155,9 +165,7 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .safeDrawingPadding(),
+                        modifier = Modifier.fillMaxSize(),
                     ) {
                         val activeBridge = sessionViewModel.bridge
                         if (activeBridge != null) {
@@ -169,20 +177,18 @@ class MainActivity : ComponentActivity() {
                         }
 
                         if (!explicitSessionMode) {
-                            SmallFloatingActionButton(
+                            ExtendedFloatingActionButton(
                                 onClick = { showScenarioSheet = true },
+                                icon = { Icon(Icons.Rounded.MenuIcon, contentDescription = null) },
+                                text = { Text("Demos") },
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
-                                    .padding(end = 16.dp, bottom = 84.dp),
+                                    .navigationBarsPadding()
+                                    .imePadding()
+                                    .padding(end = 16.dp, bottom = 80.dp),
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            ) {
-                                Text(
-                                    text = "Demos",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(horizontal = 10.dp),
-                                )
-                            }
+                            )
                         }
 
                         if (showScenarioSheet) {

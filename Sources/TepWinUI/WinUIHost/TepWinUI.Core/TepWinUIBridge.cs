@@ -1,7 +1,20 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace TepWinUI.Core;
+
+public sealed record TepWinUIHostCommand(
+    [property: JsonPropertyName("action")] string Action,
+    [property: JsonPropertyName("id")] string? Id = null,
+    [property: JsonPropertyName("title")] string? Title = null,
+    [property: JsonPropertyName("kind")] string? Kind = null,
+    [property: JsonPropertyName("sessionID")] ulong? SessionId = null,
+    [property: JsonPropertyName("width")] double? Width = null,
+    [property: JsonPropertyName("height")] double? Height = null,
+    [property: JsonPropertyName("url")] string? Url = null,
+    [property: JsonPropertyName("clipboardText")] string? ClipboardText = null
+);
 
 public interface ITepWinUIEventSink
 {
@@ -15,6 +28,8 @@ public interface ITepWinUIEventSink
     void SendHoverChanged(ulong handle, bool isHovered) { }
     void SendLongPress(ulong handle) { }
     void SendKeyPress(ulong handle, string key, int modifiers = 0) { }
+    void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
+    void SendMagnification(ulong handle, string phase, double scale) { }
     void SendSizeChanged(ulong handle, double width, double height) { }
 }
 
@@ -43,6 +58,12 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     private WakeupCallbackDelegate? _pinnedWakeupDelegate;
     private bool _disposed;
 
+    private static nint _preloadedHandle;
+    private static bool _resolverInstalled;
+
+    /// <summary>Raised on the UI thread when Swift emits a host command (open/dismiss window, openURL, copyClipboard).</summary>
+    public event Action<TepWinUIHostCommand>? HostCommandReceived;
+
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void WakeupCallbackDelegate(nint userdata);
 
@@ -54,11 +75,34 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
 
     /// <summary>
     /// Loads the native Tep library on the calling thread, which must be the WinUI UI thread.
+    /// Pass a custom DLL name or absolute path (e.g. <c>"MyApp.dll"</c>) to redirect all
+    /// <c>TepApp</c> P/Invoke calls to that library via <see cref="NativeLibrary.SetDllImportResolver"/>.
     /// Safe to call more than once; it only matters that the first load happens on the UI thread.
     /// </summary>
-    public static void Preload()
+    public static nint Preload(string? nativeLibraryPathOrName = null)
     {
-        NativeLibrary.Load(NativeLib, typeof(TepWinUINativeBridge).Assembly, searchPath: null);
+        if (_preloadedHandle != nint.Zero)
+        {
+            return _preloadedHandle;
+        }
+
+        var target = string.IsNullOrWhiteSpace(nativeLibraryPathOrName) ? NativeLib : nativeLibraryPathOrName;
+        _preloadedHandle = NativeLibrary.Load(target, typeof(TepWinUINativeBridge).Assembly, searchPath: null);
+
+        if (!_resolverInstalled)
+        {
+            _resolverInstalled = true;
+            NativeLibrary.SetDllImportResolver(typeof(TepWinUINativeBridge).Assembly, (libraryName, assembly, searchPath) =>
+            {
+                if (libraryName == NativeLib && _preloadedHandle != nint.Zero)
+                {
+                    return _preloadedHandle;
+                }
+                return NativeLibrary.TryLoad(libraryName, assembly, searchPath, out var h) ? h : nint.Zero;
+            });
+        }
+
+        return _preloadedHandle;
     }
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
@@ -77,6 +121,9 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     private static extern nint tepui_winui_set_color_scheme(ulong sessionId, int isDark);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint tepui_winui_set_viewport_size(ulong sessionId, double width, double height);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void tepui_winui_destroy_session(ulong sessionId);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
@@ -87,6 +134,12 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         WakeupCallbackDelegate? callback,
         nint userdata
     );
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_enable_multi_window();
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint tepui_winui_pop_window_command();
 
     public void SyncInitialTree()
     {
@@ -114,6 +167,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         {
             _store.ApplyMutationBatchJson(json);
         }
+        DrainHostCommands();
     }
 
     /// <summary>
@@ -128,6 +182,67 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         if (diffJson is not null)
         {
             _store.ApplyMutationBatchJson(diffJson);
+        }
+        DrainHostCommands();
+    }
+
+    /// <summary>
+    /// Syncs the WinUI window's viewport size into Swift's `@Environment(\.viewportSize)`
+    /// and adaptive size classes, applying any resulting widget mutations.
+    /// </summary>
+    public void SetViewportSize(double width, double height)
+    {
+        if (_disposed || double.IsNaN(width) || double.IsNaN(height) || width <= 0 || height <= 0) return;
+        VerifyThread();
+        try
+        {
+            var diffJson = ConsumeOwnedUtf8(tepui_winui_set_viewport_size(_sessionId, width, height));
+            if (diffJson is not null)
+            {
+                _store.ApplyMutationBatchJson(diffJson);
+            }
+            DrainHostCommands();
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // Older Swift DLLs without tepui_winui_set_viewport_size gracefully ignore resize sync.
+        }
+    }
+
+    /// <summary>Enables Swift multi-window, openURL, and clipboard host commands.</summary>
+    public void EnableMultiWindow()
+    {
+        if (_disposed) return;
+        VerifyThread();
+        try
+        {
+            tepui_winui_enable_multi_window();
+        }
+        catch (EntryPointNotFoundException)
+        {
+        }
+    }
+
+    /// <summary>Drains queued Swift host commands (open/dismiss window, openURL, copyClipboard).</summary>
+    public void DrainHostCommands()
+    {
+        if (_disposed || HostCommandReceived is null) return;
+        VerifyThread();
+        try
+        {
+            while (true)
+            {
+                var cmdJson = ConsumeOwnedUtf8(tepui_winui_pop_window_command());
+                if (cmdJson is null) break;
+                var cmd = JsonSerializer.Deserialize<TepWinUIHostCommand>(cmdJson);
+                if (cmd is not null)
+                {
+                    HostCommandReceived.Invoke(cmd);
+                }
+            }
+        }
+        catch (EntryPointNotFoundException)
+        {
         }
     }
 
@@ -185,6 +300,14 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     public void SendKeyPress(ulong handle, string key, int modifiers = 0) =>
         Dispatch(new { type = "keyPress", handle, textValue = key, intValue = modifiers });
 
+    /// <summary>Drag gesture update/end fired on a DragGesture host.</summary>
+    public void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) =>
+        Dispatch(new { type = "drag", handle, textValue = phase, startX, startY, x, y });
+
+    /// <summary>Pinch/scale magnification gesture update/end fired on a MagnificationGesture host.</summary>
+    public void SendMagnification(ulong handle, string phase, double scale) =>
+        Dispatch(new { type = "magnification", handle, textValue = phase, scale });
+
     /// <summary>A .onGeometryChange host was laid out at a new size.</summary>
     public void SendSizeChanged(ulong handle, double width, double height) =>
         Dispatch(new { type = "sizeChanged", handle, doubleValue = width, heightValue = height });
@@ -199,6 +322,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         {
             _store.ApplyMutationBatchJson(diffJson);
         }
+        DrainHostCommands();
     }
 
     private void VerifyThread()

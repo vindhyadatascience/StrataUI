@@ -110,6 +110,7 @@ public final class ComposeBackend: TepBackend {
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
+    private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
 
     public init() {}
 
@@ -140,6 +141,7 @@ public final class ComposeBackend: TepBackend {
         hoverHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
+        gestureHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
     }
 
@@ -191,6 +193,10 @@ public final class ComposeBackend: TepBackend {
 
     public func setKeyPress(_ handler: (@MainActor (KeyPressEvent) -> KeyPressResult)?, for handle: WidgetHandle) {
         keyPressHandlers[handle] = handler
+    }
+
+    public func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {
+        gestureHandlers[handle] = handler
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
@@ -258,6 +264,10 @@ public final class ComposeBackend: TepBackend {
     @discardableResult
     public func dispatchKeyPress(handle: WidgetHandle, event: KeyPressEvent) -> KeyPressResult {
         keyPressHandlers[handle]?(event) ?? .ignored
+    }
+
+    public func dispatchGestureEvent(handle: WidgetHandle, event: GestureEvent) {
+        gestureHandlers[handle]?(event)
     }
 
     public var currentRoot: WidgetHandle? {

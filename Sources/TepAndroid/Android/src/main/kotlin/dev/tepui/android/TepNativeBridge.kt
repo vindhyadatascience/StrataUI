@@ -16,7 +16,10 @@ interface TepEventBridge {
     fun onHoverChanged(handle: Long, isHovering: Boolean) {}
     fun onLongPress(handle: Long) {}
     fun onKeyPress(handle: Long, key: String, modifiers: Int = 0) {}
+    fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {}
+    fun onMagnification(handle: Long, phase: String, scale: Double) {}
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
+    fun setViewportSize(widthDp: Double, heightDp: Double) {}
 }
 
 /**
@@ -72,6 +75,7 @@ class TepJniBridge(
     external fun nativeDispatchEvent(sessionId: Long, eventJson: String): String?
     external fun nativeSetColorScheme(sessionId: Long, isDark: Boolean): String?
     external fun nativeSetSizeClass(sessionId: Long, horizontalRegular: Boolean, verticalRegular: Boolean): String?
+    external fun nativeSetViewportSize(sessionId: Long, width: Double, height: Double): String?
     external fun nativeDestroySession(sessionId: Long)
     external fun nativeSetWakeupCallback(callback: Runnable?)
 
@@ -106,6 +110,10 @@ class TepJniBridge(
      */
     override fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {
         nativeSetSizeClass(sessionId, horizontalRegular, verticalRegular)?.let(store::applyMutationBatchJson)
+    }
+
+    override fun setViewportSize(widthDp: Double, heightDp: Double) {
+        nativeSetViewportSize(sessionId, widthDp, heightDp)?.let(store::applyMutationBatchJson)
     }
 
     /**
@@ -167,6 +175,29 @@ class TepJniBridge(
                 .put("handle", handle)
                 .put("textValue", key)
                 .put("intValue", modifiers),
+        )
+    }
+
+    override fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {
+        sendEvent(
+            JSONObject()
+                .put("type", "drag")
+                .put("handle", handle)
+                .put("textValue", phase)
+                .put("startX", startX)
+                .put("startY", startY)
+                .put("x", x)
+                .put("y", y),
+        )
+    }
+
+    override fun onMagnification(handle: Long, phase: String, scale: Double) {
+        sendEvent(
+            JSONObject()
+                .put("type", "magnification")
+                .put("handle", handle)
+                .put("textValue", phase)
+                .put("scale", scale),
         )
     }
 

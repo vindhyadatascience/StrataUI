@@ -432,3 +432,223 @@ public extension View {
         )
     }
 }
+
+// MARK: - MagnificationGesture & Live Gesture Dispatch (DragGesture, MagnifyGesture, MagnificationGesture)
+
+/// Classic SwiftUI pinch-to-zoom gesture (`Value == CGFloat`), complementing `MagnifyGesture`.
+public struct MagnificationGesture: Gesture, Equatable, Hashable, Sendable {
+    public typealias Value = CGFloat
+
+    public var minimumScaleDelta: CGFloat
+
+    nonisolated public init(minimumScaleDelta: CGFloat = 0.01) {
+        self.minimumScaleDelta = minimumScaleDelta
+    }
+}
+
+@MainActor
+protocol _GestureDispatchable {
+    var _wireGestureKind: String { get }
+    func _dispatchGestureEvent(_ event: GestureEvent)
+}
+
+@MainActor
+private func _makeGestureValue<V>(for type: V.Type, from event: GestureEvent) -> V? {
+    if type == DragGesture.Value.self, event.kind == .drag {
+        let v = DragGesture.Value(
+            location: CGPoint(x: CGFloat(event.x), y: CGFloat(event.y)),
+            startLocation: CGPoint(x: CGFloat(event.startX), y: CGFloat(event.startY))
+        )
+        return v as? V
+    }
+    if type == MagnifyGesture.Value.self, event.kind == .magnification {
+        let v = MagnifyGesture.Value(
+            magnification: CGFloat(event.scale),
+            startLocation: CGPoint(x: CGFloat(event.startX), y: CGFloat(event.startY))
+        )
+        return v as? V
+    }
+    if type == CGFloat.self, event.kind == .magnification {
+        return CGFloat(event.scale) as? V
+    }
+    if type == Void.self {
+        return () as? V
+    }
+    if type == Bool.self {
+        return true as? V
+    }
+    if type == SpatialTapGesture.Value.self {
+        return SpatialTapGesture.Value(location: CGPoint(x: CGFloat(event.x), y: CGFloat(event.y))) as? V
+    }
+    return nil
+}
+
+extension DragGesture: _GestureDispatchable {
+    var _wireGestureKind: String { "drag" }
+    func _dispatchGestureEvent(_ event: GestureEvent) {}
+}
+
+extension MagnifyGesture: _GestureDispatchable {
+    var _wireGestureKind: String { "magnification" }
+    func _dispatchGestureEvent(_ event: GestureEvent) {}
+}
+
+extension MagnificationGesture: _GestureDispatchable {
+    var _wireGestureKind: String { "magnification" }
+    func _dispatchGestureEvent(_ event: GestureEvent) {}
+}
+
+extension TapGesture: _GestureDispatchable {
+    var _wireGestureKind: String { "tap" }
+    func _dispatchGestureEvent(_ event: GestureEvent) {}
+}
+
+extension LongPressGesture: _GestureDispatchable {
+    var _wireGestureKind: String { "longPress" }
+    func _dispatchGestureEvent(_ event: GestureEvent) {}
+}
+
+extension SpatialTapGesture: _GestureDispatchable {
+    var _wireGestureKind: String { "tap" }
+    func _dispatchGestureEvent(_ event: GestureEvent) {}
+}
+
+extension RotateGesture: _GestureDispatchable {
+    var _wireGestureKind: String { "magnification" }
+    func _dispatchGestureEvent(_ event: GestureEvent) {}
+}
+
+extension GestureCallbackWrapper: _GestureDispatchable {
+    var _wireGestureKind: String {
+        (base as? any _GestureDispatchable)?._wireGestureKind ?? "drag"
+    }
+
+    func _dispatchGestureEvent(_ event: GestureEvent) {
+        if let inner = base as? any _GestureDispatchable {
+            inner._dispatchGestureEvent(event)
+        }
+        guard let value = _makeGestureValue(for: Base.Value.self, from: event) else { return }
+        switch event.phase {
+        case .changed:
+            onChangedHandler?(value)
+        case .ended:
+            onEndedHandler?(value)
+        }
+    }
+}
+
+extension GestureStateGesture: _GestureDispatchable {
+    var _wireGestureKind: String {
+        (base as? any _GestureDispatchable)?._wireGestureKind ?? "drag"
+    }
+
+    func _dispatchGestureEvent(_ event: GestureEvent) {
+        if let inner = base as? any _GestureDispatchable {
+            inner._dispatchGestureEvent(event)
+        }
+        guard let value = _makeGestureValue(for: Base.Value.self, from: event) else { return }
+        switch event.phase {
+        case .changed:
+            _applyUpdate(value)
+        case .ended:
+            _resetState()
+        }
+    }
+}
+
+extension SimultaneousGesture: _GestureDispatchable {
+    var _wireGestureKind: String {
+        (first as? any _GestureDispatchable)?._wireGestureKind
+            ?? (second as? any _GestureDispatchable)?._wireGestureKind
+            ?? "drag"
+    }
+
+    func _dispatchGestureEvent(_ event: GestureEvent) {
+        (first as? any _GestureDispatchable)?._dispatchGestureEvent(event)
+        (second as? any _GestureDispatchable)?._dispatchGestureEvent(event)
+    }
+}
+
+extension SequenceGesture: _GestureDispatchable {
+    var _wireGestureKind: String {
+        (first as? any _GestureDispatchable)?._wireGestureKind ?? "drag"
+    }
+
+    func _dispatchGestureEvent(_ event: GestureEvent) {
+        (first as? any _GestureDispatchable)?._dispatchGestureEvent(event)
+        (second as? any _GestureDispatchable)?._dispatchGestureEvent(event)
+    }
+}
+
+extension ExclusiveGesture: _GestureDispatchable {
+    var _wireGestureKind: String {
+        (first as? any _GestureDispatchable)?._wireGestureKind ?? "drag"
+    }
+
+    func _dispatchGestureEvent(_ event: GestureEvent) {
+        (first as? any _GestureDispatchable)?._dispatchGestureEvent(event)
+        (second as? any _GestureDispatchable)?._dispatchGestureEvent(event)
+    }
+}
+
+@MainActor
+private final class _GestureDispatchBox {
+    let dispatchable: any _GestureDispatchable
+    init(_ dispatchable: any _GestureDispatchable) {
+        self.dispatchable = dispatchable
+    }
+}
+
+/// Reconcilable wrapper produced by `.gesture(_:)`, `.simultaneousGesture(_:)`, and
+/// `.highPriorityGesture(_:)`, attaching live `DragGesture`, `MagnificationGesture`,
+/// `MagnifyGesture`, `TapGesture`, and `LongPressGesture` dispatch onto a native `.group` host.
+public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) let content: Content
+    nonisolated(unsafe) let gesture: G
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let box = (gesture as? any _GestureDispatchable).map(_GestureDispatchBox.init)
+        let wireKind = box?.dispatchable._wireGestureKind ?? "drag"
+        var props = WidgetProperties()
+        props.gestureKind = wireKind
+        modifiers.applying(to: &props, environment: environment)
+
+        let disabled = props.isDisabled ?? false
+        let tapHandler: (@MainActor () -> Void)? = (!disabled && wireKind == "tap") ? { @MainActor in
+            box?.dispatchable._dispatchGestureEvent(GestureEvent(kind: .drag, phase: .ended))
+        } : nil
+        let longPressHandler: (@MainActor () -> Void)? = (!disabled && wireKind == "longPress") ? { @MainActor in
+            box?.dispatchable._dispatchGestureEvent(GestureEvent(kind: .drag, phase: .ended))
+        } : nil
+        let gestureHandler: (@MainActor (GestureEvent) -> Void)? = !disabled ? { @MainActor event in
+            box?.dispatchable._dispatchGestureEvent(event)
+        } : nil
+
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .group, properties: props),
+            action: tapHandler,
+            longPress: longPressHandler,
+            gestureEvent: gestureHandler
+        )
+
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        reconciler.attachChildren([childNode], to: node)
+    }
+}

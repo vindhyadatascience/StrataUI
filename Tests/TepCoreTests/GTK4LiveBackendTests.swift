@@ -10,7 +10,7 @@ struct GTK4LiveBackendTests {
     @Test("GTK4StyleRenderer emits scoped CSS for font, foreground, and background modifiers")
     func cssRuleGeneration() {
         var props = WidgetProperties()
-        props.font = Font.title.monospaced()
+        props.font = Font.system(size: 28, weight: .semibold, design: .monospaced)
         props.foregroundColor = .blue
         props.backgroundColor = .white
         props.borderColor = .orange
@@ -38,6 +38,20 @@ struct GTK4LiveBackendTests {
         #expect(css.contains("border-radius: 8px;"))
         #expect(css.contains("box-shadow: 1px 2px 4px rgba("))
         #expect(css.contains("background-image: linear-gradient("))
+
+        // Semantic Font.TextStyle uses native libadwaita CSS classes instead of hardcoded Apple pt sizes
+        var semanticFontProps = WidgetProperties()
+        semanticFontProps.font = Font.title.monospaced()
+        semanticFontProps.isMonospacedDigit = true
+        semanticFontProps.foregroundColor = .secondary
+        let adwClasses = GTK4StyleRenderer.adwaitaCSSClasses(for: semanticFontProps, kind: .text)
+        #expect(adwClasses.contains("title-2"))
+        #expect(adwClasses.contains("monospace"))
+        #expect(adwClasses.contains("numeric"))
+        #expect(adwClasses.contains("dimmed"))
+        let semanticCSS = GTK4StyleRenderer.cssRules(for: semanticFontProps, handle: handle, kind: .text)
+        #expect(!semanticCSS.contains("font-size:"))
+        #expect(!semanticCSS.contains("color: alpha(@window_fg_color"))
 
         // Unstyled widget produces no CSS override so native Adwaita theme applies untouched
         let emptyCSS = GTK4StyleRenderer.cssRules(for: WidgetProperties(), handle: handle)
@@ -68,6 +82,7 @@ struct GTK4LiveBackendTests {
         #expect(GTK4StyleRenderer.cssColor(.secondary) == "alpha(@window_fg_color, 0.55)")
         #expect(GTK4StyleRenderer.cssColor(.tertiary) == "alpha(@window_fg_color, 0.38)")
         #expect(GTK4StyleRenderer.cssColor(.accentColor) == "@accent_color")
+        #expect(GTK4StyleRenderer.cssColor(.accentColor, role: .background) == "@accent_bg_color")
         #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().resolvedColorValue!) == "@window_bg_color")
         #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().secondary.resolvedColorValue!) == "@view_bg_color")
         #expect(GTK4StyleRenderer.cssColor(BackgroundStyle().tertiary.resolvedColorValue!) == "@card_bg_color")
@@ -83,7 +98,7 @@ struct GTK4LiveBackendTests {
         cardProps.borderColor = SeparatorShapeStyle().resolvedColorValue
         cardProps.borderWidth = 1
         let css = GTK4StyleRenderer.cssRules(for: cardProps, handle: WidgetHandle(rawValue: 99))
-        #expect(css.contains("color: alpha(@window_fg_color, 0.55);"))
+        #expect(GTK4StyleRenderer.adwaitaCSSClasses(for: cardProps).contains("dimmed"))
         #expect(css.contains("background-color: @view_bg_color;"))
         #expect(css.contains("border: 1px solid @borders;"))
 
@@ -111,7 +126,9 @@ struct GTK4LiveBackendTests {
         var tintedProps = WidgetProperties()
         tintedProps.tintColor = .orange
         let tintCSS = GTK4StyleRenderer.cssRules(for: tintedProps, handle: WidgetHandle(rawValue: 102))
+        #expect(tintCSS.contains("--accent-bg-color: rgba("))
         #expect(tintCSS.contains(".tepui-w-102:checked"))
+        #expect(tintCSS.contains(".tepui-w-102 switch:checked"))
         #expect(tintCSS.contains("background-color: rgba("))
 
         #expect(GTK4StyleRenderer.animationDurationMs(for: Animation.easeInOut(duration: 0.4).name) == 400)
@@ -395,7 +412,8 @@ struct GTK4LiveBackendTests {
         let gaugeHandle = controls[3]
         let canvasHandle = controls[4]
 
-        #expect(backend.liveWidgetTypeName(for: pickerHandle) == "GtkDropDown")
+        #expect(backend.liveWidgetTypeName(for: pickerHandle) == "GtkBox")
+        #expect(backend.livePickerControlTypeName(for: pickerHandle) == "GtkDropDown")
         #expect(backend.liveWidgetTypeName(for: progressHandle) == "GtkProgressBar")
         #expect(backend.liveWidgetTypeName(for: gaugeHandle) == "GtkLevelBar")
         #expect(backend.liveWidgetTypeName(for: canvasHandle) == "GtkDrawingArea")
@@ -1484,7 +1502,7 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveWidgetTypeName(for: picture) == "GtkPicture")
         #expect(backend.liveImageHasTexture(for: picture) == true)
         #expect(backend.liveImageContentFit(for: picture) == "cover")
-        #expect(backend.liveWidgetTypeName(for: editor) == "GtkTextView")
+        #expect(backend.liveWidgetTypeName(for: editor) == "GtkScrolledWindow")
         #expect(backend.liveTextEditorText(for: editor) == "Initial")
         #expect(backend.liveStepperValue(for: stepper) == 2.0)
         #expect(backend.liveDisclosureExpanded(for: disclosure) == false)
@@ -2027,7 +2045,8 @@ struct GTK4LiveBackendTests {
         #expect(abs(translated.x - 10) < 1e-6 && abs(translated.y - 2) < 1e-6)
 
         // 3. Standard Commands structs (Apple FocusCookbook)
-        #expect(SidebarCommands().asCommandDescriptors().isEmpty)
+        #expect(SidebarCommands().asCommandDescriptors().first?.title == "View")
+        #expect(SidebarCommands().asCommandDescriptors().first?.items.first?.title == "Toggle Sidebar")
         #expect(TextEditingCommands().asCommandDescriptors().isEmpty)
         #expect(TextFormattingCommands().asCommandDescriptors().isEmpty)
         #expect(ToolbarCommands().asCommandDescriptors().isEmpty)
@@ -2178,6 +2197,156 @@ struct GTK4LiveBackendTests {
         }
         #expect(dirLabel != nil)
         #expect(backend.liveLabelText(for: dirLabel!) == "Dir: RTL Focused: N Data: 0")
+    }
+
+    @Test("Harmony Wave 1: NavigationStack + toolbar unify into AdwToolbarView with single hoisted AdwHeaderBar (strata-5x6)")
+    func liveGTK4UnifiedAdwToolbarViewAndHoisting() {
+        struct UnifiedChromeView: View {
+            var body: some View {
+                NavigationStack {
+                    VStack(alignment: .leading) {
+                        Text("Headline")
+                            .font(.title)
+                            .monospacedDigit()
+                        Text("Subtitle")
+                            .foregroundStyle(.secondary)
+                    }
+                    .navigationTitle("Unified")
+                    .toolbar {
+                        ToolbarItem(placement: .navigation) {
+                            Button("Lead") {}
+                        }
+                        ToolbarItem(placement: .primaryAction) {
+                            Button("Save") {}
+                        }
+                        ToolbarItem(placement: .bottomBar) {
+                            Button("Archive") {}
+                        }
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(UnifiedChromeView())
+
+        let root = backend.currentRoot!
+        let navStack = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .navigationStack
+        }
+        let toolbar = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .toolbar
+        }
+        #expect(navStack != nil)
+        #expect(toolbar != nil)
+        if let navStack {
+            #expect(backend.liveWidgetTypeName(for: navStack) == "AdwToolbarView")
+            #expect(backend.liveNavStackTitle(for: navStack) == "Unified")
+        }
+        if let toolbar {
+            #expect(backend.liveWidgetTypeName(for: toolbar) == "AdwToolbarView")
+            #expect(backend.liveToolbarHasTopBar(for: toolbar) == true)
+            let counts = backend.liveToolbarTopSlotCounts(for: toolbar)
+            #expect(counts?.leading == 1)
+            #expect(counts?.trailing == 1)
+            #expect(backend.liveToolbarBottomCount(for: toolbar) == 1)
+        }
+    }
+
+    @Test("Harmony Wave 2: AdwPreferencesGroup, AdwViewSwitcher, AdwOverlaySplitView, AdwToggleGroup, compact DatePicker, SecureField peek & verified Adwaita icons (strata-pus)")
+    func liveGTK4HarmonyWave2NativeContainersAndControls() {
+        struct Wave2View: View {
+            @State private var selectedTab = 0
+            @State private var showInspector = true
+            @State private var secret = ""
+            @State private var mode = "a"
+            @State private var when = Date(timeIntervalSince1970: 1_766_275_200)
+            @State private var notes = "Hello Wave 2"
+            @State private var expanded = true
+
+            var body: some View {
+                VStack {
+                    TabView(selection: $selectedTab) {
+                        Form {
+                            Section("General") {
+                                SecureField("API Token", text: $secret)
+                                Picker("Mode", selection: $mode) {
+                                    Text("Alpha").tag("a")
+                                    Text("Beta").tag("b")
+                                }
+                                .pickerStyle(.segmented)
+                                DatePicker("Meeting", selection: $when, displayedComponents: [.date, .hourAndMinute])
+                                GroupBox {
+                                    TextEditor(text: $notes)
+                                } label: {
+                                    Text("Custom Header")
+                                }
+                                DisclosureGroup(isExpanded: $expanded) {
+                                    Text("Revealed Body")
+                                } label: {
+                                    Text("Custom Disclosure")
+                                }
+                            }
+                        }
+                        .tabItem { Label("Settings", systemImage: "gear") }
+                        .badge(3)
+                        .tag(0)
+
+                        Text("Second Tab")
+                            .tabItem { Label("Inbox", systemImage: "tray") }
+                            .tag(1)
+                    }
+                    .tabViewStyle(.tabBarOnly)
+                    .inspector(isPresented: $showInspector) {
+                        Text("Inspector Panel")
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Wave2View())
+
+        let root = backend.currentRoot!
+        let form = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .form }
+        let section = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .section }
+        let tabView = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .tabView }
+        let inspector = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .inspector }
+        let secure = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .secureField }
+        let picker = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .picker }
+        let datePicker = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .datePicker }
+        let groupBox = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .groupBox }
+
+        #expect(form != nil)
+        #expect(backend.liveWidgetTypeName(for: form!) == "GtkScrolledWindow")
+        #expect(section != nil)
+        #expect(backend.liveWidgetTypeName(for: section!) == "AdwPreferencesGroup")
+        #expect(backend.livePreferencesGroupTitle(for: section!) == "General")
+        #expect(tabView != nil)
+        #expect(backend.liveTabViewInnerTypeName(for: tabView!) == "AdwViewSwitcher")
+        #expect(inspector != nil)
+        #expect(backend.liveWidgetTypeName(for: inspector!) == "AdwOverlaySplitView")
+        #expect(backend.liveInspectorShown(for: inspector!) == true)
+        #expect(secure != nil)
+        #expect(backend.livePasswordHasPeekIcon(for: secure!) == true)
+        #expect(picker != nil)
+        let pickerType = backend.livePickerControlTypeName(for: picker!)
+        #expect(pickerType == "AdwToggleGroup" || pickerType == "GtkBox")
+        #expect(datePicker != nil)
+        #expect(backend.liveDatePickerButtonLabel(for: datePicker!)?.contains(":") == true)
+        #expect(groupBox != nil)
+        #expect(backend.liveWidgetTypeName(for: groupBox!) == "GtkBox")
+
+        // Verified Adwaita icon fallbacks never return image-missing-symbolic
+        for sf in ["tray", "fork.knife", "cup.and.saucer", "birthday.cake", "gear", "heart"] {
+            let resolved = GTK4AdwaitaBackend.freedesktopIconName(for: sf)
+            #expect(resolved != "image-missing-symbolic")
+            #expect(!resolved.isEmpty)
+        }
     }
 
     private func findFirstWidget(
