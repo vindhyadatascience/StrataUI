@@ -168,7 +168,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     {
         if (_disposed) return;
         VerifyThread();
-        var started = TimingTrace.Start();
+        var started = TimingTrace.Begin("drain");
         var json = ConsumeOwnedUtf8(tepui_winui_drain_batch(_sessionId));
         var drained = TimingTrace.Start();
         if (json is not null)
@@ -342,9 +342,10 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         if (_disposed) return;
         VerifyThread();
         var eventJson = JsonSerializer.Serialize(payload);
-        var started = TimingTrace.Start();
+        var started = TimingTrace.Begin(eventJson);
         var diffJson = ConsumeOwnedUtf8(tepui_winui_dispatch_event(_sessionId, eventJson));
         var dispatched = TimingTrace.Start();
+        TimingTrace.Mark($"returned {diffJson?.Length ?? 0}");
         if (diffJson is not null)
         {
             _store.ApplyMutationBatchJson(diffJson);

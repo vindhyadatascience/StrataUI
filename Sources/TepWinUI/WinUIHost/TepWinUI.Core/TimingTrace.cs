@@ -27,6 +27,29 @@ public static class TimingTrace
 
     public static long Start() => Path is null ? 0 : Stopwatch.GetTimestamp();
 
+    /// <summary>
+    /// With TEPUI_TRACE_MS=0, also logs each Swift call as it starts, so a call that never
+    /// returns (a hang) shows up as a begin line with no matching end line.
+    /// </summary>
+    public static void Mark(string label)
+    {
+        if (Path is null || ThresholdMs > 0) return;
+        try { File.AppendAllText(Path, $"{DateTime.Now:HH:mm:ss.fff} {label}{Environment.NewLine}"); }
+        catch (IOException) { }
+    }
+
+    public static long Begin(string label)
+    {
+        if (Path is null) return 0;
+        if (ThresholdMs <= 0)
+        {
+            if (label.Length > 160) label = label[..160];
+            try { File.AppendAllText(Path, $"{DateTime.Now:HH:mm:ss.fff} begin {label}{Environment.NewLine}"); }
+            catch (IOException) { }
+        }
+        return Stopwatch.GetTimestamp();
+    }
+
     /// <summary>Logs <paramref name="label"/> when the Swift call (started → returned) plus the apply (returned → now) is slow.</summary>
     public static void Report(string label, long started, long returned, int batchLength)
     {
