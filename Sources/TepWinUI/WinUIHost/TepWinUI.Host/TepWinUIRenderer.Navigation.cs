@@ -139,14 +139,24 @@ public sealed partial class TepWinUIRenderer
                 {
                     // Depth 1: a column that is itself a NavigationStack draws its own title row.
                     var children = node.SafeChildren;
-                    var sidebarTitle = children.Count > 0 ? FindNavigationTitle(children[0], 1) : null;
+                    // Columns by role when the split names them: the header belongs to the detail
+                    // (a content column beside it is narrower than the header, which spans both).
+                    var roles = node.SplitColumns?.Split('+');
+                    ulong? ColumnHandle(string role, int fallback)
+                    {
+                        var index = roles is null ? fallback : Array.IndexOf(roles, role);
+                        return index >= 0 && index < children.Count ? children[index] : null;
+                    }
+                    var sidebarHandle = ColumnHandle("sidebar", 0);
+                    var detailHandle = ColumnHandle("detail", 1);
+                    var sidebarTitle = sidebarHandle is ulong sidebarColumn ? FindNavigationTitle(sidebarColumn, 1) : null;
                     nav.PaneHeader = sidebarTitle is null ? null : new TextBlock
                     {
                         Text = sidebarTitle,
                         Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
                         Margin = new Thickness(12, 8, 12, 8),
                     };
-                    var detailTitle = children.Count > 1 ? FindNavigationTitle(children[1], 1) : null;
+                    var detailTitle = detailHandle is ulong detailColumn && detailHandle != sidebarHandle ? FindNavigationTitle(detailColumn, 1) : null;
                     nav.Header = detailTitle;
                     nav.AlwaysShowHeader = detailTitle is not null;
                     break;

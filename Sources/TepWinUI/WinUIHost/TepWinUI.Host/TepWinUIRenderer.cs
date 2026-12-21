@@ -392,6 +392,14 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void ApplyChildAlignment(TepWinUIWidgetNode parent, IReadOnlyList<ulong> childHandles)
     {
+        // A button's label is offered the button's size: one that takes all the width (or
+        // height) fills the button, as in SwiftUI, instead of sitting centered at its own size.
+        if (parent.Kind is "button" or "navigationLink" && childHandles.Count > 0 &&
+            TryGetContentElement(parent.Handle, out var labelHostElement) && labelHostElement is ContentControl labelHost)
+        {
+            labelHost.HorizontalContentAlignment = IsGreedy(childHandles[0], horizontal: true) ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+            labelHost.VerticalContentAlignment = IsGreedy(childHandles[0], horizontal: false) ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+        }
         var wraps = parent.Kind is "group" or "searchBar" || IsPresentationKind(parent.Kind); // child fills the wrapper
         // A split view's columns center their content like a window, unless it takes all the space.
         var alignX = parent.Kind is "vStack" or "zStack" or "window" or "navigationSplitView" || wraps;
