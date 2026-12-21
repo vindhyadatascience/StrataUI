@@ -355,8 +355,11 @@ public sealed partial class TepWinUIRenderer
             _navigationHeaders.Remove(stale);
         }
 
+        var liveSplits = new HashSet<NavigationView>();
         foreach (var node in _store.Nodes.Values)
         {
+            if (node.Kind == "navigationSplitView" && TryGetContentElement(node.Handle, out var splitElement) && splitElement is NavigationView liveSplit)
+                liveSplits.Add(liveSplit);
             switch (node.Kind)
             {
                 case "navigationStack" when _navigationHeaders.TryGetValue(node.Handle, out var header):
@@ -396,17 +399,31 @@ public sealed partial class TepWinUIRenderer
                         PlaceSplitDetailTitle(nav, _splitContentHosts[nav], detailTitleRow, detailTitle);
                         detailTitle = null;
                     }
+                    else if (_splitBarTitles.TryGetValue(nav, out var barTitle) && barTitle.Parent is Panel barOwner)
+                    {
+                        barOwner.Children.Remove(barTitle); // not three columns now: the title is the header
+                    }
                     nav.Header = detailTitle;
                     nav.AlwaysShowHeader = detailTitle is not null;
                     break;
                 }
             }
         }
+
+        // A split view that is gone takes its title out of the toolbar row it shared, which can
+        // outlive it (a toolbar around the whole split, kept when a sidebar choice swaps it).
+        foreach (var gone in _splitBarTitles.Keys.Where(n => !liveSplits.Contains(n)).ToList())
+        {
+            if (_splitBarTitles[gone].Parent is Panel owner) owner.Children.Remove(_splitBarTitles[gone]);
+            _splitBarTitles.Remove(gone);
+        }
     }
 
     private string? FindNavigationTitle(ulong handle, int depth)
     {
         if (depth > 32 || !_store.Nodes.TryGetValue(handle, out var node)) return null;
+        // A view kept alive but invisible (a ZStack of screens at opacity 0) shows no title.
+        if (node.Opacity <= 0) return null;
         if (!string.IsNullOrEmpty(node.NavigationTitle)) return node.NavigationTitle;
         // A nested stack or split view shows its own title; presentations show theirs in the dialog.
         if (depth > 0 && node.Kind is "navigationStack" or "navigationSplitView" or "tabView") return null;
