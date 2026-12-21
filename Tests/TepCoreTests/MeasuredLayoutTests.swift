@@ -49,6 +49,11 @@ struct MeasuredLayoutTests {
         }
         let container = try #require(backend.widgets.values.first { $0.descriptor.kind == .zStack && $0.descriptor.properties.gestureKind == "geometry" })
 
+        // Before any report the container already fills the offered width (a width fixed from
+        // the estimate would only be reported back).
+        #expect(container.descriptor.properties.frame?.width == nil)
+        #expect(container.descriptor.properties.frame?.maxWidth == .infinity)
+
         // The host lays the container out 600 wide and the first child 90 tall at that width.
         backend.layOut(container.handle, size: CGSize(width: 600, height: 400))
         reconciler.flushIfNeeded()

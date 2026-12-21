@@ -665,10 +665,10 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         containerProps.alignment = .topLeading
         containerProps.gestureKind = "geometry"
         var containerFrame = modifiers.frame ?? FrameConstraints(alignment: .topLeading)
-        if containerFrame.width == nil && containerFrame.maxWidth == nil && state.containerWidth != nil {
-            containerFrame.maxWidth = .infinity // measured: fill the offered width, as reported
-        } else if containerFrame.width == nil && fittedSize.width > 0 {
-            containerFrame.width = Double(fittedSize.width)
+        if containerFrame.width == nil && containerFrame.maxWidth == nil {
+            // Fill the offered width, so the host reports it (a width fixed from the estimate
+            // would only be reported back).
+            containerFrame.maxWidth = .infinity
         }
         if containerFrame.height == nil && fittedSize.height > 0 {
             containerFrame.height = Double(fittedSize.height)
