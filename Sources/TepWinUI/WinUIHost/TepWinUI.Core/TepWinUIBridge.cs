@@ -15,6 +15,7 @@ public interface ITepWinUIEventSink
     void SendHoverChanged(ulong handle, bool isHovered) { }
     void SendLongPress(ulong handle) { }
     void SendKeyPress(ulong handle, string key, int modifiers = 0) { }
+    void SendSizeChanged(ulong handle, double width, double height) { }
 }
 
 /// <summary>
@@ -183,6 +184,10 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// <summary>Hardware key press event fired on a .onKeyPress host.</summary>
     public void SendKeyPress(ulong handle, string key, int modifiers = 0) =>
         Dispatch(new { type = "keyPress", handle, textValue = key, intValue = modifiers });
+
+    /// <summary>A .onGeometryChange host was laid out at a new size.</summary>
+    public void SendSizeChanged(ulong handle, double width, double height) =>
+        Dispatch(new { type = "sizeChanged", handle, doubleValue = width, heightValue = height });
 
     private void Dispatch(object payload)
     {

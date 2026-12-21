@@ -301,6 +301,65 @@ public final class Reconciler {
         }
     }
 
+    /// A `ViewModifier` is evaluated like a composite view: its `@State`, `@Environment` and
+    /// other dynamic properties live on its node, and a change to them re-evaluates its body
+    /// (and so the wrapped content) in place, as in SwiftUI.
+    func reconcileModifier<Content: View, Modifier: ViewModifier>(
+        content: Content,
+        modifier: Modifier,
+        node: ViewNode,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        installDynamicProperties(of: modifier, into: node, environment: environment)
+
+        let placeholder = _ViewModifier_Content<Modifier> { holderNode, rec, env, mods in
+            let innerID = holderNode.identity.appending(.slot(0))
+            return rec.reconcile(
+                view: content,
+                existing: holderNode.childrenByIdentity[innerID],
+                identity: innerID,
+                environment: env,
+                modifiers: mods,
+                parent: holderNode
+            )
+        }
+
+        let nodeID = node.nodeID
+        let queue = observationQueue
+        let bodyView = ObservationBridge.track {
+            modifier.body(content: placeholder)
+        } onChange: { [weak self] in
+            queue.markDirty(nodeID)
+            Task { @MainActor [weak self] in
+                self?.scheduleFlushIfNeeded()
+            }
+        }
+
+        let bodyID = node.identity.appending(.slot(0))
+        let childNode = reconcile(
+            view: bodyView,
+            existing: node.childrenByIdentity[bodyID],
+            identity: bodyID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        replaceChildren(of: node, with: [childNode])
+
+        node.reevaluateSelf = { [weak self, weak node] in
+            guard let self, let node else { return }
+            self.reconcileModifier(
+                content: content,
+                modifier: modifier,
+                node: node,
+                environment: node.environment,
+                modifiers: modifiers
+            )
+            self.propagateChildAttachmentUpward(from: node)
+        }
+    }
+
     func installDynamicProperties<V>(of view: V, into node: ViewNode, environment: EnvironmentValues) {
         let mirror = Mirror(reflecting: view)
         var stateSlot = 0
@@ -331,7 +390,8 @@ public final class Reconciler {
         hoverChanged: (@MainActor (Bool) -> Void)? = nil,
         longPress: (@MainActor () -> Void)? = nil,
         keyPress: (@MainActor (KeyPressEvent) -> KeyPressResult)? = nil,
-        dropReceived: (@MainActor ([String]) -> Bool)? = nil
+        dropReceived: (@MainActor ([String]) -> Bool)? = nil,
+        geometryChanged: (@MainActor (CGSize) -> Void)? = nil
     ) -> WidgetHandle {
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
@@ -356,6 +416,7 @@ public final class Reconciler {
         backend.setLongPress(longPress, for: handle)
         backend.setKeyPress(keyPress, for: handle)
         backend.setDropReceived(dropReceived, for: handle)
+        backend.setGeometryChanged(geometryChanged, for: handle)
         return handle
     }
 

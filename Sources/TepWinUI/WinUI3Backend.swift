@@ -105,6 +105,7 @@ public final class WinUI3Backend: TepBackend {
     private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
@@ -141,6 +142,7 @@ public final class WinUI3Backend: TepBackend {
         focusHandlers.removeValue(forKey: handle)
         dropHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
+        geometryHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
@@ -192,6 +194,10 @@ public final class WinUI3Backend: TepBackend {
 
     public func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
         hoverHandlers[handle] = handler
+    }
+
+    public func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {
+        geometryHandlers[handle] = handler
     }
 
     public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
@@ -258,6 +264,10 @@ public final class WinUI3Backend: TepBackend {
             _ = dropHandlers[handle]?(event.textValues ?? [])
         case .hoverChanged:
             if let value = event.boolValue { hoverHandlers[handle]?(value) }
+        case .sizeChanged:
+            if let width = event.doubleValue, let height = event.heightValue {
+                geometryHandlers[handle]?(CGSize(width: width, height: height))
+            }
         case .longPress:
             if let handler = longPressHandlers[handle] {
                 handler()

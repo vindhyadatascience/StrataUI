@@ -183,6 +183,54 @@ public struct HoverModifierView<Content: View>: _BuiltinView {
     }
 }
 
+/// `.onGeometryChange`: a transparent host whose laid-out size the backend reports. The
+/// transform runs on each reported size and the action sees the value when it changes,
+/// including the first one, as in SwiftUI.
+public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let transform: (GeometryProxy) -> Value
+    let action: @MainActor (_ oldValue: Value, _ newValue: Value) -> Void
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.gestureKind = "geometry"
+        modifiers.applying(to: &props, environment: environment)
+
+        let transform = transform
+        let action = action
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .group, properties: props),
+            geometryChanged: { [weak node] size in
+                guard let node else { return }
+                let newValue = transform(GeometryProxy(size: size))
+                let oldValue = node.lastGeometryValue as? Value
+                guard oldValue != newValue else { return }
+                node.lastGeometryValue = newValue
+                action(oldValue ?? newValue, newValue)
+            }
+        )
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        reconciler.attachChildren([childNode], to: node)
+    }
+}
+
 public struct KeyPressModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }

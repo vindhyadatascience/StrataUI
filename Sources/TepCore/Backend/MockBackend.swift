@@ -30,6 +30,7 @@ public final class MockBackend: DesktopBackend {
     private var focusHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
+    private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
@@ -69,6 +70,7 @@ public final class MockBackend: DesktopBackend {
         focusHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
+        geometryHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
         dropHandlers.removeValue(forKey: handle)
@@ -113,6 +115,10 @@ public final class MockBackend: DesktopBackend {
 
     public func setHoverChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {
         hoverHandlers[handle] = handler
+    }
+
+    public func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {
+        geometryHandlers[handle] = handler
     }
 
     public func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
@@ -179,6 +185,11 @@ public final class MockBackend: DesktopBackend {
 
     public func setHover(_ handle: WidgetHandle, isHovering: Bool) {
         hoverHandlers[handle]?(isHovering)
+    }
+
+    /// Reports a laid-out size for a `.onGeometryChange` host, as a native host would.
+    public func layOut(_ handle: WidgetHandle, size: CGSize) {
+        geometryHandlers[handle]?(size)
     }
 
     public func longPress(_ handle: WidgetHandle) {

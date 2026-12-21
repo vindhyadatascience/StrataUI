@@ -445,6 +445,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case longPress
         /// Hardware key press event on a .onKeyPress host (`textValue` = wire key name, `intValue` = EventModifiers rawValue).
         case keyPress
+        /// A .onGeometryChange host was laid out (`doubleValue` = width, `heightValue` = height).
+        case sizeChanged
     }
 
     public let type: EventType
@@ -454,6 +456,7 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let doubleValue: Double?
     public let intValue: Int?
     public let textValues: [String]?
+    public let heightValue: Double?
 
     public init(
         type: EventType,
@@ -462,9 +465,11 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         textValue: String? = nil,
         doubleValue: Double? = nil,
         intValue: Int? = nil,
-        textValues: [String]? = nil
+        textValues: [String]? = nil,
+        heightValue: Double? = nil
     ) {
         self.textValues = textValues
+        self.heightValue = heightValue
         self.type = type
         self.handle = handle
         self.boolValue = boolValue

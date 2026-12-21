@@ -10,6 +10,8 @@ public final class ViewNode {
 
     /// Persistent `@State` backing storage keyed by property declaration slot.
     var stateBackings: [Int: AnyObject] = [:]
+    /// The value a `.onGeometryChange` transform last produced, to report only changes.
+    var lastGeometryValue: Any?
 
     /// Inherited environment at the time this node was last reconciled.
     var environment: EnvironmentValues = EnvironmentValues()

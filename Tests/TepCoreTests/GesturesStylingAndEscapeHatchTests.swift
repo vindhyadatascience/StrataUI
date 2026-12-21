@@ -70,6 +70,42 @@ struct GesturesStylingAndEscapeHatchTests {
         }).count == 1)
     }
 
+    // MARK: - Geometry
+
+    private struct GeometryProbeView: View {
+        @State private var width = 0.0
+        @State private var changes: [String] = []
+
+        var body: some View {
+            VStack {
+                Text("W:\(Int(width)) C:\(changes.joined(separator: ","))")
+            }
+            .onGeometryChange(for: Double.self, of: { $0.size.width }) { width = $0 }
+            .onGeometryChange(for: Bool.self, of: { $0.size.height > 300 }) { old, new in
+                changes.append("\(old)>\(new)")
+            }
+        }
+    }
+
+    @Test("onGeometryChange reports the host's laid-out size, only when the value changes")
+    func geometryChangeReportsLaidOutSize() {
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(GeometryProbeView())
+
+        let hosts = backend.findWidgets(where: { $0.descriptor.properties.gestureKind == "geometry" })
+        #expect(hosts.count == 2)
+        for size in [CGSize(width: 420, height: 200), CGSize(width: 420, height: 200), CGSize(width: 640, height: 480)] {
+            for host in hosts { backend.layOut(host.handle, size: size) }
+            reconciler.flushIfNeeded()
+        }
+
+        // The width tracks each new size; the threshold reports its first value, then one flip.
+        #expect(backend.findWidgets(where: {
+            $0.descriptor.properties.text == "W:640 C:false>false,false>true"
+        }).count == 1)
+    }
+
     // MARK: - Gradients, Shape.stroke, Border, Shadow, Animation, Full Accessibility
 
     @Test("Gradients, Shape.stroke, border, shadow, withAnimation, and full accessibility populate descriptors")

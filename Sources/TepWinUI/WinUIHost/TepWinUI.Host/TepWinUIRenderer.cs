@@ -886,6 +886,24 @@ public sealed partial class TepWinUIRenderer
                     };
                     return refreshHost;
                 }
+                if (node.GestureKind == "geometry")
+                {
+                    // .onGeometryChange: report each new laid-out size once layout settles. Sending
+                    // from inside the layout pass would apply the resulting batch mid-layout.
+                    var geometryHost = new Grid();
+                    var reported = Size.Empty;
+                    geometryHost.SizeChanged += (_, e) =>
+                    {
+                        var size = new Size(Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
+                        if (size == reported) return;
+                        reported = size;
+                        geometryHost.DispatcherQueue.TryEnqueue(() =>
+                        {
+                            if (reported == size) _events.SendSizeChanged(handle, size.Width, size.Height);
+                        });
+                    };
+                    return geometryHost;
+                }
                 if (node.GestureKind == "keyPress")
                 {
                     var keyHost = new Grid();
