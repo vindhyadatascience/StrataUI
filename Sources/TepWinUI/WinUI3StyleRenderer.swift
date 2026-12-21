@@ -93,6 +93,9 @@ public enum WinUI3StyleRenderer {
     public static func fluentThemeBrushKey(_ semantic: ColorValue.Semantic) -> String? {
         switch semantic {
         case .primary: return "TextFillColorPrimaryBrush"
+        // The app's accent, as the native controls draw it (the host sets it from the
+        // AccentColor color set, else it is the Windows accent).
+        case .accent: return "AccentFillColorDefaultBrush"
         case .secondary: return "TextFillColorSecondaryBrush"
         case .tertiary: return "TextFillColorTertiaryBrush"
         // The content surface: a window's content sits on the layer fill over Mica, whose solid

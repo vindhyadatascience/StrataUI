@@ -264,6 +264,23 @@ private func allocateWinUICString(_ string: String) -> UnsafeMutablePointer<CCha
     return buffer
 }
 
+/// The app's accent for the WinUI host, as `{"light":"#AARRGGBB","dark":"#AARRGGBB"}`, from
+/// the `AccentColor` color set as on Apple platforms (the dark variant falls back to the
+/// light one). Nil when the app has none: the host keeps the Windows accent.
+public func winUIAccentColorsJSON(bundle: Bundle? = Bundle.main) -> String? {
+    guard let accent = TepAssetCatalog.resolveColorAppearances(named: "AccentColor", bundle: bundle) else {
+        return nil
+    }
+    let light = WinUI3StyleRenderer.fluentColorHex(accent.light)
+    let dark = WinUI3StyleRenderer.fluentColorHex(accent.dark ?? accent.light)
+    return "{\"light\":\"\(light)\",\"dark\":\"\(dark)\"}"
+}
+
+@_cdecl("tepui_winui_accent_colors")
+public func tepui_winui_accent_colors() -> UnsafeMutablePointer<CChar>? {
+    winUIAccentColorsJSON().map(allocateWinUICString)
+}
+
 @_cdecl("tepui_winui_abi_version")
 public func tepui_winui_abi_version() -> UInt32 {
     TepWinUIABI.version

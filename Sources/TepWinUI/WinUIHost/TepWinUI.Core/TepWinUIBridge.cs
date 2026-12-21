@@ -147,6 +147,30 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint tepui_winui_pop_window_command();
 
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint tepui_winui_accent_colors();
+
+    /// <summary>
+    /// The app's accent (its AccentColor color set) as #AARRGGBB for the light and dark themes,
+    /// or null when the app has none or the Swift library predates the export.
+    /// </summary>
+    public static (string Light, string Dark)? AppAccentColors()
+    {
+        try
+        {
+            var json = ConsumeOwnedUtf8(tepui_winui_accent_colors());
+            if (json is null) return null;
+            using var doc = JsonDocument.Parse(json);
+            var light = doc.RootElement.GetProperty("light").GetString();
+            var dark = doc.RootElement.GetProperty("dark").GetString();
+            return light is null || dark is null ? null : (light, dark);
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return null;
+        }
+    }
+
     public void SyncInitialTree()
     {
         VerifyThread();

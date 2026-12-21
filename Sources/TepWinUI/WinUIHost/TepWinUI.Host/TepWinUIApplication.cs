@@ -92,7 +92,44 @@ public abstract class TepWinUIApplication : Application, IXamlMetadataProvider
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         TepWinUINativeBridge.Preload(NativeLibraryName);
+        ApplyAppAccent(Resources);
         OnTepLaunched(args);
+    }
+
+    /// <summary>
+    /// Makes the app's accent (its AccentColor color set, as on Apple platforms) the accent of
+    /// every Fluent control and of SwiftUI's accentColor. The theme brushes read these shades:
+    /// light-theme fills Dark1 and text Dark2/Dark3; dark-theme fills Light2 and text Light3.
+    /// </summary>
+    internal static void ApplyAppAccent(ResourceDictionary resources)
+    {
+        if (TepWinUINativeBridge.AppAccentColors() is not { } accent ||
+            !TryParseArgb(accent.Light, out var light) || !TryParseArgb(accent.Dark, out var dark))
+        {
+            return; // keep the Windows accent
+        }
+        resources["SystemAccentColor"] = light;
+        resources["SystemAccentColorDark1"] = light;
+        resources["SystemAccentColorDark2"] = Mix(light, Microsoft.UI.Colors.Black, 0.15);
+        resources["SystemAccentColorDark3"] = Mix(light, Microsoft.UI.Colors.Black, 0.30);
+        resources["SystemAccentColorLight1"] = Mix(dark, Microsoft.UI.Colors.Black, 0.10);
+        resources["SystemAccentColorLight2"] = dark;
+        resources["SystemAccentColorLight3"] = Mix(dark, Microsoft.UI.Colors.White, 0.25);
+    }
+
+    private static Windows.UI.Color Mix(Windows.UI.Color color, Windows.UI.Color toward, double amount)
+    {
+        byte Channel(byte from, byte to) => (byte)Math.Round(from + (to - from) * amount);
+        return Windows.UI.Color.FromArgb(color.A, Channel(color.R, toward.R), Channel(color.G, toward.G), Channel(color.B, toward.B));
+    }
+
+    private static bool TryParseArgb(string hex, out Windows.UI.Color color)
+    {
+        color = default;
+        var digits = hex.TrimStart('#');
+        if (digits.Length != 8 || !uint.TryParse(digits, System.Globalization.NumberStyles.HexNumber, null, out var argb)) return false;
+        color = Windows.UI.Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
+        return true;
     }
 
     /// <summary>Called once WinUI resources are loaded and the Swift native library is preloaded.</summary>

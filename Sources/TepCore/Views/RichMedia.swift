@@ -91,6 +91,46 @@ public enum TepAssetCatalog {
         return nil
     }
 
+    /// A named color set's light (any-appearance) and dark variants, as an Xcode color set
+    /// declares them (`appearances: [{appearance: luminosity, value: dark}]`). Nil when no
+    /// catalog has the set; `dark` is nil when the set has a single color.
+    nonisolated public static func resolveColorAppearances(
+        named name: String, bundle: Bundle? = nil
+    ) -> (light: ColorValue, dark: ColorValue?)? {
+        let fm = FileManager.default
+        for root in candidateRoots(bundle: bundle) {
+            guard let data = fm.contents(atPath: "\(root)/\(name).colorset/Contents.json"),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let colors = json["colors"] as? [[String: Any]] else {
+                continue
+            }
+            var light: ColorValue?
+            var dark: ColorValue?
+            for entry in colors {
+                guard let colorDict = entry["color"] as? [String: Any],
+                      let comps = colorDict["components"] as? [String: String] else {
+                    continue
+                }
+                let value = ColorValue(
+                    semantic: .custom,
+                    red: parseComponent(comps["red"]) ?? 0,
+                    green: parseComponent(comps["green"]) ?? 0,
+                    blue: parseComponent(comps["blue"]) ?? 0,
+                    opacity: parseComponent(comps["alpha"]) ?? 1
+                )
+                let appearances = entry["appearances"] as? [[String: String]] ?? []
+                if appearances.isEmpty {
+                    light = light ?? value
+                } else if appearances.contains(where: { $0["appearance"] == "luminosity" && $0["value"] == "dark" }),
+                          !appearances.contains(where: { $0["appearance"] == "contrast" }) {
+                    dark = dark ?? value
+                }
+            }
+            if let light { return (light, dark) }
+        }
+        return nil
+    }
+
     private static func parseComponent(_ raw: String?) -> Double? {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
