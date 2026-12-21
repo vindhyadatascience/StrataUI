@@ -52,6 +52,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let stepValue: Double?
     public let urlString: String?
     public let isExpanded: Bool?
+    public let sectionHasHeaderView: Bool?
+    public let isCollapsible: Bool?
     public let buttonRole: String?
     public let fluentButtonStyle: String?
     public let spacing: Double?
@@ -222,6 +224,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.stepValue = p.stepValue
         self.urlString = p.urlString
         self.isExpanded = p.isExpanded
+        self.sectionHasHeaderView = p.sectionHasHeaderView
+        self.isCollapsible = p.isCollapsible
         self.buttonRole = p.buttonRole
         self.fluentButtonStyle = WinUI3StyleRenderer.fluentButtonStyleResource(
             styleName: p.buttonStyleName,

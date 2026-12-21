@@ -146,6 +146,10 @@ public sealed partial class TepWinUIRenderer
                 }
                 break;
 
+            case StackPanel section when parentNode.Kind == "section":
+                SetSectionChildren(section, parentNode, childElements);
+                break;
+
             case Grid groupBox when parentNode.Kind == "groupBox":
                 SetGroupBoxChildren(groupBox, childElements);
                 break;
@@ -242,6 +246,10 @@ public sealed partial class TepWinUIRenderer
                 }
                 break;
             }
+
+            case Button rowButton when childElements.Count > 0 && _rowChromes.TryGetValue(rowButton, out var chrome):
+                SetRowChromeContent(chrome, childElements[0]);
+                break;
 
             case ContentControl contentControl when childElements.Count > 0:
                 contentControl.Content = childElements[0];
@@ -913,9 +921,11 @@ public sealed partial class TepWinUIRenderer
             case "swipeActions": // a mouse can't swipe: the actions open from a right-click instead
                 return new Grid(); // the content; its menu items open from a right-click
 
+            case "section":
+                return CreateSection(handle);
+
             case "vSplitView":
             case "form":
-            case "section":
             case "list":
                 return new StackPanel { Orientation = Orientation.Vertical };
 
@@ -1174,6 +1184,7 @@ public sealed partial class TepWinUIRenderer
             PrepareAnimatedChange(node, element);
             element.Opacity = node.Opacity;
             if (node.Kind == "groupBox" && element is Grid groupBoxHost) SyncGroupBoxTitle(groupBoxHost, node);
+            if (node.Kind == "section" && element is StackPanel sectionPanel) SyncSectionHeader(sectionPanel, node);
 
             if (element is FrameworkElement fe)
             {

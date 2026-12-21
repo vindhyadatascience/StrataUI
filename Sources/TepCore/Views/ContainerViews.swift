@@ -472,6 +472,8 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         var props = WidgetProperties()
         props.title = header
         props.isExpanded = isExpanded
+        props.sectionHasHeaderView = headerView != nil ? true : nil
+        props.isCollapsible = isExpandedBinding != nil ? true : nil
         modifiers.applying(to: &props, environment: environment)
         let binding = isExpandedBinding
         let boolHandler: (@MainActor (Bool) -> Void)? = if let binding {

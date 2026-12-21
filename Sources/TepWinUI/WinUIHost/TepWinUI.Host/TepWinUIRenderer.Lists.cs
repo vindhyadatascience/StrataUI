@@ -7,6 +7,127 @@ namespace TepWinUI.Host;
 
 public sealed partial class TepWinUIRenderer
 {
+    // A tappable row's chrome: the Fluent selection indicator (a short accent pill at the leading
+    // edge, as ListViewItem draws it) beside the row's own content.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Button, Grid> _rowChromes = new();
+
+    private Grid RowChrome(Button button)
+    {
+        if (_rowChromes.TryGetValue(button, out var chrome)) return chrome;
+        chrome = new Grid();
+        chrome.Children.Add(new Border
+        {
+            Width = 3,
+            Height = 16,
+            CornerRadius = new CornerRadius(1.5),
+            Background = ThemeBrush("AccentFillColorDefaultBrush"),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(-9, 0, 0, 0), // in the row's leading padding
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false,
+        });
+        var content = button.Content as UIElement;
+        button.Content = chrome;
+        if (content is not null) SetRowChromeContent(chrome, content);
+        _rowChromes.Add(button, chrome);
+        return chrome;
+    }
+
+    private static void SetRowChromeContent(Grid chrome, UIElement content)
+    {
+        if (chrome.Children.Count > 1 && ReferenceEquals(chrome.Children[1], content)) return;
+        while (chrome.Children.Count > 1) chrome.Children.RemoveAt(1);
+        DetachFromParent(content);
+        chrome.Children.Add(content);
+    }
+
+    // ---- Sections ------------------------------------------------------------------------
+
+    /// <summary>
+    /// A Section: a header row, then its rows. The header row holds a disclosure chevron when the
+    /// section can collapse, then its header view or title, inset to line up with the rows'
+    /// content; clicking the chevron (or the header) flips the section's isExpanded binding.
+    /// </summary>
+    private StackPanel CreateSection(ulong handle)
+    {
+        var section = new StackPanel { Orientation = Orientation.Vertical };
+        var header = new Grid { Padding = new Thickness(12, 12, 12, 4), ColumnSpacing = 8, Visibility = Visibility.Collapsed };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var chevron = new Button
+        {
+            Padding = new Thickness(4),
+            BorderThickness = new Thickness(0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+            Content = new FontIcon { FontFamily = SegoeIcons, FontSize = 10, Glyph = "\uE70D" },
+        };
+        chevron.Click += (_, _) =>
+        {
+            if (!_isApplyingProperties && _store.Nodes.TryGetValue(handle, out var node))
+                _events.SendBoolChanged(handle, !node.IsExpanded);
+        };
+        header.Children.Add(chevron);
+        var title = new TextBlock
+        {
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+        };
+        Grid.SetColumn(title, 1);
+        header.Children.Add(title);
+        section.Children.Add(header);
+        return section;
+    }
+
+    private void SyncSectionHeader(StackPanel section, TepWinUIWidgetNode node)
+    {
+        if (section.Children.Count == 0 || section.Children[0] is not Grid header) return;
+        var chevron = (Button)header.Children[0];
+        var title = (TextBlock)header.Children[1];
+        chevron.Visibility = node.IsCollapsible ? Visibility.Visible : Visibility.Collapsed;
+        if (chevron.Content is FontIcon icon) icon.Glyph = node.IsExpanded ? "\uE70D" : "\uE76C"; // ChevronDown / ChevronRight
+        var expandName = node.IsExpanded ? "Collapse" : "Expand";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chevron, $"{expandName} {node.Title}".Trim());
+        title.Text = node.Title ?? string.Empty;
+        title.Visibility = !node.SectionHasHeaderView && !string.IsNullOrEmpty(node.Title) ? Visibility.Visible : Visibility.Collapsed;
+        UpdateSectionHeaderVisibility(header, node);
+    }
+
+    private static void UpdateSectionHeaderVisibility(Grid header, TepWinUIWidgetNode node) =>
+        header.Visibility = node.IsCollapsible || node.SectionHasHeaderView || !string.IsNullOrEmpty(node.Title)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    private void SetSectionChildren(StackPanel section, TepWinUIWidgetNode node, IReadOnlyList<UIElement> childElements)
+    {
+        if (section.Children.Count == 0 || section.Children[0] is not Grid header) return;
+        var rows = childElements;
+        while (header.Children.Count > 2) header.Children.RemoveAt(2);
+        if (node.SectionHasHeaderView && childElements.Count > 0)
+        {
+            var headerView = childElements[0];
+            DetachFromParent(headerView);
+            Grid.SetColumn((FrameworkElement)headerView, 1);
+            header.Children.Add(headerView);
+            rows = childElements.Skip(1).ToList();
+        }
+        // Keep the header row first; the rows follow it.
+        var current = section.Children.Skip(1).ToList();
+        if (!current.SequenceEqual(rows))
+        {
+            while (section.Children.Count > 1) section.Children.RemoveAt(1);
+            foreach (var row in rows)
+            {
+                DetachFromParent(row);
+                section.Children.Add(row);
+            }
+        }
+        SyncSectionHeader(section, node);
+    }
+
     // Wrappers a List row can sit in (ForEach flattens into its parent).
     private static readonly HashSet<string> ListRowWrapperKinds = new() { "group", "section", "contextMenu", "swipeActions" };
 
@@ -46,11 +167,17 @@ public sealed partial class TepWinUIRenderer
             {
                 button.HorizontalContentAlignment = HorizontalAlignment.Left;
                 button.Padding = new Thickness(12, 8, 12, 8);
+                button.Margin = new Thickness(4, 1, 4, 1); // Fluent list items inset their fill from the edges
                 button.BorderThickness = new Thickness(0);
                 button.CornerRadius = new CornerRadius(4);
                 button.Background = child.IsSelected
                     ? ThemeBrush("SubtleFillColorSecondaryBrush")
                     : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+                button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                var chrome = RowChrome(button);
+                chrome.Children[0].Visibility = child.IsSelected ? Visibility.Visible : Visibility.Collapsed;
+                if (chrome.Children.Count > 1 && chrome.Children[1] is FrameworkElement rowContent && !child.FillMaxWidth)
+                    rowContent.HorizontalAlignment = HorizontalAlignment.Left;
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, child.IsSelected ? "selected" : "");
             }
         }
