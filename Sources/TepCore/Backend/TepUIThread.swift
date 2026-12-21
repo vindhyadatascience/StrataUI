@@ -92,6 +92,6 @@ public enum TepUIThread {
         call TepWinUINativeBridge.Preload() at startup before any background work touches it).
 
         """
-        FileHandle.standardError.write(Data(message.utf8))
+        try? FileHandle.standardError.write(contentsOf: Data(message.utf8)) // a GUI process may have no stderr
     }
 }
