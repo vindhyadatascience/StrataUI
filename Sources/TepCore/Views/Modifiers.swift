@@ -32,6 +32,42 @@ public struct ModifierView<Content: View>: _BuiltinView {
     }
 }
 
+/// `.animation(_:value:)`: animates the changes of an update in which `value` changed, and
+/// only those. The first render and updates that leave `value` alone are not animated, as in
+/// SwiftUI, so a view with a `.transition` does not play it when it first appears.
+public struct ValueAnimationModifierView<Content: View, Value: Equatable>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) let content: Content
+    let animation: Animation?
+    nonisolated(unsafe) let value: Value
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let previous = node.previousObservedValue as? Value
+        node.previousObservedValue = value
+        var nextModifiers = modifiers
+        if let previous, previous != value {
+            nextModifiers.animationName = animation?.name
+        }
+        let childIdentity = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childIdentity],
+            identity: childIdentity,
+            environment: environment,
+            modifiers: nextModifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
 public struct EnvironmentModifierView<Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }

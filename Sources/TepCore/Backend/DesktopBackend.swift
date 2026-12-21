@@ -102,156 +102,210 @@ public struct EventModifiers: OptionSet, Equatable, Hashable, Sendable {
 /// Equatable snapshot of a widget's visual and semantic properties.
 /// The reconciler compares consecutive `WidgetDescriptor` values so native backends
 /// are only mutated when visual properties actually change.
+///
+/// The properties live in a shared, copy-on-write `Values` box: a `WidgetProperties` is one
+/// reference wide, so building and passing them does not put kilobytes on the stack in every
+/// `_reconcile` frame (deep view trees overflowed a 1 MB main-thread stack in debug builds),
+/// and copies are free until one is changed. Read and write the properties directly
+/// (`props.text = "Hi"`); `values` gives the whole value.
+@dynamicMemberLookup
 public struct WidgetProperties: Equatable, Hashable, Sendable {
-    public var text: String?
-    public var title: String?
-    public var placeholder: String?
-    public var systemImage: String?
-    public var isOn: Bool?
-    public var doubleValue: Double?
-    public var rangeLower: Double?
-    public var rangeUpper: Double?
-    public var stepValue: Double?
-    public var urlString: String?
-    public var isExpanded: Bool?
-    public var buttonRole: String?
-    public var subtitle: String?
-    public var shapeKind: String?
-    public var cornerRadius: Double?
-    public var strokeColor: ColorValue?
-    public var strokeWidth: Double?
-    public var gradientStops: [GradientStop]?
-    public var gradientStart: UnitPoint?
-    public var gradientEnd: UnitPoint?
-    public var canvasCommands: [CanvasDrawCommand]?
-    public var imageSource: ImageSource?
-    public var imageData: Data?
-    public var imageContentMode: String?
-    public var nativeViewType: String?
-    /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".
-    /// Backends need it because all three share `.group` and an action.
-    public var gestureKind: String?
-    public var dragPayload: String?
-    public var acceptsDrop: Bool?
-    public var selectedIndex: Int?
-    public var options: [String]?
-    public var tabIcons: [String]?
-    public var tabBadges: [String]?
-    public var canGoBack: Bool?
-    public var navigationDepth: Int?
-    public var columnVisibility: String?
-    public var sortColumnIndex: Int?
-    public var sortAscending: Bool?
-    public var gridColumnCount: Int?
-    /// LazyVGrid columns / LazyHGrid rows: "fixed:<size>", "flexible:<min>:<max>" or
-    /// "adaptive:<min>:<max>" (max may be "inf").
-    public var gridColumnSpecs: [String]?
-    /// Grid: spacing between columns when it differs from `spacing` (between rows).
-    public var gridHorizontalSpacing: Double?
-    public var spacing: Double?
-    public var horizontalAlignment: HorizontalAlignment?
-    public var verticalAlignment: VerticalAlignment?
-    public var alignment: Alignment?
-    public var scrollAxes: Axis.Set?
-    public var color: ColorValue?
-    public var minLength: Double?
+    public struct Values: Equatable, Hashable, Sendable {
+        public var text: String?
+        public var title: String?
+        public var placeholder: String?
+        public var systemImage: String?
+        public var isOn: Bool?
+        public var doubleValue: Double?
+        public var rangeLower: Double?
+        public var rangeUpper: Double?
+        public var stepValue: Double?
+        public var urlString: String?
+        public var isExpanded: Bool?
+        public var buttonRole: String?
+        public var subtitle: String?
+        public var shapeKind: String?
+        public var cornerRadius: Double?
+        public var strokeColor: ColorValue?
+        public var strokeWidth: Double?
+        public var gradientStops: [GradientStop]?
+        public var gradientStart: UnitPoint?
+        public var gradientEnd: UnitPoint?
+        public var canvasCommands: [CanvasDrawCommand]?
+        public var imageSource: ImageSource?
+        public var imageData: Data?
+        /// The size, in points, that encoded `imageData` is drawn at when its scale is not 1.
+        public var imagePointWidth: Double?
+        public var imagePointHeight: Double?
+        public var imageContentMode: String?
+        public var nativeViewType: String?
+        /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".
+        /// Backends need it because all three share `.group` and an action.
+        public var gestureKind: String?
+        public var dragPayload: String?
+        public var acceptsDrop: Bool?
+        public var selectedIndex: Int?
+        public var options: [String]?
+        public var tabIcons: [String]?
+        public var tabBadges: [String]?
+        public var canGoBack: Bool?
+        public var navigationDepth: Int?
+        public var columnVisibility: String?
+        public var sortColumnIndex: Int?
+        public var sortAscending: Bool?
+        public var gridColumnCount: Int?
+        /// LazyVGrid columns / LazyHGrid rows: "fixed:<size>", "flexible:<min>:<max>" or
+        /// "adaptive:<min>:<max>" (max may be "inf").
+        public var gridColumnSpecs: [String]?
+        /// Grid: spacing between columns when it differs from `spacing` (between rows).
+        public var gridHorizontalSpacing: Double?
+        public var spacing: Double?
+        public var horizontalAlignment: HorizontalAlignment?
+        public var verticalAlignment: VerticalAlignment?
+        public var alignment: Alignment?
+        public var scrollAxes: Axis.Set?
+        public var color: ColorValue?
+        public var minLength: Double?
 
-    // Modifier-applied properties
-    public var padding: EdgeInsets?
-    /// True when `.padding` was applied before `.background` (`Text("x").padding().background(.blue)`),
-    /// so the background covers the padding, as in SwiftUI; false when applied after it.
-    public var paddingInsideBackground: Bool?
-    /// The padding is inside a fixed-size `.frame` (`.padding().frame(width:)`), not around it.
-    public var paddingInsideFrame: Bool?
-    /// Set on the views of a `.toolbar`: the `ToolbarItemPlacement` raw value of their item
-    /// (`automatic` for views not wrapped in a ToolbarItem).
-    public var toolbarPlacement: String?
-    /// A window's `.commands`: the stack holding the menus and content (`_CommandMenuHost`).
-    public var hostsCommandMenus: Bool?
-    /// A `.menu` that is one of the window's command menus (menu bar item), not a `Menu` view.
-    public var isCommandMenu: Bool?
-    public var frame: FrameConstraints?
-    public var font: Font?
-    public var foregroundColor: ColorValue?
-    public var backgroundColor: ColorValue?
-    public var tintColor: ColorValue?
-    public var borderColor: ColorValue?
-    public var borderWidth: Double?
-    public var shadowColor: ColorValue?
-    public var shadowRadius: Double?
-    public var shadowX: Double?
-    public var shadowY: Double?
-    public var animationName: String?
-    public var transitionName: String?
-    public var opacity: Double?
-    public var isDisabled: Bool?
-    public var isFocused: Bool?
-    public var isSelected: Bool?
-    public var totalRowCount: Int?
-    public var visibleRowStart: Int?
-    public var visibleRowEnd: Int?
-    public var columnTitles: [String]?
-    /// Table: per shown column, `.width` (0 = shares the free width) and minimum width.
-    public var tableColumnWidths: [Double]?
-    public var tableColumnMinWidths: [Double]?
-    /// Table with `columnCustomization:`: every customizable column and whether it's shown.
-    public var tableColumnStates: [TableColumnState]?
-    /// Table: "single" or "multiple" selection (nil: not selectable).
-    public var tableSelectionMode: String?
-    public var isBold: Bool?
-    public var isItalic: Bool?
-    public var isMonospacedDigit: Bool?
-    public var lineLimit: Int?
-    public var lineSpacing: Double?
-    public var textAlignment: TextAlignment?
-    public var buttonStyleName: String?
-    public var toggleStyleName: String?
-    public var textFieldStyleName: String?
-    public var pickerStyleName: String?
-    public var listStyleName: String?
-    public var tabViewStyleName: String?
-    public var searchText: String?
-    public var searchPrompt: String?
-    public var badgeText: String?
-    public var navigationTitle: String?
-    public var keyboardShortcut: KeyboardShortcutDescriptor?
-    public var accessibilityLabel: String?
-    public var accessibilityHint: String?
-    public var accessibilityValue: String?
-    public var accessibilityHidden: Bool?
-    public var accessibilityIdentifier: String?
-    public var helpText: String?
-    public var isPresented: Bool?
-    public var alertTitle: String?
-    public var alertMessage: String?
-    public var keyboardType: String?
-    public var autocapitalization: String?
-    public var isMultiline: Bool?
-    public var rotationDegrees: Double?
-    public var scaleX: Double?
-    public var scaleY: Double?
-    public var offsetX: Double?
-    public var offsetY: Double?
-    public var aspectRatio: Double?
-    public var aspectRatioContentMode: String?
-    public var fixedSizeHorizontal: Bool?
-    public var fixedSizeVertical: Bool?
-    public var webHTML: String?
-    public var webBaseURL: String?
-    public var webJavaScriptEnabled: Bool?
-    public var layoutPriority: Double?
-    public var ignoresSafeArea: Bool?
-    public var progressViewStyleName: String?
-    public var blurRadius: Double?
-    public var glassEffect: Bool?
-    /// Preferred sidebar width in points for `NavigationSplitView` (from `.navigationSplitViewColumnWidth` or SplitViewController shims).
-    public var sidebarWidth: Double?
-    /// Scene identifier for an auxiliary `Window(id:)` / `Settings` presentation.
-    public var windowSceneID: String?
-    /// Shared geometry transition group identifier from `.matchedGeometryEffect(id:in:)`.
-    public var matchedGeometryID: String?
+        // Modifier-applied properties
+        public var padding: EdgeInsets?
+        /// True when `.padding` was applied before `.background` (`Text("x").padding().background(.blue)`),
+        /// so the background covers the padding, as in SwiftUI; false when applied after it.
+        public var paddingInsideBackground: Bool?
+        /// The padding is inside a fixed-size `.frame` (`.padding().frame(width:)`), not around it.
+        public var paddingInsideFrame: Bool?
+        /// Set on the views of a `.toolbar`: the `ToolbarItemPlacement` raw value of their item
+        /// (`automatic` for views not wrapped in a ToolbarItem).
+        public var toolbarPlacement: String?
+        /// A window's `.commands`: the stack holding the menus and content (`_CommandMenuHost`).
+        public var hostsCommandMenus: Bool?
+        /// A `.menu` that is one of the window's command menus (menu bar item), not a `Menu` view.
+        public var isCommandMenu: Bool?
+        public var frame: FrameConstraints?
+        public var font: Font?
+        public var foregroundColor: ColorValue?
+        public var backgroundColor: ColorValue?
+        public var tintColor: ColorValue?
+        public var borderColor: ColorValue?
+        public var borderWidth: Double?
+        public var shadowColor: ColorValue?
+        public var shadowRadius: Double?
+        public var shadowX: Double?
+        public var shadowY: Double?
+        public var animationName: String?
+        public var transitionName: String?
+        public var opacity: Double?
+        public var isDisabled: Bool?
+        public var isFocused: Bool?
+        public var isSelected: Bool?
+        public var totalRowCount: Int?
+        public var visibleRowStart: Int?
+        public var visibleRowEnd: Int?
+        public var columnTitles: [String]?
+        /// Table: per shown column, `.width` (0 = shares the free width) and minimum width.
+        public var tableColumnWidths: [Double]?
+        public var tableColumnMinWidths: [Double]?
+        /// Table with `columnCustomization:`: every customizable column and whether it's shown.
+        public var tableColumnStates: [TableColumnState]?
+        /// Table: "single" or "multiple" selection (nil: not selectable).
+        public var tableSelectionMode: String?
+        public var isBold: Bool?
+        public var isItalic: Bool?
+        public var isMonospacedDigit: Bool?
+        public var lineLimit: Int?
+        public var lineSpacing: Double?
+        public var textAlignment: TextAlignment?
+        public var buttonStyleName: String?
+        public var toggleStyleName: String?
+        public var textFieldStyleName: String?
+        public var pickerStyleName: String?
+        public var listStyleName: String?
+        public var tabViewStyleName: String?
+        public var searchText: String?
+        public var searchPrompt: String?
+        public var badgeText: String?
+        public var navigationTitle: String?
+        public var keyboardShortcut: KeyboardShortcutDescriptor?
+        public var accessibilityLabel: String?
+        public var accessibilityHint: String?
+        public var accessibilityValue: String?
+        public var accessibilityHidden: Bool?
+        public var accessibilityIdentifier: String?
+        public var helpText: String?
+        public var isPresented: Bool?
+        public var alertTitle: String?
+        public var alertMessage: String?
+        public var keyboardType: String?
+        public var autocapitalization: String?
+        public var isMultiline: Bool?
+        public var rotationDegrees: Double?
+        public var scaleX: Double?
+        public var scaleY: Double?
+        public var offsetX: Double?
+        public var offsetY: Double?
+        public var aspectRatio: Double?
+        public var aspectRatioContentMode: String?
+        public var fixedSizeHorizontal: Bool?
+        public var fixedSizeVertical: Bool?
+        public var webHTML: String?
+        public var webBaseURL: String?
+        public var webJavaScriptEnabled: Bool?
+        public var layoutPriority: Double?
+        public var ignoresSafeArea: Bool?
+        public var progressViewStyleName: String?
+        public var blurRadius: Double?
+        public var glassEffect: Bool?
+        /// Preferred sidebar width in points for `NavigationSplitView` (from `.navigationSplitViewColumnWidth` or SplitViewController shims).
+        public var sidebarWidth: Double?
+        /// The `NavigationSplitView` columns sent as children, in order, joined with "+":
+        /// "sidebar+content+detail", "sidebar+detail", "content+detail" or "detail".
+        public var splitColumns: String?
+        /// Width of a three-column split's content column (its `.navigationSplitViewColumnWidth`).
+        public var contentColumnWidth: Double?
+        /// A ZStack standing for `.overlay` ("first": the modified view comes first) or
+        /// `.background` ("last"): that child alone decides the stack's size, as in SwiftUI.
+        public var stackSizedBy: String?
+        /// Scene identifier for an auxiliary `Window(id:)` / `Settings` presentation.
+        public var windowSceneID: String?
+        /// Shared geometry transition group identifier from `.matchedGeometryEffect(id:in:)`.
+        public var matchedGeometryID: String?
 
-    public init() {}
+        public init() {}
+    }
+
+    // Mutated only while uniquely referenced (see `mutate`), so sharing it is safe.
+    private final class Storage: @unchecked Sendable {
+        var values: Values
+        init(_ values: Values) { self.values = values }
+    }
+
+    private static let empty = Storage(Values())
+    private var storage: Storage
+
+    public init() { storage = Self.empty }
+
+    public init(_ values: Values) { storage = Storage(values) }
+
+    public var values: Values {
+        get { storage.values }
+        set { mutate { $0 = newValue } }
+    }
+
+    public subscript<T>(dynamicMember keyPath: WritableKeyPath<Values, T>) -> T {
+        get { storage.values[keyPath: keyPath] }
+        set { mutate { $0[keyPath: keyPath] = newValue } }
+    }
+
+    private mutating func mutate(_ change: (inout Values) -> Void) {
+        if !isKnownUniquelyReferenced(&storage) { storage = Storage(storage.values) }
+        change(&storage.values)
+    }
+
+    public static func == (lhs: WidgetProperties, rhs: WidgetProperties) -> Bool {
+        lhs.storage === rhs.storage || lhs.storage.values == rhs.storage.values
+    }
+
+    public func hash(into hasher: inout Hasher) { hasher.combine(storage.values) }
 }
 
 public struct WidgetDescriptor: Equatable, Hashable, Sendable {

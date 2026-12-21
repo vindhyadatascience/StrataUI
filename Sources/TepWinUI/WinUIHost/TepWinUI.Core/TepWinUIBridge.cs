@@ -162,11 +162,15 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     {
         if (_disposed) return;
         VerifyThread();
+        var started = TimingTrace.Start();
         var json = ConsumeOwnedUtf8(tepui_winui_drain_batch(_sessionId));
+        var drained = TimingTrace.Start();
         if (json is not null)
         {
             _store.ApplyMutationBatchJson(json);
         }
+        TimingTrace.Report("drain", started, drained, json?.Length ?? 0);
+        if (json is { Length: > 2_000_000 }) TimingTrace.DumpLarge(json);
         DrainHostCommands();
     }
 
@@ -317,11 +321,14 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         if (_disposed) return;
         VerifyThread();
         var eventJson = JsonSerializer.Serialize(payload);
+        var started = TimingTrace.Start();
         var diffJson = ConsumeOwnedUtf8(tepui_winui_dispatch_event(_sessionId, eventJson));
+        var dispatched = TimingTrace.Start();
         if (diffJson is not null)
         {
             _store.ApplyMutationBatchJson(diffJson);
         }
+        TimingTrace.Report(eventJson, started, dispatched, diffJson?.Length ?? 0);
         DrainHostCommands();
     }
 

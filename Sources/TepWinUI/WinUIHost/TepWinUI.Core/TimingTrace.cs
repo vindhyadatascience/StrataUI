@@ -1,0 +1,45 @@
+using System.Diagnostics;
+
+namespace TepWinUI.Core;
+
+/// <summary>
+/// Opt-in timing for slow UI-thread work: set TEPUI_TRACE_FILE to a path and every Swift call
+/// or batch apply that takes longer than TEPUI_TRACE_MS (default 30) is appended to it.
+/// </summary>
+public static class TimingTrace
+{
+    private static readonly string? Path = Environment.GetEnvironmentVariable("TEPUI_TRACE_FILE");
+    private static readonly double ThresholdMs =
+        double.TryParse(Environment.GetEnvironmentVariable("TEPUI_TRACE_MS"), out var ms) ? ms : 30;
+
+    /// <summary>Writes one oversized batch beside the trace file, to see what made it large.</summary>
+    public static void DumpLarge(string json)
+    {
+        if (Path is null || _dumped) return;
+        _dumped = true;
+        try { File.WriteAllText(Path + ".large.json", json); } catch (IOException) { }
+    }
+    private static bool _dumped;
+
+    public static long Start() => Path is null ? 0 : Stopwatch.GetTimestamp();
+
+    /// <summary>Logs <paramref name="label"/> when the Swift call (started → returned) plus the apply (returned → now) is slow.</summary>
+    public static void Report(string label, long started, long returned, int batchLength)
+    {
+        if (Path is null) return;
+        var now = Stopwatch.GetTimestamp();
+        var swiftMs = Stopwatch.GetElapsedTime(started, returned).TotalMilliseconds;
+        var applyMs = Stopwatch.GetElapsedTime(returned, now).TotalMilliseconds;
+        if (swiftMs + applyMs < ThresholdMs) return;
+        if (label.Length > 160) label = label[..160];
+        try
+        {
+            File.AppendAllText(Path,
+                $"{DateTime.Now:HH:mm:ss.fff} swift={swiftMs:F0}ms apply={applyMs:F0}ms batch={batchLength} {label}{Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+            // Diagnostics never take the app down.
+        }
+    }
+}

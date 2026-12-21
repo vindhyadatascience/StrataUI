@@ -94,4 +94,20 @@ public sealed class TepWinUIWindow : Window
     {
         _nativeBridge?.SetColorScheme(theme == ElementTheme.Dark);
     }
+
+    /// <summary>
+    /// Sizes the window so its client area is <paramref name="width"/> x <paramref name="height"/>
+    /// effective pixels (SwiftUI points), whatever the display scale. <c>AppWindow.Resize</c>
+    /// takes physical pixels, so at 150% a 1280 x 820 request would give an 853 x 547 window.
+    /// </summary>
+    public void ResizeClient(double width, double height)
+    {
+        var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
+        if (scale <= 0) scale = 1;
+        AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(
+            (int)Math.Round(width * scale), (int)Math.Round(height * scale)));
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hwnd);
 }

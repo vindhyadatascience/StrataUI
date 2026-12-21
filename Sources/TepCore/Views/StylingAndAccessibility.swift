@@ -283,11 +283,8 @@ public extension View {
         }
     }
 
-    func animation<V: Equatable>(_ animation: Animation?, value: V) -> ModifierView<Self> {
-        _ = value
-        return ModifierView(content: self) {
-            $0.animationName = animation?.name
-        }
+    func animation<V: Equatable>(_ animation: Animation?, value: V) -> ValueAnimationModifierView<Self, V> {
+        ValueAnimationModifierView(content: self, animation: animation, value: value)
     }
 
     func transition(_ t: AnyTransition) -> ModifierView<Self> {

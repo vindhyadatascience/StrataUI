@@ -100,6 +100,8 @@ public struct ZStack<Content: View>: _BuiltinView {
 
     nonisolated public let alignment: Alignment
     nonisolated(unsafe) public let content: Content
+    /// Set by `.overlay` / `.background`: which child sizes the stack.
+    nonisolated let sizedBy: String?
 
     nonisolated public init(
         alignment: Alignment = .center,
@@ -107,6 +109,13 @@ public struct ZStack<Content: View>: _BuiltinView {
     ) {
         self.alignment = alignment
         self.content = content()
+        self.sizedBy = nil
+    }
+
+    nonisolated init(alignment: Alignment, sizedBy: String, @ViewBuilder content: () -> Content) {
+        self.alignment = alignment
+        self.content = content()
+        self.sizedBy = sizedBy
     }
 
     func _reconcile(
@@ -117,6 +126,7 @@ public struct ZStack<Content: View>: _BuiltinView {
     ) {
         var props = WidgetProperties()
         props.alignment = alignment
+        props.stackSizedBy = sizedBy
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,

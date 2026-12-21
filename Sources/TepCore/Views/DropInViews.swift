@@ -1171,11 +1171,33 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let proxy = GeometryProxy(
-            size: CGSize(
-                width: modifiers.frame?.width ?? Double(environment.viewportSize.width),
-                height: modifiers.frame?.height ?? Double(environment.viewportSize.height)
-            )
+        // The reader fills the space offered to it and its host reports the size it was laid out
+        // at; until then (and on hosts that never report) the viewport stands in.
+        let laidOut = node.lastGeometryValue as? CGSize
+        let viewport = environment.viewportSize
+        let width: Double = modifiers.frame?.width ?? laidOut.map { Double($0.width) } ?? Double(viewport.width)
+        let height: Double = modifiers.frame?.height ?? laidOut.map { Double($0.height) } ?? Double(viewport.height)
+        let proxy = GeometryProxy(size: CGSize(width: width, height: height))
+        var props = WidgetProperties()
+        props.gestureKind = "geometry"
+        modifiers.applying(to: &props, environment: environment)
+        var frame = props.frame ?? FrameConstraints(alignment: .topLeading)
+        if frame.width == nil && frame.maxWidth == nil { frame.maxWidth = .infinity }
+        if frame.height == nil && frame.maxHeight == nil { frame.maxHeight = .infinity }
+        if props.frame == nil { frame.alignment = .topLeading }
+        props.frame = frame
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .group, properties: props),
+            geometryChanged: { [weak node] size in
+                guard let node else { return }
+                if let previous = node.lastGeometryValue as? CGSize,
+                   abs(previous.width - size.width) < 0.5, abs(previous.height - size.height) < 0.5 {
+                    return
+                }
+                node.lastGeometryValue = size
+                node.markDirty()
+            }
         )
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
@@ -1183,10 +1205,16 @@ public struct GeometryReader<Content: View>: _BuiltinView {
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: environment,
-            modifiers: modifiers,
+            modifiers: ModifierContext(),
             parent: node
         )
-        reconciler.replaceChildren(of: node, with: [childNode])
+        reconciler.attachChildren([childNode], to: node)
+
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
     }
 }
 

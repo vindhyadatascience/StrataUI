@@ -202,7 +202,9 @@ public final class TepOSLogRouter: @unchecked Sendable {
         } else {
             let prefix = record.subsystem.isEmpty ? record.category : "\(record.subsystem)/\(record.category)"
             let line = "[\(record.level.label)] [\(prefix)] \(record.message)\n"
-            FileHandle.standardError.write(Data(line.utf8))
+            // A windowed app (a Windows GUI process) has no standard error, and the non-throwing
+            // write traps on a write that fails: drop the line instead.
+            try? FileHandle.standardError.write(contentsOf: Data(line.utf8))
         }
     }
 }

@@ -115,6 +115,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let glassEffect: Bool?
     public let columnVisibility: String?
     public let sidebarWidth: Double?
+    public let splitColumns: String?
+    public let contentColumnWidth: Double?
+    public let stackSizedBy: String?
     public let windowSceneID: String?
     public let matchedGeometryID: String?
     public let width: Double?
@@ -198,6 +201,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let gradientStops: [WinUIGradientStopPayload]?
     public let canvasCommands: [CanvasDrawCommand]?
     public let imageDataBase64: String?
+    public let imagePointWidth: Double?
+    public let imagePointHeight: Double?
 
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
@@ -341,6 +346,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.gradientStops = p.gradientStops?.map(WinUIGradientStopPayload.init)
         self.canvasCommands = p.canvasCommands
         self.imageDataBase64 = p.imageData?.base64EncodedString()
+        self.imagePointWidth = p.imagePointWidth
+        self.imagePointHeight = p.imagePointHeight
         self.aspectRatio = p.aspectRatio
         self.aspectRatioContentMode = p.aspectRatioContentMode
         self.fixedSizeHorizontal = p.fixedSizeHorizontal
@@ -360,6 +367,9 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.glassEffect = p.glassEffect
         self.columnVisibility = p.columnVisibility
         self.sidebarWidth = p.sidebarWidth
+        self.splitColumns = p.splitColumns
+        self.contentColumnWidth = p.contentColumnWidth
+        self.stackSizedBy = p.stackSizedBy
         self.windowSceneID = p.windowSceneID
         self.matchedGeometryID = p.matchedGeometryID
     }

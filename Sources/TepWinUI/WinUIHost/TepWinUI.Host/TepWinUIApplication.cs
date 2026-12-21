@@ -99,9 +99,8 @@ public abstract class TepWinUIApplication : Application, IXamlMetadataProvider
                 var auxWindow = OpenSessionWindow(auxTitle, sid);
                 if (cmd.Width is double w && cmd.Height is double h && w > 0 && h > 0)
                 {
-                    auxWindow.AppWindow.Resize(new SizeInt32(
-                        Math.Clamp((int)Math.Round(w), 280, 3840),
-                        Math.Clamp((int)Math.Round(h), 200, 2160)));
+                    // The scene's size is in points: scale it for the display.
+                    auxWindow.ResizeClient(Math.Clamp(w, 280, 3840), Math.Clamp(h, 200, 2160));
                 }
                 AuxiliaryWindows[cmd.Id] = auxWindow;
                 auxWindow.Closed += (_, _) => AuxiliaryWindows.Remove(cmd.Id);

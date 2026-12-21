@@ -618,7 +618,7 @@ struct TepAndroidBridgeTests {
                         .padding(12)
                         .frame(width: 200, height: 60, alignment: .bottomTrailing)
                         .opacity(dimmed ? 0.3 : 1.0)
-                        .animation(.easeInOut(duration: 0.4), value: dimmed)
+                        .animation(.easeInOut(duration: 0.4))
                         .transition(.scale)
                         .draggable("payload-1")
                     Text("Dropped: \(dropped) | Hover: \(hovered)")

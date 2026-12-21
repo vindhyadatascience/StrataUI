@@ -104,6 +104,45 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
+    // ---- Button styles ----------------------------------------------------------------------
+
+    /// Sent for .buttonStyle(.plain) / .borderless (WinUI3StyleRenderer.plainButtonStyleKey).
+    private const string PlainButtonStyleKey = "TepPlainButtonStyle";
+
+    private static readonly string[] PlainButtonKeys =
+    {
+        "ButtonBackground", "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBackgroundDisabled",
+        "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed", "ButtonBorderBrushDisabled",
+    };
+
+    /// <summary>
+    /// .buttonStyle(.plain) / .borderless: just the label, no Fluent background or border
+    /// (lightweight styling resources, set before the template applies), and no padding so the
+    /// label's own frame sets the size. Other styles keep the Fluent button.
+    /// </summary>
+    private static void ApplyPlainButtonStyle(Button button, bool plain)
+    {
+        foreach (var key in PlainButtonKeys)
+        {
+            if (plain) button.Resources[key] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            else button.Resources.Remove(key);
+        }
+        if (plain)
+        {
+            button.BorderThickness = new Thickness(0);
+            button.Padding = new Thickness(0);
+            button.MinWidth = 0;
+            button.MinHeight = 0;
+        }
+        else
+        {
+            button.ClearValue(Control.BorderThicknessProperty);
+            button.ClearValue(Control.PaddingProperty);
+            button.ClearValue(FrameworkElement.MinWidthProperty);
+            button.ClearValue(FrameworkElement.MinHeightProperty);
+        }
+    }
+
     // ---- List styles ------------------------------------------------------------------------
 
     /// <summary>

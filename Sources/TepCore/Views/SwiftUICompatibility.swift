@@ -550,13 +550,31 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
 
         // Real 2-pass custom `Layout` execution: extract subviews, measure via backend,
         // run `sizeThatFits` + `placeSubviews`, and position children at computed coordinates.
+        // Hosts lay views out natively, so sizes come from them: each child sits in a slot that
+        // reports the size it was laid out at (at the width the layout last proposed), and the
+        // container reports the width it was given. A report re-runs the layout with real sizes;
+        // until the first one, and on hosts that never report, the backend's estimate stands in.
+        let state: _LayoutMeasureState
+        if let existing = node.stateBackings[_LayoutMeasureState.slot] as? _LayoutMeasureState {
+            state = existing
+        } else {
+            state = _LayoutMeasureState()
+            node.stateBackings[_LayoutMeasureState.slot] = state
+        }
         let extracted = _extractSubviewsCollection(from: content)
         var childNodes: [ViewNode] = []
         childNodes.reserveCapacity(extracted.count)
         for (idx, subview) in extracted.enumerated() {
             let childID = node.identity.appending(.slot(idx))
+            let slotWidth = state.slotWidths[idx] ?? nil
             let childNode = reconciler.reconcile(
-                view: subview,
+                view: _LayoutMeasureSlot(content: subview, width: slotWidth) { [weak node, weak state] size in
+                    guard let node, let state else { return }
+                    let measured = _LayoutMeasureState.Measured(size: size, width: slotWidth)
+                    if let previous = state.measured[idx], previous.isClose(to: measured) { return }
+                    state.measured[idx] = measured
+                    node.markDirty()
+                },
                 existing: node.childrenByIdentity[childID],
                 identity: childID,
                 environment: environment,
@@ -569,6 +587,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let availW: Double? = {
             if let w = modifiers.frame?.width, w.isFinite { return w }
             if let mw = modifiers.frame?.maxWidth, mw.isFinite { return mw }
+            if let reported = state.containerWidth { return reported }
             return Double(environment.viewportSize.width)
         }()
         let availH: Double? = {
@@ -581,30 +600,29 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let proposal = ProposedViewSize(width: proposalW, height: proposalH)
 
         var placedOrigins: [Int: (origin: CGPoint, size: CGSize)] = [:]
+        var proposedWidths: [Int: Double?] = [:]
         var layoutProxies: [LayoutSubview] = []
         layoutProxies.reserveCapacity(childNodes.count)
 
         for (idx, childNode) in childNodes.enumerated() {
-            let handles = childNode.collectWidgetHandles()
+            let handles = (childNode.children.first ?? childNode).collectWidgetHandles()
             let subviewValues = extracted[idx].containerValues
+            let reported = state.measured[idx]
+            let measure: (ProposedViewSize) -> CGSize = { subProposal in
+                if let reported { return reported.size(for: subProposal) }
+                guard let first = handles.first else {
+                    return subProposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
+                }
+                let measured = reconciler.backend.measureWidget(first, proposal: subProposal)
+                return CGSize(width: measured.width, height: measured.height)
+            }
             let proxy = LayoutSubview(
                 id: idx,
                 containerValues: subviewValues,
-                measure: { subProposal in
-                    guard let first = handles.first else {
-                        return subProposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
-                    }
-                    let measured = reconciler.backend.measureWidget(first, proposal: subProposal)
-                    return CGSize(width: measured.width, height: measured.height)
-                },
+                measure: measure,
                 place: { point, anchor, subProposal in
-                    let measuredSize: CGSize
-                    if let first = handles.first {
-                        let m = reconciler.backend.measureWidget(first, proposal: subProposal)
-                        measuredSize = CGSize(width: m.width, height: m.height)
-                    } else {
-                        measuredSize = subProposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
-                    }
+                    let measuredSize = measure(subProposal)
+                    proposedWidths[idx] = subProposal.width.flatMap { $0.isFinite ? Double($0) : nil }
                     let origin = CGPoint(
                         x: point.x - measuredSize.width * CGFloat(anchor.x),
                         y: point.y - measuredSize.height * CGFloat(anchor.y)
@@ -621,10 +639,16 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let bounds = CGRect(origin: .zero, size: fittedSize)
         placeSubviewsClosure?(bounds, proposal, subviewsCollection)
 
+        // A slot takes the width its child was proposed, so its next report is at that width.
+        if proposedWidths.count == childNodes.count, proposedWidths != state.slotWidths {
+            state.slotWidths = proposedWidths
+            node.markDirty()
+        }
+
         // Apply placed offsets directly onto each child's root widget descriptor.
         for (idx, childNode) in childNodes.enumerated() {
             guard let placement = placedOrigins[idx],
-                  let leafNode = _firstWidgetNode(in: childNode),
+                  let leafNode = _firstWidgetNode(in: childNode.children.first ?? childNode),
                   let handle = leafNode.widgetHandle,
                   var desc = leafNode.lastDescriptor else {
                 continue
@@ -639,9 +663,12 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
 
         var containerProps = WidgetProperties()
         containerProps.alignment = .topLeading
+        containerProps.gestureKind = "geometry"
         var containerFrame = modifiers.frame ?? FrameConstraints(alignment: .topLeading)
-        if containerFrame.width == nil && fittedSize.width > 0 {
-            containerFrame.width = Double(fittedSize.width)
+        if containerFrame.width == nil && containerFrame.maxWidth == nil {
+            // Fill the offered width, so the host reports it (a width fixed from the estimate
+            // would only be reported back).
+            containerFrame.maxWidth = .infinity
         }
         if containerFrame.height == nil && fittedSize.height > 0 {
             containerFrame.height = Double(fittedSize.height)
@@ -649,8 +676,91 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         containerProps.frame = containerFrame
         modifiers.applying(to: &containerProps, environment: environment)
         containerProps.frame = containerFrame
-        _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .zStack, properties: containerProps))
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .zStack, properties: containerProps),
+            geometryChanged: { [weak node, weak state] size in
+                guard let node, let state else { return }
+                let width = Double(size.width)
+                if let previous = state.containerWidth, abs(previous - width) < 0.5 { return }
+                state.containerWidth = width
+                node.markDirty()
+            }
+        )
         reconciler.attachChildren(childNodes, to: node)
+
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
+    }
+}
+
+/// What a custom `Layout`'s host reported: each child's laid-out size (and the width it was laid
+/// out at), the container's offered width, and the widths the layout last proposed.
+@MainActor
+final class _LayoutMeasureState {
+    static let slot = 94
+
+    struct Measured {
+        var size: CGSize
+        var width: Double?
+
+        func isClose(to other: Measured) -> Bool {
+            abs(size.width - other.size.width) < 0.5 && abs(size.height - other.size.height) < 0.5 && width == other.width
+        }
+
+        /// The reported size, adjusted to a proposal at another width: a view laid out at its
+        /// natural width keeps it when offered more; otherwise it takes the offered width, and
+        /// the next report (at that width) corrects the height.
+        func size(for proposal: ProposedViewSize) -> CGSize {
+            guard let offered = proposal.width, offered.isFinite else { return size }
+            if let width, abs(width - Double(offered)) < 0.5 { return size }
+            if width == nil, size.width <= offered { return size }
+            return CGSize(width: offered, height: size.height)
+        }
+    }
+
+    var measured: [Int: Measured] = [:]
+    var slotWidths: [Int: Double?] = [:]
+    var containerWidth: Double?
+}
+
+/// Holds one child of a custom `Layout` at the width it was proposed and reports the size it was
+/// laid out at.
+struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    nonisolated(unsafe) let content: Content
+    let width: Double?
+    let report: @MainActor (CGSize) -> Void
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.gestureKind = "geometry"
+        props.frame = FrameConstraints(width: width, alignment: .topLeading)
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .group, properties: props),
+            geometryChanged: report
+        )
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        reconciler.attachChildren([childNode], to: node)
     }
 }
 

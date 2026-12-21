@@ -127,6 +127,32 @@ public final class CGDataProvider: Equatable, Hashable, Sendable {
     }
 }
 
+/// Holds a `CGImage`'s encoded form (for example its PNG) once it has been made.
+public final class CGImageEncodingCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var png: Data?
+
+    nonisolated public init() {}
+
+    /// The PNG made earlier, if any.
+    nonisolated public var cachedPNG: Data? {
+        lock.lock()
+        defer { lock.unlock() }
+        return png
+    }
+
+    /// Returns the cached PNG, or runs `encode` once and keeps a non-nil result.
+    nonisolated public func png(orEncode encode: () -> Data?) -> Data? {
+        if let cached = cachedPNG { return cached }
+        let made = encode()
+        lock.lock()
+        if png == nil { png = made }
+        let result = png ?? made
+        lock.unlock()
+        return result
+    }
+}
+
 public final class CGImage: Equatable, Hashable, Sendable {
     public let width: Int
     public let height: Int
@@ -139,6 +165,9 @@ public final class CGImage: Equatable, Hashable, Sendable {
     public let byteOrderInfo: CGImageByteOrderInfo
     public let dataProvider: CGDataProvider?
     public let rgbaData: Data
+    /// Encodings derived from the pixels, made at most once: the image is immutable, and views
+    /// that show it are rebuilt whenever their parent's body runs.
+    public let encodingCache = CGImageEncodingCache()
 
     public var isPremultipliedAlpha: Bool {
         alphaInfo == .premultipliedLast || alphaInfo == .premultipliedFirst

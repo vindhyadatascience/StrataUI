@@ -8,7 +8,7 @@ namespace TepWinUI.Host;
 public sealed partial class TepWinUIRenderer
 {
     // Wrappers a List row can sit in (ForEach flattens into its parent).
-    private static readonly HashSet<string> ListRowWrapperKinds = new() { "group", "section" };
+    private static readonly HashSet<string> ListRowWrapperKinds = new() { "group", "section", "contextMenu", "swipeActions" };
 
     /// <summary>
     /// SwiftUI List rows span the list's width with leading content; a tappable row

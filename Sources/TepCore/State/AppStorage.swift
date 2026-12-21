@@ -37,6 +37,41 @@ public final class InMemoryPreferencesStore: PreferencesStore {
     public func removeValue(forKey key: String) { values.removeValue(forKey: key) }
 }
 
+/// `PreferencesStore` over Foundation `UserDefaults`: the default for `@AppStorage`, as in
+/// SwiftUI, so values persist across launches and match direct `UserDefaults` reads and
+/// writes of the same keys. (Foundation keeps them per app: a plist in `%LOCALAPPDATA%` on
+/// Windows, `~/.config` on Linux.)
+@MainActor
+public final class UserDefaultsPreferencesStore: PreferencesStore {
+    /// Over `UserDefaults.standard`; one shared instance so every view sees the same changes.
+    public static let standard = UserDefaultsPreferencesStore()
+
+    public let defaults: UserDefaults
+
+    public init(_ defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    public func bool(forKey key: String) -> Bool? { defaults.object(forKey: key) == nil ? nil : defaults.bool(forKey: key) }
+    public func integer(forKey key: String) -> Int? { defaults.object(forKey: key) == nil ? nil : defaults.integer(forKey: key) }
+    public func double(forKey key: String) -> Double? { defaults.object(forKey: key) == nil ? nil : defaults.double(forKey: key) }
+    public func string(forKey key: String) -> String? { defaults.string(forKey: key) }
+
+    public func set(_ value: Bool, forKey key: String) { defaults.set(value, forKey: key); persist() }
+    public func set(_ value: Int, forKey key: String) { defaults.set(value, forKey: key); persist() }
+    public func set(_ value: Double, forKey key: String) { defaults.set(value, forKey: key); persist() }
+    public func set(_ value: String, forKey key: String) { defaults.set(value, forKey: key); persist() }
+    public func removeValue(forKey key: String) { defaults.removeObject(forKey: key); persist() }
+
+    /// Foundation off Apple writes defaults to disk only when synchronized (not at exit), so a
+    /// stored value is written at once; Apple's Foundation saves on its own.
+    private func persist() {
+        #if !canImport(Darwin)
+        defaults.synchronize()
+        #endif
+    }
+}
+
 /// Cross-platform JSON-backed `PreferencesStore` persisting atomically to a file URL
 /// (usable on Linux, Windows, macOS, and Android without Foundation `UserDefaults` quirks).
 @MainActor
@@ -114,7 +149,7 @@ private struct SceneStorageStoreKey: EnvironmentKey {
 public extension EnvironmentValues {
     @MainActor
     var preferencesStore: any PreferencesStore {
-        get { self[PreferencesStoreKey.self] ?? InMemoryPreferencesStore.shared }
+        get { self[PreferencesStoreKey.self] ?? UserDefaultsPreferencesStore.standard }
         set { self[PreferencesStoreKey.self] = newValue }
     }
 
@@ -213,7 +248,7 @@ private final class AppStorageLocation<Value> {
         if let existing = _store {
             return existing
         }
-        let fallback = InMemoryPreferencesStore()
+        let fallback = UserDefaultsPreferencesStore.standard
         _store = fallback
         return fallback
     }

@@ -150,6 +150,35 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        // A tagged row of a List(selection:) selects its tag when clicked and shows whether it is
+        // selected, as in SwiftUI: it becomes a selectable row (the same widget as a
+        // NavigationLink(value:) row), so hosts draw and handle both alike.
+        if let select = environment.listSelectValue, let isSelected = environment.listIsSelected {
+            var props = WidgetProperties()
+            modifiers.applying(to: &props, environment: environment)
+            nonisolated(unsafe) let value = AnyHashable(tagValue) // only used on the main actor
+            props.isSelected = isSelected(value)
+            let action: (@MainActor () -> Void)? = (props.isDisabled ?? false) ? nil : { @MainActor in _ = select(value) }
+            _ = reconciler.upsertWidget(
+                on: node,
+                descriptor: WidgetDescriptor(kind: .navigationLink, properties: props),
+                action: action
+            )
+            var rowEnvironment = environment
+            rowEnvironment.listSelectValue = nil
+            rowEnvironment.listIsSelected = nil
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: content,
+                existing: node.childrenByIdentity[childID],
+                identity: childID,
+                environment: rowEnvironment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+            return
+        }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,

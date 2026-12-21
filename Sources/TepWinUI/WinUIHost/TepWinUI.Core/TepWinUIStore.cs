@@ -125,6 +125,8 @@ public sealed record TepWinUIWidgetNode(
     IReadOnlyList<TepWinUIGradientStop>? GradientStops = null,
     string? CanvasCommandsJson = null,
     string? ImageDataBase64 = null,
+    double? ImagePointWidth = null,
+    double? ImagePointHeight = null,
     IReadOnlyList<ulong>? Children = null,
     string? ToggleStyle = null,
     double? AspectRatio = null,
@@ -146,6 +148,9 @@ public sealed record TepWinUIWidgetNode(
     bool GlassEffect = false,
     string? ColumnVisibility = null,
     double? SidebarWidth = null,
+    string? SplitColumns = null,
+    double? ContentColumnWidth = null,
+    string? StackSizedBy = null,
     string? WindowSceneID = null,
     string? MatchedGeometryID = null
 )
@@ -418,6 +423,8 @@ public sealed class TepWinUIStore
             GradientStops: gradientStops,
             CanvasCommandsJson: canvasCommandsJson,
             ImageDataBase64: GetString(el, "imageDataBase64"),
+            ImagePointWidth: GetDouble(el, "imagePointWidth"),
+            ImagePointHeight: GetDouble(el, "imagePointHeight"),
             Children: existingChildren,
             ToggleStyle: GetString(el, "toggleStyle"),
             AspectRatio: GetDouble(el, "aspectRatio"),
@@ -439,6 +446,9 @@ public sealed class TepWinUIStore
             GlassEffect: GetBool(el, "glassEffect") ?? false,
             ColumnVisibility: GetString(el, "columnVisibility"),
             SidebarWidth: GetDouble(el, "sidebarWidth"),
+            SplitColumns: GetString(el, "splitColumns"),
+            ContentColumnWidth: GetDouble(el, "contentColumnWidth"),
+            StackSizedBy: GetString(el, "stackSizedBy"),
             WindowSceneID: GetString(el, "windowSceneID"),
             MatchedGeometryID: GetString(el, "matchedGeometryID")
         );

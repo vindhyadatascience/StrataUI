@@ -316,7 +316,16 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
                 parent: node
             )
             children.append(contentNode)
+            props.contentColumnWidth = Self.firstSidebarWidth(in: contentNode)
         }
+
+        // Hosts can't tell two children apart (sidebar + detail, or content + detail) without this.
+        props.splitColumns = ((showSidebar ? ["sidebar"] : []) + (showContent ? ["content"] : []) + ["detail"])
+            .joined(separator: "+")
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props)
+        )
 
         let detailID = node.identity.appending(.slot(2))
         let detailNode = reconciler.reconcile(
@@ -647,7 +656,7 @@ public struct BackgroundModifierView<Content: View, BackgroundContent: View>: Vi
     let backgroundContent: BackgroundContent
 
     public var body: some View {
-        ZStack(alignment: alignment) {
+        ZStack(alignment: alignment, sizedBy: "last") {
             backgroundContent
             content
         }

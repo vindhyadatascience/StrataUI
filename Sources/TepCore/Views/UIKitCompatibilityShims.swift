@@ -141,12 +141,14 @@ nonisolated internal func _tepEncodeCGImageToPNG(_ cgImage: CGImage) -> Data? {
     guard drawn else { return nil }
     return TepRasterImageEncoder.encodePNG(rgba: rgba, width: width, height: height, premultiplied: true)
     #else
-    return TepRasterImageEncoder.encodePNG(
-        rgba: cgImage.rgbaData,
-        width: cgImage.width,
-        height: cgImage.height,
-        premultiplied: cgImage.isPremultipliedAlpha
-    )
+    return cgImage.encodingCache.png {
+        TepRasterImageEncoder.encodePNG(
+            rgba: cgImage.rgbaData,
+            width: cgImage.width,
+            height: cgImage.height,
+            premultiplied: cgImage.isPremultipliedAlpha
+        )
+    }
     #endif
 }
 

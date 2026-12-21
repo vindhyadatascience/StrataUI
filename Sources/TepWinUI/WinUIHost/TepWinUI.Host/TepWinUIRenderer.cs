@@ -54,6 +54,9 @@ public sealed partial class TepWinUIRenderer
         _store.BatchStarting += OnBatchStarting;
     }
 
+    /// <summary>The element that renders a node, for diagnostics and host-side tooling.</summary>
+    public bool TryGetElement(ulong handle, out UIElement? element) => _elements.TryGetValue(handle, out element);
+
     public UIElement? CurrentRootElement =>
         _store.RootHandle is ulong root && _elements.TryGetValue(root, out var el) ? el : null;
 
@@ -143,6 +146,14 @@ public sealed partial class TepWinUIRenderer
                 }
                 break;
 
+            case Grid groupBox when parentNode.Kind == "groupBox":
+                SetGroupBoxChildren(groupBox, childElements);
+                break;
+
+            case Grid contextHost when parentNode.Kind is "contextMenu" or "swipeActions":
+                SetContextMenuChildren(contextHost, childElements);
+                break;
+
             case Panel panel:
             {
                 var desired = new List<UIElement>(childElements.Count + 1);
@@ -176,6 +187,10 @@ public sealed partial class TepWinUIRenderer
                 if (parentNode.Kind == "tabView")
                 {
                     navView.Content = childElements.FirstOrDefault();
+                }
+                else if (parentNode.SplitColumns is { } splitColumns)
+                {
+                    SetSplitColumns(navView, parentNode, splitColumns, childHandles);
                 }
                 else if (parentNode.ColumnVisibility == "detailOnly" && childElements.Count == 1)
                 {
@@ -275,6 +290,99 @@ public sealed partial class TepWinUIRenderer
         nav.IsPaneToggleButtonVisible = mode == NavigationViewPaneDisplayMode.Left;
     }
 
+    /// <summary>
+    /// .contextMenu: the first child is the view, the rest its menu items, which open in a
+    /// flyout on right-click (or Shift+F10 / the Menu key) instead of showing inline.
+    /// </summary>
+    // A GroupBox as on desktop SwiftUI: its label above a rounded card that holds the content.
+    // Row 0 holds the title text (GroupBox("Title")) and any custom label view; row 1 the card.
+    private static Grid CreateGroupBox()
+    {
+        var host = new Grid { RowSpacing = 6 };
+        host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var label = new StackPanel { Visibility = Visibility.Collapsed };
+        label.Children.Add(new TextBlock
+        {
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Visibility = Visibility.Collapsed,
+        });
+        var card = new Border
+        {
+            Background = ThemeBrush("CardBackgroundFillColorDefaultBrush"),
+            BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12),
+        };
+        Grid.SetRow(card, 1);
+        host.Children.Add(label);
+        host.Children.Add(card);
+        return host;
+    }
+
+    private static void SetGroupBoxChildren(Grid host, IReadOnlyList<UIElement> childElements)
+    {
+        if (host.Children[0] is not StackPanel label || host.Children[1] is not Border card) return;
+        var content = childElements.Count > 0 ? childElements[0] : null;
+        if (!ReferenceEquals(card.Child, content))
+        {
+            if (content is not null) DetachFromParent(content);
+            card.Child = content;
+        }
+        while (label.Children.Count > 1) label.Children.RemoveAt(1);
+        if (childElements.Count > 1)
+        {
+            DetachFromParent(childElements[1]);
+            label.Children.Add(childElements[1]);
+        }
+        UpdateGroupBoxLabelVisibility(label);
+    }
+
+    private static void SyncGroupBoxTitle(Grid host, TepWinUIWidgetNode node)
+    {
+        if (host.Children.Count < 1 || host.Children[0] is not StackPanel label || label.Children[0] is not TextBlock title) return;
+        title.Text = node.Title ?? string.Empty;
+        title.Visibility = string.IsNullOrEmpty(node.Title) ? Visibility.Collapsed : Visibility.Visible;
+        UpdateGroupBoxLabelVisibility(label);
+    }
+
+    private static void UpdateGroupBoxLabelVisibility(StackPanel label) =>
+        label.Visibility = label.Children.Count > 1 || label.Children[0].Visibility == Visibility.Visible
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    private void SetContextMenuChildren(Grid host, IReadOnlyList<UIElement> childElements)
+    {
+        // A closed flyout still owns the previous items; free them before reusing any.
+        if (host.ContextFlyout is Flyout { Content: Panel previousItems }) previousItems.Children.Clear();
+        SyncPanelChildren(host, childElements.Take(1).ToList());
+        if (childElements.Count < 2)
+        {
+            host.ContextFlyout = null;
+            return;
+        }
+        var items = new StackPanel { Orientation = Orientation.Vertical, Spacing = 2, MinWidth = 160 };
+        foreach (var item in childElements.Skip(1))
+        {
+            DetachFromParent(item);
+            if (item is FrameworkElement fe) fe.HorizontalAlignment = HorizontalAlignment.Stretch;
+            items.Children.Add(item);
+            foreach (var button in EnumerateButtons(item))
+            {
+                if (button is Button menuButton)
+                {
+                    menuButton.HorizontalContentAlignment = HorizontalAlignment.Left;
+                    menuButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+                }
+                button.Click -= HideMenuOnClick;
+                button.Click += HideMenuOnClick;
+            }
+        }
+        host.ContextFlyout = new Flyout { Content = items };
+    }
+
     private static void HideMenuOnClick(object sender, RoutedEventArgs e)
     {
         for (var d = sender as DependencyObject; d is not null; d = VisualTreeHelper.GetParent(d))
@@ -320,7 +428,7 @@ public sealed partial class TepWinUIRenderer
     {
         "vStack", "hStack", "zStack", "group", "section", "grid", "gridRow", "window",
         // A presentation modifier (or .searchable) wraps the view it is attached to and takes its size.
-        "searchBar", "alert", "confirmationDialog", "sheet", "popover", "toolbar",
+        "searchBar", "alert", "confirmationDialog", "sheet", "popover", "toolbar", "contextMenu", "swipeActions",
     };
 
     private bool IsGreedy(ulong handle, bool horizontal, int depth = 0)
@@ -337,7 +445,15 @@ public sealed partial class TepWinUIRenderer
         if (horizontal ? node.FillMaxWidth : node.FillMaxHeight) return true; // frame(max…: .infinity)
         if ((horizontal ? node.Width : node.Height) is not null) return false; // explicit frame
         if (node.Kind == "progress") return horizontal && node.HasDoubleValue; // linear bar vs spinner
+        // A horizontal ScrollView is as tall as its content, as in SwiftUI; only its scrolling axis fills.
+        if (node.Kind == "scrollView" && node.ScrollAxes == "horizontal" && !horizontal) return false;
         if ((horizontal ? GreedyWidthKinds : GreedyHeightKinds).Contains(node.Kind)) return true;
+        if (node.Kind == "zStack" && node.StackSizedBy is { } sizedBy && node.SafeChildren.Count > 0)
+        {
+            // .overlay / .background: only the modified view sizes the stack, as in SwiftUI.
+            var sizing = sizedBy == "last" ? node.SafeChildren[^1] : node.SafeChildren[0];
+            return ChildMakesContainerGreedy(node, sizing, horizontal, depth);
+        }
         return TransparentContainerKinds.Contains(node.Kind) &&
                node.SafeChildren.Any(c => ChildMakesContainerGreedy(node, c, horizontal, depth));
     }
@@ -385,7 +501,15 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void ApplyChildAlignment(TepWinUIWidgetNode parent, IReadOnlyList<ulong> childHandles)
     {
-        var wraps = parent.Kind is "group" or "searchBar" || IsPresentationKind(parent.Kind); // child fills the wrapper
+        // A button's label is offered the button's size: one that takes all the width (or
+        // height) fills the button, as in SwiftUI, instead of sitting centered at its own size.
+        if (parent.Kind is "button" or "navigationLink" && childHandles.Count > 0 &&
+            TryGetContentElement(parent.Handle, out var labelHostElement) && labelHostElement is ContentControl labelHost)
+        {
+            labelHost.HorizontalContentAlignment = IsGreedy(childHandles[0], horizontal: true) ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+            labelHost.VerticalContentAlignment = IsGreedy(childHandles[0], horizontal: false) ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+        }
+        var wraps = parent.Kind is "group" or "searchBar" or "contextMenu" or "swipeActions" || IsPresentationKind(parent.Kind); // child fills the wrapper
         // A split view's columns center their content like a window, unless it takes all the space.
         var alignX = parent.Kind is "vStack" or "zStack" or "window" or "navigationSplitView" || wraps;
         var alignY = parent.Kind is "hStack" or "zStack" or "navigationSplitView" || wraps;
@@ -450,6 +574,26 @@ public sealed partial class TepWinUIRenderer
     private void OnRootChanged(ulong? rootHandle)
     {
         RootElementChanged?.Invoke(CurrentRootElement);
+    }
+
+    /// <summary>
+    /// .onGeometryChange, GeometryReader and measured custom layouts: reports each new laid-out
+    /// size once layout settles. Sending from inside the layout pass would apply the resulting
+    /// batch mid-layout.
+    /// </summary>
+    private void ReportLaidOutSize(FrameworkElement element, ulong handle)
+    {
+        var reported = Size.Empty;
+        element.SizeChanged += (_, e) =>
+        {
+            var size = new Size(Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
+            if (size == reported) return;
+            reported = size;
+            element.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (reported == size) _events.SendSizeChanged(handle, size.Width, size.Height);
+            });
+        };
     }
 
     private UIElement CreateNativeElement(TepWinUIWidgetNode node)
@@ -710,8 +854,10 @@ public sealed partial class TepWinUIRenderer
             case "shape":
             case "linearGradient":
             case "radialGradient":
-            case "groupBox":
                 return new Border();
+
+            case "groupBox":
+                return CreateGroupBox();
 
             case "disclosureGroup":
             {
@@ -759,15 +905,17 @@ public sealed partial class TepWinUIRenderer
             case "tableRow":
                 return CreateTableRow(handle);
 
-            case "vSplitView":
-            case "form":
-            case "section":
             case "table":
                 return CreateTable(handle);
 
-            case "list":
             case "contextMenu":
-            case "swipeActions":
+            case "swipeActions": // a mouse can't swipe: the actions open from a right-click instead
+                return new Grid(); // the content; its menu items open from a right-click
+
+            case "vSplitView":
+            case "form":
+            case "section":
+            case "list":
                 return new StackPanel { Orientation = Orientation.Vertical };
 
             case "gridRow":
@@ -827,7 +975,9 @@ public sealed partial class TepWinUIRenderer
 
             case "zStack":
                 // Grid children share one cell, so they overlay back-to-front like a ZStack.
-                return new Grid();
+                var zStack = new Grid();
+                if (node.GestureKind == "geometry") ReportLaidOutSize(zStack, handle); // a measured custom Layout
+                return zStack;
 
             case "group":
             {
@@ -952,20 +1102,8 @@ public sealed partial class TepWinUIRenderer
                 }
                 if (node.GestureKind == "geometry")
                 {
-                    // .onGeometryChange: report each new laid-out size once layout settles. Sending
-                    // from inside the layout pass would apply the resulting batch mid-layout.
                     var geometryHost = new Grid();
-                    var reported = Size.Empty;
-                    geometryHost.SizeChanged += (_, e) =>
-                    {
-                        var size = new Size(Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
-                        if (size == reported) return;
-                        reported = size;
-                        geometryHost.DispatcherQueue.TryEnqueue(() =>
-                        {
-                            if (reported == size) _events.SendSizeChanged(handle, size.Width, size.Height);
-                        });
-                    };
+                    ReportLaidOutSize(geometryHost, handle);
                     return geometryHost;
                 }
                 if (node.GestureKind == "keyPress")
@@ -1020,6 +1158,7 @@ public sealed partial class TepWinUIRenderer
         {
             PrepareAnimatedChange(node, element);
             element.Opacity = node.Opacity;
+            if (node.Kind == "groupBox" && element is Grid groupBoxHost) SyncGroupBoxTitle(groupBoxHost, node);
 
             if (element is FrameworkElement fe)
             {
@@ -1069,7 +1208,8 @@ public sealed partial class TepWinUIRenderer
                     {
                         splitNav.OpenPaneLength = sw;
                     }
-                    bool detailOnly = node.ColumnVisibility == "detailOnly";
+                    bool detailOnly = node.ColumnVisibility == "detailOnly" ||
+                        (node.SplitColumns is { } columns && !columns.StartsWith("sidebar", StringComparison.Ordinal));
                     splitNav.PaneDisplayMode = detailOnly
                         ? NavigationViewPaneDisplayMode.LeftMinimal
                         : NavigationViewPaneDisplayMode.Left;
@@ -1230,6 +1370,7 @@ public sealed partial class TepWinUIRenderer
                     {
                         btn.Style = style;
                     }
+                    ApplyPlainButtonStyle(btn, node.FluentButtonStyle == PlainButtonStyleKey);
                     ApplyKeyboardAccelerator(btn, node.AcceleratorKey, node.AcceleratorModifiers);
                     break;
 
@@ -1315,10 +1456,20 @@ public sealed partial class TepWinUIRenderer
 
                 case FontIcon icon:
                     SetSymbol(icon, node.FluentIcon, node.FluentGlyph);
+                    // Image(systemName:).font(...) sizes the symbol like text, as in SwiftUI.
+                    if (node.FontSize is double symbolSize) icon.FontSize = symbolSize;
+                    else icon.ClearValue(FontIcon.FontSizeProperty);
                     break;
 
                 case Microsoft.UI.Xaml.Controls.Image img:
                     ApplyImageSource(img, node);
+                    if (!node.ImageResizable && node.ImagePointWidth is double pointWidth && node.ImagePointHeight is double pointHeight)
+                    {
+                        // A raster drawn at a scale above 1 shows at its point size, not one DIP per pixel.
+                        img.Stretch = Stretch.Uniform;
+                        if (node.Width is null) img.Width = pointWidth;
+                        if (node.Height is null) img.Height = pointHeight;
+                    }
                     if (!string.IsNullOrEmpty(node.ImageDataBase64) &&
                         !string.Equals(img.Tag as string, node.ImageDataBase64, StringComparison.Ordinal))
                     {
@@ -1589,13 +1740,21 @@ public sealed partial class TepWinUIRenderer
 
     /// <summary>
     /// A wire color: <c>#AARRGGBB</c>, or <c>theme:&lt;Key&gt;</c> for a Fluent theme brush
-    /// (secondary text, background levels, materials) that follows light/dark.
+    /// (secondary text, background levels, materials) that follows light/dark, optionally
+    /// <c>theme:&lt;Key&gt;@&lt;keep&gt;</c> for the brush at a fraction of its opacity.
     /// </summary>
     private static Brush? BrushFrom(string? spec)
     {
         if (spec is not null && spec.StartsWith("theme:", StringComparison.Ordinal))
         {
-            return ThemeBrush(spec[6..]);
+            var at = spec.IndexOf('@');
+            if (at < 0) return ThemeBrush(spec[6..]);
+            var brush = ThemeBrush(spec[6..at]);
+            if (!double.TryParse(spec[(at + 1)..], System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var keep)) return brush;
+            return brush is SolidColorBrush solid
+                ? new SolidColorBrush(solid.Color) { Opacity = solid.Opacity * Math.Clamp(keep, 0, 1) }
+                : brush;
         }
         return TryParseColor(spec, out var color) ? new SolidColorBrush(color) : null;
     }
@@ -1606,7 +1765,13 @@ public sealed partial class TepWinUIRenderer
         if (hex is not null && hex.StartsWith("theme:", StringComparison.Ordinal))
         {
             // Gradient stops need a Color: take the theme brush's current color.
-            if (BrushFrom(hex) is SolidColorBrush themed) { color = themed.Color; return true; }
+            if (BrushFrom(hex) is SolidColorBrush themed)
+            {
+                // A translucent theme style ("theme:Key@0.18") carries its fraction as the brush's Opacity.
+                color = themed.Color;
+                color.A = (byte)Math.Round(color.A * Math.Clamp(themed.Opacity, 0, 1));
+                return true;
+            }
             return false;
         }
         if (string.IsNullOrEmpty(hex) || hex.Length != 9 || hex[0] != '#')
