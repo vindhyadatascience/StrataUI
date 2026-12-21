@@ -78,7 +78,7 @@ Informed by real-world Swift 6 + Skip applications (where modern `@State`, `@Bin
 | `@Binding` | Lightweight `(get, set)` value wrapper; reads/writes flow through to the owning `@State` or `@Observable` model without duplicating storage. |
 | `@Environment` | Inherited `EnvironmentValues` copy-on-write dictionary propagated top-down during mount/update; supports built-in keys (`colorScheme`, `dismiss`, `isEnabled`, `font`, `horizontalSizeClass`, `openURL`) and custom `EnvironmentKey`s. |
 | `@Observable` / `@Bindable` | Uses standard Swift `Observation.withObservationTracking` around each composite `ViewNode`'s `body` evaluation. On `onChange`, schedules an `@MainActor` dirty mark on that exact node. |
-| `@AppStorage` | Backed by a pluggable `PreferencesStore` (Registry / JSON in `%LOCALAPPDATA%` on Windows, XDG config / GSettings on Linux, `UserDefaults` on Apple). |
+| `@AppStorage` | Backed by a pluggable `PreferencesStore`. The default, `UserDefaultsPreferencesStore`, persists through Foundation `UserDefaults` as SwiftUI does (a plist in `%LOCALAPPDATA%` on Windows, `~/.config` on Linux); `.environment(\.preferencesStore, ...)` substitutes another, e.g. `InMemoryPreferencesStore` in tests. |
 | `@FocusState` | Bridged to `Control.Focus(...)` (WinUI 3) and `gtk_widget_grab_focus(...)` (GTK4). |
 
 ---
