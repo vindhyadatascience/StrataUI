@@ -226,10 +226,25 @@ public extension View {
     func padding(_ insets: EdgeInsets) -> ModifierView<Self> {
         ModifierView(content: self) {
             // Modifiers apply outermost first: a background already set wraps this padding.
-            $0.paddingInsideBackground = $0.backgroundColor != nil
+            let insideBackground = $0.backgroundColor != nil
             // Likewise a fixed-size frame already set is outside this padding.
-            $0.paddingInsideFrame = $0.frame?.width != nil || $0.frame?.height != nil
-            $0.padding = insets
+            let insideFrame = $0.frame?.width != nil || $0.frame?.height != nil
+            if let outer = $0.padding,
+               ($0.paddingInsideBackground ?? false) == insideBackground,
+               ($0.paddingInsideFrame ?? false) == insideFrame {
+                // Paddings with nothing drawn between them nest, so their insets add up:
+                // .padding(.horizontal, 12).padding(.vertical, 8) pads on all four sides.
+                $0.padding = EdgeInsets(
+                    top: outer.top + insets.top,
+                    leading: outer.leading + insets.leading,
+                    bottom: outer.bottom + insets.bottom,
+                    trailing: outer.trailing + insets.trailing
+                )
+            } else {
+                $0.padding = insets
+            }
+            $0.paddingInsideBackground = insideBackground
+            $0.paddingInsideFrame = insideFrame
         }
     }
 
