@@ -295,6 +295,20 @@ if includeSwiftUIShim {
     )
     packageTargets.append(
         .target(
+            name: "Accessibility",
+            dependencies: ["TepCore"],
+            path: "Sources/AccessibilityShim"
+        )
+    )
+    packageTargets.append(
+        .target(
+            name: "StoreKit",
+            dependencies: ["TepCore"],
+            path: "Sources/StoreKitShim"
+        )
+    )
+    packageTargets.append(
+        .target(
             name: "Charts",
             dependencies: ["TepCharts"],
             path: "Sources/ChartsShim"
@@ -373,6 +387,8 @@ if includeSwiftUIShim {
     packageProducts.append(.library(name: "os", targets: ["os"]))
     packageProducts.append(.library(name: "CoreGraphics", targets: ["CoreGraphics"]))
     packageProducts.append(.library(name: "CoreTransferable", targets: ["CoreTransferable"]))
+    packageProducts.append(.library(name: "Accessibility", targets: ["Accessibility"]))
+    packageProducts.append(.library(name: "StoreKit", targets: ["StoreKit"]))
     packageProducts.append(.library(name: "Charts", targets: ["Charts"]))
     packageProducts.append(.library(name: "AVKit", targets: ["AVKit"]))
     packageProducts.append(.library(name: "PhotosUI", targets: ["PhotosUI"]))

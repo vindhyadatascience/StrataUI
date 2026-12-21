@@ -278,12 +278,23 @@ struct SwiftUICompatibilityTests {
 
     private struct SampleChartDescriptor: AXChartDescriptorRepresentable {
         func makeChartDescriptor() -> AXChartDescriptor {
-            #if canImport(Accessibility)
-            return AXChartDescriptor(title: "Sample", summary: nil, xAxis: AXNumericDataAxisDescriptor(title: "X", range: 0...1, gridlinePositions: []) { "\($0)" }, yAxis: nil, series: [])
-            #else
-            return AXChartDescriptor(title: "Sample", summary: nil)
-            #endif
+            AXChartDescriptor(title: "Sample", summary: nil, xAxis: AXNumericDataAxisDescriptor(title: "X", range: 0...1, gridlinePositions: []) { "\($0)" }, yAxis: nil, series: [])
         }
+    }
+
+    /// Apple's view modifiers are nonisolated: a `nonisolated extension View` helper may chain them.
+    nonisolated private static func chainNonisolatedModifiers<V: View>(_ view: V) -> some View {
+        view
+            .navigationTitle("Title")
+            .help("Tip")
+            .autocorrectionDisabled(true)
+            .contentShape(Rectangle())
+            .contentShape(.interaction, Rectangle())
+            .contentTransition(.opacity)
+            .formStyle(.grouped)
+            .listSectionSeparator(.hidden)
+            .alignmentGuide(.leading) { $0[.leading] }
+            .alignmentGuide(.top) { $0[.top] }
     }
 
     nonisolated private static func buildNonisolatedPreviewViews() -> (AnyView, Image, VStack<TupleView<Text, EmptyView>>, Color.Resolved) {
@@ -301,6 +312,7 @@ struct SwiftUICompatibilityTests {
     func pass6CompatibilitySurface() throws {
         // 1. Verify nonisolated view value construction & Color.resolve(in:)
         let (wrapped, icon, stack, resolved) = Self.buildNonisolatedPreviewViews()
+        _ = Self.chainNonisolatedModifiers(Text("Chained"))
         #expect(icon.isResizable == true)
         #expect(icon.contentMode == .fit)
         #expect(stack.spacing == 4)
@@ -904,4 +916,44 @@ struct SwiftUICompatibilityTests {
         #expect(callbackResult == true)
         #endif
     }
+
+    @Test("Chart descriptors and user activities written for Apple compile and keep their contents on every platform")
+    func appleAccessibilityAndActivitySurface() {
+        let points = [
+            AXDataPoint(x: "North", y: 4.5, additionalValues: [], label: "n = 12"),
+            AXDataPoint(x: "South", y: 2.0),
+        ]
+        let series = AXDataSeriesDescriptor(name: "Rainfall", isContinuous: false, dataPoints: points)
+        let xAxis: any AXDataAxisDescriptor = AXCategoricalDataAxisDescriptor(title: "Group", categoryOrder: ["North", "South"])
+        let yAxis = AXNumericDataAxisDescriptor(title: "Level", range: 0...10, gridlinePositions: [5]) { "\($0) units" }
+        let chart = AXChartDescriptor(title: "Levels", summary: "Two groups", xAxis: xAxis, yAxis: yAxis,
+                                      additionalAxes: [], series: [series])
+        #expect(chart.title == "Levels" && chart.summary == "Two groups")
+        #expect(chart.xAxis.title == "Group")
+        #expect(chart.yAxis?.valueDescriptionProvider(2) == "2.0 units")
+        #expect(chart.series.first?.dataPoints.first?.xValue.category == "North")
+        #expect(chart.series.first?.dataPoints.first?.yValue?.number == 4.5)
+        #expect(chart.series.first?.dataPoints.first?.label == "n = 12")
+        #expect(AXDataPoint(x: 3.0).xValue.number == 3.0)
+
+        let activity = NSUserActivity(activityType: "dev.tepui.test.activity")
+        activity.title = "Item"
+        #expect(activity.activityType == "dev.tepui.test.activity" && activity.title == "Item")
+    }
+
+    #if !canImport(Darwin)
+    @Test("Accessibility announcements reach the backend's post hook off Apple")
+    @MainActor
+    func accessibilityAnnouncementPosts() {
+        var posted: [(UIAccessibility.Notification, String?)] = []
+        let previous = UIAccessibility.onPost
+        UIAccessibility.onPost = { notification, argument in posted.append((notification, argument as? String)) }
+        defer { UIAccessibility.onPost = previous }
+        AccessibilityNotification.Announcement("Loaded 3 items").post()
+        AccessibilityNotification.LayoutChanged().post()
+        #expect(posted.count == 2)
+        #expect(posted.first?.0 == .announcement && posted.first?.1 == "Loaded 3 items")
+        #expect(posted.last?.0 == .layoutChanged)
+    }
+    #endif
 }
