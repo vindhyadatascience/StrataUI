@@ -203,6 +203,9 @@ public sealed class TepWinUIStore
         {
             return;
         }
+        // Most state changes that touch no widget still send a batch. Nothing in the tree changed,
+        // so the renderer's pass over all of it has nothing to do.
+        if (mutations.GetArrayLength() == 0) return;
         BatchAnimationName = doc.RootElement.TryGetProperty("animationName", out var anim) && anim.ValueKind == JsonValueKind.String
             ? anim.GetString()
             : null;

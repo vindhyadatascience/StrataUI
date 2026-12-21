@@ -6,6 +6,21 @@ namespace TepWinUI.Core.Tests;
 public sealed class TepWinUIStoreTests
 {
     [Fact]
+    public void ABatchWithoutMutationsRaisesNothing()
+    {
+        var store = new TepWinUIStore();
+        int starting = 0, applied = 0;
+        store.BatchStarting += () => starting++;
+        store.BatchApplied += () => applied++;
+
+        store.ApplyMutationBatchJson("""{ "abiVersion": 1, "mutations": [] }""");
+        Assert.Equal((0, 0), (starting, applied));
+
+        store.ApplyMutationBatchJson("""{ "abiVersion": 1, "mutations": [{ "op": "setRoot" }] }""");
+        Assert.Equal((1, 1), (starting, applied));
+    }
+
+    [Fact]
     public void AppliesCreateSetChildrenSetRootMinimalUpdateAndDestroy()
     {
         var store = new TepWinUIStore();
