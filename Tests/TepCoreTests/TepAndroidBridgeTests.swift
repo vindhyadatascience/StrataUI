@@ -1254,6 +1254,38 @@ struct TepAndroidBridgeTests {
         let btn = try #require(widgets.first { $0.kind == "button" && $0.title == "Action" })
         #expect(abs((btn.tint?.r ?? 0) - 0.71) < 0.02)
     }
+
+    @Test("TepAssetCatalog parses Xcode AccentColor.colorset light and dark appearances")
+    func assetCatalogParsesXcodeAdaptiveAccentColorSet() throws {
+        let json = """
+        {
+          "colors" : [
+            {
+              "color" : {
+                "color-space" : "srgb",
+                "components" : { "alpha" : "1.000", "red" : "0xB5", "green" : "0x36", "blue" : "0x94" }
+              },
+              "idiom" : "universal"
+            },
+            {
+              "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ],
+              "color" : {
+                "color-space" : "srgb",
+                "components" : { "alpha" : "1.000", "red" : "0xC4", "green" : "0x42", "blue" : "0xA2" }
+              },
+              "idiom" : "universal"
+            }
+          ]
+        }
+        """
+        let parsed = try #require(TepAssetCatalog.parseAdaptiveColorSet(data: Data(json.utf8)))
+        #expect(abs(parsed.light.red - (181.0 / 255.0)) < 0.01)
+        #expect(abs(parsed.light.green - (54.0 / 255.0)) < 0.01)
+        #expect(abs(parsed.light.blue - (148.0 / 255.0)) < 0.01)
+        #expect(abs(parsed.dark.red - (196.0 / 255.0)) < 0.01)
+        #expect(abs(parsed.dark.green - (66.0 / 255.0)) < 0.01)
+        #expect(abs(parsed.dark.blue - (162.0 / 255.0)) < 0.01)
+    }
     #endif
 
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)

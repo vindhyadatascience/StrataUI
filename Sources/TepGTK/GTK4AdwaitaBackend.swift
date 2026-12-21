@@ -404,7 +404,8 @@ public enum GTK4StyleRenderer {
         case .primary:
             return color.opacity < 0.999 ? "alpha(@window_fg_color, \(color.opacity))" : "@window_fg_color"
         case .secondary:
-            return "alpha(@window_fg_color, 0.55)"
+            let alpha = min(1.0, max(0.0, 0.55 * (color.opacity / 0.7)))
+            return "alpha(@window_fg_color, \(alpha))"
         case .tertiary:
             let alpha = color.opacity < 0.4 ? color.opacity : 0.38
             return "alpha(@window_fg_color, \(alpha))"
@@ -617,6 +618,30 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-text-editor { border-radius: 8px; }
     """
 
+    /// Generates GTK4 / libadwaita accent CSS overrides from an Xcode `AccentColor.colorset`.
+    public static func accentColorCSS(for accent: TepAssetCatalog.AdaptiveColorSet, isDark: Bool) -> String {
+        let base = isDark ? accent.dark : accent.light
+        let lum = 0.2126 * base.red + 0.7152 * base.green + 0.0722 * base.blue
+        let r = isDark && lum < 0.24 ? base.red + (1.0 - base.red) * 0.24 : base.red
+        let g = isDark && lum < 0.24 ? base.green + (1.0 - base.green) * 0.24 : base.green
+        let b = isDark && lum < 0.24 ? base.blue + (1.0 - base.blue) * 0.24 : base.blue
+        let hex = String(format: "#%02X%02X%02X", Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
+        let adjLum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        let fgHex = adjLum > 0.22 ? "#1A0A14" : "#FFFFFF"
+        return """
+        @define-color accent_bg_color \(hex);
+        @define-color accent_color \(hex);
+        @define-color accent_fg_color \(fgHex);
+        """
+    }
+
+    private static func effectiveBaseCSS(isDark: Bool) -> String {
+        if let accent = TepAssetCatalog.resolveAccentColor() {
+            return accentColorCSS(for: accent, isDark: isDark) + "\n" + baseAdwaitaHarmonyCSS
+        }
+        return baseAdwaitaHarmonyCSS
+    }
+
     private var nextID: UInt64 = 1
     private var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
@@ -711,7 +736,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if self.isLiveDisplayActive {
                 self.sharedCSSProvider = tepui_shared_css_provider_new()
                 if let provider = self.sharedCSSProvider {
-                    Self.baseAdwaitaHarmonyCSS.withCString { tepui_shared_css_provider_update(provider, $0) }
+                    let isDark = tepui_is_dark_mode() != 0
+                    Self.effectiveBaseCSS(isDark: isDark).withCString { tepui_shared_css_provider_update(provider, $0) }
                 }
             }
         }
@@ -4560,15 +4586,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private func flushSharedCSSProvider() {
         sharedCSSDirty = false
         guard let provider = sharedCSSProvider else { return }
+        let isDark = tepui_is_dark_mode() != 0
+        let baseCSS = Self.effectiveBaseCSS(isDark: isDark)
         if widgetCSSRules.isEmpty {
-            Self.baseAdwaitaHarmonyCSS.withCString { tepui_shared_css_provider_update(provider, $0) }
+            baseCSS.withCString { tepui_shared_css_provider_update(provider, $0) }
             return
         }
         let dynamicRules = widgetCSSRules
             .sorted { $0.key.rawValue < $1.key.rawValue }
             .map(\.value)
             .joined(separator: "\n")
-        let combined = Self.baseAdwaitaHarmonyCSS + "\n" + dynamicRules
+        let combined = baseCSS + "\n" + dynamicRules
         combined.withCString { tepui_shared_css_provider_update(provider, $0) }
     }
 

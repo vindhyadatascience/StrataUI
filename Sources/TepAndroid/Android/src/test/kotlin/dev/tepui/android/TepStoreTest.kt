@@ -1161,4 +1161,53 @@ class TepStoreTest {
         assertTrue("Light secondaryContainer should stay light", light.secondaryContainer.luminance() > 0.6f)
         assertTrue("Dark secondaryContainer should carry accent hue", dark.secondaryContainer.red > dark.secondaryContainer.green)
     }
+
+    @Test
+    fun parsesXcodeAccentColorSetWithHexAndDarkAppearance() {
+        val manifest = """
+        {
+          "colors" : [
+            {
+              "color" : {
+                "color-space" : "srgb",
+                "components" : {
+                  "alpha" : "1.000",
+                  "blue" : "0x94",
+                  "green" : "0x36",
+                  "red" : "0xB5"
+                }
+              },
+              "idiom" : "universal"
+            },
+            {
+              "appearances" : [
+                {
+                  "appearance" : "luminosity",
+                  "value" : "dark"
+                }
+              ],
+              "color" : {
+                "color-space" : "srgb",
+                "components" : {
+                  "alpha" : "1.000",
+                  "blue" : "0xA2",
+                  "green" : "0x42",
+                  "red" : "0xC4"
+                }
+              },
+              "idiom" : "universal"
+            }
+          ]
+        }
+        """.trimIndent()
+
+        val pair = tepParseXcodeColorSet(manifest)
+        assertNotNull(pair)
+        assertEquals(0xB5 / 255f, pair!!.first.red, 0.01f)
+        assertEquals(0x36 / 255f, pair.first.green, 0.01f)
+        assertEquals(0x94 / 255f, pair.first.blue, 0.01f)
+        assertEquals(0xC4 / 255f, pair.second.red, 0.01f)
+        assertEquals(0x42 / 255f, pair.second.green, 0.01f)
+        assertEquals(0xA2 / 255f, pair.second.blue, 0.01f)
+    }
 }

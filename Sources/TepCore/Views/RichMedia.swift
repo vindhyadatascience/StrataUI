@@ -17,10 +17,25 @@ import CoreGraphics
 /// (`*.colorset/Contents.json`) from Xcode `.xcassets` catalogs and `Assets/` directories on
 /// Linux, Windows, and Android.
 public enum TepAssetCatalog {
+    public struct AdaptiveColorSet: Equatable, Sendable {
+        public let light: ColorValue
+        public let dark: ColorValue
+
+        nonisolated public init(light: ColorValue, dark: ColorValue) {
+            self.light = light
+            self.dark = dark
+        }
+    }
+
     private static func candidateRoots(bundle: Bundle?) -> [String] {
         var roots: [String] = []
         if let envDir = ProcessInfo.processInfo.environment["TEPUI_ASSETS_DIR"], !envDir.isEmpty {
             roots.append(envDir)
+            roots.append("\(envDir)/Assets.xcassets")
+        }
+        if let bundlePath = ProcessInfo.processInfo.environment["PACKAGE_RESOURCE_BUNDLE_PATH"], !bundlePath.isEmpty {
+            roots.append(bundlePath)
+            roots.append("\(bundlePath)/Assets.xcassets")
         }
         if let resPath = bundle?.resourcePath, !resPath.isEmpty {
             roots.append(resPath)
@@ -65,35 +80,81 @@ public enum TepAssetCatalog {
         return nil
     }
 
-    /// Resolves a named color (including nested paths like `"header/Sky Start"`) from an Xcode
-    /// `.colorset/Contents.json` manifest (sRGB / display-P3 float or hex components).
-    nonisolated public static func resolveColor(named name: String, bundle: Bundle? = nil) -> ColorValue? {
+    /// Parses light and dark entries from an Xcode `.colorset/Contents.json` payload.
+    nonisolated public static func parseAdaptiveColorSet(data: Data) -> AdaptiveColorSet? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let colors = json["colors"] as? [[String: Any]] else {
+            return nil
+        }
+        var lightColor: ColorValue?
+        var darkColor: ColorValue?
+        var fallbackColor: ColorValue?
+
+        for entry in colors {
+            guard let colorDict = entry["color"] as? [String: Any],
+                  let comps = colorDict["components"] as? [String: Any] else {
+                continue
+            }
+            let r = parseComponent(comps["red"]) ?? 0
+            let g = parseComponent(comps["green"]) ?? 0
+            let b = parseComponent(comps["blue"]) ?? 0
+            let a = parseComponent(comps["alpha"]) ?? 1
+            let parsed = ColorValue(semantic: .custom, red: r, green: g, blue: b, opacity: a)
+            if fallbackColor == nil { fallbackColor = parsed }
+
+            let appearances = entry["appearances"] as? [[String: Any]] ?? []
+            let isDark = appearances.contains {
+                ($0["appearance"] as? String) == "luminosity" && ($0["value"] as? String) == "dark"
+            }
+            let isLight = appearances.contains {
+                ($0["appearance"] as? String) == "luminosity" && ($0["value"] as? String) == "light"
+            }
+            if isDark {
+                if darkColor == nil { darkColor = parsed }
+            } else if isLight || appearances.isEmpty {
+                if lightColor == nil { lightColor = parsed }
+            }
+        }
+        guard let resolvedLight = lightColor ?? fallbackColor ?? darkColor else { return nil }
+        return AdaptiveColorSet(light: resolvedLight, dark: darkColor ?? resolvedLight)
+    }
+
+    /// Resolves light and dark appearances for a named Xcode `.colorset`.
+    nonisolated public static func resolveAdaptiveColor(named name: String, bundle: Bundle? = nil) -> AdaptiveColorSet? {
         let fm = FileManager.default
         for root in candidateRoots(bundle: bundle) {
             let manifestPath = "\(root)/\(name).colorset/Contents.json"
-            guard let data = fm.contents(atPath: manifestPath),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let colors = json["colors"] as? [[String: Any]] else {
-                continue
-            }
-            for entry in colors {
-                guard let colorDict = entry["color"] as? [String: Any],
-                      let comps = colorDict["components"] as? [String: String] else {
-                    continue
-                }
-                let r = parseComponent(comps["red"]) ?? 0
-                let g = parseComponent(comps["green"]) ?? 0
-                let b = parseComponent(comps["blue"]) ?? 0
-                let a = parseComponent(comps["alpha"]) ?? 1
-                return ColorValue(semantic: .custom, red: r, green: g, blue: b, opacity: a)
+            if let data = fm.contents(atPath: manifestPath),
+               let parsed = parseAdaptiveColorSet(data: data) {
+                return parsed
             }
         }
         return nil
     }
 
-    private static func parseComponent(_ raw: String?) -> Double? {
-        guard let raw else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Resolves the app's Xcode `AccentColor.colorset` if bundled in the asset catalog.
+    nonisolated public static func resolveAccentColor(bundle: Bundle? = nil) -> AdaptiveColorSet? {
+        resolveAdaptiveColor(named: "AccentColor", bundle: bundle)
+    }
+
+    /// Resolves a named color (including nested paths like `"header/Sky Start"`) from an Xcode
+    /// `.colorset/Contents.json` manifest (sRGB / display-P3 float or hex components).
+    nonisolated public static func resolveColor(
+        named name: String,
+        colorScheme: ColorScheme = .light,
+        bundle: Bundle? = nil
+    ) -> ColorValue? {
+        guard let adaptive = resolveAdaptiveColor(named: name, bundle: bundle) else { return nil }
+        return colorScheme == .dark ? adaptive.dark : adaptive.light
+    }
+
+    private static func parseComponent(_ raw: Any?) -> Double? {
+        if let num = raw as? NSNumber {
+            let d = num.doubleValue
+            return d > 1.0 ? min(1.0, d / 255.0) : max(0.0, d)
+        }
+        guard let str = raw as? String else { return nil }
+        let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.hasPrefix("0x") || trimmed.hasPrefix("0X") {
             if let intVal = Int(trimmed.dropFirst(2), radix: 16) {
                 return Double(intVal) / 255.0

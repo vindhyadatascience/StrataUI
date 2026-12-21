@@ -160,6 +160,19 @@ fun TepComposeHost(
     modifier: Modifier = Modifier,
 ) {
     val isDark = isSystemInDarkTheme()
+    val hostContext = LocalContext.current
+    val catalogAccent = remember(hostContext) { tepResolveAssetCatalogAccentColors(hostContext) }
+    val activeColorScheme = if (catalogAccent != null) {
+        tepAccentColorScheme(
+            base = MaterialTheme.colorScheme,
+            lightAccent = catalogAccent.first,
+            darkAccent = catalogAccent.second,
+            isDark = isDark,
+        )
+    } else {
+        MaterialTheme.colorScheme
+    }
+    MaterialTheme(colorScheme = activeColorScheme) {
     val textInputFocused = remember { mutableStateOf(false) }
     LaunchedEffect(bridge, isDark) {
         (bridge as? TepJniBridge)?.setColorScheme(isDark)
@@ -243,6 +256,7 @@ fun TepComposeHost(
                 }
             }
         }
+    }
     }
 }
 
