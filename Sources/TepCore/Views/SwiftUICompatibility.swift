@@ -921,12 +921,18 @@ public extension View {
         return ModifierView(content: self) { $0.foregroundColor = primary.resolvedColorValue }
     }
 
-    func tint(_ color: Color?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.tintColor = color?.value }
+    func tint(_ color: Color?) -> EnvironmentModifierView<ModifierView<Self>> {
+        let value = color?.value
+        return EnvironmentModifierView(content: ModifierView(content: self) { $0.tintColor = value }) { env in
+            env.tintColor = value
+        }
     }
 
-    func tint<S: ShapeStyle>(_ style: S?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.tintColor = style?.resolvedColorValue }
+    func tint<S: ShapeStyle>(_ style: S?) -> EnvironmentModifierView<ModifierView<Self>> {
+        let value = style?.resolvedColorValue
+        return EnvironmentModifierView(content: ModifierView(content: self) { $0.tintColor = value }) { env in
+            env.tintColor = value
+        }
     }
 
     func background<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {

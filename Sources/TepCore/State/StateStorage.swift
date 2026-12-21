@@ -149,6 +149,10 @@ private struct ForegroundStyleKey: EnvironmentKey {
     static let defaultValue: ColorValue? = nil
 }
 
+private struct TintColorKey: EnvironmentKey {
+    static let defaultValue: ColorValue? = nil
+}
+
 private struct DefaultTabViewStyleKey: EnvironmentKey {
     static let defaultValue: String? = nil
 }
@@ -253,6 +257,11 @@ public struct EnvironmentValues {
     public var foregroundColor: ColorValue? {
         get { self[ForegroundStyleKey.self] }
         set { self[ForegroundStyleKey.self] = newValue }
+    }
+
+    public var tintColor: ColorValue? {
+        get { self[TintColorKey.self] }
+        set { self[TintColorKey.self] = newValue }
     }
 
     /// App-level default `TabViewStyle` name (`"sidebarAdaptable"`, `"tabBarOnly"`, `"page"`,

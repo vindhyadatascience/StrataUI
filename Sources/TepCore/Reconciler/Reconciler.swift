@@ -624,13 +624,24 @@ public struct ModifierContext {
         if let frame { properties.frame = frame }
         let resolvedFont = font ?? environment.font
         if let resolvedFont { properties.font = resolvedFont }
+        let resolvedTint = tintColor ?? environment.tintColor
+        func applyActiveTint(_ color: ColorValue) -> ColorValue {
+            guard color.semantic == .accent, let active = resolvedTint, active.semantic != .accent else {
+                return color
+            }
+            var next = active
+            next.opacity = active.opacity * color.opacity
+            return next
+        }
         let resolvedFG = foregroundColor ?? environment.foregroundColor
         if let resolvedFG {
-            properties.foregroundColor = resolvedFG
+            properties.foregroundColor = applyActiveTint(resolvedFG)
         }
-        if let backgroundColor { properties.backgroundColor = backgroundColor }
-        if let tintColor { properties.tintColor = tintColor }
-        if let borderColor { properties.borderColor = borderColor }
+        if let backgroundColor { properties.backgroundColor = applyActiveTint(backgroundColor) }
+        if let resolvedTint { properties.tintColor = resolvedTint }
+        if let borderColor { properties.borderColor = applyActiveTint(borderColor) }
+        if let stroke = properties.strokeColor { properties.strokeColor = applyActiveTint(stroke) }
+        if let color = properties.color { properties.color = applyActiveTint(color) }
         if let borderWidth { properties.borderWidth = borderWidth }
         if let shadowColor { properties.shadowColor = shadowColor }
         if let shadowRadius { properties.shadowRadius = shadowRadius }

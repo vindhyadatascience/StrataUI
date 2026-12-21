@@ -1227,6 +1227,33 @@ struct TepAndroidBridgeTests {
 
         #expect(counter.appearCount == 1)
     }
+
+    @Test(".tint propagates through EnvironmentValues to descendants and Color.accentColor")
+    func tintPropagatesToDescendantsAndAccentColor() throws {
+        let brand = Color(red: 0.71, green: 0.21, blue: 0.58)
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            VStack {
+                Text("Accented")
+                    .foregroundStyle(Color.accentColor)
+                Button("Action") {}
+            }
+            .tint(brand)
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let ptr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        tepui_android_string_free(ptr)
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let text = try #require(widgets.first { $0.text == "Accented" })
+        #expect(abs((text.foreground?.r ?? 0) - 0.71) < 0.02)
+        #expect(abs((text.foreground?.b ?? 0) - 0.58) < 0.02)
+
+        let btn = try #require(widgets.first { $0.kind == "button" && $0.title == "Action" })
+        #expect(abs((btn.tint?.r ?? 0) - 0.71) < 0.02)
+    }
     #endif
 
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)

@@ -1144,4 +1144,21 @@ class TepStoreTest {
         assertEquals(0.065f, tertiaryTint.alpha, 0.01f)
         assertEquals(0.25f, separatorTint.alpha, 0.01f)
     }
+
+    @Test
+    fun tepAccentColorSchemeDerivesHarmoniousBrandSlotsInLightAndDark() {
+        val lightAccent = androidx.compose.ui.graphics.Color(0xFFB53694)
+        val darkAccent = androidx.compose.ui.graphics.Color(0xFFD57BBA)
+
+        val light = tepAccentColorScheme(lightColorScheme(), lightAccent, darkAccent, isDark = false)
+        val dark = tepAccentColorScheme(darkColorScheme(), lightAccent, darkAccent, isDark = true)
+
+        assertEquals(lightAccent, light.primary)
+        assertEquals(darkAccent, dark.primary)
+        assertTrue("Light accent onPrimary should be light", light.onPrimary.luminance() > 0.8f)
+        assertTrue("Dark accent onPrimary should be dark", dark.onPrimary.luminance() < 0.2f)
+        assertTrue("Dark secondaryContainer should stay dark", dark.secondaryContainer.luminance() < 0.25f)
+        assertTrue("Light secondaryContainer should stay light", light.secondaryContainer.luminance() > 0.6f)
+        assertTrue("Dark secondaryContainer should carry accent hue", dark.secondaryContainer.red > dark.secondaryContainer.green)
+    }
 }

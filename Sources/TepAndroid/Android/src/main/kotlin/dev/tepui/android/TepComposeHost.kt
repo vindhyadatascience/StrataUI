@@ -401,6 +401,7 @@ private fun TepRenderNode(
                         else -> null
                     },
                     maxLines = node.lineLimit ?: Int.MAX_VALUE,
+                    overflow = if (node.lineLimit != null) TextOverflow.Ellipsis else TextOverflow.Clip,
                 )
             }
             if (hasFixedFrame) {
@@ -1928,76 +1929,127 @@ private fun TepRenderNode(
             }
             val sidebarTitle = sidebar?.let { store.nodes[it]?.let { n -> resolveNavigationTitle(n, store) } }
             val middleTitle = middleContent?.let { store.nodes[it]?.let { n -> resolveNavigationTitle(n, store) } }
+            val hoistedSplitToolbars = if (sidebar != null) findHoistableToolbars(listOf(sidebar), store) else emptyList()
+            val splitLeadingActions = mutableListOf<Long>()
+            val splitTrailingActions = mutableListOf<Long>()
+            hoistedSplitToolbars.forEach { tbHandle ->
+                store.nodes[tbHandle]?.let { tbNode ->
+                    val parts = partitionToolbarChildren(tbNode.children, store)
+                    splitLeadingActions.addAll(parts.leading)
+                    splitTrailingActions.addAll(parts.trailing)
+                }
+            }
             if (isExpandedWidth) {
                 val defaultSidebarWidth = if (isThreeColumn && maxWidth < 900.dp) 210.dp else 250.dp
                 val sidebarWidth = node.sidebarWidthDp?.takeIf { it > 0f }?.dp ?: defaultSidebarWidth
                 val middleWidth = if (maxWidth >= 1000.dp) 280.dp else 230.dp
                 val useDesktopPaneShell = maxWidth >= 840.dp
+                val mergedHoisted = LocalTepHoistedToolbarHandles.current + hoistedSplitToolbars
+                CompositionLocalProvider(LocalTepHoistedToolbarHandles provides mergedHoisted) {
                 Surface(
                     color = if (useDesktopPaneShell) colorScheme.surfaceContainerLow else colorScheme.surface,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom))
-                            .then(if (useDesktopPaneShell) Modifier.padding(8.dp) else Modifier),
-                        horizontalArrangement = Arrangement.spacedBy(if (useDesktopPaneShell) 8.dp else 0.dp),
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom)),
                     ) {
-                        if (sidebar != null) {
-                            Surface(
-                                color = colorScheme.surfaceContainerLow,
-                                shape = if (useDesktopPaneShell) RoundedCornerShape(16.dp) else RectangleShape,
-                                modifier = Modifier.width(sidebarWidth).fillMaxHeight(),
+                        if (splitLeadingActions.isNotEmpty() || splitTrailingActions.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column(modifier = Modifier.fillMaxSize()) {
-                                    sidebarTitle?.let { title ->
-                                        Text(
-                                            text = title,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                        )
-                                    }
-                                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                        TepRenderNode(sidebar, store, bridge)
+                                CompositionLocalProvider(LocalTepInToolbar provides true) {
+                                    splitLeadingActions.forEach { TepRenderNode(it, store, bridge) }
+                                }
+                                if (sidebarTitle != null) {
+                                    Text(
+                                        text = sidebarTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.weight(1f))
+                                CompositionLocalProvider(LocalTepInToolbar provides true) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        splitTrailingActions.forEach { TepRenderNode(it, store, bridge) }
                                     }
                                 }
                             }
-                            if (!useDesktopPaneShell) VerticalDivider()
                         }
-                        if (middleContent != null) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .then(if (useDesktopPaneShell) Modifier.padding(horizontal = 8.dp, vertical = 4.dp) else Modifier),
+                            horizontalArrangement = Arrangement.spacedBy(if (useDesktopPaneShell) 8.dp else 0.dp),
+                        ) {
+                            if (sidebar != null) {
+                                Surface(
+                                    color = colorScheme.surfaceContainerLow,
+                                    shape = if (useDesktopPaneShell) RoundedCornerShape(16.dp) else RectangleShape,
+                                    modifier = Modifier.width(sidebarWidth).fillMaxHeight(),
+                                ) {
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        if (splitLeadingActions.isEmpty() && splitTrailingActions.isEmpty()) {
+                                            sidebarTitle?.let { title ->
+                                                Text(
+                                                    text = title,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                                )
+                                            }
+                                        }
+                                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                            TepRenderNode(sidebar, store, bridge)
+                                        }
+                                    }
+                                }
+                                if (!useDesktopPaneShell) VerticalDivider()
+                            }
+                            if (middleContent != null) {
+                                Surface(
+                                    color = colorScheme.surfaceContainerLowest,
+                                    shape = if (useDesktopPaneShell) RoundedCornerShape(16.dp) else RectangleShape,
+                                    modifier = Modifier.width(middleWidth).fillMaxHeight(),
+                                ) {
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        middleTitle?.let { title ->
+                                            Text(
+                                                text = title,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                            )
+                                        }
+                                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                            TepRenderNode(middleContent, store, bridge)
+                                        }
+                                    }
+                                }
+                                if (!useDesktopPaneShell) VerticalDivider()
+                            }
                             Surface(
                                 color = colorScheme.surfaceContainerLowest,
                                 shape = if (useDesktopPaneShell) RoundedCornerShape(16.dp) else RectangleShape,
-                                modifier = Modifier.width(middleWidth).fillMaxHeight(),
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
                             ) {
-                                Column(modifier = Modifier.fillMaxSize()) {
-                                    middleTitle?.let { title ->
-                                        Text(
-                                            text = title,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                        )
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    if (detail != null) {
+                                        TepRenderNode(detail, store, bridge)
                                     }
-                                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                        TepRenderNode(middleContent, store, bridge)
-                                    }
-                                }
-                            }
-                            if (!useDesktopPaneShell) VerticalDivider()
-                        }
-                        Surface(
-                            color = colorScheme.surfaceContainerLowest,
-                            shape = if (useDesktopPaneShell) RoundedCornerShape(16.dp) else RectangleShape,
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        ) {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                if (detail != null) {
-                                    TepRenderNode(detail, store, bridge)
                                 }
                             }
                         }
                     }
+                }
                 }
             } else {
                 val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -2724,12 +2776,12 @@ private fun TepButtonOrNavLinkNode(
             Row(
                 modifier = modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(rowBg)
                     .pointerHoverIcon(PointerIcon.Hand)
                     .clickable(enabled = !node.isDisabled) { bridge.onClick(handle) }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -2803,8 +2855,10 @@ private fun TepButtonOrNavLinkNode(
         tint != null -> ButtonDefaults.outlinedButtonColors(contentColor = tint)
         else -> ButtonDefaults.outlinedButtonColors()
     }
+    val explicitTextColor = node.foregroundColor?.resolve(colorScheme)
     val textColors = when {
         isDestructive -> ButtonDefaults.textButtonColors(contentColor = colorScheme.error)
+        explicitTextColor != null -> ButtonDefaults.textButtonColors(contentColor = explicitTextColor)
         tint != null -> ButtonDefaults.textButtonColors(contentColor = tint)
         else -> ButtonDefaults.textButtonColors()
     }
@@ -2844,19 +2898,18 @@ private fun TepButtonOrNavLinkNode(
                 tint = if (isDestructive) colorScheme.error else LocalContentColor.current,
             )
         }
-        node.buttonStyle == "bordered" -> OutlinedButton(
+        node.buttonStyle == "borderedProminent" || node.buttonStyle == "glassProminent" -> Button(
+            onClick = { bridge.onClick(handle) },
+            enabled = !node.isDisabled,
+            colors = filledColors,
+            modifier = modifier,
+            content = content,
+        )
+        node.buttonStyle == "bordered" || node.buttonStyle == "glass" -> OutlinedButton(
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
             colors = outlinedColors,
             border = if (isDestructive) BorderStroke(1.dp, colorScheme.error) else ButtonDefaults.outlinedButtonBorder(enabled = !node.isDisabled),
-            modifier = modifier,
-            content = content,
-        )
-        node.buttonStyle == "borderless" ||
-            (inToolbar && node.buttonStyle !in setOf("borderedProminent", "glassProminent")) -> TextButton(
-            onClick = { bridge.onClick(handle) },
-            enabled = !node.isDisabled,
-            colors = textColors,
             modifier = modifier,
             content = content,
         )
@@ -2873,10 +2926,10 @@ private fun TepButtonOrNavLinkNode(
             modifier = modifier,
             content = content,
         )
-        else -> Button(
+        else -> TextButton(
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
-            colors = filledColors,
+            colors = textColors,
             modifier = modifier,
             content = content,
         )
