@@ -598,11 +598,29 @@ public sealed partial class TepWinUIRenderer
             var size = new Size(Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
             if (size == reported) return;
             reported = size;
-            element.DispatcherQueue.TryEnqueue(() =>
-            {
-                if (reported == size) _events.SendSizeChanged(handle, size.Width, size.Height);
-            });
+            _pendingSizes[handle] = size;
+            if (_sizeFlushQueued) return;
+            _sizeFlushQueued = true;
+            // Low priority runs after layout and rendering work queued at normal priority, so
+            // the sizes a load passes through on its way to settling are mostly overwritten here
+            // rather than each sent (and each re-rendering the app) on its own.
+            element.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FlushLaidOutSizes);
         };
+    }
+
+    private readonly Dictionary<ulong, Size> _pendingSizes = new();
+    private bool _sizeFlushQueued;
+
+    private void FlushLaidOutSizes()
+    {
+        _sizeFlushQueued = false;
+        if (_pendingSizes.Count == 0) return;
+        var sizes = _pendingSizes
+            .Where(p => _store.Nodes.ContainsKey(p.Key))
+            .Select(p => (p.Key, p.Value.Width, p.Value.Height))
+            .ToList();
+        _pendingSizes.Clear();
+        _events.SendSizesChanged(sizes);
     }
 
     private UIElement CreateNativeElement(TepWinUIWidgetNode node)

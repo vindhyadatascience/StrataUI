@@ -226,6 +226,12 @@ public final class WinUI3Backend: TepBackend {
     }
 
     public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {
+        // While inbound events are being applied, renders wait until they all have been, so
+        // handlers that change several states (or several size reports) cost one render.
+        if isApplyingEvents {
+            deferredFlushes.append(callback)
+            return
+        }
         #if os(Windows) && canImport(WinUI)
         // DispatcherQueue.TryEnqueue(callback)
         callback()
@@ -250,8 +256,30 @@ public final class WinUI3Backend: TepBackend {
         return try JSONEncoder().encode(batch)
     }
 
+    /// Applies one inbound event, or a JSON array of them in order. Hosts send an array for
+    /// reports that settle together (all the sizes one layout pass produced), so the view graph
+    /// re-renders once for the lot instead of once per event.
     public func applyInboundEventJSON(_ data: Data) throws {
-        let event = try JSONDecoder().decode(WinUIInboundEvent.self, from: data)
+        isApplyingEvents = true
+        defer {
+            isApplyingEvents = false
+            let flushes = deferredFlushes
+            deferredFlushes.removeAll()
+            for flush in flushes { flush() }
+        }
+        if data.first(where: { !$0.isWhitespaceByte }) == UInt8(ascii: "[") {
+            for event in try JSONDecoder().decode([WinUIInboundEvent].self, from: data) {
+                applyInboundEvent(event)
+            }
+        } else {
+            applyInboundEvent(try JSONDecoder().decode(WinUIInboundEvent.self, from: data))
+        }
+    }
+
+    private var isApplyingEvents = false
+    private var deferredFlushes: [@MainActor () -> Void] = []
+
+    private func applyInboundEvent(_ event: WinUIInboundEvent) {
         let handle = WidgetHandle(rawValue: event.handle)
         switch event.type {
         case .click:
@@ -322,4 +350,8 @@ public final class WinUI3Backend: TepBackend {
     public var currentRoot: WidgetHandle? {
         rootHandle
     }
+}
+
+private extension UInt8 {
+    var isWhitespaceByte: Bool { self == 0x20 || self == 0x09 || self == 0x0A || self == 0x0D }
 }

@@ -12,10 +12,14 @@ public static class TimingTrace
     private static readonly double ThresholdMs =
         double.TryParse(Environment.GetEnvironmentVariable("TEPUI_TRACE_MS"), out var ms) ? ms : 30;
 
-    /// <summary>Writes one oversized batch beside the trace file, to see what made it large.</summary>
+    /// <summary>Batches at least this long are dumped (TEPUI_TRACE_DUMP_BYTES, default 2 MB).</summary>
+    public static readonly int DumpBytes =
+        int.TryParse(Environment.GetEnvironmentVariable("TEPUI_TRACE_DUMP_BYTES"), out var bytes) ? bytes : 2_000_000;
+
+    /// <summary>Writes the first oversized batch beside the trace file, to see what made it large.</summary>
     public static void DumpLarge(string json)
     {
-        if (Path is null || _dumped) return;
+        if (Path is null || _dumped || json.Length < DumpBytes) return;
         _dumped = true;
         try { File.WriteAllText(Path + ".large.json", json); } catch (IOException) { }
     }

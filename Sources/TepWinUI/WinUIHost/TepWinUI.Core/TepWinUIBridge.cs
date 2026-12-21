@@ -31,6 +31,12 @@ public interface ITepWinUIEventSink
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
     void SendMagnification(ulong handle, string phase, double scale) { }
     void SendSizeChanged(ulong handle, double width, double height) { }
+
+    /// <summary>Several laid-out sizes at once, applied before the app renders again.</summary>
+    void SendSizesChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes)
+    {
+        foreach (var (handle, width, height) in sizes) SendSizeChanged(handle, width, height);
+    }
 }
 
 /// <summary>
@@ -170,7 +176,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
             _store.ApplyMutationBatchJson(json);
         }
         TimingTrace.Report("drain", started, drained, json?.Length ?? 0);
-        if (json is { Length: > 2_000_000 }) TimingTrace.DumpLarge(json);
+        if (json is not null) TimingTrace.DumpLarge(json);
         DrainHostCommands();
     }
 
@@ -316,6 +322,21 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     public void SendSizeChanged(ulong handle, double width, double height) =>
         Dispatch(new { type = "sizeChanged", handle, doubleValue = width, heightValue = height });
 
+    /// <summary>
+    /// The sizes one layout pass settled on, as one event array: the app applies them all and
+    /// renders once, rather than once (and at an intermediate size) per view.
+    /// </summary>
+    public void SendSizesChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes)
+    {
+        if (sizes.Count == 0) return;
+        if (sizes.Count == 1)
+        {
+            SendSizeChanged(sizes[0].Handle, sizes[0].Width, sizes[0].Height);
+            return;
+        }
+        Dispatch(sizes.Select(s => new { type = "sizeChanged", handle = s.Handle, doubleValue = s.Width, heightValue = s.Height }).ToArray());
+    }
+
     private void Dispatch(object payload)
     {
         if (_disposed) return;
@@ -329,6 +350,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
             _store.ApplyMutationBatchJson(diffJson);
         }
         TimingTrace.Report(eventJson, started, dispatched, diffJson?.Length ?? 0);
+        if (diffJson is not null) TimingTrace.DumpLarge(diffJson);
         DrainHostCommands();
     }
 
