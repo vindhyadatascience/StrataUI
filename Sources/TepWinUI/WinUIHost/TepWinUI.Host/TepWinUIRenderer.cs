@@ -629,14 +629,19 @@ public sealed partial class TepWinUIRenderer
             var size = new Size(Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
             if (size == reported) return;
             reported = size;
-            _pendingSizes[handle] = size;
-            if (_sizeFlushQueued) return;
-            _sizeFlushQueued = true;
-            // Low priority runs after layout and rendering work queued at normal priority, so
-            // the sizes a load passes through on its way to settling are mostly overwritten here
-            // rather than each sent (and each re-rendering the app) on its own.
-            element.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FlushLaidOutSizes);
+            QueueSizeReport(element, handle, size);
         };
+    }
+
+    private void QueueSizeReport(FrameworkElement element, ulong handle, Size size)
+    {
+        _pendingSizes[handle] = size;
+        if (_sizeFlushQueued) return;
+        _sizeFlushQueued = true;
+        // Low priority runs after layout and rendering work queued at normal priority, so
+        // the sizes a load passes through on its way to settling are mostly overwritten here
+        // rather than each sent (and each re-rendering the app) on its own.
+        element.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FlushLaidOutSizes);
     }
 
     private readonly Dictionary<ulong, Size> _pendingSizes = new();
@@ -1173,6 +1178,13 @@ public sealed partial class TepWinUIRenderer
                         }
                     };
                     return refreshHost;
+                }
+                if (node.GestureKind == "proposal")
+                {
+                    // ViewThatFits: report the width offered to the view, not the width it takes.
+                    var proposalHost = new TepProposalHost();
+                    proposalHost.ProposedWidthChanged += width => QueueSizeReport(proposalHost, handle, new Size(width, 0));
+                    return proposalHost;
                 }
                 if (node.GestureKind == "geometry")
                 {

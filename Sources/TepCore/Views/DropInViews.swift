@@ -1299,9 +1299,20 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             return
         }
 
+        // The width the host offers this view (SwiftUI decides from the proposal): a "proposal"
+        // wrapper reports it. Until the first report, and on hosts that never report, the
+        // viewport stands in.
+        let state: _ViewThatFitsState
+        if let existing = node.stateBackings[_ViewThatFitsState.slot] as? _ViewThatFitsState {
+            state = existing
+        } else {
+            state = _ViewThatFitsState()
+            node.stateBackings[_ViewThatFitsState.slot] = state
+        }
         let availW: Double = {
             if let w = modifiers.frame?.width, w.isFinite { return w }
             if let mw = modifiers.frame?.maxWidth, mw.isFinite { return mw }
+            if let proposed = state.proposedWidth { return proposed }
             return Double(environment.viewportSize.width)
         }()
         let availH: Double = {
@@ -1338,6 +1349,36 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             modifiers: modifiers,
             parent: node
         )
-        reconciler.replaceChildren(of: node, with: [childNode])
+        guard axes.contains(.horizontal) else {
+            reconciler.replaceChildren(of: node, with: [childNode])
+            return
+        }
+        // A transparent wrapper whose host reports the width it is offered, not its own.
+        var props = WidgetProperties()
+        props.gestureKind = "proposal"
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .group, properties: props),
+            geometryChanged: { [weak node, weak state] size in
+                guard let node, let state else { return }
+                let width = Double(size.width)
+                if let previous = state.proposedWidth, abs(previous - width) < 0.5 { return }
+                state.proposedWidth = width
+                node.markDirty()
+            }
+        )
+        reconciler.attachChildren([childNode], to: node)
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
     }
+}
+
+/// The width a `ViewThatFits` was last offered, as its host reported it.
+@MainActor
+final class _ViewThatFitsState {
+    static let slot = 95
+    var proposedWidth: Double?
 }
