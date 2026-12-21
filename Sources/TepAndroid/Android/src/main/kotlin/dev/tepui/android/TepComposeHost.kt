@@ -25,7 +25,11 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -59,11 +63,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
@@ -85,6 +93,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -92,6 +101,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -99,6 +109,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.TextUnit
@@ -111,7 +123,10 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.DateFormat
+import java.util.Calendar
 import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 private val LocalTepWindowWidthDp = compositionLocalOf { 360.dp }
 private val LocalTepTextInputFocused = compositionLocalOf<MutableState<Boolean>> {
@@ -213,7 +228,7 @@ fun TepComposeHost(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun TepRenderNode(
     handle: Long,
@@ -479,24 +494,31 @@ private fun TepRenderNode(
             when (node.toggleStyle) {
                 "checkbox" -> {
                     val checkboxColors = if (tint != null) {
-                        CheckboxDefaults.colors(checkedColor = tint)
+                        CheckboxDefaults.colors(checkedColor = tint, checkmarkColor = contrastingContentColor(tint))
                     } else {
                         CheckboxDefaults.colors()
                     }
                     Row(
                         modifier = baseModifier
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !node.isDisabled) { bridge.onBoolChanged(handle, !node.isOn) }
-                            .padding(end = 8.dp),
+                            .pointerHoverIcon(PointerIcon.Hand)
+                            .toggleable(
+                                value = node.isOn,
+                                enabled = !node.isDisabled,
+                                role = Role.Checkbox,
+                                onValueChange = { bridge.onBoolChanged(handle, it) },
+                            )
+                            .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(
                             checked = node.isOn,
                             enabled = !node.isDisabled,
                             colors = checkboxColors,
-                            onCheckedChange = { bridge.onBoolChanged(handle, it) },
+                            onCheckedChange = null,
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(node.title.orEmpty())
                     }
                 }
@@ -524,24 +546,35 @@ private fun TepRenderNode(
                     val switchColors = if (tint != null) {
                         SwitchDefaults.colors(
                             checkedTrackColor = tint,
-                            checkedThumbColor = Color.White,
+                            checkedThumbColor = contrastingContentColor(tint),
                             checkedBorderColor = tint,
                         )
                     } else {
                         SwitchDefaults.colors()
                     }
-                    val rowMod = if (node.widthDp != null) baseModifier else baseModifier.fillMaxWidth()
+                    val rowMod = (if (node.widthDp != null) baseModifier else baseModifier.fillMaxWidth())
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .toggleable(
+                            value = node.isOn,
+                            enabled = !node.isDisabled,
+                            role = Role.Switch,
+                            onValueChange = { bridge.onBoolChanged(handle, it) },
+                        )
+                        .padding(horizontal = 4.dp)
                     Row(
                         modifier = rowMod,
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(node.title.orEmpty())
+                        Text(node.title.orEmpty(), modifier = Modifier.weight(1f, fill = false))
+                        Spacer(Modifier.width(12.dp))
                         Switch(
                             checked = node.isOn,
                             enabled = !node.isDisabled,
                             colors = switchColors,
-                            onCheckedChange = { bridge.onBoolChanged(handle, it) },
+                            onCheckedChange = null,
                         )
                     }
                 }
@@ -726,15 +759,21 @@ private fun TepRenderNode(
                                     .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     .pointerHoverIcon(PointerIcon.Hand)
-                                    .clickable(enabled = !node.isDisabled) { bridge.onSelectionChanged(handle, idx) }
-                                    .padding(end = 12.dp),
+                                    .selectable(
+                                        selected = isSelected,
+                                        enabled = !node.isDisabled,
+                                        role = Role.RadioButton,
+                                        onClick = { bridge.onSelectionChanged(handle, idx) },
+                                    )
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RadioButton(
                                     selected = isSelected,
                                     enabled = !node.isDisabled,
-                                    onClick = { bridge.onSelectionChanged(handle, idx) },
+                                    onClick = null,
                                 )
+                                Spacer(Modifier.width(8.dp))
                                 Text(opt)
                             }
                         }
@@ -777,14 +816,38 @@ private fun TepRenderNode(
 
         "secureField" -> {
             val focusMod = rememberTepTextInputFocusModifier(handle, node.isFocused, bridge)
+            var passwordVisible by remember(handle) { mutableStateOf(false) }
+            val isDesktopStandalone = LocalTepWindowWidthDp.current >= 840.dp &&
+                !LocalTepInHorizontalRow.current &&
+                node.widthDp == null &&
+                node.maxWidthDp == null &&
+                !node.fillMaxWidth
+            val secureMod = when {
+                node.widthDp != null -> baseModifier
+                isDesktopStandalone -> baseModifier.widthIn(max = 560.dp).fillMaxWidth()
+                else -> baseModifier.fillMaxWidth()
+            }.then(focusMod)
             OutlinedTextField(
                 value = node.text.orEmpty(),
                 onValueChange = { bridge.onTextChanged(handle, it) },
                 placeholder = node.placeholder?.let { { Text(it) } },
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                        Icon(
+                            imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                        )
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { bridge.onClick(handle) }),
                 enabled = !node.isDisabled,
                 singleLine = true,
-                modifier = baseModifier.fillMaxWidth().then(focusMod),
+                modifier = secureMod,
             )
         }
 
@@ -822,23 +885,36 @@ private fun TepRenderNode(
             )
         }
 
-        "stepper" -> Row(
-            modifier = baseModifier,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(node.title.orEmpty(), modifier = Modifier.weight(1f))
-            FilledTonalIconButton(
-                onClick = { bridge.onDoubleChanged(handle, node.doubleValue - node.stepValue) },
-                enabled = !node.isDisabled,
+        "stepper" -> {
+            val step = if (node.stepValue > 0.0) node.stepValue else 1.0
+            val canDecrement = !node.isDisabled && (!node.hasRangeUpper || node.doubleValue > node.rangeLower)
+            val canIncrement = !node.isDisabled && (!node.hasRangeUpper || node.doubleValue < node.rangeUpper)
+            Row(
+                modifier = baseModifier.heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Rounded.Remove, contentDescription = "Decrement")
-            }
-            FilledTonalIconButton(
-                onClick = { bridge.onDoubleChanged(handle, node.doubleValue + node.stepValue) },
-                enabled = !node.isDisabled,
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Increment")
+                Text(node.title.orEmpty(), modifier = Modifier.weight(1f))
+                FilledTonalIconButton(
+                    onClick = {
+                        val next = node.doubleValue - step
+                        val clamped = if (node.hasRangeUpper) next.coerceIn(node.rangeLower, node.rangeUpper) else next
+                        bridge.onDoubleChanged(handle, clamped)
+                    },
+                    enabled = canDecrement,
+                ) {
+                    Icon(Icons.Rounded.Remove, contentDescription = "Decrement")
+                }
+                FilledTonalIconButton(
+                    onClick = {
+                        val next = node.doubleValue + step
+                        val clamped = if (node.hasRangeUpper) next.coerceIn(node.rangeLower, node.rangeUpper) else next
+                        bridge.onDoubleChanged(handle, clamped)
+                    },
+                    enabled = canIncrement,
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Increment")
+                }
             }
         }
 
@@ -927,16 +1003,35 @@ private fun TepRenderNode(
         "progress" -> {
             val tint = node.tintColor?.resolve(colorScheme) ?: ProgressIndicatorDefaults.linearColor
             val isLinear = node.progressViewStyle == "linear" || (node.progressViewStyle != "circular" && node.hasDoubleValue)
+            val denom = (node.rangeUpper - node.rangeLower).coerceAtLeast(0.0001)
+            val fraction = ((node.doubleValue - node.rangeLower) / denom).toFloat().coerceIn(0f, 1f)
+            val labelText = node.title?.takeIf { it.isNotEmpty() }
             if (isLinear) {
-                if (node.hasDoubleValue) {
-                    val denom = (node.rangeUpper - node.rangeLower).coerceAtLeast(0.0001)
-                    val fraction = ((node.doubleValue - node.rangeLower) / denom).toFloat().coerceIn(0f, 1f)
-                    LinearProgressIndicator(progress = { fraction }, color = tint, modifier = baseModifier.fillMaxWidth())
-                } else {
-                    LinearProgressIndicator(color = tint, modifier = baseModifier.fillMaxWidth())
+                Column(modifier = baseModifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (labelText != null) {
+                        Text(labelText, style = MaterialTheme.typography.labelMedium, color = colorScheme.onSurfaceVariant)
+                    }
+                    if (node.hasDoubleValue) {
+                        LinearProgressIndicator(progress = { fraction }, color = tint, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(color = tint, modifier = Modifier.fillMaxWidth())
+                    }
                 }
             } else {
-                CircularProgressIndicator(color = tint, modifier = baseModifier)
+                Row(
+                    modifier = baseModifier,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (node.hasDoubleValue) {
+                        CircularProgressIndicator(progress = { fraction }, color = tint)
+                    } else {
+                        CircularProgressIndicator(color = tint)
+                    }
+                    if (labelText != null) {
+                        Text(labelText, style = MaterialTheme.typography.bodyMedium, color = colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
 
@@ -993,73 +1088,11 @@ private fun TepRenderNode(
             )
         }
 
-        "canvas" -> Canvas(
-            modifier = baseModifier.defaultMinSize(minWidth = 100.dp, minHeight = 100.dp),
-        ) {
-            if (size.minDimension <= 0f) return@Canvas
-            val raw = node.canvasCommandsJson ?: return@Canvas
-            val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return@Canvas
-            val scale = density
-            for (i in 0 until arr.length()) {
-                val cmd = arr.optJSONObject(i) ?: continue
-                val fillObj = cmd.optJSONObject("fill")
-                val strokeObj = cmd.optJSONObject("stroke")
-                val payload = fillObj ?: strokeObj ?: continue
-                val isStroke = strokeObj != null
-                val color = parseCanvasColor(payload.optJSONObject("color"), colorScheme)
-                val lineWidth = payload.optDouble("lineWidth", 1.0).toFloat() * scale
-                val pathArr = payload.optJSONArray("path") ?: continue
-                val path = Path()
-                var hasPathOps = false
-                for (j in 0 until pathArr.length()) {
-                    val el = pathArr.optJSONObject(j) ?: continue
-                    el.optJSONObject("move")?.optJSONObject("to")?.let { pt ->
-                        path.moveTo(pt.optDouble("x").toFloat() * scale, pt.optDouble("y").toFloat() * scale)
-                        hasPathOps = true
-                    }
-                    el.optJSONObject("line")?.optJSONObject("to")?.let { pt ->
-                        path.lineTo(pt.optDouble("x").toFloat() * scale, pt.optDouble("y").toFloat() * scale)
-                        hasPathOps = true
-                    }
-                    el.optJSONObject("rect")?.optJSONObject("_0")?.let { r ->
-                        val o = r.optJSONObject("origin")
-                        val s = r.optJSONObject("size")
-                        if (o != null && s != null) {
-                            val topLeft = Offset(o.optDouble("x").toFloat() * scale, o.optDouble("y").toFloat() * scale)
-                            val rectSize = Size(s.optDouble("width").toFloat() * scale, s.optDouble("height").toFloat() * scale)
-                            if (isStroke) {
-                                drawRect(color = color, topLeft = topLeft, size = rectSize, style = Stroke(width = lineWidth))
-                            } else {
-                                drawRect(color = color, topLeft = topLeft, size = rectSize)
-                            }
-                        }
-                    }
-                    el.optJSONObject("ellipse")?.optJSONObject("_0")?.let { r ->
-                        val o = r.optJSONObject("origin")
-                        val s = r.optJSONObject("size")
-                        if (o != null && s != null) {
-                            val topLeft = Offset(o.optDouble("x").toFloat() * scale, o.optDouble("y").toFloat() * scale)
-                            val ovalSize = Size(s.optDouble("width").toFloat() * scale, s.optDouble("height").toFloat() * scale)
-                            if (isStroke) {
-                                drawOval(color = color, topLeft = topLeft, size = ovalSize, style = Stroke(width = lineWidth))
-                            } else {
-                                drawOval(color = color, topLeft = topLeft, size = ovalSize)
-                            }
-                        }
-                    }
-                    if (el.has("closeSubpath")) {
-                        path.close()
-                    }
-                }
-                if (hasPathOps) {
-                    if (isStroke) {
-                        drawPath(path = path, color = color, style = Stroke(width = lineWidth))
-                    } else {
-                        drawPath(path = path, color = color)
-                    }
-                }
-            }
-        }
+        "canvas" -> TepCanvasNode(
+            node = node,
+            colorScheme = colorScheme,
+            baseModifier = baseModifier,
+        )
 
         "lazyVGrid" -> BoxWithConstraints(modifier = baseModifier.fillMaxWidth()) {
             val cols = computeLazyGridColumnCount(
@@ -1124,10 +1157,14 @@ private fun TepRenderNode(
                 }
             }
         }
-        "divider" -> HorizontalDivider(
-            modifier = baseModifier,
-            color = (node.foregroundColor ?: node.fillColor)?.resolve(colorScheme) ?: DividerDefaults.color,
-        )
+        "divider" -> {
+            val divColor = (node.foregroundColor ?: node.fillColor)?.resolve(colorScheme) ?: DividerDefaults.color
+            if (LocalTepInHorizontalRow.current) {
+                VerticalDivider(modifier = baseModifier, color = divColor)
+            } else {
+                HorizontalDivider(modifier = baseModifier, color = divColor)
+            }
+        }
         "spacer" -> Spacer(modifier = baseModifier.defaultMinSize(minWidth = 8.dp, minHeight = 8.dp))
         "color" -> {
             val colorBg = (node.fillColor ?: node.backgroundColor)?.resolve(colorScheme) ?: Color.Transparent
@@ -1192,77 +1229,20 @@ private fun TepRenderNode(
             }
         }
 
-        "datePicker" -> {
-            var showDialog by remember { mutableStateOf(false) }
-            val millis = if (node.doubleValue > 0.0) (node.doubleValue * 1000.0).toLong() else System.currentTimeMillis()
-            val formatted = remember(millis) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis)) }
-            Row(
-                modifier = baseModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(node.title.orEmpty().ifEmpty { "Date" })
-                OutlinedButton(onClick = { showDialog = true }, enabled = !node.isDisabled) {
-                    Text(formatted)
-                }
-            }
-            if (showDialog) {
-                val datePickerState = rememberDatePickerState(initialSelectedDateMillis = millis)
-                DatePickerDialog(
-                    onDismissRequest = { showDialog = false },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            showDialog = false
-                            datePickerState.selectedDateMillis?.let { selectedMs ->
-                                bridge.onDoubleChanged(handle, selectedMs / 1000.0)
-                            }
-                        }) { Text("OK") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showDialog = false }) { Text("Cancel") }
-                    },
-                ) {
-                    DatePicker(state = datePickerState)
-                }
-            }
-        }
+        "datePicker" -> TepDatePickerNode(
+            handle = handle,
+            node = node,
+            bridge = bridge,
+            baseModifier = baseModifier,
+        )
 
-        "colorPicker" -> {
-            val palette = listOf(
-                "#FFEF4444" to Color(0xFFEF4444),
-                "#FFF97316" to Color(0xFFF97316),
-                "#FFEAB308" to Color(0xFFEAB308),
-                "#FF22C55E" to Color(0xFF22C55E),
-                "#FF3B82F6" to Color(0xFF3B82F6),
-                "#FFA855F7" to Color(0xFFA855F7),
-            )
-            Row(
-                modifier = baseModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(node.title.orEmpty().ifEmpty { "Color" })
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    palette.forEach { (hex, swatchColor) ->
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .pointerHoverIcon(PointerIcon.Hand)
-                                .clickable(enabled = !node.isDisabled) { bridge.onTextChanged(handle, hex) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(swatchColor),
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        "colorPicker" -> TepColorPickerNode(
+            handle = handle,
+            node = node,
+            colorScheme = colorScheme,
+            bridge = bridge,
+            baseModifier = baseModifier,
+        )
 
         "link" -> TextButton(
             onClick = { bridge.onClick(handle) },
@@ -1417,7 +1397,15 @@ private fun TepRenderNode(
             }
         }
 
-        "vStack", "swipeActions" -> {
+        "swipeActions" -> TepSwipeActionsNode(
+            node = node,
+            store = store,
+            bridge = bridge,
+            colorScheme = colorScheme,
+            baseModifier = baseModifier,
+        )
+
+        "vStack" -> {
             if (node.kind == "vStack" && node.commandMenuRole == "bar") {
                 val parts = partitionCommandMenuHostChildren(node.children, store)
                 Column(modifier = baseModifier.fillMaxSize()) {
@@ -1497,7 +1485,27 @@ private fun TepRenderNode(
             }
         }
 
-        "hStack", "gridRow", "lazyHGrid" -> {
+        "lazyHGrid" -> {
+            val rows = (node.gridColumnSpecs.size.takeIf { it > 0 } ?: node.gridColumnCount ?: 2).coerceAtLeast(1)
+            val cols = node.children.chunked(rows)
+            val hScroll = rememberScrollState()
+            Row(
+                modifier = baseModifier
+                    .horizontalScroll(hScroll),
+                horizontalArrangement = Arrangement.spacedBy((node.gridHorizontalSpacingDp ?: node.spacingDp).dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                cols.forEach { colChildren ->
+                    Column(verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
+                        colChildren.forEach { child ->
+                            TepRenderNode(child, store, bridge)
+                        }
+                    }
+                }
+            }
+        }
+
+        "hStack", "gridRow" -> {
             val hasMinSpacer = node.children.any { id ->
                 val c = store.nodes[id]
                 c?.kind == "spacer" && (c.minLengthDp ?: 0f) > 0f
@@ -1557,20 +1565,40 @@ private fun TepRenderNode(
             node.children.forEach { child -> TepRenderNode(child, store, bridge) }
         }
 
-        "hSplitView" -> Row(modifier = baseModifier.fillMaxSize()) {
+        "hSplitView" -> {
             val first = node.children.getOrNull(0)
             val second = node.children.getOrNull(1)
-            if (first != null) {
-                Box(modifier = Modifier.weight(0.35f).fillMaxHeight()) {
-                    TepRenderNode(first, store, bridge)
+            if (LocalTepWindowWidthDp.current < 600.dp) {
+                Column(modifier = baseModifier.fillMaxSize()) {
+                    if (first != null) {
+                        Box(modifier = Modifier.weight(0.45f).fillMaxWidth()) {
+                            TepRenderNode(first, store, bridge)
+                        }
+                    }
+                    if (first != null && second != null) {
+                        HorizontalDivider()
+                    }
+                    if (second != null) {
+                        Box(modifier = Modifier.weight(0.55f).fillMaxWidth()) {
+                            TepRenderNode(second, store, bridge)
+                        }
+                    }
                 }
-            }
-            if (first != null && second != null) {
-                VerticalDivider()
-            }
-            if (second != null) {
-                Box(modifier = Modifier.weight(0.65f).fillMaxHeight()) {
-                    TepRenderNode(second, store, bridge)
+            } else {
+                Row(modifier = baseModifier.fillMaxSize()) {
+                    if (first != null) {
+                        Box(modifier = Modifier.weight(0.35f).fillMaxHeight()) {
+                            TepRenderNode(first, store, bridge)
+                        }
+                    }
+                    if (first != null && second != null) {
+                        VerticalDivider()
+                    }
+                    if (second != null) {
+                        Box(modifier = Modifier.weight(0.65f).fillMaxHeight()) {
+                            TepRenderNode(second, store, bridge)
+                        }
+                    }
                 }
             }
         }
@@ -1593,22 +1621,45 @@ private fun TepRenderNode(
             }
         }
 
-        "inspector" -> Row(modifier = baseModifier.fillMaxSize()) {
+        "inspector" -> {
             val content = node.children.getOrNull(0)
             val panel = node.children.getOrNull(1)
-            if (content != null) {
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    TepRenderNode(content, store, bridge)
+            if (LocalTepWindowWidthDp.current < 600.dp) {
+                Box(modifier = baseModifier.fillMaxSize()) {
+                    if (content != null) {
+                        TepRenderNode(content, store, bridge)
+                    }
+                    if (node.isPresented && panel != null) {
+                        ModalBottomSheet(
+                            onDismissRequest = { bridge.onClick(handle) },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                            ) {
+                                TepRenderNode(panel, store, bridge)
+                            }
+                        }
+                    }
                 }
-            }
-            if (node.isPresented && panel != null) {
-                VerticalDivider()
-                Surface(
-                    tonalElevation = 1.dp,
-                    modifier = Modifier.width(260.dp).fillMaxHeight(),
-                ) {
-                    Box(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                        TepRenderNode(panel, store, bridge)
+            } else {
+                Row(modifier = baseModifier.fillMaxSize()) {
+                    if (content != null) {
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            TepRenderNode(content, store, bridge)
+                        }
+                    }
+                    if (node.isPresented && panel != null) {
+                        VerticalDivider()
+                        Surface(
+                            color = colorScheme.surfaceContainerLow,
+                            modifier = Modifier.width(280.dp).fillMaxHeight(),
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+                                TepRenderNode(panel, store, bridge)
+                            }
+                        }
                     }
                 }
             }
@@ -1639,11 +1690,15 @@ private fun TepRenderNode(
                         }
                     }
                 },
+                onRelease = { wv ->
+                    wv.stopLoading()
+                    wv.destroy()
+                },
             )
         }
 
         "videoPlayer" -> {
-            val mediaSignature = "${node.urlString.orEmpty()}|${node.isOn}"
+            val urlSignature = node.urlString.orEmpty()
             Box(modifier = baseModifier) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
@@ -1655,18 +1710,22 @@ private fun TepRenderNode(
                         }
                     },
                     update = { vv ->
-                        if (vv.tag != mediaSignature) {
-                            vv.tag = mediaSignature
-                            val url = node.urlString
-                            if (!url.isNullOrEmpty()) {
-                                vv.setVideoURI(android.net.Uri.parse(url))
-                                if (node.isOn) {
-                                    vv.start()
-                                } else {
-                                    vv.pause()
-                                }
+                        if (vv.tag != urlSignature) {
+                            vv.tag = urlSignature
+                            if (urlSignature.isNotEmpty()) {
+                                vv.setVideoURI(android.net.Uri.parse(urlSignature))
                             }
                         }
+                        if (urlSignature.isNotEmpty()) {
+                            if (node.isOn && !vv.isPlaying) {
+                                vv.start()
+                            } else if (!node.isOn && vv.isPlaying) {
+                                vv.pause()
+                            }
+                        }
+                    },
+                    onRelease = { vv ->
+                        vv.stopPlayback()
                     },
                 )
                 node.children.forEach { child -> TepRenderNode(child, store, bridge) }
@@ -2206,7 +2265,7 @@ private fun TepRenderNode(
         "navigationSplitView" -> BoxWithConstraints(modifier = baseModifier.fillMaxSize()) {
             val isExpandedWidth = maxWidth >= 600.dp
             val isDetailOnly = node.columnVisibility == "detailOnly"
-            val isThreeColumn = !isDetailOnly && node.children.size >= 3
+            val isThreeColumn = !isDetailOnly && node.children.size >= 3 && maxWidth >= 840.dp
             val sidebar = if (isDetailOnly) null else node.children.getOrNull(0)
             val middleContent = if (isThreeColumn) node.children.getOrNull(1) else null
             val detail = when {
@@ -2288,7 +2347,7 @@ private fun TepRenderNode(
                     }
                 }
             } else {
-                val drawerState = rememberDrawerState(initialValue = DrawerValue.Open)
+                val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
                 val scope = rememberCoroutineScope()
                 val autoCloseBridge = remember(bridge, drawerState, scope) {
                     AutoCloseDrawerBridge(bridge) {
@@ -3278,13 +3337,619 @@ private fun TepConfirmationChoiceRow(
 private fun parseCanvasColor(obj: JSONObject?, colorScheme: ColorScheme): Color {
     if (obj == null) return Color.Black
     val fallback = Color(
-        red = obj.optDouble("red", 0.0).toFloat().coerceIn(0f, 1f),
-        green = obj.optDouble("green", 0.0).toFloat().coerceIn(0f, 1f),
-        blue = obj.optDouble("blue", 0.0).toFloat().coerceIn(0f, 1f),
-        alpha = obj.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f),
+        red = obj.optDouble("red", obj.optDouble("r", 0.0)).toFloat().coerceIn(0f, 1f),
+        green = obj.optDouble("green", obj.optDouble("g", 0.0)).toFloat().coerceIn(0f, 1f),
+        blue = obj.optDouble("blue", obj.optDouble("b", 0.0)).toFloat().coerceIn(0f, 1f),
+        alpha = obj.optDouble("opacity", obj.optDouble("a", 1.0)).toFloat().coerceIn(0f, 1f),
     )
     val semantic = if (obj.has("semantic") && !obj.isNull("semantic")) obj.optString("semantic") else null
     return TepColor(fallback = fallback, semantic = semantic).resolve(colorScheme)
+}
+
+internal fun buildComposeCanvasPath(pathArr: JSONArray, scale: Float): Path {
+    val path = Path()
+    for (j in 0 until pathArr.length()) {
+        val el = pathArr.optJSONObject(j) ?: continue
+        el.optJSONObject("move")?.optJSONObject("to")?.let { pt ->
+            path.moveTo(pt.optDouble("x").toFloat() * scale, pt.optDouble("y").toFloat() * scale)
+        }
+        el.optJSONObject("line")?.optJSONObject("to")?.let { pt ->
+            path.lineTo(pt.optDouble("x").toFloat() * scale, pt.optDouble("y").toFloat() * scale)
+        }
+        el.optJSONObject("quadCurve")?.let { qc ->
+            val to = qc.optJSONObject("to")
+            val ctrl = qc.optJSONObject("control")
+            if (to != null && ctrl != null) {
+                path.quadraticTo(
+                    ctrl.optDouble("x").toFloat() * scale,
+                    ctrl.optDouble("y").toFloat() * scale,
+                    to.optDouble("x").toFloat() * scale,
+                    to.optDouble("y").toFloat() * scale,
+                )
+            }
+        }
+        el.optJSONObject("curve")?.let { c ->
+            val to = c.optJSONObject("to")
+            val c1 = c.optJSONObject("control1")
+            val c2 = c.optJSONObject("control2")
+            if (to != null && c1 != null && c2 != null) {
+                path.cubicTo(
+                    c1.optDouble("x").toFloat() * scale,
+                    c1.optDouble("y").toFloat() * scale,
+                    c2.optDouble("x").toFloat() * scale,
+                    c2.optDouble("y").toFloat() * scale,
+                    to.optDouble("x").toFloat() * scale,
+                    to.optDouble("y").toFloat() * scale,
+                )
+            }
+        }
+        el.optJSONObject("rect")?.optJSONObject("_0")?.let { r ->
+            val o = r.optJSONObject("origin")
+            val s = r.optJSONObject("size")
+            if (o != null && s != null) {
+                val left = o.optDouble("x").toFloat() * scale
+                val top = o.optDouble("y").toFloat() * scale
+                val w = s.optDouble("width").toFloat() * scale
+                val h = s.optDouble("height").toFloat() * scale
+                path.addRect(Rect(left, top, left + w, top + h))
+            }
+        }
+        el.optJSONObject("roundedRect")?.let { rr ->
+            val r = rr.optJSONObject("_0")
+            val o = r?.optJSONObject("origin")
+            val s = r?.optJSONObject("size")
+            if (o != null && s != null) {
+                val left = o.optDouble("x").toFloat() * scale
+                val top = o.optDouble("y").toFloat() * scale
+                val w = s.optDouble("width").toFloat() * scale
+                val h = s.optDouble("height").toFloat() * scale
+                val radius = rr.optDouble("cornerRadius", 0.0).toFloat() * scale
+                path.addRoundRect(RoundRect(Rect(left, top, left + w, top + h), CornerRadius(radius, radius)))
+            }
+        }
+        el.optJSONObject("ellipse")?.optJSONObject("_0")?.let { r ->
+            val o = r.optJSONObject("origin")
+            val s = r.optJSONObject("size")
+            if (o != null && s != null) {
+                val left = o.optDouble("x").toFloat() * scale
+                val top = o.optDouble("y").toFloat() * scale
+                val w = s.optDouble("width").toFloat() * scale
+                val h = s.optDouble("height").toFloat() * scale
+                path.addOval(Rect(left, top, left + w, top + h))
+            }
+        }
+        el.optJSONObject("arc")?.let { arc ->
+            val center = arc.optJSONObject("center")
+            if (center != null) {
+                val cx = center.optDouble("x").toFloat() * scale
+                val cy = center.optDouble("y").toFloat() * scale
+                val radius = arc.optDouble("radius", 0.0).toFloat() * scale
+                if (radius > 0f) {
+                    val startDeg = Math.toDegrees(arc.optDouble("startAngleRadians", 0.0)).toFloat()
+                    val endDeg = Math.toDegrees(arc.optDouble("endAngleRadians", 0.0)).toFloat()
+                    val clockwise = arc.optBoolean("clockwise", true)
+                    var sweep = endDeg - startDeg
+                    if (clockwise && sweep <= 0f) sweep += 360f
+                    if (!clockwise && sweep >= 0f) sweep -= 360f
+                    if (kotlin.math.abs(sweep) >= 359.99f) {
+                        path.addOval(Rect(cx - radius, cy - radius, cx + radius, cy + radius))
+                    } else {
+                        path.arcTo(
+                            rect = Rect(cx - radius, cy - radius, cx + radius, cy + radius),
+                            startAngleDegrees = startDeg,
+                            sweepAngleDegrees = sweep,
+                            forceMoveTo = false,
+                        )
+                    }
+                }
+            }
+        }
+        if (el.has("closeSubpath")) {
+            path.close()
+        }
+    }
+    return path
+}
+
+private fun parseCanvasGradientStops(stopsArr: JSONArray, colorScheme: ColorScheme): Array<Pair<Float, Color>> {
+    val list = mutableListOf<Pair<Float, Color>>()
+    for (i in 0 until stopsArr.length()) {
+        val s = stopsArr.optJSONObject(i) ?: continue
+        val loc = s.optDouble("location", 0.0).toFloat().coerceIn(0f, 1f)
+        val col = parseCanvasColor(s.optJSONObject("color"), colorScheme)
+        list.add(loc to col)
+    }
+    if (list.isEmpty()) return arrayOf(0f to colorScheme.primary, 1f to colorScheme.secondary)
+    if (list.size == 1) return arrayOf(0f to list[0].second, 1f to list[0].second)
+    return list.toTypedArray()
+}
+
+private fun collectActionButtonHandles(rootHandle: Long, store: TepStore): List<Long> {
+    val node = store.nodes[rootHandle] ?: return emptyList()
+    if (node.kind == "button") return listOf(rootHandle)
+    return node.children.flatMap { collectActionButtonHandles(it, store) }
+}
+
+internal fun localMillisToUtcMidnightMillis(localMillis: Long): Long {
+    val local = Calendar.getInstance().apply { timeInMillis = localMillis }
+    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
+    }
+    return utc.timeInMillis
+}
+
+internal fun combineUtcDateWithLocalTime(utcDateMillis: Long, existingLocalMillis: Long): Long {
+    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcDateMillis }
+    val local = Calendar.getInstance().apply {
+        timeInMillis = existingLocalMillis
+        set(Calendar.YEAR, utc.get(Calendar.YEAR))
+        set(Calendar.MONTH, utc.get(Calendar.MONTH))
+        set(Calendar.DAY_OF_MONTH, utc.get(Calendar.DAY_OF_MONTH))
+    }
+    return local.timeInMillis
+}
+
+@Composable
+private fun TepCanvasNode(
+    node: TepWidgetNode,
+    colorScheme: ColorScheme,
+    baseModifier: Modifier,
+) {
+    val parsedCommands = remember(node.canvasCommandsJson) {
+        node.canvasCommandsJson?.let { raw -> runCatching { JSONArray(raw) }.getOrNull() }
+    }
+    val textMeasurer = rememberTextMeasurer()
+    val baseCanvasTextStyle = MaterialTheme.typography.bodyMedium
+    Canvas(
+        modifier = baseModifier.defaultMinSize(minWidth = 100.dp, minHeight = 100.dp),
+    ) {
+        if (size.minDimension <= 0f) return@Canvas
+        val arr = parsedCommands ?: return@Canvas
+        val scale = density
+        var saveDepth = 0
+        for (i in 0 until arr.length()) {
+            val cmd = arr.optJSONObject(i) ?: continue
+            if (cmd.optString("op") == "fillRect") {
+                val c = parseCanvasColor(cmd.optJSONObject("color"), colorScheme)
+                drawRect(
+                    color = c,
+                    topLeft = Offset(cmd.optDouble("x").toFloat() * scale, cmd.optDouble("y").toFloat() * scale),
+                    size = Size(cmd.optDouble("width").toFloat() * scale, cmd.optDouble("height").toFloat() * scale),
+                )
+                continue
+            }
+            if (cmd.has("save")) {
+                drawContext.canvas.save()
+                saveDepth += 1
+                continue
+            }
+            if (cmd.has("restore")) {
+                if (saveDepth > 0) {
+                    drawContext.canvas.restore()
+                    saveDepth -= 1
+                }
+                continue
+            }
+            val translateObj = cmd.optJSONObject("translate")
+            if (translateObj != null) {
+                drawContext.canvas.translate(
+                    translateObj.optDouble("x", 0.0).toFloat() * scale,
+                    translateObj.optDouble("y", 0.0).toFloat() * scale,
+                )
+                continue
+            }
+            val rotateObj = cmd.optJSONObject("rotate")
+            if (rotateObj != null) {
+                val deg = Math.toDegrees(rotateObj.optDouble("radians", 0.0)).toFloat()
+                drawContext.canvas.rotate(deg)
+                continue
+            }
+            val scaleObj = cmd.optJSONObject("scale")
+            if (scaleObj != null) {
+                drawContext.canvas.scale(
+                    scaleObj.optDouble("x", 1.0).toFloat(),
+                    scaleObj.optDouble("y", 1.0).toFloat(),
+                )
+                continue
+            }
+            val clipRect = cmd.optJSONObject("clip")?.optJSONObject("rect")
+            if (clipRect != null) {
+                val o = clipRect.optJSONObject("origin")
+                val s = clipRect.optJSONObject("size")
+                if (o != null && s != null) {
+                    val left = o.optDouble("x").toFloat() * scale
+                    val top = o.optDouble("y").toFloat() * scale
+                    val right = left + s.optDouble("width").toFloat() * scale
+                    val bottom = top + s.optDouble("height").toFloat() * scale
+                    drawContext.canvas.clipRect(left, top, right, bottom)
+                }
+                continue
+            }
+            val drawTextObj = cmd.optJSONObject("drawText")
+            if (drawTextObj != null) {
+                val text = drawTextObj.optString("text", "")
+                val at = drawTextObj.optJSONObject("at")
+                if (text.isNotEmpty() && at != null) {
+                    val color = parseCanvasColor(drawTextObj.optJSONObject("color"), colorScheme)
+                    val fontSize = drawTextObj.optDouble("fontSize", 13.0).toFloat().coerceAtLeast(6f)
+                    val x = at.optDouble("x").toFloat() * scale
+                    val y = at.optDouble("y").toFloat() * scale
+                    val measured = textMeasurer.measure(
+                        text = text,
+                        style = baseCanvasTextStyle.copy(color = color, fontSize = fontSize.sp),
+                    )
+                    drawText(
+                        textLayoutResult = measured,
+                        topLeft = Offset(x, y),
+                    )
+                }
+                continue
+            }
+            val linearGradObj = cmd.optJSONObject("fillLinearGradient")
+            if (linearGradObj != null) {
+                val pathArr = linearGradObj.optJSONArray("path")
+                val stopsArr = linearGradObj.optJSONArray("stops")
+                val start = linearGradObj.optJSONObject("start")
+                val end = linearGradObj.optJSONObject("end")
+                if (pathArr != null && stopsArr != null && start != null && end != null) {
+                    val path = buildComposeCanvasPath(pathArr, scale)
+                    val colorStops = parseCanvasGradientStops(stopsArr, colorScheme)
+                    drawPath(
+                        path = path,
+                        brush = Brush.linearGradient(
+                            colorStops = colorStops,
+                            start = Offset(start.optDouble("x").toFloat() * scale, start.optDouble("y").toFloat() * scale),
+                            end = Offset(end.optDouble("x").toFloat() * scale, end.optDouble("y").toFloat() * scale),
+                        ),
+                    )
+                }
+                continue
+            }
+            val radialGradObj = cmd.optJSONObject("fillRadialGradient")
+            if (radialGradObj != null) {
+                val pathArr = radialGradObj.optJSONArray("path")
+                val stopsArr = radialGradObj.optJSONArray("stops")
+                val center = radialGradObj.optJSONObject("center")
+                if (pathArr != null && stopsArr != null && center != null) {
+                    val path = buildComposeCanvasPath(pathArr, scale)
+                    val colorStops = parseCanvasGradientStops(stopsArr, colorScheme)
+                    val endR = (radialGradObj.optDouble("endRadius", 10.0).toFloat() * scale).coerceAtLeast(1f)
+                    drawPath(
+                        path = path,
+                        brush = Brush.radialGradient(
+                            colorStops = colorStops,
+                            center = Offset(center.optDouble("x").toFloat() * scale, center.optDouble("y").toFloat() * scale),
+                            radius = endR,
+                        ),
+                    )
+                }
+                continue
+            }
+            val fillObj = cmd.optJSONObject("fill")
+            val strokeObj = cmd.optJSONObject("stroke")
+            val payload = fillObj ?: strokeObj ?: continue
+            val isStroke = strokeObj != null
+            val color = parseCanvasColor(payload.optJSONObject("color"), colorScheme)
+            val lineWidth = payload.optDouble("lineWidth", 1.0).toFloat() * scale
+            val pathArr = payload.optJSONArray("path") ?: continue
+            val path = buildComposeCanvasPath(pathArr, scale)
+            if (isStroke) {
+                val dashArr = payload.optJSONArray("dash")
+                val dashEffect = if (dashArr != null && dashArr.length() >= 2) {
+                    val intervals = FloatArray(dashArr.length()) { idx ->
+                        (dashArr.optDouble(idx, 4.0).toFloat() * scale).coerceAtLeast(1f)
+                    }
+                    PathEffect.dashPathEffect(intervals, 0f)
+                } else {
+                    null
+                }
+                drawPath(
+                    path = path,
+                    color = color,
+                    style = Stroke(width = lineWidth, pathEffect = dashEffect),
+                )
+            } else {
+                drawPath(path = path, color = color)
+            }
+        }
+        while (saveDepth > 0) {
+            drawContext.canvas.restore()
+            saveDepth -= 1
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TepDatePickerNode(
+    handle: Long,
+    node: TepWidgetNode,
+    bridge: TepEventBridge,
+    baseModifier: Modifier,
+) {
+    var showDateDialog by remember { mutableStateOf(false) }
+    var showTimeDialog by remember { mutableStateOf(false) }
+    val millis = if (node.doubleValue > 0.0) (node.doubleValue * 1000.0).toLong() else System.currentTimeMillis()
+    val showDate = node.options.isEmpty() || node.options.contains("date")
+    val showTime = node.options.contains("hourAndMinute")
+    val formattedDate = remember(millis) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis)) }
+    val formattedTime = remember(millis) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(millis)) }
+    Row(
+        modifier = baseModifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(node.title.orEmpty().ifEmpty { "Date" }, modifier = Modifier.weight(1f, fill = false))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (showDate) {
+                OutlinedButton(onClick = { showDateDialog = true }, enabled = !node.isDisabled) {
+                    Text(formattedDate)
+                }
+            }
+            if (showTime) {
+                OutlinedButton(onClick = { showTimeDialog = true }, enabled = !node.isDisabled) {
+                    Text(formattedTime)
+                }
+            }
+        }
+    }
+    if (showDateDialog) {
+        val initialUtcMillis = remember(millis) { localMillisToUtcMidnightMillis(millis) }
+        val minUtcMillis = if (node.hasRangeUpper) localMillisToUtcMidnightMillis((node.rangeLower * 1000.0).toLong()) else null
+        val maxUtcMillis = if (node.hasRangeUpper) localMillisToUtcMidnightMillis((node.rangeUpper * 1000.0).toLong()) else null
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialUtcMillis,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                    if (minUtcMillis != null && utcTimeMillis < minUtcMillis) return false
+                    if (maxUtcMillis != null && utcTimeMillis > maxUtcMillis) return false
+                    return true
+                }
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDateDialog = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDateDialog = false
+                    datePickerState.selectedDateMillis?.let { selectedUtcMs ->
+                        val combinedLocalMs = combineUtcDateWithLocalTime(selectedUtcMs, millis)
+                        bridge.onDoubleChanged(handle, combinedLocalMs / 1000.0)
+                    }
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDateDialog = false }) { Text("Cancel") }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+    if (showTimeDialog) {
+        val localCal = remember(millis) { Calendar.getInstance().apply { timeInMillis = millis } }
+        val timePickerState = rememberTimePickerState(
+            initialHour = localCal.get(Calendar.HOUR_OF_DAY),
+            initialMinute = localCal.get(Calendar.MINUTE),
+        )
+        AlertDialog(
+            onDismissRequest = { showTimeDialog = false },
+            title = { Text(node.title.orEmpty().ifEmpty { "Select Time" }) },
+            text = { TimePicker(state = timePickerState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showTimeDialog = false
+                    val updated = Calendar.getInstance().apply {
+                        timeInMillis = millis
+                        set(Calendar.HOUR_OF_DAY, timePickerState.hour)
+                        set(Calendar.MINUTE, timePickerState.minute)
+                        set(Calendar.SECOND, 0)
+                    }
+                    bridge.onDoubleChanged(handle, updated.timeInMillis / 1000.0)
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimeDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TepColorPickerNode(
+    handle: Long,
+    node: TepWidgetNode,
+    colorScheme: ColorScheme,
+    bridge: TepEventBridge,
+    baseModifier: Modifier,
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    val currentColor = node.fillColor?.resolve(colorScheme) ?: Color(0xFF3B82F6)
+    val supportsOpacity = node.isOn
+    val palette = listOf(
+        Color(0xFFEF4444), Color(0xFFF97316), Color(0xFFEAB308), Color(0xFF84CC16),
+        Color(0xFF22C55E), Color(0xFF14B8A6), Color(0xFF06B6D4), Color(0xFF3B82F6),
+        Color(0xFF6366F1), Color(0xFFA855F7), Color(0xFFEC4899), Color(0xFF64748B),
+    )
+    ListItem(
+        headlineContent = { Text(node.title.orEmpty().ifEmpty { "Color" }) },
+        trailingContent = {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(currentColor)
+                    .border(1.5.dp, colorScheme.outline, CircleShape),
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = baseModifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.small)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable(enabled = !node.isDisabled) { showDialog = true },
+    )
+    if (showDialog) {
+        var draftRgb by remember(currentColor) { mutableStateOf(currentColor.copy(alpha = 1f)) }
+        var draftAlpha by remember(currentColor) { mutableFloatStateOf(if (supportsOpacity) currentColor.alpha else 1f) }
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text(node.title.orEmpty().ifEmpty { "Select Color" }) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        palette.forEach { swatch ->
+                            val isChosen = kotlin.math.abs(draftRgb.red - swatch.red) < 0.04f &&
+                                kotlin.math.abs(draftRgb.green - swatch.green) < 0.04f &&
+                                kotlin.math.abs(draftRgb.blue - swatch.blue) < 0.04f
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .pointerHoverIcon(PointerIcon.Hand)
+                                    .clickable { draftRgb = swatch },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(swatch)
+                                        .border(
+                                            width = if (isChosen) 2.dp else 1.dp,
+                                            color = if (isChosen) colorScheme.primary else colorScheme.outlineVariant,
+                                            shape = CircleShape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (isChosen) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Selected",
+                                            tint = contrastingContentColor(swatch),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (supportsOpacity) {
+                        Column {
+                            Text(
+                                text = "Opacity ${(draftAlpha * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                            Slider(
+                                value = draftAlpha,
+                                onValueChange = { draftAlpha = it },
+                                valueRange = 0f..1f,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDialog = false
+                    val a = ((if (supportsOpacity) draftAlpha else 1f) * 255f).toInt().coerceIn(0, 255)
+                    val r = (draftRgb.red * 255f).toInt().coerceIn(0, 255)
+                    val g = (draftRgb.green * 255f).toInt().coerceIn(0, 255)
+                    val b = (draftRgb.blue * 255f).toInt().coerceIn(0, 255)
+                    val hex = String.format(Locale.US, "#%02X%02X%02X%02X", a, r, g, b)
+                    bridge.onTextChanged(handle, hex)
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TepSwipeActionsNode(
+    node: TepWidgetNode,
+    store: TepStore,
+    bridge: TepEventBridge,
+    colorScheme: ColorScheme,
+    baseModifier: Modifier,
+) {
+    val baseChild = node.children.getOrNull(0)
+    val actionsChild = node.children.getOrNull(1)
+    val isLeading = node.subtitle == "leading"
+    val hoverSource = remember { MutableInteractionSource() }
+    val isHovered by hoverSource.collectIsHoveredAsState()
+    val actionButtons = remember(actionsChild, store.nodes.size) {
+        actionsChild?.let { collectActionButtonHandles(it, store) }.orEmpty()
+    }
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            val triggered = (isLeading && value == SwipeToDismissBoxValue.StartToEnd) ||
+                (!isLeading && value == SwipeToDismissBoxValue.EndToStart)
+            if (triggered) {
+                actionButtons.firstOrNull()?.let { bridge.onClick(it) }
+            }
+            false
+        },
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = isLeading && actionsChild != null,
+        enableDismissFromEndToStart = !isLeading && actionsChild != null,
+        modifier = baseModifier
+            .fillMaxWidth()
+            .hoverable(hoverSource),
+        backgroundContent = {
+            val primaryBtn = actionButtons.firstOrNull()?.let { store.nodes[it] }
+            val bgColor = if (primaryBtn?.buttonRole == "destructive") {
+                colorScheme.errorContainer
+            } else {
+                colorScheme.secondaryContainer
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(MaterialTheme.shapes.small)
+                    .background(bgColor)
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = if (isLeading) Arrangement.Start else Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (actionsChild != null) {
+                    CompositionLocalProvider(LocalTepInToolbar provides true) {
+                        TepRenderNode(actionsChild, store, bridge)
+                    }
+                }
+            }
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colorScheme.surface),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (baseChild != null) {
+                Box(modifier = Modifier.weight(1f)) {
+                    TepRenderNode(baseChild, store, bridge)
+                }
+            }
+            if (isHovered && actionsChild != null) {
+                CompositionLocalProvider(LocalTepInToolbar provides true) {
+                    TepRenderNode(actionsChild, store, bridge)
+                }
+            }
+        }
+    }
 }
 
 internal fun filterAlertActionChildren(node: TepWidgetNode, store: TepStore): List<Long> {

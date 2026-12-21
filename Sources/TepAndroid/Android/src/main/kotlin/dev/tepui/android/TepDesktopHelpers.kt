@@ -10,6 +10,8 @@ import android.view.KeyEvent as AndroidKeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.KeyboardShortcutInfo
 import android.view.View
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -19,6 +21,9 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,12 +35,16 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import kotlinx.coroutines.delay
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
@@ -407,16 +416,32 @@ internal fun Modifier.shiftWheelHorizontalScroll(scrollState: ScrollState): Modi
     }
 
 /**
- * Visible, draggable Material 3 vertical scrollbar for `ScrollState`.
+ * Auto-hiding, draggable Material 3 vertical scrollbar for `ScrollState`.
  */
 @Composable
 internal fun TepVerticalScrollbar(
     scrollState: ScrollState,
     modifier: Modifier = Modifier,
 ) {
-    if (scrollState.maxValue <= 0) return
+    if (scrollState.maxValue <= 0 || scrollState.maxValue == Int.MAX_VALUE) return
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    var recentlyActive by remember { mutableStateOf(false) }
+    LaunchedEffect(scrollState.isScrollInProgress, scrollState.value) {
+        if (scrollState.isScrollInProgress) {
+            recentlyActive = true
+        } else if (recentlyActive) {
+            delay(900)
+            recentlyActive = false
+        }
+    }
+    val thumbAlpha by animateFloatAsState(
+        targetValue = if (isHovered || recentlyActive) 0.55f else 0f,
+        animationSpec = tween(durationMillis = if (isHovered || recentlyActive) 120 else 320),
+        label = "tepui-vscroll-alpha",
+    )
     var trackHeightPx by remember { mutableFloatStateOf(1f) }
     val thumbHeightDp = 44.dp
     val thumbHeightPx = with(density) { thumbHeightDp.toPx() }
@@ -428,11 +453,13 @@ internal fun TepVerticalScrollbar(
         modifier = modifier
             .width(10.dp)
             .fillMaxHeight()
+            .hoverable(interactionSource)
             .padding(vertical = 4.dp, horizontal = 2.dp)
             .onSizeChanged { trackHeightPx = it.height.toFloat().coerceAtLeast(1f) }
             .pointerInput(scrollState, trackHeightPx) {
                 detectVerticalDragGestures { change, dragAmount ->
                     change.consume()
+                    recentlyActive = true
                     val deltaScroll = (dragAmount / usableTrackPx) * scrollState.maxValue
                     scope.launch { scrollState.scrollBy(deltaScroll) }
                 }
@@ -443,23 +470,40 @@ internal fun TepVerticalScrollbar(
                 .offset { IntOffset(0, thumbOffsetPx) }
                 .fillMaxWidth()
                 .height(thumbHeightDp)
+                .alpha(thumbAlpha)
                 .clip(RoundedCornerShape(3.dp))
-                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)),
+                .background(MaterialTheme.colorScheme.onSurfaceVariant),
         )
     }
 }
 
 /**
- * Visible, draggable Material 3 horizontal scrollbar for `ScrollState`.
+ * Auto-hiding, draggable Material 3 horizontal scrollbar for `ScrollState`.
  */
 @Composable
 internal fun TepHorizontalScrollbar(
     scrollState: ScrollState,
     modifier: Modifier = Modifier,
 ) {
-    if (scrollState.maxValue <= 0) return
+    if (scrollState.maxValue <= 0 || scrollState.maxValue == Int.MAX_VALUE) return
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    var recentlyActive by remember { mutableStateOf(false) }
+    LaunchedEffect(scrollState.isScrollInProgress, scrollState.value) {
+        if (scrollState.isScrollInProgress) {
+            recentlyActive = true
+        } else if (recentlyActive) {
+            delay(900)
+            recentlyActive = false
+        }
+    }
+    val thumbAlpha by animateFloatAsState(
+        targetValue = if (isHovered || recentlyActive) 0.55f else 0f,
+        animationSpec = tween(durationMillis = if (isHovered || recentlyActive) 120 else 320),
+        label = "tepui-hscroll-alpha",
+    )
     var trackWidthPx by remember { mutableFloatStateOf(1f) }
     val thumbWidthDp = 48.dp
     val thumbWidthPx = with(density) { thumbWidthDp.toPx() }
@@ -471,11 +515,13 @@ internal fun TepHorizontalScrollbar(
         modifier = modifier
             .height(10.dp)
             .fillMaxWidth()
+            .hoverable(interactionSource)
             .padding(horizontal = 4.dp, vertical = 2.dp)
             .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
             .pointerInput(scrollState, trackWidthPx) {
                 detectHorizontalDragGestures { change, dragAmount ->
                     change.consume()
+                    recentlyActive = true
                     val deltaScroll = (dragAmount / usableTrackPx) * scrollState.maxValue
                     scope.launch { scrollState.scrollBy(deltaScroll) }
                 }
@@ -486,14 +532,16 @@ internal fun TepHorizontalScrollbar(
                 .offset { IntOffset(thumbOffsetPx, 0) }
                 .fillMaxHeight()
                 .width(thumbWidthDp)
+                .alpha(thumbAlpha)
                 .clip(RoundedCornerShape(3.dp))
-                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)),
+                .background(MaterialTheme.colorScheme.onSurfaceVariant),
         )
     }
 }
 
 /**
- * Visible, draggable Material 3 vertical scrollbar for `LazyListState` (`List` and `Table`).
+ * Auto-hiding, draggable Material 3 vertical scrollbar for `LazyListState` (`List` and `Table`).
+ * Only renders when content genuinely overflows the viewport so short lists never show an overlapping thumb.
  */
 @Composable
 internal fun TepLazyVerticalScrollbar(
@@ -502,9 +550,26 @@ internal fun TepLazyVerticalScrollbar(
     modifier: Modifier = Modifier,
 ) {
     val visibleCount = listState.layoutInfo.visibleItemsInfo.size
-    if (totalItemCount <= 0 || (!listState.canScrollForward && !listState.canScrollBackward)) return
+    val canScroll = listState.canScrollForward || listState.canScrollBackward
+    if (totalItemCount <= 0 || visibleCount <= 0 || totalItemCount <= visibleCount || !canScroll) return
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    var recentlyActive by remember { mutableStateOf(false) }
+    LaunchedEffect(listState.isScrollInProgress, listState.firstVisibleItemIndex) {
+        if (listState.isScrollInProgress) {
+            recentlyActive = true
+        } else if (recentlyActive) {
+            delay(900)
+            recentlyActive = false
+        }
+    }
+    val thumbAlpha by animateFloatAsState(
+        targetValue = if (isHovered || recentlyActive) 0.55f else 0f,
+        animationSpec = tween(durationMillis = if (isHovered || recentlyActive) 120 else 320),
+        label = "tepui-lazyscroll-alpha",
+    )
     var trackHeightPx by remember { mutableFloatStateOf(1f) }
     val thumbHeightDp = 44.dp
     val thumbHeightPx = with(density) { thumbHeightDp.toPx() }
@@ -517,11 +582,13 @@ internal fun TepLazyVerticalScrollbar(
         modifier = modifier
             .width(10.dp)
             .fillMaxHeight()
+            .hoverable(interactionSource)
             .padding(vertical = 4.dp, horizontal = 2.dp)
             .onSizeChanged { trackHeightPx = it.height.toFloat().coerceAtLeast(1f) }
             .pointerInput(listState, totalItemCount, trackHeightPx) {
                 detectVerticalDragGestures { change, dragAmount ->
                     change.consume()
+                    recentlyActive = true
                     val indexDelta = (dragAmount / usableTrackPx) * maxScrollIndex
                     val target = (listState.firstVisibleItemIndex + indexDelta.roundToInt())
                         .coerceIn(0, (totalItemCount - 1).coerceAtLeast(0))
@@ -534,8 +601,9 @@ internal fun TepLazyVerticalScrollbar(
                 .offset { IntOffset(0, thumbOffsetPx) }
                 .fillMaxWidth()
                 .height(thumbHeightDp)
+                .alpha(thumbAlpha)
                 .clip(RoundedCornerShape(3.dp))
-                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)),
+                .background(MaterialTheme.colorScheme.onSurfaceVariant),
         )
     }
 }
