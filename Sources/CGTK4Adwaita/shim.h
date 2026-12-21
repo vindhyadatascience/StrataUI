@@ -1197,6 +1197,7 @@ static inline gboolean tepui_adw_style_manager_get_dark(void) {
 }
 
 static inline void tepui_adw_style_manager_set_color_scheme(int force_dark) {
+    if (!gtk_is_initialized()) return;
     AdwStyleManager *manager = adw_style_manager_get_default();
     if (!manager) return;
     if (force_dark > 0) {
@@ -2252,6 +2253,39 @@ static inline gboolean tepui_picture_set_from_file(GtkWidget *pic, const char *p
         g_error_free(err);
         return FALSE;
     }
+    if (!tex) return FALSE;
+    gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(tex));
+    g_object_unref(tex);
+    return TRUE;
+}
+
+static inline gboolean tepui_picture_set_from_file_scaled(
+    GtkWidget *pic,
+    const char *path,
+    int max_width,
+    int max_height
+) {
+    if (!pic || !GTK_IS_PICTURE(pic) || !path || path[0] == '\0') return FALSE;
+    if (max_width <= 0 && max_height <= 0) {
+        return tepui_picture_set_from_file(pic, path);
+    }
+    GError *err = NULL;
+    GdkPixbuf *pixbuf = gdk_pixbuf_new_from_file_at_scale(
+        path,
+        max_width > 0 ? max_width : -1,
+        max_height > 0 ? max_height : -1,
+        TRUE,
+        &err
+    );
+    if (err) {
+        g_error_free(err);
+        return tepui_picture_set_from_file(pic, path);
+    }
+    if (!pixbuf) return FALSE;
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    GdkTexture *tex = gdk_texture_new_for_pixbuf(pixbuf);
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    g_object_unref(pixbuf);
     if (!tex) return FALSE;
     gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(tex));
     g_object_unref(tex);
@@ -4687,6 +4721,75 @@ static inline void tepui_cairo_arc_dir(
     } else {
         cairo_arc_negative(cr, cx, cy, r, a1, a2);
     }
+}
+
+// 16. Geometry Observer & Custom Layout Positioning
+typedef void (*tepui_size_fn)(void *ctx, double width, double height);
+
+typedef struct {
+    tepui_size_fn fn;
+    void *ctx;
+    int last_w;
+    int last_h;
+} tepui_geometry_closure;
+
+static inline gboolean tepui_on_geometry_tick(GtkWidget *widget, GdkFrameClock *clock, gpointer user_data) {
+    (void)clock;
+    tepui_geometry_closure *c = (tepui_geometry_closure *)user_data;
+    if (!c || !c->fn || !widget) return G_SOURCE_REMOVE;
+    int w = gtk_widget_get_width(widget);
+    int h = gtk_widget_get_height(widget);
+    if (w > 0 && h > 0 && (w != c->last_w || h != c->last_h)) {
+        c->last_w = w;
+        c->last_h = h;
+        c->fn(c->ctx, (double)w, (double)h);
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static inline guint tepui_widget_add_geometry_observer(GtkWidget *w, tepui_size_fn fn, void *ctx) {
+    if (!w || !fn) return 0;
+    tepui_geometry_closure *c = (tepui_geometry_closure *)g_malloc0(sizeof(tepui_geometry_closure));
+    c->fn = fn;
+    c->ctx = ctx;
+    c->last_w = -1;
+    c->last_h = -1;
+    return gtk_widget_add_tick_callback(w, tepui_on_geometry_tick, c, g_free);
+}
+
+static inline void tepui_widget_remove_geometry_observer(GtkWidget *w, guint tick_id) {
+    if (w && tick_id != 0) {
+        gtk_widget_remove_tick_callback(w, tick_id);
+    }
+}
+
+static inline void tepui_widget_set_layout_position(GtkWidget *w, int x, int y) {
+    if (!w) return;
+    gtk_widget_set_margin_start(w, x > 0 ? x : 0);
+    gtk_widget_set_margin_top(w, y > 0 ? y : 0);
+    gtk_widget_set_overflow(w, GTK_OVERFLOW_VISIBLE);
+}
+
+static inline GtkWidget *tepui_geometry_clamp_new(void) {
+    GtkWidget *clamp = adw_clamp_new();
+    adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 100000);
+    adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 100000);
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_widget_set_hexpand(box, TRUE);
+    adw_clamp_set_child(ADW_CLAMP(clamp), box);
+    return clamp;
+}
+
+static inline GtkWidget *tepui_geometry_clamp_get_box(GtkWidget *w) {
+    if (!w || !ADW_IS_CLAMP(w)) return NULL;
+    return adw_clamp_get_child(ADW_CLAMP(w));
+}
+
+static inline void tepui_geometry_clamp_set_max_width(GtkWidget *w, int max_width) {
+    if (!w || !ADW_IS_CLAMP(w)) return;
+    int limit = max_width > 0 ? max_width : 100000;
+    adw_clamp_set_maximum_size(ADW_CLAMP(w), limit);
+    adw_clamp_set_tightening_threshold(ADW_CLAMP(w), limit);
 }
 
 #endif // TEPUI_CGTK4_ADWAITA_SHIM_H

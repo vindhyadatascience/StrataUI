@@ -2433,4 +2433,62 @@ struct GTK4LiveBackendTests {
         return nil
     }
     #endif
+
+    @Test("GTK4 accentColorCSS uses WCAG linearized luminance for foreground contrast")
+    func accentColorCSSLinearizedLuminanceContrast() {
+        let midDarkAccent = TepAssetCatalog.AdaptiveColorSet(
+            light: ColorValue(semantic: .custom, red: 0.71, green: 0.21, blue: 0.58, opacity: 1.0),
+            dark: ColorValue(semantic: .custom, red: 0.88, green: 0.42, blue: 0.76, opacity: 1.0)
+        )
+        let lightCSS = GTK4AdwaitaBackend.accentColorCSS(for: midDarkAccent, isDark: false)
+        #expect(lightCSS.contains("@define-color accent_fg_color #FFFFFF;"))
+
+        let brightAccent = TepAssetCatalog.AdaptiveColorSet(
+            light: ColorValue(semantic: .custom, red: 0.96, green: 0.90, blue: 0.38, opacity: 1.0),
+            dark: ColorValue(semantic: .custom, red: 0.96, green: 0.90, blue: 0.38, opacity: 1.0)
+        )
+        let brightCSS = GTK4AdwaitaBackend.accentColorCSS(for: brightAccent, isDark: false)
+        #expect(brightCSS.contains("@define-color accent_fg_color #1A0A14;"))
+    }
+
+    @Test("GTK4 rootContainsNavigationChrome traverses deep transparent wrapper chains")
+    func rootContainsNavigationChromeTraversesDeepWrappers() {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: false)
+        let split = backend.createWidget(WidgetDescriptor(kind: .navigationSplitView))
+        var current = split
+        for _ in 0..<15 {
+            let sheet = backend.createWidget(WidgetDescriptor(kind: .sheet))
+            backend.setChildren([current], of: sheet)
+            current = sheet
+        }
+        let vstack = backend.createWidget(WidgetDescriptor(kind: .vStack))
+        backend.setChildren([current], of: vstack)
+        let zstack = backend.createWidget(WidgetDescriptor(kind: .zStack))
+        backend.setChildren([vstack], of: zstack)
+        backend.setRoot(zstack)
+
+        #expect(backend.rootContainsNavigationChrome() == true)
+
+        let plainText = backend.createWidget(WidgetDescriptor(kind: .text))
+        backend.setRoot(plainText)
+        #expect(backend.rootContainsNavigationChrome() == false)
+    }
+
+    @Test("GTK4 geometry observer callback dispatches positive sizes and ignores non-positive ones")
+    func geometryObserverCallbackDispatchesSizes() {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: false)
+        let box = backend.createWidget(WidgetDescriptor(kind: .group))
+        var reported: [CGSize] = []
+        backend.setGeometryChanged({ size in
+            reported.append(size)
+        }, for: box)
+
+        backend.handleNativeGeometryChanged(box, width: 0, height: 100)
+        backend.handleNativeGeometryChanged(box, width: 640, height: 480)
+        #expect(reported == [CGSize(width: 640, height: 480)])
+
+        backend.destroyWidget(box)
+        backend.handleNativeGeometryChanged(box, width: 800, height: 600)
+        #expect(reported.count == 1)
+    }
 }

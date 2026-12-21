@@ -122,6 +122,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -147,6 +148,7 @@ private val LocalTepInHorizontalRow = compositionLocalOf { false }
 private val LocalTepInList = compositionLocalOf { false }
 private val LocalTepInVerticalScroll = compositionLocalOf { false }
 private val LocalTepInModal = compositionLocalOf { false }
+private val LocalTepSuppressedOffsetHandles = compositionLocalOf<Set<Long>> { emptySet() }
 
 /**
  * Top-level Material 3 Jetpack Compose host for TepUI.
@@ -288,6 +290,7 @@ private fun TepRenderNode(
     }
     val hasFixedFrame = node.widthDp != null || node.heightDp != null
     val usesTextGlyphShadow = node.kind == "text" && node.backgroundColor == null && (node.shadowRadiusDp ?: 0f) > 0f
+    val skipOffset = handle in LocalTepSuppressedOffsetHandles.current
     var baseModifier = Modifier.applyTepWidgetModifiers(
         node = node,
         colorScheme = colorScheme,
@@ -295,6 +298,7 @@ private fun TepRenderNode(
         transitionName = node.transitionName,
         transitionProgress = transitionProgress.value,
         skipBoxShadow = usesTextGlyphShadow,
+        skipOffset = skipOffset,
     )
     val context = LocalContext.current
     val hoverSource = remember(handle) { MutableInteractionSource() }
@@ -3147,32 +3151,80 @@ private fun TepZStackNode(
     } else if (node.gestureKind == "geometry") {
         // Custom Layout container: honor the container's fitted height while measuring each slot
         // with unbounded height so growing children always report their true natural height.
-        Layout(
-            content = {
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
-            },
-            modifier = zModifier,
-        ) { measurables, constraints ->
-            val childConstraints = Constraints(
-                minWidth = 0,
-                maxWidth = constraints.maxWidth,
-                minHeight = 0,
-                maxHeight = Constraints.Infinity,
-            )
-            val placeables = measurables.map { it.measure(childConstraints) }
-            val maxW = placeables.maxOfOrNull { it.width } ?: 0
-            val maxH = placeables.maxOfOrNull { it.height } ?: 0
-            val w = maxW.coerceIn(constraints.minWidth, constraints.maxWidth)
-            val h = maxH.coerceIn(constraints.minHeight, constraints.maxHeight)
-            layout(w, h) {
-                val containerSize = IntSize(w, h)
-                for (placeable in placeables) {
-                    val offset = zAlignment.align(
-                        size = IntSize(placeable.width, placeable.height),
-                        space = containerSize,
-                        layoutDirection = layoutDirection,
-                    )
-                    placeable.placeRelative(offset)
+        // Hoist each slot's placed (offsetX, offsetY) onto the slot itself so Compose pointer
+        // hit-testing bounds match visual coordinates instead of leaving every slot at (0, 0).
+        fun findPlacedDescendant(slotHandle: Long, depth: Int = 0): Triple<Long, Float, Float>? {
+            if (depth >= 4) return null
+            val current = store.nodes[slotHandle] ?: return null
+            for (childId in current.children) {
+                val childNode = store.nodes[childId] ?: continue
+                if (childNode.offsetXDp != null || childNode.offsetYDp != null) {
+                    return Triple(childId, childNode.offsetXDp ?: 0f, childNode.offsetYDp ?: 0f)
+                }
+                val nested = findPlacedDescendant(childId, depth + 1)
+                if (nested != null) return nested
+            }
+            return null
+        }
+        val slotPlacements = node.children.map { childId ->
+            val slotNode = store.nodes[childId]
+            if (slotNode?.kind == "group" && slotNode.gestureKind == "geometry") {
+                findPlacedDescendant(childId)
+            } else {
+                null
+            }
+        }
+        val suppressedHandles = buildSet {
+            addAll(LocalTepSuppressedOffsetHandles.current)
+            slotPlacements.forEach { placement ->
+                if (placement != null) add(placement.first)
+            }
+        }
+        CompositionLocalProvider(LocalTepSuppressedOffsetHandles provides suppressedHandles) {
+            Layout(
+                content = {
+                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                },
+                modifier = zModifier,
+            ) { measurables, constraints ->
+                val childConstraints = Constraints(
+                    minWidth = 0,
+                    maxWidth = constraints.maxWidth,
+                    minHeight = 0,
+                    maxHeight = Constraints.Infinity,
+                )
+                val placeables = measurables.map { it.measure(childConstraints) }
+                val placedOffsetsPx = placeables.indices.map { idx ->
+                    val placement = slotPlacements.getOrNull(idx)
+                    if (placement != null) {
+                        IntOffset(
+                            x = placement.second.dp.roundToPx(),
+                            y = placement.third.dp.roundToPx(),
+                        )
+                    } else {
+                        null
+                    }
+                }
+                val maxW = placeables.indices.maxOfOrNull { idx ->
+                    val ox = placedOffsetsPx[idx]?.x ?: 0
+                    ox + placeables[idx].width
+                } ?: 0
+                val maxH = placeables.indices.maxOfOrNull { idx ->
+                    val oy = placedOffsetsPx[idx]?.y ?: 0
+                    oy + placeables[idx].height
+                } ?: 0
+                val w = maxW.coerceIn(constraints.minWidth, constraints.maxWidth)
+                val h = maxH.coerceIn(constraints.minHeight, constraints.maxHeight)
+                layout(w, h) {
+                    val containerSize = IntSize(w, h)
+                    placeables.forEachIndexed { idx, placeable ->
+                        val offset = placedOffsetsPx[idx] ?: zAlignment.align(
+                            size = IntSize(placeable.width, placeable.height),
+                            space = containerSize,
+                            layoutDirection = layoutDirection,
+                        )
+                        placeable.placeRelative(offset)
+                    }
                 }
             }
         }
@@ -3692,11 +3744,12 @@ private fun Modifier.applyTepWidgetModifiers(
     transitionName: String? = null,
     transitionProgress: Float = 1f,
     skipBoxShadow: Boolean = false,
+    skipOffset: Boolean = false,
 ): Modifier = with(node) {
     var mod: Modifier = this@applyTepWidgetModifiers
     // Apply layout/view offset BEFORE size, clip, background, border, and clickable so the
     // entire decorated view and its pointer hit-target move together (matching SwiftUI).
-    if (offsetXDp != null || offsetYDp != null) {
+    if (!skipOffset && (offsetXDp != null || offsetYDp != null)) {
         mod = mod.offset(x = (offsetXDp ?: 0f).dp, y = (offsetYDp ?: 0f).dp)
     }
     fun applyPadding(m: Modifier): Modifier {

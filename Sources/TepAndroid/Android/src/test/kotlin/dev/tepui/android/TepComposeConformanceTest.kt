@@ -1328,4 +1328,60 @@ class TepComposeConformanceTest {
             bridge.sizeChanges.any { it.first == 7L && abs(it.third - 220.0) <= 2.0 },
         )
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1080dp-h720dp-mdpi")
+    fun customLayoutHoistsSlotOffsetAndPreservesClickHitTesting() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "zStack", "gestureKind": "geometry", "alignment": "top_leading", "width": 700.0, "height": 260.0, "accessibilityIdentifier": "layout.root" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "geometry", "width": 300.0, "frameHorizontalAlignment": "leading", "frameVerticalAlignment": "top" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "vStack", "horizontalAlignment": "leading", "offsetX": 20.0, "offsetY": 20.0 } },
+                { "op": "create", "handle": 4, "widget": { "kind": "button", "buttonStyle": "plain", "title": "Open Column 1", "accessibilityIdentifier": "col1.button" } },
+                { "op": "setChildren", "handle": 3, "children": [4] },
+                { "op": "setChildren", "handle": 2, "children": [3] },
+                { "op": "create", "handle": 5, "widget": { "kind": "group", "gestureKind": "geometry", "width": 300.0, "frameHorizontalAlignment": "leading", "frameVerticalAlignment": "top" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "vStack", "horizontalAlignment": "leading", "offsetX": 340.0, "offsetY": 20.0 } },
+                { "op": "create", "handle": 7, "widget": { "kind": "button", "buttonStyle": "plain", "title": "Open Column 2", "accessibilityIdentifier": "col2.button" } },
+                { "op": "setChildren", "handle": 6, "children": [7] },
+                { "op": "setChildren", "handle": 5, "children": [6] },
+                { "op": "setChildren", "handle": 1, "children": [2, 5] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("layout.root").getUnclippedBoundsInRoot()
+        val col1Bounds = composeRule.onNodeWithTag("col1.button").getUnclippedBoundsInRoot()
+        val col2Bounds = composeRule.onNodeWithTag("col2.button").getUnclippedBoundsInRoot()
+        val col1RelX = (col1Bounds.left - rootBounds.left).value
+        val col2RelX = (col2Bounds.left - rootBounds.left).value
+        assertTrue(
+            "Column 1 button should be placed near relative x=20dp (not double-offset), got relX=$col1RelX",
+            abs(col1RelX - 20f) <= 4f,
+        )
+        assertTrue(
+            "Column 2 button should be placed near relative x=340dp (not double-offset), got relX=$col2RelX",
+            abs(col2RelX - 340f) <= 4f,
+        )
+
+        composeRule.onNodeWithTag("col1.button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("col2.button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue("Column 1 button tap must dispatch onClick", bridge.clicks.contains(4L))
+        assertTrue("Column 2 button tap must dispatch onClick", bridge.clicks.contains(7L))
+    }
 }
