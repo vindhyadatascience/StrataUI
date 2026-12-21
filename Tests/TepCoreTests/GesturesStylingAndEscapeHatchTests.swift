@@ -106,6 +106,46 @@ struct GesturesStylingAndEscapeHatchTests {
         }).count == 1)
     }
 
+    // MARK: - Value-keyed animation
+
+    private struct ValueAnimatedView: View {
+        @State private var page = 0
+        @State private var unrelated = 0
+
+        var body: some View {
+            VStack {
+                Text("page \(page) \(unrelated)")
+                    .animation(.easeInOut, value: page)
+                Button("Next") { page += 1 }
+                Button("Touch") { unrelated += 1 }
+            }
+        }
+    }
+
+    @Test("animation(_:value:) animates only the update in which the value changed")
+    func valueAnimationAppliesOnlyWhenValueChanges() {
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ValueAnimatedView())
+
+        func label() -> WidgetProperties? {
+            backend.findWidgets(where: { ($0.descriptor.properties.text ?? "").hasPrefix("page ") }).first?.descriptor.properties
+        }
+        func tap(_ title: String) {
+            let button = backend.findWidgets(where: { $0.descriptor.properties.title == title }).first!
+            backend.tap(button.handle)
+            reconciler.flushIfNeeded()
+        }
+
+        #expect(label()?.animationName == nil)
+        tap("Next")
+        #expect(label()?.text == "page 1 0")
+        #expect(label()?.animationName == "easeInOut")
+        tap("Touch")
+        #expect(label()?.text == "page 1 1")
+        #expect(label()?.animationName == nil)
+    }
+
     // MARK: - Gradients, Shape.stroke, Border, Shadow, Animation, Full Accessibility
 
     @Test("Gradients, Shape.stroke, border, shadow, withAnimation, and full accessibility populate descriptors")
@@ -128,7 +168,7 @@ struct GesturesStylingAndEscapeHatchTests {
                     .stroke(.green, lineWidth: 3)
                     .border(.orange, width: 2)
                     .shadow(color: .black, radius: 6, x: 1, y: 2)
-                    .animation(.easeInOut, value: 1)
+                    .animation(.easeInOut)
                     .transition(.opacity)
                     .accessibilityLabel("Status Ring")
                     .accessibilityHint("Indicates build health")
