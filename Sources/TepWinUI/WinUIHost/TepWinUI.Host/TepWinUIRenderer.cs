@@ -1594,6 +1594,8 @@ public sealed partial class TepWinUIRenderer
                     // Image(systemName:).font(...) sizes the symbol like text, as in SwiftUI.
                     if (node.FontSize is double symbolSize) icon.FontSize = symbolSize;
                     else icon.ClearValue(FontIcon.FontSizeProperty);
+                    if (BrushFrom(node.ForegroundHex) is { } tint) icon.Foreground = tint;
+                    else icon.ClearValue(IconElement.ForegroundProperty); // a button's or row's own
                     break;
 
                 case Microsoft.UI.Xaml.Controls.Image img:

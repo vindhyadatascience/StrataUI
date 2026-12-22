@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import TepCore
 
@@ -55,6 +56,27 @@ struct SemanticSymbolTests {
         }
         for name in ["safari", "testtube.2", "figure.child", "sparkle", "character.textbox"] {
             #expect(SemanticSymbol.table[name]?.fluentIconSpec != nil, "\(name)")
+        }
+    }
+
+    @Test func regularAndFilledIconsAreTheSamePicture() throws {
+        // The two icon fonts number their glyphs differently, so a code copied from one to the
+        // other can be another picture. Tools/symbols holds each font's own names.
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Tools/symbols")
+        func names(_ style: String) throws -> [UInt32: Set<String>] {
+            let data = try Data(contentsOf: folder.appendingPathComponent("FluentSystemIcons-\(style).json"))
+            var result: [UInt32: Set<String>] = [:]
+            for (name, code) in try JSONDecoder().decode([String: Int].self, from: data) {
+                // ic_fluent_storage_20_regular -> ic_fluent_storage
+                result[UInt32(code), default: []].insert(name.split(separator: "_").dropLast(2).joined(separator: "_"))
+            }
+            return result
+        }
+        let regular = try names("Regular"), filled = try names("Filled")
+        for (name, symbol) in SemanticSymbol.table {
+            guard let r = symbol.fluentIconRegular, let f = symbol.fluentIconFilled else { continue }
+            #expect(!regular[r, default: []].isDisjoint(with: filled[f, default: []]), "\(name)")
         }
     }
 
