@@ -1288,6 +1288,20 @@ public struct TepStylesDemoView: View {
                     TextField("Rounded field", text: $rounded)
                         .textFieldStyle(.roundedBorder)
                 }
+                HStack(spacing: 12) {
+                    Button {} label: { Image(systemName: "magnifyingglass") }
+                        .accessibilityLabel("Icon only")
+                    Button {} label: { Text("Small").font(.caption) }
+                        .accessibilityLabel("Small text")
+                    Button("Text") {}
+                        .accessibilityLabel("Text")
+                    Button {} label: { Image(systemName: "magnifyingglass") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Plain icon")
+                    Button {} label: { Text("Low").font(.caption) }
+                        .frame(height: 24)
+                        .accessibilityLabel("Low")
+                }
                 List {
                     Text("Inbox").badge(3)
                     Text("Drafts")
@@ -2194,6 +2208,43 @@ public struct TepLayoutLabelsDemoView: View {
 public func tepui_demo_create_winui_layoutlabels_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession { TepLayoutLabelsDemoView() }
+    } ?? 0
+}
+
+/// A form taller than its window, with a field, a labelled row and a button in it.
+public struct TepFormDemoView: View {
+    @State private var name = "Draft"
+    @State private var saves = 0
+
+    public init() {}
+
+    public var body: some View {
+        Form {
+            Section("Details") {
+                TextField("Name", text: $name)
+                HStack {
+                    Text("Owner")
+                    Spacer()
+                    Text("Nobody")
+                }
+                Button("Save draft") { saves += 1 }
+            }
+            Section("History") {
+                ForEach(0..<40, id: \.self) { index in
+                    Text("Entry \(index) of \(saves)")
+                }
+            }
+        }
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `TepFormDemoView`.
+@_cdecl("tepui_demo_create_winui_form_session")
+public func tepui_demo_create_winui_form_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepFormDemoView()
+        }
     } ?? 0
 }
 

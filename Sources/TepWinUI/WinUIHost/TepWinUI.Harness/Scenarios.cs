@@ -87,6 +87,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_layoutlabels_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_form_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scrollto_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
@@ -116,6 +118,7 @@ public static class Scenarios
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
         ["scrollto"] = new Scenario("scrollto", tepui_demo_create_winui_scrollto_session, CheckScrollToAsync),
+        ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
@@ -1129,6 +1132,19 @@ public static class Scenarios
 
     private static async Task CheckStylesAsync(HarnessContext ctx)
     {
+        // styles.button-height: bordered buttons are one height whatever is in them; plain ones hug.
+        foreach (var name in new[] { "Icon only", "Small text", "Text" })
+        {
+            var button = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == name);
+            ctx.Expect(button is not null && Math.Abs(button.ActualHeight - 32) <= 0.7, $"styles.button-height: '{name}' should be 32 high (was {button?.ActualHeight:F1})");
+        }
+        var hugging = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Plain icon");
+        ctx.Expect(hugging is { ActualHeight: > 0 and < 28 }, $"styles.button-height: a plain button should hug its icon (was {hugging?.ActualHeight:F1})");
+        var low = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Low");
+        ctx.Expect(low is not null && Math.Abs(low.ActualHeight - 24) <= 0.7, $"styles.button-height: .frame(height: 24) should win (was {low?.ActualHeight:F1})");
+
+        ctx.Expect(hugging?.Content is FontIcon { FontSize: 16 }, "symbols.size: a symbol with no font should be 16, to go with body text");
+
         // styles.picker-segmented: a SelectorBar with the options, selecting one updates the binding.
         var segmentedHost = ctx.Find<TepSelectorBar>(_ => true);
         var segmented = segmentedHost?.Bar;
@@ -1646,6 +1662,32 @@ public static class Scenarios
 
         ctx.Expect(ctx.Find<CheckBox>(_ => true) is not null, "stateflow.checkbox-toggle: expected native CheckBox");
         ctx.Expect(ctx.Find<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>(_ => true) is not null, "stateflow.button-toggle: expected native ToggleButton");
+    }
+
+    /// <summary>A Form scrolls and insets its rows (TepFormDemoView, docs/conformance/containers.md).</summary>
+    private static async Task CheckFormAsync(HarnessContext ctx)
+    {
+        await Task.Delay(200);
+        var scroller = ctx.Find<ScrollViewer>(_ => true);
+        ctx.Expect(scroller is { ScrollableHeight: > 100 }, $"containers.form: a form taller than its window should scroll (scrollable {scroller?.ScrollableHeight:F0})");
+        if (scroller is null) return;
+        var edges = ctx.BoundsOf(scroller);
+        var field = ctx.Find<TextBox>(_ => true);
+        ctx.Expect(field is not null && Math.Abs(ctx.BoundsOf(field).Left - edges.Left - 16) <= 1 && Math.Abs(edges.Right - ctx.BoundsOf(field).Right - 16) <= 1,
+            "containers.form: a text field should fill the form, 16 in from both edges");
+        foreach (var text in new[] { "Owner", "Entry 0 of 0" })
+        {
+            ctx.Expect(ctx.BoundsOfText(text) is { } b && Math.Abs(b.Left - edges.Left - 16) <= 1, $"containers.form: '{text}' should start 16 from the edge");
+        }
+        ctx.Expect(ctx.BoundsOfText("Nobody") is { } trailing && Math.Abs(edges.Right - trailing.Right - 16) <= 1, "containers.form: a row's trailing text should end 16 from the edge");
+        var save = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Save draft");
+        ctx.Expect(save is { BorderThickness.Left: > 0 } && ctx.BoundsOf(save).Width < 200 && Math.Abs(ctx.BoundsOf(save).Left - edges.Left - 16) <= 1,
+            "containers.form: a button should stay a bordered button at the leading edge");
+        // An update lays the rows out again: their insets must not add up.
+        await ctx.InvokeButtonAsync("Save draft");
+        await ctx.InvokeButtonAsync("Save draft");
+        ctx.Expect(ctx.BoundsOfText("Entry 0 of 2") is { } again && Math.Abs(again.Left - edges.Left - 16) <= 1, "containers.form: rows should keep their inset after an update");
+        await ctx.CaptureAsync("form");
     }
 
     /// <summary>TepContainersDemoView: NavigationView, TabSection, inspector, refreshable, swipeActions, ScrollViewReader, OutlineGroup, HSplitView/VSplitView, EditButton/onDelete/onMove, LazyHStack, Layout/AnyLayout, CGAffineTransform, ignoresSafeArea, fullScreenCover, fileImporter, ShareLink.</summary>
