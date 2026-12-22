@@ -385,8 +385,9 @@ private fun TepRenderNode(
             bridge.onHoverChanged(handle, false)
         }
     }
-    baseModifier = baseModifier.hoverable(hoverSource)
-    if (!node.isDisabled) {
+    // Either of these alone would keep touches from what is behind.
+    if (node.allowsHitTesting) baseModifier = baseModifier.hoverable(hoverSource)
+    if (!node.isDisabled && node.allowsHitTesting) {
         val hoverCursor = when (node.kind) {
             "button", "link", "toggle", "picker", "menu", "navigationLink", "disclosureGroup", "datePicker" -> PointerIcon.Hand
             "textField", "secureField", "textEditor", "searchBar" -> PointerIcon.Text
@@ -624,6 +625,7 @@ private fun TepRenderNode(
             val kbOptions = resolveTepKeyboardOptions(
                 keyboardType = node.keyboardType,
                 autocapitalization = node.autocapitalization,
+                autocorrectionDisabled = node.autocorrectionDisabled,
                 isMultiline = node.isMultiline,
             )
             val singleLine = !node.isMultiline
@@ -3730,6 +3732,8 @@ private fun TepGroupNode(
                 }
             }
             node.isDisabled -> modifier
+            // Without a gesture, touches go to what is behind.
+            !node.allowsHitTesting && node.gestureKind != "keyPress" -> modifier
             node.gestureKind == "tap" -> modifier.clickable { bridge.onClick(handle) }
             node.gestureKind == "drag" -> modifier.pointerInput(handle) {
                 var startX = 0.0
@@ -3956,7 +3960,7 @@ private fun Modifier.applyTepWidgetModifiers(
                 spotColor = resolvedShadow,
             )
         }
-        if (shapeKind == "circle" || shapeKind == "capsule" || shapeKind == "ellipse" || cornerRadiusDp != null) {
+        if (shapeKind == "circle" || shapeKind == "capsule" || shapeKind == "ellipse" || cornerRadiusDp != null || isClipped) {
             decorated = decorated.clip(decorationShape)
         }
         backgroundColor?.let { bg ->
@@ -5191,6 +5195,7 @@ internal fun resolveTepKeyboardOptions(
     keyboardType: String?,
     autocapitalization: String?,
     isMultiline: Boolean = false,
+    autocorrectionDisabled: Boolean = false,
 ): KeyboardOptions {
     val kbType = when (keyboardType) {
         "numberPad", "asciiCapableNumberPad" -> KeyboardType.Number
@@ -5210,6 +5215,7 @@ internal fun resolveTepKeyboardOptions(
     }
     return KeyboardOptions(
         capitalization = cap,
+        autoCorrectEnabled = if (autocorrectionDisabled) false else null,
         keyboardType = kbType,
         imeAction = if (isMultiline) ImeAction.Default else ImeAction.Done,
     )

@@ -188,6 +188,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let rotationDegrees: Double?
     public let scaleX: Double?
     public let scaleY: Double?
+    public let allowsHitTesting: Bool?
+    public let isClipped: Bool?
+    public let autocorrectionDisabled: Bool?
     public let offsetX: Double?
     public let offsetY: Double?
     public let aspectRatio: Double?
@@ -355,6 +358,9 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.rotationDegrees = p.rotationDegrees
         self.scaleX = p.scaleX
         self.scaleY = p.scaleY
+        self.allowsHitTesting = p.allowsHitTesting
+        self.isClipped = p.isClipped
+        self.autocorrectionDisabled = p.autocorrectionDisabled
         self.offsetX = p.offsetX
         self.offsetY = p.offsetY
         self.aspectRatio = p.aspectRatio

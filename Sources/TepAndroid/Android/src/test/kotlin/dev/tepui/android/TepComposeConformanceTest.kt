@@ -9,6 +9,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -1593,4 +1595,32 @@ class TepComposeConformanceTest {
         store.scrollTo(159, 1.0)
         assertTrue(rowBounds(159).bottom.value <= 401f)
     }
+
+    private fun clicksOnOverlap(frontAllowsHits: Boolean): List<Long> {
+        val store = TepStore()
+        val hits = if (frontAllowsHits) "" else """, "allowsHitTesting": false"""
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "zStack" } },
+              { "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "tap" } },
+              { "op": "create", "handle": 3, "widget": { "kind": "color", "width": 200.0, "height": 80.0 } },
+              { "op": "create", "handle": 4, "widget": { "kind": "group", "gestureKind": "tap"$hits } },
+              { "op": "create", "handle": 5, "widget": { "kind": "text", "text": "front", "width": 100.0, "height": 40.0$hits } },
+              { "op": "setChildren", "handle": 2, "children": [3] },
+              { "op": "setChildren", "handle": 4, "children": [5] },
+              { "op": "setChildren", "handle": 1, "children": [2, 4] },
+              { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        val bridge = RecordingBridge()
+        composeRule.setContent { TepComposeHost(store = store, bridge = bridge) }
+        composeRule.onNodeWithText("front", useUnmergedTree = true).performTouchInput { click() }
+        composeRule.waitForIdle()
+        return bridge.clicks
+    }
+
+    @Test
+    fun touchesGoToTheViewInFront() = assertEquals(listOf(4L), clicksOnOverlap(frontAllowsHits = true))
+
+    @Test
+    fun touchesPassThroughWithoutHitTesting() = assertEquals(listOf(2L), clicksOnOverlap(frontAllowsHits = false))
 }

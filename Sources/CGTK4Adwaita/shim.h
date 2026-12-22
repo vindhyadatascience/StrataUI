@@ -3594,6 +3594,17 @@ static inline void tepui_cairo_draw_png_file(cairo_t *cr, const char *path, doub
     cairo_surface_destroy(img);
 }
 
+/// The center of `w` in `ancestor`, and the widget there that a click would go to. For tests.
+static inline GtkWidget *tepui_test_pick_center(GtkWidget *w, GtkWidget *ancestor, double *x, double *y) {
+    if (!w || !ancestor) return NULL;
+    graphene_point_t center = GRAPHENE_POINT_INIT(gtk_widget_get_width(w) / 2.0f, gtk_widget_get_height(w) / 2.0f);
+    graphene_point_t point;
+    if (!gtk_widget_compute_point(w, ancestor, &center, &point)) return NULL;
+    *x = point.x;
+    *y = point.y;
+    return gtk_widget_pick(ancestor, point.x, point.y, GTK_PICK_DEFAULT);
+}
+
 static inline void tepui_widget_set_overflow_hidden(GtkWidget *w, gboolean hidden) {
     if (!w) return;
     gtk_widget_set_overflow(w, hidden ? GTK_OVERFLOW_HIDDEN : GTK_OVERFLOW_VISIBLE);

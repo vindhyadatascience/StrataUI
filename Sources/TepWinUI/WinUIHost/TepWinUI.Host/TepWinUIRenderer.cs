@@ -1399,6 +1399,8 @@ public sealed partial class TepWinUIRenderer
                 else fe.ClearValue(AutomationProperties.ItemStatusProperty);
                 ApplyTint(fe, node.TintHex);
                 SyncDragAndDrop(node, fe);
+                if (node.LazyRows is null) fe.IsHitTestVisible = node.AllowsHitTesting;
+                SyncClip(node.IsClipped, fe);
             }
 
             if (element is Control control)

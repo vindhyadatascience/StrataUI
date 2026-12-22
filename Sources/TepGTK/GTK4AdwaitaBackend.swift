@@ -2103,6 +2103,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func liveScrollOffset(for handle: WidgetHandle) -> Double {
         tepui_scrolled_window_get_offset(nativePointers[handle])
     }
+
+    /// Where the center of `handle` is in `ancestor`, and the widgets a click there goes to, from
+    /// the innermost out.
+    public func livePick(centerOf handle: WidgetHandle, in ancestor: WidgetHandle) -> (point: CGPoint, hit: [WidgetHandle]) {
+        var x = 0.0, y = 0.0
+        var widget = tepui_test_pick_center(nativePointers[handle], nativePointers[ancestor], &x, &y)
+        var hit: [WidgetHandle] = []
+        while let current = widget {
+            if let found = nativePointers.first(where: { $0.value == current })?.key { hit.append(found) }
+            widget = gtk_widget_get_parent(current)
+        }
+        return (CGPoint(x: x, y: y), hit)
+    }
     #endif
 
     public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {
@@ -5189,7 +5202,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let shouldClipOverflow = (
             (props.cornerRadius ?? 0) > 0 || props.shapeKind == "circle" || props.shapeKind == "capsule"
         ) && descriptor.kind != .text && descriptor.kind != .button
-        tepui_widget_set_overflow_hidden(ptr, shouldClipOverflow ? 1 : 0)
+        tepui_widget_set_overflow_hidden(ptr, shouldClipOverflow || props.isClipped == true ? 1 : 0)
+        gtk_widget_set_can_target(ptr, props.allowsHitTesting == false ? 0 : 1)
     }
 
     private func updateWidgetSharedCSS(

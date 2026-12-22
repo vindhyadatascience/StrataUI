@@ -258,10 +258,17 @@ public final class ComposeBackend: TepBackend {
     // MARK: - Inbound JNI Event Entry Points (called from Kotlin on Android Main Looper)
 
     public func dispatchClick(handle: WidgetHandle) {
+        guard isTouchable(handle) else { return }
         actions[handle]?()
     }
 
+    /// Compose cannot pass touches through a control, so the control does nothing with them.
+    private func isTouchable(_ handle: WidgetHandle) -> Bool {
+        liveWidgets[handle]?.properties.allowsHitTesting != false
+    }
+
     public func dispatchBoolChange(handle: WidgetHandle, isOn: Bool) {
+        guard isTouchable(handle) else { return }
         boolHandlers[handle]?(isOn)
     }
 
@@ -270,6 +277,7 @@ public final class ComposeBackend: TepBackend {
     }
 
     public func dispatchDoubleChange(handle: WidgetHandle, value: Double) {
+        guard isTouchable(handle) else { return }
         doubleHandlers[handle]?(value)
     }
 
@@ -278,6 +286,7 @@ public final class ComposeBackend: TepBackend {
     }
 
     public func dispatchSelectionChange(handle: WidgetHandle, index: Int) {
+        guard isTouchable(handle) else { return }
         selectionHandlers[handle]?(index)
     }
 

@@ -261,6 +261,13 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var rotationDegrees: Double?
         public var scaleX: Double?
         public var scaleY: Double?
+        /// `false` under `.allowsHitTesting(false)`, for the view and everything inside it.
+        public var allowsHitTesting: Bool?
+        /// `.clipped()`: nothing is drawn outside the view's bounds.
+        public var isClipped: Bool?
+        /// The order of siblings in a `ZStack`; TepCore attaches them in that order.
+        public var zIndex: Double?
+        public var autocorrectionDisabled: Bool?
         public var offsetX: Double?
         public var offsetY: Double?
         public var aspectRatio: Double?
@@ -479,6 +486,13 @@ public extension DesktopBackend {
 /// and before native platform font metrics are attached.
 public enum DefaultMetricEstimator {
     public static func estimate(descriptor: WidgetDescriptor, proposal: ProposedViewSize) -> LayoutSize {
+        var size = estimateContent(descriptor: descriptor, proposal: proposal)
+        if let width = descriptor.properties.frame?.width, width.isFinite { size.width = width }
+        if let height = descriptor.properties.frame?.height, height.isFinite { size.height = height }
+        return size
+    }
+
+    private static func estimateContent(descriptor: WidgetDescriptor, proposal: ProposedViewSize) -> LayoutSize {
         let fontSize = descriptor.properties.font?.pointSize ?? Font.body.pointSize
         switch descriptor.kind {
         case .text:

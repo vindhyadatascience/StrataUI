@@ -565,7 +565,9 @@ public final class Reconciler {
             handle = existingHandle
             if node.lastDescriptor != descriptor {
                 backend.updateWidget(handle, descriptor: descriptor)
+                let isMoved = node.lastDescriptor?.properties.zIndex != descriptor.properties.zIndex
                 node.lastDescriptor = descriptor
+                if isMoved { propagateChildAttachmentUpward(from: node) }
             }
         } else {
             handle = backend.createWidget(descriptor)
@@ -596,7 +598,16 @@ public final class Reconciler {
 
     func syncNativeChildren(of containerNode: ViewNode) {
         guard let handle = containerNode.widgetHandle else { return }
-        let childHandles = (containerNode.presentedChildren ?? containerNode.children).flatMap { $0.collectWidgetHandles() }
+        let childNodes = containerNode.presentedChildren ?? containerNode.children
+        var childHandles = childNodes.flatMap { $0.collectWidgetHandles() }
+        // An overlay or background stack is sized by a child's place in it.
+        if let stack = containerNode.lastDescriptor, stack.kind == .zStack, stack.properties.stackSizedBy == nil {
+            let order = childNodes.flatMap { $0.collectWidgetNodes() }.map { $0.lastDescriptor?.properties.zIndex ?? 0 }
+            if order.contains(where: { $0 != 0 }) {
+                childHandles = zip(order, childHandles).enumerated()
+                    .sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }.map(\.element.1)
+            }
+        }
         if containerNode.lastAttachedChildHandles != childHandles {
             backend.setChildren(childHandles, of: handle)
             containerNode.lastAttachedChildHandles = childHandles
@@ -732,6 +743,10 @@ public struct ModifierContext {
     public var rotationDegrees: Double?
     public var scaleX: Double?
     public var scaleY: Double?
+    public var allowsHitTesting: Bool?
+    public var isClipped: Bool?
+    public var zIndex: Double?
+    public var autocorrectionDisabled: Bool?
     public var offsetX: Double?
     public var offsetY: Double?
     public var aspectRatio: Double?
@@ -823,6 +838,10 @@ public struct ModifierContext {
         if let rotationDegrees { properties.rotationDegrees = rotationDegrees }
         if let scaleX { properties.scaleX = scaleX }
         if let scaleY { properties.scaleY = scaleY }
+        if let allowsHitTesting { properties.allowsHitTesting = allowsHitTesting }
+        if let isClipped { properties.isClipped = isClipped }
+        if let zIndex { properties.zIndex = zIndex }
+        if let autocorrectionDisabled { properties.autocorrectionDisabled = autocorrectionDisabled }
         if let offsetX { properties.offsetX = offsetX }
         if let offsetY { properties.offsetY = offsetY }
         if let aspectRatio { properties.aspectRatio = aspectRatio }

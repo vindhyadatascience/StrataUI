@@ -171,6 +171,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let cornerRadius: Double?
     public let opacity: Double?
     public let isDisabled: Bool?
+    public let allowsHitTesting: Bool?
+    public let isClipped: Bool?
     public let isFocused: Bool?
     public let isSelected: Bool?
     public let navigationTitle: String?
@@ -331,6 +333,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.cornerRadius = p.cornerRadius
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
+        self.allowsHitTesting = p.allowsHitTesting
+        self.isClipped = p.isClipped
         self.isFocused = p.isFocused
         self.isSelected = p.isSelected
         self.navigationTitle = p.navigationTitle

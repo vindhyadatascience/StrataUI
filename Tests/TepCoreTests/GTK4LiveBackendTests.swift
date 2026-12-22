@@ -2730,6 +2730,46 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: clicks pass through a view without hit testing, and position puts a view's center")
+    func hitTestingAndPosition() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(ZStack {
+            Button("Behind") {}.frame(width: 200, height: 100)
+            Text("Front").frame(width: 200, height: 100).allowsHitTesting(false)
+            Text("P").frame(width: 40, height: 20).position(x: 60, y: 30).allowsHitTesting(false)
+        }.frame(width: 300, height: 200))
+        func find(_ text: String, in node: ViewNode?) -> WidgetHandle? {
+            guard let node else { return nil }
+            let own = node.lastDescriptor?.properties
+            if own?.text == text || own?.title == text { return node.widgetHandle }
+            return node.children.lazy.compactMap { find(text, in: $0) }.first
+        }
+        let root = try #require(backend.currentRoot)
+        let behind = try #require(find("Behind", in: reconciler.rootNode))
+        let front = try #require(find("Front", in: reconciler.rootNode))
+        let placed = try #require(find("P", in: reconciler.rootNode))
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            func settle(until done: () -> Bool) async {
+                for _ in 0..<100 where !done() {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(20))
+                }
+            }
+            await settle { backend.livePick(centerOf: front, in: root).hit.contains(behind) }
+            #expect(backend.livePick(centerOf: front, in: root).hit.contains(behind))
+            func isPlaced() -> Bool {
+                let point = backend.livePick(centerOf: placed, in: root).point
+                return abs(point.x - 60) < 1.5 && abs(point.y - 30) < 1.5
+            }
+            await settle(until: isPlaced)
+            #expect(isPlaced(), "\(backend.livePick(centerOf: placed, in: root).point)")
+        }
+    }
+
     @Test("GTK4 vertical ScrollView top-aligns short full-width content")
     func verticalScrollViewTopAlignsShortChild() {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

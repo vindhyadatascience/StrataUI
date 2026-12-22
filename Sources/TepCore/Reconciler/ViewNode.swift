@@ -92,13 +92,12 @@ public final class ViewNode {
     /// Collects the immediate native `WidgetHandle`s rendered by this node or its transparent descendants
     /// (e.g., composite user `View`s, `TupleView`, `Group`, `ForEach`, `ConditionalView`).
     func collectWidgetHandles() -> [WidgetHandle] {
-        if let handle = widgetHandle {
-            return [handle]
-        }
-        var result: [WidgetHandle] = []
-        for child in presentedChildren ?? children {
-            result.append(contentsOf: child.collectWidgetHandles())
-        }
-        return result
+        collectWidgetNodes().compactMap(\.widgetHandle)
+    }
+
+    /// The outermost nodes here that have a widget.
+    func collectWidgetNodes() -> [ViewNode] {
+        if widgetHandle != nil { return [self] }
+        return (presentedChildren ?? children).flatMap { $0.collectWidgetNodes() }
     }
 }

@@ -19,6 +19,8 @@ struct _InheritedStyles {
     var textCase: Text.Case??
     var labelsHidden: Bool?
     var textAlignment: TextAlignment?
+    var allowsHitTesting: Bool?
+    var autocorrectionDisabled: Bool?
 
     /// Fills in what the widget does not set itself.
     func apply(to descriptor: inout WidgetDescriptor) {
@@ -27,6 +29,7 @@ struct _InheritedStyles {
                 descriptor.properties[keyPath: property] = value
             }
         }
+        fill(allowsHitTesting, \.allowsHitTesting)
         switch descriptor.kind {
         case .button:
             fill(buttonStyleName, \.buttonStyleName)
@@ -37,6 +40,7 @@ struct _InheritedStyles {
             fill(labelsHidden, \.labelsHidden)
         case .textField:
             fill(textFieldStyleName, \.textFieldStyleName)
+            fill(autocorrectionDisabled, \.autocorrectionDisabled)
         case .picker:
             fill(pickerStyleName, \.pickerStyleName)
             fill(labelsHidden, \.labelsHidden)
@@ -78,6 +82,8 @@ extension EnvironmentValues {
         if let value = own.labelsHidden { inheritedStyles.labelsHidden = value }
         if let value = own.textCase { inheritedStyles.textCase = .some(value) }
         if let value = own.textAlignment { inheritedStyles.textAlignment = value }
+        if let value = own.allowsHitTesting { inheritedStyles.allowsHitTesting = value }
+        if let value = own.autocorrectionDisabled { inheritedStyles.autocorrectionDisabled = value }
     }
 }
 
@@ -112,6 +118,8 @@ extension ModifierContext {
         if own.cornerRadius != nil, cornerRadius != nil || backgroundColor != nil { return true }
         if own.borderColor != nil, borderColor != nil || (backgroundColor != nil && padding != nil) { return true }
         if own.shadowColor != nil, shadowColor != nil { return true }
+        // What is outside the clipping keeps its room and its color.
+        if own.isClipped == true, frame != nil || padding != nil || backgroundColor != nil { return true }
         return false
     }
 
@@ -140,6 +148,8 @@ extension ModifierContext {
         move(\.rotationDegrees)
         move(\.scaleX)
         move(\.scaleY)
+        move(\.isClipped)
+        move(\.zIndex)
         move(\.offsetX)
         move(\.offsetY)
         move(\.blurRadius)

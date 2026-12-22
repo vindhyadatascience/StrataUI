@@ -456,7 +456,7 @@ public extension Layout {
 
     @MainActor
     func callAsFunction<V: View>(@ViewBuilder content: () -> V) -> AnyLayoutContainer<V> {
-        AnyLayoutContainer(
+        var container = AnyLayoutContainer(
             content: content(),
             fastPath: _fastPath(for: self),
             sizeThatFits: { proposal, subviews in
@@ -468,6 +468,8 @@ public extension Layout {
                 self.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
             }
         )
+        container.fillsOfferedSpace = self is _PositionLayout
+        return container
     }
 }
 
@@ -490,6 +492,8 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) public let content: Content
     internal let fastPath: _LayoutContainerFastPath?
+    /// Takes the space offered in both directions, whatever the views inside need.
+    internal var fillsOfferedSpace = false
     nonisolated(unsafe) internal let sizeThatFitsClosure: ((ProposedViewSize, LayoutSubviews) -> CGSize)?
     nonisolated(unsafe) internal let placeSubviewsClosure: ((CGRect, ProposedViewSize, LayoutSubviews) -> Void)?
 
@@ -699,7 +703,9 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             // would only be reported back).
             containerFrame.maxWidth = .infinity
         }
-        if containerFrame.height == nil && fittedSize.height > 0 {
+        if fillsOfferedSpace, containerFrame.height == nil, containerFrame.maxHeight == nil {
+            containerFrame.maxHeight = .infinity
+        } else if containerFrame.height == nil && fittedSize.height > 0 {
             containerFrame.height = Double(fittedSize.height)
         }
         containerProps.frame = containerFrame
@@ -874,6 +880,20 @@ private func _firstWidgetNode(in node: ViewNode) -> ViewNode? {
         if let found = _firstWidgetNode(in: child) { return found }
     }
     return nil
+}
+
+struct _PositionLayout: Layout, Sendable {
+    let point: CGPoint
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let ideal = subviews.first?.sizeThatFits(.unspecified) ?? .zero
+        return proposal.replacingUnspecifiedDimensions(by: ideal)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let center = CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y)
+        for subview in subviews { subview.place(at: center, anchor: .center, proposal: .unspecified) }
+    }
 }
 
 public struct HStackLayout: Layout, Sendable {
@@ -1082,21 +1102,20 @@ public extension View {
         }
     }
 
-    nonisolated func autocorrectionDisabled(_ disable: Bool = true) -> Self {
-        _ = disable
-        _hasNoEffectYet()
-        return self
+    /// For the text fields inside. Desktop platforms do not correct what is typed.
+    nonisolated func autocorrectionDisabled(_ disable: Bool = true) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.autocorrectionDisabled = disable }
     }
 
+    /// Gestures already cover a view's whole bounds, which is what `Rectangle()` asks for. Other
+    /// shapes are not told apart from it.
     nonisolated func contentShape<S: Shape>(_ shape: S, eoFill: Bool = false) -> Self {
         _ = (shape, eoFill)
-        _hasNoEffectYet()
         return self
     }
 
     nonisolated func contentShape<S: Shape>(_ kind: ContentShapeKinds, _ shape: S, eoFill: Bool = false) -> Self {
         _ = (kind, shape, eoFill)
-        _hasNoEffectYet()
         return self
     }
 
@@ -1106,10 +1125,9 @@ public extension View {
         return self
     }
 
-    func allowsHitTesting(_ enabled: Bool) -> Self {
-        _ = enabled
-        _hasNoEffectYet()
-        return self
+    /// `false` lets clicks and touches through to what is behind the view.
+    func allowsHitTesting(_ enabled: Bool) -> ModifierView<Self> {
+        ModifierView(content: self) { if !enabled { $0.allowsHitTesting = false } }
     }
 
     /// Hides the labels of the controls inside; assistive technologies still read them.
@@ -1323,10 +1341,9 @@ public extension View {
         return self
     }
 
-    func zIndex(_ value: Double) -> Self {
-        _ = value
-        _hasNoEffectYet()
-        return self
+    /// Draws the view over its siblings in a `ZStack` with a lower value.
+    func zIndex(_ value: Double) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.zIndex = value }
     }
 
     func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> ModifierView<Self> {
@@ -1429,16 +1446,13 @@ public extension View {
         tracking(kerning)
     }
 
-    func position(x: CGFloat = 0, y: CGFloat = 0) -> Self {
-        _ = (x, y)
-        _hasNoEffectYet()
-        return self
+    /// Puts the view's center at a point of the space offered, all of which it takes.
+    func position(x: CGFloat = 0, y: CGFloat = 0) -> some View {
+        _PositionLayout(point: CGPoint(x: x, y: y)) { self }
     }
 
-    func position(_ position: CGPoint) -> Self {
-        _ = position
-        _hasNoEffectYet()
-        return self
+    func position(_ position: CGPoint) -> some View {
+        _PositionLayout(point: position) { self }
     }
 
     func onOpenURL(perform action: @escaping @MainActor (URL) -> Void) -> Self {
@@ -2778,10 +2792,9 @@ public extension View {
         }
     }
 
-    func clipped(antialiased: Bool = false) -> Self {
+    func clipped(antialiased: Bool = false) -> ModifierView<Self> {
         _ = antialiased
-        _hasNoEffectYet()
-        return self
+        return ModifierView(content: self) { $0.isClipped = true }
     }
 
     func hidden() -> ModifierView<Self> {
@@ -3586,10 +3599,8 @@ public extension View {
         return self
     }
 
-    func disableAutocorrection(_ disable: Bool?) -> Self {
-        _ = disable
-        _hasNoEffectYet()
-        return self
+    func disableAutocorrection(_ disable: Bool?) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.autocorrectionDisabled = disable }
     }
 }
 
