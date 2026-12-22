@@ -19,6 +19,7 @@ public final class TepAndroidSessionRegistry {
 
     private var nextID: UInt64 = 1
     private var sessions: [UInt64: Session] = [:]
+    var wakeHosts: @MainActor () -> Void = { TepUIThread.wakeHosts() }
 
     private init() {}
 
@@ -84,6 +85,8 @@ public final class TepAndroidSessionRegistry {
             TepUIThread.drainMainQueue()
             session.reconciler.flushIfNeeded()
             let diffData = try session.backend.drainEncodedBatchJSON()
+            // The handler may have changed what another window shows, and only this one is returning.
+            if sessions.values.contains(where: { $0.id != sessionID && $0.backend.hasPendingMutations }) { wakeHosts() }
             return String(data: diffData, encoding: .utf8)
         } catch {
             return nil

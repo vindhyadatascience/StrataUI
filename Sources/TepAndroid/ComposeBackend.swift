@@ -100,6 +100,8 @@ public final class ComposeBackend: TepBackend {
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
     private var rootHandle: WidgetHandle?
     private var pendingMutations: [ComposeMutation] = []
+    /// Whether there are changes the host has not collected.
+    var hasPendingMutations: Bool { !pendingMutations.isEmpty }
 
     private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
     private var boolHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]

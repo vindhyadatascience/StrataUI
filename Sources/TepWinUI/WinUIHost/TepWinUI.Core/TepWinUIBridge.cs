@@ -62,7 +62,16 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     private readonly ulong _sessionId;
     private readonly TepWinUIStore _store;
     private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
-    private WakeupCallbackDelegate? _pinnedWakeupDelegate;
+    private Action? _wakeup;
+
+    // Rooted for as long as Swift may call it.
+    private static WakeupCallbackDelegate? _pinnedWakeupDelegate;
+    private static readonly TepWakeups Wakeups = new(wakeAll =>
+    {
+        WakeupCallbackDelegate? callback = wakeAll is null ? null : _ => wakeAll();
+        tepui_winui_set_wakeup_callback(callback, nint.Zero);
+        _pinnedWakeupDelegate = callback;
+    });
     private bool _disposed;
 
     private static nint _preloadedHandle;
@@ -289,16 +298,9 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     public void RegisterWakeupCallback(Action? onWakeup)
     {
         VerifyThread();
-        if (onWakeup is null)
-        {
-            tepui_winui_set_wakeup_callback(null, nint.Zero);
-            _pinnedWakeupDelegate = null;
-            return;
-        }
-        // Keep the delegate rooted on this instance for the lifetime of the registration.
-        WakeupCallbackDelegate nativeCb = _ => onWakeup();
-        _pinnedWakeupDelegate = nativeCb;
-        tepui_winui_set_wakeup_callback(nativeCb, nint.Zero);
+        if (_wakeup is not null) Wakeups.Remove(_wakeup);
+        _wakeup = onWakeup;
+        if (onWakeup is not null) Wakeups.Add(onWakeup);
     }
 
     public void SendClick(ulong handle) =>
@@ -412,10 +414,10 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
         if (_disposed) return;
         VerifyThread();
         _disposed = true;
-        if (_pinnedWakeupDelegate is not null)
+        if (_wakeup is not null)
         {
-            tepui_winui_set_wakeup_callback(null, nint.Zero);
-            _pinnedWakeupDelegate = null;
+            Wakeups.Remove(_wakeup);
+            _wakeup = null;
         }
         tepui_winui_destroy_session(_sessionId);
     }

@@ -48,6 +48,7 @@ class TepJniBridge(
         const val EXPECTED_ABI_VERSION = 1
 
         private val loadedLibraries = mutableSetOf<String>()
+        private val wakeups = TepWakeups()
 
         @JvmStatic
         private external fun nativeBindAppLibrary(libraryName: String): Boolean
@@ -180,6 +181,7 @@ class TepJniBridge(
     @Volatile
     private var isDestroyed: Boolean = false
     private var wakeupHandler: Handler? = null
+    private var wakeup: Runnable? = null
     private val mainLooperHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
     private val pendingSizeEvents = LinkedHashMap<Long, Pair<Double, Double>>()
     private val pendingPositionEvents = LinkedHashMap<Long, Pair<Double, Double>>()
@@ -251,20 +253,23 @@ class TepJniBridge(
      */
     fun startAsyncWakeups(mainHandler: Handler = Handler(Looper.getMainLooper())) {
         if (isDestroyed) return
-        wakeupHandler?.removeCallbacks(pendingDrainRunnable)
+        stopAsyncWakeups()
         wakeupHandler = mainHandler
-        nativeSetWakeupCallback(Runnable {
+        val wakeup = Runnable {
             if (!isDestroyed) {
                 mainHandler.removeCallbacks(pendingDrainRunnable)
                 mainHandler.post(pendingDrainRunnable)
             }
-        })
+        }
+        this.wakeup = wakeup
+        wakeups.add(wakeup, ::nativeSetWakeupCallback)
     }
 
     fun stopAsyncWakeups() {
         wakeupHandler?.removeCallbacks(pendingDrainRunnable)
         wakeupHandler = null
-        nativeSetWakeupCallback(null)
+        wakeup?.let { wakeups.remove(it, ::nativeSetWakeupCallback) }
+        wakeup = null
     }
 
     override fun onClick(handle: Long) {

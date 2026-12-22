@@ -139,34 +139,21 @@ public final class GTK4MainQueueBridge {
         init(_ reconciler: Reconciler) { self.reconciler = reconciler }
     }
 
-    private nonisolated(unsafe) var watcherBox: Unmanaged<Box>?
+    private let box: Box
+    private nonisolated(unsafe) var wakeup: Int?
 
     public init(reconciler: Reconciler) {
         let box = Box(reconciler)
-        let retained = Unmanaged.passRetained(box)
-        self.watcherBox = retained
-
-        TepUIThread.setWakeupCallback({ raw in
-            guard let raw else { return }
-            let box = Unmanaged<Box>.fromOpaque(raw).takeUnretainedValue()
-            let idleRef = Unmanaged.passRetained(box).toOpaque()
-            _ = tepui_schedule_idle({ idleRaw in
-                guard let idleRaw else { return }
-                let idleBox = Unmanaged<Box>.fromOpaque(idleRaw).takeRetainedValue()
-                MainActor.assumeIsolated {
-                    guard !idleBox.stopped else { return }
-                    TepUIThread.drainMainQueue()
-                    idleBox.reconciler?.flushIfNeeded()
-                }
-            }, idleRef)
-        }, userdata: retained.toOpaque())
+        self.box = box
+        wakeup = TepUIThread.addWakeup { Self.scheduleFlush(of: box) }
     }
 
     /// Schedules a single GLib idle drain/flush pass (useful for tests pumping `GMainContext`).
     public func scheduleIdleFlush() {
-        guard let watcherBox else { return }
-        let box = watcherBox.takeUnretainedValue()
-        let idleRef = Unmanaged.passRetained(box).toOpaque()
+        Self.scheduleFlush(of: box)
+    }
+
+    private nonisolated static func scheduleFlush(of box: Box) {
         _ = tepui_schedule_idle({ idleRaw in
             guard let idleRaw else { return }
             let idleBox = Unmanaged<Box>.fromOpaque(idleRaw).takeRetainedValue()
@@ -175,7 +162,7 @@ public final class GTK4MainQueueBridge {
                 TepUIThread.drainMainQueue()
                 idleBox.reconciler?.flushIfNeeded()
             }
-        }, idleRef)
+        }, Unmanaged.passRetained(box).toOpaque())
     }
 
     /// Pumps all currently queued GLib main-context idle/event sources without blocking.
@@ -184,21 +171,14 @@ public final class GTK4MainQueueBridge {
     }
 
     public func stop() {
-        guard let retained = watcherBox else { return }
-        retained.takeUnretainedValue().stopped = true
-        // Synchronously joins the watcher thread before releasing `watcherBox`.
-        TepUIThread.setWakeupCallback(nil, userdata: nil)
-        retained.release()
-        watcherBox = nil
+        box.stopped = true
+        if let wakeup { TepUIThread.removeWakeup(wakeup) }
+        wakeup = nil
     }
 
     deinit {
-        if let retained = watcherBox {
-            retained.takeUnretainedValue().stopped = true
-            TepUIThread.setWakeupCallback(nil, userdata: nil)
-            retained.release()
-            watcherBox = nil
-        }
+        box.stopped = true
+        if let wakeup { TepUIThread.removeWakeup(wakeup) }
     }
 }
 #endif
