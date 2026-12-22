@@ -898,15 +898,33 @@ private fun TepRenderNode(
                     }
                 }
             } else {
+                val explicitSize = node.widthDp ?: node.heightDp
+                val spinnerSizeDp = when {
+                    explicitSize != null && explicitSize > 0f -> explicitSize.coerceAtLeast(16f)
+                    !node.title.isNullOrEmpty() -> 20f
+                    node.fontSizeSp != null && node.fontSizeSp <= 13f -> 18f
+                    else -> null
+                }
+                val spinnerMod = if (spinnerSizeDp != null) Modifier.size(spinnerSizeDp.dp) else Modifier
+                val strokeWidth = if (spinnerSizeDp != null && spinnerSizeDp <= 22f) 2.5.dp else ProgressIndicatorDefaults.CircularStrokeWidth
                 Row(
                     modifier = baseModifier,
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (node.hasDoubleValue) {
-                        CircularProgressIndicator(progress = { fraction }, color = tint)
+                        CircularProgressIndicator(
+                            progress = { fraction },
+                            color = tint,
+                            strokeWidth = strokeWidth,
+                            modifier = spinnerMod,
+                        )
                     } else {
-                        CircularProgressIndicator(color = tint)
+                        CircularProgressIndicator(
+                            color = tint,
+                            strokeWidth = strokeWidth,
+                            modifier = spinnerMod,
+                        )
                     }
                     if (labelText != null) {
                         Text(labelText, style = MaterialTheme.typography.bodyMedium, color = colorScheme.onSurfaceVariant)
@@ -1111,6 +1129,7 @@ private fun TepRenderNode(
                     OutlinedButton(
                         onClick = { expanded = true },
                         enabled = !node.isDisabled,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         content = menuLabelContent,
                     )
                 }
@@ -1384,7 +1403,8 @@ private fun TepRenderNode(
                                 }
                                 Spacer(modifier = spacerMod)
                             }
-                            !inVerticalScroll && childNode != null && childNode.heightDp == null && childNode.fillMaxHeight -> {
+                            !inVerticalScroll && childNode != null && childNode.heightDp == null &&
+                                (childNode.fillMaxHeight || containsVerticalExpandingChild(child, store)) -> {
                                 Box(modifier = Modifier.weight(1f)) {
                                     TepRenderNode(child, store, bridge)
                                 }
@@ -1422,10 +1442,17 @@ private fun TepRenderNode(
         }
 
         "hStack", "gridRow" -> {
+            val firstSpacerIdx = node.children.indexOfFirst { store.nodes[it]?.kind == "spacer" }
             val hasMinSpacer = node.children.any { id ->
                 val c = store.nodes[id]
                 c?.kind == "spacer" && (c.minLengthDp ?: 0f) > 0f
             }
+            val hasUnweightedTrailingAfterSpacer = firstSpacerIdx >= 0 &&
+                firstSpacerIdx < node.children.lastIndex &&
+                node.children.drop(firstSpacerIdx + 1).any { id ->
+                    val c = store.nodes[id]
+                    c != null && c.kind != "spacer" && !containsHorizontalExpandingChild(id, store)
+                }
             Row(
                 modifier = baseModifier,
                 verticalAlignment = when (node.verticalAlignment) {
@@ -1436,19 +1463,32 @@ private fun TepRenderNode(
                 horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
                 CompositionLocalProvider(LocalTepInHorizontalRow provides true) {
-                    node.children.forEach { child ->
+                    node.children.forEachIndexed { idx, child ->
                         val childNode = store.nodes[child]
+                        val hasFollowingSibling = idx < node.children.lastIndex
+                        val isFlexibleBeforeSpacer = firstSpacerIdx > 0 &&
+                            idx < firstSpacerIdx &&
+                            hasUnweightedTrailingAfterSpacer &&
+                            childNode != null &&
+                            childNode.widthDp == null &&
+                            !childNode.fixedSizeHorizontal &&
+                            (childNode.kind == "menu" || childNode.kind == "hStack")
                         when {
                             childNode?.kind == "spacer" -> {
                                 val minLen = childNode.minLengthDp
                                 if (minLen != null && minLen > 0f) {
                                     Spacer(modifier = Modifier.width(minLen.dp))
                                 }
-                                Spacer(modifier = Modifier.weight(1f))
+                                Spacer(modifier = Modifier.weight(if (hasUnweightedTrailingAfterSpacer) 0.001f else 1f))
                             }
-                            childNode != null && childNode.widthDp == null &&
-                                (childNode.fillMaxWidth || childNode.kind in setOf("textField", "secureField")) -> {
+                            childNode != null && childNode.widthDp == null && !childNode.fixedSizeHorizontal &&
+                                (childNode.fillMaxWidth || childNode.kind in setOf("textField", "secureField") || containsHorizontalExpandingChild(child, store)) -> {
                                 Box(modifier = Modifier.weight(1f)) {
+                                    TepRenderNode(child, store, bridge)
+                                }
+                            }
+                            isFlexibleBeforeSpacer -> {
+                                Box(modifier = Modifier.weight(1f, fill = false)) {
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
@@ -1457,7 +1497,8 @@ private fun TepRenderNode(
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            hasMinSpacer && childNode?.kind == "text" && childNode.widthDp == null && (childNode.text?.length ?: 0) > 4 -> {
+                            childNode?.kind == "text" && childNode.widthDp == null && !childNode.fixedSizeHorizontal &&
+                                (childNode.lineLimit == 1 && hasFollowingSibling || (hasMinSpacer && (childNode.text?.length ?: 0) > 4)) -> {
                                 Box(modifier = Modifier.weight(1f, fill = false)) {
                                     TepRenderNode(child, store, bridge)
                                 }
@@ -3014,6 +3055,13 @@ private fun TepButtonOrNavLinkNode(
         !node.materialIcon.isNullOrEmpty() &&
         node.title.isNullOrEmpty() &&
         node.buttonStyle == null
+    val isCompactButton = (node.fontSizeSp != null && node.fontSizeSp <= 13f) ||
+        node.fontTextStyle in setOf("caption", "caption2", "footnote")
+    val compactButtonPadding = if (isCompactButton) {
+        PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+    } else {
+        ButtonDefaults.ContentPadding
+    }
     when {
         isIconOnlyToolbarAction -> IconButton(
             onClick = { bridge.onClick(handle) },
@@ -3030,6 +3078,7 @@ private fun TepButtonOrNavLinkNode(
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
             colors = filledColors,
+            contentPadding = compactButtonPadding,
             modifier = modifier,
             content = content,
         )
@@ -3038,6 +3087,7 @@ private fun TepButtonOrNavLinkNode(
             enabled = !node.isDisabled,
             colors = outlinedColors,
             border = if (isDestructive) BorderStroke(1.dp, colorScheme.error) else ButtonDefaults.outlinedButtonBorder(enabled = !node.isDisabled),
+            contentPadding = compactButtonPadding,
             modifier = modifier,
             content = content,
         )
@@ -3138,13 +3188,17 @@ private fun TepZStackNode(
             }
             layout(w, h) {
                 val containerSize = IntSize(w, h)
-                for (placeable in placeables) {
-                    val offset = zAlignment.align(
-                        size = IntSize(placeable.width, placeable.height),
-                        space = containerSize,
-                        layoutDirection = layoutDirection,
-                    )
-                    placeable.placeRelative(offset)
+                placeables.forEachIndexed { idx, placeable ->
+                    if (idx == primaryIdx) {
+                        placeable.placeRelative(0, 0)
+                    } else {
+                        val offset = zAlignment.align(
+                            size = IntSize(placeable.width, placeable.height),
+                            space = containerSize,
+                            layoutDirection = layoutDirection,
+                        )
+                        placeable.placeRelative(offset)
+                    }
                 }
             }
         }
@@ -4945,13 +4999,27 @@ private fun ColumnScope.TepMenuItems(
 
             "menu" -> {
                 var subExpanded by remember(itemHandle) { mutableStateOf(false) }
-                val subTitle = itemNode.title?.takeIf { it.isNotEmpty() } ?: "More"
+                val hasCustomSubLabel = itemNode.title.isNullOrEmpty() && itemNode.children.size >= 2
+                val subTitle = itemNode.title?.takeIf { it.isNotEmpty() }
+                    ?: (if (hasCustomSubLabel) extractMenuLabelText(itemNode.children.last(), store) else null)?.takeIf { it.isNotEmpty() }
+                    ?: "More"
+                val subIconName = itemNode.materialIcon?.takeIf { it.isNotEmpty() }
+                    ?: (if (hasCustomSubLabel) extractMenuLabelIcon(itemNode.children.last(), store) else null)
+                val subChildren = if (hasCustomSubLabel) itemNode.children.dropLast(1) else itemNode.children
                 DropdownMenuItem(
                     text = {
                         Text(
                             text = subTitle,
                             modifier = Modifier.padding(start = indentDp.dp),
                         )
+                    },
+                    leadingIcon = subIconName?.let { iconName ->
+                        {
+                            Icon(
+                                imageVector = resolveMaterialIcon(iconName),
+                                contentDescription = subTitle,
+                            )
+                        }
                     },
                     trailingIcon = {
                         Icon(
@@ -4964,7 +5032,7 @@ private fun ColumnScope.TepMenuItems(
                 )
                 if (subExpanded) {
                     TepMenuItems(
-                        itemHandles = itemNode.children,
+                        itemHandles = subChildren,
                         store = store,
                         bridge = bridge,
                         onDismiss = onDismiss,
@@ -4991,12 +5059,9 @@ private fun ColumnScope.TepMenuItems(
             else -> {
                 val isDestructive = itemNode.buttonRole == "destructive"
                 val shortcut = formatShortcutHint(itemNode.acceleratorKey, itemNode.acceleratorModifiers)
-                val label = itemNode.title?.takeIf { it.isNotEmpty() }
-                    ?: itemNode.text?.takeIf { it.isNotEmpty() }
-                    ?: itemNode.children.firstNotNullOfOrNull { childId ->
-                        val c = store.nodes[childId]
-                        c?.text?.takeIf { it.isNotEmpty() } ?: c?.title?.takeIf { it.isNotEmpty() }
-                    }.orEmpty()
+                val label = extractMenuLabelText(itemHandle, store).orEmpty()
+                val leadingIconName = itemNode.materialIcon?.takeIf { it.isNotEmpty() }
+                    ?: extractMenuLabelIcon(itemHandle, store)
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -5005,7 +5070,7 @@ private fun ColumnScope.TepMenuItems(
                             modifier = Modifier.padding(start = indentDp.dp),
                         )
                     },
-                    leadingIcon = itemNode.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
+                    leadingIcon = leadingIconName?.let { iconName ->
                         {
                             Icon(
                                 imageVector = resolveMaterialIcon(iconName),
@@ -5160,4 +5225,62 @@ internal fun mapComposeKeyToWireName(key: Key): String? = when (key) {
     Key.Eight -> "8"
     Key.Nine -> "9"
     else -> null
+}
+
+private fun extractMenuLabelText(handle: Long, store: TepStore, depth: Int = 0): String? {
+    if (depth > 8) return null
+    val node = store.nodes[handle] ?: return null
+    node.title?.takeIf { it.isNotEmpty() }?.let { return it }
+    node.text?.takeIf { it.isNotEmpty() }?.let { return it }
+    for (child in node.children) {
+        val found = extractMenuLabelText(child, store, depth + 1)
+        if (!found.isNullOrEmpty()) return found
+    }
+    return null
+}
+
+private fun extractMenuLabelIcon(handle: Long, store: TepStore, depth: Int = 0): String? {
+    if (depth > 8) return null
+    val node = store.nodes[handle] ?: return null
+    node.materialIcon?.takeIf { it.isNotEmpty() }?.let { return it }
+    for (child in node.children) {
+        val found = extractMenuLabelIcon(child, store, depth + 1)
+        if (!found.isNullOrEmpty()) return found
+    }
+    return null
+}
+
+private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, depth: Int = 0): Boolean {
+    if (depth > 8) return false
+    val node = store.nodes[handle] ?: return false
+    if (node.widthDp != null || node.fixedSizeHorizontal) return false
+    if (node.fillMaxWidth) return true
+    return when (node.kind) {
+        "textField", "secureField" -> true
+        "sheet", "popover", "alert", "confirmationDialog", "contextMenu" ->
+            node.children.firstOrNull()?.let { containsHorizontalExpandingChild(it, store, depth + 1) } ?: false
+        "group", "zStack", "vStack" -> {
+            if (node.kind == "zStack" && node.gestureKind == "geometry") return false
+            node.children.any { containsHorizontalExpandingChild(it, store, depth + 1) }
+        }
+        else -> false
+    }
+}
+
+private fun containsVerticalExpandingChild(handle: Long, store: TepStore, depth: Int = 0): Boolean {
+    if (depth > 8) return false
+    val node = store.nodes[handle] ?: return false
+    if (node.heightDp != null || node.fixedSizeVertical) return false
+    if (node.fillMaxHeight) return true
+    return when (node.kind) {
+        "list", "table", "textEditor", "navigationSplitView", "navigationStack", "tabView", "contentUnavailable" -> true
+        "scrollView" -> node.scrollAxes != "horizontal"
+        "sheet", "popover", "alert", "confirmationDialog", "contextMenu" ->
+            node.children.firstOrNull()?.let { containsVerticalExpandingChild(it, store, depth + 1) } ?: false
+        "group", "zStack", "vStack" -> {
+            if (node.kind == "zStack" && node.gestureKind == "geometry") return false
+            node.children.any { containsVerticalExpandingChild(it, store, depth + 1) }
+        }
+        else -> false
+    }
 }

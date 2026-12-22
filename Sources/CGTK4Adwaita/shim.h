@@ -2201,6 +2201,41 @@ static inline void tepui_label_set_line_limit(GtkWidget *w, int limit) {
     }
 }
 
+static inline void tepui_label_set_single_line_no_ellipsize(GtkWidget *w) {
+    if (!w || !GTK_IS_LABEL(w)) return;
+    gtk_label_set_natural_wrap_mode(GTK_LABEL(w), GTK_NATURAL_WRAP_NONE);
+    gtk_label_set_wrap(GTK_LABEL(w), FALSE);
+    gtk_label_set_lines(GTK_LABEL(w), 1);
+    gtk_label_set_ellipsize(GTK_LABEL(w), PANGO_ELLIPSIZE_NONE);
+}
+
+static inline GtkWidget *tepui_progress_box_new(const char *title) {
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
+    GtkWidget *spinner = gtk_spinner_new();
+    gtk_widget_set_halign(spinner, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(spinner, GTK_ALIGN_CENTER);
+    gtk_widget_set_size_request(spinner, 20, 20);
+    gtk_spinner_start(GTK_SPINNER(spinner));
+    GtkWidget *label = gtk_label_new(title ? title : "");
+    gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
+    gtk_widget_add_css_class(label, "dim-label");
+    gtk_box_append(GTK_BOX(box), spinner);
+    gtk_box_append(GTK_BOX(box), label);
+    g_object_set_data(G_OBJECT(box), "tepui-progress-label", label);
+    return box;
+}
+
+static inline void tepui_progress_box_set_title(GtkWidget *w, const char *title) {
+    if (!w) return;
+    GtkWidget *label = (GtkWidget *)g_object_get_data(G_OBJECT(w), "tepui-progress-label");
+    if (label && GTK_IS_LABEL(label)) {
+        const char *txt = title ? title : "";
+        gtk_label_set_text(GTK_LABEL(label), txt);
+        gtk_widget_set_visible(label, txt[0] != '\0');
+    }
+}
+
 static inline void tepui_label_set_fixed_size(GtkWidget *w, int horizontal, int vertical) {
     if (!w || !GTK_IS_LABEL(w)) return;
     if (horizontal) {
