@@ -117,7 +117,11 @@ public enum TepScaffolder {
                     name: "\(name)",
                     dependencies: [
                         "\(name)UI",
+                        .product(name: "TepUI", package: "\(tepuiPackageName)", condition: .when(platforms: [.linux])),
                         .product(name: "TepGTK", package: "\(tepuiPackageName)", condition: .when(platforms: [.linux])),
+                    ],
+                    swiftSettings: [
+                        .unsafeFlags(["-module-alias", "SwiftUI=TepUI"], .when(platforms: [.linux])),
                     ]
                 ),
             ]
@@ -207,7 +211,7 @@ public enum TepScaffolder {
         """
 
         let appMainSwift = """
-        #if os(macOS) || os(iOS)
+        #if os(macOS) || os(iOS) || os(Linux)
         import SwiftUI
         import \(name)UI
 
@@ -226,7 +230,7 @@ public enum TepScaffolder {
         @main
         struct \(name)Launcher {
             static func main() {
-                print("\(name) initialized (use TepGTK on Linux, TepAndroid on Android, or TepWinUI on Windows).")
+                print("\(name) runs from its host app here, which loads the \(name)Bridge library.")
             }
         }
         #endif
@@ -243,9 +247,8 @@ public enum TepScaffolder {
         ## Quick Commands
 
         ```bash
-        # Build & run natively on macOS
-        swift build
-        tepui run --target macos --product \(name)
+        # Build & run natively on the Mac or Linux desktop you are on
+        swift run \(name)
 
         # Cross-compile shared library for Android ARM64
         tepui build --target android --arch arm64 --product \(name)Bridge
@@ -325,7 +328,8 @@ public struct TepRunOptions: Equatable, Sendable {
     public let targetOS: TepTargetOS
     public let arch: TepArch
     public let configuration: String
-    public let product: String
+    /// The product to run; `nil` runs the package's only executable.
+    public let product: String?
     public let packagePath: String
     public let projectDir: String?
     public let outputDir: String
@@ -340,7 +344,7 @@ public struct TepRunOptions: Equatable, Sendable {
         targetOS: TepTargetOS,
         arch: TepArch? = nil,
         configuration: String = "debug",
-        product: String = "TepApp",
+        product: String? = nil,
         packagePath: String = ".",
         projectDir: String? = nil,
         outputDir: String = ".build/tepui-run",
@@ -375,11 +379,14 @@ public struct TepRunPlan: Equatable, Sendable {
 
 public enum TepRunError: Error, CustomStringConvertible {
     case unsupportedTarget(TepTargetOS)
+    case needsHost(TepTargetOS)
 
     public var description: String {
         switch self {
         case .unsupportedTarget(let os):
-            return "`tepui run` currently supports --target android and --target macos (got '\(os.rawValue)')."
+            return "`tepui run` currently supports --target android, macos and linux (got '\(os.rawValue)')."
+        case .needsHost(let os):
+            return "`tepui run --target \(os.rawValue)` needs a \(os.rawValue) computer. `tepui package` can build for it from here."
         }
     }
 }
@@ -411,8 +418,8 @@ public enum TepRunPlanner {
                 arch: options.arch,
                 format: .apk,
                 configuration: options.configuration,
-                product: options.product,
-                appName: options.product,
+                product: options.product ?? "TepApp",
+                appName: options.product ?? "TepApp",
                 outputDir: options.outputDir,
                 projectDir: projectDir,
                 packagePath: options.packagePath,
@@ -450,19 +457,23 @@ public enum TepRunPlanner {
                 launchCommands: [installCmd, launchCmd]
             )
 
-        case .macos:
+        case .macos, .linux:
+            guard options.targetOS == host.os else {
+                throw TepRunError.needsHost(options.targetOS)
+            }
+            let system = options.targetOS == .macos ? "macOS" : "Linux"
             var args = ["run", "-c", options.configuration]
             if options.packagePath != "." {
                 args += ["--package-path", options.packagePath]
             }
-            args.append(options.product)
+            if let product = options.product { args.append(product) }
             let runCmd = TepPlannedCommand(
                 executable: "swift",
                 arguments: args,
-                description: "Build and run \(options.product) on macOS"
+                description: "Build and run \(options.product ?? "the app") on \(system)"
             )
             return TepRunPlan(
-                targetOS: .macos,
+                targetOS: options.targetOS,
                 packagePlan: nil,
                 launchCommands: [runCmd]
             )

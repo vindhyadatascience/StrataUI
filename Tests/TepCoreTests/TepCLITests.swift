@@ -489,6 +489,9 @@ struct TepCLITests {
         #expect(pkg.contains("Combine=TepCombine"))
         #expect(pkg.contains("WeatherDeskBridge"))
 
+        let main = try String(contentsOfFile: "\(tempDir.path)/Sources/WeatherDesk/AppMain.swift", encoding: .utf8)
+        #expect(main.contains("#if os(macOS) || os(iOS) || os(Linux)"))
+
         // Second init without --force must fail cleanly
         let secondCode = cli.run(arguments: ["init", "WeatherDesk", "--dir", tempDir.path])
         #expect(secondCode == 1)
@@ -536,6 +539,15 @@ struct TepCLITests {
         #expect(macPlan.launchCommands.count == 1)
         #expect(macPlan.launchCommands[0].executable == "swift")
         #expect(macPlan.launchCommands[0].arguments == ["run", "-c", "debug", "CounterDemo"])
+
+        // With no --product, `swift run` picks the package's own executable.
+        let linuxPlan = try TepRunPlanner.plan(
+            options: TepRunOptions(targetOS: .linux), host: TepHostPlatform(os: .linux, arch: .x86_64)
+        )
+        #expect(linuxPlan.launchCommands.map(\.arguments) == [["run", "-c", "debug"]])
+        #expect(throws: TepRunError.self) {
+            try TepRunPlanner.plan(options: TepRunOptions(targetOS: .linux), host: macHost)
+        }
     }
 
     @Test("TepPackager prunes unused Android Swift runtime .so libraries via transitive DT_NEEDED ELF closure")
