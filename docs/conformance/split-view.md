@@ -13,8 +13,10 @@ and a `.toolbar` button; the detail column shows "Pick a category" or "Showing <
 | `split.select` | Choosing Drinks sets the `selection` binding: the detail shows "Showing Drinks". A `NavigationLink(value:)` in a `List(selection:)` selects its value instead of pushing it. | harness `split`; TepCore test `ListSelectionLinkTests` | harness `split` (`Showing Drinks` + `.accent`) | verified (TepCore `ListSelectionLinkTests` + Compose list click) |
 | `split.rows` | Rows span the sidebar with leading content and no button chrome; only the selected row is highlighted. | harness `split` | harness `split` (`.flat` rows + `.accent` selection) | verified on device (flat leading rows + `secondaryContainer` highlight) |
 | `split.push` | A link in the detail column pushes onto the column, with a title row and Back button, without a `NavigationStack`. Back shows the detail with its state; a new selection in a leading column starts the detail over. | harness `split` | shared core; not checked on device | shared core; not checked on device |
+| `split.sidebar-native` | A sidebar of label rows is the platform's own navigation list, with the chosen row selected. | harness `sidebar` (`NavigationView.MenuItems`) | not checked | not checked |
+| `split.sidebar-footer` | Buttons in `.safeAreaInset(edge: .bottom)` on the sidebar's list stay at the bottom of the sidebar; each runs its action once and never takes the selection. | harness `sidebar` (`FooterMenuItems`, icons in the compact rail) | not checked | not checked |
 
-Entry points: `tepui_demo_create_winui_split_session`, `tepui_demo_create_android_split_session`.
+Entry points: `tepui_demo_create_winui_split_session`, `tepui_demo_create_winui_sidebar_session`, `tepui_demo_create_android_split_session`.
 
 Not covered yet: the "Menu" title (strata-637.6), SF Symbol glyphs beyond the small built-in table
 (rows show a placeholder icon), and toolbar items in a title bar.

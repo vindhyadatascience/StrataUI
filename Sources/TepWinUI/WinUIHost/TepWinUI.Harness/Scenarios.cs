@@ -90,6 +90,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_form_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scrollto_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_sidebar_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -99,6 +101,7 @@ public static class Scenarios
         ["spacer"] = new Scenario("spacer", tepui_demo_create_winui_spacer_session, CheckSpacerAsync),
         ["grid"] = new Scenario("grid", tepui_demo_create_winui_grid_session, CheckGridAsync),
         ["search"] = new Scenario("search", tepui_demo_create_winui_search_session, CheckSearchAsync),
+        ["sidebar"] = new Scenario("sidebar", tepui_demo_create_winui_sidebar_session, CheckSidebarAsync),
         ["split"] = new Scenario("split", tepui_demo_create_winui_split_session, CheckSplitAsync),
         ["navigation"] = new Scenario("navigation", tepui_demo_create_winui_navigation_session, CheckNavigationAsync),
         ["theme"] = new Scenario("theme", tepui_demo_create_winui_theme_session, CheckThemeAsync),
@@ -130,6 +133,43 @@ public static class Scenarios
         All.TryGetValue(name, out var s)
             ? s
             : throw new ArgumentException($"Unknown scenario '{name}'. Known: {string.Join(", ", All.Keys)}");
+
+    /// <summary>TepSidebarFooterDemoView: a sidebar of label rows with buttons below them.</summary>
+    private static async Task CheckSidebarAsync(HarnessContext ctx)
+    {
+        var nav = ctx.Find<NavigationView>(_ => true);
+        if (nav is null) { ctx.Expect(false, "split.sidebar-native: no NavigationView"); return; }
+        string Names(IList<object> items) => string.Join(",", items.OfType<NavigationViewItem>().Select(i => i.Content as string));
+
+        // split.sidebar-native: label rows are the pane's own items, the chosen one selected.
+        ctx.Expect(Names(nav.MenuItems) == "Inbox,Archive", $"split.sidebar-native: the rows should be navigation items, got '{Names(nav.MenuItems)}'");
+        ctx.Expect((nav.SelectedItem as NavigationViewItem)?.Content as string == "Inbox", "split.sidebar-native: Inbox should be selected");
+
+        // split.sidebar-footer: buttons inset below the list are the pane's footer items.
+        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync", $"split.sidebar-footer: the buttons should be footer items, got '{Names(nav.FooterMenuItems)}'");
+        var footer = nav.FooterMenuItems.OfType<NavigationViewItem>().ToList();
+        if (footer.Count != 2) return;
+        ctx.Expect(footer[0].Icon is not null, "split.sidebar-footer: Settings should keep its symbol");
+        ctx.Expect(footer[0].IsEnabled && !footer[1].IsEnabled, "split.sidebar-footer: only Sync should be disabled");
+        var last = ctx.BoundsOf((NavigationViewItem)nav.MenuItems[^1]);
+        ctx.Expect(IsShown(footer[0]) && ctx.BoundsOf(footer[0]).Top > last.Bottom, "split.sidebar-footer: Settings should sit below the rows");
+        ctx.Expect(ctx.BoundsOf(footer[1]).Bottom > nav.ActualHeight - 60, "split.sidebar-footer: the footer should be at the bottom of the pane");
+
+        await ctx.SelectNavigationItemAsync("Settings");
+        ctx.ExpectText("Settings opened: 1");
+        ctx.Expect((nav.SelectedItem as NavigationViewItem)?.Content as string == "Inbox", "split.sidebar-footer: a button should not take the selection");
+        await ctx.SelectNavigationItemAsync("Archive");
+        ctx.ExpectText("Place: Archive");
+
+        // A row with more than a label shows the list itself, with its buttons, and back again.
+        await ctx.InvokeButtonAsync("Toggle previews");
+        ctx.Expect(nav.MenuItems.Count == 0 && nav.FooterMenuItems.Count == 0 && nav.PaneCustomContent is not null,
+            "split.sidebar-footer: richer rows should bring back the list, without footer items");
+        ctx.Expect(ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Settings") is { } hosted && IsShown(hosted),
+            "split.sidebar-footer: the hosted list should keep its Settings button");
+        await ctx.InvokeButtonAsync("Toggle previews");
+        ctx.Expect(Names(nav.FooterMenuItems) == "Settings,Sync" && nav.PaneCustomContent is null, "split.sidebar-footer: label rows should bring the items back");
+    }
 
     /// <summary>TepIntegrationDemoView (Examples/TepNativeDemo).</summary>
     private static async Task CheckDemoAsync(HarnessContext ctx)
