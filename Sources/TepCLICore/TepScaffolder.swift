@@ -95,10 +95,14 @@ public enum TepScaffolder {
                     dependencies: [
                         .product(name: "TepUI", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
                         .product(name: "TepCombine", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
+                        .product(name: "TepSwiftData", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
                     ],
                     swiftSettings: [
                         .unsafeFlags(
-                            ["-module-alias", "SwiftUI=TepUI", "-module-alias", "Combine=TepCombine"],
+                            [
+                                "-module-alias", "SwiftUI=TepUI", "-module-alias", "Combine=TepCombine",
+                                "-module-alias", "SwiftData=TepSwiftData",
+                            ],
                             .when(platforms: [.android, .windows, .linux])
                         ),
                     ]

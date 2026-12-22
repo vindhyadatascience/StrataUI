@@ -2662,6 +2662,7 @@ struct GTK4LiveBackendTests {
         #expect(abs(captured.measured - 400) < 1.0)
     }
 
+    #if os(Linux)
     @Test("GTK4 ProgressView with title allocates labeled box while untitled stays GtkSpinner")
     func progressViewTitleBoxAndUntitledSpinner() {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
@@ -2758,6 +2759,7 @@ struct GTK4LiveBackendTests {
         backend.updateWidget(secondView, descriptor: WidgetDescriptor(kind: .vStack, properties: hiddenProps))
         #expect(backend.liveSplitViewContentTitle(for: split) == "Fallback List Title")
     }
+    #endif
 
     @Test("Multi-column LazyVGrid narrows child viewportSize so ViewThatFits chooses compact fallback")
     func multiColumnLazyVGridNarrowsViewportForViewThatFits() {
