@@ -43,12 +43,16 @@ def nodes():
 
 def find(text, seconds=15):
     """The first view whose text, or description, is or matches `text`."""
-    end = time.time() + seconds
+    start, readings = time.time(), 0
     while True:
-        for node in nodes():
+        screen = nodes()
+        readings += bool(screen)
+        for node in screen:
             if re.fullmatch(text, node.get("text") or "") or re.fullmatch(text, node.get("content-desc") or ""):
                 return node
-        if time.time() > end:
+        # Reading the screen can take longer than all of `seconds` when the device is busy.
+        waited = time.time() - start
+        if waited > seconds and (readings >= 3 or waited > seconds + 60):
             return None
 
 
