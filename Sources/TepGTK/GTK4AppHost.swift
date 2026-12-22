@@ -516,7 +516,10 @@ public final class GTK4AppHost {
     /// Installs `GTK4AppHost` as the default `TepAppLauncher` runner for `App.main()`.
     public static func installAsDefaultLauncher(applicationID: String = "dev.tepui.app") {
         TepAppLauncher.runner = { rootFactory, title in
-            let host = GTK4AppHost(applicationID: applicationID, title: title)
+            let size = TepAppLauncher.primaryWindowSize ?? CGSize(width: 960, height: 640)
+            let host = GTK4AppHost(
+                applicationID: applicationID, title: title, defaultWidth: Int(size.width), defaultHeight: Int(size.height)
+            )
             _ = host.run { rootFactory() }
         }
     }
