@@ -1,0 +1,182 @@
+import Foundation
+
+/// Where a tab of a `.sidebarAdaptable` tab view shows.
+public struct AdaptableTabBarPlacement: Hashable, Sendable {
+    private let name: String
+    public static let automatic = AdaptableTabBarPlacement(name: "automatic")
+    public static let tabBar = AdaptableTabBarPlacement(name: "tabBar")
+    public static let sidebar = AdaptableTabBarPlacement(name: "sidebar")
+}
+
+/// What people may change about a tab. TepUI's sidebars have no way to edit tabs yet, so there is
+/// nothing to restrict.
+public struct TabCustomizationBehavior: Equatable, Sendable {
+    private let name: String
+    public static let automatic = TabCustomizationBehavior(name: "automatic")
+    public static let reorderable = TabCustomizationBehavior(name: "reorderable")
+    public static let disabled = TabCustomizationBehavior(name: "disabled")
+}
+
+/// Which tabs the sidebar shows, by `.customizationID`. The app can change it and keep it in
+/// `@AppStorage`.
+public struct TabViewCustomization: Equatable, Sendable, Codable {
+    private var sidebar: [String: String] = [:]
+
+    public init() {}
+
+    public struct TabCustomization: Sendable {
+        public var sidebarVisibility: Visibility
+        public let tabBarVisibility: Visibility
+    }
+
+    public struct SectionCustomization: Sendable {
+        /// Nil, since the order can't be changed yet.
+        public let tabOrder: [String]?
+        public mutating func resetTabOrder() {}
+    }
+
+    public subscript(tab id: String) -> TabCustomization {
+        get { TabCustomization(sidebarVisibility: self[sidebarVisibility: id], tabBarVisibility: .automatic) }
+        set { self[sidebarVisibility: id] = newValue.sidebarVisibility }
+    }
+
+    public subscript(section id: String) -> SectionCustomization {
+        get { SectionCustomization(tabOrder: nil) }
+        set {}
+    }
+
+    public subscript(sectionID id: String) -> [String]? { nil }
+
+    public subscript(sidebarVisibility id: String) -> Visibility {
+        get {
+            switch sidebar[id] {
+            case "visible": .visible
+            case "hidden": .hidden
+            default: .automatic
+            }
+        }
+        set {
+            switch newValue {
+            case .visible: sidebar[id] = "visible"
+            case .hidden: sidebar[id] = "hidden"
+            default: sidebar[id] = nil
+            }
+        }
+    }
+
+    public mutating func resetVisibility() { sidebar = [:] }
+    public mutating func resetSectionOrder() {}
+    public mutating func resetSectionOrder(for sectionID: String) {}
+
+    init?(stored: String?) {
+        guard let stored, let value = try? JSONDecoder().decode(Self.self, from: Data(stored.utf8)) else { return nil }
+        self = value
+    }
+
+    var stored: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+}
+
+/// What the modifiers of a `Tab` or `TabSection` say about showing it.
+struct _TabTraits: Sendable {
+    var customizationID: String?
+    var isHidden = false
+    var defaults: [AdaptableTabBarPlacement: Visibility] = [:]
+
+    mutating func setDefault(_ visibility: Visibility, for placements: [AdaptableTabBarPlacement]) {
+        for placement in placements.isEmpty ? [.automatic] : placements { defaults[placement] = visibility }
+    }
+
+    func isVisible(in placement: AdaptableTabBarPlacement, customization: TabViewCustomization?) -> Bool {
+        if isHidden { return false }
+        if placement == .sidebar, let customizationID, let customization {
+            switch customization[sidebarVisibility: customizationID] {
+            case .visible: return true
+            case .hidden: return false
+            default: break
+            }
+        }
+        return (defaults[placement] ?? defaults[.automatic]) != .hidden
+    }
+
+    /// Those of a tab, inside a section with these.
+    func applied(to tab: _TabTraits) -> _TabTraits {
+        var result = tab
+        result.isHidden = isHidden || tab.isHidden
+        result.defaults = defaults.merging(tab.defaults) { $1 }
+        return result
+    }
+}
+
+public extension Tab {
+    nonisolated func customizationID(_ id: String) -> Self {
+        with { $0.customizationID = id }
+    }
+
+    nonisolated func customizationBehavior(
+        _ behavior: TabCustomizationBehavior, for placements: AdaptableTabBarPlacement...
+    ) -> Self {
+        self
+    }
+
+    nonisolated func defaultVisibility(_ visibility: Visibility, for placements: AdaptableTabBarPlacement...) -> Self {
+        with { $0.setDefault(visibility, for: placements) }
+    }
+
+    nonisolated func hidden(_ hidden: Bool = true) -> Self {
+        with { $0.isHidden = hidden }
+    }
+
+    nonisolated private func with(_ change: (inout _TabTraits) -> Void) -> Self {
+        var copy = self
+        change(&copy.traits)
+        return copy
+    }
+}
+
+public extension TabSection {
+    nonisolated func customizationID(_ id: String) -> Self {
+        with { $0.customizationID = id }
+    }
+
+    nonisolated func customizationBehavior(
+        _ behavior: TabCustomizationBehavior, for placements: AdaptableTabBarPlacement...
+    ) -> Self {
+        self
+    }
+
+    nonisolated func defaultVisibility(_ visibility: Visibility, for placements: AdaptableTabBarPlacement...) -> Self {
+        with { $0.setDefault(visibility, for: placements) }
+    }
+
+    nonisolated func hidden(_ hidden: Bool = true) -> Self {
+        with { $0.isHidden = hidden }
+    }
+
+    nonisolated private func with(_ change: (inout _TabTraits) -> Void) -> Self {
+        var copy = self
+        change(&copy.traits)
+        return copy
+    }
+}
+
+private struct TabViewCustomizationKey: EnvironmentKey {
+    static let defaultValue: Binding<TabViewCustomization>? = nil
+}
+
+extension EnvironmentValues {
+    var tabViewCustomization: Binding<TabViewCustomization>? {
+        get { self[TabViewCustomizationKey.self] }
+        set { self[TabViewCustomizationKey.self] = newValue }
+    }
+}
+
+public extension View {
+    /// Shows and hides the sidebar's tabs as the customization says.
+    func tabViewCustomization(_ customization: Binding<TabViewCustomization>?) -> some View {
+        environment(\.tabViewCustomization, customization)
+    }
+}

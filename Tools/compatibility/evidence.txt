@@ -327,6 +327,8 @@ winui works showcase: tabs.adaptive: every tab should be visible
 android works test: tabViewPromotesToPermanentNavigationDrawerAt1400dp
 [Tab / TabSection]
 shared works iOS 18 Tab, TabRole.search, TabSection
+shared works Tabs are shown and hidden as the app
+gap all people can't reorder or hide tabs themselves
 [.toolbar]
 gtk works toolbar.content
 winui works toolbar: Message 3

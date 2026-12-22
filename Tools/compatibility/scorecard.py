@@ -169,6 +169,9 @@ def compile_app(app, folder, binaries):
     command = ["swiftc", "-typecheck", "-parse-as-library", "-swift-version", "5", "-module-name", own, "-diagnostic-style", "llvm",
                "-I", str(binaries), "-I", str(binaries / "Modules"), "-I", str(ROOT / "Sources/CTepRuntimeShims/include"),
                "-I", str(ROOT / "Sources/CGTK4Adwaita"), "-load-plugin-executable", f"{plugin}#TepPreviewMacros"]
+    # As docs/GettingStarted.md says, for files that import only Foundation.
+    for module in ("Observation", "FoundationNetworking", "Combine"):
+        command += ["-Xfrontend", "-import-module", "-Xfrontend", module]
     if sys.platform == "linux":
         flags = subprocess.run(["pkg-config", "--cflags", "libadwaita-1"], capture_output=True, text=True).stdout.split()
         command += [part for flag in flags for part in ("-Xcc", flag)]

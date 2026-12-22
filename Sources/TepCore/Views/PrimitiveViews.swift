@@ -2,10 +2,8 @@
 
 // MARK: - Text
 
-public struct Text: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
+// Conforms to View in an extension, as in SwiftUI, so that apps can extend it outside the main actor.
+public struct Text: Sendable {
     public enum DateStyle: String, Equatable, Hashable, Sendable {
         case time
         case date
@@ -60,6 +58,11 @@ public struct Text: _BuiltinView {
             self.content = "\(seconds)s"
         }
     }
+}
+
+extension Text: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
 
     func _reconcile(
         into node: ViewNode,

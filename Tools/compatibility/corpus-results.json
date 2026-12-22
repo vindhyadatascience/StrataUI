@@ -1,6 +1,6 @@
 {
  "date": "2026-12-22",
- "commit": "97a1c57",
+ "commit": "37af18c",
  "apps": [
   {
    "name": "ComposingCustomLayouts (Apple)",
@@ -49,7 +49,7 @@
    ],
    "messages": [
     [
-     "cannot find type 'ReadConfiguration' in scope",
+     "instance method 'fileExporter(isPresented:document:contentType:defaultFilename:onCompletion:)' requires that 'Store' conform to 'FileDocument'",
      1
     ]
    ]
@@ -69,16 +69,24 @@
    "found": true,
    "files": 30,
    "tried": 27,
-   "clean": 26,
-   "errors": 1,
+   "clean": 24,
+   "errors": 14,
    "absent": [
     "CoreLocation",
     "AuthenticationServices"
    ],
    "messages": [
     [
-     "call to main actor-isolated static method 'flavorSymbol' in a synchronous nonisolated context [#ActorIsolatedCall]",
-     1
+     "from a file left out",
+     10
+    ],
+    [
+     "generic parameter 'Key' could not be inferred",
+     2
+    ],
+    [
+     "generic parameter 'Value' could not be inferred",
+     2
     ]
    ]
   },
@@ -88,14 +96,14 @@
    "files": 45,
    "tried": 36,
    "clean": 34,
-   "errors": 5,
+   "errors": 4,
    "absent": [
     "RealityKit",
     "GroupActivities",
     "AVFoundation",
     "Studio",
-    "AppKit",
     "UIKit",
+    "AppKit",
     "CoreMedia"
    ],
    "messages": [
@@ -105,10 +113,6 @@
     ],
     [
      "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
-     1
-    ],
-    [
-     "cannot find type 'TabViewCustomization' in scope",
      1
     ]
    ]
@@ -140,42 +144,20 @@
    "found": true,
    "files": 7,
    "tried": 7,
-   "clean": 5,
-   "errors": 3,
+   "clean": 7,
+   "errors": 0,
    "absent": [],
-   "messages": [
-    [
-     "generic struct 'StateObject' requires that 'ListViewModel' conform to 'ObservableObject'",
-     1
-    ],
-    [
-     "generic struct 'EnvironmentObject' requires that 'ListViewModel' conform to 'ObservableObject'",
-     1
-    ],
-    [
-     "instance method 'environmentObject' requires that 'ListViewModel' conform to 'ObservableObject'",
-     1
-    ]
-   ]
+   "messages": []
   },
   {
    "name": "HackerNews (matteom)",
    "found": true,
    "files": 5,
    "tried": 5,
-   "clean": 4,
-   "errors": 3,
+   "clean": 5,
+   "errors": 0,
    "absent": [],
-   "messages": [
-    [
-     "type 'URLSession' (aka 'AnyObject') has no member 'shared'",
-     2
-    ],
-    [
-     "unknown attribute 'Observable'",
-     1
-    ]
-   ]
+   "messages": []
   },
   {
    "name": "NavMultiplatform (tunds)",
@@ -217,21 +199,17 @@
    "files": 19,
    "tried": 18,
    "clean": 17,
-   "errors": 4,
+   "errors": 3,
    "absent": [
     "UIKit"
    ],
    "messages": [
     [
-     "'URLSession' is unavailable: This type has moved to the FoundationNetworking module. Import that module to use it.",
+     "type 'Color' has no member 'searchBox'",
      2
     ],
     [
-     "cannot find 'URLRequest' in scope",
-     1
-    ],
-    [
-     "value of type 'URLSession' (aka 'AnyObject') has no member 'data'",
+     "from a file left out",
      1
     ]
    ]
@@ -280,8 +258,8 @@
    "found": true,
    "files": 143,
    "tried": 138,
-   "clean": 136,
-   "errors": 2,
+   "clean": 137,
+   "errors": 1,
    "absent": [
     "TipKit",
     "UIKit",
@@ -290,8 +268,8 @@
    ],
    "messages": [
     [
-     "cannot find type 'Observable' in scope",
-     2
+     "'init(format:_:)' has been renamed to 'init(block:)': Predicate strings and key-value coding are not supported in swift-corelibs-foundation. Use a closure instead if possible.",
+     1
     ]
    ]
   }

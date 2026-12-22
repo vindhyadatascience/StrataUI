@@ -34,6 +34,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `List` | all | rows far out of view lose their @State |
 | `Form` | all | .formStyle(.grouped) changes nothing (strata-roi.9) |
 | `.navigationTitle` | Android | .large isn't a large title (strata-roi.9) |
+| `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
 | `Menu` | all | .menuStyle changes nothing (strata-roi.9) |
 | `Text` | Windows | .minimumScaleFactor changes nothing (strata-roi.9) |
 | `PasteButton` | Android | reads only what this app copied (strata-akh.22) |
@@ -43,7 +44,7 @@ Modifiers that TepUI accepts but ignores say so once in the console of a debug b
 
 ## Do existing apps compile?
 
-Unchanged source of 14 sample and open-source apps, compiled on Linux on 2026-12-22 (commit 97a1c57): **3 of 14 compile completely**, and 383 of 448 files have no errors. Compiling says nothing about how an app looks or behaves.
+Unchanged source of 14 sample and open-source apps, compiled on Linux on 2026-12-22 (commit 37af18c): **5 of 14 compile completely**, and 385 of 448 files have no errors. Compiling says nothing about how an app looks or behaves.
 
 Files that import something TepUI has no replacement for are left out, and count as not compiling.
 
@@ -54,15 +55,15 @@ Files that import something TepUI has no replacement for are left out, and count
 | NavigationCookbook (Apple) | 20 of 21 |  |
 | BuildingAGreatMacApp / GardenApp (Apple) | 20 of 22 | `AppKit` |
 | ManagingModelData (Apple) | 8 of 8 |  |
-| FoodTruckKit (Apple) | 26 of 30 | `CoreLocation`, `AuthenticationServices` |
-| DestinationVideo (Apple) | 34 of 45 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio`, `AppKit`, `UIKit`, `CoreMedia` |
+| FoodTruckKit (Apple) | 24 of 30 | `CoreLocation`, `AuthenticationServices` |
+| DestinationVideo (Apple) | 34 of 45 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio`, `UIKit`, `AppKit`, `CoreMedia` |
 | Landmarks Liquid Glass (Apple) | 29 of 37 | `MapKit`, `CoreLocation` |
-| TodoListMVVM (SwiftfulThinking) | 5 of 7 |  |
-| HackerNews (matteom) | 4 of 5 |  |
+| TodoListMVVM (SwiftfulThinking) | 7 of 7 |  |
+| HackerNews (matteom) | 5 of 5 |  |
 | NavMultiplatform (tunds) | 27 of 32 | `UserNotifications`, `FirebaseMessaging`, `FirebaseCore`, `MapKit`, `CoreLocation`, `UIKit` |
 | GithubUsers (meetAhmed) | 17 of 19 | `UIKit` |
 | Basic-Car-Maintenance (mikaelacaron) | 25 of 47 | `FirebaseFirestore`, `UIKit`, `TipKit`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore` … |
-| NativeAppTemplate-Free-iOS | 136 of 143 | `TipKit`, `UIKit`, `Security`, `Network` |
+| NativeAppTemplate-Free-iOS | 137 of 143 | `TipKit`, `UIKit`, `Security`, `Network` |
 
 ## Everything
 
@@ -168,7 +169,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.navigationDestination` | ✅ works | untested | ✅ works | untested |
 | `.navigationTitle` | untested | ✅ works | ✅ works | ✅ works (gap) |
 | `TabView` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Tab / TabSection` | ✅ works | untested | untested | untested |
+| `Tab / TabSection` | ✅ works (gap) | untested (gap) | untested (gap) | untested (gap) |
 | `.toolbar` | untested | ✅ works | ✅ works | ✅ works |
 | `ToolbarItem` | untested | ✅ works | ✅ works | ✅ works |
 | `.searchable` | ✅ works | ✅ works | ✅ works | ✅ works |

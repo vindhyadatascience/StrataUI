@@ -223,6 +223,7 @@ public protocol ReferenceFileDocument: ObservableObject {
     static var writableContentTypes: [UTType] { get }
     func snapshot(contentType: UTType) throws -> Snapshot
     func fileWrapper(snapshot: Snapshot, configuration: WriteConfiguration) throws -> FileWrapper
+    typealias ReadConfiguration = FileDocumentReadConfiguration
     typealias WriteConfiguration = FileDocumentWriteConfiguration
 }
 

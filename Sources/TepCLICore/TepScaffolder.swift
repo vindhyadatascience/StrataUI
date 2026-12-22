@@ -102,6 +102,10 @@ public enum TepScaffolder {
                             [
                                 "-module-alias", "SwiftUI=TepUI", "-module-alias", "Combine=TepCombine",
                                 "-module-alias", "SwiftData=TepSwiftData",
+                                // On Apple platforms, files that import only Foundation can use these too.
+                                "-Xfrontend", "-import-module", "-Xfrontend", "Observation",
+                                "-Xfrontend", "-import-module", "-Xfrontend", "FoundationNetworking",
+                                "-Xfrontend", "-import-module", "-Xfrontend", "TepCombine",
                             ],
                             .when(platforms: [.android, .windows, .linux])
                         ),
