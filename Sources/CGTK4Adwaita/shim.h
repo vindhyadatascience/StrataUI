@@ -3336,6 +3336,11 @@ static inline void tepui_list_box_select_index(GtkWidget *lb, int index) {
     }
 }
 
+static inline void tepui_list_box_unselect(GtkWidget *lb) {
+    lb = tepui_list_box_unwrap(lb);
+    if (lb) gtk_list_box_unselect_all(GTK_LIST_BOX(lb));
+}
+
 // MARK: - Keyboard Shortcuts, Motion/Focus/Key/LongPress Controllers & Drag-and-Drop
 
 static inline gboolean tepui_on_shortcut_activated(GtkWidget *w, GVariant *args, gpointer user_data) {
@@ -5741,7 +5746,22 @@ typedef struct {
     double x, y;
     int frames;
     int last_y;
+    GtkWidget *scroller;
 } tepui_scroll_request;
+
+static inline void tepui_scroll_pending_add(GtkWidget *scroller, int change) {
+    int count = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(scroller), "tepui-scroll-pending"));
+    g_object_set_data(G_OBJECT(scroller), "tepui-scroll-pending", GINT_TO_POINTER(count + change));
+}
+
+static inline void tepui_scroll_request_free(gpointer data) {
+    tepui_scroll_request *r = (tepui_scroll_request *)data;
+    if (r->scroller) {
+        tepui_scroll_pending_add(r->scroller, -1);
+        g_object_unref(r->scroller);
+    }
+    g_free(r);
+}
 
 static inline void tepui_adjustment_show(GtkAdjustment *adj, double start, double length, gboolean anchored, double at) {
     if (!adj) return;
@@ -5799,10 +5819,173 @@ static inline void tepui_scroll_into_view(GtkWidget *w, gboolean anchored, doubl
     r->anchored = anchored;
     r->x = x;
     r->y = y;
-    gtk_widget_add_tick_callback(w, tepui_on_scroll_tick, r, g_free);
+    GtkWidget *parent = gtk_widget_get_parent(w);
+    r->scroller = parent ? gtk_widget_get_ancestor(parent, GTK_TYPE_SCROLLED_WINDOW) : NULL;
+    if (r->scroller) {
+        g_object_ref(r->scroller);
+        tepui_scroll_pending_add(r->scroller, 1);
+    }
+    gtk_widget_add_tick_callback(w, tepui_on_scroll_tick, r, tepui_scroll_request_free);
 }
 
-/// A plain window around `content`, for tests.
+// 18. Lists that build their rows as they scroll into view
+//
+// A "slot" is what the panel (a list box or box) lays out for a view: its list row, or itself.
+
+static inline GtkWidget *tepui_slot(GtkWidget *w) {
+    GtkWidget *parent = w ? gtk_widget_get_parent(w) : NULL;
+    return parent && GTK_IS_LIST_BOX_ROW(parent) ? parent : w;
+}
+
+/// The slot's place in its panel, margins included; FALSE if it has not been laid out.
+static inline gboolean tepui_slot_get_place(GtkWidget *w, double *top, double *height) {
+    GtkWidget *slot = tepui_slot(w);
+    GtkWidget *panel = slot ? gtk_widget_get_parent(slot) : NULL;
+    graphene_rect_t bounds;
+    if (!panel || !gtk_widget_compute_bounds(slot, panel, &bounds)) return FALSE;
+    // The bounds are the slot's border box where the slot has CSS margins too; those are not used here.
+    *top = bounds.origin.y - gtk_widget_get_margin_top(slot);
+    *height = gtk_widget_get_height(slot) > 0
+        ? bounds.size.height + gtk_widget_get_margin_top(slot) + gtk_widget_get_margin_bottom(slot) : 0;
+    return *height > 0;
+}
+
+/// The height the slot will get in a panel this wide.
+static inline double tepui_slot_measure(GtkWidget *w, double width) {
+    GtkWidget *slot = tepui_slot(w);
+    if (!slot) return 0;
+    int min_width = 0, height = 0;
+    gtk_widget_measure(slot, GTK_ORIENTATION_HORIZONTAL, -1, &min_width, NULL, NULL, NULL);
+    gtk_widget_measure(slot, GTK_ORIENTATION_VERTICAL, MAX(min_width, (int)width), &height, NULL, NULL, NULL);
+    return height;
+}
+
+static inline double tepui_slot_get_spacing(GtkWidget *w) {
+    GtkWidget *slot = tepui_slot(w);
+    GtkWidget *panel = slot ? gtk_widget_get_parent(slot) : NULL;
+    return panel && GTK_IS_BOX(panel) ? gtk_box_get_spacing(GTK_BOX(panel)) : 0;
+}
+
+/// The part of the slot's panel that shows, in the panel's coordinates, and the panel's width.
+static inline gboolean tepui_slot_get_viewport(GtkWidget *w, double *top, double *bottom, double *width) {
+    GtkWidget *slot = tepui_slot(w);
+    GtkWidget *panel = slot ? gtk_widget_get_parent(slot) : NULL;
+    if (!panel || !gtk_widget_get_mapped(panel)) return FALSE;
+    *top = 0;
+    *bottom = gtk_widget_get_height(panel);
+    *width = gtk_widget_get_width(panel);
+    for (GtkWidget *a = gtk_widget_get_parent(panel); a; a = gtk_widget_get_parent(a)) {
+        graphene_rect_t bounds;
+        if (!GTK_IS_SCROLLED_WINDOW(a) && gtk_widget_get_parent(a) != NULL) continue;
+        if (!gtk_widget_compute_bounds(a, panel, &bounds)) return FALSE;
+        *top = MAX(*top, bounds.origin.y);
+        *bottom = MIN(*bottom, bounds.origin.y + bounds.size.height);
+    }
+    return *width > 0;
+}
+
+/// Scrolls the content that `w` is in, as if by hand.
+static inline void tepui_scroll_content_by(GtkWidget *w, double distance) {
+    GtkWidget *scroller = gtk_widget_get_ancestor(w, GTK_TYPE_SCROLLED_WINDOW);
+    if (!scroller) return;
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroller));
+    gtk_adjustment_set_value(adj, gtk_adjustment_get_value(adj) + distance);
+}
+
+static inline void tepui_lazy_placeholder_set_height(GtkWidget *w, double height) {
+    if (!w) return;
+    gtk_widget_set_size_request(w, -1, (int)(height + 0.5));
+    gtk_widget_set_can_target(w, FALSE);
+    GtkWidget *slot = tepui_slot(w);
+    if (slot != w) {
+        gtk_widget_add_css_class(slot, "tepui-lazy-rows");
+        gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(slot), FALSE);
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(slot), FALSE);
+        gtk_widget_set_focusable(slot, FALSE);
+        gtk_widget_set_can_target(slot, FALSE);
+    }
+}
+
+typedef struct {
+    tepui_void_fn fn;
+    void *ctx;
+    GtkWidget *widget;
+    GPtrArray *adjustments;
+    guint tick;
+    int frames;
+} tepui_lazy_watch;
+
+static inline gboolean tepui_on_lazy_tick(GtkWidget *w, GdkFrameClock *clock, gpointer user_data) {
+    (void)clock;
+    tepui_lazy_watch *watch = (tepui_lazy_watch *)user_data;
+    // Frame callbacks run before that frame's layout: from the second one on, all is laid out.
+    if (++watch->frames < 2) return G_SOURCE_CONTINUE;
+    // A pending scroll first gets to the row it is for.
+    for (GtkWidget *a = gtk_widget_get_parent(w); a; a = gtk_widget_get_parent(a)) {
+        if (g_object_get_data(G_OBJECT(a), "tepui-scroll-pending")) return G_SOURCE_CONTINUE;
+    }
+    watch->tick = 0;
+    watch->fn(watch->ctx); // may destroy the widget, and with it the watch
+    return G_SOURCE_REMOVE;
+}
+
+/// Calls the watch's function once the layout is up to date.
+static inline void tepui_lazy_queue(GtkWidget *w) {
+    tepui_lazy_watch *watch = w ? (tepui_lazy_watch *)g_object_get_data(G_OBJECT(w), "tepui-lazy-watch") : NULL;
+    if (!watch || watch->tick != 0) return;
+    watch->frames = 0;
+    watch->tick = gtk_widget_add_tick_callback(w, tepui_on_lazy_tick, watch, NULL);
+}
+
+static inline void tepui_lazy_watch_stop(tepui_lazy_watch *watch) {
+    for (guint i = 0; i < watch->adjustments->len; i++) {
+        g_signal_handlers_disconnect_by_data(g_ptr_array_index(watch->adjustments, i), watch->widget);
+    }
+    g_ptr_array_set_size(watch->adjustments, 0);
+}
+
+static inline void tepui_on_lazy_map(GtkWidget *w, gpointer user_data) {
+    tepui_lazy_watch *watch = (tepui_lazy_watch *)user_data;
+    tepui_lazy_watch_stop(watch);
+    for (GtkWidget *a = gtk_widget_get_parent(w); a; a = gtk_widget_get_parent(a)) {
+        if (!GTK_IS_SCROLLED_WINDOW(a)) continue;
+        GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(a));
+        g_signal_connect_swapped(adj, "value-changed", G_CALLBACK(tepui_lazy_queue), w);
+        g_signal_connect_swapped(adj, "changed", G_CALLBACK(tepui_lazy_queue), w);
+        g_ptr_array_add(watch->adjustments, g_object_ref(adj));
+    }
+    tepui_lazy_queue(w);
+}
+
+static inline void tepui_on_lazy_unmap(GtkWidget *w, gpointer user_data) {
+    (void)w;
+    tepui_lazy_watch_stop((tepui_lazy_watch *)user_data);
+}
+
+static inline void tepui_lazy_unwatch(GtkWidget *w) {
+    tepui_lazy_watch *watch = w ? (tepui_lazy_watch *)g_object_steal_data(G_OBJECT(w), "tepui-lazy-watch") : NULL;
+    if (!watch) return;
+    tepui_lazy_watch_stop(watch);
+    g_signal_handlers_disconnect_by_data(w, watch);
+    if (watch->tick) gtk_widget_remove_tick_callback(w, watch->tick);
+    g_ptr_array_unref(watch->adjustments);
+    g_free(watch);
+}
+
+/// Calls `fn` when `w` shows, and after what is around it scrolls or changes size.
+static inline void tepui_lazy_watch_start(GtkWidget *w, tepui_void_fn fn, void *ctx) {
+    if (!w || g_object_get_data(G_OBJECT(w), "tepui-lazy-watch")) return;
+    tepui_lazy_watch *watch = g_new0(tepui_lazy_watch, 1);
+    watch->fn = fn;
+    watch->ctx = ctx;
+    watch->widget = w;
+    watch->adjustments = g_ptr_array_new_with_free_func(g_object_unref);
+    g_object_set_data(G_OBJECT(w), "tepui-lazy-watch", watch);
+    g_signal_connect(w, "map", G_CALLBACK(tepui_on_lazy_map), watch);
+    g_signal_connect(w, "unmap", G_CALLBACK(tepui_on_lazy_unmap), watch);
+    if (gtk_widget_get_mapped(w)) tepui_on_lazy_map(w, watch);
+}
+
 /// For tests: whether `a` comes before `b` in the widget tree.
 static inline gboolean tepui_test_precedes(GtkWidget *a, GtkWidget *b) {
     GtkWidget *common = a && b ? gtk_widget_get_ancestor(a, GTK_TYPE_WIDGET) : NULL;
@@ -5846,6 +6029,7 @@ static inline int tepui_test_focused_position(GtkWidget *w) {
     return GTK_IS_EDITABLE(w) ? gtk_editable_get_position(GTK_EDITABLE(w)) : 0;
 }
 
+/// For tests: a plain window around `content`.
 static inline GtkWidget *tepui_test_window_present(GtkWidget *content, int width, int height) {
     GtkWidget *win = gtk_window_new();
     gtk_window_set_default_size(GTK_WINDOW(win), width, height);
@@ -5857,6 +6041,13 @@ static inline GtkWidget *tepui_test_window_present(GtkWidget *content, int width
 static inline void tepui_test_window_close(GtkWidget *win) {
     gtk_window_set_child(GTK_WINDOW(win), NULL);
     gtk_window_destroy(GTK_WINDOW(win));
+}
+
+/// For tests: scrolls as a wheel or scroll bar would.
+static inline void tepui_scrolled_window_set_offset(GtkWidget *w, double offset) {
+    if (w && GTK_IS_SCROLLED_WINDOW(w)) {
+        gtk_adjustment_set_value(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w)), offset);
+    }
 }
 
 static inline double tepui_scrolled_window_get_offset(GtkWidget *w) {

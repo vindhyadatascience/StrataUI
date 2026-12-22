@@ -1,5 +1,5 @@
 import Foundation
-import TepGTK
+@testable import TepGTK
 import Testing
 @testable import TepCore
 
@@ -2847,6 +2847,158 @@ struct GTK4LiveBackendTests {
             #expect(found.count == model.items.count)
             #expect(backend.liveIsInOrder(model.items.compactMap { found["\($0)"] }), "\(model.items)")
         }
+    }
+
+    @Test("GTK4: a long list builds the rows near the ones in view, and they stay in place", arguments: 0..<3)
+    func longLists(container: Int) async throws {
+        final class Model: ObservableObject { @Published var count = 5000; @Published var selected: Int? }
+        struct Screen: View {
+            @ObservedObject var model: Model
+            let container: Int
+            @ViewBuilder func row(_ number: Int) -> some View {
+                Text(verbatim: "\(number)").frame(height: CGFloat(20 + number * 7 % 45))
+            }
+            @ViewBuilder var body: some View {
+                switch container {
+                case 0: List(0..<model.count, id: \.self, selection: $model.selected) { row($0).tag($0) }
+                case 1:
+                    ScrollView {
+                        VStack {
+                            Text("Title").frame(height: 90)
+                            LazyVStack(spacing: 6) { ForEach(0..<model.count, id: \.self) { row($0) } }
+                        }
+                    }
+                default: List { Section("S") { Text("Few") }; Section("T") { ForEach(0..<model.count, id: \.self) { row($0) } } }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let model = Model()
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Screen(model: model, container: container))
+        func all(in node: ViewNode?) -> [ViewNode] { node.map { [$0] + $0.children.flatMap { all(in: $0) } } ?? [] }
+        func rows() -> [Int: WidgetHandle] {
+            all(in: reconciler.rootNode).reduce(into: [:]) { found, node in
+                if let number = node.lastDescriptor?.properties.text.flatMap({ Int($0) }) { found[number] = node.widgetHandle }
+            }
+        }
+        let scroller = try #require(all(in: reconciler.rootNode).first {
+            [.list, .scrollView].contains($0.lastDescriptor?.kind)
+        }?.widgetHandle)
+        func place(_ row: WidgetHandle) -> CGFloat { backend.livePick(centerOf: row, in: scroller).point.y }
+        func visible() -> [Int: CGFloat] { rows().mapValues(place).filter { (0..<400).contains($0.value) } }
+        @MainActor func settle(_ frames: Int = 8) async {
+            for _ in 0..<frames {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        await backend.withLiveTestWindow(width: 400, height: 400) {
+            await settle()
+            #expect(rows().count < 100)
+            #expect(visible()[0] != nil)
+            // Down in steps, as a wheel does: whatever is still in view has moved by just that much.
+            var built = Set<Int>()
+            for _ in 0..<15 {
+                let before = visible()
+                let offset = backend.liveScrollOffset(for: scroller)
+                backend.scrollLive(scroller, to: offset + 280)
+                await settle(5)
+                let moved = backend.liveScrollOffset(for: scroller) - offset
+                for (row, y) in visible() { if let old = before[row] { #expect(abs(old - y - moved) < 1.5, "row \(row)") } }
+                #expect(visible().count >= 4)
+                built.formUnion(rows().keys)
+            }
+            #expect(built.count > 70 && rows().count < 120)
+            // Far away, back up from there, and the ends.
+            for offset in [90_000.0, 89_700, 89_400, 89_100, 88_800, 1e9, 0] {
+                let before = visible(), old = backend.liveScrollOffset(for: scroller)
+                backend.scrollLive(scroller, to: offset)
+                await settle()
+                #expect(visible().count >= 4, "at \(offset)")
+                #expect(rows().count < 120)
+                if abs(old - offset) <= 300 {
+                    let shifts = visible().compactMap { row, y in before[row].map { y - $0 } }
+                    #expect(shifts.allSatisfy { abs($0 - (old - offset)) < 1.5 }, "at \(offset): \(shifts)")
+                }
+                if offset == 1e9 { #expect(visible()[4999] != nil) }
+                if offset == 0 { #expect(visible()[0] != nil) }
+            }
+            if container == 0 {
+                backend.scrollLive(scroller, to: 90_000)
+                await settle()
+                let index = 30
+                guard rows().count > index else { return }
+                let child = rows().keys.sorted()[index - 1]
+                backend.emitNativeListSelect(for: scroller, index: index)
+                #expect(model.selected == child)
+            }
+            model.count = 20
+            await settle()
+            #expect(rows().count == 20)
+        }
+    }
+
+    @Test("GTK4: scrollTo gets to a row of a long list that was not built")
+    func scrollToFarRow() async throws {
+        final class Log: @unchecked Sendable { var proxy: ScrollViewProxy? }
+        let log = Log()
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(ScrollViewReader { proxy in
+            List(0..<3000, id: \.self) { Text(verbatim: "\($0)").frame(height: CGFloat(20 + $0 * 7 % 45)) }
+                .onAppear { log.proxy = proxy }
+        })
+        func find(_ node: ViewNode?, _ isWanted: @escaping (WidgetProperties, WidgetKind) -> Bool) -> WidgetHandle? {
+            guard let node else { return nil }
+            if let own = node.lastDescriptor, isWanted(own.properties, own.kind) { return node.widgetHandle }
+            return node.children.lazy.compactMap { find($0, isWanted) }.first
+        }
+        let list = try #require(find(reconciler.rootNode) { $1 == .list })
+        @MainActor func settle() async {
+            for _ in 0..<20 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        await backend.withLiveTestWindow(width: 400, height: 400) {
+            await settle()
+            for target in [2000, 150, 2999, 0] {
+                log.proxy?.scrollTo(target, anchor: .center)
+                await settle()
+                let row = find(reconciler.rootNode) { properties, _ in properties.text == "\(target)" }
+                let y = row.map { backend.livePick(centerOf: $0, in: list).point.y } ?? -1
+                #expect([0, 2999].contains(target) ? (0..<400).contains(y) : abs(y - 200) < 2, "row \(target) is at \(y)")
+            }
+        }
+    }
+
+    @Test("Heights of rows that are not built")
+    func lazyRowHeights() {
+        var heights = LazyRowHeights(total: 100, width: 300, estimate: 50)
+        heights[10] = 80
+        #expect(heights.sum(0..<20) == 19 * 50 + 80)
+        #expect(heights.row(at: 540, from: 0) == 10.5)
+        #expect(heights.fitLeading(20, to: 19 * 40 + 80) == 0)
+        #expect(heights.sum(0..<20) == 19 * 40 + 80 && heights[30] == 50)
+        #expect(heights.fitLeading(20, to: 60) == 60 - 80 - 19 * 4)
+        heights.total = 102
+        #expect(heights[10] == 80 && heights[101] == 50)
+
+        let span = LazyRowsSpan(group: 1, first: 0, count: 100, builtFirst: 100, builtCount: 40, builtWidgets: 40, total: 1000)
+        let geometry = LazyRowsGeometry(
+            hiddenTop: 20, builtTop: 5020, builtBottom: 7020, heights: LazyRowHeights(total: 1000, width: 300, estimate: 50)
+        )
+        #expect(geometry.neededRows(in: 5770..<6270, span) == nil)
+        #expect(geometry.neededRows(in: 6520..<7020, span) == 115..<155)
+        #expect(geometry.neededRows(in: 20..<520, span) == 0..<25)
+        #expect(geometry.neededRows(in: 49520..<50020, span) == 975..<1000)
     }
 
     @Test("GTK4: clicks pass through a view without hit testing, and position puts a view's center")
