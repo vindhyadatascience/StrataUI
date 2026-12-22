@@ -1737,6 +1737,11 @@ public static class Scenarios
         ctx.Expect(sheetRow is not null && FindAncestor<Button>(sheetRow, _ => true) is { BorderThickness.Left: 0 } rowButton &&
             ctx.BoundsOf(sheetRow).Left - ctx.BoundsOf(rowButton).Left < 20,
             "containers.list-row-sheet: a Button row with a sheet should be a borderless row with a leading label");
+        // containers.list-bordered-button: one with a bezel of its own is a push button in the list, level with the text rows.
+        var action = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Row Action");
+        ctx.Expect(action is { BorderThickness.Left: > 0 } && ctx.BoundsOf(action).Width < 160 &&
+            ctx.BoundsOfText("Row Alpha") is { } textRow && Math.Abs(ctx.BoundsOf(action).Left - textRow.Left) <= 1,
+            $"containers.list-bordered-button: a .bordered button should keep its size at the rows' leading edge (width {action?.ActualWidth:F0}, border {action?.BorderThickness.Left})");
 
         await ctx.InvokeButtonAsync("Toggle Inspector");
         ctx.ExpectText("Inspector Panel");
