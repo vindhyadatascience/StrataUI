@@ -816,6 +816,20 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
+        if let path = shape as? Path {
+            // A path is its own outline, wherever that is: hosts draw it as a canvas. As a shape
+            // it would be a rectangle filling the space offered.
+            var commands: [CanvasDrawCommand] = []
+            if fillColor.opacity > 0, fillColor != .clear { commands.append(.fill(path: path.elements, color: fillColor)) }
+            if let strokeColor, let strokeWidth {
+                commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: strokeWidth, dash: []))
+            }
+            props.shapeKind = path.shapeKind
+            props.canvasCommands = commands
+            modifiers.applying(to: &props, environment: environment)
+            _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .canvas, properties: props))
+            return
+        }
         props.shapeKind = shape.shapeKind
         props.cornerRadius = shape.shapeCornerRadius
         props.color = fillColor

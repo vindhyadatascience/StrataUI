@@ -21,7 +21,8 @@ namespace TepWinUI.Host;
 /// does), so text wraps or truncates instead of pushing its neighbours out of the stack.
 /// Across the axis every child gets the stack's full width (VStack) or height (HStack) and
 /// positions itself with its own HorizontalAlignment/VerticalAlignment, which the renderer sets
-/// from the stack's alignment.
+/// from the stack's alignment. A child that fills the axis up to a maximum size also sits at the
+/// stack's alignment, where WinUI would center it.
 /// </summary>
 public sealed class TepStackLayoutPanel : Panel
 {
@@ -51,6 +52,25 @@ public sealed class TepStackLayoutPanel : Panel
 
     private Orientation _orientation = Orientation.Vertical;
     private double _spacing;
+    private double _mainPosition;
+    private double _crossPosition = 0.5;
+
+    /// <summary>
+    /// Where the children sit in a frame longer than they need: 0 at its start, 0.5 in the middle,
+    /// 1 at its end. A flexible child leaves no such space.
+    /// </summary>
+    public double MainPosition
+    {
+        get => _mainPosition;
+        set { if (_mainPosition != value) { _mainPosition = value; InvalidateArrange(); } }
+    }
+
+    /// <summary>The stack's alignment across its axis, as a fraction like <see cref="MainPosition"/>.</summary>
+    public double CrossPosition
+    {
+        get => _crossPosition;
+        set { if (_crossPosition != value) { _crossPosition = value; InvalidateArrange(); } }
+    }
 
     public Orientation Orientation
     {
@@ -174,19 +194,29 @@ public sealed class TepStackLayoutPanel : Panel
             ? Math.Max(0, finalMain - fixedMain - spacingTotal) / flexibleCount
             : 0;
 
-        double position = 0;
+        var position = flexibleCount > 0 ? 0 : Math.Max(0, finalMain - fixedMain - spacingTotal) * MainPosition;
         foreach (var child in children)
         {
             var length = GetFlexible(child)
                 ? Math.Max(share, GetMinLength(child))
                 : FixedLength(child);
+            var cross = Math.Min(finalCross, MaxCross(child));
+            var crossStart = (finalCross - cross) * CrossPosition;
             child.Arrange(IsVertical
-                ? new Rect(0, position, finalCross, length)
-                : new Rect(position, 0, length, finalCross));
+                ? new Rect(crossStart, position, cross, length)
+                : new Rect(position, crossStart, length, cross));
             position += length + _spacing;
         }
         return finalSize;
     }
+
+    /// <summary>The most a child that fills the cross axis takes of it, its margin included.</summary>
+    private double MaxCross(UIElement child) => child switch
+    {
+        FrameworkElement { HorizontalAlignment: HorizontalAlignment.Stretch } e when IsVertical => e.MaxWidth + e.Margin.Left + e.Margin.Right,
+        FrameworkElement { VerticalAlignment: VerticalAlignment.Stretch } e when !IsVertical => e.MaxHeight + e.Margin.Top + e.Margin.Bottom,
+        _ => double.PositiveInfinity,
+    };
 
     private double FixedLength(UIElement child) =>
         _fixedLengths.TryGetValue(child, out var length) ? length : Main(child.DesiredSize);

@@ -536,6 +536,13 @@ public sealed partial class TepWinUIRenderer
         _ => HorizontalAlignment.Center, // SwiftUI's default stack alignment is center
     };
 
+    // Whether a .frame can make the node larger than its content along an axis.
+    private static bool FramesWidth(TepWinUIWidgetNode node) => node.FillMaxWidth || node.Width is not null || node.MinWidth is not null;
+    private static bool FramesHeight(TepWinUIWidgetNode node) => node.FillMaxHeight || node.Height is not null || node.MinHeight is not null;
+
+    private static double Fraction(HorizontalAlignment a) => a switch { HorizontalAlignment.Left => 0, HorizontalAlignment.Right => 1, _ => 0.5 };
+    private static double Fraction(VerticalAlignment a) => a switch { VerticalAlignment.Top => 0, VerticalAlignment.Bottom => 1, _ => 0.5 };
+
     private static VerticalAlignment ToVertical(string? a) => a switch
     {
         "top" => VerticalAlignment.Top,
@@ -604,6 +611,13 @@ public sealed partial class TepWinUIRenderer
             }
         }
 
+        // A group with a frame is that frame's box: along an axis it sizes, a child that does not
+        // fill it sits at the frame's alignment.
+        HorizontalAlignment? boxX = parent.Kind == "group" && FramesWidth(parent) ? ToHorizontal(parent.FrameHorizontalAlignment) : null;
+        VerticalAlignment? boxY = parent.Kind == "group" && FramesHeight(parent) ? ToVertical(parent.FrameVerticalAlignment) : null;
+        if (TryGetContentElement(parent.Handle, out var boxElement) && boxElement is TepFrameBox box)
+            box.SetPosition(Fraction(boxX ?? HorizontalAlignment.Center), Fraction(boxY ?? VerticalAlignment.Center));
+
         foreach (var childHandle in childHandles)
         {
             if (!_elements.TryGetValue(childHandle, out var childEl) || childEl is not FrameworkElement fe) continue;
@@ -611,13 +625,13 @@ public sealed partial class TepWinUIRenderer
             {
                 fe.HorizontalAlignment = IsGreedy(childHandle, horizontal: true)
                     ? HorizontalAlignment.Stretch
-                    : wraps ? HorizontalAlignment.Stretch : ToHorizontal(parent.HorizontalAlignment);
+                    : wraps ? boxX ?? HorizontalAlignment.Stretch : ToHorizontal(parent.HorizontalAlignment);
             }
             if (alignY)
             {
                 fe.VerticalAlignment = IsGreedy(childHandle, horizontal: false)
                     ? VerticalAlignment.Stretch
-                    : wraps ? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment);
+                    : wraps ? boxY ?? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment);
             }
         }
 
@@ -1237,7 +1251,7 @@ public sealed partial class TepWinUIRenderer
                     };
                     return keyHost;
                 }
-                return new Grid();
+                return new TepFrameBox();
             }
 
             case "nativeHost":
@@ -1812,6 +1826,17 @@ public sealed partial class TepWinUIRenderer
 
                 case TepStackLayoutPanel stackLayout:
                     stackLayout.Spacing = node.Spacing;
+                    if (node.Kind is "vStack" or "hStack")
+                    {
+                        // A frame along the axis places the children by its own alignment (centered
+                        // unless it says otherwise); without one the stack hugs them.
+                        var vertical = node.Kind == "vStack";
+                        var framed = vertical ? FramesHeight(node) : FramesWidth(node);
+                        stackLayout.MainPosition = !framed ? 0
+                            : vertical ? Fraction(ToVertical(node.FrameVerticalAlignment)) : Fraction(ToHorizontal(node.FrameHorizontalAlignment));
+                        stackLayout.CrossPosition = vertical
+                            ? Fraction(ToHorizontal(node.HorizontalAlignment)) : Fraction(ToVertical(node.VerticalAlignment));
+                    }
                     break;
 
                 case TepLazyGridPanel lazyGrid:
@@ -1973,57 +1998,25 @@ public sealed partial class TepWinUIRenderer
             return;
         }
 
-        var polyPoints = new PointCollection();
-        foreach (var el in pathArr.EnumerateArray())
+        if (TepCanvasGeometry.From(pathArr) is not { } geometry) return;
+        var shape = new Microsoft.UI.Xaml.Shapes.Path { Data = geometry };
+        if (isStroke)
         {
-            if (el.TryGetProperty("move", out var mv) && mv.TryGetProperty("to", out var mvPt))
+            shape.Stroke = brush;
+            shape.StrokeThickness = lineWidth;
+            if (payload.TryGetProperty("dash", out var dash) && dash.ValueKind == JsonValueKind.Array && lineWidth > 0)
             {
-                polyPoints.Add(new Point(mvPt.GetProperty("x").GetDouble(), mvPt.GetProperty("y").GetDouble()));
-            }
-            else if (el.TryGetProperty("line", out var ln) && ln.TryGetProperty("to", out var lnPt))
-            {
-                polyPoints.Add(new Point(lnPt.GetProperty("x").GetDouble(), lnPt.GetProperty("y").GetDouble()));
-            }
-            else if (el.TryGetProperty("rect", out var rectWrap) && rectWrap.TryGetProperty("_0", out var r))
-            {
-                var rectShape = new Rectangle
-                {
-                    Width = r.GetProperty("size").GetProperty("width").GetDouble(),
-                    Height = r.GetProperty("size").GetProperty("height").GetDouble(),
-                    Fill = isStroke ? null : brush,
-                    Stroke = isStroke ? brush : null,
-                    StrokeThickness = isStroke ? lineWidth : 0,
-                };
-                Canvas.SetLeft(rectShape, r.GetProperty("origin").GetProperty("x").GetDouble());
-                Canvas.SetTop(rectShape, r.GetProperty("origin").GetProperty("y").GetDouble());
-                canvas.Children.Add(rectShape);
-            }
-            else if (el.TryGetProperty("ellipse", out var ellWrap) && ellWrap.TryGetProperty("_0", out var er))
-            {
-                var ellipse = new Ellipse
-                {
-                    Width = er.GetProperty("size").GetProperty("width").GetDouble(),
-                    Height = er.GetProperty("size").GetProperty("height").GetDouble(),
-                    Fill = isStroke ? null : brush,
-                    Stroke = isStroke ? brush : null,
-                    StrokeThickness = isStroke ? lineWidth : 0,
-                };
-                Canvas.SetLeft(ellipse, er.GetProperty("origin").GetProperty("x").GetDouble());
-                Canvas.SetTop(ellipse, er.GetProperty("origin").GetProperty("y").GetDouble());
-                canvas.Children.Add(ellipse);
+                // WinUI counts dashes in line widths.
+                var pattern = new DoubleCollection();
+                foreach (var length in dash.EnumerateArray()) pattern.Add(length.GetDouble() / lineWidth);
+                if (pattern.Count > 0) shape.StrokeDashArray = pattern;
             }
         }
-
-        if (polyPoints.Count >= 2)
+        else
         {
-            var polyline = new Polyline
-            {
-                Points = polyPoints,
-                Stroke = brush,
-                StrokeThickness = lineWidth,
-            };
-            canvas.Children.Add(polyline);
+            shape.Fill = brush;
         }
+        canvas.Children.Add(shape);
     }
 
     private static Color ParseColorObject(JsonElement parent, string propName)

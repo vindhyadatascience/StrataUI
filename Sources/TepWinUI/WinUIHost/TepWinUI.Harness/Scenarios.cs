@@ -1361,6 +1361,23 @@ public static class Scenarios
     /// <summary>TepLayoutDemoView: stack alignment, ZStack, onTapGesture, Menu.</summary>
     private static async Task CheckLayoutAsync(HarnessContext ctx)
     {
+        // layout.frame.stack-position: a stack in a frame larger than its content sits at the frame's alignment.
+        // layout.frame.capped-fill: a field with a maximum width sits at its stack's alignment (leading).
+        if (ctx.BoundsOfText("Held in the middle") is { } held && ctx.BoundsOfText("Held at the end") is { } heldEnd &&
+            ctx.Find<TextBox>(t => t.PlaceholderText == "Capped field") is { } cappedField)
+        {
+            var field = ctx.BoundsOf(cappedField);
+            // The end row starts below the 36-high frame and a 1-high line.
+            var below = heldEnd.Top - 1 - held.Bottom;
+            ctx.Expect(Math.Abs(below - (36 - held.Height) / 2) <= 3, $"stack-position: a 36-high frame should center its text, but {below:F0} is left below it");
+            ctx.Expect(heldEnd.Left > field.Right, $"stack-position: a trailing frame should hold its row at the end (x={heldEnd.Left:F0})");
+            ctx.Expect(field.Left <= 2 && Math.Abs(field.Width - 200) <= 2, $"capped-fill: expected 200 wide at the leading edge, got {field}");
+            var boxed = ctx.Find<TextBox>(t => t.PlaceholderText == "Boxed field") is { } boxedField ? ctx.BoundsOf(boxedField) : default;
+            ctx.Expect(Math.Abs(boxed.Right - heldEnd.Right) <= 2 && Math.Abs(boxed.Width - 200) <= 2,
+                $"capped-fill: a trailing box should hold its field at {heldEnd.Right:F0}, got {boxed}");
+        }
+        else ctx.Expect(false, "stack-position: demo views missing");
+
         HorizontalAlignment? H(string text) => ctx.StackChildOf(ctx.TextBlockWith(text))?.HorizontalAlignment;
         VerticalAlignment? V(string text) => ctx.StackChildOf(ctx.TextBlockWith(text))?.VerticalAlignment;
 
@@ -1439,6 +1456,18 @@ public static class Scenarios
     {
         ctx.ExpectText("Drawing & Layout Conformance");
         ctx.Expect(ctx.TepElements().OfType<Canvas>().Count() >= 3, "drawing.canvas: expected Canvas + AngularGradient + MeshGradient native Canvases");
+        // drawing.canvas: each command draws its path as one shape: a rounded rect, an outline and a closed curve.
+        var drawn = ctx.TepElements().OfType<Canvas>()
+            .Select(c => c.Children.OfType<Microsoft.UI.Xaml.Shapes.Path>().ToList()).FirstOrDefault(p => p.Count == 3);
+        ctx.Expect(drawn is not null && drawn[0].Fill is not null && drawn[1].Fill is null && drawn[1].Stroke is not null,
+            "drawing.canvas: expected a filled, a stroked and a filled path");
+        if (drawn?[2] is { Fill: not null, Data: Microsoft.UI.Xaml.Media.PathGeometry peak })
+        {
+            var box = peak.Bounds;
+            ctx.Expect(peak.Figures[0].IsClosed && Math.Abs(box.Left - 70) < 1 && Math.Abs(box.Top - 16) < 1 && Math.Abs(box.Bottom - 44) < 1,
+                $"drawing.canvas: the closed curve should fill its outline, got {box}");
+        }
+        else ctx.Expect(false, "drawing.canvas: a closed path should be filled");
         ctx.ExpectText("Glass Card");
         ctx.ExpectText("Soft Blur");
         ctx.ExpectText("Transformed");
@@ -1538,13 +1567,15 @@ public static class Scenarios
                 .OrderBy(t => t.Top)
                 .ToList();
         }
+        int RowsIn(string prefix, ScrollViewer scroller) => ScrollerOf(Visible(prefix, scroller).Select(r => prefix + r.Row).FirstOrDefault() ?? "") == scroller
+            ? Visible(prefix, scroller).Count : 0;
         int Built(string prefix) => ctx.All().OfType<TextBlock>().Count(t => t.Text.StartsWith(prefix, StringComparison.Ordinal));
         async Task ScrollAsync(ScrollViewer scroller, double y)
         {
             scroller.ChangeView(null, y, null, disableAnimation: true);
             await Task.Delay(350);
             // Rows built for a jump can take longer on a busy machine.
-            for (var i = 0; i < 20 && Visible("List row ", scroller).Count + Visible("Stack row ", scroller).Count <= 4; i++) await Task.Delay(100);
+            for (var i = 0; i < 30 && Math.Max(RowsIn("List row ", scroller), RowsIn("Stack row ", scroller)) <= 4; i++) await Task.Delay(100);
         }
         // No gaps: consecutive rows from the top of the viewport to its bottom.
         void ExpectFilled(string prefix, ScrollViewer scroller, string where)
