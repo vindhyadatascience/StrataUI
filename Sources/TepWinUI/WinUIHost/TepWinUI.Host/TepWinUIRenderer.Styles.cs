@@ -234,9 +234,27 @@ public sealed partial class TepWinUIRenderer
         if (location is null || string.Equals(img.Tag as string, location, StringComparison.Ordinal)) return;
         if (Uri.TryCreate(location, UriKind.Absolute, out var uri))
         {
-            img.Source = location.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? new SvgImageSource(uri) : new BitmapImage(uri);
+            img.Source = location.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? SvgSource(uri) : new BitmapImage(uri);
             img.Tag = location;
         }
+    }
+
+    /// <summary>An SVG file, its style sheet written onto its shapes (see <see cref="SvgStyles"/>).</summary>
+    private static SvgImageSource SvgSource(Uri uri)
+    {
+        string? inlined = null;
+        try
+        {
+            if (uri.IsFile) inlined = SvgStyles.Inline(File.ReadAllText(uri.LocalPath));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Left to SvgImageSource, which reports the file it can't open.
+        }
+        if (inlined is null) return new SvgImageSource(uri);
+        var source = new SvgImageSource();
+        _ = source.SetSourceAsync(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(inlined)).AsRandomAccessStream());
+        return source;
     }
 
     private static string? ResolveImageLocation(TepWinUIWidgetNode node)
