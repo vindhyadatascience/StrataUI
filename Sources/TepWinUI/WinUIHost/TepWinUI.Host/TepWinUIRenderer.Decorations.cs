@@ -142,8 +142,8 @@ public sealed partial class TepWinUIRenderer
             // wrapper so its own alignment and greedy children keep working.
             var fills = content is Panel or Border; // shapes and colors fill their frame
             // It sits at the frame's alignment (.frame(…, alignment:)).
-            fe.HorizontalAlignment = node.FillMaxWidth || fills ? HorizontalAlignment.Stretch : ToHorizontal(node.FrameHorizontalAlignment);
-            fe.VerticalAlignment = node.FillMaxHeight || fills ? VerticalAlignment.Stretch : ToVertical(node.FrameVerticalAlignment);
+            fe.HorizontalAlignment = node.FillMaxWidth || fills ? FillHorizontal(node, fe) : ToHorizontal(node.FrameHorizontalAlignment);
+            fe.VerticalAlignment = node.FillMaxHeight || fills ? FillVertical(node, fe) : ToVertical(node.FrameVerticalAlignment);
             if (node.FillMaxWidth) wrapper.HorizontalAlignment = HorizontalAlignment.Stretch;
             if (node.FillMaxHeight) wrapper.VerticalAlignment = VerticalAlignment.Stretch;
         }

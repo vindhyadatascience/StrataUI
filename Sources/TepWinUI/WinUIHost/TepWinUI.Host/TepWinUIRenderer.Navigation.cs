@@ -247,6 +247,7 @@ public sealed partial class TepWinUIRenderer
                 Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
                 Margin = new Thickness(16, 8, 16, 4),
                 TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
                 Visibility = Visibility.Collapsed,
             };
             Grid.SetColumn(title, 2);
@@ -294,6 +295,7 @@ public sealed partial class TepWinUIRenderer
             Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.NoWrap,
         };
         back.Margin = new Thickness(0, 0, 8, 0); // collapses with the button, unlike ColumnSpacing
         var row = new Grid { Margin = new Thickness(16, 0, 16, 8) };
@@ -324,6 +326,7 @@ public sealed partial class TepWinUIRenderer
                 Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
                 Margin = new Thickness(4, 0, 12, 0), // with the bar's own 12, level with a title row
                 TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             _splitBarTitles[nav] = barTitle;
@@ -338,14 +341,22 @@ public sealed partial class TepWinUIRenderer
             leading = slot;
         }
         var shareBar = title is not null && leading is not null;
-        if (barTitle.Parent is Panel owner && (!shareBar || !ReferenceEquals(owner, leading))) owner.Children.Remove(barTitle);
+        if (barTitle.Parent is Panel owner && (!shareBar || !ReferenceEquals(owner, leading))) RemoveBarTitle(owner, barTitle);
         if (shareBar)
         {
             barTitle.Text = title;
+            ToolTipService.SetToolTip(barTitle, title); // it may be trimmed
             if (barTitle.Parent is null) leading!.Children.Add(barTitle);
+            SetBarTitled(leading!, true);
         }
         rowTitle.Text = title ?? string.Empty;
         rowTitle.Visibility = title is null || shareBar ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static void RemoveBarTitle(Panel owner, TextBlock title)
+    {
+        owner.Children.Remove(title);
+        if (owner is StackPanel leading) SetBarTitled(leading, false);
     }
 
     private void SyncNavigationTitles()
@@ -401,7 +412,7 @@ public sealed partial class TepWinUIRenderer
                     }
                     else if (_splitBarTitles.TryGetValue(nav, out var barTitle) && barTitle.Parent is Panel barOwner)
                     {
-                        barOwner.Children.Remove(barTitle); // not three columns now: the title is the header
+                        RemoveBarTitle(barOwner, barTitle); // not three columns now: the title is the header
                     }
                     nav.Header = detailTitle;
                     nav.AlwaysShowHeader = detailTitle is not null;
@@ -414,7 +425,7 @@ public sealed partial class TepWinUIRenderer
         // outlive it (a toolbar around the whole split, kept when a sidebar choice swaps it).
         foreach (var gone in _splitBarTitles.Keys.Where(n => !liveSplits.Contains(n)).ToList())
         {
-            if (_splitBarTitles[gone].Parent is Panel owner) owner.Children.Remove(_splitBarTitles[gone]);
+            if (_splitBarTitles[gone].Parent is Panel owner) RemoveBarTitle(owner, _splitBarTitles[gone]);
             _splitBarTitles.Remove(gone);
         }
     }

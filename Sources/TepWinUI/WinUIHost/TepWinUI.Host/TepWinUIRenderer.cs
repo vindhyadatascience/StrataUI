@@ -562,6 +562,16 @@ public sealed partial class TepWinUIRenderer
     };
 
     /// <summary>
+    /// How an element with frame(maxWidth: .infinity) takes that width: it stretches, but text
+    /// keeps its own size and sits at the frame's alignment (center unless it says otherwise).
+    /// </summary>
+    private static HorizontalAlignment FillHorizontal(TepWinUIWidgetNode? node, FrameworkElement element) =>
+        element is TextBlock && node is { FillMaxWidth: true } ? ToHorizontal(node.FrameHorizontalAlignment) : HorizontalAlignment.Stretch;
+
+    private static VerticalAlignment FillVertical(TepWinUIWidgetNode? node, FrameworkElement element) =>
+        element is TextBlock && node is { FillMaxHeight: true } ? ToVertical(node.FrameVerticalAlignment) : VerticalAlignment.Stretch;
+
+    /// <summary>
     /// Mirrors SwiftUI stack layout: children sit at the stack's alignment on the cross axis
     /// (default center), except views that take all offered space, which stretch.
     /// </summary>
@@ -615,8 +625,8 @@ public sealed partial class TepWinUIRenderer
                 // is Left) would otherwise keep it at its natural length inside that share.
                 if (greedyAlongAxis && childEl is FrameworkElement flexibleChild)
                 {
-                    if (horizontalStack) flexibleChild.HorizontalAlignment = HorizontalAlignment.Stretch;
-                    else flexibleChild.VerticalAlignment = VerticalAlignment.Stretch;
+                    if (horizontalStack) flexibleChild.HorizontalAlignment = FillHorizontal(childNode, flexibleChild);
+                    else flexibleChild.VerticalAlignment = FillVertical(childNode, flexibleChild);
                 }
                 TepStackLayoutPanel.SetMinLength(childEl, isSpacer ? childNode.MinLength ?? 0 : 0);
             }
@@ -635,13 +645,13 @@ public sealed partial class TepWinUIRenderer
             if (alignX)
             {
                 fe.HorizontalAlignment = IsGreedy(childHandle, horizontal: true)
-                    ? HorizontalAlignment.Stretch
+                    ? FillHorizontal(_store.Nodes.GetValueOrDefault(childHandle), fe)
                     : wraps ? boxX ?? HorizontalAlignment.Stretch : ToHorizontal(parent.HorizontalAlignment);
             }
             if (alignY)
             {
                 fe.VerticalAlignment = IsGreedy(childHandle, horizontal: false)
-                    ? VerticalAlignment.Stretch
+                    ? FillVertical(_store.Nodes.GetValueOrDefault(childHandle), fe)
                     : wraps ? boxY ?? VerticalAlignment.Stretch : ToVertical(parent.VerticalAlignment);
             }
         }
@@ -857,7 +867,8 @@ public sealed partial class TepWinUIRenderer
             }
 
             case "link":
-                return new HyperlinkButton();
+                // Its text, not the edge of its hover area, lines up with the views around it.
+                return new HyperlinkButton { Padding = new Thickness(0, 5, 0, 6), BorderThickness = new Thickness(0) };
 
             case "image":
                 // A point size without data: a raster still being encoded, whose data comes in an update.
@@ -892,7 +903,8 @@ public sealed partial class TepWinUIRenderer
             case "searchBar":
             {
                 // .searchable wraps the view it modifies: the search box above, that view below.
-                var search = new AutoSuggestBox { QueryIcon = new SymbolIcon(Symbol.Find) };
+                // Level with a page's title and a list's rows, which it filters.
+                var search = new AutoSuggestBox { QueryIcon = new SymbolIcon(Symbol.Find), Margin = new Thickness(16, 0, 16, 0) };
                 search.TextChanged += (_, e) =>
                 {
                     if (!_isApplyingProperties && e.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
@@ -1330,8 +1342,8 @@ public sealed partial class TepWinUIRenderer
                 // A node's own HorizontalAlignment/VerticalAlignment describe how a stack aligns its
                 // children (ApplyChildAlignment), never the node itself. frame(max…: .infinity) also
                 // stretches outside stacks (ScrollView content, Border children), which that pass skips.
-                if (node.FillMaxWidth && !node.FixedSizeHorizontal) fe.HorizontalAlignment = HorizontalAlignment.Stretch;
-                if (node.FillMaxHeight && !node.FixedSizeVertical) fe.VerticalAlignment = VerticalAlignment.Stretch;
+                if (node.FillMaxWidth && !node.FixedSizeHorizontal) fe.HorizontalAlignment = FillHorizontal(node, fe);
+                if (node.FillMaxHeight && !node.FixedSizeVertical) fe.VerticalAlignment = FillVertical(node, fe);
                 if (node.LayoutPriority is double lp && lp > 0 && !node.FixedSizeHorizontal)
                 {
                     fe.HorizontalAlignment = HorizontalAlignment.Stretch;

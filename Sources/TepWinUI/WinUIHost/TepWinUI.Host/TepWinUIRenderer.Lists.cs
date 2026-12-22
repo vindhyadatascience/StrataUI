@@ -118,6 +118,14 @@ public sealed partial class TepWinUIRenderer
         title.Text = node.Title ?? string.Empty;
         title.Visibility = !node.SectionHasHeaderView && !string.IsNullOrEmpty(node.Title) ? Visibility.Visible : Visibility.Collapsed;
         UpdateSectionHeaderVisibility(header, node);
+        // A header given as plain text looks like one given as a title, unless it has its own font.
+        if (node.SectionHasHeaderView && node.SafeChildren.Count > 0 &&
+            _store.Nodes.TryGetValue(node.SafeChildren[0], out var headerNode) &&
+            headerNode is { Kind: "text", FontSize: null, FluentFontWeight: null } &&
+            TryGetContentElement(headerNode.Handle, out var headerText) && headerText is TextBlock text)
+        {
+            text.FontWeight = title.FontWeight;
+        }
     }
 
     private static void UpdateSectionHeaderVisibility(Grid header, TepWinUIWidgetNode node) =>
@@ -182,7 +190,8 @@ public sealed partial class TepWinUIRenderer
     {
         if (depth > 8) return;
         // A sheet or alert attached to a row wraps it: the row is its first child, the rest is what it presents.
-        var rows = IsPresentationKind(container.Kind) ? container.SafeChildren.Take(1) : container.SafeChildren;
+        IEnumerable<ulong> rows = IsPresentationKind(container.Kind) ? container.SafeChildren.Take(1) : container.SafeChildren;
+        if (container is { Kind: "section", SectionHasHeaderView: true }) rows = rows.Skip(1); // its header row insets it
         foreach (var childHandle in rows)
         {
             if (!_store.Nodes.TryGetValue(childHandle, out var child) ||
