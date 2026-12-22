@@ -21,13 +21,12 @@ var tepCoreDependencies: [Target.Dependency] = [
     "TepCoreGraphics",
 ]
 var tepCoreSwiftSettings: [SwiftSetting] = []
+// On every platform, though Apple builds don't expand it in TepCore: with a condition, Xcode 27.2
+// seems not to pass the plugin to TepSwiftData either (strata-wh7).
+tepCoreDependencies.append("TepPreviewMacros")
 if includeSwiftUIShim {
-    tepCoreDependencies.append("TepPreviewMacros")
     tepCoreSwiftSettings.append(.define("TEPUI_PREVIEW_MACROS"))
 } else {
-    tepCoreDependencies.append(
-        .target(name: "TepPreviewMacros", condition: .when(platforms: [.android, .windows, .linux]))
-    )
     tepCoreSwiftSettings.append(
         .define("TEPUI_PREVIEW_MACROS", .when(platforms: [.android, .windows, .linux]))
     )
