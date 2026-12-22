@@ -692,7 +692,7 @@ public final class NSPasteboard {
     public func setString(_ string: String, forType dataType: PasteboardType) -> Bool {
         storage[dataType] = string
         if dataType == .string {
-            InMemoryClipboard.shared.setString(string)
+            UIPasteboard.general.string = string // the one a host connects to the system's clipboard
         }
         changeCountValue += 1
         return true

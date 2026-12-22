@@ -488,6 +488,15 @@ struct WindowAndSplitViewShimTests {
         let clipCmd = TepWinUISessionRegistry.shared.popWindowCommandJSON() ?? ""
         #expect(clipCmd.contains("\"action\":\"copyClipboard\""))
         #expect(clipCmd.contains("win-clip-42"))
+
+        // The UIKit and AppKit pasteboards reach the system clipboard too.
+        UIPasteboard.general.string = "from-uikit"
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("from-uikit") == true)
+        NSPasteboard.general.clearContents()
+        #expect(NSPasteboard.general.setString("from-appkit", forType: .string))
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("from-appkit") == true)
+        #expect(NSPasteboard.general.string(forType: .string) == "from-appkit")
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON() == nil)
     }
 
     struct NamespaceAndVisualEffectView: View {

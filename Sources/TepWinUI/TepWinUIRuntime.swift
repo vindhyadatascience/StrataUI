@@ -88,6 +88,9 @@ public final class TepWinUISessionRegistry {
             self?.enqueueOpenURL(url)
             return true
         }
+        UIPasteboard.general.onWriteString = { [weak self] text in
+            if let text { self?.enqueueClipboardCopy(text) }
+        }
         TepPlatformWindowManager.shared.onOpenWindow = { [weak self] request in
             guard let self else { return false }
             if let existingSessionID = self.auxiliarySessionByWindowID[request.id],
