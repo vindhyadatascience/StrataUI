@@ -84,6 +84,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_longtitle_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_changes_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_scrollto_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -111,6 +113,7 @@ public static class Scenarios
         ["gestures"] = new Scenario("gestures", tepui_demo_create_winui_gestures_session, CheckGesturesAsync),
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
+        ["scrollto"] = new Scenario("scrollto", tepui_demo_create_winui_scrollto_session, CheckScrollToAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
@@ -1645,6 +1648,51 @@ public static class Scenarios
     }
 
     /// <summary>TepLongListsDemoView: a List scrolls, and long lists build only the rows near the viewport.</summary>
+    private static async Task CheckScrollToAsync(HarnessContext ctx)
+    {
+        // Where a text is in the scroll view around it: its top and bottom, and the view's height.
+        (double Top, double Bottom, double Height)? PlaceOf(string label)
+        {
+            if (ctx.TextBlockWith(label) is not { } text) return null;
+            DependencyObject? at = text;
+            while (at is not null and not ScrollViewer) at = VisualTreeHelper.GetParent(at);
+            if (at is not ScrollViewer scroller) return null;
+            var (view, bounds) = (ctx.BoundsOf(scroller), ctx.BoundsOf(text));
+            return (bounds.Top - view.Top, bounds.Bottom - view.Top, view.Height);
+        }
+        void ExpectPlace(string id, string label, Func<(double Top, double Bottom, double Height), bool> right) =>
+            ctx.Expect(PlaceOf(label) is { } place && right(place), $"{id}: '{label}' is in the wrong place ({PlaceOf(label)?.ToString() ?? "not built"})");
+        static bool Visible((double Top, double Bottom, double Height) p) => p.Top >= -1 && p.Bottom <= p.Height + 1;
+
+        // scroll.appear: a scroll asked for before the first layout.
+        await Task.Delay(300);
+        ExpectPlace("scroll.appear", "Line 60", p => Math.Abs(p.Top) < 6);
+        // scroll.lazy: a row not built yet goes to its anchor, and stays as rows around it are built.
+        await ctx.InvokeButtonAsync("Row 600 to the top");
+        await Task.Delay(500);
+        ExpectPlace("scroll.lazy", "Row 600", p => p.Top is > -1 and < 12);
+        await ctx.CaptureAsync("lazy");
+        // scroll.minimal: a row in view does not move; one above comes in at the top.
+        var before = PlaceOf("Row 603")?.Top;
+        await ctx.InvokeButtonAsync("Show row 603");
+        await Task.Delay(400);
+        ctx.Expect(before is double was && Math.Abs((PlaceOf("Row 603")?.Top ?? -999) - was) < 1, $"scroll.minimal: a visible row should not move ({before} to {PlaceOf("Row 603")?.Top})");
+        await ctx.InvokeButtonAsync("Show row 300");
+        await Task.Delay(500);
+        ExpectPlace("scroll.minimal", "Row 300", p => Visible(p) && p.Top < 12);
+        // scroll.new-row: a row the same handler added.
+        await ctx.InvokeButtonAsync("Add a row");
+        await Task.Delay(500);
+        ExpectPlace("scroll.new-row", "Row 1,000", p => Visible(p) && p.Height - p.Bottom < 40);
+        // scroll.animated and scroll.edge.
+        await ctx.InvokeButtonAsync("Center a line");
+        await ctx.InvokeButtonAsync("Other end");
+        await Task.Delay(1200);
+        ExpectPlace("scroll.animated", "Line 40", p => Math.Abs((p.Top + p.Bottom) / 2 - p.Height / 2) < 6);
+        ExpectPlace("scroll.edge", "Item 59", p => Visible(p) && p.Height - p.Bottom < 12);
+        await ctx.CaptureAsync("after");
+    }
+
     private static async Task CheckChangesAsync(HarnessContext ctx)
     {
         // modifiers.reset: a view goes back to how it was when its modifiers stop setting a value.

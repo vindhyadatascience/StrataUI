@@ -175,6 +175,10 @@ public final class WinUI3Backend: TepBackend {
         #endif
     }
 
+    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {
+        pendingMutations.append(.scrollIntoView(handle: handle, anchor: anchor))
+    }
+
     public func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
         actions[handle] = action
     }
