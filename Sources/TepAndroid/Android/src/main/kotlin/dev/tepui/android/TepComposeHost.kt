@@ -2231,6 +2231,10 @@ private fun TepRenderNode(
                         scope.launch { drawerState.close() }
                     }
                 }
+                // Added when the drawer opens, so that it comes before the handlers of the pages.
+                if (drawerState.isOpen) {
+                    BackHandler { scope.launch { drawerState.close() } }
+                }
                 ModalNavigationDrawer(
                     drawerState = drawerState,
                     drawerContent = {

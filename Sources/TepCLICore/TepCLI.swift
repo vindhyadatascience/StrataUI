@@ -276,6 +276,13 @@ public struct TepCLI {
         let product = value(forFlag: "--product", in: arguments) ?? value(forFlag: "--scheme", in: arguments)
             ?? androidProject?.product ?? "TepApp"
         let appName = value(forFlag: "--app-name", in: arguments) ?? product
+        let givenBuildNumber = value(forFlag: "--build-number", in: arguments)
+        let buildNumber = givenBuildNumber.flatMap { Int($0) }
+        // Google Play's limits.
+        if let givenBuildNumber, !(1...2_100_000_000).contains(buildNumber ?? 0) {
+            writeErr("error: --build-number takes a whole number from 1 to 2100000000, not '\(givenBuildNumber)'")
+            return 2
+        }
         let options = TepPackageOptions(
             targetOS: targetOS,
             arch: arch,
@@ -302,6 +309,8 @@ public struct TepCLI {
             androidSigning: value(forFlag: "--keystore", in: arguments).map {
                 .keystore(path: $0, alias: value(forFlag: "--key-alias", in: arguments) ?? "upload")
             },
+            buildNumber: buildNumber,
+            isVersionGiven: value(forFlag: "--version", in: arguments) != nil,
             dryRun: arguments.contains("--dry-run")
         )
 
@@ -529,6 +538,7 @@ public struct TepCLI {
                                Flags: --arch <arm64|x86_64|universal>
                                       --format <app|dmg|ipa|apk|aab|deb|appimage|flatpak|nsis|zip>
                                       --product <name> --app-name <Name> --bundle-id <id>
+                                      --version <1.2.0> --build-number <n>
                                       --project <android-gradle-dir> --out <dir>
                                       --keystore <file> --key-alias <name> (Android; passwords in
                                       TEPUI_KEYSTORE_PASSWORD and TEPUI_KEY_PASSWORD)

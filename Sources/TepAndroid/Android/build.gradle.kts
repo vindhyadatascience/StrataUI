@@ -1,5 +1,5 @@
 plugins {
-    id("com.android.library") version "8.7.3"
+    id("com.android.library") version "8.13.2"
     id("org.jetbrains.kotlin.android") version "2.1.0"
     id("org.jetbrains.kotlin.plugin.compose") version "2.1.0"
 }
@@ -9,7 +9,7 @@ version = "0.1.0"
 
 android {
     namespace = "dev.tepui.android"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 28

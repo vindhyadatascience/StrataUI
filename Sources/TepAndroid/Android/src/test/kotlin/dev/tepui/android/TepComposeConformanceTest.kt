@@ -2101,4 +2101,39 @@ class TepComposeConformanceTest {
         assertEquals("nothing moves when it arrives", top, rowBounds(100).top.value, 0.5f)
         assertTrue(top >= 150f)
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun backClosesTheSidebarBeforeAnythingElse() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "navigationSplitView" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Sidebar" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "navigationStack", "navigationTitle": "Detail", "canGoBack": true } },
+                { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Content" } },
+                { "op": "setChildren", "handle": 3, "children": [4] },
+                { "op": "setChildren", "handle": 1, "children": [2, 3] },
+                { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        var dispatcher: androidx.activity.OnBackPressedDispatcher? = null
+        composeRule.setContent {
+            dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = bridge) }
+        }
+        fun back() {
+            composeRule.runOnUiThread { dispatcher!!.onBackPressed() }
+            composeRule.waitForIdle()
+        }
+        val closedAt = composeRule.onNodeWithText("Sidebar").getUnclippedBoundsInRoot().left.value
+        composeRule.onNodeWithContentDescription("Open sidebar").performClick()
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onNodeWithText("Sidebar").getUnclippedBoundsInRoot().left.value >= 0f)
+        back()
+        assertEquals(closedAt, composeRule.onNodeWithText("Sidebar").getUnclippedBoundsInRoot().left.value, 0.5f)
+        assertEquals("the page stays", emptyList<Long>(), bridge.clicks)
+        back()
+        assertEquals("then the page goes back", listOf(3L), bridge.clicks)
+    }
 }

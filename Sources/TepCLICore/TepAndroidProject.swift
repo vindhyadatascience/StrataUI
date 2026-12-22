@@ -8,7 +8,9 @@ public struct TepAndroidProject: Equatable, Sendable {
     public let product: String?
 
     /// The Gradle version for projects with a wrapper of ours: one the Android plugin works with.
-    static let gradleVersion = "8.10.2"
+    static let gradleVersion = "8.13"
+    /// The first Android Gradle plugin releases that know Android 16, which Google Play requires, need it.
+    static let androidPluginVersion = "8.13.2"
 
     public init(directory: String) {
         self.directory = directory
@@ -58,6 +60,14 @@ public struct TepAndroidProject: Equatable, Sendable {
         in directory: String, environment: [String: String], runner: any TepCommandRunner, log: (String) -> Void
     ) throws {
         let fm = FileManager.default
+        if let build = try? String(contentsOfFile: path(directory, "app/build.gradle.kts"), encoding: .utf8),
+           build.contains("id(\"com.android.application\") version \"8.7.3\"") {
+            log("""
+                note: \(directory) was made by an older TepUI. In app/build.gradle.kts set the version of \
+                com.android.application to \(androidPluginVersion), and compileSdk and targetSdk to 36; in \
+                gradle/wrapper/gradle-wrapper.properties set Gradle to \(gradleVersion).
+                """)
+        }
         guard gradleExecutable(for: directory) != "gradle", !fm.fileExists(atPath: path(directory, "gradlew")) else { return }
         log("==> Setting up Gradle \(gradleVersion) for \(directory)")
         // In a folder of its own: the installed Gradle may be too new to load the project.
@@ -196,21 +206,24 @@ public struct TepAndroidProject: Equatable, Sendable {
         """
         let build = """
         plugins {
-            id("com.android.application") version "8.7.3"
+            id("com.android.application") version "\(androidPluginVersion)"
             id("org.jetbrains.kotlin.android") version "2.1.0"
         }
 
         android {
             namespace = "\(id)"
-            compileSdk = 35
+            compileSdk = 36
 
             defaultConfig {
                 applicationId = "\(id)"
                 minSdk = 28
-                targetSdk = 35
-                versionCode = 1
-                versionName = "1.0"
+                targetSdk = 36
+                // `tepui package --build-number --version` give these. Google Play wants a higher code each time.
+                versionCode = providers.gradleProperty("tepui.versionCode").orNull?.toInt() ?: 1
+                versionName = providers.gradleProperty("tepui.versionName").orNull ?: "1.0"
                 ndk {
+                    // Names in the crash reports of Google Play. They are not part of the download.
+                    debugSymbolLevel = "SYMBOL_TABLE"
                     // Those that `tepui` has just built.
                     abiFilters += providers.gradleProperty("tepuiAbis").orNull?.split(",") ?: listOf("arm64-v8a", "x86_64")
                 }

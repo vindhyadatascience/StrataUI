@@ -70,6 +70,10 @@ public struct TepPackageOptions: Equatable, Sendable {
     public var windowsTimestampURL: String
     public var prebuiltSwiftDLL: String?
     public var androidSigning: TepAndroidSigning?
+    /// What stores and installers tell releases apart by: Android's version code, and `CFBundleVersion`.
+    public var buildNumber: Int?
+    /// Whether `version` was asked for; else an Android project's own applies.
+    public var isVersionGiven: Bool
     public var dryRun: Bool
 
     public init(
@@ -96,6 +100,8 @@ public struct TepPackageOptions: Equatable, Sendable {
         windowsTimestampURL: String = "http://timestamp.digicert.com",
         prebuiltSwiftDLL: String? = nil,
         androidSigning: TepAndroidSigning? = nil,
+        buildNumber: Int? = nil,
+        isVersionGiven: Bool = false,
         dryRun: Bool = false
     ) {
         self.targetOS = targetOS
@@ -121,6 +127,8 @@ public struct TepPackageOptions: Equatable, Sendable {
         self.windowsTimestampURL = windowsTimestampURL
         self.prebuiltSwiftDLL = prebuiltSwiftDLL
         self.androidSigning = androidSigning
+        self.buildNumber = buildNumber
+        self.isVersionGiven = isVersionGiven
         self.dryRun = dryRun
     }
 }
@@ -262,7 +270,7 @@ public enum TepPackagePlanner {
             <key>CFBundleShortVersionString</key>
             <string>\(options.version)</string>
             <key>CFBundleVersion</key>
-            <string>1</string>\(iconPlistEntry)
+            <string>\(options.buildNumber ?? 1)</string>\(iconPlistEntry)
             <key>LSMinimumSystemVersion</key>
             <string>14.0</string>
             <key>NSHighResolutionCapable</key>
@@ -471,7 +479,9 @@ public enum TepPackagePlanner {
             arguments: [
                 "--no-daemon", "--console=plain", "-p", projectDir, "-PtepuiAbis=\(abiList)",
                 "-PtepuiCheckout=\(checkout)",
-            ] + (isRelease ? options.androidSigning?.gradleArguments ?? [] : []) + [gradleTask],
+            ] + (options.isVersionGiven ? ["-Ptepui.versionName=\(options.version)"] : [])
+                + (options.buildNumber.map { ["-Ptepui.versionCode=\($0)"] } ?? [])
+                + (isRelease ? options.androidSigning?.gradleArguments ?? [] : []) + [gradleTask],
             description: "Assemble Android \(options.format.rawValue.uppercased()) via Gradle (\(gradleTask))"
         ))
 

@@ -306,6 +306,22 @@ struct TepCLITests {
         let joined = out.joined(separator: "\n")
         #expect(joined.contains("aarch64-unknown-linux-android28"))
         #expect(joined.contains("x86_64-unknown-linux-android28"))
+        #expect(!joined.contains("-Ptepui.version"), "the project's own version applies")
+
+        // 6. Google Play tells uploads apart by the build number.
+        func package(_ flags: String...) -> (code: Int32, out: String) {
+            var out: [String] = []
+            let cli = TepCLI(host: macHost, runner: runner, writeOut: { out.append($0) }, writeErr: { _ in })
+            let arguments = ["package", "--target", "android", "--project", "Examples/AndroidDemo", "--dry-run"]
+            return (cli.run(arguments: arguments + flags), out.joined(separator: "\n"))
+        }
+        let release = package("--version", "1.2.0", "--build-number", "12")
+        #expect(release.code == 0)
+        #expect(release.out.contains("-Ptepui.versionName=1.2.0") && release.out.contains("-Ptepui.versionCode=12"))
+        #expect(package("--build-number", "1.2").code == 2)
+        #expect(package("--build-number", "0").code == 2)
+        let project = TepAndroidProject.files(name: "App", product: "AppBridge", bundleID: "com.example.app", root: "/tmp", tepuiPath: nil)
+        #expect(project.contains { $0.path.hasSuffix("app/build.gradle.kts") && $0.contents.contains("targetSdk = 36") })
     }
 
     @Test("Windows Swift SE-0387 v4 SDK generator writes valid dual-arch artifactbundle (x86_64 + arm64)")

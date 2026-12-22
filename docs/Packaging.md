@@ -153,34 +153,33 @@ When using curated `swift-winrt` projections generated via [Tools/winui-projecti
 
 ---
 
-## 4. Android Packaging (Jetpack Compose Material 3 + NDK)
+## 4. Android Packaging
 
-The helper script [Packaging/android/build-android-libs.sh](../Packaging/android/build-android-libs.sh) automates cross-compiling your Swift target with the official Swift 6.4 Android SDK, staging Swift runtime `.so` libraries into `Sources/TepAndroid/Android/src/main/jniLibs/<abi>/`, and building the Android AAR via Gradle.
+`tepui init` makes an Android app in the package's `Android` folder; `tepui add android` adds one to an existing package. It needs a Swift toolchain with its Android SDK (`tepui sdk`), the Android SDK with an NDK (r27 or later), and a JDK (17 or later). `tepui doctor` looks for them.
+
+### Google Play
 
 ```bash
-# Prerequisites:
-# 1. Swift 6.4.4 toolchain + Android Swift SDK installed (`swift sdk list`)
-# 2. ANDROID_NDK_HOME pointing to Android NDK r27+
+# Once: the upload key. Keep the file and its password safe, and out of the repository.
+keytool -genkeypair -keystore upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000
 
-./Packaging/android/build-android-libs.sh \
-    --product TepAndroid \
-    --abis arm64-v8a \
-    --configuration release
+read -rs TEPUI_KEYSTORE_PASSWORD && export TEPUI_KEYSTORE_PASSWORD
+tepui package --target android --arch universal --format aab \
+  --version 1.2.0 --build-number 12 --keystore upload.jks --key-alias upload
 ```
 
-### Integrating into Your Android App (APK / AAB)
+- **Build number:** Google Play takes each number once, and each has to be higher than the last. Without `--build-number` and `--version` the project's own `versionCode` and `versionName` apply.
+- **Requirements:** apps target Android 16 (API 36) and run on Android 9 and later. All libraries work with 16 KB memory pages.
+- **Size:** an app bundle gives a device only the libraries for its processor. Most of the size is Foundation, and most of that is the data for languages and regions (ICU).
+- **Crash reports:** the bundle has the names of native functions, which Google Play uses in its reports.
 
-1. Include `Sources/TepAndroid/Android` as a Gradle module (or publish the assembled `.aar` from `Sources/TepAndroid/Android/build/outputs/aar/`).
-2. Ensure your app's `build.gradle.kts` enables Compose Material 3 and bundles the `jniLibs/<abi>/` directory containing:
-   - Your Swift app shared library (`lib<AppName>.so`, exporting `tepui_android_*`)
-   - The Swift Android runtime `.so` libraries from the Swift Android SDK (`libswiftCore.so`, `libswift_Concurrency.so`, `libFoundationEssentials.so`, `libdispatch.so`, `libc++_shared.so`, etc.)
-   - `libtepui_jni.so` (automatically compiled by CMake from `Sources/TepAndroid/Android/src/main/cpp/tepui_jni.c`)
-3. Mount `TepComposeHost(store, bridge)` inside your `ComponentActivity` (or incrementally inside a single tab/destination of an existing Skip or Kotlin/Compose app).
+A project made by an older TepUI needs `com.android.application` 8.13.2, `compileSdk` and `targetSdk` 36, and Gradle 8.13.
 
-### Release Size & ABI Tips
+### In an existing Kotlin app
 
-- Build **Android App Bundles (`.aab`)** (`./gradlew bundleRelease`) so Google Play delivers only the user's device ABI (`arm64-v8a` vs `x86_64`) instead of shipping fat APKs.
-- Strip debug symbols from Swift release `.so` binaries using `$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/*/bin/llvm-strip --strip-unneeded`.
+1. Add TepUI's Android library to the app's `settings.gradle.kts`: `includeBuild("<TepUI>/Sources/TepAndroid/Android")`, and to the app module: `implementation("dev.tepui:tepui-android:0.1.0")`.
+2. Build with `tepui package --target android --project <Gradle project> --product <library>`. It puts the Swift library, the Swift runtime libraries it needs and the resources into the `app` module, then runs Gradle.
+3. Start a screen that extends `TepActivity`, or show `TepComposeHost(store, bridge)` inside a screen of your own.
 
 ---
 
