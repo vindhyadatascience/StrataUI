@@ -1138,6 +1138,26 @@ public struct TepAccessibilityDemoView: View {
             Text("Volume")
                 .accessibilityValue("\(volume) percent")
             Button("Louder") { volume += 10 }
+            HStack(spacing: 8) {
+                Button {} label: {
+                    HStack {
+                        Image(systemName: "doc")
+                        VStack(alignment: .leading) {
+                            Text("Report")
+                            Text("\(volume) pages")
+                            Text("decorative").accessibilityHidden(true)
+                        }
+                    }
+                }
+                Button {} label: { HStack { Text("X mark") } }
+                    .accessibilityLabel("Remove report")
+                Menu {
+                    Button("Newest") {}
+                    Button("Oldest") {}
+                } label: {
+                    HStack { Text("Sort") }
+                }
+            }
             Image(systemName: "star")
                 .accessibilityHidden(true)
             VStack(alignment: .leading) {

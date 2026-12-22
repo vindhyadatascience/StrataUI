@@ -837,6 +837,16 @@ public static class Scenarios
         ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "60 percent",
             "a11y.value: the value should update with state (60 percent)");
 
+        // a11y.button-name: a button whose label is views is named by their text, and the name follows state.
+        string[] Names() => ctx.TepElements().OfType<Control>().Where(c => c is Button or DropDownButton).Select(c => Peer(c)?.GetName() ?? "").ToArray();
+        var names = Names();
+        ctx.Expect(names.Contains("Report, 60 pages"), $"a11y.button-name: an icon and two texts should read 'Report, 60 pages' (names: {string.Join(" | ", names)})");
+        ctx.Expect(names.Contains("Remove report") && !names.Contains("X mark"), "a11y.button-name: an .accessibilityLabel should win over the label's text");
+        ctx.Expect(names.Contains("Sort"), $"a11y.button-name: a menu should be named by its label, not its items (names: {string.Join(" | ", names)})");
+        await ctx.InvokeButtonAsync("Louder");
+        await Task.Delay(300);
+        ctx.Expect(Names().Contains("Report, 70 pages"), "a11y.button-name: the name should follow the label's text");
+
         // a11y.hidden: hidden views and everything inside them are not exposed; others are.
         var star = ctx.TepElements().OfType<FontIcon>().FirstOrDefault();
         ctx.Expect(star is not null && !Exposed(star), "a11y.hidden: the hidden star image should not be exposed");
