@@ -125,7 +125,7 @@ Inject the real Keychain implementation on Apple, Android Keystore implementatio
 
 ### C-ABI Entry Points (`MyAppBridge`)
 
-Android (`TepAndroid`) and Windows (`TepWinUI`) host apps load a single dynamic library and invoke a `@_cdecl` session factory:
+Android (`TepAndroid`) and Windows (`TepWinUI`) host apps load a single dynamic library and invoke a `@_cdecl` session factory. Keep the `App` struct public in the shared UI library (`MyAppUI`), so that every platform starts from it; `@main` stays in the Apple and Linux executable, which calls `MyApp.main()`:
 
 ```swift
 #if os(Android)
@@ -136,9 +136,7 @@ import MyAppUI
 @_cdecl("tepui_app_create_android_session")
 public func tepui_app_create_android_session() -> UInt64 {
     TepUIThread.withUIThread {
-        TepAndroidSessionRegistry.shared.createSession {
-            ContentView()
-        }
+        TepAndroidSessionRegistry.shared.createAppSession(MyApp())
     } ?? 0
 }
 #elseif os(Windows)
@@ -149,9 +147,7 @@ import MyAppUI
 @_cdecl("tepui_app_create_winui_session")
 public func tepui_app_create_winui_session() -> UInt64 {
     TepUIThread.withUIThread {
-        TepWinUISessionRegistry.shared.createSession {
-            ContentView()
-        }
+        TepWinUISessionRegistry.shared.createAppSession(MyApp())
     } ?? 0
 }
 #endif

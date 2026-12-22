@@ -142,7 +142,7 @@ Set it where the app starts:
 | Platform | Where |
 | --- | --- |
 | Apple, Linux | in your `App`: `ContentView().environment(\.locationProvider, CoreLocationProvider())` |
-| Android, Windows | on the root view inside `createSession { … }`, in the bridge target |
+| Android, Windows | in your `App` too, if the bridge target starts from it with `createAppSession(MyApp())`; otherwise on the root view inside `createSession { … }` |
 
 How an adapter reaches the system:
 
@@ -250,8 +250,8 @@ if the class is based on `NSObject` or `UIResponder`. TepUI creates it once and 
 | becoming active, resigning, entering the background and foreground, for the app and its scene | Linux and Android |
 | `applicationWillTerminate` | Linux |
 
-On Android and Windows the delegate belongs to the session of the whole app. `tepui init` starts from `ContentView()`; change
-that to `TepAndroidSessionRegistry.shared.createAppSession(MyApp())` and `TepWinUISessionRegistry.shared.createAppSession(MyApp())`.
+On Android and Windows, start from the `App` for this, as `tepui init` does: `createAppSession(MyApp())` rather than
+`createSession { ContentView() }`, which shows only that view.
 
 `registerForRemoteNotifications()` reports a failure to the delegate, as there is no push service behind it. Quick actions,
 background fetches and `applicationShouldTerminate` aren't called. Changing the app's icon throws an error.

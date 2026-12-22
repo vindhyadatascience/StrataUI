@@ -413,7 +413,7 @@ public struct TepAndroidProject: Equatable, Sendable {
                     @_cdecl("tepui_app_create_android_session")
                     public func tepui_app_create_android_session() -> UInt64 {
                         TepUIThread.withUIThread {
-                            TepAndroidSessionRegistry.shared.createSession { ContentView() }
+                            TepAndroidSessionRegistry.shared.createAppSession(MyApp())
                         } ?? 0
                     }
                     #endif

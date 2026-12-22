@@ -285,7 +285,7 @@ xvfb-run -a swift test
    @_cdecl("my_app_create_session")
    public func my_app_create_session() -> UInt64 {
        TepUIThread.withUIThread {
-           TepWinUISessionRegistry.shared.createSession { MyRootView() }
+           TepWinUISessionRegistry.shared.createAppSession(MyApp())  // or createSession { MyRootView() }
        } ?? 0
    }
    ```
