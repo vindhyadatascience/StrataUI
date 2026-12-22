@@ -794,6 +794,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var geometryTickIDs: [WidgetHandle: guint] = [:]
     private var lazyGroups: [UInt64: LazyGroup] = [:]
     private var tableBodies: [WidgetHandle: TableBody] = [:]
+    private var appliedFocus: [WidgetHandle: Bool] = [:]
     private var positionTickIDs: [WidgetHandle: guint] = [:]
     private var lastDropdownOptions: [WidgetHandle: [String]] = [:]
     private var pickerKinds: [WidgetHandle: String] = [:]
@@ -987,6 +988,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let groups = tableColumnSizeGroups.removeValue(forKey: handle) {
             for sg in groups { tepui_size_group_unref(sg) }
         }
+        appliedFocus.removeValue(forKey: handle)
         if let body = tableBodies.removeValue(forKey: handle) {
             tepui_lazy_unwatch(body.rows)
             for widget in [body.above, body.below, body.scroller] { tepui_unref_widget(widget) }
@@ -2164,6 +2166,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
         nativePointers[handle].map { Int(tepui_test_unmap_count($0)) } ?? 0
     }
 
+    /// How many frames the widget's window has drawn.
+    public func liveFrameCount(of handle: WidgetHandle) -> Int {
+        Int(tepui_test_frame_count(nativePointers[handle]))
+    }
+
+    public func liveSelectionLength(in handle: WidgetHandle) -> Int {
+        Int(tepui_test_selection_length(nativePointers[handle]))
+    }
+
     /// Whether the widgets follow one another in the window.
     public func liveIsInOrder(_ handles: [WidgetHandle]) -> Bool {
         zip(handles, handles.dropFirst()).allSatisfy { tepui_test_precedes(nativePointers[$0], nativePointers[$1]) != 0 }
@@ -3234,6 +3245,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
     #endif
 
     private func handleNativeFocusChange(_ handle: WidgetHandle, isFocused: Bool) {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        if appliedFocus[handle] != nil { appliedFocus[handle] = isFocused }
+        #endif
         guard !isApplyingProperties else { return }
         focusHandlers[handle]?(isFocused)
     }
@@ -5555,8 +5569,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
 
         gtk_widget_set_sensitive(ptr, (props.isDisabled ?? false) ? 0 : 1)
-        if props.isFocused == true {
-            gtk_widget_grab_focus(ptr)
+        // Only when the app changes it: until then the user may move the focus.
+        if props.isFocused != appliedFocus[handle] {
+            appliedFocus[handle] = props.isFocused
+            if let isFocused = props.isFocused { tepui_widget_set_focused(ptr, isFocused ? 1 : 0) }
         }
         if let opacity = props.opacity {
             gtk_widget_set_opacity(ptr, opacity)

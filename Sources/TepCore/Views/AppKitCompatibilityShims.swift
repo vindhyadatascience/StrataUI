@@ -704,7 +704,12 @@ public final class NSPasteboard {
 
     public func string(forType dataType: PasteboardType) -> String? {
         if dataType == .string {
-            if let live = InMemoryClipboard.shared.getString(), !live.isEmpty {
+            #if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
+            let current = InMemoryClipboard.shared.getString()
+            #else
+            let current = UIPasteboard.general.string
+            #endif
+            if let live = current, !live.isEmpty {
                 return live
             }
         }

@@ -3053,6 +3053,71 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: focus set by the app, and a window that rests while its geometry is watched")
+    func focusStateAndIdleFrames() async throws {
+        final class Model: ObservableObject { @Published var text = "abc"; @Published var size = CGSize.zero }
+        struct Screen: View {
+            @ObservedObject var model: Model
+            @FocusState var isFocused: Bool
+            var body: some View {
+                VStack {
+                    TextField("Name", text: $model.text).focused($isFocused)
+                    TextField("Other", text: .constant(""))
+                    Button("Leave") { isFocused = false }
+                    GeometryReader { proxy in Text("G").onAppear {}.frame(width: proxy.frame(in: .global).minX + 20) }
+                }
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { model.size = $0 }
+                .onAppear { isFocused = true }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let model = Model()
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Screen(model: model))
+        func all(_ kind: WidgetKind, in node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            return (node.lastDescriptor?.kind == kind ? [node.widgetHandle].compactMap { $0 } : [])
+                + node.children.flatMap { all(kind, in: $0) }
+        }
+        let fields = all(.textField, in: reconciler.rootNode)
+        let leave = try #require(all(.button, in: reconciler.rootNode).first)
+        @MainActor func settle(_ rounds: Int = 10) async {
+            for _ in 0..<rounds {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        await backend.withLiveTestWindow(width: 400, height: 300) {
+            await settle()
+            #expect(model.size.width > 0)
+            #expect(backend.liveFocusedPosition(in: fields[0]) != nil)
+            // Typing updates the field; its text must not get selected, or the next key replaces it.
+            backend.focusLiveText(fields[0], at: 3)
+            model.text = "abcd"
+            await settle(3)
+            #expect(backend.liveSelectionLength(in: fields[0]) == 0)
+            // The user moves on, and updates leave the focus there.
+            backend.focusLiveText(fields[1], at: 0)
+            await settle(3)
+            model.text = "abcde"
+            await settle(3)
+            #expect(backend.liveFocusedPosition(in: fields[1]) != nil)
+            backend.focusLiveText(fields[0], at: 0)
+            await settle(3)
+            backend.emitNativeClick(for: leave)
+            await settle(3)
+            #expect(backend.liveFocusedPosition(in: fields[0]) == nil)
+
+            await settle(30)
+            let frames = backend.liveFrameCount(of: fields[0])
+            await settle(30)
+            #expect(backend.liveFrameCount(of: fields[0]) - frames <= 5)
+        }
+    }
+
     @Test("Heights of rows that are not built")
     func lazyRowHeights() {
         var heights = LazyRowHeights(total: 100, width: 300, estimate: 50)

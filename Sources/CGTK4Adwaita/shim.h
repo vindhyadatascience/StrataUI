@@ -2862,6 +2862,40 @@ static inline gboolean tepui_picture_set_from_bytes(GtkWidget *pic, const unsign
     return TRUE;
 }
 
+/// The highest scale of any monitor: an image is loaded once, and may be shown on each.
+static inline int tepui_display_scale(void) {
+    GdkDisplay *display = gdk_display_get_default();
+    GListModel *monitors = display ? gdk_display_get_monitors(display) : NULL;
+    int scale = 1;
+    for (guint i = 0; monitors && i < g_list_model_get_n_items(monitors); i++) {
+        GdkMonitor *monitor = (GdkMonitor *)g_list_model_get_item(monitors, i);
+        scale = MAX(scale, gdk_monitor_get_scale_factor(monitor));
+        g_object_unref(monitor);
+    }
+    return scale;
+}
+
+/// Shows pixels made for a display of this scale, at the size they have on one of scale 1.
+static inline gboolean tepui_picture_set_pixbuf(GtkWidget *pic, GdkPixbuf *pixbuf, int scale) {
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    GdkTexture *tex = gdk_texture_new_for_pixbuf(pixbuf);
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    if (!tex) return FALSE;
+    GdkPaintable *shown = NULL;
+    if (scale > 1) {
+        graphene_size_t size = GRAPHENE_SIZE_INIT(
+            (float)gdk_texture_get_width(tex) / scale, (float)gdk_texture_get_height(tex) / scale
+        );
+        GtkSnapshot *snapshot = gtk_snapshot_new();
+        gtk_snapshot_append_texture(snapshot, tex, &GRAPHENE_RECT_INIT(0, 0, size.width, size.height));
+        shown = gtk_snapshot_free_to_paintable(snapshot, &size);
+    }
+    gtk_picture_set_paintable(GTK_PICTURE(pic), shown ? shown : GDK_PAINTABLE(tex));
+    if (shown) g_object_unref(shown);
+    g_object_unref(tex);
+    return TRUE;
+}
+
 static inline gboolean tepui_picture_set_from_bytes_scaled(
     GtkWidget *pic,
     const unsigned char *data,
@@ -2878,10 +2912,11 @@ static inline gboolean tepui_picture_set_from_bytes_scaled(
         return tepui_picture_set_from_bytes(pic, data, length);
     }
     GError *err = NULL;
+    int scale = tepui_display_scale();
     GdkPixbuf *pixbuf = gdk_pixbuf_new_from_stream_at_scale(
         stream,
-        max_width > 0 ? max_width : -1,
-        max_height > 0 ? max_height : -1,
+        max_width > 0 ? max_width * scale : -1,
+        max_height > 0 ? max_height * scale : -1,
         TRUE,
         NULL,
         &err
@@ -2892,14 +2927,9 @@ static inline gboolean tepui_picture_set_from_bytes_scaled(
         return tepui_picture_set_from_bytes(pic, data, length);
     }
     if (!pixbuf) return FALSE;
-    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-    GdkTexture *tex = gdk_texture_new_for_pixbuf(pixbuf);
-    G_GNUC_END_IGNORE_DEPRECATIONS
+    gboolean is_set = tepui_picture_set_pixbuf(pic, pixbuf, scale);
     g_object_unref(pixbuf);
-    if (!tex) return FALSE;
-    gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(tex));
-    g_object_unref(tex);
-    return TRUE;
+    return is_set;
 }
 
 static inline gboolean tepui_picture_set_from_file(GtkWidget *pic, const char *path) {
@@ -2927,10 +2957,11 @@ static inline gboolean tepui_picture_set_from_file_scaled(
         return tepui_picture_set_from_file(pic, path);
     }
     GError *err = NULL;
+    int scale = tepui_display_scale();
     GdkPixbuf *pixbuf = gdk_pixbuf_new_from_file_at_scale(
         path,
-        max_width > 0 ? max_width : -1,
-        max_height > 0 ? max_height : -1,
+        max_width > 0 ? max_width * scale : -1,
+        max_height > 0 ? max_height * scale : -1,
         TRUE,
         &err
     );
@@ -2939,14 +2970,9 @@ static inline gboolean tepui_picture_set_from_file_scaled(
         return tepui_picture_set_from_file(pic, path);
     }
     if (!pixbuf) return FALSE;
-    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-    GdkTexture *tex = gdk_texture_new_for_pixbuf(pixbuf);
-    G_GNUC_END_IGNORE_DEPRECATIONS
+    gboolean is_set = tepui_picture_set_pixbuf(pic, pixbuf, scale);
     g_object_unref(pixbuf);
-    if (!tex) return FALSE;
-    gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(tex));
-    g_object_unref(tex);
-    return TRUE;
+    return is_set;
 }
 
 static inline void tepui_picture_set_content_fit(GtkWidget *pic, int fit_code) {
@@ -3343,58 +3369,105 @@ static inline void tepui_list_box_unselect(GtkWidget *lb) {
 
 // MARK: - Keyboard Shortcuts, Motion/Focus/Key/LongPress Controllers & Drag-and-Drop
 
+typedef struct {
+    tepui_void_fn fn;
+    void *ctx;
+    GtkWidget *widget;
+    char *accel;
+    /// The widget, or the button of the menu it is in: the items of a closed menu don't show.
+    GtkWidget *shown;
+    /// Where the controller is: on what shows, or the dialog around it, which keeps keys to itself.
+    GtkWidget *host;
+    GtkEventController *controller;
+} tepui_shortcut;
+
+/// Whether the shortcut may run: its view shows, and no dialog is in front of it.
+static inline gboolean tepui_shortcut_is_available(tepui_shortcut *s) {
+    if (!gtk_widget_is_sensitive(s->widget) || !gtk_widget_get_mapped(s->shown)) return FALSE;
+    GtkRoot *root = gtk_widget_get_root(s->shown);
+    AdwDialog *dialog = NULL;
+    if (ADW_IS_APPLICATION_WINDOW(root)) dialog = adw_application_window_get_visible_dialog(ADW_APPLICATION_WINDOW(root));
+    else if (ADW_IS_WINDOW(root)) dialog = adw_window_get_visible_dialog(ADW_WINDOW(root));
+    return !dialog || gtk_widget_is_ancestor(s->shown, GTK_WIDGET(dialog));
+}
+
 static inline gboolean tepui_on_shortcut_activated(GtkWidget *w, GVariant *args, gpointer user_data) {
     (void)w;
     (void)args;
-    tepui_void_closure *c = (tepui_void_closure *)user_data;
-    if (c && c->fn) {
-        c->fn(c->ctx);
-        return TRUE;
-    }
-    return FALSE;
+    tepui_shortcut *s = (tepui_shortcut *)user_data;
+    if (!tepui_shortcut_is_available(s)) return FALSE;
+    s->fn(s->ctx);
+    return TRUE;
 }
 
-static inline void tepui_free_void_destroy(gpointer data) {
-    free(data);
+static inline void tepui_shortcut_withdraw(tepui_shortcut *s) {
+    if (!s->host) return;
+    g_object_remove_weak_pointer(G_OBJECT(s->host), (gpointer *)&s->host);
+    gtk_widget_remove_controller(s->host, s->controller);
+    s->host = NULL;
+    s->controller = NULL;
+}
+
+static inline void tepui_shortcut_place(tepui_shortcut *s) {
+    tepui_shortcut_withdraw(s);
+    if (!gtk_widget_get_root(s->widget)) return;
+    s->shown = s->widget;
+    GtkWidget *popover;
+    while ((popover = gtk_widget_get_ancestor(s->shown, GTK_TYPE_POPOVER)) && gtk_widget_get_parent(popover)) {
+        s->shown = gtk_widget_get_parent(popover);
+    }
+    GtkWidget *dialog = gtk_widget_get_ancestor(s->shown, ADW_TYPE_DIALOG);
+    GtkWidget *host = dialog ? dialog : s->shown;
+    GtkShortcutTrigger *trigger = gtk_shortcut_trigger_parse_string(s->accel);
+    if (!trigger) return;
+    GtkShortcut *shortcut = gtk_shortcut_new(trigger, gtk_callback_action_new(tepui_on_shortcut_activated, s, NULL));
+    s->controller = gtk_shortcut_controller_new();
+    gtk_shortcut_controller_set_scope(GTK_SHORTCUT_CONTROLLER(s->controller), dialog ? GTK_SHORTCUT_SCOPE_LOCAL : GTK_SHORTCUT_SCOPE_GLOBAL);
+    gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(s->controller), shortcut);
+    gtk_widget_add_controller(host, s->controller);
+    s->host = host;
+    g_object_add_weak_pointer(G_OBJECT(host), (gpointer *)&s->host);
+}
+
+static inline void tepui_on_shortcut_root(GtkWidget *w, GParamSpec *spec, gpointer user_data) {
+    (void)w;
+    (void)spec;
+    tepui_shortcut_place((tepui_shortcut *)user_data);
+}
+
+static inline void tepui_shortcut_free(gpointer data) {
+    tepui_shortcut *s = (tepui_shortcut *)data;
+    tepui_shortcut_withdraw(s);
+    g_free(s->accel);
+    g_free(s);
 }
 
 static inline void tepui_detach_shortcut_controller(GtkWidget *w) {
-    if (!w) return;
-    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-shortcut-ctrl");
-    if (existing) {
-        gtk_widget_remove_controller(w, existing);
-        g_object_set_data(G_OBJECT(w), "tepui-shortcut-ctrl", NULL);
-        g_object_set_data(G_OBJECT(w), "tepui-shortcut-accel", NULL);
-    }
+    tepui_shortcut *s = w ? (tepui_shortcut *)g_object_get_data(G_OBJECT(w), "tepui-shortcut") : NULL;
+    if (!s) return;
+    g_signal_handlers_disconnect_by_data(w, s);
+    g_object_set_data(G_OBJECT(w), "tepui-shortcut", NULL);
 }
 
 static inline void tepui_attach_shortcut_controller(GtkWidget *w, const char *accel, tepui_void_fn fn, void *ctx) {
     if (!w) return;
+    tepui_shortcut *s = (tepui_shortcut *)g_object_get_data(G_OBJECT(w), "tepui-shortcut");
+    if (s && accel && fn == s->fn && ctx == s->ctx && g_strcmp0(accel, s->accel) == 0) return;
     tepui_detach_shortcut_controller(w);
     if (!accel || accel[0] == '\0' || !fn) return;
-    GtkShortcutTrigger *trigger = gtk_shortcut_trigger_parse_string(accel);
-    if (!trigger) return;
-    tepui_void_closure *c = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
-    if (!c) {
-        g_object_unref(trigger);
-        return;
-    }
-    c->fn = fn;
-    c->ctx = ctx;
-    GtkShortcutAction *action = gtk_callback_action_new(tepui_on_shortcut_activated, c, tepui_free_void_destroy);
-    GtkShortcut *shortcut = gtk_shortcut_new(trigger, action);
-    GtkEventController *ctrl = gtk_shortcut_controller_new();
-    gtk_shortcut_controller_set_scope(GTK_SHORTCUT_CONTROLLER(ctrl), GTK_SHORTCUT_SCOPE_MANAGED);
-    gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(ctrl), shortcut);
-    gtk_widget_add_controller(w, ctrl);
-    g_object_set_data(G_OBJECT(w), "tepui-shortcut-ctrl", ctrl);
-    g_object_set_data_full(G_OBJECT(w), "tepui-shortcut-accel", g_strdup(accel), g_free);
+    s = g_new0(tepui_shortcut, 1);
+    s->fn = fn;
+    s->ctx = ctx;
+    s->widget = w;
+    s->accel = g_strdup(accel);
+    g_object_set_data_full(G_OBJECT(w), "tepui-shortcut", s, tepui_shortcut_free);
+    g_signal_connect(w, "notify::root", G_CALLBACK(tepui_on_shortcut_root), s);
+    tepui_shortcut_place(s);
 }
 
 static inline const char *tepui_get_shortcut_accel(GtkWidget *w) {
-    if (!w) return "";
-    const char *s = (const char *)g_object_get_data(G_OBJECT(w), "tepui-shortcut-accel");
-    return s ? s : "";
+    tepui_shortcut *s = w ? (tepui_shortcut *)g_object_get_data(G_OBJECT(w), "tepui-shortcut") : NULL;
+    return s ? s->accel : "";
 }
 
 static inline void tepui_on_motion_at(GtkEventControllerMotion *ctrl, double x, double y, gpointer user_data) {
@@ -3488,6 +3561,29 @@ static inline void tepui_on_focus_leave(GtkEventControllerFocus *ctrl, gpointer 
         c->fn(c->ctx, FALSE);
         g_object_unref(ctrl);
     }
+}
+
+static inline gboolean tepui_widget_has_focus_within(GtkWidget *w) {
+    GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+    GtkWidget *focus = root ? gtk_root_get_focus(root) : NULL;
+    return focus && (focus == w || gtk_widget_is_ancestor(focus, w));
+}
+
+static inline void tepui_on_map_focus(GtkWidget *w, gpointer user_data) {
+    (void)user_data;
+    g_signal_handlers_disconnect_by_func(w, (gpointer)tepui_on_map_focus, NULL);
+    if (!tepui_widget_has_focus_within(w)) gtk_widget_grab_focus(w);
+}
+
+/// Focuses `w` now, or when it shows, or takes the focus away from it. A field that has the focus
+/// is left alone: focusing it again would select its text.
+static inline void tepui_widget_set_focused(GtkWidget *w, gboolean focused) {
+    if (!w) return;
+    g_signal_handlers_disconnect_by_func(w, (gpointer)tepui_on_map_focus, NULL);
+    if (focused == tepui_widget_has_focus_within(w)) return;
+    if (!focused) gtk_root_set_focus(gtk_widget_get_root(w), NULL);
+    else if (gtk_widget_get_mapped(w)) gtk_widget_grab_focus(w);
+    else g_signal_connect(w, "map", G_CALLBACK(tepui_on_map_focus), NULL);
 }
 
 static inline void tepui_detach_focus_controller(GtkWidget *w) {
@@ -4310,6 +4406,37 @@ static inline gboolean tepui_gtk_clipboard_set_text(const char *text) {
     if (!cb) return FALSE;
     gdk_clipboard_set_text(cb, text ? text : "");
     return TRUE;
+}
+
+typedef void (*tepui_clipboard_fn)(const char *text);
+
+static inline void tepui_on_clipboard_text(GObject *source, GAsyncResult *result, gpointer user_data) {
+    char *text = gdk_clipboard_read_text_finish(GDK_CLIPBOARD(source), result, NULL);
+    ((tepui_clipboard_fn)user_data)(text);
+    g_free(text);
+}
+
+static inline void tepui_on_clipboard_changed(GdkClipboard *clipboard, gpointer user_data) {
+    if (gdk_clipboard_is_local(clipboard)) return;
+    GdkContentFormats *formats = gdk_clipboard_get_formats(clipboard);
+    if (gdk_content_formats_contain_gtype(formats, G_TYPE_STRING) ||
+        gdk_content_formats_contain_mime_type(formats, "text/plain") ||
+        gdk_content_formats_contain_mime_type(formats, "text/plain;charset=utf-8")) {
+        gdk_clipboard_read_text_async(clipboard, NULL, tepui_on_clipboard_text, user_data);
+    } else {
+        ((tepui_clipboard_fn)user_data)(NULL);
+    }
+}
+
+/// Calls `fn` with the text that another app has on the clipboard, now and when that changes; with
+/// NULL if it is not text.
+static inline void tepui_clipboard_watch(tepui_clipboard_fn fn) {
+    GdkDisplay *display = gdk_display_get_default();
+    GdkClipboard *clipboard = display ? gdk_display_get_clipboard(display) : NULL;
+    if (!clipboard || g_object_get_data(G_OBJECT(clipboard), "tepui-watched")) return;
+    g_object_set_data(G_OBJECT(clipboard), "tepui-watched", GINT_TO_POINTER(1));
+    g_signal_connect(clipboard, "changed", G_CALLBACK(tepui_on_clipboard_changed), (gpointer)fn);
+    tepui_on_clipboard_changed(clipboard, (gpointer)fn);
 }
 
 typedef struct {
@@ -5638,72 +5765,89 @@ static inline void tepui_cairo_arc_dir(
 // 16. Geometry Observer & Custom Layout Positioning
 typedef void (*tepui_size_fn)(void *ctx, double width, double height);
 
+// Observers look after each frame the window draws anyway. (A tick callback would make it draw all
+// the time.)
 typedef struct {
     tepui_size_fn fn;
     void *ctx;
-    int last_w;
-    int last_h;
-} tepui_geometry_closure;
+    GtkWidget *widget;
+    GdkFrameClock *clock;
+    gboolean is_position;
+    gboolean reported;
+    graphene_point_t last;
+} tepui_frame_observer;
 
-static inline gboolean tepui_on_geometry_tick(GtkWidget *widget, GdkFrameClock *clock, gpointer user_data) {
+static inline void tepui_on_frame_drawn(GdkFrameClock *clock, gpointer user_data) {
     (void)clock;
-    tepui_geometry_closure *c = (tepui_geometry_closure *)user_data;
-    if (!c || !c->fn || !widget) return G_SOURCE_REMOVE;
-    int w = gtk_widget_get_width(widget);
-    int h = gtk_widget_get_height(widget);
-    if ((w > 0 || h > 0) && (w != c->last_w || h != c->last_h)) {
-        c->last_w = w;
-        c->last_h = h;
-        c->fn(c->ctx, (double)w, (double)h);
+    tepui_frame_observer *o = (tepui_frame_observer *)user_data;
+    GtkWidget *w = o->widget;
+    graphene_point_t now;
+    if (o->is_position) {
+        GtkRoot *root = gtk_widget_get_root(w);
+        if (!root || !gtk_widget_compute_point(w, GTK_WIDGET(root), &GRAPHENE_POINT_INIT(0, 0), &now)) return;
+    } else {
+        now = GRAPHENE_POINT_INIT(gtk_widget_get_width(w), gtk_widget_get_height(w));
+        if (now.x <= 0 && now.y <= 0) return;
     }
-    return G_SOURCE_CONTINUE;
+    if (o->reported && graphene_point_near(&now, &o->last, 0.25f)) return;
+    o->reported = TRUE;
+    o->last = now;
+    o->fn(o->ctx, now.x, now.y); // may remove the observer
 }
 
-static inline guint tepui_widget_add_geometry_observer(GtkWidget *w, tepui_size_fn fn, void *ctx) {
+static inline void tepui_on_observed_unmap(GtkWidget *w, gpointer user_data) {
+    (void)w;
+    tepui_frame_observer *o = (tepui_frame_observer *)user_data;
+    if (!o->clock) return;
+    g_signal_handlers_disconnect_by_data(o->clock, o);
+    g_clear_object(&o->clock);
+}
+
+static inline void tepui_on_observed_map(GtkWidget *w, gpointer user_data) {
+    tepui_frame_observer *o = (tepui_frame_observer *)user_data;
+    tepui_on_observed_unmap(w, o);
+    GdkFrameClock *clock = gtk_widget_get_frame_clock(w);
+    if (!clock) return;
+    o->clock = (GdkFrameClock *)g_object_ref(clock);
+    g_signal_connect(clock, "after-paint", G_CALLBACK(tepui_on_frame_drawn), o);
+    gtk_widget_queue_draw(w);
+}
+
+static inline const char *tepui_frame_observer_key(guint id) {
+    return id == 1 ? "tepui-size-observer" : "tepui-position-observer";
+}
+
+static inline void tepui_widget_remove_geometry_observer(GtkWidget *w, guint id) {
+    tepui_frame_observer *o = w && id ? (tepui_frame_observer *)g_object_steal_data(G_OBJECT(w), tepui_frame_observer_key(id)) : NULL;
+    if (!o) return;
+    tepui_on_observed_unmap(w, o);
+    g_signal_handlers_disconnect_by_data(w, o);
+    g_free(o);
+}
+
+static inline guint tepui_frame_observer_add(GtkWidget *w, guint id, tepui_size_fn fn, void *ctx) {
     if (!w || !fn) return 0;
-    tepui_geometry_closure *c = (tepui_geometry_closure *)g_malloc0(sizeof(tepui_geometry_closure));
-    c->fn = fn;
-    c->ctx = ctx;
-    c->last_w = -1;
-    c->last_h = -1;
-    return gtk_widget_add_tick_callback(w, tepui_on_geometry_tick, c, g_free);
+    tepui_widget_remove_geometry_observer(w, id);
+    tepui_frame_observer *o = g_new0(tepui_frame_observer, 1);
+    o->fn = fn;
+    o->ctx = ctx;
+    o->widget = w;
+    o->is_position = id == 2;
+    g_object_set_data(G_OBJECT(w), tepui_frame_observer_key(id), o);
+    g_signal_connect(w, "map", G_CALLBACK(tepui_on_observed_map), o);
+    g_signal_connect(w, "unmap", G_CALLBACK(tepui_on_observed_unmap), o);
+    if (gtk_widget_get_mapped(w)) tepui_on_observed_map(w, o);
+    return id;
+}
+
+/// Calls `fn` with the widget's size, now and whenever it changes.
+static inline guint tepui_widget_add_geometry_observer(GtkWidget *w, tepui_size_fn fn, void *ctx) {
+    return tepui_frame_observer_add(w, 1, fn, ctx);
 }
 
 /// Calls `fn` with the widget's origin in its window, now and whenever it moves.
-typedef struct {
-    tepui_size_fn fn;
-    void *ctx;
-    gboolean reported;
-    graphene_point_t last;
-} tepui_position_closure;
-
-static inline gboolean tepui_on_position_tick(GtkWidget *widget, GdkFrameClock *clock, gpointer user_data) {
-    (void)clock;
-    tepui_position_closure *c = (tepui_position_closure *)user_data;
-    GtkRoot *root = gtk_widget_get_root(widget);
-    graphene_point_t point;
-    if (!root || !gtk_widget_get_mapped(widget) ||
-        !gtk_widget_compute_point(widget, GTK_WIDGET(root), &GRAPHENE_POINT_INIT(0, 0), &point)) return G_SOURCE_CONTINUE;
-    if (!c->reported || !graphene_point_near(&point, &c->last, 0.25f)) {
-        c->reported = TRUE;
-        c->last = point;
-        c->fn(c->ctx, point.x, point.y);
-    }
-    return G_SOURCE_CONTINUE;
-}
-
 static inline guint tepui_widget_add_position_observer(GtkWidget *w, tepui_size_fn fn, void *ctx) {
-    if (!w || !fn) return 0;
-    tepui_position_closure *c = (tepui_position_closure *)g_malloc0(sizeof(tepui_position_closure));
-    c->fn = fn;
-    c->ctx = ctx;
-    return gtk_widget_add_tick_callback(w, tepui_on_position_tick, c, g_free);
-}
-
-static inline void tepui_widget_remove_geometry_observer(GtkWidget *w, guint tick_id) {
-    if (w && tick_id != 0) {
-        gtk_widget_remove_tick_callback(w, tick_id);
-    }
+    return tepui_frame_observer_add(w, 2, fn, ctx);
 }
 
 static inline void tepui_widget_set_layout_position(GtkWidget *w, int x, int y) {
@@ -6016,6 +6160,19 @@ static inline void tepui_table_body_fit(GtkWidget *scroller, gboolean builds_all
     if (current != policy) gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_NEVER, policy);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroller), builds_all);
     gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroller), builds_all ? -1 : is_nested ? 400 : 120);
+}
+
+/// For tests: how many frames the widget's window has drawn.
+static inline gint64 tepui_test_frame_count(GtkWidget *w) {
+    GdkFrameClock *clock = w ? gtk_widget_get_frame_clock(w) : NULL;
+    return clock ? gdk_frame_clock_get_frame_counter(clock) : -1;
+}
+
+/// For tests: how many characters are selected in a text field.
+static inline int tepui_test_selection_length(GtkWidget *w) {
+    int start = 0, end = 0;
+    if (!GTK_IS_EDITABLE(w) || !gtk_editable_get_selection_bounds(GTK_EDITABLE(w), &start, &end)) return 0;
+    return end - start;
 }
 
 /// For tests: whether `a` comes before `b` in the widget tree.

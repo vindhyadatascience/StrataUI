@@ -350,7 +350,9 @@ public final class GTK4AppHost {
             initialEnv.viewportSize = CGSize(width: Double(self.defaultWidth), height: Double(self.defaultHeight))
             initialEnv.horizontalSizeClass = self.defaultWidth >= 600 ? .regular : .compact
             initialEnv.verticalSizeClass = self.defaultHeight >= 500 ? .regular : .compact
-            initialEnv.clipboard = GTK4Clipboard()
+            let clipboard = GTK4Clipboard()
+            clipboard.connectPasteboards()
+            initialEnv.clipboard = clipboard
             initialEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: window)
             TepPlatformURLOpener.handler = { url in
                 url.absoluteString.withCString { cURI in
@@ -599,21 +601,33 @@ public func tepui_gtk4_bootstrap_launcher() {
     }
 }
 
-/// Native GTK4 clipboard backed by `GdkClipboard` with an immediate local mirror for deterministic
-/// synchronous `getString()` reads (including under headless Xvfb).
+/// The system's clipboard. GTK reads it asynchronously, so its text is kept here, and up to date,
+/// for `getString()`.
 @MainActor
 public final class GTK4Clipboard: TepClipboard {
-    private var cached: String?
+    /// There is one clipboard, however many windows.
+    private static var text: String?
 
-    public init() {}
+    public init() {
+        tepui_clipboard_watch { raw in
+            let text = raw.map { String(cString: $0) }
+            MainActor.assumeIsolated { GTK4Clipboard.text = text }
+        }
+    }
+
+    /// Makes `UIPasteboard` and `NSPasteboard` use it too.
+    func connectPasteboards() {
+        UIPasteboard.general.onReadString = { self.getString() }
+        UIPasteboard.general.onWriteString = { self.setString($0 ?? "") }
+    }
 
     public func setString(_ value: String) {
-        cached = value
+        Self.text = value
         value.withCString { _ = tepui_gtk_clipboard_set_text($0) }
     }
 
     public func getString() -> String? {
-        cached
+        Self.text
     }
 }
 
