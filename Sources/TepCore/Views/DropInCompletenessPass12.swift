@@ -483,6 +483,40 @@ public extension View {
         return self
     }
 
+    func hoverEffectGroup() -> Self { self }
+
+    func importsItemProviders(
+        _ contentTypes: [UTType], onImport: @escaping ([NSItemProvider]) -> Bool
+    ) -> Self {
+        _ = (contentTypes, onImport)
+        _hasNoEffectYet()
+        return self
+    }
+
+    func exportsItemProviders(_ contentTypes: [UTType], onExport: @escaping () -> [NSItemProvider]) -> Self {
+        _ = (contentTypes, onExport)
+        _hasNoEffectYet()
+        return self
+    }
+
+    func navigationSubtitle<S: StringProtocol>(_ subtitle: S) -> Self {
+        _ = subtitle
+        _hasNoEffectYet()
+        return self
+    }
+
+    func navigationSubtitle(_ subtitle: Text) -> Self {
+        _ = subtitle
+        _hasNoEffectYet()
+        return self
+    }
+
+    func defaultScrollAnchor(_ anchor: UnitPoint?) -> Self {
+        _ = anchor
+        _hasNoEffectYet()
+        return self
+    }
+
     func pointerStyle(_ style: PointerStyle?) -> Self {
         _ = style
         _hasNoEffectYet()

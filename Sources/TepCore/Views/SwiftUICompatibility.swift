@@ -1367,6 +1367,10 @@ public extension View {
         }
     }
 
+    func scaleEffect(_ scale: CGSize, anchor: UnitPoint = .center) -> ModifierView<Self> {
+        scaleEffect(x: scale.width, y: scale.height, anchor: anchor)
+    }
+
     func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> ModifierView<Self> {
         ModifierView(content: self) { $0.scrollDismissesKeyboard = mode }
     }
@@ -2038,6 +2042,11 @@ public struct FocusedBinding<Value> {
             }
         }
     }
+
+    @MainActor
+    public var projectedValue: Binding<Value?> {
+        Binding(get: { wrappedValue }, set: { wrappedValue = $0 })
+    }
 }
 
 public enum ScenePhase: String, Comparable, Hashable, Sendable {
@@ -2159,31 +2168,6 @@ public protocol ButtonStyle {
 
     @ViewBuilder
     func makeBody(configuration: Self.Configuration) -> Self.Body
-}
-
-public struct PlainButtonStyle: ButtonStyle, Sendable {
-    nonisolated public init() {}
-    public func makeBody(configuration: Configuration) -> some View { configuration.label }
-}
-
-public struct BorderlessButtonStyle: ButtonStyle, Sendable {
-    nonisolated public init() {}
-    public func makeBody(configuration: Configuration) -> some View { configuration.label }
-}
-
-public struct BorderedButtonStyle: ButtonStyle, Sendable {
-    nonisolated public init() {}
-    public func makeBody(configuration: Configuration) -> some View { configuration.label }
-}
-
-public struct BorderedProminentButtonStyle: ButtonStyle, Sendable {
-    nonisolated public init() {}
-    public func makeBody(configuration: Configuration) -> some View { configuration.label }
-}
-
-public struct DefaultButtonStyle: ButtonStyle, Sendable {
-    nonisolated public init() {}
-    public func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
 public struct ToggleStyleConfiguration {
@@ -2761,15 +2745,8 @@ public protocol AXChartDescriptorRepresentable {
 public extension View {
     @_disfavoredOverload
     func buttonStyle<S: ButtonStyle>(_ style: S) -> ModifierView<Self> {
-        let custom: _CustomButtonStyle? = style is any _BuiltinControlStyle ? nil : _CustomButtonStyle(style)
-        let styleName: String = switch S.self {
-        case is PlainButtonStyle.Type: "plain"
-        case is BorderlessButtonStyle.Type: "borderless"
-        case is BorderedButtonStyle.Type: "bordered"
-        case is BorderedProminentButtonStyle.Type: "borderedProminent"
-        case is DefaultButtonStyle.Type: "automatic"
-        default: String(describing: S.self)
-        }
+        let styleName = String(describing: S.self)
+        let custom = _CustomButtonStyle(style)
         return ModifierView(content: self) {
             $0.buttonStyleName = styleName
             $0.customButtonStyle = custom

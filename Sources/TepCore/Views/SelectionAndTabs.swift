@@ -351,6 +351,37 @@ extension ForEach: _SelectionEntryProvider {
 
 // MARK: - Interactive TabView
 
+/// A `ViewBuilder` in which a `Tab`'s value has the type of the selection, so that it can be written
+/// `.home`. Views with a `.tag` are taken too.
+@resultBuilder
+public enum TabContentBuilder<TabValue: Hashable> {
+    public static func buildExpression<Content: View, LabelView: View>(
+        _ tab: Tab<TabValue, Content, LabelView>
+    ) -> Tab<TabValue, Content, LabelView> { tab }
+
+    @_disfavoredOverload
+    public static func buildExpression<Content: View>(_ content: Content) -> Content { content }
+
+    public static func buildBlock() -> EmptyView { EmptyView() }
+    public static func buildBlock<Content: View>(_ content: Content) -> Content { content }
+
+    public static func buildBlock<each Content: View>(_ content: repeat each Content) -> TupleView<repeat each Content> {
+        TupleView(repeat each content)
+    }
+
+    public static func buildOptional<Content: View>(_ content: Content?) -> OptionalView<Content> { OptionalView(content) }
+
+    public static func buildEither<TrueContent: View, FalseContent: View>(
+        first content: TrueContent
+    ) -> ConditionalView<TrueContent, FalseContent> { .first(content) }
+
+    public static func buildEither<TrueContent: View, FalseContent: View>(
+        second content: FalseContent
+    ) -> ConditionalView<TrueContent, FalseContent> { .second(content) }
+
+    public static func buildLimitedAvailability<Content: View>(_ content: Content) -> Content { content }
+}
+
 public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -360,7 +391,7 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
 
     nonisolated public init(
         selection: Binding<SelectionValue>?,
-        @ViewBuilder content: () -> Content
+        @TabContentBuilder<SelectionValue> content: () -> Content
     ) {
         self.selection = selection
         self.content = content()

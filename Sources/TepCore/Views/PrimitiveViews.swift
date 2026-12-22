@@ -213,12 +213,43 @@ public struct Button<LabelView: View>: _BuiltinView {
         self.customLabel = nil
     }
 
+    nonisolated init(
+        title: String?, systemImage: String?, role: ButtonRole?, action: @escaping @MainActor () -> Void, customLabel: LabelView?
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.role = role
+        self.action = action
+        self.customLabel = customLabel
+    }
+
+    private var labelForStyle: AnyView {
+        if let customLabel {
+            AnyView(customLabel)
+        } else if let systemImage {
+            AnyView(Label(title ?? "", systemImage: systemImage))
+        } else {
+            AnyView(Text(title ?? ""))
+        }
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if let style = environment.inheritedStyles.customPrimitiveButtonStyle {
+            // The style makes the button, usually from this one.
+            var styleEnvironment = environment
+            styleEnvironment.inheritedStyles.customPrimitiveButtonStyle = nil
+            styleEnvironment.inheritedStyles.buttonStyleName = nil
+            style.body(PrimitiveButtonStyleConfiguration(
+                role: role, label: .init(content: labelForStyle), title: title, systemImage: systemImage,
+                action: action, afterAction: environment.autoDismissOnButtonAction
+            ))._reconcile(into: node, reconciler: reconciler, environment: styleEnvironment, modifiers: modifiers)
+            return
+        }
         var props = WidgetProperties()
         props.title = title
         props.systemImage = systemImage
@@ -252,14 +283,7 @@ public struct Button<LabelView: View>: _BuiltinView {
             }
         }
         let styled = environment.inheritedStyles.customButtonStyle.map { style in
-            let label: AnyView = if let customLabel {
-                AnyView(customLabel)
-            } else if let systemImage {
-                AnyView(Label(title ?? "", systemImage: systemImage))
-            } else {
-                AnyView(Text(title ?? ""))
-            }
-            return style.body(ButtonStyleConfiguration(role: role, label: .init(content: label)))
+            style.body(ButtonStyleConfiguration(role: role, label: .init(content: labelForStyle)))
         }
         if styled != nil {
             // The style draws the button; the native one only takes the clicks, keys and focus.

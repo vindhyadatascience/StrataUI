@@ -6,6 +6,7 @@
 struct _InheritedStyles {
     var buttonStyleName: String?
     var customButtonStyle: _CustomButtonStyle?
+    var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
     var controlSize: ControlSize?
     var submitLabel: SubmitLabel?
     var isTextSelectable: Bool?
@@ -85,6 +86,7 @@ extension EnvironmentValues {
         if own.buttonStyleName != nil {
             inheritedStyles.buttonStyleName = own.buttonStyleName
             inheritedStyles.customButtonStyle = own.customButtonStyle
+            inheritedStyles.customPrimitiveButtonStyle = own.customPrimitiveButtonStyle
         }
         if own.toggleStyleName != nil {
             inheritedStyles.toggleStyleName = own.toggleStyleName

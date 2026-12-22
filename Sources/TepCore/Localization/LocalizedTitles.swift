@@ -341,6 +341,15 @@ public extension TableColumn {
         self.init(titleKey.stringValue, value: keyPath, content: content)
     }
 
+    nonisolated init<Value, Comparator: SortComparator, Content: View>(
+        _ titleKey: LocalizedStringKey,
+        value keyPath: KeyPath<RowValue, Value>,
+        comparator: Comparator,
+        @ViewBuilder content: @escaping @MainActor (RowValue) -> Content
+    ) where Comparator.Compared == Value {
+        self.init(titleKey.stringValue, value: keyPath, comparator: comparator, content: content)
+    }
+
     nonisolated init(
         _ titleKey: LocalizedStringKey,
         value keyPath: KeyPath<RowValue, String>
