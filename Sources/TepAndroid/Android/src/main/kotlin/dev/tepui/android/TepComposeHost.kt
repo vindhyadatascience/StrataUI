@@ -420,7 +420,9 @@ private fun TepRenderNode(
     LaunchedEffect(handle, isHovered) {
         if (isHovered) {
             hasDispatchedHover = true
-            bridge.onHoverChanged(handle, true)
+            // Continuous hover reports entering itself, with the place.
+            val isTracked = node.gestureKind == "hover" && node.doubleValue == 1.0
+            if (!isTracked) bridge.onHoverChanged(handle, true)
         } else if (hasDispatchedHover) {
             bridge.onHoverChanged(handle, false)
         }
@@ -3794,6 +3796,7 @@ private fun TepGroupNode(
             // Without a gesture, touches go to what is behind.
             !node.allowsHitTesting && node.gestureKind != "keyPress" -> modifier
             node.gestureKind == "tap" -> modifier.tepTap(handle, tapCount, bridge)
+            node.gestureKind == "hover" && node.doubleValue == 1.0 -> modifier.tepPointerTracking(handle, bridge)
             node.gestureKind == "drag" -> modifier.tepDrag(handle, node.doubleValue.toFloat(), bridge)
             node.gestureKind == "magnification" -> modifier.tepMagnification(handle, bridge)
             node.gestureKind == "longPress" -> modifier.combinedClickable(

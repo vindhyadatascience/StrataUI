@@ -158,7 +158,9 @@ public struct HoverModifierView<Content: View>: _BuiltinView {
     public var body: Never { fatalError() }
 
     let content: Content
-    let action: @MainActor (Bool) -> Void
+    /// Set for `.onContinuousHover`, which also hears where the pointer is, in this space.
+    var coordinateSpace: CoordinateSpace?
+    let action: @MainActor (Bool, CGPoint) -> Void
 
     func _reconcile(
         into node: ViewNode,
@@ -168,9 +170,15 @@ public struct HoverModifierView<Content: View>: _BuiltinView {
     ) {
         var props = WidgetProperties()
         props.gestureKind = "hover"
+        if coordinateSpace != nil { props.doubleValue = 1 }
         modifiers.applying(to: &props, environment: environment)
+        let space = coordinateSpace ?? .local
+        let source = node.positionSource(for: [space], environment: environment, props: &props)
 
-        let hoverAction = action
+        let action = action
+        let hoverAction: @MainActor (Bool) -> Void = { [weak reconciler] isHovering in
+            action(isHovering, (reconciler?.backend.eventLocation ?? .zero) + source.origin(in: space))
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),
@@ -364,16 +372,15 @@ public extension View {
     func onHover(
         perform action: @escaping @MainActor (Bool) -> Void
     ) -> HoverModifierView<Self> {
-        HoverModifierView(content: self, action: action)
+        HoverModifierView(content: self) { isHovering, _ in action(isHovering) }
     }
 
     func onContinuousHover(
         coordinateSpace: CoordinateSpace = .local,
         perform action: @escaping @MainActor (HoverPhase) -> Void
     ) -> HoverModifierView<Self> {
-        _ = coordinateSpace
-        return HoverModifierView(content: self) { hovering in
-            action(hovering ? .active(.zero) : .ended)
+        HoverModifierView(content: self, coordinateSpace: coordinateSpace) { isHovering, location in
+            action(isHovering ? .active(location) : .ended)
         }
     }
 

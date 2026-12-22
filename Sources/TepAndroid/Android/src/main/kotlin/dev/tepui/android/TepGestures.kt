@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
@@ -152,5 +153,20 @@ internal fun Modifier.tepMagnification(handle: Long, bridge: TepEventBridge): Mo
                 }
             } while (event.changes.any { it.pressed })
             if (hasBegun) bridge.onMagnification(handle, "ended", scale)
+        }
+    }
+
+/** `.onContinuousHover`: where a mouse or stylus over the view is. */
+internal fun Modifier.tepPointerTracking(handle: Long, bridge: TepEventBridge): Modifier =
+    pointerInput(handle) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull() ?: continue
+                val isHover = event.type == PointerEventType.Enter || event.type == PointerEventType.Move
+                if (isHover && !change.pressed) {
+                    bridge.onHoverAt(handle, (change.position.x / density).toDouble(), (change.position.y / density).toDouble())
+                }
+            }
         }
     }

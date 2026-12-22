@@ -2852,6 +2852,32 @@ struct GTK4LiveBackendTests {
         #expect(log.places == [CGPoint(x: 3, y: 4)])
     }
 
+    @Test("GTK4: only continuous hover hears the pointer move")
+    func pointerMotion() throws {
+        final class Log: @unchecked Sendable { var places: [CGPoint] = []; var hovers = 0 }
+        let log = Log()
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack {
+            Text("A").onContinuousHover { if case .active(let p) = $0 { log.places.append(p) } }
+            Text("B").onHover { _ in log.hovers += 1 }
+        })
+        func hosts(in node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            let own = node.lastDescriptor?.properties.gestureKind == "hover" ? [node.widgetHandle].compactMap { $0 } : []
+            return own + node.children.flatMap(hosts)
+        }
+        let hovered = hosts(in: reconciler.rootNode)
+        #expect(hovered.count == 2)
+        for host in hovered {
+            backend.emitNativePointerMotion(for: host, at: CGPoint(x: 5, y: 6))
+        }
+        #expect(log.places == [CGPoint(x: 5, y: 6)])
+        #expect(log.hovers == 0)
+    }
+
     @Test("GTK4: controlSize changes the height of buttons")
     func controlSizes() throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

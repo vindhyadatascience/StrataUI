@@ -12,7 +12,7 @@ struct GestureLocationTests {
         backend.reportsPositions = true
         let reconciler = Reconciler(backend: backend)
         reconciler.mount(view)
-        let host = try #require(backend.widgets.first { ["tap", "drag"].contains($0.value.descriptor.properties.gestureKind) }?.key)
+        let host = try #require(backend.widgets.first { ["tap", "drag", "hover"].contains($0.value.descriptor.properties.gestureKind) }?.key)
         return (reconciler, backend, host)
     }
 
@@ -111,5 +111,19 @@ struct GestureLocationTests {
         try backend.applyInboundEventJSON(Data(#"{"type":"click","handle":\#(host.rawValue),"x":7.5,"y":9}"#.utf8))
         #expect(log.values == ["7,9"])
         #expect(backend.eventLocation == nil)
+    }
+
+    @Test("Continuous hover says where the pointer is")
+    func hover() throws {
+        let log = Log()
+        let (reconciler, backend, host) = try mount(VStack { Text("A").onContinuousHover(coordinateSpace: .global) { phase in
+            if case .active(let p) = phase { log.values.append(text(p)) } else { log.values.append("ended") }
+        } })
+        backend.place(host, at: CGPoint(x: 10, y: 20))
+        backend.setHover(host, isHovering: true, at: CGPoint(x: 1, y: 2))
+        backend.setHover(host, isHovering: true, at: CGPoint(x: 3, y: 4))
+        backend.setHover(host, isHovering: false)
+        #expect(log.values == ["11,22", "13,24", "ended"])
+        reconciler.unmount()
     }
 }

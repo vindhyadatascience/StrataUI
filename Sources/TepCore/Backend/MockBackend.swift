@@ -215,7 +215,9 @@ public final class MockBackend: DesktopBackend {
         selectionHandlers[handle]?(index)
     }
 
-    public func setHover(_ handle: WidgetHandle, isHovering: Bool) {
+    public func setHover(_ handle: WidgetHandle, isHovering: Bool, at location: CGPoint? = nil) {
+        eventLocation = location
+        defer { eventLocation = nil }
         hoverHandlers[handle]?(isHovering)
     }
 

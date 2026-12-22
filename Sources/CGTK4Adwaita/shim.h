@@ -3076,14 +3076,30 @@ static inline const char *tepui_get_shortcut_accel(GtkWidget *w) {
     return s ? s : "";
 }
 
-static inline void tepui_on_motion_enter(GtkEventControllerMotion *ctrl, double x, double y, gpointer user_data) {
-    (void)x; (void)y;
+static inline void tepui_on_motion_at(GtkEventControllerMotion *ctrl, double x, double y, gpointer user_data) {
+    GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(ctrl));
+    if (w) tepui_widget_set_event_point(w, x, y);
     tepui_bool_closure *c = (tepui_bool_closure *)user_data;
     if (c && c->fn) {
         g_object_ref(ctrl);
         c->fn(c->ctx, TRUE);
         g_object_unref(ctrl);
     }
+}
+
+/// Only for a view that wants to know where the pointer is.
+static inline void tepui_on_motion_moved(GtkEventControllerMotion *ctrl, double x, double y, gpointer user_data) {
+    GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(ctrl));
+    if (w && g_object_get_data(G_OBJECT(w), "tepui-tracks-pointer")) tepui_on_motion_at(ctrl, x, y, user_data);
+}
+
+static inline void tepui_widget_set_tracks_pointer(GtkWidget *w, gboolean tracks) {
+    if (w) g_object_set_data(G_OBJECT(w), "tepui-tracks-pointer", GINT_TO_POINTER(tracks ? 1 : 0));
+}
+
+static inline void tepui_simulate_pointer_motion(GtkWidget *w, double x, double y) {
+    GtkEventController *ctrl = w ? (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-hover-ctrl") : NULL;
+    if (ctrl) g_signal_emit_by_name(G_OBJECT(ctrl), "motion", x, y);
 }
 
 static inline void tepui_on_motion_leave(GtkEventControllerMotion *ctrl, gpointer user_data) {
@@ -3128,7 +3144,8 @@ static inline void tepui_attach_hover_controller(GtkWidget *w, tepui_bool_fn fn,
     }
     c->fn = fn; c->ctx = ctx;
     g_object_set_data_full(G_OBJECT(ctrl), "tepui-closure", c, free);
-    g_signal_connect(G_OBJECT(ctrl), "enter", G_CALLBACK(tepui_on_motion_enter), c);
+    g_signal_connect(G_OBJECT(ctrl), "enter", G_CALLBACK(tepui_on_motion_at), c);
+    g_signal_connect(G_OBJECT(ctrl), "motion", G_CALLBACK(tepui_on_motion_moved), c);
     g_signal_connect(G_OBJECT(ctrl), "leave", G_CALLBACK(tepui_on_motion_leave), c);
     gtk_widget_add_controller(w, ctrl);
     g_object_set_data(G_OBJECT(w), "tepui-hover-ctrl", ctrl);

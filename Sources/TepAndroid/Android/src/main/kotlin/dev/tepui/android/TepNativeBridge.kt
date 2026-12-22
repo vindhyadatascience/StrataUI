@@ -20,6 +20,7 @@ interface TepEventBridge {
     fun onDrop(handle: Long, items: List<String>) {}
     fun onDropAt(handle: Long, items: List<String>, xDp: Double, yDp: Double) = onDrop(handle, items)
     fun onHoverChanged(handle: Long, isHovering: Boolean) {}
+    fun onHoverAt(handle: Long, xDp: Double, yDp: Double) {}
     fun onLongPress(handle: Long) {}
     fun onKeyPress(handle: Long, key: String, modifiers: Int = 0) {}
     fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {}
@@ -302,6 +303,12 @@ class TepJniBridge(
         val arr = JSONArray()
         items.forEach { arr.put(it) }
         sendEvent(JSONObject().put("type", "drop").put("handle", handle).put("textValues", arr))
+    }
+
+    override fun onHoverAt(handle: Long, xDp: Double, yDp: Double) {
+        sendEvent(
+            JSONObject().put("type", "hoverChanged").put("handle", handle).put("boolValue", true).put("x", xDp).put("y", yDp),
+        )
     }
 
     override fun onHoverChanged(handle: Long, isHovering: Boolean) {

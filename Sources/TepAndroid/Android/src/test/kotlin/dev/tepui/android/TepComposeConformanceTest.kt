@@ -16,6 +16,7 @@ import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import org.junit.Assert.assertFalse
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
@@ -120,6 +121,11 @@ class TepComposeConformanceTest {
         val positions = mutableMapOf<Long, Pair<Double, Double>>()
         val clickPlaces = mutableListOf<Triple<Long, Double, Double>>()
         val drags = mutableListOf<Pair<String, List<Double>>>()
+        val hoverPlaces = mutableListOf<Pair<Double, Double>>()
+
+        override fun onHoverAt(handle: Long, xDp: Double, yDp: Double) {
+            hoverPlaces += xDp to yDp
+        }
 
         override fun onClickAt(handle: Long, xDp: Double, yDp: Double) {
             clickPlaces += Triple(handle, xDp, yDp)
@@ -1948,5 +1954,18 @@ class TepComposeConformanceTest {
         composeRule.waitForIdle()
         println("drags ${bridge.drags.map { it.first }}")
         assertEquals(1, bridge.drags.count { it.first != "changed" })
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-xhdpi")
+    fun continuousHoverSaysWhereThePointerIs() {
+        val (_, bridge) = show(*gestureBox("hover", 1))
+        composeRule.onNodeWithText("Target").performMouseInput { moveTo(Offset(20f, 20f)); moveBy(Offset(10f, 0f)) }
+        composeRule.waitForIdle()
+        assertTrue("${bridge.hoverChanges}", bridge.hoverChanges.none { it == 2L to true })
+        val (first, last) = bridge.hoverPlaces.first() to bridge.hoverPlaces.last()
+        assertEquals(first.first + 5, last.first, 0.01)
+        assertEquals(first.second, last.second, 0.01)
     }
 }

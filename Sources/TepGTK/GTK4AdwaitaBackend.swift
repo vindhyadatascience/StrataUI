@@ -2094,11 +2094,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         if handler != nil {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
+            let properties = liveWidgets[handle]?.properties
+            tepui_widget_set_tracks_pointer(ptr, properties?.gestureKind == "hover" && properties?.doubleValue == 1 ? 1 : 0)
             tepui_attach_hover_controller(ptr, { raw, hovering in
                 guard let raw else { return }
                 let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                 MainActor.assumeIsolated {
-                    box.backend?.handleNativeHoverChange(box.handle, isHovering: hovering != 0)
+                    box.backend?.withEventLocation(in: box.handle) {
+                        box.backend?.handleNativeHoverChange(box.handle, isHovering: hovering != 0)
+                    }
                 }
             }, rawCtx)
         } else {
@@ -2448,6 +2452,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let ptr = nativePointers[handle] {
             tepui_simulate_tap_gesture(ptr)
         }
+    }
+
+    public func emitNativePointerMotion(for handle: WidgetHandle, at point: CGPoint) {
+        tepui_simulate_pointer_motion(nativePointers[handle], point.x, point.y)
     }
 
     /// Emits the `press`th release in a row at a place in the widget.
