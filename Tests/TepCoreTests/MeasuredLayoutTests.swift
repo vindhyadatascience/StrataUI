@@ -69,6 +69,9 @@ struct MeasuredLayoutTests {
         // the estimate would only be reported back).
         #expect(container.descriptor.properties.frame?.width == nil)
         #expect(container.descriptor.properties.frame?.maxWidth == .infinity)
+        // Nor does it show, with its children only placed by guess.
+        func containerOpacity() -> Double? { backend.widgets[container.handle]?.descriptor.properties.opacity }
+        #expect(containerOpacity() == 0)
 
         // The host lays the container out 600 wide and the first child 90 tall at that width.
         backend.layOut(container.handle, size: CGSize(width: 600, height: 400))
@@ -84,6 +87,7 @@ struct MeasuredLayoutTests {
         reconciler.flushIfNeeded()
 
         #expect(try record("Bottom").descriptor.properties.offsetY == 90)
+        #expect(containerOpacity() != 0)
         let laidOut = try #require(backend.widgets[container.handle])
         #expect(laidOut.descriptor.properties.frame?.height == 120)
         #expect(laidOut.descriptor.properties.frame?.maxWidth == .infinity)
@@ -98,6 +102,8 @@ struct MeasuredLayoutTests {
         let slots = backend.widgets.values.filter { $0.descriptor.properties.measuresIdealHeight == true }
         #expect(slots.count == 2)
         #expect(slots.allSatisfy { $0.descriptor.properties.frame?.width != nil })
+        // Nothing better is coming, so the layout shows from the start.
+        #expect(backend.widgets.values.allSatisfy { $0.descriptor.properties.opacity != 0 })
     }
 
     /// Chips left to right, on a new row when the next does not fit.

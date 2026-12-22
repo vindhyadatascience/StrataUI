@@ -85,6 +85,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_changes_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_layoutlabels_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scrollto_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
@@ -114,6 +116,7 @@ public static class Scenarios
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
         ["scrollto"] = new Scenario("scrollto", tepui_demo_create_winui_scrollto_session, CheckScrollToAsync),
+        ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
@@ -1718,6 +1721,19 @@ public static class Scenarios
         ExpectPlace("scroll.animated", "Line 40", p => Math.Abs((p.Top + p.Bottom) / 2 - p.Height / 2) < 6);
         ExpectPlace("scroll.edge", "Item 59", p => Visible(p) && p.Height - p.Bottom < 12);
         await ctx.CaptureAsync("after");
+    }
+
+    /// <summary>
+    /// TepLayoutLabelsDemoView: a custom Layout gives each child its whole natural width, whatever
+    /// fraction of a point that is, so no label is cut short (docs/conformance/containers.md).
+    /// </summary>
+    private static async Task CheckLayoutLabelsAsync(HarnessContext ctx)
+    {
+        await Task.Delay(500);
+        var labels = ctx.All().OfType<TextBlock>().Where(t => t.ActualWidth > 0 && t.Text.Length > 0).ToList();
+        ctx.Expect(labels.Count >= 20, $"containers.layout-labels: expected 20 labels, found {labels.Count}");
+        var cut = labels.Where(t => t.IsTextTrimmed).Select(t => $"'{t.Text}' in {t.ActualWidth:F2}").ToList();
+        ctx.Expect(cut.Count == 0, $"containers.layout-labels: no label should be cut short, but {string.Join(", ", cut)}");
     }
 
     private static async Task CheckChangesAsync(HarnessContext ctx)
