@@ -70,6 +70,9 @@ public func tepui_demo_create_android_session() -> UInt64 {
 public struct TepLayoutDemoView: View {
     @State private var taps = 0
     @State private var name = ""
+    @State private var menuFlag = false
+    @State private var menuSize = 1
+    @State private var asking = false
 
     public init() {}
 
@@ -93,7 +96,25 @@ public struct TepLayoutDemoView: View {
             Menu("Actions") {
                 Button("Add 10") { taps += 10 }
                 Button("Reset") { taps = 0 }
+                Section("Options") {
+                    Button { taps += 1 } label: { Label("Starred", systemImage: "star") }
+                    Toggle("Flag", isOn: $menuFlag)
+                    Picker("Size", selection: $menuSize) {
+                        Text("Small").tag(0)
+                        Text("Large").tag(1)
+                    }
+                    Menu {
+                        Button("Inner") { taps += 100 }
+                    } label: {
+                        Label("More", systemImage: "gearshape")
+                    }
+                }
+                Divider()
+                Button("Erase", role: .destructive) {}.disabled(taps == 0)
+                Button("Ask first") { asking = true }
+                    .alert("Sure?", isPresented: $asking) { Button("Yes") { taps += 5 } }
             }
+            .contextMenu { Button("From context") { taps += 1000 } }
             VStack(alignment: .leading, spacing: 0) {
                 // layout.frame.stack-position
                 Color.gray.frame(height: 1)
@@ -471,6 +492,7 @@ public struct TepPresentationDemoView: View {
     @State private var showSheet = false
     @State private var showPopover = false
     @State private var showForm = false
+    @State private var showOptions = false
     @State private var showRename = false
     @State private var newName = ""
     @State private var sheetDismissals = 0
@@ -512,6 +534,10 @@ public struct TepPresentationDemoView: View {
                 .sheet(isPresented: $showForm) {
                     TepPresentationForm { status = "Status: saved \($0)" }
                 }
+
+            // present.sheet.fit
+            Button("Show Options") { showOptions = true }
+                .sheet(isPresented: $showOptions) { TepPresentationOptions() }
 
             // present.popover.anchor
             Button("Show Popover") { showPopover = true }
@@ -560,6 +586,31 @@ private struct TepPresentationForm: View {
             }
         }
         .frame(minWidth: 320, idealWidth: 440, minHeight: 160, idealHeight: 240)
+    }
+}
+
+private struct TepPresentationOptions: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var showsMore = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    Button("More lines") { showsMore = true }
+                    Text("Last line")
+                    if showsMore {
+                        ForEach(0..<60, id: \.self) { Text("Line \($0)") }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+            }
+            .navigationTitle("Fitted")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Close Options") { dismiss() } }
+            }
+        }
     }
 }
 
@@ -1175,6 +1226,9 @@ public struct TepToolbarDemoView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add") { added += 1 }
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {} label: { Label("Share report", systemImage: "square.and.arrow.up") }
+                }
                 ToolbarItemGroup(placement: .bottomBar) {
                     Button("Archive") {}
                     Button("Delete") {}
@@ -1242,6 +1296,15 @@ public struct TepAccessibilityDemoView: View {
                 } label: {
                     HStack { Text("Sort") }
                 }
+            }
+            HStack(spacing: 8) {
+                HStack { Text("Open"); Text("\(volume) files") }
+                    .onTapGesture {}
+                ZStack {
+                    Color.gray.frame(width: 60, height: 20).accessibilityLabel("Drawing of two bars")
+                    Color.clear.frame(width: 10, height: 10).accessibilityLabel("First bar")
+                }
+                .onTapGesture {}
             }
             Image(systemName: "star")
                 .accessibilityHidden(true)
@@ -1406,6 +1469,12 @@ public struct TepStylesDemoView: View {
                     Button {} label: { Text("Low").font(.caption) }
                         .frame(height: 24)
                         .accessibilityLabel("Low")
+                    Link(destination: URL(string: "https://example.com/site")!) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "globe")
+                            Text("Our site")
+                        }
+                    }
                 }
                 List {
                     Text("Inbox").badge(3)
@@ -2332,13 +2401,14 @@ public struct TepFormDemoView: View {
     public var body: some View {
         Form {
             Section {
-                TextField("Name", text: $name)
+                TextField("Name, saved \(saves) times", text: $name)
                 HStack {
                     Text("Owner")
                     Spacer()
                     Text("Nobody")
                 }
                 Button("Save draft") { saves += 1 }
+                Button("Clear name") { name = "" }
             } header: {
                 Text("Details")
             } footer: {
@@ -2550,6 +2620,8 @@ public struct TepLongListsDemoView: View {
 
 /// Three columns whose detail has a title too long for the row it shares with its toolbar.
 public struct TepLongTitleDemoView: View {
+    @State private var showsPage = true
+
     public init() {}
 
     public var body: some View {
@@ -2558,11 +2630,20 @@ public struct TepLongTitleDemoView: View {
         } content: {
             List { Text("Content") }.navigationSplitViewColumnWidth(110)
         } detail: {
-            Text("Detail")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // toolbar.page: the page's own item, beside the ones every page has.
+            Group {
+                if showsPage {
+                    Text("Detail")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .toolbar { ToolbarItem(placement: .primaryAction) { Button("Own") {} } }
+                } else {
+                    Text("Other page")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
                 .navigationTitle("A page title much too long for the row it shares with a toolbar in a window")
                 .toolbar {
-                    ToolbarItem(placement: .primaryAction) { Button("First") {} }
+                    ToolbarItem(placement: .primaryAction) { Button("First") { showsPage.toggle() } }
                     ToolbarItem(placement: .primaryAction) { Button("Second") {} }
                 }
         }

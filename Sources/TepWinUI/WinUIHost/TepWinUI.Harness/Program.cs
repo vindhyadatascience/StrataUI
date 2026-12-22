@@ -422,7 +422,8 @@ public sealed class HarnessContext(FrameworkElement root, List<string> failures,
 
     public async Task InvokePopupButtonAsync(string label)
     {
-        var button = AllIncludingPopups().OfType<ButtonBase>().FirstOrDefault(b => VisualTreeDump.TextOf(b) == label);
+        FrameworkElement? button = AllIncludingPopups().OfType<ButtonBase>().FirstOrDefault(b => VisualTreeDump.TextOf(b) == label);
+        button ??= AllIncludingPopups().OfType<MenuFlyoutItem>().FirstOrDefault(i => i.Text == label);
         if (button is null)
         {
             failures.Add($"menu item '{label}' not found in any open popup");

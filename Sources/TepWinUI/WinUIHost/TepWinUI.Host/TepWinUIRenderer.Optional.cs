@@ -92,5 +92,34 @@ public sealed partial class TepWinUIRenderer
     }
 
     /// <summary>Text with SwiftUI's line ends; a text box ends its lines with a carriage return.</summary>
+    // The text each field and Swift last agreed on: what the field reported, or was given.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, string> _agreedText = new();
+
+    /// <summary>Tells Swift what was typed, unless it is the text Swift gave the field itself.</summary>
+    private void ReportText(ulong handle, Control field, string text)
+    {
+        if (_isApplyingProperties || (_agreedText.TryGetValue(field, out var agreed) && agreed == text)) return;
+        _agreedText.AddOrUpdate(field, text);
+        _events.SendTextChanged(handle, text);
+    }
+
+    /// <summary>
+    /// The text to put in a field, or null to leave it alone. WinUI reports typing a moment after
+    /// the field shows it, so a field that differs from an unchanged Swift value holds typing Swift
+    /// has yet to hear about, which an update must not undo.
+    /// </summary>
+    private string? TextToShow(Control field, string shown, string? wanted)
+    {
+        wanted ??= string.Empty;
+        if (WithNewlines(wanted) == shown)
+        {
+            _agreedText.AddOrUpdate(field, shown);
+            return null;
+        }
+        if (_agreedText.TryGetValue(field, out var agreed) && agreed == WithNewlines(wanted)) return null;
+        _agreedText.AddOrUpdate(field, WithNewlines(wanted));
+        return wanted;
+    }
+
     private static string WithNewlines(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
 }

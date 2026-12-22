@@ -157,7 +157,9 @@ public sealed partial class TepWinUIRenderer
                 break;
 
             case Grid contextHost when parentNode.Kind is "contextMenu" or "swipeActions":
-                SetContextMenuChildren(contextHost, childElements);
+                ReleaseMenuViews(contextHost);
+                SyncPanelChildren(contextHost, childElements.Take(1).ToList());
+                _changedMenus.Add(parentNode.Handle); // SyncMenus
                 break;
 
             case Panel panel:
@@ -223,33 +225,9 @@ public sealed partial class TepWinUIRenderer
             case DropDownButton menuBtn:
             {
                 var hasCustomLabel = string.IsNullOrEmpty(parentNode.Title) && childElements.Count >= 2;
-                var itemCount = hasCustomLabel ? childElements.Count - 1 : childElements.Count;
-                if (hasCustomLabel)
-                {
-                    menuBtn.Content = childElements[^1];
-                }
-                // The previous update's items stay owned by its flyout's panel even while the flyout
-                // is closed (their Parent reads null there), and WinUI refuses to add an owned
-                // element elsewhere: empty the old panel before reusing its items.
-                if (menuBtn.Flyout is Flyout { Content: Panel previousItems })
-                {
-                    previousItems.Children.Clear();
-                }
-                if (itemCount > 0)
-                {
-                    var itemsPanel = new StackPanel { Orientation = Orientation.Vertical, Spacing = 4 };
-                    for (var i = 0; i < itemCount; i++)
-                    {
-                        itemsPanel.Children.Add(childElements[i]);
-                        // Choosing a menu item closes the menu, as in SwiftUI.
-                        foreach (var button in EnumerateButtons(childElements[i]))
-                        {
-                            button.Click -= HideMenuOnClick;
-                            button.Click += HideMenuOnClick;
-                        }
-                    }
-                    menuBtn.Flyout = new Flyout { Content = itemsPanel };
-                }
+                ReleaseMenuViews(menuBtn);
+                if (hasCustomLabel) menuBtn.Content = childElements[^1];
+                _changedMenus.Add(parentNode.Handle); // SyncMenus
                 break;
             }
 
@@ -277,12 +255,14 @@ public sealed partial class TepWinUIRenderer
         ApplyRootAlignment();
         SyncWindowToolbar();
         SyncListRows();
+        SyncPageToolbars();
         SyncNavigationTitles();
         SyncNativeSidebars();
         SyncGridsAndTables();
         SyncPresentations();
         SyncAccessibilityHidden();
         SyncButtonNames();
+        SyncMenus();
         SyncCommandMenus();
         SyncBadges();
         SyncLazyRowsAfterLayout();
@@ -372,36 +352,6 @@ public sealed partial class TepWinUIRenderer
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-    private void SetContextMenuChildren(Grid host, IReadOnlyList<UIElement> childElements)
-    {
-        // A closed flyout still owns the previous items; free them before reusing any.
-        if (host.ContextFlyout is Flyout { Content: Panel previousItems }) previousItems.Children.Clear();
-        SyncPanelChildren(host, childElements.Take(1).ToList());
-        if (childElements.Count < 2)
-        {
-            host.ContextFlyout = null;
-            return;
-        }
-        var items = new StackPanel { Orientation = Orientation.Vertical, Spacing = 2, MinWidth = 160 };
-        foreach (var item in childElements.Skip(1))
-        {
-            DetachFromParent(item);
-            if (item is FrameworkElement fe) fe.HorizontalAlignment = HorizontalAlignment.Stretch;
-            items.Children.Add(item);
-            foreach (var button in EnumerateButtons(item))
-            {
-                if (button is Button menuButton)
-                {
-                    menuButton.HorizontalContentAlignment = HorizontalAlignment.Left;
-                    menuButton.HorizontalAlignment = HorizontalAlignment.Stretch;
-                }
-                button.Click -= HideMenuOnClick;
-                button.Click += HideMenuOnClick;
-            }
-        }
-        host.ContextFlyout = new Flyout { Content = items };
-    }
-
     private static void HideMenuOnClick(object sender, RoutedEventArgs e)
     {
         for (var d = sender as DependencyObject; d is not null; d = VisualTreeHelper.GetParent(d))
@@ -485,7 +435,7 @@ public sealed partial class TepWinUIRenderer
     /// <summary>The label view of a button, link or custom-label menu (a menu's is its last child).</summary>
     private static ulong? LabelOf(TepWinUIWidgetNode node) => node.Kind switch
     {
-        "button" or "navigationLink" when node.SafeChildren.Count > 0 => node.SafeChildren[0],
+        "button" or "navigationLink" or "link" when node.SafeChildren.Count > 0 => node.SafeChildren[0],
         "menu" when string.IsNullOrEmpty(node.Title) && node.SafeChildren.Count >= 2 => node.SafeChildren[^1],
         _ => null,
     };
@@ -787,6 +737,10 @@ public sealed partial class TepWinUIRenderer
                     OnContent = null,
                     OffContent = null,
                     MinWidth = 0,
+                    // The template's room before its On/Off text, which is not shown: without this
+                    // the switch stops short of the edge the other rows end at.
+                    Margin = new Thickness(0, 0, -12, 0),
+                    FocusVisualMargin = new Thickness(-7, -3, 5, -3), // around the switch, not that room
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center,
                 };
@@ -814,10 +768,7 @@ public sealed partial class TepWinUIRenderer
                     box.TextWrapping = TextWrapping.Wrap;
                     ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Auto);
                 }
-                box.TextChanged += (_, _) =>
-                {
-                    if (!_isApplyingProperties) _events.SendTextChanged(handle, WithNewlines(box.Text));
-                };
+                box.TextChanged += (_, _) => ReportText(handle, box, WithNewlines(box.Text));
                 box.GotFocus += (_, _) =>
                 {
                     if (!_isApplyingProperties) _events.SendFocusChanged(handle, true);
@@ -842,10 +793,7 @@ public sealed partial class TepWinUIRenderer
             case "secureField":
             {
                 var pwd = new PasswordBox();
-                pwd.PasswordChanged += (_, _) =>
-                {
-                    if (!_isApplyingProperties) _events.SendTextChanged(handle, pwd.Password);
-                };
+                pwd.PasswordChanged += (_, _) => ReportText(handle, pwd, pwd.Password);
                 pwd.GotFocus += (_, _) =>
                 {
                     if (!_isApplyingProperties) _events.SendFocusChanged(handle, true);
@@ -921,10 +869,7 @@ public sealed partial class TepWinUIRenderer
                 var search = new AutoSuggestBox { QueryIcon = new SymbolIcon(Symbol.Find), Margin = new Thickness(16, 0, 16, 0) };
                 search.TextChanged += (_, e) =>
                 {
-                    if (!_isApplyingProperties && e.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
-                    {
-                        _events.SendTextChanged(handle, search.Text);
-                    }
+                    if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ReportText(handle, search, search.Text);
                 };
                 var host = new Grid { RowSpacing = 8 };
                 host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -1403,7 +1348,7 @@ public sealed partial class TepWinUIRenderer
                     TranslateX = node.OffsetX ?? 0,
                     TranslateY = node.OffsetY ?? 0,
                 });
-                SetOptional(fe, ToolTipService.ToolTipProperty, NonEmpty(node.TooltipText));
+                SetOptional(fe, ToolTipService.ToolTipProperty, NonEmpty(node.TooltipText) ?? TepToolbarRow.CompactTip(fe));
                 SetOptional(fe, AutomationProperties.NameProperty, NonEmpty(node.AutomationName));
                 SetOptional(fe, AutomationProperties.HelpTextProperty, NonEmpty(node.AccessibilityHint));
                 SetOptional(fe, AutomationProperties.AutomationIdProperty, NonEmpty(node.AccessibilityIdentifier));
@@ -1563,18 +1508,12 @@ public sealed partial class TepWinUIRenderer
 
                 case TextBox textBox:
                     ApplyTextFieldStyle(textBox, node.TextFieldStyle);
-                    if (WithNewlines(textBox.Text) != WithNewlines(node.Text ?? string.Empty))
-                    {
-                        textBox.Text = node.Text ?? string.Empty;
-                    }
+                    if (TextToShow(textBox, WithNewlines(textBox.Text), node.Text) is { } boxText) textBox.Text = boxText;
                     textBox.PlaceholderText = node.Placeholder ?? string.Empty;
                     break;
 
                 case PasswordBox pwdBox:
-                    if (pwdBox.Password != (node.Text ?? string.Empty))
-                    {
-                        pwdBox.Password = node.Text ?? string.Empty;
-                    }
+                    if (TextToShow(pwdBox, pwdBox.Password, node.Text) is { } secret) pwdBox.Password = secret;
                     pwdBox.PlaceholderText = node.Placeholder ?? string.Empty;
                     break;
 
@@ -1603,7 +1542,8 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case HyperlinkButton link:
-                    link.Content = node.Title ?? node.UrlString ?? string.Empty;
+                    // A label built from views is its content already (SetChildren).
+                    if (node.SafeChildren.Count == 0) link.Content = node.Title ?? node.UrlString ?? string.Empty;
                     link.NavigateUri = Uri.TryCreate(node.UrlString, UriKind.Absolute, out var uri) ? uri : null;
                     break;
 
@@ -1748,10 +1688,7 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case Grid { Children: [AutoSuggestBox search, ..] } when node.Kind == "searchBar":
-                    if (search.Text != (node.Text ?? string.Empty))
-                    {
-                        search.Text = node.Text ?? string.Empty;
-                    }
+                    if (TextToShow(search, search.Text, node.Text) is { } query) search.Text = query;
                     search.PlaceholderText = node.Placeholder ?? "Search";
                     search.IsEnabled = !node.IsDisabled;
                     break;

@@ -15,11 +15,13 @@ public sealed partial class TepWinUIRenderer
     private const double SheetWindowMargin = 32;
     /// <summary>The widest a sheet gets when its content asks for no width.</summary>
     private const double SheetNaturalMaxWidth = 640;
+    /// <summary>The narrowest, then: two buttons and a field that shows what is typed.</summary>
+    private const double SheetNaturalMinWidth = 440;
 
     private sealed class SheetParts
     {
         public readonly Grid Body = new();
-        public readonly Grid Content = new();
+        public readonly SheetContent Content = new();
         public readonly Border FooterBand;
         public readonly StackPanel Footer = new()
         {
@@ -35,7 +37,7 @@ public sealed partial class TepWinUIRenderer
             FooterBand = new Border
             {
                 Child = Footer,
-                Padding = new Thickness(24, 16, 24, 16),
+                Padding = new Thickness(16), // level with the title and a page's own padding
                 BorderThickness = new Thickness(0, 1, 0, 0),
                 BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush"),
                 Background = ThemeBrush("SolidBackgroundFillColorBaseBrush"),
@@ -51,6 +53,36 @@ public sealed partial class TepWinUIRenderer
         {
             Content.Children.Clear();
             Footer.Children.Clear();
+        }
+    }
+
+    /// <summary>
+    /// The presented views. A page's scrolling part takes all the height it is offered, as it
+    /// should in a window; in a sheet that asks for no height it gets only what it needs.
+    /// </summary>
+    private sealed class SheetContent : Grid
+    {
+        private bool _fits;
+
+        public bool FitsContent
+        {
+            get => _fits;
+            set
+            {
+                if (_fits == value) return;
+                _fits = value;
+                InvalidateMeasure();
+            }
+        }
+
+        protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+        {
+            if (_fits && !double.IsInfinity(available.Height))
+            {
+                var ideal = base.MeasureOverride(new Windows.Foundation.Size(available.Width, double.PositiveInfinity));
+                available.Height = Math.Min(available.Height, ideal.Height);
+            }
+            return base.MeasureOverride(available);
         }
     }
 
@@ -148,7 +180,12 @@ public sealed partial class TepWinUIRenderer
         var (width, height, minWidth) = roots.Count == 1 ? SheetFrame(roots[0]) : default;
 
         sheet.Body.MaxWidth = width is null ? Math.Min(maxWidth, Math.Max(SheetNaturalMaxWidth, minWidth ?? 0)) : maxWidth;
+        sheet.Body.MinWidth = width is null ? Math.Min(maxWidth, SheetNaturalMinWidth) : 0;
         sheet.Body.MaxHeight = maxHeight;
+        // Not a list's height: it would make every row, however many.
+        sheet.Content.FitsContent = height is null && !roots.Any(r => HoldsList(r, 0));
+        // A scroller already at the height it was given doesn't say that its content grew.
+        if (sheet.Content.FitsContent) sheet.Content.InvalidateMeasure();
         sheet.Body.Width = width is double w ? Math.Min(w, maxWidth) : double.NaN;
         // The height asked for is the content's: its footer comes on top.
         var footer = 0.0;
@@ -162,6 +199,11 @@ public sealed partial class TepWinUIRenderer
         }
         sheet.Body.Height = height is double h ? Math.Min(h + footer, maxHeight) : double.NaN;
     }
+
+    private bool HoldsList(ulong handle, int depth) =>
+        depth < 256 && _store.Nodes.TryGetValue(handle, out var node) &&
+        (node.Kind is "list" or "table" ||
+         (IsPresentationKind(node.Kind) ? node.SafeChildren.Take(1) : node.SafeChildren).Any(c => HoldsList(c, depth + 1)));
 
     /// <summary>
     /// The size the sheet's content asks for: its outermost ideal or fixed frame. On the way, a
