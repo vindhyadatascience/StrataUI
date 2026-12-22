@@ -18,7 +18,7 @@
 
 ## Status (December 2026)
 
-The host renders the full SwiftUI surface below (**100.0% Theoretical & Empirical L4**, 165/165 canonical symbols in [COMPATIBILITY_MATRIX.md](../../docs/conformance/COMPATIBILITY_MATRIX.md)). Each area is checked in a real WinUI 3 window by `TepWinUI.Harness` (**25 scenarios**, run in CI on every push), against the platform-neutral cases in [docs/conformance](../../docs/conformance/README.md).
+The host renders the views below; [COMPATIBILITY_MATRIX.md](../../docs/conformance/COMPATIBILITY_MATRIX.md) says which of them are tested, and lists known gaps. `TepWinUI.Harness` checks each area in a real WinUI 3 window (in CI on every push), against the platform-neutral cases in [docs/conformance](../../docs/conformance/README.md).
 
 Downstream Windows apps can either subclass `TepWinUIApplication` (overriding `NativeLibraryName` for a custom Swift DLL) or launch directly with the prebuilt `TepWinUI.Launcher.exe --dll <YourApp>.dll --entry <cdecl_factory>`. `TepWinUIApplication` automatically wires live window resize (`viewportSize` & size classes), theme sync (`colorScheme`), native multi-window (`Window` / `Settings` / `openWindow`), `openURL` (`Windows.System.Launcher`), Windows Clipboard, and `NativeViewFactories` (`TepNativeViewRepresentable`).
 

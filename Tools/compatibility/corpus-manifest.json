@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Curated empirical corpus of official Apple Sample Code and real-world open-source SwiftUI apps used to measure TepUI's drop-in compatibility, symbol usage frequency, ecosystem boundaries, and prioritized gap queue.",
+  "description": "Sample and open-source SwiftUI apps that scorecard.py compiles to see how much of their source works unchanged.",
   "apps": [
     {
       "id": "apple-composing-custom-layouts",
@@ -141,15 +141,6 @@
       "subdir": "NativeAppTemplate",
       "category": "Large Production @Observable App (130+ Portable Files)",
       "notes": "Large production template app using @Observable, localized strings, TabView, forms, networking, and clean repository layering."
-    },
-    {
-      "id": "inrepo-dropin-sample",
-      "name": "DropInSwiftUISample (TepUI)",
-      "tier": "C-InRepo",
-      "source_type": "local",
-      "subdir": "Examples/DropInSwiftUISample",
-      "category": "Zero-#if Cross-Platform Canonical Stress Screen",
-      "notes": "In-repo zero-#if vanilla import SwiftUI stress screen covering controls, forms, split view, table, sheets, popovers, inspector, and storage."
     }
   ]
 }

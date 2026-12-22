@@ -50,4 +50,4 @@ G_DEBUG=fatal-criticals xvfb-run -a swift run GTK4Harness --scenario all --out /
 swift run GTK4Demo
 ```
 
-See [docs/conformance/README.md](../../docs/conformance/README.md) and [docs/conformance/COMPATIBILITY_MATRIX.md](../../docs/conformance/COMPATIBILITY_MATRIX.md) for the full 25-scenario suite (**100.0% Theoretical & Empirical L4** across all 165 symbols).
+See [COMPATIBILITY_MATRIX.md](../../docs/conformance/COMPATIBILITY_MATRIX.md) for what works, what is untested and known gaps, and [docs/conformance](../../docs/conformance/README.md) for the scenarios.

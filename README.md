@@ -14,13 +14,13 @@ TepUI unifies native UI across the mobile and desktop divide: **zero abstraction
 
 | Platform | UI Toolkit | Runtime | Conformance & Status |
 | :--- | :--- | :--- | :--- |
-| **iOS / iPadOS / macOS** | Real Apple `SwiftUI` | Native Swift (zero wrapper) | Re-exported directly + Apple `TepAdaptive` (**100% L4**, CI-verified) |
-| **Android (API 28+)** | **Jetpack Compose** (Material 3) | Native Swift 6.4 (`TepAndroid` → single-hop JNI → Compose M3) | **100% L4** (165/165 symbols); M3 typography, hoisted `TopAppBar`/`BottomAppBar`, full `Canvas`/`TepCharts`, Pickers, `SwipeToDismissBox`, adaptive Phone/Tablet/Desktop (`TepComposeConformanceTest` + 27-scenario `AndroidDemo` APK, CI-verified) ([details](Sources/TepAndroid/README.md)) |
-| **Windows 10/11** | **WinUI 3** (Windows App SDK 1.8) | Native Swift 6.4 (`TepWinUI` → WinUI 3 Host + curated `swift-winrt` projections) | **100% L4** (165/165 symbols); live 25-scenario `TepWinUI.Harness`, `TepWinUIApplication` / `TepWinUI.Launcher`, multi-window, live resize, `onGeometryChange`, `DragGesture`/`MagnificationGesture`, CI-verified ([status & gaps](Sources/TepWinUI/README.md#status-december-2026)) |
-| **Linux** | **GTK4 + libadwaita** (GNOME HIG) | Pure Swift via direct C interop (`CGTK4Adwaita`) | **100% L4** (165/165 symbols); unified `AdwToolbarView`/`AdwHeaderBar` chrome, Adwaita typography & theme tokens, native libadwaita containers/controls, Dark-Mode PangoCairo Canvas, 25-scenario live `GTK4Harness` under Xvfb ([details](Sources/TepGTK/README.md)) |
-| **Headless / Tests** | `MockBackend` (in-memory widget graph) | Native Swift (macOS, Linux, Windows) | 180+ Swift Testing checks across 39 suites (CI-verified) |
+| **iOS / iPadOS / macOS** | Real Apple `SwiftUI` | Native Swift (zero wrapper) | Re-exported directly + Apple `TepAdaptive` |
+| **Android (API 28+)** | **Jetpack Compose** (Material 3) | Native Swift 6.4 (`TepAndroid` → single-hop JNI → Compose M3) | [What works](docs/conformance/COMPATIBILITY_MATRIX.md); M3 typography, hoisted `TopAppBar`/`BottomAppBar`, full `Canvas`/`TepCharts`, Pickers, `SwipeToDismissBox`, adaptive Phone/Tablet/Desktop (`TepComposeConformanceTest`, and a release app driven on emulators in CI) ([details](Sources/TepAndroid/README.md)) |
+| **Windows 10/11** | **WinUI 3** (Windows App SDK 1.8) | Native Swift 6.4 (`TepWinUI` → WinUI 3 Host + curated `swift-winrt` projections) | [What works](docs/conformance/COMPATIBILITY_MATRIX.md); live `TepWinUI.Harness`, `TepWinUIApplication` / `TepWinUI.Launcher`, multi-window, live resize, `onGeometryChange`, `DragGesture`/`MagnificationGesture`, CI-verified ([status & gaps](Sources/TepWinUI/README.md#status-december-2026)) |
+| **Linux** | **GTK4 + libadwaita** (GNOME HIG) | Pure Swift via direct C interop (`CGTK4Adwaita`) | [What works](docs/conformance/COMPATIBILITY_MATRIX.md); unified `AdwToolbarView`/`AdwHeaderBar` chrome, Adwaita typography & theme tokens, native libadwaita containers/controls, Dark-Mode PangoCairo Canvas, 25-scenario live `GTK4Harness` under Xvfb ([details](Sources/TepGTK/README.md)) |
+| **Headless / Tests** | `MockBackend` (in-memory widget graph) | Native Swift (macOS, Linux, Windows) | Swift Testing suites that CI runs on all three |
 
-See **[docs/conformance/COMPATIBILITY_MATRIX.md](docs/conformance/COMPATIBILITY_MATRIX.md)** for the auto-generated **Theoretical × Empirical** scorecard across all 165 canonical SwiftUI symbols and 15 real-world Apple & community SwiftUI apps.
+See **[docs/conformance/COMPATIBILITY_MATRIX.md](docs/conformance/COMPATIBILITY_MATRIX.md)** for what works on each platform. Every claim there names a check, and CI fails if that check does not run and pass. It also lists known gaps, what is untested, and how much of 14 existing apps compiles unchanged.
 
 ## Why TepUI?
 
@@ -81,7 +81,7 @@ See **[docs/GettingStarted.md](docs/GettingStarted.md)** for `Package.swift` set
 
 - **[Getting Started & Migration Guide](docs/GettingStarted.md)** — `Package.swift` setup, drop-in `SwiftUI` & ecosystem shims, `-module-alias SwiftUI=TepUI`, and platform launch guides
 - **[AI Agent Adoption Guide](docs/AgentAdoptionGuide.md)** & **[`tepui-adopt` Agent Skill](.agents/skills/tepui-adopt/SKILL.md)** — Drop-in `AGENTS.md` template, portable agent skill, `@Environment` service-boundary patterns, and incremental Skip/Android consolidation playbook
-- **[Compatibility Matrix (Theoretical × Empirical)](docs/conformance/COMPATIBILITY_MATRIX.md)** — Auto-generated L0–L4 scorecard across 165 SwiftUI symbols and 15 real-world apps
+- **[What works where](docs/conformance/COMPATIBILITY_MATRIX.md)** — Per platform, from checks that run in CI, with known gaps and what is untested
 - **[Conformance Suite](docs/conformance/README.md)** — 25 shared live scenarios across GTK4, WinUI 3, and Android Jetpack Compose M3
 - **[Platform Control & Modifier Mappings](docs/PlatformMappings.md)** — Native toolkit mappings across Apple, Android, Windows, and Linux
 - **[Packaging & Distribution Recipes](docs/Packaging.md)** — `tepui package`, `SwiftBundler`, Linux `.deb`/Flatpak/AppImage, Windows NSIS/MSIX/ZIP, and Android AAR/APK/AAB ([Packaging/](Packaging/))

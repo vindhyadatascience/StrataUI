@@ -1,0 +1,299 @@
+{
+ "date": "2026-12-22",
+ "commit": "97a1c57",
+ "apps": [
+  {
+   "name": "ComposingCustomLayouts (Apple)",
+   "found": true,
+   "files": 12,
+   "tried": 12,
+   "clean": 12,
+   "errors": 0,
+   "absent": [],
+   "messages": []
+  },
+  {
+   "name": "FocusCookbook (Apple)",
+   "found": true,
+   "files": 20,
+   "tried": 20,
+   "clean": 20,
+   "errors": 0,
+   "absent": [],
+   "messages": []
+  },
+  {
+   "name": "NavigationCookbook (Apple)",
+   "found": true,
+   "files": 21,
+   "tried": 21,
+   "clean": 20,
+   "errors": 1,
+   "absent": [],
+   "messages": [
+    [
+     "cannot find 'ContinueButtonStyle' in scope",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "BuildingAGreatMacApp / GardenApp (Apple)",
+   "found": true,
+   "files": 22,
+   "tried": 21,
+   "clean": 20,
+   "errors": 1,
+   "absent": [
+    "AppKit"
+   ],
+   "messages": [
+    [
+     "cannot find type 'ReadConfiguration' in scope",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "ManagingModelData (Apple)",
+   "found": true,
+   "files": 8,
+   "tried": 8,
+   "clean": 8,
+   "errors": 0,
+   "absent": [],
+   "messages": []
+  },
+  {
+   "name": "FoodTruckKit (Apple)",
+   "found": true,
+   "files": 30,
+   "tried": 27,
+   "clean": 26,
+   "errors": 1,
+   "absent": [
+    "CoreLocation",
+    "AuthenticationServices"
+   ],
+   "messages": [
+    [
+     "call to main actor-isolated static method 'flavorSymbol' in a synchronous nonisolated context [#ActorIsolatedCall]",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "DestinationVideo (Apple)",
+   "found": true,
+   "files": 45,
+   "tried": 36,
+   "clean": 34,
+   "errors": 5,
+   "absent": [
+    "RealityKit",
+    "GroupActivities",
+    "AVFoundation",
+    "Studio",
+    "AppKit",
+    "UIKit",
+    "CoreMedia"
+   ],
+   "messages": [
+    [
+     "from a file left out",
+     3
+    ],
+    [
+     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
+     1
+    ],
+    [
+     "cannot find type 'TabViewCustomization' in scope",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "Landmarks Liquid Glass (Apple)",
+   "found": true,
+   "files": 37,
+   "tried": 31,
+   "clean": 29,
+   "errors": 4,
+   "absent": [
+    "MapKit",
+    "CoreLocation"
+   ],
+   "messages": [
+    [
+     "from a file left out",
+     2
+    ],
+    [
+     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
+     2
+    ]
+   ]
+  },
+  {
+   "name": "TodoListMVVM (SwiftfulThinking)",
+   "found": true,
+   "files": 7,
+   "tried": 7,
+   "clean": 5,
+   "errors": 3,
+   "absent": [],
+   "messages": [
+    [
+     "generic struct 'StateObject' requires that 'ListViewModel' conform to 'ObservableObject'",
+     1
+    ],
+    [
+     "generic struct 'EnvironmentObject' requires that 'ListViewModel' conform to 'ObservableObject'",
+     1
+    ],
+    [
+     "instance method 'environmentObject' requires that 'ListViewModel' conform to 'ObservableObject'",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "HackerNews (matteom)",
+   "found": true,
+   "files": 5,
+   "tried": 5,
+   "clean": 4,
+   "errors": 3,
+   "absent": [],
+   "messages": [
+    [
+     "type 'URLSession' (aka 'AnyObject') has no member 'shared'",
+     2
+    ],
+    [
+     "unknown attribute 'Observable'",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "NavMultiplatform (tunds)",
+   "found": true,
+   "files": 32,
+   "tried": 28,
+   "clean": 27,
+   "errors": 5,
+   "absent": [
+    "UserNotifications",
+    "FirebaseMessaging",
+    "FirebaseCore",
+    "MapKit",
+    "CoreLocation",
+    "UIKit"
+   ],
+   "messages": [
+    [
+     "from a file left out",
+     2
+    ],
+    [
+     "generic parameter 'C' could not be inferred",
+     1
+    ],
+    [
+     "cannot infer key path type from context; consider explicitly specifying a root type",
+     1
+    ],
+    [
+     "initializer 'init(_:)' requires that 'Binding<Subject>' conform to 'StringProtocol'",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "GithubUsers (meetAhmed)",
+   "found": true,
+   "files": 19,
+   "tried": 18,
+   "clean": 17,
+   "errors": 4,
+   "absent": [
+    "UIKit"
+   ],
+   "messages": [
+    [
+     "'URLSession' is unavailable: This type has moved to the FoundationNetworking module. Import that module to use it.",
+     2
+    ],
+    [
+     "cannot find 'URLRequest' in scope",
+     1
+    ],
+    [
+     "value of type 'URLSession' (aka 'AnyObject') has no member 'data'",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "Basic-Car-Maintenance (mikaelacaron)",
+   "found": true,
+   "files": 47,
+   "tried": 26,
+   "clean": 25,
+   "errors": 9,
+   "absent": [
+    "FirebaseFirestore",
+    "UIKit",
+    "TipKit",
+    "FirebaseAuth",
+    "PDFKit",
+    "AuthenticationServices",
+    "FirebaseAnalytics",
+    "FirebaseCore",
+    "WidgetKit",
+    "CryptoKit",
+    "Firebase"
+   ],
+   "messages": [
+    [
+     "from a file left out",
+     6
+    ],
+    [
+     "generic parameter 'C' could not be inferred",
+     1
+    ],
+    [
+     "initializer 'init(_:)' requires that 'Binding<Subject>' conform to 'StringProtocol'",
+     1
+    ],
+    [
+     "instance method 'tag' requires that 'Binding<Subject>' conform to 'Hashable'",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "NativeAppTemplate-Free-iOS",
+   "found": true,
+   "files": 143,
+   "tried": 138,
+   "clean": 136,
+   "errors": 2,
+   "absent": [
+    "TipKit",
+    "UIKit",
+    "Security",
+    "Network"
+   ],
+   "messages": [
+    [
+     "cannot find type 'Observable' in scope",
+     2
+    ]
+   ]
+  }
+ ]
+}

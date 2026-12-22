@@ -50,9 +50,9 @@ This app uses **TepUI** to compile one shared SwiftUI UI codebase natively acros
 
 ## 3. Architectural Playbook: Adopting TepUI in an Existing SwiftUI App
 
-Real-world SwiftUI apps rarely fail to compile on TepUI because of missing SwiftUI views—TepUI achieves **100% L4 conformance across all 165 canonical SwiftUI symbols** ([COMPATIBILITY_MATRIX.md](conformance/COMPATIBILITY_MATRIX.md)), including `@Observable`, `@Entry`, `#Preview`, stateful `ViewModifier`s (`@State`/`@Environment`), `onGeometryChange`, `NavigationStack`, `NavigationSplitView`, `TabView`/`Tab`/`TabSection`, `Table`, `List`, `Grid`, `PhaseAnimator`, `KeyframeAnimator`, `MeshGradient`, `Charts`, `Group(subviews:/sections:)`, `.searchable` with `\.isSearching`/`\.dismissSearch`, `TepCombine`, and more.
+Most SwiftUI views and modifiers compile on TepUI. How well each one works differs by platform: check the ones your app relies on in [COMPATIBILITY_MATRIX.md](conformance/COMPATIBILITY_MATRIX.md), which also lists known gaps. The API that compiles includes `@Observable`, `@Entry`, `#Preview`, stateful `ViewModifier`s (`@State`/`@Environment`), `onGeometryChange`, `NavigationStack`, `NavigationSplitView`, `TabView`/`Tab`/`TabSection`, `Table`, `List`, `Grid`, `PhaseAnimator`, `KeyframeAnimator`, `MeshGradient`, `Charts`, `Group(subviews:/sections:)`, `.searchable` with `\.isSearching`/`\.dismissSearch`, `TepCombine`, and more.
 
-Instead, **95%+ of migration work is cleanly separating non-UI Apple frameworks from SwiftUI views**.
+Much of the migration work is separating non-UI Apple frameworks from SwiftUI views.
 
 ### Step-by-Step Playbook for Agents
 
@@ -125,4 +125,4 @@ When an existing Apple app relies on UIKit or AppKit types beyond TepUI's built-
 - [`docs/Packaging.md`](Packaging.md) — Cross-platform packaging recipes (`tepui package`, APK/AAB, DMG, AppImage/DEB/Flatpak, Windows NSIS/ZIP)
 - [`docs/PlatformMappings.md`](PlatformMappings.md) — Control, layout, and modifier mapping matrix across Apple, Android, Windows, and Linux
 - [`docs/conformance/README.md`](conformance/README.md) — Cross-platform SwiftUI conformance suite (25 live scenarios)
-- [`docs/conformance/COMPATIBILITY_MATRIX.md`](conformance/COMPATIBILITY_MATRIX.md) — Auto-generated Theoretical × Empirical L0–L4 compatibility scorecard
+- [`docs/conformance/COMPATIBILITY_MATRIX.md`](conformance/COMPATIBILITY_MATRIX.md) — What works on each platform, from checks that run in CI, with known gaps
