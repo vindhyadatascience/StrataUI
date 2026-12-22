@@ -42,11 +42,37 @@ public enum TepAssetCatalog {
             roots.append("\(resPath)/Assets.xcassets")
             roots.append("\(resPath)/Assets")
         }
+        // Without a bundle it's the app's own, as on Apple platforms.
+        if bundle == nil { roots += Localization.defaultRoots }
         let cwd = FileManager.default.currentDirectoryPath
         roots.append("\(cwd)/Assets.xcassets")
         roots.append("\(cwd)/Assets")
         roots.append(cwd)
-        return roots
+        var seen: Set<String> = []
+        return (roots + roots.flatMap(catalogFolders(in:))).filter { seen.insert($0).inserted }
+    }
+
+    private static let foldersLock = NSLock()
+    nonisolated(unsafe) private static var foldersByRoot: [String: [String]] = [:]
+
+    /// The asset catalogs in a folder, whatever their name, and the folders in them that only group
+    /// assets: those aren't part of an asset's name, unless they provide a namespace.
+    private static func catalogFolders(in root: String) -> [String] {
+        if let known = foldersLock.withLock({ foldersByRoot[root] }) { return known }
+        let fm = FileManager.default
+        func groups(in folder: String) -> [String] {
+            ((try? fm.contentsOfDirectory(atPath: folder)) ?? []).sorted().filter { !$0.contains(".") }.flatMap { name -> [String] in
+                let path = "\(folder)/\(name)"
+                let json = fm.contents(atPath: "\(path)/Contents.json").flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+                let isNamespace = (json?["properties"] as? [String: Any])?["provides-namespace"] as? Bool ?? false
+                return isNamespace ? [] : [path] + groups(in: path)
+            }
+        }
+        let catalogs = root.hasSuffix(".xcassets") ? [root]
+            : ((try? fm.contentsOfDirectory(atPath: root)) ?? []).sorted().filter { $0.hasSuffix(".xcassets") }.map { "\(root)/\($0)" }
+        let folders = catalogs.flatMap { [$0] + groups(in: $0) }
+        foldersLock.withLock { foldersByRoot[root] = folders }
+        return folders
     }
 
     /// Resolves a named image (including nested paths like `"header/Truck"`) against `.xcassets`

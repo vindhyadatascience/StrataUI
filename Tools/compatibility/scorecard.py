@@ -181,6 +181,10 @@ def compile_app(app, folder, binaries):
     generated.write_text("import Foundation\nextension Bundle { static let module = Bundle.main }\n")
     if any((parent / "Package.swift").exists() for parent in (root, *root.parents) if folder in parent.parents):
         command.append(str(generated))
+    # Xcode generates these, and the TepResourceSymbols plugin does for a package.
+    symbols = folder / f"{app['id']}-symbols.swift"
+    subprocess.run([str(binaries / "tepui"), "symbols", str(root / app.get("catalogs", "")), "--out", str(symbols)], check=True, timeout=60)
+    command.append(str(symbols))
     output = subprocess.run(command + [str(f) for f in used], capture_output=True, text=True, timeout=300).stderr if used else ""
     errors, ours = set(), collections.Counter()
     for path, line, message in re.findall(r"^(/[^:\n]+):(\d+):\d+: error: (.*)$", output, re.M):

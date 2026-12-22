@@ -96,6 +96,25 @@ swiftSettings: [
 
 With `-module-alias Combine=TepCombine`, name `TepCombine` here instead, and `TepUI` with `SwiftUI=TepUI`. `tepui init` sets this up for new apps.
 
+#### `Color.searchBox`, `Image(.truck)` and `String(localized: .welcomeTitle)`
+
+Xcode generates these names from asset catalogs (`.xcassets`) and from the strings added by hand to string catalogs
+(`.xcstrings`). `swift build` doesn't, so code that uses them fails with "type 'Color' has no member 'searchBox'". Add
+TepUI's plugin to the target that has the catalogs, and list them as resources:
+
+```swift
+.target(
+    name: "MyAppUI",
+    dependencies: [/* … */],
+    resources: [.process("Assets.xcassets"), .process("Localizable.xcstrings")],
+    plugins: [.plugin(name: "TepResourceSymbols", package: "TepUI")]
+)
+```
+
+The names are the ones Xcode makes. On Linux, SwiftPM warns that it has "no rule to process" the catalogs; it copies
+them, which is what TepUI needs. For another build system, run `tepui symbols <folder> --out Symbols.swift` and compile
+the result. Not generated: the `UIColor`, `NSColor`, `UIImage` and `NSImage` variants.
+
 ---
 
 ### Option B (Zero Target Manifest Changes): Swift `-module-alias SwiftUI=TepUI`

@@ -52,9 +52,43 @@ public struct TepCLI {
             return runBuild(arguments: rest)
         case "package":
             return runPackage(arguments: rest)
+        case "symbols":
+            return runSymbols(arguments: rest)
         default:
             writeErr("error: unknown subcommand '\(subcommand)'\nRun `tepui --help` for usage.")
             return 2
+        }
+    }
+
+    /// Also what the `TepResourceSymbols` build plugin runs.
+    private func runSymbols(arguments: [String]) -> Int32 {
+        var catalogs: [URL] = [], output: String?, bundle: String?
+        var rest = arguments[...]
+        while let argument = rest.popFirst() {
+            switch argument {
+            case "--out": output = rest.popFirst()
+            case "--bundle": bundle = rest.popFirst()
+            case let path where !path.hasPrefix("-"): catalogs.append(URL(fileURLWithPath: path))
+            default:
+                writeErr("error: unknown option '\(argument)' for tepui symbols (expected --out, --bundle)")
+                return 2
+            }
+        }
+        guard !catalogs.isEmpty else {
+            writeErr("usage: tepui symbols <catalog or folder>... [--out <file.swift>] [--bundle Bundle.module]")
+            return 2
+        }
+        do {
+            let source = try TepResourceSymbols.generate(catalogs: catalogs, bundle: bundle)
+            guard let output else {
+                writeOut(source)
+                return 0
+            }
+            try source.write(toFile: output, atomically: true, encoding: .utf8)
+            return 0
+        } catch {
+            writeErr("error: \(error.localizedDescription)")
+            return 1
         }
     }
 

@@ -221,6 +221,8 @@ var packageTargets: [Target] = [
         dependencies: ["TepCLICore"],
         path: "Sources/TepCLI"
     ),
+    // Color.searchBox and the like, from an app's asset and string catalogs.
+    .plugin(name: "TepResourceSymbols", capability: .buildTool(), dependencies: ["TepCLI"]),
     // Live dynamic-library demo exporting C-ABI symbols (`tepui_winui_*`, `tepui_android_*`,
     // and `tepui_demo_create_*`) for end-to-end P/Invoke (Windows) and JNI (Linux/Android) tests.
     .target(
@@ -393,6 +395,7 @@ var packageProducts: [Product] = [
     .library(name: "TepAndroid", targets: ["TepAndroid"]),
     .library(name: "TepApp", type: .dynamic, targets: ["TepApp", "TepWinUI", "TepAndroid"]),
     .executable(name: "tepui", targets: ["TepCLI"]),
+    .plugin(name: "TepResourceSymbols", targets: ["TepResourceSymbols"]),
 ]
 
 // Apple's own frameworks serve these imports on Apple platforms. The products still exist when a
