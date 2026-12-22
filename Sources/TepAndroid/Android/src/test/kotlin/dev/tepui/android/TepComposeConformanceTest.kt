@@ -15,6 +15,7 @@ import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import org.junit.Assert.assertFalse
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.assertIsSelected
@@ -112,6 +113,12 @@ class TepComposeConformanceTest {
 
         override fun onHoverChanged(handle: Long, isHovering: Boolean) {
             hoverChanges += handle to isHovering
+        }
+
+        val positions = mutableMapOf<Long, Pair<Double, Double>>()
+
+        override fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {
+            positions[handle] = xDp to yDp
         }
 
         override fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {
@@ -1823,5 +1830,24 @@ class TepComposeConformanceTest {
         assertTrue(top("Head") < one && top("Three") - two >= 48f && top("Foot") > top("Three") && top("Loose") > top("Foot"))
         composeRule.onNodeWithText("Three").performClick()
         assertTrue(bridge.clicks.contains(5L))
+    }
+
+    @Test
+    fun positionsAreReportedWhenAskedForAndWhileScrolling() {
+        fun box(handle: Int, reports: Boolean) =
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "group", "gestureKind": "geometry", "height": 300, "width": 100, "reportsPosition": $reports } }"""
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "scrollView", "height": 400, "width": 200, "accessibilityIdentifier": "scroll" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "vStack", "spacing": 0 } }""",
+            box(3, false), box(4, true), box(5, false),
+            """{ "op": "setChildren", "handle": 2, "children": [3, 4, 5] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        assertEquals(setOf(4L), bridge.positions.keys)
+        val before = bridge.positions.getValue(4).second
+        composeRule.onNodeWithTag("scroll").performTouchInput { swipeUp(startY = 350f, endY = 150f, durationMillis = 400) }
+        composeRule.waitForIdle()
+        assertTrue("$before ${bridge.positions}", before - bridge.positions.getValue(4).second > 100)
     }
 }

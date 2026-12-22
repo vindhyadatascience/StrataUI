@@ -144,6 +144,8 @@ extension ModifierContext {
         if own.cornerRadius != nil, cornerRadius != nil || backgroundColor != nil { return true }
         if own.borderColor != nil, borderColor != nil || (backgroundColor != nil && padding != nil) { return true }
         if own.shadowColor != nil, shadowColor != nil { return true }
+        // A coordinate space around padding begins at the padding.
+        if own.padding != nil, positionSources != nil { return true }
         // What is outside the clipping keeps its room and its color.
         if own.isClipped == true, frame != nil || padding != nil || backgroundColor != nil { return true }
         return false
@@ -176,6 +178,7 @@ extension ModifierContext {
         move(\.scaleY)
         move(\.presentationDetents)
         move(\.listRowInsets)
+        move(\.positionSources)
         move(\.listRowBackground)
         move(\.hidesSeparatorAbove)
         move(\.hidesSeparatorBelow)

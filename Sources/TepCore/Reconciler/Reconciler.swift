@@ -186,11 +186,21 @@ public final class Reconciler {
         // Drain in creation/top-down order so parent updates run before child updates.
         while !dirtyNodes.isEmpty {
             let sortedIDs = dirtyNodes.keys.sorted()
+            var readers: [UInt64: ViewNode] = [:]
             for id in sortedIDs {
                 guard let node = dirtyNodes.removeValue(forKey: id) else { continue }
                 guard nodesByID[id] != nil else { continue } // Already unmounted
                 node.isDirty = false
                 node.reevaluateSelf?()
+                var ancestor = node.parent
+                while let current = ancestor {
+                    if current.preferencesMayHaveChanged != nil { readers[current.nodeID] = current }
+                    ancestor = current.parent
+                }
+            }
+            // Innermost first: a reader may set a preference that one around it reads.
+            for (id, reader) in readers.sorted(by: { $0.key > $1.key }) where nodesByID[id] != nil {
+                reader.preferencesMayHaveChanged?()
             }
             drainObservationQueue()
         }
@@ -560,6 +570,7 @@ public final class Reconciler {
     ) -> WidgetHandle {
         var descriptor = descriptor
         node.environment.inheritedStyles.apply(to: &descriptor)
+        let hadPosition = node.lastDescriptor?.properties.positionSources != nil
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
             handle = existingHandle
@@ -587,6 +598,11 @@ public final class Reconciler {
         backend.setDropReceived(batching(dropReceived), for: handle)
         backend.setGestureEvent(batching(gestureEvent), for: handle)
         backend.setGeometryChanged(geometryChanged, for: handle)
+        if let sources = descriptor.properties.positionSources {
+            backend.setPositionChanged({ origin in sources.forEach { $0.update(origin) } }, for: handle)
+        } else if hadPosition {
+            backend.setPositionChanged(nil, for: handle)
+        }
         backend.setRowsNeeded(rowsNeeded, for: handle)
         return handle
     }
@@ -721,6 +737,7 @@ public struct ModifierContext {
     public var cornerRadius: Double?
     public var buttonStyleName: String?
     public var controlSize: ControlSize?
+    public var positionSources: [PositionSource]?
     public var submitLabel: SubmitLabel?
     public var isTextSelectable: Bool?
     public var interactiveDismissDisabled: Bool?
@@ -840,6 +857,7 @@ public struct ModifierContext {
         if let listRowBackground { properties.listRowBackground = listRowBackground }
         if let navigationBarHidden { properties.navigationBarHidden = navigationBarHidden }
         if let sensoryFeedback { properties.sensoryFeedback = sensoryFeedback }
+        if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }
         if let controlSize { properties.controlSize = controlSize }
         if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
         if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }

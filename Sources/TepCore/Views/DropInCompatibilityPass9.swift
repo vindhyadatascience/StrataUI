@@ -2774,7 +2774,7 @@ public struct PresentationAdaptation: Equatable, Hashable, Sendable {
 }
 
 public extension DynamicProperty {
-    nonisolated mutating func update() {}
+    mutating func update() {}
 }
 
 public extension View {

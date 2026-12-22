@@ -22,6 +22,7 @@ interface TepEventBridge {
     fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {}
     fun onMagnification(handle: Long, phase: String, scale: Double) {}
     fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {}
+    fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
 }
@@ -176,6 +177,7 @@ class TepJniBridge(
     private var wakeupHandler: Handler? = null
     private val mainLooperHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
     private val pendingSizeEvents = LinkedHashMap<Long, Pair<Double, Double>>()
+    private val pendingPositionEvents = LinkedHashMap<Long, Pair<Double, Double>>()
     private var sizeFlushScheduled = false
     private val pendingDrainRunnable = Runnable {
         if (!isDestroyed) {
@@ -334,6 +336,16 @@ class TepJniBridge(
     override fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {
         if (isDestroyed) return
         pendingSizeEvents[handle] = widthDp to heightDp
+        scheduleSizeFlush()
+    }
+
+    override fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {
+        if (isDestroyed) return
+        pendingPositionEvents[handle] = xDp to yDp
+        scheduleSizeFlush()
+    }
+
+    private fun scheduleSizeFlush() {
         if (!sizeFlushScheduled) {
             sizeFlushScheduled = true
             (wakeupHandler ?: mainLooperHandler).post(flushSizeEventsRunnable)
@@ -341,8 +353,9 @@ class TepJniBridge(
     }
 
     private fun flushPendingSizeEvents() {
-        if (isDestroyed || pendingSizeEvents.isEmpty()) {
+        if (isDestroyed || (pendingSizeEvents.isEmpty() && pendingPositionEvents.isEmpty())) {
             pendingSizeEvents.clear()
+            pendingPositionEvents.clear()
             return
         }
         val batch = JSONArray()
@@ -355,7 +368,17 @@ class TepJniBridge(
                     .put("heightValue", size.second),
             )
         }
+        for ((handle, origin) in pendingPositionEvents) {
+            batch.put(
+                JSONObject()
+                    .put("type", "positionChanged")
+                    .put("handle", handle)
+                    .put("x", origin.first)
+                    .put("y", origin.second),
+            )
+        }
         pendingSizeEvents.clear()
+        pendingPositionEvents.clear()
         val diffJson = nativeDispatchEvent(sessionId, batch.toString()) ?: return
         store.applyMutationBatchJson(diffJson)
     }
@@ -364,6 +387,7 @@ class TepJniBridge(
         if (isDestroyed) return
         isDestroyed = true
         pendingSizeEvents.clear()
+        pendingPositionEvents.clear()
         sizeFlushScheduled = false
         wakeupHandler?.removeCallbacks(flushSizeEventsRunnable)
         mainLooperHandler.removeCallbacks(flushSizeEventsRunnable)

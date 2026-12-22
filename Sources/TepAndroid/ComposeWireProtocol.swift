@@ -74,6 +74,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let buttonRole: String?
     public let buttonStyle: String?
     public let controlSize: String?
+    public let reportsPosition: Bool?
     public let sectionHasHeaderView: Bool?
     public let sectionHasFooterView: Bool?
     public let submitLabel: String?
@@ -269,6 +270,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
         self.sectionHasHeaderView = p.sectionHasHeaderView
         self.sectionHasFooterView = p.sectionHasFooterView
+        self.reportsPosition = p.positionSources != nil ? true : nil
         self.controlSize = p.controlSize?.rawValue
         self.toggleStyle = p.toggleStyleName
         self.pickerStyle = p.pickerStyleName
@@ -539,6 +541,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case drag
         case magnification
         case sizeChanged
+        case positionChanged
     }
 
     public let type: EventType
@@ -680,6 +683,8 @@ public extension ComposeBackend {
                     scale: event.scale ?? event.doubleValue ?? 1.0
                 )
             )
+        case .positionChanged:
+            if let x = event.x, let y = event.y { dispatchPositionChange(handle: handle, origin: CGPoint(x: x, y: y)) }
         case .sizeChanged:
             if let width = event.doubleValue, let height = event.heightValue {
                 dispatchGeometryChange(handle: handle, size: CGSize(width: width, height: height))

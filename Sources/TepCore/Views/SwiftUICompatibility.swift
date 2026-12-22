@@ -1579,7 +1579,11 @@ public final class TepUserActivity {
 public typealias NSUserActivity = TepUserActivity
 #endif
 
-public protocol DynamicProperty {}
+@MainActor
+public protocol DynamicProperty {
+    /// Called before each evaluation of the view's body, once the wrappers inside are up to date.
+    mutating func update()
+}
 
 public enum ImageOrientation: String, Equatable, Hashable, Sendable {
     case up, upMirrored, down, downMirrored, left, leftMirrored, right, rightMirrored

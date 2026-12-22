@@ -239,6 +239,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var textAlignment: TextAlignment?
         public var buttonStyleName: String?
         public var controlSize: ControlSize?
+        /// Set when the host should report where in its window this widget is.
+        public var positionSources: [PositionSource]?
         public var submitLabel: SubmitLabel?
         public var isTextSelectable: Bool?
         public var interactiveDismissDisabled: Bool?
@@ -446,6 +448,8 @@ public protocol DesktopBackend: AnyObject {
     var largeImageData: LargeImageDataTiming { get }
     /// Whether the host calls the `setGeometryChanged` handler with laid-out sizes.
     var reportsLaidOutSizes: Bool { get }
+    /// Whether the host calls the `setPositionChanged` handler of widgets with `positionSources`.
+    var reportsPositions: Bool { get }
     /// Whether the host shows `lazyRows` placeholders and calls the `setRowsNeeded` handler. If
     /// not, a `List` or `LazyVStack` builds all its rows.
     var buildsRowsLazily: Bool { get }
@@ -470,6 +474,8 @@ public protocol DesktopBackend: AnyObject {
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle)
     /// The host reports the laid-out size of a `.onGeometryChange` host (gestureKind "geometry").
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle)
+    /// The host reports where a widget with `positionSources` is in its window, when that changes.
+    func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle)
     /// The host reports the rows a `lazyRows` placeholder's `ForEach` should have built.
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle)
 
@@ -486,6 +492,7 @@ public protocol DesktopBackend: AnyObject {
 public extension DesktopBackend {
     var largeImageData: LargeImageDataTiming { .immediately }
     var reportsLaidOutSizes: Bool { false }
+    var reportsPositions: Bool { false }
     var buildsRowsLazily: Bool { false }
     func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
@@ -500,6 +507,7 @@ public extension DesktopBackend {
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {}
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {}
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {}
+    func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {}
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {}
 }
 

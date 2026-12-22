@@ -113,6 +113,7 @@ public final class ComposeBackend: TepBackend {
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var isApplyingEvents = false
     private var deferredFlushes: [@MainActor () -> Void] = []
 
@@ -147,6 +148,7 @@ public final class ComposeBackend: TepBackend {
         keyPressHandlers.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        positionHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
     }
 
@@ -206,6 +208,12 @@ public final class ComposeBackend: TepBackend {
 
     public func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {
         gestureHandlers[handle] = handler
+    }
+
+    public var reportsPositions: Bool { true }
+
+    public func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {
+        positionHandlers[handle] = handler
     }
 
     public func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {
@@ -313,6 +321,10 @@ public final class ComposeBackend: TepBackend {
 
     public func dispatchGestureEvent(handle: WidgetHandle, event: GestureEvent) {
         gestureHandlers[handle]?(event)
+    }
+
+    public func dispatchPositionChange(handle: WidgetHandle, origin: CGPoint) {
+        positionHandlers[handle]?(origin)
     }
 
     public func dispatchGeometryChange(handle: WidgetHandle, size: CGSize) {

@@ -204,18 +204,39 @@ public struct GeometryChangeModifierView<Content: View, Value: Equatable>: _Buil
         props.gestureKind = "geometry"
         modifiers.applying(to: &props, environment: environment)
 
+        let source = node.positionSource ?? PositionSource()
+        node.positionSource = source
+        source.spaces = environment.coordinateSpaces
+        if source.isUsed { props.positionSources = (props.positionSources ?? []) + [source] }
+
         let transform = transform
         let action = action
+        let report: @MainActor () -> Void = { [weak node, weak reconciler] in
+            guard let node, let reconciler, let size = node.laidOutSize else { return }
+            let newValue = transform(GeometryProxy(size: size, source: source))
+            // The first value has the real position.
+            if reconciler.backend.reportsPositions, !source.isComplete { return }
+            let oldValue = node.lastGeometryValue as? Value
+            guard oldValue != newValue else { return }
+            node.lastGeometryValue = newValue
+            action(oldValue ?? newValue, newValue)
+        }
+        source.onFirstUse = { [weak node] in node?.markDirty() }
+        // This view and a space it is in often move together: wait for both.
+        source.onChange = { [weak node, weak reconciler] in
+            guard let node, !node.isGeometryReportScheduled, let reconciler else { return }
+            node.isGeometryReportScheduled = true
+            reconciler.backend.scheduleFlush { [weak node] in
+                node?.isGeometryReportScheduled = false
+                report()
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),
             geometryChanged: { [weak node] size in
-                guard let node else { return }
-                let newValue = transform(GeometryProxy(size: size))
-                let oldValue = node.lastGeometryValue as? Value
-                guard oldValue != newValue else { return }
-                node.lastGeometryValue = newValue
-                action(oldValue ?? newValue, newValue)
+                node?.laidOutSize = size
+                report()
             }
         )
         let childID = node.identity.appending(.slot(0))

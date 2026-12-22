@@ -767,6 +767,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
 
     /// Suppresses GTK signal re-entrancy while programmatically mutating widget properties.
     private var isApplyingProperties: Bool = false
@@ -785,6 +786,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var doubleSignalIDs: [WidgetHandle: gulong] = [:]
     private var selectionSignalIDs: [WidgetHandle: gulong] = [:]
     private var geometryTickIDs: [WidgetHandle: guint] = [:]
+    private var positionTickIDs: [WidgetHandle: guint] = [:]
     private var lastDropdownOptions: [WidgetHandle: [String]] = [:]
     private var pickerKinds: [WidgetHandle: String] = [:]
     private var pickerLabels: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
@@ -930,9 +932,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         dropHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        positionHandlers.removeValue(forKey: handle)
         tableFocusedRow.removeValue(forKey: handle)
 
         #if os(Linux) && canImport(CGTK4Adwaita)
+        if let ptr = nativePointers[handle], let tickID = positionTickIDs.removeValue(forKey: handle) {
+            tepui_widget_remove_geometry_observer(ptr, tickID)
+        }
         if let ptr = nativePointers[handle], let tickID = geometryTickIDs.removeValue(forKey: handle) {
             tepui_widget_remove_geometry_observer(ptr, tickID)
         }
@@ -2155,6 +2161,24 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #if os(Linux) && canImport(CGTK4Adwaita)
         guard isLiveDisplayActive, let ptr = nativePointers[handle] else { return }
         tepui_scroll_into_view(ptr, anchor == nil ? 0 : 1, Double(anchor?.x ?? 0), Double(anchor?.y ?? 0))
+        #endif
+    }
+
+    public var reportsPositions: Bool { isLiveDisplayActive }
+
+    public func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {
+        positionHandlers[handle] = handler
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive, let ptr = nativePointers[handle], let ctx = callbackContexts[handle] else { return }
+        if handler == nil {
+            if let tick = positionTickIDs.removeValue(forKey: handle) { tepui_widget_remove_geometry_observer(ptr, tick) }
+        } else if positionTickIDs[handle] == nil {
+            positionTickIDs[handle] = tepui_widget_add_position_observer(ptr, { raw, x, y in
+                guard let raw else { return }
+                let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { box.backend?.positionHandlers[box.handle]?(CGPoint(x: x, y: y)) }
+            }, Unmanaged.passUnretained(ctx).toOpaque())
+        }
         #endif
     }
 

@@ -1,3 +1,5 @@
+import Foundation
+
 /// Retained imperative node representing one mounted `View` in the live reconciler graph.
 @MainActor
 public final class ViewNode {
@@ -12,6 +14,11 @@ public final class ViewNode {
     var stateBackings: [Int: AnyObject] = [:]
     /// The value a `.onGeometryChange` transform last produced, to report only changes.
     var lastGeometryValue: Any?
+    /// The size the host last reported for a `.onGeometryChange` host.
+    var laidOutSize: CGSize?
+    var isGeometryReportScheduled = false
+    /// Where this node's widget is in its window.
+    var positionSource: PositionSource?
 
     /// Inherited environment at the time this node was last reconciled.
     var environment: EnvironmentValues = EnvironmentValues()
@@ -52,6 +59,10 @@ public final class ViewNode {
 
     /// Upward preference values emitted by `.preference(key:value:)` on this node.
     var preferences: [ObjectIdentifier: Any] = [:]
+
+    /// Set by views that read the preferences of what is in them: called after something inside was
+    /// updated on its own.
+    var preferencesMayHaveChanged: (@MainActor () -> Void)?
 
     /// Tracks whether `.onAppear` has already fired for this node's lifetime.
     var hasAppeared: Bool = false

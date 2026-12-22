@@ -19,6 +19,8 @@ public struct AnyHashableSendable: Hashable, @unchecked Sendable {
         self.base = AnyHashable(value)
     }
 
+    var description: String { String(describing: base.base) }
+
     public static func == (lhs: AnyHashableSendable, rhs: AnyHashableSendable) -> Bool {
         lhs.base == rhs.base
     }

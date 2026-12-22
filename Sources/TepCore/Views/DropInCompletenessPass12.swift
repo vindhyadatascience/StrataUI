@@ -361,14 +361,12 @@ public extension GeometryProxy {
 }
 
 public extension View {
-    func coordinateSpace<T: Hashable>(name: T) -> Self {
-        _ = name
-        return self
+    func coordinateSpace<T: Hashable>(name: T) -> CoordinateSpaceView<Self> {
+        CoordinateSpaceView(content: self, name: String(describing: name))
     }
 
-    func coordinateSpace(_ name: NamedCoordinateSpace) -> Self {
-        _ = name
-        return self
+    func coordinateSpace(_ name: NamedCoordinateSpace) -> CoordinateSpaceView<Self> {
+        CoordinateSpaceView(content: self, name: name.name)
     }
 }
 

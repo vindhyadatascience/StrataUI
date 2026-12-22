@@ -121,6 +121,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -401,6 +402,13 @@ private fun TepRenderNode(
         skipOffset = skipOffset,
     )
     baseModifier = baseModifier.tepScrollTarget(node, store)
+    if (node.reportsPosition) {
+        val density = LocalDensity.current.density
+        baseModifier = baseModifier.onGloballyPositioned { coordinates ->
+            val origin = coordinates.positionInWindow()
+            bridge.onPositionChanged(handle, (origin.x / density).toDouble(), (origin.y / density).toDouble())
+        }
+    }
     TepSensoryFeedback(handle, node.sensoryFeedback)
     if (node.scrollDismissesKeyboard == "immediately" || node.scrollDismissesKeyboard == "interactively") {
         baseModifier = baseModifier.tepDismissesKeyboardOnScroll()

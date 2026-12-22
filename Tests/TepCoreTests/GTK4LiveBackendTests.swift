@@ -2808,6 +2808,34 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveDialogCanClose(of: sheet))
     }
 
+    @Test("GTK4: a view reports where it is in its window and in a named space")
+    func coordinateSpaces() async throws {
+        final class Log: @unchecked Sendable { var global: CGFloat?; var named: CGFloat? }
+        let log = Log()
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack(spacing: 0) {
+            Color.red.frame(width: 100, height: 40)
+            VStack(spacing: 0) {
+                Color.green.frame(width: 100, height: 30)
+                Text("A").onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { log.global = $0.minY }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("part")) } action: { log.named = $0.minY }
+            }.coordinateSpace(name: "part")
+        }.frame(width: 200, height: 200, alignment: .top))
+        // The window is taller than the content, which may be centered in it.
+        await backend.withLiveTestWindow(width: 200, height: 200) {
+            for _ in 0..<100 where log.named == nil || log.global == nil {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        #expect(log.named == 30)
+        #expect(log.global == 70)
+    }
+
     @Test("GTK4: controlSize changes the height of buttons")
     func controlSizes() throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

@@ -5255,6 +5255,37 @@ static inline guint tepui_widget_add_geometry_observer(GtkWidget *w, tepui_size_
     return gtk_widget_add_tick_callback(w, tepui_on_geometry_tick, c, g_free);
 }
 
+/// Calls `fn` with the widget's origin in its window, now and whenever it moves.
+typedef struct {
+    tepui_size_fn fn;
+    void *ctx;
+    gboolean reported;
+    graphene_point_t last;
+} tepui_position_closure;
+
+static inline gboolean tepui_on_position_tick(GtkWidget *widget, GdkFrameClock *clock, gpointer user_data) {
+    (void)clock;
+    tepui_position_closure *c = (tepui_position_closure *)user_data;
+    GtkRoot *root = gtk_widget_get_root(widget);
+    graphene_point_t point;
+    if (!root || !gtk_widget_get_mapped(widget) ||
+        !gtk_widget_compute_point(widget, GTK_WIDGET(root), &GRAPHENE_POINT_INIT(0, 0), &point)) return G_SOURCE_CONTINUE;
+    if (!c->reported || !graphene_point_near(&point, &c->last, 0.25f)) {
+        c->reported = TRUE;
+        c->last = point;
+        c->fn(c->ctx, point.x, point.y);
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static inline guint tepui_widget_add_position_observer(GtkWidget *w, tepui_size_fn fn, void *ctx) {
+    if (!w || !fn) return 0;
+    tepui_position_closure *c = (tepui_position_closure *)g_malloc0(sizeof(tepui_position_closure));
+    c->fn = fn;
+    c->ctx = ctx;
+    return gtk_widget_add_tick_callback(w, tepui_on_position_tick, c, g_free);
+}
+
 static inline void tepui_widget_remove_geometry_observer(GtkWidget *w, guint tick_id) {
     if (w && tick_id != 0) {
         gtk_widget_remove_tick_callback(w, tick_id);
