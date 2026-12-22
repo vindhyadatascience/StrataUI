@@ -226,9 +226,9 @@ public final class GTK4AppHost {
         self.defaultHeight = defaultHeight
     }
 
-    /// Extracts `argv[0]` plus any positional URI arguments (`scheme://...`) suitable for
-    /// forwarding into `GApplication` (`G_APPLICATION_HANDLES_OPEN`) without confusing GLib
-    /// with application-specific CLI flags.
+    /// Extracts `argv[0]` plus any positional URI arguments (`scheme://...` or RFC 8252
+    /// `reverse.dns.scheme:/...`) suitable for forwarding into `GApplication`
+    /// (`G_APPLICATION_HANDLES_OPEN`) without confusing GLib with app-specific CLI flags.
     public static func filterOpenURIArguments(_ arguments: [String]) -> [String] {
         guard let program = arguments.first else { return [] }
         var filtered: [String] = [program]
@@ -240,9 +240,10 @@ public final class GTK4AppHost {
     }
 
     private static func isURIWithScheme(_ candidate: String) -> Bool {
-        guard let range = candidate.range(of: "://") else { return false }
+        guard let range = candidate.range(of: ":/") else { return false }
         let scheme = candidate[..<range.lowerBound]
-        guard let first = scheme.utf8.first,
+        guard scheme.utf8.count >= 2,
+              let first = scheme.utf8.first,
               (first >= 65 && first <= 90) || (first >= 97 && first <= 122) else {
             return false
         }
