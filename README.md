@@ -6,21 +6,41 @@
 
 *Named after the Tepui Swift (`Streptoprocne phelpsi`).*
 
-**Write real SwiftUI once. Ship genuinely native apps on Apple, Android (Jetpack Compose Material 3), Windows (WinUI 3), and Linux (GTK4 + libadwaita).**
+**Write SwiftUI once. Get native apps on Apple, Android (Jetpack Compose), Windows (WinUI 3) and Linux (GTK4 + libadwaita).**
 
-TepUI unifies native UI across the mobile and desktop divide: **zero abstraction tax on Apple**, native Swift 6.4 → **Jetpack Compose Material 3** on Android (incrementally embeddable in existing Skip or Compose apps), native **WinUI 3** on Windows, pure-Swift native **GTK4 + libadwaita** on Linux, an **unmodified `import SwiftUI` drop-in shim**, and a shared **`TepAdaptive`** layer that dramatically reduces `#if` per-platform UI rewrites.
+On Apple platforms your app uses Apple's own SwiftUI, with nothing in between. Elsewhere TepUI runs the same Swift code and shows it with the system's own controls: no web view, and no imitation of another platform's look.
 
-## Platform Matrix
+> **Status: early.** New apps are the best fit today. Existing apps usually need some changes first, mostly around frameworks that only Apple has, such as MapKit and StoreKit. The API can still change, and there are no tagged releases yet.
 
-| Platform | UI Toolkit | Runtime | Conformance & Status |
-| :--- | :--- | :--- | :--- |
-| **iOS / iPadOS / macOS** | Real Apple `SwiftUI` | Native Swift (zero wrapper) | Re-exported directly + Apple `TepAdaptive` |
-| **Android (API 28+)** | **Jetpack Compose** (Material 3) | Native Swift 6.4 (`TepAndroid` → single-hop JNI → Compose M3) | [What works](docs/conformance/COMPATIBILITY_MATRIX.md); M3 typography, hoisted `TopAppBar`/`BottomAppBar`, full `Canvas`/`TepCharts`, Pickers, `SwipeToDismissBox`, adaptive Phone/Tablet/Desktop (`TepComposeConformanceTest`, and a release app driven on emulators in CI) ([details](Sources/TepAndroid/README.md)) |
-| **Windows 10/11** | **WinUI 3** (Windows App SDK 1.8) | Native Swift 6.4 (`TepWinUI` → WinUI 3 Host + curated `swift-winrt` projections) | [What works](docs/conformance/COMPATIBILITY_MATRIX.md); live `TepWinUI.Harness`, `TepWinUIApplication` / `TepWinUI.Launcher`, multi-window, live resize, `onGeometryChange`, `DragGesture`/`MagnificationGesture`, CI-verified ([status & gaps](Sources/TepWinUI/README.md#status-december-2026)) |
-| **Linux** | **GTK4 + libadwaita** (GNOME HIG) | Pure Swift via direct C interop (`CGTK4Adwaita`) | [What works](docs/conformance/COMPATIBILITY_MATRIX.md); unified `AdwToolbarView`/`AdwHeaderBar` chrome, Adwaita typography & theme tokens, native libadwaita containers/controls, Dark-Mode PangoCairo Canvas, 25-scenario live `GTK4Harness` under Xvfb ([details](Sources/TepGTK/README.md)) |
-| **Headless / Tests** | `MockBackend` (in-memory widget graph) | Native Swift (macOS, Linux, Windows) | Swift Testing suites that CI runs on all three |
+## Platforms
 
-See **[docs/conformance/COMPATIBILITY_MATRIX.md](docs/conformance/COMPATIBILITY_MATRIX.md)** for what works on each platform. Every claim there names a check, and CI fails if that check does not run and pass. It also lists known gaps, what is untested, and how much of 14 existing apps compiles unchanged.
+| Platform | Shown with | State |
+| :--- | :--- | :--- |
+| **iOS, iPadOS, macOS** | Apple's SwiftUI | Your code, unchanged |
+| **Linux** | GTK4 + libadwaita | Checked in CI against live widgets ([details](Sources/TepGTK/README.md)) |
+| **Android 9 and later** | Jetpack Compose, Material 3 | Checked in CI with Compose, and with a release app on emulators ([details](Sources/TepAndroid/README.md)) |
+| **Windows 10 and 11** | WinUI 3 | Checked in CI against live controls. File dialogs and links that open the app are still missing ([details](Sources/TepWinUI/README.md#status-december-2026)) |
+
+**[What works where](docs/conformance/COMPATIBILITY_MATRIX.md)** goes through 165 parts of SwiftUI on each platform. Every claim there names a check, and CI fails if that check didn't run and pass. It also lists the known gaps, what is untested, and how much of 14 existing apps compiles unchanged.
+
+## Start a new app
+
+```bash
+git clone https://github.com/vindhyadatascience/TepUI.git && cd TepUI
+swift run tepui doctor                          # what is installed, and what is missing
+swift run tepui init MyApp --dir ../MyApp       # an app for all platforms
+cd ../MyApp && swift run
+```
+
+**[Getting Started](docs/GettingStarted.md)** covers what each platform needs and how to run the app there.
+
+## Bring an existing app
+
+Files that say `import SwiftUI` can stay as they are: off Apple platforms, TepUI provides modules of that name and of others, such as `Combine`, `Charts`, `SwiftData` and `PhotosUI`. How much else has to change depends mostly on the other frameworks that the app uses.
+
+1. Look up your app's imports in **[Moving off Apple-only frameworks](docs/AppleFrameworks.md)**, which has a path and sample code for each.
+2. Follow **[Getting Started](docs/GettingStarted.md#3-choosing-your-import-strategy)**, or give a coding agent the **[`tepui-adopt` skill](.agents/skills/tepui-adopt/SKILL.md)** and its [guide](docs/AgentAdoptionGuide.md).
+3. Run a debug build. It says in the console when a modifier is accepted but does nothing yet.
 
 ## Why TepUI?
 
@@ -29,8 +49,8 @@ Cross-platform UI approaches usually force an uncomfortable trade-off:
 2. **Custom cross-platform Swift DSLs** (like `SwiftCrossUI`) achieve native desktop widgets, but diverge from Apple's `SwiftUI` API—forcing you to give up real SwiftUI on iOS/macOS.
 3. **Mobile-only bridges** leave desktop apps to be rewritten from scratch or cluttered with hundreds of `#if` platform forks.
 
-**TepUI** solves both halves of the problem:
-- **Drop-In `import SwiftUI` & Apple Ecosystem Shims:** Bring existing SwiftUI screens across Apple, Android, Windows, and Linux with zero source modifications via conditional non-Apple shim products (`SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `StoreKit`) or `-module-alias SwiftUI=TepUI`, plus cross-platform `TepWebKit`, `TepUIKit`, and `TepAppKit`. See [Examples/DropInSwiftUISample/DropInSampleView.swift](Examples/DropInSwiftUISample/DropInSampleView.swift).
+**TepUI** keeps SwiftUI on Apple platforms and native controls everywhere else:
+- **`import SwiftUI` stays:** Off Apple platforms, TepUI provides `SwiftUI`, `SwiftData`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility` and `StoreKit` modules, each covering part of the original, plus `TepWebKit`, `TepUIKit` and `TepAppKit`. See [an example](Examples/DropInSwiftUISample/DropInSampleView.swift).
 - **Layer 1 (`TepCore` + `TepAndroid` + `TepWinUI` + `TepGTK`):** A SwiftUI-source-compatible reconciler with stateful `ViewModifier`s, `@Observable` / `@AppStorage` / `@FocusState` / `@FocusedValue` / `PreferenceKey` state engine, `onGeometryChange`, 3-step stack layout solver, `Canvas`/`Charts`, and virtualized `Table` driving authentic native toolkits on every OS.
 - **Layer 2 (`TepAdaptive`):** A shared adaptive UI foundation (`PlatformCapabilities`, `AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `AdaptiveCommandMenu`) that adapts via runtime capabilities and size classes instead of scattering `#if os(...)` through every screen.
 - **Built-In Toolchain & Packager CLI (`tepui`):** `tepui doctor`, `tepui init`, `tepui sdk`, `tepui build`, `tepui run`, and `tepui package` manage cross-compilation SDKs and produce native `.dmg`, `.apk`/`.aab`, `.deb`/Flatpak/AppImage, and Windows NSIS/ZIP artifacts.
@@ -61,21 +81,18 @@ Cross-platform UI approaches usually force an uncomfortable trade-off:
                └─────────────────┘      └─────────────────┘      └─────────────────┘      └─────────────────┘
 ```
 
-## Quick Start
+## Build TepUI itself
 
-`TepCore`, `TepAdaptive`, `TepAndroid`, `TepWinUI`, `TepGTK`, `TepUI`, and the unmodified `DropInSwiftUISample` build and test natively with Swift 6.2+ (CI-verified on Swift 6.4):
+With Swift 6.2 or later (CI uses 6.3 and 6.4):
 
 ```bash
 swift build
 swift test
 swift run CounterDemo
-swift run tepui doctor
 
 # On Linux with GTK4 + libadwaita installed, launch the native GNOME GUI demo:
 swift run GTK4Demo
 ```
-
-See **[docs/GettingStarted.md](docs/GettingStarted.md)** for `Package.swift` setup, drop-in shim products vs. `-module-alias SwiftUI=TepUI`, and platform launch guides.
 
 ## Documentation
 
