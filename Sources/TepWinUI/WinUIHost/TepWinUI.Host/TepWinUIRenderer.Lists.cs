@@ -228,6 +228,13 @@ public sealed partial class TepWinUIRenderer
                 continue;
             }
             if (element is not FrameworkElement row) continue;
+            // .buttonStyle(.bordered) or .borderedProminent asks for a push button: it stays one, at the leading edge.
+            if (child.Kind is "button" or "navigationLink" && child.FluentButtonStyle is "DefaultButtonStyle" or "AccentButtonStyle")
+            {
+                row.HorizontalAlignment = child.FillMaxWidth ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+                InsetRow(row, child.ListRowInsets);
+                continue;
+            }
             row.HorizontalAlignment = HorizontalAlignment.Stretch;
             // A wrapped row (background, badge) keeps its content leading, as rows do.
             if (ContentElementOf(childHandle, row) is FrameworkElement inner && !ReferenceEquals(inner, row) && !child.FillMaxWidth)

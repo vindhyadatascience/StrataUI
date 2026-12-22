@@ -2347,6 +2347,8 @@ public struct TepContainersDemoView: View {
                         List {
                             Button("Row Sheet") {}
                                 .sheet(isPresented: .constant(false)) { Text("Row sheet body") }
+                            Button("Row Action") {}
+                                .buttonStyle(.bordered)
                             ForEach(items, id: \.self) { row in
                                 Text("Row \(row)")
                                     .swipeActions {
