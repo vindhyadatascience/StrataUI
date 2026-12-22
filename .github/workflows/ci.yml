@@ -11,17 +11,25 @@ concurrency:
 
 jobs:
   macos:
-    name: macOS (Swift 6.4)
-    runs-on: macos-26
+    name: macOS (Swift ${{ matrix.swift }}, ${{ matrix.runner }})
+    # GitHub has few Macs, so branches use one. main and pull requests also check the older compiler.
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && '[{"runner":"xcode-27","swift":"6.4"},{"runner":"macos-26","swift":"6.3"}]' || '[{"runner":"xcode-27","swift":"6.4"}]') }}
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - name: Select latest installed Xcode
+      - name: Select the newest finished Xcode
         run: |
-          LATEST_XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
-          if [ -n "$LATEST_XCODE" ]; then
-            sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
-          fi
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|candidate' | while read -r app; do
+            [ -L "$app" ] || echo "$(defaults read "$app/Contents/Info" CFBundleShortVersionString) $app"
+          done | sort -V | tail -n 1 | cut -d' ' -f2-)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
           swift --version
+          # The job's name says which compiler this is.
+          swift --version 2>&1 | grep -q "Swift version ${{ matrix.swift }}"
       - name: Build
         run: swift build
       - name: Test
