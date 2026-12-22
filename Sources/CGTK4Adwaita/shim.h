@@ -3319,6 +3319,45 @@ static inline void tepui_attach_key_controller(GtkWidget *w, tepui_key_fn fn, vo
     g_object_set_data(G_OBJECT(w), "tepui-key-ctrl", ctrl);
 }
 
+static inline void tepui_detach_capture_key_controller(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *ctrl = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-capture-key-ctrl");
+    if (ctrl) {
+        gtk_widget_remove_controller(w, ctrl);
+        g_object_set_data(G_OBJECT(w), "tepui-capture-key-ctrl", NULL);
+    }
+}
+
+static inline void tepui_attach_capture_key_controller(GtkWidget *w, tepui_key_fn fn, void *ctx) {
+    if (!w) return;
+    if (!fn) {
+        tepui_detach_capture_key_controller(w);
+        return;
+    }
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-capture-key-ctrl");
+    if (existing) {
+        tepui_key_closure *ec = (tepui_key_closure *)g_object_get_data(G_OBJECT(existing), "tepui-closure");
+        if (ec) {
+            ec->fn = fn;
+            ec->ctx = ctx;
+            return;
+        }
+        tepui_detach_capture_key_controller(w);
+    }
+    GtkEventController *ctrl = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(ctrl, GTK_PHASE_CAPTURE);
+    tepui_key_closure *c = (tepui_key_closure *)malloc(sizeof(tepui_key_closure));
+    if (!c) {
+        g_object_unref(ctrl);
+        return;
+    }
+    c->fn = fn; c->ctx = ctx;
+    g_object_set_data_full(G_OBJECT(ctrl), "tepui-closure", c, free);
+    g_signal_connect(G_OBJECT(ctrl), "key-pressed", G_CALLBACK(tepui_on_key_pressed), c);
+    gtk_widget_add_controller(w, ctrl);
+    g_object_set_data(G_OBJECT(w), "tepui-capture-key-ctrl", ctrl);
+}
+
 static inline gboolean tepui_simulate_key_press(GtkWidget *w, guint keyval, guint state) {
     if (!w) return FALSE;
     GtkEventController *ctrl = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-key-ctrl");

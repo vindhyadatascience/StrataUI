@@ -9,6 +9,11 @@ private final class GTKActivationBox {
     init(_ activate: @escaping @MainActor () -> Void) { self.activate = activate }
 }
 
+private final class GTKWindowZoomBox {
+    weak var backend: GTK4AdwaitaBackend?
+    init(_ backend: GTK4AdwaitaBackend) { self.backend = backend }
+}
+
 @MainActor
 private final class GTK4AuxiliaryWindowSession {
     let window: UnsafeMutablePointer<GtkWidget>
@@ -16,6 +21,7 @@ private final class GTK4AuxiliaryWindowSession {
     let reconciler: Reconciler
     let themeObserver: GTK4ColorSchemeObserver
     let wakeupBridge: GTK4MainQueueBridge
+    let zoomBox: Unmanaged<GTKWindowZoomBox>
     let onDidClose: @MainActor () -> Void
 
     init(
@@ -24,6 +30,7 @@ private final class GTK4AuxiliaryWindowSession {
         reconciler: Reconciler,
         themeObserver: GTK4ColorSchemeObserver,
         wakeupBridge: GTK4MainQueueBridge,
+        zoomBox: Unmanaged<GTKWindowZoomBox>,
         onDidClose: @escaping @MainActor () -> Void
     ) {
         self.window = window
@@ -31,12 +38,16 @@ private final class GTK4AuxiliaryWindowSession {
         self.reconciler = reconciler
         self.themeObserver = themeObserver
         self.wakeupBridge = wakeupBridge
+        self.zoomBox = zoomBox
         self.onDidClose = onDidClose
     }
 
     func close() {
+        tepui_detach_capture_key_controller(window)
+        zoomBox.release()
         wakeupBridge.stop()
         themeObserver.stop()
+        backend.onTextZoomChanged = nil
         backend.onRootChanged = nil
         reconciler.unmount()
         tepui_window_close(window)
@@ -220,6 +231,8 @@ public final class GTK4AppHost {
         var retainedBackend: GTK4AdwaitaBackend?
         var retainedThemeObserver: GTK4ColorSchemeObserver?
         var retainedWakeupBridge: GTK4MainQueueBridge?
+        var retainedWindow: UnsafeMutablePointer<GtkWidget>?
+        var retainedZoomBox: Unmanaged<GTKWindowZoomBox>?
 
         let auxiliaryWindows = GTK4AuxiliaryWindowStore()
 
@@ -287,6 +300,17 @@ public final class GTK4AppHost {
                 var auxEnv = initialEnv
                 auxEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: auxWin)
                 let auxReconciler = Reconciler(backend: auxBackend, environment: auxEnv)
+                auxBackend.onTextZoomChanged = { [weak auxReconciler] _, dtSize in
+                    auxReconciler?.setDynamicTypeSize(dtSize)
+                }
+                let auxZoomBox = Unmanaged.passRetained(GTKWindowZoomBox(auxBackend))
+                tepui_attach_capture_key_controller(auxWin, { raw, keyval, state in
+                    guard let raw else { return 0 }
+                    let box = Unmanaged<GTKWindowZoomBox>.fromOpaque(raw).takeUnretainedValue()
+                    return MainActor.assumeIsolated {
+                        box.backend?.handleWindowZoomKeyPress(keyval: keyval, state: state) == true ? 1 : 0
+                    }
+                }, auxZoomBox.toOpaque())
                 auxBackend.onRootChanged = { rootPtr in
                     let rootKind = auxBackend.currentRoot.flatMap { auxBackend.descriptor(for: $0)?.kind }
                     let hasOwnHeader = (rootKind == .navigationStack || rootKind == .navigationSplitView)
@@ -304,6 +328,7 @@ public final class GTK4AppHost {
                     reconciler: auxReconciler,
                     themeObserver: auxTheme,
                     wakeupBridge: auxWakeup,
+                    zoomBox: auxZoomBox,
                     onDidClose: request.onDidClose
                 )
                 return true
@@ -316,6 +341,23 @@ public final class GTK4AppHost {
             }
 
             let reconciler = Reconciler(backend: backend, environment: initialEnv)
+            backend.onTextZoomChanged = { [weak reconciler] _, dtSize in
+                reconciler?.setDynamicTypeSize(dtSize)
+            }
+            if let zoomStr = ProcessInfo.processInfo.environment["TEPUI_GTK_TEXT_ZOOM"],
+               let initialZoom = Double(zoomStr) {
+                backend.setTextZoomScale(initialZoom)
+            }
+            let zoomBox = Unmanaged.passRetained(GTKWindowZoomBox(backend))
+            if let window {
+                tepui_attach_capture_key_controller(window, { raw, keyval, state in
+                    guard let raw else { return 0 }
+                    let box = Unmanaged<GTKWindowZoomBox>.fromOpaque(raw).takeUnretainedValue()
+                    return MainActor.assumeIsolated {
+                        box.backend?.handleWindowZoomKeyPress(keyval: keyval, state: state) == true ? 1 : 0
+                    }
+                }, zoomBox.toOpaque())
+            }
 
             backend.onRootChanged = { rootPtr in
                 let hasOwnHeader = backend.rootContainsNavigationChrome()
@@ -341,7 +383,9 @@ public final class GTK4AppHost {
             retainedReconciler = reconciler
             retainedThemeObserver = themeObserver
             retainedWakeupBridge = wakeupBridge
-            _ = (retainedBackend, retainedReconciler, retainedThemeObserver, retainedWakeupBridge)
+            retainedWindow = window
+            retainedZoomBox = zoomBox
+            _ = (retainedBackend, retainedReconciler, retainedThemeObserver, retainedWakeupBridge, retainedWindow, retainedZoomBox)
         }
 
         let rawBox = Unmanaged.passRetained(box).toOpaque()
@@ -364,6 +408,15 @@ public final class GTK4AppHost {
             session.close()
         }
         auxiliaryWindows.sessions.removeAll()
+        if let win = retainedWindow {
+            tepui_detach_capture_key_controller(win)
+            retainedWindow = nil
+        }
+        if let zBox = retainedZoomBox {
+            zBox.release()
+            retainedZoomBox = nil
+        }
+        retainedBackend?.onTextZoomChanged = nil
         retainedWakeupBridge?.stop()
         retainedThemeObserver?.stop()
         Unmanaged<GTKActivationBox>.fromOpaque(rawBox).release()

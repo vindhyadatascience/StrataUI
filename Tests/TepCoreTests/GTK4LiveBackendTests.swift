@@ -2790,4 +2790,65 @@ struct GTK4LiveBackendTests {
         #expect(SemanticSymbol.lookup("lungs").freedesktopIconName == "emoji-body-symbolic")
         #expect(SemanticSymbol.lookup("cross.case").freedesktopIconName == "applications-science-symbolic")
     }
+
+    @Test("GTK4 text zoom responds to Ctrl +/-/0 shortcuts, scales explicit font CSS, and updates DynamicTypeSize")
+    func textZoomShortcutsAndDynamicTypeSize() {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        #expect(backend.textZoomScale == 1.0)
+        #expect(GTK4AdwaitaBackend.textZoomCSS(scale: 1.0).isEmpty)
+        #expect(GTK4AdwaitaBackend.textZoomCSS(scale: 1.3) == "window, dialog, popover { font-size: 130%; }")
+
+        var observed: [(Double, DynamicTypeSize)] = []
+        backend.onTextZoomChanged = { scale, dt in
+            observed.append((scale, dt))
+        }
+
+        // Unmodified '=' or Alt+Ctrl+'=' must not trigger zoom.
+        #expect(backend.handleWindowZoomKeyPress(keyval: 0x003d, state: 0) == false)
+        #expect(backend.handleWindowZoomKeyPress(keyval: 0x003d, state: 0x4 | 0x8) == false)
+        #expect(backend.textZoomScale == 1.0)
+
+        // Ctrl+= and Ctrl+KP_Add zoom in; explicit font CSS scales accordingly.
+        #expect(backend.handleWindowZoomKeyPress(keyval: 0x003d, state: 0x4) == true)
+        #expect(backend.handleWindowZoomKeyPress(keyval: 0xffab, state: 0x4) == true)
+        #expect(abs(backend.textZoomScale - 1.2) < 0.001)
+        #expect(observed.last?.1 == .xxLarge)
+
+        var fontProps = WidgetProperties()
+        fontProps.font = .system(size: 15, weight: .medium)
+        let scaledCSS = GTK4StyleRenderer.cssRules(for: fontProps, handle: WidgetHandle(rawValue: 1), kind: .text, textZoomScale: backend.textZoomScale)
+        #expect(scaledCSS.contains("font-size: 18.0pt;"))
+
+        // Ctrl+- zooms out; Ctrl+0 resets to 1.0 (.large).
+        #expect(backend.handleWindowZoomKeyPress(keyval: 0x002d, state: 0x4) == true)
+        #expect(abs(backend.textZoomScale - 1.1) < 0.001)
+        #expect(backend.handleWindowZoomKeyPress(keyval: 0x0030, state: 0x4) == true)
+        #expect(abs(backend.textZoomScale - 1.0) < 0.001)
+        #expect(observed.last?.1 == .large)
+
+        // Clamping at min/max bounds.
+        backend.setTextZoomScale(5.0)
+        #expect(abs(backend.textZoomScale - GTK4AdwaitaBackend.maxTextZoomScale) < 0.001)
+        backend.setTextZoomScale(0.1)
+        #expect(abs(backend.textZoomScale - GTK4AdwaitaBackend.minTextZoomScale) < 0.001)
+
+        // Reconciler.setDynamicTypeSize updates environment live without losing state.
+        final class SizeProbe { var current: DynamicTypeSize = .large }
+        let probe = SizeProbe()
+        struct ProbeView: View {
+            @Environment(\.dynamicTypeSize) var dynamicTypeSize
+            let probe: SizeProbe
+            var body: some View {
+                let _ = (probe.current = dynamicTypeSize)
+                Text("Scaled")
+            }
+        }
+        let reconciler = Reconciler(backend: MockBackend(autoFlush: true))
+        reconciler.mount(ProbeView(probe: probe))
+        #expect(probe.current == .large)
+        reconciler.setDynamicTypeSize(.xxxLarge)
+        #expect(probe.current == .xxxLarge)
+    }
 }
