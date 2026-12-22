@@ -80,6 +80,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_scenes_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_longlists_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_longtitle_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -107,6 +109,7 @@ public static class Scenarios
         ["gestures"] = new Scenario("gestures", tepui_demo_create_winui_gestures_session, CheckGesturesAsync),
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
+        ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
     };
@@ -333,6 +336,8 @@ public static class Scenarios
         {
             var b = ctx.BoundsOf(box);
             ctx.Expect(b.Bottom <= count.Top + 1, $"search.content-visible: content should sit below the box ({b.Bottom:F0} vs {count.Top:F0})");
+            if (ctx.BoundsOfText("Banana") is { } fruitRow)
+                ctx.Expect(Math.Abs(b.Left - fruitRow.Left) < 1.5, $"search.field: the box should line up with the rows ({b.Left:F0} vs {fruitRow.Left:F0})");
             ctx.Expect(b.Width >= 200, $"search.field: the box should take the available width (was {b.Width:F0})");
         }
         await ctx.CaptureAsync("initial");
@@ -1446,7 +1451,10 @@ public static class Scenarios
         ctx.Expect(ctx.Find<Slider>(_ => true) is not null, "controls.slider: expected native Slider");
         ctx.Expect(ctx.Find<ProgressBar>(_ => true) is not null, "controls.progress-linear: expected ProgressBar");
         ctx.Expect(ctx.Find<ProgressRing>(_ => true) is not null, "controls.progress-circular: expected ProgressRing");
-        ctx.Expect(ctx.Find<HyperlinkButton>(_ => true) is not null, "controls.link: expected HyperlinkButton");
+        var linkButton = ctx.Find<HyperlinkButton>(_ => true);
+        ctx.Expect(linkButton is not null, "controls.link: expected HyperlinkButton");
+        if (linkButton is not null && VisualTreeDump.Walk(linkButton).OfType<TextBlock>().FirstOrDefault() is { } linkText)
+            ctx.Expect(Math.Abs(ctx.BoundsOf(linkText).Left - ctx.BoundsOf(linkButton).Left) < 1, "controls.link: its text should start at its edge");
         ctx.Expect(ctx.Find<Expander>(_ => true) is not null, "controls.disclosure: expected Expander");
         // controls.labels-hidden: no label is drawn, and assistive technologies still get it.
         var unlabeled = ctx.Find<ComboBox>(c => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(c) == "Hidden label");
@@ -1588,8 +1596,39 @@ public static class Scenarios
     }
 
     /// <summary>TepLongListsDemoView: a List scrolls, and long lists build only the rows near the viewport.</summary>
+    private static async Task CheckLongTitleAsync(HarnessContext ctx)
+    {
+        // split.long-title: trimmed before the toolbar's items, which stay in the window.
+        await ctx.CaptureAsync("initial");
+        var title = ctx.Find<TextBlock>(t => t.ActualWidth > 0 && t.Text.StartsWith("A page title", StringComparison.Ordinal));
+        if (title is not null && ctx.BoundsOfText("First") is { } first && ctx.BoundsOfText("Second") is { } second)
+        {
+            var window = ctx.Root.XamlRoot.Size.Width;
+            ctx.Expect(title.IsTextTrimmed, "split.long-title: the title should be trimmed");
+            ctx.Expect(ctx.BoundsOf(title).Right <= first.Left, $"split.long-title: the title should end before the toolbar ({ctx.BoundsOf(title).Right:F0} vs {first.Left:F0})");
+            // layout.frame.fill: text that fills the page sits in the middle of what the toolbar leaves.
+            if (ctx.BoundsOfText("Detail") is { } middle)
+            {
+                var left = ctx.BoundsOf(title).Left - 16;
+                ctx.Expect(Math.Abs((middle.Left + middle.Right) / 2 - (left + window) / 2) < 6 && middle.Top > ctx.Root.XamlRoot.Size.Height / 3,
+                    $"layout.frame.fill: 'Detail' should be centered ({middle.Left:F0},{middle.Top:F0} in {left:F0}-{window:F0})");
+            }
+            ctx.Expect(second.Right <= window, $"split.long-title: the toolbar should stay in the window ({second.Right:F0} of {window:F0})");
+        }
+        else ctx.Expect(false, "split.long-title: the title and both buttons should show");
+    }
+
     private static async Task CheckLongListsAsync(HarnessContext ctx)
     {
+        // lists.header-view: a header given as text is like one given as a title.
+        if (ctx.TextBlockWith("Header view") is { } headerView && ctx.TextBlockWith("Short section") is { } headerTitle)
+        {
+            ctx.Expect(Math.Abs(ctx.BoundsOf(headerView).Left - ctx.BoundsOf(headerTitle).Left) < 1,
+                $"lists.header-view: should start where a title does ({ctx.BoundsOf(headerView).Left:F0} vs {ctx.BoundsOf(headerTitle).Left:F0})");
+            ctx.Expect(headerView.FontWeight.Weight == headerTitle.FontWeight.Weight, "lists.header-view: should have a title's weight");
+        }
+        else ctx.Expect(false, "lists.header-view: both headers should show");
+
         ScrollViewer? ScrollerOf(string row) =>
             ctx.TextBlockWith(row) is { } text ? FindAncestor<ScrollViewer>(text, _ => true) : null;
         List<(int Row, double Top)> Visible(string prefix, ScrollViewer scroller)

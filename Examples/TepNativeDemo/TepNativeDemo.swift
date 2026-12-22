@@ -2271,12 +2271,47 @@ public struct TepLongListsDemoView: View {
                         }
                         Text("Inset row").listRowInsets(EdgeInsets(top: 0, leading: 40, bottom: 0, trailing: 0))
                     }
+                    Section {
+                        Text("Row under a header view")
+                    } header: {
+                        Text("Header view")
+                    }
                     ForEach(0..<50) { row in Text("Short row \(row)") }
                 }
             }
         }
         .padding(12)
     }
+}
+
+/// Three columns whose detail has a title too long for the row it shares with its toolbar.
+public struct TepLongTitleDemoView: View {
+    public init() {}
+
+    public var body: some View {
+        NavigationSplitView {
+            List { Text("Sidebar") }.navigationSplitViewColumnWidth(110)
+        } content: {
+            List { Text("Content") }.navigationSplitViewColumnWidth(110)
+        } detail: {
+            Text("Detail")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .navigationTitle("A page title much too long for the row it shares with a toolbar in a window")
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) { Button("First") {} }
+                    ToolbarItem(placement: .primaryAction) { Button("Second") {} }
+                }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_longtitle_session")
+public func tepui_demo_create_winui_longtitle_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepLongTitleDemoView()
+        }
+    } ?? 0
 }
 
 @_cdecl("tepui_demo_create_winui_longlists_session")
