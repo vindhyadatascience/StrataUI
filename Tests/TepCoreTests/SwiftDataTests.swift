@@ -188,13 +188,20 @@ final class SwiftDataTests {
     @Test("A store that is mostly old versions is rewritten when opened")
     func compaction() throws {
         try reopened { context in
-            let trip = Trip(code: "A", name: "start")
+            let trip = Trip(code: "A", name: "first")
             context.insert(trip)
-            for index in 0...1100 {
-                trip.name = "\(index)"
-                try context.save()
-            }
+            try context.save()
+            trip.name = "1100"
+            try context.save()
         }
+        // The last save over and over, as many edits would leave it. Saving that often here would
+        // hold up the main actor, and with it other tests.
+        let lines = try Data(contentsOf: url).split(separator: UInt8(ascii: "\n"))
+        let last = try #require(lines.last) + Data("\n".utf8)
+        let file = try FileHandle(forWritingTo: url)
+        try file.seekToEnd()
+        try file.write(contentsOf: Data(repeatElement(last, count: 1100).joined()))
+        try file.close()
         let before = try Data(contentsOf: url).count
         try reopened { try #expect(names($0) == ["1100"]) }
         try #expect(Data(contentsOf: url).count < before / 100)
