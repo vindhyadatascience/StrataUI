@@ -253,6 +253,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var menuIndicatorHidden: Bool?
         /// `ScrollView(showsIndicators: false)` / `.scrollIndicators(.hidden)`: scrolls without visible scroll bars.
         public var scrollIndicatorsHidden: Bool?
+        /// `.defaultScrollAnchor(_:)`: where a scroll view starts, and stays as its content or its own
+        /// size changes, until someone scrolls away from there.
+        public var scrollAnchor: UnitPoint?
         public var toggleStyleName: String?
         public var textFieldStyleName: String?
         public var pickerStyleName: String?

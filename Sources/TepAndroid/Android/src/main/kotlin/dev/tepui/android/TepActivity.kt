@@ -1,6 +1,7 @@
 package dev.tepui.android
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -67,6 +68,8 @@ abstract class TepActivity : ComponentActivity() {
         val bridge = session.start(
             applicationContext, libraryName, sessionFactory, savedInstanceState?.getString(SCENE_STATE),
         )
+        // Not when Android recreates the activity, or opens it again from the recent apps: the link is an old one then.
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) openLink(intent)
         setContent {
             val isDark = isSystemInDarkTheme()
             val colors = when {
@@ -81,6 +84,21 @@ abstract class TepActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openLink(intent)
+    }
+
+    private fun openLink(intent: Intent) {
+        val link = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW } ?: return
+        if (link.scheme == "content" || link.scheme == "file") {
+            Log.w("TepUI", "Opening files from other apps isn't supported yet: $link")
+            return
+        }
+        session.bridge?.deliverOpenUrl(link.toString())
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

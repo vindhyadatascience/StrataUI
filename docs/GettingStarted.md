@@ -78,6 +78,24 @@ too. Previews only run in Xcode, so outside Apple platforms TepUI type-checks th
 drops them. The `#Preview` macro comes from a small TepUI compiler plugin (`TepPreviewMacros`) that
 needs no swift-syntax dependency, so it adds only a few seconds to a clean build.
 
+#### Files that import only `Foundation`
+
+On Apple platforms, `import Foundation` also gives a file `@Observable`, `ObservableObject`, `@Published` and
+`URLSession`, and types such as `LocalizedStringResource` and `NSItemProvider`. Elsewhere it doesn't, so such a file
+fails with "unknown attribute 'Observable'", "'URLSession' is unavailable" or "cannot find 'LocalizedStringResource'". Add the imports to the file (`import Observation`, `import Combine`, `import SwiftUI`, and `FoundationNetworking` inside
+`#if canImport(FoundationNetworking)`), or have the compiler add them to every file of the target:
+
+```swift
+swiftSettings: [
+    .unsafeFlags(
+        ["Observation", "FoundationNetworking", "Combine", "SwiftUI"].flatMap { ["-Xfrontend", "-import-module", "-Xfrontend", $0] },
+        .when(platforms: [.linux, .windows, .android])
+    ),
+]
+```
+
+With `-module-alias Combine=TepCombine`, name `TepCombine` here instead, and `TepUI` with `SwiftUI=TepUI`. `tepui init` sets this up for new apps.
+
 ---
 
 ### Option B (Zero Target Manifest Changes): Swift `-module-alias SwiftUI=TepUI`
@@ -315,6 +333,6 @@ If either rule is broken, the C-ABI entry points return NULL (or 0 for session c
 ## 6. Recommended Migration Path for Existing SwiftUI Apps
 
 1. **Baseline Compile:** Add the conditional `SwiftUI` shim product (Option A) and run `swift build` on Linux/Windows/Android to identify Apple-only framework imports (`AppKit`, `UIKit`, `CoreData`, etc.).
-2. **Isolate Platform Services:** Keep pure Swift domain models, networking, persistence (`@AppStorage`), and state (`@Observable`) shared across all 5 platforms.
+2. **Isolate Platform Services:** Work through [Moving off Apple-only frameworks](AppleFrameworks.md) for each import that has no stand-in. Keep pure Swift domain models, networking, persistence (`@AppStorage`), and state (`@Observable`) shared across all 5 platforms.
 3. **Adopt `TepAdaptive` Incrementally:** Replace heavily `#if os(...)`-branched navigation containers, toolbars, and wide-screen data tables with `AdaptiveShell`, `AdaptiveActionBar`, and `AdaptiveTable`.
 4. **Package & Ship:** Follow [docs/Packaging.md](Packaging.md) to build signed macOS `.app`, Windows MSIX / self-contained ZIP, Linux Flatpak / AppImage, and Android AAR / APK bundles.

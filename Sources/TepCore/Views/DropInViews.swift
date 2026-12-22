@@ -778,17 +778,29 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
     public let fillColor: ColorValue
     public let strokeColor: ColorValue?
     public let strokeWidth: Double?
+    public let gradientStops: [GradientStop]?
+    public let gradientStart: UnitPoint?
+    public let gradientEnd: UnitPoint?
+    public let isRadialGradient: Bool
 
     public init(
         shape: S,
         fillColor: ColorValue,
         strokeColor: ColorValue? = nil,
-        strokeWidth: Double? = nil
+        strokeWidth: Double? = nil,
+        gradientStops: [GradientStop]? = nil,
+        gradientStart: UnitPoint? = nil,
+        gradientEnd: UnitPoint? = nil,
+        isRadialGradient: Bool = false
     ) {
         self.shape = shape
         self.fillColor = fillColor
         self.strokeColor = strokeColor
         self.strokeWidth = strokeWidth
+        self.gradientStops = gradientStops
+        self.gradientStart = gradientStart
+        self.gradientEnd = gradientEnd
+        self.isRadialGradient = isRadialGradient
     }
 
     public func stroke<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1) -> FilledShapeView<S> {
@@ -796,7 +808,11 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
             shape: shape,
             fillColor: fillColor,
             strokeColor: content.resolvedColorValue ?? .primary,
-            strokeWidth: Double(lineWidth)
+            strokeWidth: Double(lineWidth),
+            gradientStops: gradientStops,
+            gradientStart: gradientStart,
+            gradientEnd: gradientEnd,
+            isRadialGradient: isRadialGradient
         )
     }
 
@@ -805,7 +821,11 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
             shape: shape,
             fillColor: fillColor,
             strokeColor: content.resolvedColorValue ?? .primary,
-            strokeWidth: style.lineWidth
+            strokeWidth: style.lineWidth,
+            gradientStops: gradientStops,
+            gradientStart: gradientStart,
+            gradientEnd: gradientEnd,
+            isRadialGradient: isRadialGradient
         )
     }
 
@@ -842,7 +862,43 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
         }
         props.shapeKind = shape.shapeKind
         props.cornerRadius = shape.shapeCornerRadius
-        props.color = fillColor
+        if let path = shape as? Path {
+            var commands: [CanvasDrawCommand] = []
+            if let stops = gradientStops, stops.count >= 2 {
+                let bounds = Self.pathBounds(path.elements, fallback: environment.viewportSize)
+                let sp = gradientStart ?? .top
+                let ep = gradientEnd ?? .bottom
+                let start = LayoutPoint(
+                    x: bounds.origin.x + sp.x * bounds.size.width,
+                    y: bounds.origin.y + sp.y * bounds.size.height
+                )
+                let end = LayoutPoint(
+                    x: bounds.origin.x + ep.x * bounds.size.width,
+                    y: bounds.origin.y + ep.y * bounds.size.height
+                )
+                commands.append(.fillLinearGradient(path: path.elements, stops: stops, start: start, end: end))
+            } else {
+                commands.append(.fill(path: path.elements, color: fillColor))
+            }
+            if let strokeColor {
+                commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: strokeWidth ?? 1, dash: []))
+            }
+            props.canvasCommands = commands
+            modifiers.applying(to: &props, environment: environment)
+            _ = reconciler.upsertWidget(
+                on: node,
+                descriptor: WidgetDescriptor(kind: .canvas, properties: props)
+            )
+            return
+        }
+        if let stops = gradientStops, stops.count >= 2 {
+            props.gradientStops = stops
+            props.gradientStart = gradientStart
+            props.gradientEnd = gradientEnd
+            props.color = nil
+        } else {
+            props.color = fillColor
+        }
         props.strokeColor = strokeColor
         props.strokeWidth = strokeWidth
         modifiers.applying(to: &props, environment: environment)
@@ -850,6 +906,44 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .shape, properties: props)
         )
+    }
+
+    private static func pathBounds(_ elements: [Path.Element], fallback: CGSize) -> LayoutRect {
+        var minX = Double.infinity
+        var minY = Double.infinity
+        var maxX = -Double.infinity
+        var maxY = -Double.infinity
+        func include(_ x: Double, _ y: Double) {
+            if x < minX { minX = x }
+            if y < minY { minY = y }
+            if x > maxX { maxX = x }
+            if y > maxY { maxY = y }
+        }
+        for el in elements {
+            switch el {
+            case .move(let p), .line(let p):
+                include(p.x, p.y)
+            case .rect(let r), .roundedRect(let r, _), .ellipse(let r):
+                include(r.origin.x, r.origin.y)
+                include(r.origin.x + r.size.width, r.origin.y + r.size.height)
+            case .arc(let c, let radius, _, _, _):
+                include(c.x - radius, c.y - radius)
+                include(c.x + radius, c.y + radius)
+            case .quadCurve(let end, let ctrl):
+                include(end.x, end.y)
+                include(ctrl.x, ctrl.y)
+            case .curve(let end, let c1, let c2):
+                include(end.x, end.y)
+                include(c1.x, c1.y)
+                include(c2.x, c2.y)
+            case .closeSubpath:
+                break
+            }
+        }
+        if minX.isFinite && minY.isFinite && maxX > minX && maxY > minY {
+            return LayoutRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        }
+        return LayoutRect(x: 0, y: 0, width: Double(fallback.width), height: Double(fallback.height))
     }
 }
 
@@ -862,7 +956,29 @@ public extension Shape {
     }
 
     func fill<S: ShapeStyle>(_ content: S) -> FilledShapeView<Self> {
-        FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
+        if let linear = content as? LinearGradient {
+            let stops = linear.gradient.stops
+            return FilledShapeView(
+                shape: self,
+                fillColor: stops.first?.color ?? .primary,
+                gradientStops: stops,
+                gradientStart: linear.startPoint,
+                gradientEnd: linear.endPoint,
+                isRadialGradient: false
+            )
+        }
+        if let radial = content as? RadialGradient {
+            let stops = radial.gradient.stops
+            return FilledShapeView(
+                shape: self,
+                fillColor: stops.first?.color ?? .primary,
+                gradientStops: stops,
+                gradientStart: radial.center,
+                gradientEnd: nil,
+                isRadialGradient: true
+            )
+        }
+        return FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
     }
 
     nonisolated func path(in rect: CGRect) -> Path {

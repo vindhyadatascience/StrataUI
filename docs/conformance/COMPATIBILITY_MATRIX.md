@@ -1,329 +1,291 @@
-# TepUI Cross-Platform Compatibility Matrix (Theoretical × Empirical)
+# What works where
 
-> Generated automatically by `Tools/compatibility/audit-compatibility.py` on **2026-12-21 03:33 UTC**.
->
-> **How to read this report:** TepUI tracks compatibility on **two complementary axes**:
-> 1. **Theoretical Surface Coverage** — all 165 canonical SwiftUI types, property wrappers, modifiers, scenes, and services in `Tools/compatibility/swiftui-surface.json`, objectively graded **L0–L4** per backend by introspecting `TepCore`, `TepGTK`, `TepAndroid`, `TepWinUI`, and `docs/conformance/*.md`.
-> 2. **Empirical Real-World Corpus Coverage** — what real SwiftUI apps actually call across 15 official Apple `samplecode.md` & community repositories, yielding **usage-weighted readiness scores**, **ecosystem boundary maps**, and a **ranked Top-N gap queue**.
+<!-- Written by Tools/compatibility/scorecard.py from Tools/compatibility/evidence.txt. Edit that file, not this one. -->
 
-## Fidelity Levels (L0–L4)
+This looks at 165 parts of SwiftUI. Each claim below names a check, and CI fails if that check didn't run or didn't pass.
 
-| Level | Meaning |
-| :---: | :--- |
-| **L0** | Missing — compile error on non-Apple targets |
-| **L1** | Compiles — source-compatible shim / graceful degradation |
-| **L2** | Reconciled in `TepCore` descriptor/wire protocol, pending native rendering on target backend |
-| **L3** | Native widget rendered & interactive on target backend (or pure-core runtime feature) |
-| **L4** | Live visual, layout, and interaction verified in platform conformance harness |
+- **✅ works**: a check uses it and sees the effect, such as a result, a measured place or a changed native control.
+- **🟡 shown**: a check only sees that it appears. It may not behave as in SwiftUI.
+- **untested**: no check covers it. Most of these are implemented; nothing here says that they work.
 
-## 1. Executive Scorecard — Theoretical vs. Usage-Weighted Readiness
+A ✅ means that the main use is checked, not every option. **Shared logic** is the Swift code that every platform uses, tested without a native toolkit. Apple platforms aren't listed, since apps use Apple's own SwiftUI there.
 
-| Platform | Theoretical ≥L1 (Compiles) | Theoretical ≥L3 (Native) | Theoretical L4 (Harness) | Empirical ≥L1 (Weighted) | Empirical ≥L3 (Weighted) | Empirical L4 (Weighted) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Apple SwiftUI** (macOS/iOS) | 100.0% | 100.0% | 100.0% | **100.0%** | **100.0%** | **100.0%** |
-| **Linux** (GTK4 + libadwaita) | 100.0% | 100.0% | 100.0% | **100.0%** | **100.0%** | **100.0%** |
-| **Windows** (WinUI 3) | 100.0% | 100.0% | 100.0% | **100.0%** | **100.0%** | **100.0%** |
-| **Android** (Jetpack Compose M3) | 100.0% | 100.0% | 100.0% | **100.0%** | **100.0%** | **100.0%** |
+## Totals
 
-*Empirical weights derived from **4,426 SwiftUI call sites** across **15 apps** (**449 Swift files**, **365 portable** without Apple-proprietary framework imports).*
+| | ✅ works | 🟡 shown | untested |
+| --- | ---: | ---: | ---: |
+| Shared logic | 111 | 6 | 48 |
+| Linux | 85 | 48 | 32 |
+| Windows | 91 | 32 | 42 |
+| Android | 70 | 13 | 82 |
 
-## 2. Theoretical Surface Coverage by Domain (165 Canonical Symbols)
+On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
-| Domain | Symbols | GTK4 ≥L1 / ≥L3 / L4 | WinUI 3 ≥L1 / ≥L3 / L4 | Compose M3 ≥L1 / ≥L3 / L4 | L0 Missing |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **App & Scenes** | 12 | 12 / 12 / 12 | 12 / 12 / 12 | 12 / 12 / 12 | 0 |
-| **State & Data Flow** | 19 | 19 / 19 / 19 | 19 / 19 / 19 | 19 / 19 / 19 | 0 |
-| **Layout & Geometry** | 25 | 25 / 25 / 25 | 25 / 25 / 25 | 25 / 25 / 25 | 0 |
-| **Structural Containers** | 14 | 14 / 14 / 14 | 14 / 14 / 14 | 14 / 14 / 14 | 0 |
-| **Navigation & Chrome** | 16 | 16 / 16 / 16 | 16 / 16 / 16 | 16 / 16 / 16 | 0 |
-| **Presentations & Menus** | 10 | 10 / 10 / 10 | 10 / 10 / 10 | 10 / 10 / 10 | 0 |
-| **Controls & Inputs** | 18 | 18 / 18 / 18 | 18 / 18 / 18 | 18 / 18 / 18 | 0 |
-| **Drawing, Media & Animation** | 16 | 16 / 16 / 16 | 16 / 16 / 16 | 16 / 16 / 16 | 0 |
-| **Styling & Modifiers** | 19 | 19 / 19 / 19 | 19 / 19 / 19 | 19 / 19 / 19 | 0 |
-| **Accessibility, Input & Services** | 16 | 16 / 16 / 16 | 16 / 16 / 16 | 16 / 16 / 16 | 0 |
+## Known gaps
 
-## 3. Empirical Real-World Corpus Audit (15 Apps)
+| | Where | What |
+| --- | --- | --- |
+| `DocumentGroup` | all | shows one document at a time; closing the window doesn't ask to save (strata-ogi) |
+| `DocumentGroup` | Windows | can't open or save, for lack of file dialogs (strata-33m) |
+| `ScenePhase` | Windows | always .active (strata-czz) |
+| `@AppStorage` | all | doesn't notice values written to UserDefaults directly (strata-977) |
+| `@SceneStorage` | Linux | lost when the app quits (strata-0dt) |
+| `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
+| `ZStack` | all | a view put before the others replaces the native views behind it (state is kept) |
+| `List` | Linux | End and Page Down can't reach rows that aren't built yet |
+| `List` | all | rows far out of view lose their @State |
+| `ScrollView` | all | .defaultScrollAnchor does nothing for a List, and short content isn't moved to the anchor (strata-7vc) |
+| `Form` | all | .formStyle(.grouped) changes nothing (strata-roi.9) |
+| `.navigationTitle` | Android | .large isn't a large title (strata-roi.9) |
+| `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
+| `Menu` | all | .menuStyle changes nothing (strata-roi.9) |
+| `.fileImporter / .fileExporter` | Windows | always fails, for lack of file dialogs (strata-33m) |
+| `.fileImporter / .fileExporter` | Android | can't choose a folder (strata-05p) |
+| `Text` | Windows | .minimumScaleFactor changes nothing (strata-roi.9) |
+| `Image` | Linux | images over 256 points shrink when they don't fit |
 
-| App | Tier | Swift Files | Portable Files | Linux `swiftc` Typecheck | Apple-Proprietary Frameworks Skipped |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **ComposingCustomLayouts (Apple)** | A-Apple | 12 | 12 | **PASS (0 errors)** | none |
-| **FocusCookbook (Apple)** | A-Apple | 20 | 20 | **PASS (0 errors)** | none |
-| **NavigationCookbook (Apple)** | A-Apple | 21 | 21 | 1 errors | none |
-| **BuildingAGreatMacApp / GardenApp (Apple)** | A-Apple | 22 | 19 | 3 errors | `AppKit`, `UniformTypeIdentifiers` |
-| **ManagingModelData (Apple)** | A-Apple | 8 | 8 | **PASS (0 errors)** | none |
-| **FoodTruckKit (Apple)** | A-Apple | 30 | 21 | 5 errors | `AuthenticationServices`, `CoreLocation`, `StoreKit`, `UniformTypeIdentifiers`, `os` |
-| **DestinationVideo (Apple)** | A-Apple | 45 | 17 | 4 errors | `AVFoundation`, `AVKit`, `AppKit`, `CoreTransferable`, `RealityKit` (+4) |
-| **Landmarks Liquid Glass (Apple)** | A-Apple | 37 | 31 | 4 errors | `CoreLocation`, `CoreTransferable`, `MapKit` |
-| **TodoListMVVM (SwiftfulThinking)** | B-Community | 7 | 7 | 3 errors | none |
-| **HackerNews (matteom)** | B-Community | 5 | 5 | 3 errors | none |
-| **NavMultiplatform (tunds)** | B-Community | 32 | 28 | 5 errors | `CoreLocation`, `FirebaseCore`, `FirebaseMessaging`, `MapKit`, `UIKit` (+1) |
-| **GithubUsers (meetAhmed)** | B-Community | 19 | 18 | 4 errors | `UIKit` |
-| **Basic-Car-Maintenance (mikaelacaron)** | B-Community | 47 | 24 | 9 errors | `AuthenticationServices`, `Charts`, `CryptoKit`, `Firebase`, `FirebaseAnalytics` (+9) |
-| **NativeAppTemplate-Free-iOS** | B-Community | 143 | 133 | 1 errors | `Network`, `Security`, `StoreKit`, `TipKit`, `UIKit` (+1) |
-| **DropInSwiftUISample (TepUI)** | C-InRepo | 1 | 1 | **PASS (0 errors)** | none |
+Modifiers that TepUI accepts but ignores say so once in the console of a debug build.
 
-## 4. Empirical Symbol Usage Frequency (Top 25 Real-World Call Sites)
+## Do existing apps compile?
 
-| Rank | SwiftUI Symbol | Apps Using | Total Call Sites | Apple | GTK4 | WinUI 3 | Compose M3 |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| 1 | `Text` | 15 | 512 | L4 | L4 | L4 | L4 |
-| 2 | `.padding` | 14 | 215 | L4 | L4 | L4 | L4 |
-| 3 | `Color` | 13 | 195 | L4 | L4 | L4 | L4 |
-| 4 | `@State` | 14 | 182 | L4 | L4 | L4 | L4 |
-| 5 | `.font / Font` | 15 | 178 | L4 | L4 | L4 | L4 |
-| 6 | `.frame` | 13 | 164 | L4 | L4 | L4 | L4 |
-| 7 | `Button` | 13 | 146 | L4 | L4 | L4 | L4 |
-| 8 | `@Environment` | 10 | 146 | L4 | L4 | L4 | L4 |
-| 9 | `.foregroundStyle / .foregroundColor` | 13 | 144 | L4 | L4 | L4 | L4 |
-| 10 | `VStack` | 15 | 142 | L4 | L4 | L4 | L4 |
-| 11 | `Image` | 12 | 130 | L4 | L4 | L4 | L4 |
-| 12 | `Section` | 8 | 105 | L4 | L4 | L4 | L4 |
-| 13 | `#Preview` | 10 | 98 | L4 | L4 | L4 | L4 |
-| 14 | `NavigationStack` | 11 | 88 | L4 | L4 | L4 | L4 |
-| 15 | `ForEach` | 12 | 81 | L4 | L4 | L4 | L4 |
-| 16 | `HStack` | 13 | 76 | L4 | L4 | L4 | L4 |
-| 17 | `.navigationTitle` | 13 | 73 | L4 | L4 | L4 | L4 |
-| 18 | `Spacer` | 12 | 70 | L4 | L4 | L4 | L4 |
-| 19 | `.background` | 12 | 68 | L4 | L4 | L4 | L4 |
-| 20 | `@Observable / @Bindable` | 8 | 64 | L4 | L4 | L4 | L4 |
-| 21 | `.toolbar` | 10 | 59 | L4 | L4 | L4 | L4 |
-| 22 | `Label` | 11 | 55 | L4 | L4 | L4 | L4 |
-| 23 | `Shape (Rect/Circle/Capsule/RoundedRect)` | 12 | 51 | L4 | L4 | L4 | L4 |
-| 24 | `ToolbarItem` | 8 | 51 | L4 | L4 | L4 | L4 |
-| 25 | `NavigationLink` | 11 | 50 | L4 | L4 | L4 | L4 |
+Unchanged source of 14 sample and open-source apps, compiled on Linux on 2026-12-22 (commit bc9c328): **5 of 14 compile completely**, and 284 of 448 files have no errors. Compiling says nothing about how an app looks or behaves.
 
-## 5. Prioritized Gap Queue (Ranked by Empirical Impact = Apps × Calls)
+Files that import something TepUI has no replacement for are left out, and count as not compiling.
 
-### 5.1 High-Impact L1/L2 Shims to Promote to L3 Native Behavior
+| App | Files without errors | Left out, for importing |
+| --- | ---: | --- |
+| ComposingCustomLayouts (Apple) | 12 of 12 |  |
+| FocusCookbook (Apple) | 20 of 20 |  |
+| NavigationCookbook (Apple) | 19 of 21 |  |
+| BuildingAGreatMacApp / GardenApp (Apple) | 20 of 22 | `AppKit` |
+| ManagingModelData (Apple) | 8 of 8 |  |
+| FoodTruckKit (Apple) | 19 of 30 | `CoreLocation`, `AuthenticationServices` |
+| DestinationVideo (Apple) | 11 of 45 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio`, `AppKit`, `UIKit`, `CoreMedia` |
+| Landmarks Liquid Glass (Apple) | 5 of 37 | `MapKit`, `CoreLocation` |
+| TodoListMVVM (SwiftfulThinking) | 7 of 7 |  |
+| HackerNews (matteom) | 5 of 5 |  |
+| NavMultiplatform (tunds) | 10 of 32 | `UserNotifications`, `FirebaseCore`, `FirebaseMessaging`, `MapKit`, `CoreLocation`, `UIKit` |
+| GithubUsers (meetAhmed) | 13 of 19 | `UIKit` |
+| Basic-Car-Maintenance (mikaelacaron) | 7 of 47 | `FirebaseFirestore`, `UIKit`, `TipKit`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore` … |
+| NativeAppTemplate-Free-iOS | 128 of 143 | `TipKit`, `UIKit`, `Security`, `Network` |
 
-| Symbol | Apps | Calls | GTK4 | WinUI 3 | Compose M3 |
-| :--- | :---: | :---: | :---: | :---: | :---: |
+## Everything
 
-### 5.3 Top Live `swiftc` Error Clusters on Portable Subsets
+### App & Scenes
 
-| Category | Error Message | Count | Apps Affected |
-| :--- | :--- | :---: | :--- |
-| `missing_swiftui_api` | `type 'Bundle?' has no member 'module'` | 5 | FoodTruckKit (Apple) |
-| `other` | `failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contri...` | 3 | DestinationVideo (Apple), Landmarks Liquid Glass (Apple) |
-| `missing_swiftui_api` | `cannot find 'ModelData' in scope` | 2 | Landmarks Liquid Glass (Apple) |
-| `foundation_linux_diff` | `type 'URLSession' (aka 'AnyObject') has no member 'shared'` | 2 | HackerNews (matteom) |
-| `other` | `generic parameter 'C' could not be inferred` | 2 | Basic-Car-Maintenance (mikaelacaron), NavMultiplatform (tunds) |
-| `missing_swiftui_api` | `initializer 'init(_:)' requires that 'Binding<Subject>' conform to 'StringProtocol'` | 2 | Basic-Car-Maintenance (mikaelacaron), NavMultiplatform (tunds) |
-| `foundation_linux_diff` | `'URLSession' is unavailable: This type has moved to the FoundationNetworking module. Import that ...` | 2 | GithubUsers (meetAhmed) |
-| `missing_swiftui_api` | `cannot find 'Vehicle' in scope` | 2 | Basic-Car-Maintenance (mikaelacaron) |
-| `foundation_linux_diff` | `type 'URL' has no member 'cachesDirectory'` | 1 | NavigationCookbook (Apple) |
-| `missing_swiftui_api` | `generic struct 'StateObject' requires that 'Store' conform to 'ObservableObject'` | 1 | BuildingAGreatMacApp / GardenApp (Apple) |
-| `missing_swiftui_api` | `cannot find 'ImportFromDevicesCommands' in scope` | 1 | BuildingAGreatMacApp / GardenApp (Apple) |
-| `missing_swiftui_api` | `generic struct 'EnvironmentObject' requires that 'Store' conform to 'ObservableObject'` | 1 | BuildingAGreatMacApp / GardenApp (Apple) |
-| `missing_swiftui_api` | `cannot find 'PlayerModel' in scope` | 1 | DestinationVideo (Apple) |
-| `missing_swiftui_api` | `type 'PreviewTrait<Preview.ViewTraits>' has no member 'previewData'` | 1 | DestinationVideo (Apple) |
-| `missing_swiftui_api` | `cannot find 'DestinationTabs' in scope` | 1 | DestinationVideo (Apple) |
+| | Shared logic | Linux | Windows | Android |
+| --- | --- | --- | --- | --- |
+| `App` | ✅ works | ✅ works | untested | ✅ works |
+| `WindowGroup` | ✅ works | ✅ works | untested | ✅ works |
+| `Settings` | untested | untested | untested | untested |
+| `DocumentGroup` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | untested (gap) |
+| `Window` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `MenuBarExtra` | 🟡 shown | untested | untested | untested |
+| `Commands` | ✅ works | ✅ works | ✅ works | untested |
+| `CommandMenu` | ✅ works | ✅ works | ✅ works | untested |
+| `CommandGroup` | ✅ works | untested | ✅ works | untested |
+| `SidebarCommands` | untested | untested | untested | untested |
+| `ScenePhase` | ✅ works | 🟡 shown | untested (gap) | ✅ works |
+| `#Preview` | untested | untested | untested | untested |
 
-## 6. Ecosystem Boundary Census (Non-SwiftUI Imports Across Corpus)
+### State & Data Flow
 
-These imports define the boundary between **SwiftUI drop-in compatibility** (TepUI's responsibility) and **Apple-proprietary SDK frameworks** (which apps isolate behind cross-platform protocols or conditional `#if os(...)` services):
+| | Shared logic | Linux | Windows | Android |
+| --- | --- | --- | --- | --- |
+| `@State` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `@Binding` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `@Environment` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `@Observable / @Bindable` | ✅ works | ✅ works | ✅ works | untested |
+| `@StateObject` | ✅ works | ✅ works | ✅ works | untested |
+| `@ObservedObject` | ✅ works | ✅ works | ✅ works | untested |
+| `@EnvironmentObject` | ✅ works | ✅ works | ✅ works | untested |
+| `@AppStorage` | ✅ works (gap) | untested (gap) | 🟡 shown (gap) | ✅ works (gap) |
+| `@SceneStorage` | ✅ works | ✅ works (gap) | ✅ works (gap) | ✅ works |
+| `@FocusState` | ✅ works | ✅ works | untested | ✅ works |
+| `@FocusedValue` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `@FocusedBinding` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `@Namespace` | untested | 🟡 shown | 🟡 shown | untested |
+| `PreferenceKey` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `.task` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.onAppear` | ✅ works | ✅ works | ✅ works | untested |
+| `.onDisappear` | ✅ works | ✅ works | ✅ works | untested |
+| `.onChange` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.onReceive` | ✅ works | ✅ works | ✅ works | untested |
 
-| Apple-Proprietary Framework | Files Importing Across Corpus |
-| :--- | :---: |
-| `SwiftData` | 23 |
-| `FirebaseFirestore` | 10 |
-| `UIKit` | 8 |
-| `UniformTypeIdentifiers` | 6 |
-| `os` | 6 |
-| `CoreLocation` | 6 |
-| `StoreKit` | 6 |
-| `MapKit` | 6 |
-| `TipKit` | 5 |
-| `AuthenticationServices` | 3 |
-| `RealityKit` | 3 |
-| `AVKit` | 3 |
-| `AppKit` | 2 |
-| `AVFoundation` | 2 |
-| `CoreTransferable` | 2 |
+### Layout & Geometry
 
-## 7. Full Theoretical Surface Breakdown (L0–L4 per Backend)
+| | Shared logic | Linux | Windows | Android |
+| --- | --- | --- | --- | --- |
+| `VStack` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `HStack` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `ZStack` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
+| `Spacer` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Divider` | untested | 🟡 shown | ✅ works | untested |
+| `Grid` | untested | ✅ works | ✅ works | ✅ works |
+| `GridRow` | untested | ✅ works | ✅ works | ✅ works |
+| `LazyVGrid` | untested | ✅ works | ✅ works | ✅ works |
+| `LazyHGrid` | untested | untested | untested | untested |
+| `LazyVStack` | ✅ works | untested | ✅ works | ✅ works |
+| `LazyHStack` | untested | 🟡 shown | 🟡 shown | untested |
+| `GeometryReader` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `Layout` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `AnyLayout` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `ViewThatFits` | ✅ works | ✅ works | 🟡 shown | untested |
+| `CGAffineTransform` | untested | 🟡 shown | 🟡 shown | untested |
+| `.frame` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.padding` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.overlay` | ✅ works | untested | untested | ✅ works |
+| `.background` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.aspectRatio` | ✅ works | untested | ✅ works | untested |
+| `.fixedSize` | untested | untested | untested | untested |
+| `.layoutPriority` | 🟡 shown | 🟡 shown | 🟡 shown | 🟡 shown |
+| `.ignoresSafeArea` | 🟡 shown | untested | untested | untested |
+| `.containerRelativeFrame` | ✅ works | 🟡 shown | 🟡 shown | untested |
 
-<details>
-<summary>Expand all 165 canonical SwiftUI symbols across Apple, GTK4, WinUI 3, and Compose M3</summary>
+### Structural Containers
 
-| Domain | Symbol | Kind | Apple | GTK4 | WinUI 3 | Compose M3 |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| App & Scenes | `App` | protocol | L4 | L4 | L4 | L4 |
-| App & Scenes | `WindowGroup` | scene | L4 | L4 | L4 | L4 |
-| App & Scenes | `Settings` | scene | L4 | L4 | L4 | L4 |
-| App & Scenes | `DocumentGroup` | scene | L4 | L4 | L4 | L4 |
-| App & Scenes | `Window` | scene | L4 | L4 | L4 | L4 |
-| App & Scenes | `MenuBarExtra` | scene | L4 | L4 | L4 | L4 |
-| App & Scenes | `Commands` | protocol | L4 | L4 | L4 | L4 |
-| App & Scenes | `CommandMenu` | scene | L4 | L4 | L4 | L4 |
-| App & Scenes | `CommandGroup` | scene | L4 | L4 | L4 | L4 |
-| App & Scenes | `SidebarCommands` | scene | L4 | L4 | L4 | L4 |
-| App & Scenes | `ScenePhase` | enum | L4 | L4 | L4 | L4 |
-| App & Scenes | `#Preview` | macro | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@State` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@Binding` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@Environment` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@Observable / @Bindable` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@StateObject` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@ObservedObject` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@EnvironmentObject` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@AppStorage` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@SceneStorage` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@FocusState` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@FocusedValue` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@FocusedBinding` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `@Namespace` | propertyWrapper | L4 | L4 | L4 | L4 |
-| State & Data Flow | `PreferenceKey` | protocol | L4 | L4 | L4 | L4 |
-| State & Data Flow | `.task` | modifier | L4 | L4 | L4 | L4 |
-| State & Data Flow | `.onAppear` | modifier | L4 | L4 | L4 | L4 |
-| State & Data Flow | `.onDisappear` | modifier | L4 | L4 | L4 | L4 |
-| State & Data Flow | `.onChange` | modifier | L4 | L4 | L4 | L4 |
-| State & Data Flow | `.onReceive` | modifier | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `VStack` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `HStack` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `ZStack` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `Spacer` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `Divider` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `Grid` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `GridRow` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `LazyVGrid` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `LazyHGrid` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `LazyVStack` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `LazyHStack` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `GeometryReader` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `Layout` | protocol | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `AnyLayout` | struct | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `ViewThatFits` | view | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `CGAffineTransform` | struct | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `.frame` | modifier | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `.padding` | modifier | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `.overlay` | modifier | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `.background` | modifier | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `.aspectRatio` | modifier | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `.fixedSize` | modifier | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `.layoutPriority` | modifier | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `.ignoresSafeArea` | modifier | L4 | L4 | L4 | L4 |
-| Layout & Geometry | `.containerRelativeFrame` | modifier | L4 | L4 | L4 | L4 |
-| Structural Containers | `List` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `ForEach` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `ScrollView` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `ScrollViewReader` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `Form` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `Section` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `Group` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `GroupBox` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `DisclosureGroup` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `OutlineGroup` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `Table` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `ContentUnavailableView` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `HSplitView / VSplitView` | view | L4 | L4 | L4 | L4 |
-| Structural Containers | `EditButton / .onDelete / .onMove` | view | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `NavigationStack` | view | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `NavigationSplitView` | view | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `NavigationView` | view | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `NavigationLink` | view | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `NavigationPath` | struct | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `.navigationDestination` | modifier | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `.navigationTitle` | modifier | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `TabView` | view | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `Tab / TabSection` | view | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `.toolbar` | modifier | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `ToolbarItem` | struct | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `.searchable` | modifier | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `.inspector` | modifier | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `.refreshable` | modifier | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `.swipeActions` | modifier | L4 | L4 | L4 | L4 |
-| Navigation & Chrome | `.badge` | modifier | L4 | L4 | L4 | L4 |
-| Presentations & Menus | `.sheet` | modifier | L4 | L4 | L4 | L4 |
-| Presentations & Menus | `.fullScreenCover` | modifier | L4 | L4 | L4 | L4 |
-| Presentations & Menus | `.popover` | modifier | L4 | L4 | L4 | L4 |
-| Presentations & Menus | `.alert` | modifier | L4 | L4 | L4 | L4 |
-| Presentations & Menus | `.confirmationDialog` | modifier | L4 | L4 | L4 | L4 |
-| Presentations & Menus | `.contextMenu` | modifier | L4 | L4 | L4 | L4 |
-| Presentations & Menus | `Menu` | view | L4 | L4 | L4 | L4 |
-| Presentations & Menus | `.fileImporter / .fileExporter` | modifier | L4 | L4 | L4 | L4 |
-| Presentations & Menus | `ShareLink` | view | L4 | L4 | L4 | L4 |
-| Presentations & Menus | `@Environment(\.dismiss)` | environment | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `Text` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `Label` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `Button` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `Toggle` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `TextField` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `SecureField` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `TextEditor` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `Picker` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `DatePicker` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `ColorPicker` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `Slider` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `Stepper` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `ProgressView` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `Gauge` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `Link` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `MultiDatePicker` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `PasteButton` | view | L4 | L4 | L4 | L4 |
-| Controls & Inputs | `RenameButton` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `Image` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `AsyncImage` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `Color` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `Shape (Rect/Circle/Capsule/RoundedRect)` | protocol | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `LinearGradient` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `RadialGradient` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `AngularGradient` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `MeshGradient` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `Canvas / GraphicsContext / Path` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `TimelineView` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `withAnimation / .animation` | modifier | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `.transition / AnyTransition` | modifier | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `PhaseAnimator / KeyframeAnimator` | view | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `.matchedGeometryEffect` | modifier | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `.visualEffect / .scrollTransition` | modifier | L4 | L4 | L4 | L4 |
-| Drawing, Media & Animation | `ImageRenderer` | class | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.font / Font` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.foregroundStyle / .foregroundColor` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.tint` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.opacity` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.clipShape / .cornerRadius` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.border` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.shadow` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.buttonStyle / ButtonStyle` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.pickerStyle` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.textFieldStyle` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.listStyle` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.toggleStyle / ToggleStyle` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.progressViewStyle / ProgressViewStyle` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.tabViewStyle` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `ViewModifier` | protocol | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `Material (.ultraThinMaterial, etc.)` | struct | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.scaleEffect / .rotationEffect / .offset` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.blur / .blendMode / .mask` | modifier | L4 | L4 | L4 | L4 |
-| Styling & Modifiers | `.glassEffect (Liquid Glass)` | modifier | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `.accessibilityLabel / Hint / Value / Hidden` | modifier | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `.onTapGesture` | modifier | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `.onLongPressGesture` | modifier | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `DragGesture / MagnificationGesture` | struct | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `.onHover` | modifier | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `.onKeyPress / KeyPress` | modifier | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `.keyboardShortcut` | modifier | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `.draggable / .dropDestination` | modifier | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `.help (Tooltip)` | modifier | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `.disabled` | modifier | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `.onSubmit` | modifier | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `@Environment(\.openURL)` | environment | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `@Environment(\.colorScheme)` | environment | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `@Environment(\.layoutDirection)` | environment | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `Asset Catalog (.xcassets)` | service | L4 | L4 | L4 | L4 |
-| Accessibility, Input & Services | `NativeRepresentable Escape Hatch` | protocol | L4 | L4 | L4 | L4 |
+| | Shared logic | Linux | Windows | Android |
+| --- | --- | --- | --- | --- |
+| `List` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
+| `ForEach` | ✅ works | ✅ works | untested | ✅ works |
+| `ScrollView` | untested (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
+| `ScrollViewReader` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Form` | untested (gap) | 🟡 shown (gap) | ✅ works (gap) | untested (gap) |
+| `Section` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `Group` | ✅ works | untested | untested | untested |
+| `GroupBox` | untested | 🟡 shown | ✅ works | 🟡 shown |
+| `DisclosureGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `OutlineGroup` | ✅ works | untested | untested | untested |
+| `Table` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `ContentUnavailableView` | untested | ✅ works | ✅ works | untested |
+| `HSplitView / VSplitView` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
+| `EditButton / .onDelete / .onMove` | untested | ✅ works | untested | untested |
 
-</details>
+### Navigation & Chrome
 
-## Re-Running This Audit
+| | Shared logic | Linux | Windows | Android |
+| --- | --- | --- | --- | --- |
+| `NavigationStack` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `NavigationSplitView` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `NavigationView` | untested | untested | untested | untested |
+| `NavigationLink` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `NavigationPath` | ✅ works | untested | untested | untested |
+| `.navigationDestination` | ✅ works | untested | ✅ works | untested |
+| `.navigationTitle` | untested | ✅ works | ✅ works | ✅ works (gap) |
+| `TabView` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Tab / TabSection` | ✅ works (gap) | untested (gap) | untested (gap) | untested (gap) |
+| `.toolbar` | untested | ✅ works | ✅ works | ✅ works |
+| `ToolbarItem` | untested | ✅ works | ✅ works | ✅ works |
+| `.searchable` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.inspector` | ✅ works | ✅ works | ✅ works | untested |
+| `.refreshable` | ✅ works | untested | untested | untested |
+| `.swipeActions` | ✅ works | untested | untested | 🟡 shown |
+| `.badge` | untested | ✅ works | ✅ works | untested |
 
-```bash
-# Theoretical introspection only (offline, <1s):
-python3 Tools/compatibility/audit-compatibility.py
+### Presentations & Menus
 
-# Full Theoretical + Empirical corpus audit (with live swiftc typechecking):
-swift build --product SwiftUI --product Combine
-python3 Tools/compatibility/audit-compatibility.py --empirical --fetch \
-  --scratch-path .build --swiftc $(which swiftc)
-```
+| | Shared logic | Linux | Windows | Android |
+| --- | --- | --- | --- | --- |
+| `.sheet` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.fullScreenCover` | untested | ✅ works | ✅ works | untested |
+| `.popover` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.alert` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.contextMenu` | ✅ works | ✅ works | untested | untested |
+| `Menu` | untested (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
+| `.fileImporter / .fileExporter` | ✅ works | ✅ works | untested (gap) | ✅ works (gap) |
+| `ShareLink` | 🟡 shown | untested | untested | untested |
+| `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | untested |
+
+### Controls & Inputs
+
+| | Shared logic | Linux | Windows | Android |
+| --- | --- | --- | --- | --- |
+| `Text` | untested | ✅ works | ✅ works (gap) | ✅ works |
+| `Label` | ✅ works | untested | ✅ works | ✅ works |
+| `Button` | untested | ✅ works | ✅ works | ✅ works |
+| `Toggle` | untested | ✅ works | ✅ works | ✅ works |
+| `TextField` | untested | ✅ works | ✅ works | ✅ works |
+| `SecureField` | ✅ works | untested | untested | ✅ works |
+| `TextEditor` | untested | ✅ works | ✅ works | untested |
+| `Picker` | ✅ works | ✅ works | ✅ works | untested |
+| `DatePicker` | ✅ works | 🟡 shown | untested | untested |
+| `ColorPicker` | ✅ works | ✅ works | untested | ✅ works |
+| `Slider` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `Stepper` | ✅ works | 🟡 shown | untested | 🟡 shown |
+| `ProgressView` | untested | ✅ works | ✅ works | untested |
+| `Gauge` | ✅ works | ✅ works | untested | untested |
+| `Link` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `MultiDatePicker` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `PasteButton` | ✅ works | untested | untested | ✅ works |
+| `RenameButton` | ✅ works | ✅ works | ✅ works | ✅ works |
+
+### Drawing, Media & Animation
+
+| | Shared logic | Linux | Windows | Android |
+| --- | --- | --- | --- | --- |
+| `Image` | ✅ works | ✅ works (gap) | ✅ works | ✅ works |
+| `AsyncImage` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
+| `Color` | untested | 🟡 shown | ✅ works | untested |
+| `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `LinearGradient` | untested | 🟡 shown | ✅ works | ✅ works |
+| `RadialGradient` | untested | 🟡 shown | ✅ works | untested |
+| `AngularGradient` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `MeshGradient` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `Canvas / GraphicsContext / Path` | ✅ works | 🟡 shown | ✅ works | untested |
+| `TimelineView` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `withAnimation / .animation` | ✅ works | ✅ works | ✅ works | untested |
+| `.transition / AnyTransition` | 🟡 shown | 🟡 shown | 🟡 shown | untested |
+| `PhaseAnimator / KeyframeAnimator` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
+| `.matchedGeometryEffect` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
+| `.visualEffect / .scrollTransition` | untested | 🟡 shown | 🟡 shown | untested |
+| `ImageRenderer` | ✅ works | untested | untested | untested |
+
+### Styling & Modifiers
+
+| | Shared logic | Linux | Windows | Android |
+| --- | --- | --- | --- | --- |
+| `.font / Font` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `.foregroundStyle / .foregroundColor` | untested | 🟡 shown | ✅ works | untested |
+| `.tint` | ✅ works | 🟡 shown | ✅ works | untested |
+| `.opacity` | ✅ works | 🟡 shown | ✅ works | untested |
+| `.clipShape / .cornerRadius` | ✅ works | untested | ✅ works | untested |
+| `.border` | 🟡 shown | untested | untested | untested |
+| `.shadow` | untested | 🟡 shown | ✅ works | untested |
+| `.buttonStyle / ButtonStyle` | ✅ works | untested | ✅ works | untested |
+| `.pickerStyle` | untested | ✅ works | ✅ works | untested |
+| `.textFieldStyle` | untested | ✅ works | ✅ works | untested |
+| `.listStyle` | untested | ✅ works | ✅ works | untested |
+| `.toggleStyle / ToggleStyle` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `.progressViewStyle / ProgressViewStyle` | untested | ✅ works | ✅ works | untested |
+| `.tabViewStyle` | ✅ works | ✅ works | ✅ works | untested |
+| `ViewModifier` | ✅ works | untested | untested | untested |
+| `Material (.ultraThinMaterial, etc.)` | untested | 🟡 shown | ✅ works | 🟡 shown |
+| `.scaleEffect / .rotationEffect / .offset` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
+| `.blur / .blendMode / .mask` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
+| `.glassEffect (Liquid Glass)` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
+
+### Accessibility, Input & Services
+
+| | Shared logic | Linux | Windows | Android |
+| --- | --- | --- | --- | --- |
+| `.accessibilityLabel / Hint / Value / Hidden` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.onTapGesture` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.onLongPressGesture` | ✅ works | ✅ works | untested | untested |
+| `DragGesture / MagnificationGesture` | ✅ works | ✅ works | untested | ✅ works |
+| `.onHover` | ✅ works | ✅ works | untested | ✅ works |
+| `.onKeyPress / KeyPress` | ✅ works | ✅ works | untested | untested |
+| `.keyboardShortcut` | untested | ✅ works | ✅ works | ✅ works |
+| `.draggable / .dropDestination` | ✅ works | 🟡 shown | ✅ works | 🟡 shown |
+| `.help (Tooltip)` | untested | 🟡 shown | untested | untested |
+| `.disabled` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `.onSubmit` | ✅ works | untested | untested | ✅ works |
+| `@Environment(\.openURL)` | ✅ works | ✅ works | untested | ✅ works |
+| `@Environment(\.colorScheme)` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `@Environment(\.layoutDirection)` | untested | untested | untested | untested |
+| `Asset Catalog (.xcassets)` | ✅ works | untested | untested | untested |
+| `NativeRepresentable Escape Hatch` | ✅ works | 🟡 shown | 🟡 shown | untested |
+
+## Changing this
+
+Add a check, name it in `Tools/compatibility/evidence.txt`, then run `python3 Tools/compatibility/scorecard.py render`. The comment at the top of `evidence.txt` explains the format.

@@ -19,7 +19,7 @@
 
 - **Robolectric + Compose UI Test (`TepComposeConformanceTest`):** Runs `TepComposeHost` headlessly across Phone (`w360dp`), Tablet (`w860dp`), and Android Desktop (`w1280dp`, `w1400dp`) viewports in CI (`gradle -p Sources/TepAndroid/Android testDebugUnitTest`).
 - **On-Device Demo APK (`Examples/AndroidDemo`):** 27 live conformance scenarios launchable via `adb shell am start -n dev.tepui.demo/.MainActivity --es session <factory>` (see [Examples/AndroidDemo/stage-swift-libs.sh](../../Examples/AndroidDemo/stage-swift-libs.sh)).
-- **Compatibility Score:** **100.0% Theoretical & Empirical L4** across all 165 canonical SwiftUI symbols ([COMPATIBILITY_MATRIX.md](../../docs/conformance/COMPATIBILITY_MATRIX.md)).
+- **What works:** see [COMPATIBILITY_MATRIX.md](../../docs/conformance/COMPATIBILITY_MATRIX.md), which also lists what is untested and known gaps.
 
 ## Files
 

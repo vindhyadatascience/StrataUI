@@ -82,7 +82,7 @@ private func parseEntryVariable(from source: String) -> ParsedEntryVar? {
                 i += 1
             } else if c == "/", i + 1 < count, chars[i + 1] == "/" {
                 i += 2
-                while i < count && chars[i] != "\n" { i += 1 }
+                while i < count && !chars[i].isNewline { i += 1 }
             } else if c == "/", i + 1 < count, chars[i + 1] == "*" {
                 i += 2
                 var depth = 1
@@ -187,7 +187,7 @@ private func parseEntryVariable(from source: String) -> ParsedEntryVar? {
         }
         if c == "/", scan + 1 < count, chars[scan + 1] == "/" {
             scan += 2
-            while scan < count && chars[scan] != "\n" { scan += 1 }
+            while scan < count && !chars[scan].isNewline { scan += 1 }
             continue
         }
         if c == "/", scan + 1 < count, chars[scan + 1] == "*" {

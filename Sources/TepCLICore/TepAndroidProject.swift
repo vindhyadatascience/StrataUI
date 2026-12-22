@@ -8,7 +8,7 @@ public struct TepAndroidProject: Equatable, Sendable {
     public let product: String?
 
     /// The Gradle version for projects with a wrapper of ours: one the Android plugin works with.
-    static let gradleVersion = "8.13"
+    static let gradleVersion = "8.14.9"
     /// The first Android Gradle plugin releases that know Android 16, which Google Play requires, need it.
     static let androidPluginVersion = "8.13.2"
 
@@ -171,7 +171,8 @@ public struct TepAndroidProject: Equatable, Sendable {
 
     /// The project's files, for an app that loads `product`.
     static func files(
-        name: String, product: String, bundleID: String, root: String, tepuiPath: String?, hasIcon: Bool = false
+        name: String, product: String, bundleID: String, root: String, tepuiPath: String?, hasIcon: Bool = false,
+        urlScheme: String? = nil
     ) -> [TepPackageFileWrite] {
         let id = applicationID(from: bundleID)
         let local = tepuiPath.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
@@ -207,7 +208,7 @@ public struct TepAndroidProject: Equatable, Sendable {
         let build = """
         plugins {
             id("com.android.application") version "\(androidPluginVersion)"
-            id("org.jetbrains.kotlin.android") version "2.1.0"
+            id("org.jetbrains.kotlin.android") version "2.1.21"
         }
 
         android {
@@ -267,6 +268,15 @@ public struct TepAndroidProject: Equatable, Sendable {
         """
         let label = [("&", "&amp;"), ("<", "&lt;"), ("\"", "&quot;"), ("'", "\\'")]
             .reduce(name) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+        let links = urlScheme.map { """
+
+                    <intent-filter>
+                        <action android:name="android.intent.action.VIEW" />
+                        <category android:name="android.intent.category.DEFAULT" />
+                        <category android:name="android.intent.category.BROWSABLE" />
+                        <data android:scheme="\($0)" />
+                    </intent-filter>
+        """ } ?? ""
         let manifest = """
         <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET" />
@@ -282,7 +292,7 @@ public struct TepAndroidProject: Equatable, Sendable {
                     <intent-filter>
                         <action android:name="android.intent.action.MAIN" />
                         <category android:name="android.intent.category.LAUNCHER" />
-                    </intent-filter>
+                    </intent-filter>\(links)
                 </activity>
             </application>
         </manifest>
@@ -416,7 +426,7 @@ public struct TepAndroidProject: Equatable, Sendable {
 
     /// Adds an `Android` folder to an existing package and returns the files written.
     static func add(
-        toPackageAt path: String, product: String?, name: String?, bundleID: String?, icon: String?, force: Bool,
+        toPackageAt path: String, product: String?, name: String?, bundleID: String?, icon: String?, urlScheme: String? = nil, force: Bool,
         runner: any TepCommandRunner
     ) throws -> [String] {
         let fm = FileManager.default
@@ -432,7 +442,8 @@ public struct TepAndroidProject: Equatable, Sendable {
         let name = name ?? package.name
         let id = bundleID ?? "dev.tepui.\(TepInitOptions.sanitizeIdentifier(name).lowercased())"
         let files = files(
-            name: name, product: product, bundleID: id, root: path, tepuiPath: package.tepuiPath, hasIcon: icon != nil
+            name: name, product: product, bundleID: id, root: path, tepuiPath: package.tepuiPath, hasIcon: icon != nil,
+            urlScheme: urlScheme
         )
         for file in files {
             let url = URL(fileURLWithPath: file.path)

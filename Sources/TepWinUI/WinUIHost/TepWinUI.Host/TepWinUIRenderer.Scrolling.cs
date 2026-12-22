@@ -11,6 +11,53 @@ public sealed partial class TepWinUIRenderer
 {
     private readonly List<(ulong Handle, double? X, double? Y)> _pendingScrolls = new();
 
+    /// <summary>Where a scroll view starts and stays (.defaultScrollAnchor), until someone scrolls away.</summary>
+    private sealed class ScrollHold
+    {
+        public double? X, Y;
+        public bool IsAtX = true, IsAtY = true;
+        /// <summary>Asked for, but not shown yet: the view is not where it will be.</summary>
+        public bool IsMoving;
+    }
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ScrollViewer, ScrollHold> _scrollHolds = new();
+
+    private void HoldScroll(ScrollViewer scroller, double? x, double? y)
+    {
+        if (_scrollHolds.TryGetValue(scroller, out var known))
+        {
+            (known.X, known.Y) = (x, y);
+            return;
+        }
+        if (x is null && y is null) return;
+        var hold = new ScrollHold { X = x, Y = y };
+        _scrollHolds.Add(scroller, hold);
+        // These change with the content's size as well as the view's own.
+        scroller.RegisterPropertyChangedCallback(ScrollViewer.ScrollableHeightProperty, (_, _) => Queue());
+        scroller.RegisterPropertyChangedCallback(ScrollViewer.ScrollableWidthProperty, (_, _) => Queue());
+        scroller.ViewChanged += (_, e) =>
+        {
+            if (hold.IsMoving)
+            {
+                if (!e.IsIntermediate) hold.IsMoving = false;
+                return;
+            }
+            hold.IsAtX = hold.X is not { } atX || Math.Abs(scroller.HorizontalOffset - scroller.ScrollableWidth * atX) <= 2;
+            hold.IsAtY = hold.Y is not { } atY || Math.Abs(scroller.VerticalOffset - scroller.ScrollableHeight * atY) <= 2;
+        };
+        Queue();
+
+        // Out of the layout pass, which the view cannot be moved in.
+        void Queue() => scroller.DispatcherQueue.TryEnqueue(() =>
+        {
+            double? toX = hold.IsAtX && hold.X is { } atX ? scroller.ScrollableWidth * atX : null;
+            double? toY = hold.IsAtY && hold.Y is { } atY ? scroller.ScrollableHeight * atY : null;
+            var isThere = (toX is not { } left || Math.Abs(scroller.HorizontalOffset - left) < 0.5)
+                && (toY is not { } top || Math.Abs(scroller.VerticalOffset - top) < 0.5);
+            if (!isThere) hold.IsMoving = scroller.ChangeView(toX, toY, null, disableAnimation: true);
+        });
+    }
+
     /// <summary>After a batch, in which the widget to scroll to may have been made.</summary>
     private void PerformScrolls()
     {

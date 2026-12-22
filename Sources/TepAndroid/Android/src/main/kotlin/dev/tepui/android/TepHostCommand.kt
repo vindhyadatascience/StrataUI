@@ -12,6 +12,7 @@ import android.util.Log
 sealed interface TepHostCommand {
     data class OpenUrl(val url: String) : TepHostCommand
     data class CopyText(val text: String) : TepHostCommand
+    data class RequestFiles(val request: TepFileRequest) : TepHostCommand
 }
 
 internal fun TepHostCommand.run(context: Context) {
@@ -23,5 +24,6 @@ internal fun TepHostCommand.run(context: Context) {
         }.onFailure { Log.w("TepUI", "No app opens this kind of link", it) }
         is TepHostCommand.CopyText -> context.getSystemService(ClipboardManager::class.java)
             ?.setPrimaryClip(ClipData.newPlainText(null, text))
+        is TepHostCommand.RequestFiles -> Unit // TepFileDialogs does this.
     }
 }

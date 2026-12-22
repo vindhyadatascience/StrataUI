@@ -657,6 +657,32 @@ public struct AppStorage<Value> {
     }
 }
 
+public extension AppStorage where Value == TabViewCustomization {
+    nonisolated init(wrappedValue: Value = TabViewCustomization(), _ key: String, store: UserDefaults? = nil) {
+        self.hasExplicitStore = false
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: wrappedValue,
+            store: nil,
+            read: { store, key in TabViewCustomization(stored: store.string(forKey: key)) },
+            write: { $0.set($1.stored, forKey: $2) }
+        )
+        location.defaults = store
+    }
+}
+
+public extension SceneStorage where Value == TabViewCustomization {
+    nonisolated init(wrappedValue: Value = TabViewCustomization(), _ key: String, store: UserDefaults? = nil) {
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: wrappedValue,
+            store: nil,
+            read: { store, key in TabViewCustomization(stored: store.string(forKey: key)) },
+            write: { $0.set($1.stored, forKey: $2) }
+        )
+    }
+}
+
 /// With `UserDefaults` of the app's choice, such as those of an app group.
 public extension AppStorage {
     nonisolated init(wrappedValue: Value, _ key: String, store: UserDefaults?) where Value == Data {

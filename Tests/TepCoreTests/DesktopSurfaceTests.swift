@@ -6,6 +6,12 @@ private struct PlainTextDoc: FileDocument {
     static let readableContentTypes: [UTType] = [.plainText]
     let text: String
 
+    init(text: String) { self.text = text }
+
+    init(configuration: ReadConfiguration) throws {
+        text = String(decoding: configuration.file.regularFileContents ?? Data(), as: UTF8.self)
+    }
+
     func encodeData() throws -> Data {
         Data(text.utf8)
     }

@@ -2717,6 +2717,7 @@ public struct TepModifierChangesDemoView: View {
 public struct TepScrollToDemoView: View {
     @State private var count = 1000
     @State private var position = ScrollPosition()
+    @State private var messages = 50
 
     public init() {}
 
@@ -2735,6 +2736,7 @@ public struct TepScrollToDemoView: View {
                     }
                     Button("Center a line") { withAnimation { proxy.scrollTo("line-40", anchor: .center) } }
                     Button("Other end") { position.scrollTo(edge: .bottom) }
+                    Button("New message") { messages += 1 }
                 }
                 HStack {
                     List {
@@ -2756,10 +2758,16 @@ public struct TepScrollToDemoView: View {
                         }
                     }
                     .scrollPosition($position)
+                    ScrollView {
+                        VStack(alignment: .leading) {
+                            ForEach(0..<messages, id: \.self) { Text("Message \($0)") }
+                        }
+                    }
+                    .defaultScrollAnchor(.bottom)
                 }
             }
             .padding(12)
-            .onAppear { proxy.scrollTo("line-60", anchor: .top) }
+            .onAppear { proxy.scrollTo("line-45", anchor: .top) }
         }
     }
 }

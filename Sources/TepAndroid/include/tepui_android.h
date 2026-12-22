@@ -62,6 +62,12 @@ void tepui_android_load_defaults(void);
 /// Gives the next session the `@SceneStorage` values of a `sceneState`.
 void tepui_android_restore_scene(const char *values);
 
+/// Answers what is on the system's clipboard, in memory that the caller frees with `free`, or NULL.
+/// With `only_check != 0` it answers "" if there is text, without reading it, as Android tells
+/// people when an app reads. Called on the Android Main Looper thread.
+typedef char *(*tepui_android_clipboard_reader_t)(int32_t only_check);
+void tepui_android_set_clipboard_reader(tepui_android_clipboard_reader_t reader);
+
 /// Tears down the Swift reconciler session and frees associated native resources.
 void tepui_android_destroy_session(uint64_t session_id);
 
@@ -77,6 +83,19 @@ typedef void (*tepui_android_wakeup_callback_t)(void *userdata);
 /// Registers (or clears when `callback == NULL`) the host wake-up callback.
 /// May be called from any thread; passing `NULL` stops the watcher before returning.
 void tepui_android_set_wakeup_callback(tepui_android_wakeup_callback_t callback, void *userdata);
+
+/// Delivers an incoming external URI (for example from an Android Intent) into SwiftUI
+/// `.onOpenURL` handlers for `session_id` and returns any resulting diff batch JSON.
+/// Caller must free non-NULL return values with `tepui_android_string_free`.
+/// Must be called on the Android Main Looper thread.
+char *tepui_android_deliver_open_url(uint64_t session_id, const char *url_utf8);
+
+/// Host callback fired whenever SwiftUI `Link`, `@Environment(\.openURL)`, or
+/// `TepPlatformURLOpener.open(_:)` requests opening an external URL on the host platform.
+typedef void (*tepui_android_open_url_callback_t)(const char *url_utf8, void *userdata);
+
+/// Registers (or clears when `callback == NULL`) the host outgoing URL opener callback.
+void tepui_android_set_open_url_callback(tepui_android_open_url_callback_t callback, void *userdata);
 
 #ifdef __cplusplus
 }

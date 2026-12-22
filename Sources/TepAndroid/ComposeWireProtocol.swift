@@ -114,6 +114,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let alignment: String?
     public let textAlignment: String?
     public let scrollAxes: String?
+    public let scrollAnchorX: Double?
+    public let scrollAnchorY: Double?
     public let fontSize: Double?
     public let fontTextStyle: String?
     public let fontWeight: String?
@@ -123,6 +125,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let isItalic: Bool?
     public let lineLimit: Int?
     public let lineSpacing: Double?
+    public let tracking: Double?
     public let foreground: WireRGBA?
     public let background: WireRGBA?
     public let fillColor: WireRGBA?
@@ -301,6 +304,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.verticalAlignment = p.verticalAlignment?.rawValue
         self.alignment = p.alignment.map { "\($0.vertical.rawValue)_\($0.horizontal.rawValue)" }
         self.textAlignment = p.textAlignment?.rawValue
+        self.scrollAnchorX = p.scrollAnchor.map { Double($0.x) }
+        self.scrollAnchorY = p.scrollAnchor.map { Double($0.y) }
         if let axes = p.scrollAxes {
             if axes.contains(.horizontal) && axes.contains(.vertical) {
                 self.scrollAxes = "both"
@@ -321,6 +326,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isItalic = (p.isItalic == true || p.font?.isItalic == true) ? true : nil
         self.lineLimit = p.lineLimit
         self.lineSpacing = p.lineSpacing
+        self.tracking = p.tracking
         self.foreground = p.foregroundColor.flatMap {
             ($0.semantic == .primary && $0.opacity >= 0.999) ? nil : WireRGBA($0)
         }
@@ -478,6 +484,8 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     public var anchorY: Double?
     /// For `openURL`, `copyText` and `sceneState`.
     public var text: String?
+    /// For `requestFiles`.
+    public var files: WireFileRequest?
 
     public init(mutation: ComposeMutation) {
         switch mutation {
@@ -523,6 +531,12 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.widget = nil
             self.children = nil
             self.text = text
+        case .requestFiles(let request):
+            self.op = "requestFiles"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.files = request
         }
     }
 }
@@ -558,6 +572,9 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case sizeChanged
         case positionChanged
         case accessibilityAction
+        /// The answer to the `requestFiles` whose id is in `handle`: `files`, an error in
+        /// `textValue`, or neither when the person cancelled.
+        case filesChosen
     }
 
     public let type: EventType
@@ -573,6 +590,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
     public let x: Double?
     public let y: Double?
     public let scale: Double?
+    public var files: [WireChosenFile]?
 
     public init(
         type: EventType,
@@ -638,6 +656,8 @@ public extension ComposeBackend {
         if let x = event.x, let y = event.y { eventLocation = CGPoint(x: x, y: y) }
         defer { eventLocation = nil }
         switch event.type {
+        case .filesChosen:
+            fileDialogs?.answer(event.handle, files: event.files, error: event.textValue)
         case .click:
             dispatchClick(handle: handle)
         case .boolChanged:

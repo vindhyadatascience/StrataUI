@@ -178,6 +178,10 @@ public struct ScrollView<Content: View>: _BuiltinView {
         var props = WidgetProperties()
         props.scrollAxes = axes
         if !showsIndicators { props.scrollIndicatorsHidden = true }
+        // For this scroll view, not for those inside it.
+        props.scrollAnchor = modifiers.scrollAnchor ?? environment.inheritedStyles.scrollAnchor
+        var environment = environment
+        environment.inheritedStyles.scrollAnchor = nil
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,

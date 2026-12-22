@@ -127,21 +127,42 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView {
     public let strokeColor: ColorValue
     public let lineWidth: Double
     public let fillColor: ColorValue?
+    public let gradientStops: [GradientStop]?
+    public let gradientStart: UnitPoint?
+    public let gradientEnd: UnitPoint?
 
     public init(
         shape: S,
         strokeColor: ColorValue,
         lineWidth: Double,
-        fillColor: ColorValue? = nil
+        fillColor: ColorValue? = nil,
+        gradientStops: [GradientStop]? = nil,
+        gradientStart: UnitPoint? = nil,
+        gradientEnd: UnitPoint? = nil
     ) {
         self.shape = shape
         self.strokeColor = strokeColor
         self.lineWidth = lineWidth
         self.fillColor = fillColor
+        self.gradientStops = gradientStops
+        self.gradientStart = gradientStart
+        self.gradientEnd = gradientEnd
     }
 
     public func fill<ST: ShapeStyle>(_ content: ST) -> StrokedShapeView<S> {
-        StrokedShapeView(
+        if let linear = content as? LinearGradient {
+            let stops = linear.gradient.stops
+            return StrokedShapeView(
+                shape: shape,
+                strokeColor: strokeColor,
+                lineWidth: lineWidth,
+                fillColor: stops.first?.color,
+                gradientStops: stops,
+                gradientStart: linear.startPoint,
+                gradientEnd: linear.endPoint
+            )
+        }
+        return StrokedShapeView(
             shape: shape,
             strokeColor: strokeColor,
             lineWidth: lineWidth,
@@ -158,7 +179,28 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView {
         var props = WidgetProperties()
         props.shapeKind = shape.shapeKind
         props.cornerRadius = shape.shapeCornerRadius
-        props.color = fillColor
+        if let path = shape as? Path {
+            var commands: [CanvasDrawCommand] = []
+            if let fillColor {
+                commands.append(.fill(path: path.elements, color: fillColor))
+            }
+            commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: lineWidth, dash: []))
+            props.canvasCommands = commands
+            modifiers.applying(to: &props, environment: environment)
+            _ = reconciler.upsertWidget(
+                on: node,
+                descriptor: WidgetDescriptor(kind: .canvas, properties: props)
+            )
+            return
+        }
+        if let stops = gradientStops, stops.count >= 2 {
+            props.gradientStops = stops
+            props.gradientStart = gradientStart
+            props.gradientEnd = gradientEnd
+            props.color = nil
+        } else {
+            props.color = fillColor
+        }
         props.strokeColor = strokeColor
         props.strokeWidth = lineWidth
         modifiers.applying(to: &props, environment: environment)
@@ -174,6 +216,11 @@ public extension Shape {
         _ = amount
         return self
     }
+
+    /// The outline alone, in the primary color.
+    func stroke(lineWidth: CGFloat = 1) -> StrokedShapeView<Self> { stroke(Color.primary, lineWidth: lineWidth) }
+
+    func stroke(style: StrokeStyle) -> StrokedShapeView<Self> { stroke(Color.primary, style: style) }
 
     func stroke<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1) -> StrokedShapeView<Self> {
         StrokedShapeView(shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(lineWidth))

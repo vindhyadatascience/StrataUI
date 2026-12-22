@@ -725,7 +725,7 @@ private fun copyContentUriToCache(context: Context, uri: Uri): String? {
     }.getOrNull()
 }
 
-private fun queryDisplayName(context: Context, uri: Uri): String? {
+internal fun queryDisplayName(context: Context, uri: Uri): String? {
     return runCatching {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor ->

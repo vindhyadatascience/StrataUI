@@ -42,6 +42,14 @@ public sealed class LazyRowsTests
     }
 
     [Fact]
+    public void FarTooManyBuiltRowsAreLetGo()
+    {
+        Assert.Equal((0, 25), Needed(Rows(0, 200), 0));
+        Assert.Null(Needed(Rows(0, 25), 0));
+        Assert.Null(Needed(Rows(0, 80), 0));
+    }
+
+    [Fact]
     public void WhatIsAskedForIsEnough()
     {
         for (var top = 0.0; top < 50000; top += 777)

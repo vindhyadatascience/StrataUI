@@ -324,6 +324,33 @@ struct TepCLITests {
         #expect(project.contains { $0.path.hasSuffix("app/build.gradle.kts") && $0.contents.contains("targetSdk = 36") })
     }
 
+    @Test("--url-scheme declares the links that open the app")
+    func urlSchemeIsDeclared() throws {
+        func file(_ suffix: String, in files: [TepPackageFileWrite]) throws -> String {
+            try #require(files.first { $0.path.hasSuffix(suffix) }).contents
+        }
+        let mac = TepHostPlatform(os: .macos, arch: .arm64)
+        let linuxHost = TepHostPlatform(os: .linux, arch: .arm64)
+        for scheme in ["myapp", nil] {
+            let android = TepAndroidProject.files(
+                name: "App", product: "AppBridge", bundleID: "com.example.app", root: "/tmp", tepuiPath: nil, urlScheme: scheme
+            )
+            let manifest = try file("AndroidManifest.xml", in: android)
+            #expect(manifest.contains("android:scheme=\"myapp\"") == (scheme != nil))
+            #expect(manifest.contains("BROWSABLE") == (scheme != nil))
+
+            let macApp = try TepPackagePlanner.plan(options: TepPackageOptions(targetOS: .macos, urlScheme: scheme), host: mac)
+            #expect(try file("Info.plist", in: macApp.generatedFiles).contains("<string>myapp</string>") == (scheme != nil))
+
+            for format in [TepPackageFormat.deb, .appimage, .flatpak] {
+                let linux = try TepPackagePlanner.plan(options: TepPackageOptions(targetOS: .linux, arch: .arm64, format: format, urlScheme: scheme), host: linuxHost)
+                let entry = try file(".desktop", in: linux.generatedFiles)
+                #expect(entry.contains("\nMimeType=x-scheme-handler/myapp;\n") == (scheme != nil))
+                #expect(entry.contains(" %u\n") == (scheme != nil))
+            }
+        }
+    }
+
     @Test("Windows Swift SE-0387 v4 SDK generator writes valid dual-arch artifactbundle (x86_64 + arm64)")
     func windowsSwiftSDKBundleGeneration() throws {
         let tempDir = FileManager.default.temporaryDirectory
@@ -507,6 +534,7 @@ struct TepCLITests {
         #expect(agents.contains("Sources/WeatherDeskUI/"))
         #expect(agents.contains("WeatherDeskBridge"))
         #expect(agents.contains("canImport(SwiftUI)"))
+        #expect(agents.contains("docs/AppleFrameworks.md"))
 
         let pkg = try String(contentsOfFile: "\(tempDir.path)/Package.swift", encoding: .utf8)
         #expect(pkg.contains("-module-alias"))

@@ -8,6 +8,26 @@ import Testing
 @MainActor
 struct TepAndroidBridgeTests {
 
+    @Test("Android: a link that opens the app reaches onOpenURL, also when it comes before the view")
+    func linkReachesOnOpenURL() throws {
+        struct Receiver: View {
+            @State private var links = ""
+            var body: some View { Text(verbatim: "links\(links)").onOpenURL { links += " \($0.absoluteString)" } }
+        }
+        TepPlatformIncomingURLCenter.shared.reset()
+        defer { TepPlatformIncomingURLCenter.shared.reset() }
+        TepPlatformIncomingURLCenter.shared.deliver(URL(string: "myapp://early")!)
+        let sessionID = TepAndroidSessionRegistry.shared.createSession { Receiver() }
+        defer { tepui_android_destroy_session(sessionID) }
+        let first = try #require(tepui_android_drain_batch(sessionID))
+        defer { tepui_android_string_free(first) }
+
+        let diff = try #require("myapp://signed-in?code=1&state=2".withCString { tepui_android_deliver_open_url(sessionID, $0) })
+        defer { tepui_android_string_free(diff) }
+        let text = String(cString: diff).replacingOccurrences(of: "\\/", with: "/")
+        #expect(text.contains("links myapp://early myapp://signed-in?code=1&state=2"))
+    }
+
     @Test("C-ABI single-hop dispatch handles click, toggle, text, slider, focus, and table selection")
     func fullCAbiJsonRoundTrip() throws {
         #expect(tepui_android_abi_version() == 1)
@@ -1411,6 +1431,69 @@ struct TepAndroidBridgeTests {
             #expect(batch.mutations.contains { $0.widget?.kind == "slider" })
             #expect(batch.mutations.contains { $0.widget?.kind == "secureField" })
         }
+    }
+
+    @Test("TepAndroid delivers incoming URLs to onOpenURL and forwards outgoing openURL requests")
+    func androidIncomingAndOutgoingURLBridge() throws {
+        TepPlatformIncomingURLCenter.shared.reset()
+        TepPlatformURLOpener.handler = nil
+        defer {
+            TepPlatformIncomingURLCenter.shared.reset()
+            TepPlatformURLOpener.handler = nil
+            tepui_android_set_open_url_callback(nil, nil)
+        }
+
+        final class Collector {
+            var incoming: [String] = []
+            var outgoing: [String] = []
+        }
+        let collector = Collector()
+        let box = Unmanaged.passRetained(collector)
+        defer { box.release() }
+
+        tepui_android_set_open_url_callback({ cURL, rawCtx in
+            guard let cURL, let rawCtx else { return }
+            let target = Unmanaged<Collector>.fromOpaque(rawCtx).takeUnretainedValue()
+            target.outgoing.append(String(cString: cURL))
+        }, box.toOpaque())
+
+        struct URLBridgeTestView: View {
+            @Environment(\.openURL) private var openURL
+            let collector: Collector
+            var body: some View {
+                Button("Launch External") {
+                    openURL(URL(string: "https://example.com/auth")!)
+                }
+                .onOpenURL { url in
+                    collector.incoming.append(url.absoluteString)
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            URLBridgeTestView(collector: collector)
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let initialRaw = tepui_android_drain_batch(sessionID)
+        let initialJSON = try #require(initialRaw.map { String(cString: $0) })
+        tepui_android_string_free(initialRaw)
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+        let buttonHandle = try #require(initialBatch.mutations.first { $0.widget?.kind == "button" }?.handle)
+
+        // Tap button -> triggers @Environment(\.openURL) -> C callback receives URL.
+        let clickEvent = "{\"type\":\"click\",\"handle\":\(buttonHandle)}"
+        let clickDiff = clickEvent.withCString { tepui_android_dispatch_event(sessionID, $0) }
+        tepui_android_string_free(clickDiff)
+        #expect(collector.outgoing == ["https://example.com/auth"])
+
+        // Incoming URL delivered from host -> triggers SwiftUI .onOpenURL handler.
+        let incomingDiff = "demoapp://callback?code=42".withCString {
+            tepui_android_deliver_open_url(sessionID, $0)
+        }
+        #expect(incomingDiff != nil)
+        tepui_android_string_free(incomingDiff)
+        #expect(collector.incoming == ["demoapp://callback?code=42"])
     }
     #endif
 }

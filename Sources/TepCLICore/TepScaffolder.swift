@@ -8,13 +8,16 @@ public struct TepInitOptions: Equatable, Sendable {
     public let bundleID: String
     public let tepuiLocalPath: String?
     public let force: Bool
+    /// The `myapp` of links such as `myapp://…` that open the app.
+    public let urlScheme: String?
 
     public init(
         appName: String,
         outputDirectory: String? = nil,
         bundleID: String? = nil,
         tepuiLocalPath: String? = nil,
-        force: Bool = false
+        force: Bool = false,
+        urlScheme: String? = nil
     ) {
         let sanitized = Self.sanitizeIdentifier(appName)
         self.appName = sanitized
@@ -22,6 +25,7 @@ public struct TepInitOptions: Equatable, Sendable {
         self.bundleID = bundleID ?? "dev.tepui.\(sanitized.lowercased())"
         self.tepuiLocalPath = tepuiLocalPath
         self.force = force
+        self.urlScheme = urlScheme
     }
 
     public static func sanitizeIdentifier(_ raw: String) -> String {
@@ -96,12 +100,19 @@ public enum TepScaffolder {
                         .product(name: "TepUI", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
                         .product(name: "TepCombine", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
                         .product(name: "TepSwiftData", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
+                        .product(name: "TepUniformTypeIdentifiers", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
                     ],
                     swiftSettings: [
                         .unsafeFlags(
                             [
                                 "-module-alias", "SwiftUI=TepUI", "-module-alias", "Combine=TepCombine",
                                 "-module-alias", "SwiftData=TepSwiftData",
+                                "-module-alias", "UniformTypeIdentifiers=TepUniformTypeIdentifiers",
+                                // On Apple platforms, files that import only Foundation can use these too.
+                                "-Xfrontend", "-import-module", "-Xfrontend", "Observation",
+                                "-Xfrontend", "-import-module", "-Xfrontend", "FoundationNetworking",
+                                "-Xfrontend", "-import-module", "-Xfrontend", "TepCombine",
+                                "-Xfrontend", "-import-module", "-Xfrontend", "TepUI",
                             ],
                             .when(platforms: [.android, .windows, .linux])
                         ),
@@ -274,6 +285,7 @@ public enum TepScaffolder {
         - **Keep `Sources/\(name)UI/` unbranched vanilla `import SwiftUI`.** Avoid `#if os(...)` or `#if SKIP` forks inside views; use `TepAdaptive` (`AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `PlatformCapabilities`) or `@Environment(\\.horizontalSizeClass)` when mobile and desktop layouts should differ.
         - **Never use `#if canImport(SwiftUI)` to guard Apple-only code.** With TepUI, `canImport(SwiftUI)` is `true` on Android, Windows, and Linux. Guard Apple-only APIs with `#if canImport(UIKit)`, `#if canImport(AppKit)`, or `#if os(macOS) || os(iOS)`.
         - **Isolate non-UI platform SDKs behind `@Environment` protocols.** Keep Keychain (`Security`), `AuthenticationServices`, `LocalAuthentication`, persistence, and platform glue behind `Sendable` protocol interfaces exposed via `@Entry` on `EnvironmentValues`, injected at `Sources/\(name)/AppMain.swift` and `Sources/\(name)Bridge/Bridge.swift`.
+        - **Give every Apple-only framework a deliberate path.** Before you import MapKit, CoreLocation, StoreKit, UserNotifications or similar, read https://github.com/vindhyadatascience/TepUI/blob/main/docs/AppleFrameworks.md. Use an optional service that is `nil` where a platform has no counterpart, and hide the feature there; never add an empty stand-in just to make the build pass.
         - **Respect Swift 6 concurrency.** `View`, `@State`, and `View.body` are `@MainActor`-isolated; keep models and service protocols `Sendable`.
 
         ## Common Commands
@@ -306,7 +318,8 @@ public enum TepScaffolder {
             TepPackageFileWrite(path: "\(root)/AGENTS.md", contents: agentsMD),
             TepPackageFileWrite(path: "\(root)/.gitignore", contents: ".DS_Store\n.build/\ndist/\n"),
         ] + TepAndroidProject.files(
-            name: name, product: "\(name)Bridge", bundleID: options.bundleID, root: root, tepuiPath: options.tepuiLocalPath
+            name: name, product: "\(name)Bridge", bundleID: options.bundleID, root: root, tepuiPath: options.tepuiLocalPath,
+            urlScheme: options.urlScheme
         )
     }
 

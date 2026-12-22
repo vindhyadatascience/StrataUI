@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CGTK4Adwaita)
+import CGTK4Adwaita
+#endif
 @testable import TepGTK
 import Testing
 @testable import TepCore
@@ -1577,6 +1580,49 @@ struct GTK4LiveBackendTests {
         withExtendedLifetime(reconciler) {}
     }
 
+    @Test("GTK4: single-line text with minimumScaleFactor shrinks to fit inside a fixed-width HStack")
+    func hStackConstrainedMinimumScaleFactorText() async throws {
+        struct FixedWidthRow: View {
+            var body: some View {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Rectangle()
+                            .fill(Color.blue)
+                            .frame(width: 22, height: 22)
+                        Text("Sign in with a Service")
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(width: 198, height: 44)
+                    .background(Color.white)
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(FixedWidthRow())
+        let row = backend.children(of: backend.currentRoot!)[0]
+        let label = backend.children(of: row)[1]
+        await backend.withLiveTestWindow(width: 400, height: 200) {
+            for _ in 0..<100 where backend.liveSize(of: row).width == 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            // gtk_widget_get_width returns the content box (excluding 10px left + 10px right CSS padding),
+            // so a 198px fixed-width HStack with 10px horizontal padding has a 178px content box.
+            let size = backend.liveSize(of: row)
+            #expect(size.width == 178)
+            #expect(size.height == 44)
+            let fit = backend.liveTextFit(of: label)
+            #expect(fit.scale < 1.0 && fit.scale >= 0.7)
+            #expect(fit.isCut == false)
+        }
+        withExtendedLifetime(reconciler) {}
+    }
+
     @Test("Live GTK4 shortcuts, drag/drop controllers, long-press, keyPress, and withAnimation batch CSS")
     func liveGTK4ShortcutsGesturesDragDropAndBatchAnimation() {
         struct MotionAndInputView: View {
@@ -2789,6 +2835,47 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a scroll view starts at its anchor and stays there until scrolled away")
+    func scrollAnchor() async throws {
+        struct Chat: View {
+            @State private var count = 50
+            var body: some View {
+                VStack {
+                    Button("Add") { count += 5 }
+                    ScrollView { VStack { ForEach(0..<count, id: \.self) { Text("Message \($0)") } } }
+                }
+                .defaultScrollAnchor(.bottom)
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Chat())
+        let root = try #require(backend.currentRoot)
+        let scroll = try #require(findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .scrollView })
+        let add = try #require(findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .button })
+        func settled() async -> Double {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            return backend.liveScrollOffset(for: scroll)
+        }
+        await backend.withLiveTestWindow(width: 320, height: 300) {
+            let start = await settled()
+            #expect(start > 300, "starts at the bottom")
+            backend.emitNativeClick(for: add)
+            reconciler.flushIfNeeded()
+            let grown = await settled()
+            #expect(grown > start + 50, "follows what is added")
+            backend.scrollLive(scroll, to: 100)
+            backend.emitNativeClick(for: add)
+            reconciler.flushIfNeeded()
+            #expect(await settled() == 100, "stays where it was scrolled to")
+        }
+    }
+
     @Test("GTK4: a text field keeps the focus and its cursor when views around it come and go", arguments: 0..<10)
     func focusSurvivesSiblings(container: Int) async throws {
         final class Model: ObservableObject { @Published var step = 0; @Published var text = "abcdef" }
@@ -3038,6 +3125,61 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a page is still scrolled when coming back to it", arguments: [false, true])
+    func pageKeepsItsPlace(isList: Bool) async throws {
+        final class Model: ObservableObject { @Published var path: [Int] = [] }
+        struct Screen: View {
+            @ObservedObject var model: Model
+            let isList: Bool
+            var body: some View {
+                NavigationStack(path: $model.path) {
+                    Group {
+                        if isList {
+                            List(0..<60, id: \.self) { row($0) }
+                        } else {
+                            ScrollView { VStack { ForEach(0..<60, id: \.self) { row($0) } } }
+                        }
+                    }
+                    .navigationDestination(for: Int.self) { Text(verbatim: "Page \($0)") }
+                }
+            }
+            func row(_ index: Int) -> some View { Text(verbatim: "row \(index)").frame(height: 40) }
+        }
+        let model = Model()
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Screen(model: model, isList: isList))
+        func find(_ node: ViewNode?, _ isWanted: @escaping (WidgetDescriptor) -> Bool) -> WidgetHandle? {
+            guard let node else { return nil }
+            if let own = node.lastDescriptor, isWanted(own) { return node.widgetHandle }
+            return node.children.lazy.compactMap { find($0, isWanted) }.first
+        }
+        let scroller = try #require(find(reconciler.rootNode) { $0.kind == (isList ? .list : .scrollView) })
+        let row = try #require(find(reconciler.rootNode) { $0.properties.text == "row 30" })
+        @MainActor func settle() async {
+            for _ in 0..<20 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        await backend.withLiveTestWindow(width: 400, height: 400) {
+            await settle()
+            let start = backend.livePick(centerOf: row, in: scroller).point.y
+            backend.scrollLive(scroller, to: 900)
+            await settle()
+            let scrolled = backend.livePick(centerOf: row, in: scroller).point.y
+            #expect(scrolled < start - 800)
+            model.path = [1]
+            await settle()
+            model.path = []
+            await settle()
+            #expect(abs(backend.livePick(centerOf: row, in: scroller).point.y - scrolled) < 2)
+        }
+    }
+
     @Test("GTK4: a long table loads its rows as it scrolls, and the arrow keys take it along")
     func longTable() async throws {
         struct Item: Identifiable { let id: Int; var name: String { "Row \(id)" } }
@@ -3197,6 +3339,14 @@ struct GTK4LiveBackendTests {
         #expect(geometry.neededRows(in: 6520..<7020, span) == 115..<155)
         #expect(geometry.neededRows(in: 20..<520, span) == 0..<25)
         #expect(geometry.neededRows(in: 49520..<50020, span) == 975..<1000)
+        // Far too many, built when their heights were still guessed, are let go.
+        for (count, expected) in [(200, 0..<25), (80, nil), (25, nil)] as [(Int, Range<Int>?)] {
+            var many = span
+            many.builtFirst = 0
+            many.builtCount = count
+            let top = LazyRowsGeometry(hiddenTop: 20, builtTop: 20, builtBottom: 20 + Double(count) * 50, heights: geometry.heights)
+            #expect(top.neededRows(in: 20..<520, many) == expected)
+        }
     }
 
     @Test("GTK4: clicks pass through a view without hit testing, and position puts a view's center")
@@ -3426,6 +3576,55 @@ struct GTK4LiveBackendTests {
             #expect(sizes[4].width == 100 && sizes[4].height == sizes[0].height, "\(sizes)")
             #expect(backend.liveTextFit(of: labels[4]).isCut)
         }
+    }
+
+    @Test("GTK4: a file dialog offers the allowed types, gives the file chosen, and can be cancelled")
+    func fileDialogs() throws {
+        guard GTK4AdwaitaBackend(enableLiveDisplay: true).isLiveDisplayActive else { return }
+        func pump(_ rounds: Int) { for _ in 0..<rounds { tepui_harness_pump(1); usleep(5_000) } }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-\(UUID().uuidString).txt")
+        try Data("Hello".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let handler = GTK4FileDialogHandler()
+
+        func answer(_ accepts: Bool, _ prepare: (UnsafeMutablePointer<GtkWidget>) -> Void = { _ in }) throws {
+            var chooser: UnsafeMutablePointer<GtkWidget>?
+            for _ in 0..<200 where chooser == nil {
+                pump(1)
+                chooser = tepui_gtk_open_file_chooser()
+            }
+            let dialog = try #require(chooser, "no dialog opened")
+            prepare(dialog)
+            pump(60)
+            tepui_gtk_file_chooser_answer(dialog, accepts ? 1 : 0)
+            pump(20)
+        }
+
+        var results: [Result<[URL], any Error>] = []
+        handler.present(FileDialogRequest(mode: .open, allowedContentTypes: [.plainText])) { results.append($0) }
+        try answer(true) { tepui_gtk_file_chooser_select($0, url.path) }
+        #expect(try results.last?.get().map(\.path) == [url.path])
+
+        handler.present(FileDialogRequest(mode: .open, allowedContentTypes: [.plainText])) { results.append($0) }
+        try answer(false)
+        #expect(results.count == 2)
+        #expect(throws: FileDialogError.cancelled) { try results.last?.get() }
+
+        let copy = url.deletingPathExtension().lastPathComponent + "-copy.txt"
+        var saved: Result<URL, any Error>?
+        handler.save(Data("Saved".utf8), FileDialogRequest(mode: .save, allowedContentTypes: [.plainText], defaultFilename: copy)) { saved = $0 }
+        try answer(true) { dialog in
+            let name = tepui_gtk_file_chooser_name(dialog)
+            #expect(name.map { String(cString: $0) } == copy)
+            g_free(name)
+            tepui_gtk_file_chooser_select(dialog, url.path)
+        }
+        for _ in 0..<200 where saved == nil { pump(1) }
+        #expect(tepui_gtk_open_file_chooser() == nil, "the dialog is still open")
+        let place = try #require(try saved?.get())
+        defer { try? FileManager.default.removeItem(at: place) }
+        #expect(place.path == url.deletingLastPathComponent().appendingPathComponent(copy).path)
+        #expect(try Data(contentsOf: place) == Data("Saved".utf8))
     }
 
     @Test("GTK4: a link goes through the environment's openURL")
@@ -3743,5 +3942,203 @@ struct GTK4LiveBackendTests {
         reconciler.unmount()
         TepPlatformIncomingURLCenter.shared.deliver(URL(string: "myapp://after/unmount")!)
         #expect(collector.received == ["myapp://launch/first", "myapp://auth/done#token=ok"])
+    }
+
+    @Test("Path.fill emits vector Canvas, Shape.fill preserves LinearGradient, textCase/tracking apply, image shadow uses drop-shadow, and window bridge toggles titlebar")
+    @MainActor
+    func splashAndMenuParityPrimitives() {
+        // 1. Path.fill emits .canvas with vector commands, RoundedRectangle.fill(LinearGradient) keeps gradientStops.
+        let mock = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: mock)
+
+        struct VectorAndTypographyView: View {
+            var body: some View {
+                ZStack {
+                    Path { p in
+                        p.move(to: CGPoint(x: 0, y: 100))
+                        p.addLine(to: CGPoint(x: 50, y: 20))
+                        p.addLine(to: CGPoint(x: 100, y: 100))
+                        p.closeSubpath()
+                    }
+                    .fill(Color(red: 0.1, green: 0.2, blue: 0.4).opacity(0.8))
+
+                    RoundedRectangle(cornerRadius: 24)
+                        .fill(LinearGradient(
+                            colors: [Color.blue, Color.purple],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ))
+                        .frame(width: 140, height: 140)
+
+                    Text("Native Analysis")
+                        .tracking(1.5)
+                        .textCase(.uppercase)
+                }
+            }
+        }
+
+        reconciler.mount(VectorAndTypographyView())
+        let allWidgets = mock.widgets.values.map(\.descriptor)
+        let canvasWidget = allWidgets.first { $0.kind == .canvas }
+        #expect(canvasWidget != nil)
+        #expect((canvasWidget?.properties.canvasCommands?.count ?? 0) == 1)
+
+        let shapeWidget = allWidgets.first { $0.kind == .shape }
+        #expect(shapeWidget != nil)
+        #expect(shapeWidget?.properties.gradientStops?.count == 2)
+        #expect(shapeWidget?.properties.gradientStart == UnitPoint.top)
+        #expect(shapeWidget?.properties.gradientEnd == UnitPoint.bottom)
+
+        let textWidget = allWidgets.first { $0.kind == .text }
+        #expect(textWidget?.properties.text == "NATIVE ANALYSIS")
+        #expect(textWidget?.properties.tracking == 1.5)
+
+        // 2. GTK4StyleRenderer emits filter: drop-shadow for image shadows; text tracking uses Pango attributes.
+        let textCSS = GTK4StyleRenderer.cssRules(
+            for: textWidget!.properties,
+            handle: WidgetHandle(rawValue: 901),
+            kind: .text
+        )
+        #expect(!textCSS.contains("letter-spacing:"))
+
+        var imgProps = WidgetProperties()
+        imgProps.shadowColor = Color(red: 0.8, green: 0.4, blue: 0.7).opacity(0.25).value
+        imgProps.shadowRadius = 12
+        imgProps.shadowX = 0
+        imgProps.shadowY = 0
+        let imgCSS = GTK4StyleRenderer.cssRules(
+            for: imgProps,
+            handle: WidgetHandle(rawValue: 902),
+            kind: .image
+        )
+        #expect(imgCSS.contains("filter: drop-shadow("))
+        #expect(!imgCSS.contains("box-shadow:"))
+
+        // 3. TepPlatformWindowBridge.isTitleBarHidden notifies observers on change.
+        TepPlatformWindowBridge.shared.reset()
+        defer { TepPlatformWindowBridge.shared.reset() }
+        var observed: [Bool] = []
+        TepPlatformWindowBridge.shared.onTitleBarHiddenChanged = { observed.append($0) }
+        TepPlatformWindowBridge.shared.isTitleBarHidden = true
+        TepPlatformWindowBridge.shared.isTitleBarHidden = true
+        TepPlatformWindowBridge.shared.isTitleBarHidden = false
+        #expect(observed == [true, false])
+
+        #if os(Linux)
+        // 4. Live GTK4 harness verifies bounded GtkPicture VStack spacing (no Spacer starvation),
+        // single-line tracked labels, and menu popover click dismissal.
+        let tinyPNG = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+        let session = GTK4HarnessSession(title: "SplashLayoutProbe", width: 1280, height: 800)
+        guard session.backend.isLiveDisplayActive else { return }
+        defer { session.close() }
+        var clicked = false
+        let mounted = session.mountAndPresent(
+            ZStack {
+                LinearGradient(colors: [.blue, .purple], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+                VStack(spacing: 0) {
+                    Spacer()
+                    VStack(spacing: 22) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 31)
+                                .fill(LinearGradient(colors: [.blue, .purple], startPoint: .top, endPoint: .bottom))
+                            Image(data: tinyPNG)
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: 140, height: 140)
+                                .scaleEffect(0.62)
+                        }
+                        .frame(width: 140, height: 140)
+                        .clipShape(RoundedRectangle(cornerRadius: 31))
+                        .shadow(color: .purple.opacity(0.4), radius: 28, y: 4)
+
+                        VStack(spacing: 8) {
+                            Text("BrandName")
+                                .font(.system(size: 44, weight: .bold))
+                                .foregroundStyle(.white)
+                            Text("Native desktop analysis")
+                                .font(.system(size: 14, weight: .medium))
+                                .tracking(1.5)
+                                .textCase(.uppercase)
+                                .foregroundStyle(.white.opacity(0.55))
+                        }
+                    }
+                    Spacer()
+                    VStack(spacing: 12) {
+                        Image(data: tinyPNG)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(height: 56)
+                            .shadow(color: .pink.opacity(0.25), radius: 12, y: 0)
+
+                        VStack(spacing: 4) {
+                            HStack(spacing: 6) {
+                                RoundedRectangle(cornerRadius: 2).fill(.white).frame(width: 20, height: 1)
+                                Text("DEVELOPED BY")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .tracking(2.0)
+                                RoundedRectangle(cornerRadius: 2).fill(.white).frame(width: 20, height: 1)
+                            }
+                            Text("Studio Name")
+                            Menu("More") {
+                                Button("Settings") { clicked = true }
+                            }
+                        }
+                    }
+                    .padding(.bottom, 48)
+                }
+                .ignoresSafeArea(edges: .vertical)
+            }
+        )
+        #expect(mounted == true)
+        session.pump(ticks: 10)
+        let root = session.backend.currentRoot!
+
+        // Bounded GtkPictures inside VStacks keep exact spacing instead of expanding to starve Spacers.
+        let brandHandle = findFirstWidget(in: session.backend, root: root) {
+            session.backend.descriptor(for: $0)?.kind == .text &&
+                session.backend.descriptor(for: $0)?.properties.text == "BrandName"
+        }
+        let iconTileHandle = findFirstWidget(in: session.backend, root: root) {
+            session.backend.descriptor(for: $0)?.kind == .zStack &&
+                session.backend.descriptor(for: $0)?.properties.frame?.width == 140
+        }
+        let footerLogoHandle = findFirstWidget(in: session.backend, root: root) {
+            session.backend.descriptor(for: $0)?.kind == .image &&
+                session.backend.descriptor(for: $0)?.properties.frame?.height == 56
+        }
+        let devByHandle = findFirstWidget(in: session.backend, root: root) {
+            session.backend.descriptor(for: $0)?.kind == .text &&
+                session.backend.descriptor(for: $0)?.properties.text == "DEVELOPED BY"
+        }
+        let taglineHandle = findFirstWidget(in: session.backend, root: root) {
+            session.backend.descriptor(for: $0)?.kind == .text &&
+                session.backend.descriptor(for: $0)?.properties.text == "NATIVE DESKTOP ANALYSIS"
+        }
+        #expect(brandHandle != nil && iconTileHandle != nil && footerLogoHandle != nil && devByHandle != nil && taglineHandle != nil)
+
+        if let iconB = session.bounds(of: iconTileHandle!),
+           let brandB = session.bounds(of: brandHandle!) {
+            let gap = brandB.origin.y - (iconB.origin.y + iconB.size.height)
+            #expect(abs(gap - 22.0) < 4.0)
+        }
+        if let logoB = session.bounds(of: footerLogoHandle!),
+           let devB = session.bounds(of: devByHandle!) {
+            let gap = devB.origin.y - (logoB.origin.y + logoB.size.height)
+            #expect(abs(gap - 12.0) < 4.0)
+            #expect(devB.size.height < 22.0)
+        }
+        if let tagB = session.bounds(of: taglineHandle!) {
+            #expect(tagB.size.height < 28.0)
+        }
+
+        let settingsBtn = findFirstWidget(in: session.backend, root: root) {
+            session.backend.descriptor(for: $0)?.kind == .button &&
+                session.backend.descriptor(for: $0)?.properties.title == "Settings"
+        }
+        #expect(settingsBtn != nil)
+        session.backend.emitNativeClick(for: settingsBtn!)
+        #expect(clicked == true)
+        #endif
     }
 }

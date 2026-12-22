@@ -479,6 +479,7 @@ struct WindowAndSplitViewShimTests {
         #expect(regularDiff.contains("regular-1200x800"))
 
         // Enqueue openURL & clipboard host commands
+        while TepWinUISessionRegistry.shared.popWindowCommandJSON() != nil {} // left by other tests
         TepWinUISessionRegistry.shared.enqueueOpenURL(URL(string: "https://example.com/docs")!)
         let urlCmd = TepWinUISessionRegistry.shared.popWindowCommandJSON() ?? ""
         #expect(urlCmd.contains("\"action\":\"openURL\""))

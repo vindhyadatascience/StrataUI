@@ -36,9 +36,17 @@ public final class TepPlatformWindowBridge {
     public var isFullScreen: Bool = false
     public var isKeyWindow: Bool = true
     public var isVisible: Bool = true
+    public var isTitleBarHidden: Bool = false {
+        didSet {
+            if isTitleBarHidden != oldValue {
+                onTitleBarHiddenChanged?(isTitleBarHidden)
+            }
+        }
+    }
 
     public var onTitleChanged: (@MainActor (String) -> Void)?
     public var onFrameChanged: (@MainActor (CGRect) -> Void)?
+    public var onTitleBarHiddenChanged: (@MainActor (Bool) -> Void)?
     public var onCloseRequested: (@MainActor () -> Void)?
     public var onToggleFullScreenRequested: (@MainActor () -> Void)?
 
@@ -61,8 +69,10 @@ public final class TepPlatformWindowBridge {
         isFullScreen = false
         isKeyWindow = true
         isVisible = true
+        isTitleBarHidden = false
         onTitleChanged = nil
         onFrameChanged = nil
+        onTitleBarHiddenChanged = nil
         onCloseRequested = nil
         onToggleFullScreenRequested = nil
     }

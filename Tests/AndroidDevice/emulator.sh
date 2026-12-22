@@ -15,12 +15,27 @@ export ANDROID_SERIAL=emulator-5580
 "$ANDROID_HOME/emulator/emulator" -avd tepui -port 5580 -no-window -no-audio -no-boot-anim -no-snapshot \
     -gpu swiftshader_indirect -memory 3072 -partition-size 4096 >"$ANDROID_AVD_HOME/log.txt" 2>&1 &
 EMULATOR=$!
-trap '"$ADB" -s $ANDROID_SERIAL emu kill >/dev/null 2>&1 || kill $EMULATOR || true; wait $EMULATOR 2>/dev/null || true; rm -rf "$ANDROID_AVD_HOME"' EXIT
-for _ in $(seq 150); do
-    if [ "$("$ADB" -s $ANDROID_SERIAL shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then break; fi
-    kill -0 $EMULATOR 2>/dev/null || { tail -20 "$ANDROID_AVD_HOME/log.txt"; exit 1; }
+# adb waits for ever when the emulator stops answering, so every call gets a time limit.
+adb() { timeout -k 5 "${LIMIT:-20}" "$ADB" -s $ANDROID_SERIAL "$@"; }
+stop() {
+    adb emu kill >/dev/null 2>&1 || true
+    for _ in $(seq 20); do kill -0 $EMULATOR 2>/dev/null || break; sleep 1; done
+    kill -9 $EMULATOR 2>/dev/null || true
+    wait $EMULATOR 2>/dev/null || true
+    rm -rf "$ANDROID_AVD_HOME"
+}
+trap stop EXIT
+failed() { echo "$1"; tail -20 "$ANDROID_AVD_HOME/log.txt"; exit 1; }
+booted() { [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
+until booted; do
+    kill -0 $EMULATOR 2>/dev/null || failed "The emulator ended"
+    [ $SECONDS -lt 600 ] || failed "The emulator didn't start"
     sleep 2
 done
-[ "$("$ADB" -s $ANDROID_SERIAL shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { echo "The emulator didn't start"; tail -20 "$ANDROID_AVD_HOME/log.txt"; exit 1; }
-"$ADB" -s $ANDROID_SERIAL shell 'input keyevent 82; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0'
+echo "the emulator started after $SECONDS s"
+for try in 1 2 3; do
+    LIMIT=60 adb shell 'input keyevent 82; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0' && break
+    [ $try -lt 3 ] || failed "The emulator doesn't answer"
+    sleep 5
+done
 "$@"

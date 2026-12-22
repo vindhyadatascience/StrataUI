@@ -2026,9 +2026,9 @@ public static class Scenarios
             ctx.Expect(PlaceOf(label) is { } place && right(place), $"{id}: '{label}' is in the wrong place ({PlaceOf(label)?.ToString() ?? "not built"})");
         static bool Visible((double Top, double Bottom, double Height) p) => p.Top >= -1 && p.Bottom <= p.Height + 1;
 
-        // scroll.appear: a scroll asked for before the first layout.
+        // scroll.appear: a scroll asked for before the first layout. Enough lines follow for it to reach the top.
         await Task.Delay(300);
-        ExpectPlace("scroll.appear", "Line 60", p => Math.Abs(p.Top) < 6);
+        ExpectPlace("scroll.appear", "Line 45", p => Math.Abs(p.Top) < 6);
         // scroll.lazy: a row not built yet goes to its anchor, and stays as rows around it are built.
         await ctx.InvokeButtonAsync("Row 600 to the top");
         await Task.Delay(500);
@@ -2052,6 +2052,19 @@ public static class Scenarios
         await Task.Delay(1200);
         ExpectPlace("scroll.animated", "Line 40", p => Math.Abs((p.Top + p.Bottom) / 2 - p.Height / 2) < 6);
         ExpectPlace("scroll.edge", "Item 59", p => Visible(p) && p.Height - p.Bottom < 12);
+        // scroll.anchor: starts at the bottom, stays there as it grows, and lets go once scrolled away.
+        bool AtBottom((double Top, double Bottom, double Height) p) => Visible(p) && p.Height - p.Bottom < 12;
+        ExpectPlace("scroll.anchor", "Message 49", AtBottom);
+        await ctx.InvokeButtonAsync("New message");
+        await Task.Delay(500);
+        ExpectPlace("scroll.anchor", "Message 50", AtBottom);
+        DependencyObject? chat = ctx.TextBlockWith("Message 50");
+        while (chat is not null and not ScrollViewer) chat = VisualTreeHelper.GetParent(chat);
+        (chat as ScrollViewer)?.ChangeView(null, 100, null, disableAnimation: true);
+        await Task.Delay(500);
+        await ctx.InvokeButtonAsync("New message");
+        await Task.Delay(500);
+        ctx.Expect(chat is ScrollViewer { VerticalOffset: > 98 and < 102 }, $"scroll.anchor: scrolled away, it should stay ({(chat as ScrollViewer)?.VerticalOffset})");
         await ctx.CaptureAsync("after");
     }
 
@@ -2190,6 +2203,8 @@ public static class Scenarios
             await Task.Delay(350);
             // Rows built for a jump can take longer on a busy machine.
             for (var i = 0; i < 30 && Math.Max(RowsIn("List row ", scroller), RowsIn("Stack row ", scroller)) <= 4; i++) await Task.Delay(100);
+            // The rows of the place it left go a moment after the new ones come.
+            for (var i = 0; i < 30 && Math.Max(Built("List row "), Built("Stack row ")) >= 200; i++) await Task.Delay(100);
         }
         // No gaps: consecutive rows from the top of the viewport to its bottom.
         void ExpectFilled(string prefix, ScrollViewer scroller, string where)

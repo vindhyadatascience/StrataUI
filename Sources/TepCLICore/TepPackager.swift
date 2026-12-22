@@ -74,6 +74,8 @@ public struct TepPackageOptions: Equatable, Sendable {
     public var buildNumber: Int?
     /// Whether `version` was asked for; else an Android project's own applies.
     public var isVersionGiven: Bool
+    /// The `myapp` of links such as `myapp://…` that open the app. An Android project has it in its manifest.
+    public var urlScheme: String?
     public var dryRun: Bool
 
     public init(
@@ -102,6 +104,7 @@ public struct TepPackageOptions: Equatable, Sendable {
         androidSigning: TepAndroidSigning? = nil,
         buildNumber: Int? = nil,
         isVersionGiven: Bool = false,
+        urlScheme: String? = nil,
         dryRun: Bool = false
     ) {
         self.targetOS = targetOS
@@ -129,6 +132,7 @@ public struct TepPackageOptions: Equatable, Sendable {
         self.androidSigning = androidSigning
         self.buildNumber = buildNumber
         self.isVersionGiven = isVersionGiven
+        self.urlScheme = urlScheme
         self.dryRun = dryRun
     }
 }
@@ -250,6 +254,21 @@ public enum TepPackagePlanner {
             ? "\n            <key>CFBundleIconFile</key>\n            <string>\(options.appName)</string>"
             : ""
 
+        let linksPlistEntry = options.urlScheme.map { """
+
+            <key>CFBundleURLTypes</key>
+            <array>
+                <dict>
+                    <key>CFBundleURLName</key>
+                    <string>\(options.bundleID)</string>
+                    <key>CFBundleURLSchemes</key>
+                    <array>
+                        <string>\($0)</string>
+                    </array>
+                </dict>
+            </array>
+        """ } ?? ""
+
         let infoPlist = """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -270,7 +289,7 @@ public enum TepPackagePlanner {
             <key>CFBundleShortVersionString</key>
             <string>\(options.version)</string>
             <key>CFBundleVersion</key>
-            <string>\(options.buildNumber ?? 1)</string>\(iconPlistEntry)
+            <string>\(options.buildNumber ?? 1)</string>\(iconPlistEntry)\(linksPlistEntry)
             <key>LSMinimumSystemVersion</key>
             <string>14.0</string>
             <key>NSHighResolutionCapable</key>
@@ -563,11 +582,12 @@ public enum TepPackagePlanner {
         let iconLine = "\nIcon=\(options.format == .flatpak ? appID : pkgName)"
         let today = ISO8601DateFormatter.string(from: Date(), timeZone: TimeZone(identifier: "UTC") ?? .current, formatOptions: .withFullDate)
         let metainfo = TepLinuxStaging.metainfo(id: appID, name: options.appName, version: options.version, date: today)
+        let links = options.urlScheme.map { "\nMimeType=x-scheme-handler/\($0);" } ?? ""
         let desktopEntry = """
         [Desktop Entry]
         Type=Application
         Name=\(options.appName)
-        Exec=\(pkgName)\(iconLine)
+        Exec=\(pkgName)\(links.isEmpty ? "" : " %u")\(iconLine)\(links)
         StartupWMClass=\(appID)
         Categories=Utility;
         Terminal=false
