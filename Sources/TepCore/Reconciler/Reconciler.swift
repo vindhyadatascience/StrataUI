@@ -641,6 +641,10 @@ public final class Reconciler {
         guard let handle = containerNode.widgetHandle else { return }
         let childNodes = containerNode.presentedChildren ?? containerNode.children
         var childHandles = childNodes.flatMap { $0.collectWidgetHandles() }
+        if containerNode.isAttachedPresentation, let attached = childNodes.first {
+            // Only the first view is inside it; the others are beside it (ViewNode).
+            childHandles = attached.collectWidgetHandles().prefix(1) + childNodes.dropFirst().flatMap { $0.collectWidgetHandles() }
+        }
         // An overlay or background stack is sized by a child's place in it.
         if let stack = containerNode.lastDescriptor, stack.kind == .zStack, stack.properties.stackSizedBy == nil {
             let order = childNodes.flatMap { $0.collectWidgetNodes() }.map { $0.lastDescriptor?.properties.zIndex ?? 0 }
@@ -660,7 +664,8 @@ public final class Reconciler {
         while let current = cursor {
             if current.widgetHandle != nil {
                 syncNativeChildren(of: current)
-                return
+                // A view added beside an attached one belongs to the container further up.
+                if !current.isAttachedPresentation { return }
             }
             cursor = current.parent
         }

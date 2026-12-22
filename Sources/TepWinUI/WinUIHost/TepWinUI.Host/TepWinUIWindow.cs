@@ -9,7 +9,7 @@ namespace TepWinUI.Host;
 /// Native Windows 11 WinUI 3 Window hosting a Swift-driven [TepWinUIStore] and [TepWinUIRenderer]
 /// with Fluent Mica backdrop and automatic DispatcherQueue thread marshaling.
 /// </summary>
-public sealed class TepWinUIWindow : Window
+public sealed partial class TepWinUIWindow : Window
 {
     public TepWinUIStore Store { get; }
     public TepWinUIRenderer Renderer { get; }
@@ -43,7 +43,11 @@ public sealed class TepWinUIWindow : Window
         CoverUntilDrawn();
         _titleText.Text = title;
         _titleText.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
-        _titleBar.Children.Add(_titleText);
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        titleRow.Children.Add(TitleIcon);
+        titleRow.Children.Add(_titleText);
+        _titleBar.Children.Add(titleRow);
+        ShowProgramIcon();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(_titleBar);
 

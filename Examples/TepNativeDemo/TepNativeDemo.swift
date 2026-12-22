@@ -489,6 +489,7 @@ public struct TepPresentationDemoView: View {
     @State private var status = "Status: idle"
     @State private var showAlert = false
     @State private var showDialog = false
+    @State private var showLeave = false
     @State private var showSheet = false
     @State private var showPopover = false
     @State private var showForm = false
@@ -520,6 +521,14 @@ public struct TepPresentationDemoView: View {
                     Button("Red") { status = "Status: Red" }
                     Button("Green") { status = "Status: Green" }
                     Button("Blue") { status = "Status: Blue" }
+                    Button("Cancel", role: .cancel) {}
+                }
+
+            // present.confirmation.long-choices
+            Button("Leave Page") { showLeave = true }
+                .confirmationDialog("Leave this page?", isPresented: $showLeave) {
+                    Button("Leave") { status = "Status: left" }
+                    Button("Leave and Remove Everything Here", role: .destructive) { status = "Status: removed" }
                     Button("Cancel", role: .cancel) {}
                 }
 
@@ -2419,6 +2428,14 @@ public struct TepFormDemoView: View {
                     Text("Entry \(index) of \(saves)")
                 }
             }
+            // Several sections with one alert and one dialog, as an account page has.
+            Group {
+                Section("Plan") { Text("Free") }
+                Section("Devices") { Text("This computer") }
+                if saves > 0 { Section("Notice") { Text("Saved to this computer") } }
+            }
+            .confirmationDialog("Leave?", isPresented: .constant(false)) { Button("Leave") {} }
+            .alert("Delete?", isPresented: .constant(false)) { Button("Delete") {} }
         }
     }
 }

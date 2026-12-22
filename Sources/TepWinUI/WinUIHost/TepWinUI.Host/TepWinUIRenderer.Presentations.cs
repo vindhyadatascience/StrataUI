@@ -293,7 +293,7 @@ public sealed partial class TepWinUIRenderer
 
         var cancel = buttons.FirstOrDefault(b => b.ButtonRole == "cancel");
         var actions = buttons.Where(b => b != cancel).ToList();
-        if (actions.Count <= 2)
+        if (actions.Count <= 2 && FitDialogButtons(cancel is null ? actions : actions.Append(cancel), dialog.XamlRoot))
         {
             // Native dialog buttons, as a SwiftUI alert shows them.
             if (actions.Count > 0) { primary = ButtonTitle(actions[0]); state.PrimaryButton = actions[0].Handle; }
@@ -306,7 +306,8 @@ public sealed partial class TepWinUIRenderer
         }
         else
         {
-            // Many choices (typical confirmationDialog): a column of full-width buttons, Cancel below.
+            // Many choices (typical confirmationDialog), or a title too long for a dialog's own
+            // buttons, which would cut it off: a column of full-width buttons, Cancel below.
             foreach (var action in actions)
             {
                 if (!_elements.TryGetValue(action.Handle, out var el) || el is not FrameworkElement fe) continue;
@@ -321,6 +322,22 @@ public sealed partial class TepWinUIRenderer
         dialog.CloseButtonText = close;
         SyncPanelChildren(state.Body, body);
         if (!ReferenceEquals(dialog.Content, state.Body)) dialog.Content = state.Body;
+    }
+
+    /// <summary>Whether every title fits: a dialog's own buttons share its width equally and never wrap.</summary>
+    private static bool FitDialogButtons(IEnumerable<TepWinUIWidgetNode> buttons, XamlRoot? root)
+    {
+        const double widest = 548, edges = 48, gap = 8, padding = 26; // ContentDialog's and Button's own
+        var titles = buttons.Select(ButtonTitle).ToList();
+        if (titles.Count == 0) return true;
+        var width = Math.Min(widest, root?.Size.Width ?? widest) - edges;
+        var room = (width - gap * (titles.Count - 1)) / titles.Count - padding;
+        return titles.All(title =>
+        {
+            var text = new TextBlock { Text = title };
+            text.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            return text.DesiredSize.Width <= room;
+        });
     }
 
     private void CollectActions(ulong handle, string? message, List<TepWinUIWidgetNode> buttons, List<ulong> others, int depth)
