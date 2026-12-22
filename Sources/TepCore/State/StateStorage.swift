@@ -165,11 +165,11 @@ private struct FontEnvironmentKey: EnvironmentKey {
 }
 
 private struct HorizontalSizeClassKey: EnvironmentKey {
-    static let defaultValue: UserInterfaceSizeClass = .regular
+    static let defaultValue: UserInterfaceSizeClass? = .regular
 }
 
 private struct VerticalSizeClassKey: EnvironmentKey {
-    static let defaultValue: UserInterfaceSizeClass = .regular
+    static let defaultValue: UserInterfaceSizeClass? = .regular
 }
 
 private struct ForegroundStyleKey: EnvironmentKey {
@@ -243,7 +243,9 @@ public struct EnvironmentValues {
 
     public subscript<K: EnvironmentKey>(key: K.Type) -> K.Value {
         get {
-            (storage[ObjectIdentifier(key)] as? K.Value) ?? K.defaultValue
+            // Unwrapped first: "nothing there" cast to an optional Value would be nil, not the default.
+            guard let stored = storage[ObjectIdentifier(key)] else { return K.defaultValue }
+            return (stored as? K.Value) ?? K.defaultValue
         }
         set {
             storage[ObjectIdentifier(key)] = newValue
@@ -279,12 +281,12 @@ public struct EnvironmentValues {
         set { self[FontEnvironmentKey.self] = newValue }
     }
 
-    public var horizontalSizeClass: UserInterfaceSizeClass {
+    public var horizontalSizeClass: UserInterfaceSizeClass? {
         get { self[HorizontalSizeClassKey.self] }
         set { self[HorizontalSizeClassKey.self] = newValue }
     }
 
-    public var verticalSizeClass: UserInterfaceSizeClass {
+    public var verticalSizeClass: UserInterfaceSizeClass? {
         get { self[VerticalSizeClassKey.self] }
         set { self[VerticalSizeClassKey.self] = newValue }
     }
