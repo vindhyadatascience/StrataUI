@@ -410,6 +410,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
     nonisolated(unsafe) let footerView: Footer?
     private let isExpandedBinding: Binding<Bool>?
 
+    @_disfavoredOverload
     nonisolated public init(_ header: String? = nil, @ViewBuilder content: () -> Content) where Parent == EmptyView, Footer == EmptyView {
         self.header = header
         self.content = content()
@@ -418,6 +419,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         self.isExpandedBinding = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(
         _ header: String,
         isExpanded: Binding<Bool>,

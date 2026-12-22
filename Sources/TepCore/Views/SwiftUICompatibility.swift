@@ -1551,8 +1551,7 @@ public extension Text {
         bundle: Bundle? = nil,
         comment: StaticString? = nil
     ) {
-        _ = (tableName, bundle, comment)
-        self.init(key.stringValue)
+        self.init(LocalizedText(format: key.format, table: tableName, roots: bundle.map(Localization.roots(of:))))
     }
 }
 
@@ -1746,35 +1745,6 @@ public extension Gesture {
     }
 }
 
-public struct LocalizedStringKey: Equatable, Hashable, Sendable, ExpressibleByStringLiteral, ExpressibleByStringInterpolation {
-    public let stringValue: String
-
-    nonisolated public init(_ value: String) {
-        self.stringValue = value
-    }
-
-    nonisolated public init(stringLiteral value: String) {
-        self.stringValue = value
-    }
-
-    public struct StringInterpolation: StringInterpolationProtocol {
-        var output = ""
-        nonisolated public init(literalCapacity: Int, interpolationCount: Int) {
-            output.reserveCapacity(literalCapacity)
-        }
-        public mutating func appendLiteral(_ literal: String) {
-            output.append(literal)
-        }
-        public mutating func appendInterpolation<T>(_ value: T) {
-            output.append(String(describing: value))
-        }
-    }
-
-    nonisolated public init(stringInterpolation: StringInterpolation) {
-        self.stringValue = stringInterpolation.output
-    }
-}
-
 public struct LabelStyleDescriptor: Equatable, Hashable, Sendable {
     public let name: String
     public static let automatic = LabelStyleDescriptor(name: "automatic")
@@ -1846,11 +1816,13 @@ public struct LabeledContent<LabelView: View, Content: View>: View {
     nonisolated(unsafe) public let label: LabelView
     nonisolated(unsafe) public let content: Content
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, value: String) where LabelView == Text, Content == Text {
         self.label = Text(title)
         self.content = Text(value)
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.label = Text(title)
         self.content = content()
@@ -2094,7 +2066,7 @@ public enum LayoutDirection: String, Equatable, Hashable, Sendable, CaseIterable
 }
 
 private struct LayoutDirectionEnvironmentKey: EnvironmentKey {
-    static let defaultValue: LayoutDirection = .leftToRight
+    static var defaultValue: LayoutDirection { Localization.isRightToLeft ? .rightToLeft : .leftToRight }
 }
 
 private struct IsFocusedEnvironmentKey: EnvironmentKey {
@@ -2361,6 +2333,16 @@ public struct ScrollPosition: Equatable, Sendable {
     public var edge: Edge?
     public var point: CGPoint?
     public var isPositionedByUser: Bool
+    private(set) var id: AnyHashableSendable?
+    private(set) var anchor: UnitPoint?
+    /// Tells a repeated request from no request.
+    private(set) var requests = 0
+
+    nonisolated public init<ID: Hashable>(id: ID, anchor: UnitPoint? = nil) {
+        self.init()
+        self.id = AnyHashableSendable(id)
+        self.anchor = anchor
+    }
 
     nonisolated public init(idType: Any.Type = AnyHashable.self, x: CGFloat? = nil, y: CGFloat? = nil) {
         _ = idType
@@ -2388,6 +2370,8 @@ public struct ScrollPosition: Equatable, Sendable {
     public mutating func scrollTo(edge: Edge) {
         self.edge = edge
         self.point = nil
+        id = nil
+        requests += 1
     }
 
     public mutating func scrollTo(x: CGFloat? = nil, y: CGFloat? = nil) {
@@ -2399,7 +2383,11 @@ public struct ScrollPosition: Equatable, Sendable {
     }
 
     public mutating func scrollTo<ID: Hashable>(id: ID, anchor: UnitPoint? = nil) {
-        _ = (id, anchor)
+        self.id = AnyHashableSendable(id)
+        self.anchor = anchor
+        edge = nil
+        point = nil
+        requests += 1
     }
 }
 
@@ -2893,9 +2881,20 @@ public extension View {
         }
     }
 
-    func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> Self {
-        _ = (position, anchor)
-        return self
+    /// Scrolls when the app changes the position. The binding does not follow the user's scrolling,
+    /// and positions given as a point are ignored.
+    func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> some View {
+        _ScrollPositionView(content: self, position: position) { position in
+            let target: ScrollTarget? = position.id.map { .id($0) } ?? position.edge.map { .edge($0) }
+            return target.map { ($0, position.anchor ?? anchor) }
+        }
+    }
+
+    /// Scrolls when the app changes the id. The binding does not follow the user's scrolling.
+    func scrollPosition<ID: Hashable>(id: Binding<ID?>, anchor: UnitPoint? = nil) -> some View {
+        _ScrollPositionView(content: self, position: id) { id in
+            id.map { (.id(AnyHashableSendable($0)), anchor) }
+        }
     }
 
     func onScrollGeometryChange<T: Equatable>(
@@ -3124,6 +3123,7 @@ public extension View {
         return self
     }
 
+    @_disfavoredOverload
     func navigationBarTitle(_ title: String) -> ModifierView<Self> {
         navigationTitle(title)
     }
@@ -3132,6 +3132,7 @@ public extension View {
         navigationTitle(title.content)
     }
 
+    @_disfavoredOverload
     func navigationBarTitle(
         _ title: String,
         displayMode: NavigationBarItem.TitleDisplayMode

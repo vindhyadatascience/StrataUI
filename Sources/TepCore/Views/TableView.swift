@@ -126,6 +126,7 @@ public struct TableColumn<RowValue> {
         return defaultVisibility != .hidden
     }
 
+    @_disfavoredOverload
     nonisolated public init<Content: View>(
         _ title: String,
         @ViewBuilder content: @escaping @MainActor (RowValue) -> Content
@@ -135,6 +136,7 @@ public struct TableColumn<RowValue> {
         self.comparator = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init<Value: Comparable, Content: View>(
         _ title: String,
         value keyPath: KeyPath<RowValue, Value>,
@@ -145,6 +147,7 @@ public struct TableColumn<RowValue> {
         self.comparator = { lhs, rhs in lhs[keyPath: keyPath] < rhs[keyPath: keyPath] }
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, value keyPath: KeyPath<RowValue, String>) {
         // KeyPaths are immutable; this one is shared by the main-actor cell closure and the
         // nonisolated comparator.

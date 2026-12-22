@@ -35,7 +35,7 @@ Then choose **one of three import strategies** depending on whether you are brin
 
 ### Option A (Recommended for Existing SwiftUI Apps): Drop-In `SwiftUI` & Ecosystem Shims
 
-TepUI vends conditional non-Apple drop-in library products (`SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, and `StoreKit`) on Linux, Windows, and Android, and keeps them empty on Apple platforms so Apple targets compile directly against Apple's real SDK frameworks.
+TepUI vends conditional non-Apple drop-in library products (`SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `StoreKit`, and `SwiftData`) on Linux, Windows, and Android, and keeps them empty on Apple platforms so Apple targets compile directly against Apple's real SDK frameworks.
 
 This lets **100% unmodified `import SwiftUI` source files** compile with zero compiler flags:
 
@@ -62,6 +62,7 @@ This lets **100% unmodified `import SwiftUI` source files** compile with zero co
         .product(name: "StoreKit", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
         .product(name: "AVKit", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
         .product(name: "PhotosUI", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
+        .product(name: "SwiftData", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
     ]
 )
 ```
@@ -250,6 +251,20 @@ xvfb-run -a swift test
 Or, to bypass .NET entirely and build pure-Swift WinRT bindings, run [Tools/winui-projections/generate-winrt.ps1](../Tools/winui-projections/generate-winrt.ps1) against your installed Windows App SDK NuGet package.
 
 ### Android (Jetpack Compose Material 3)
+
+An app made with `tepui init` has a Gradle project in its `Android` folder:
+
+```bash
+tepui run --target android        # build, install and open on an attached device or emulator
+tepui package --target android    # a release APK in dist/ (--format aab for Google Play), to be signed
+```
+
+Both find the Android SDK, NDK and a JDK, pick the Swift toolchain that matches the installed Android SDK
+(on a Mac through [swiftly](https://www.swift.org/install/), as Xcode's Swift cannot use it), and set up
+Gradle. The app's resource bundles are included. The interface starts in `MainActivity`, a subclass of
+`TepActivity`; `tepui.product` in `gradle.properties` names the Swift product to build.
+
+To add TepUI to an Android app of your own instead:
 
 1. Expose a session initializer from Swift calling `TepAndroidSessionRegistry.shared.createSession { MyRootView() }` inside `TepUIThread.withUIThread { ... } ?? 0`.
 2. Cross-compile with the official Swift 6.4 Android SDK (or run [Examples/AndroidDemo/stage-swift-libs.sh](../Examples/AndroidDemo/stage-swift-libs.sh) to build and stage `libTepApp.so` + Swift runtime `.so`s):

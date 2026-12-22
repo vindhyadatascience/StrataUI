@@ -744,6 +744,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if enableLiveDisplay {
             self.isLiveDisplayActive = tepui_gtk_init_headless_safe() != 0
             if self.isLiveDisplayActive {
+                // By the language the app is shown in, which need not be the desktop's.
+                let isRightToLeft = EnvironmentValues().layoutDirection == .rightToLeft
+                gtk_widget_set_default_direction(isRightToLeft ? GTK_TEXT_DIR_RTL : GTK_TEXT_DIR_LTR)
                 self.sharedCSSProvider = tepui_shared_css_provider_new()
                 if let provider = self.sharedCSSProvider {
                     let isDark = tepui_is_dark_mode() != 0
@@ -783,6 +786,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
         let oldNavTitle = liveWidgets[handle]?.properties.navigationTitle
+        let oldOpacityHidden = (liveWidgets[handle]?.properties.opacity ?? 1.0) <= 0.001
         liveWidgets[handle] = descriptor
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive, let ptr = nativePointers[handle] {
@@ -793,7 +797,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else if descriptor.kind == .table {
                 layoutTable(parent: handle, parentPtr: ptr, descriptor: descriptor, rowHandles: childMap[handle] ?? [])
             }
-            if descriptor.properties.navigationTitle != oldNavTitle {
+            let nowOpacityHidden = (descriptor.properties.opacity ?? 1.0) <= 0.001
+            if descriptor.properties.navigationTitle != oldNavTitle || oldOpacityHidden != nowOpacityHidden {
                 refreshAncestorNavigationChrome(from: handle)
             }
         }
@@ -801,7 +806,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public func destroyWidget(_ handle: WidgetHandle) {
-        let kind = liveWidgets.removeValue(forKey: handle)?.kind
+        let destroyedDescriptor = liveWidgets.removeValue(forKey: handle)
+        let kind = destroyedDescriptor?.kind
+        let hadNavigationTitle = !(destroyedDescriptor?.properties.navigationTitle?.isEmpty ?? true)
+        let formerParent = parentMap[handle]
         if let oldChildren = childMap.removeValue(forKey: handle) {
             for child in oldChildren where parentMap[child] == handle {
                 parentMap.removeValue(forKey: child)
@@ -918,6 +926,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         commandMenuContentBoxes.removeValue(forKey: handle)
         tableHeaderBoxes.removeValue(forKey: handle)
         callbackContexts.removeValue(forKey: handle)
+        if hadNavigationTitle, let formerParent {
+            refreshAncestorNavigationChrome(from: formerParent)
+        }
         #endif
     }
 
@@ -1192,7 +1203,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     if childExpandsH {
                         gtk_widget_set_hexpand(childPtr, 1)
                         tepui_widget_set_align(childPtr, 0, -1)
-                    } else if childDesc.properties.frame == nil && !shouldFillHorizontallyInVStack(childDesc) {
+                    } else if childDesc.properties.frame == nil && !shouldFillHorizontallyInVStack(childHandle) {
                         tepui_widget_set_align(childPtr, crossAlign, -1)
                     }
                     if childDesc.properties.frame?.height == nil && expandsVertically(childHandle) {
@@ -1383,6 +1394,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
         case .scrollView:
             tepui_scrolled_window_set_child(parentPtr, childPtrs.first ?? nil)
+            let allowH = descriptor.properties.scrollAxes?.contains(.horizontal) ?? false
+            let allowV = descriptor.properties.scrollAxes?.contains(.vertical) ?? true
+            if let childHandle = children.first,
+               let childPtr = nativePointers[childHandle],
+               let childDesc = liveWidgets[childHandle] {
+                if allowV && childDesc.properties.frame?.maxHeight != .infinity && !expandsVertically(childHandle) {
+                    tepui_widget_set_align(childPtr, -1, 1)
+                }
+                if allowH {
+                    refreshHorizontalScrollLabelsRecursively(under: childHandle)
+                }
+            }
         case .groupBox:
             let content = childPtrs.count > 0 ? childPtrs[0] : nil
             let customLabel = childPtrs.count > 1 ? childPtrs[1] : nil
@@ -1413,8 +1436,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_split_view_set_panes(parentPtr, nil, "", detail, detailTitle)
                 tepui_split_view_set_collapsed(parentPtr, 1, 1)
                 let nestedHandled = configureSplitPaneNestedNavStackChrome(under: children[0], showStart: true, showEnd: true)
-                if nestedHandled, let contentHB = tepui_split_view_get_content_header_bar(parentPtr) {
-                    tepui_widget_set_visible(contentHB, 0)
+                if let contentHB = tepui_split_view_get_content_header_bar(parentPtr) {
+                    tepui_widget_set_visible(contentHB, nestedHandled ? 0 : 1)
                 }
             } else if children.count >= 3, let middlePaned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL) {
                 let sidebar = childPtrs[0]
@@ -1440,8 +1463,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_split_view_set_collapsed(parentPtr, 0, 1)
                 _ = configureSplitPaneNestedNavStackChrome(under: children[0], showStart: true, showEnd: false)
                 let nestedHandled = configureSplitPaneNestedNavStackChrome(under: children[2], showStart: false, showEnd: true)
-                if nestedHandled, let contentHB = tepui_split_view_get_content_header_bar(parentPtr) {
-                    tepui_widget_set_visible(contentHB, 0)
+                if let contentHB = tepui_split_view_get_content_header_bar(parentPtr) {
+                    tepui_widget_set_visible(contentHB, nestedHandled ? 0 : 1)
                 }
             } else {
                 let sidebar = childPtrs.count > 0 ? childPtrs[0] : nil
@@ -1455,8 +1478,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
                 if children.count > 1 {
                     let nestedHandled = configureSplitPaneNestedNavStackChrome(under: children[1], showStart: false, showEnd: true)
-                    if nestedHandled, let contentHB = tepui_split_view_get_content_header_bar(parentPtr) {
-                        tepui_widget_set_visible(contentHB, 0)
+                    if let contentHB = tepui_split_view_get_content_header_bar(parentPtr) {
+                        tepui_widget_set_visible(contentHB, nestedHandled ? 0 : 1)
                     }
                 }
             }
@@ -1969,6 +1992,28 @@ public final class GTK4AdwaitaBackend: TepBackend {
         } else {
             tepui_detach_hover_controller(ptr)
         }
+        #endif
+    }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    /// Shows the root widget in a window while `body` runs, for tests that need layout.
+    public func withLiveTestWindow(width: Int32, height: Int32, _ body: () async -> Void) async {
+        guard isLiveDisplayActive, let root = currentRoot, let ptr = nativePointers[root],
+              let window = tepui_test_window_present(ptr, width, height) else { return }
+        await body()
+        tepui_test_window_close(window)
+    }
+
+    /// How far a scroll view or list is scrolled down.
+    public func liveScrollOffset(for handle: WidgetHandle) -> Double {
+        tepui_scrolled_window_get_offset(nativePointers[handle])
+    }
+    #endif
+
+    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive, let ptr = nativePointers[handle] else { return }
+        tepui_scroll_into_view(ptr, anchor == nil ? 0 : 1, Double(anchor?.x ?? 0), Double(anchor?.y ?? 0))
         #endif
     }
 
@@ -2847,21 +2892,70 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     #if os(Linux) && canImport(CGTK4Adwaita)
-    private func shouldFillHorizontallyInVStack(_ descriptor: WidgetDescriptor) -> Bool {
+    private func shouldFillHorizontallyInVStack(_ handle: WidgetHandle, depth: Int = 0) -> Bool {
+        guard depth < 12, let descriptor = liveWidgets[handle] else { return false }
         if descriptor.properties.frame?.maxWidth == .infinity { return true }
         switch descriptor.kind {
         case .progress:
             return descriptor.properties.progressViewStyleName == "linear"
                 || (descriptor.properties.progressViewStyleName != "circular" && descriptor.properties.doubleValue != nil)
+        case .toggle:
+            return descriptor.properties.toggleStyleName != "checkbox"
+                && descriptor.properties.toggleStyleName != "button"
+        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
+            if let first = childMap[handle]?.first {
+                return shouldFillHorizontallyInVStack(first, depth: depth + 1)
+            }
+            return false
+        case .group:
+            if descriptor.properties.gestureKind == "geometry" && isCustomLayoutSlot(handle) {
+                return false
+            }
+            if let first = childMap[handle]?.first {
+                return shouldFillHorizontallyInVStack(first, depth: depth + 1)
+            }
+            return false
         case .spacer, .divider, .textField, .secureField, .textEditor, .searchBar,
              .slider, .gauge, .colorPicker, .list, .table, .tableRow, .scrollView,
              .navigationStack, .navigationSplitView, .toolbar, .tabView, .grid,
              .lazyVGrid, .lazyHGrid, .contentUnavailable, .vStack,
              .hSplitView, .vSplitView, .form, .section, .groupBox, .disclosureGroup,
-             .canvas, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .window:
+             .canvas, .window:
             return true
         default:
             return false
+        }
+    }
+
+    private func isInsideHorizontalScroll(_ handle: WidgetHandle) -> Bool {
+        var current = parentMap[handle]
+        var hops = 0
+        while let ancestor = current, hops < 16 {
+            hops += 1
+            if let desc = liveWidgets[ancestor], desc.kind == .scrollView {
+                return desc.properties.scrollAxes?.contains(.horizontal) == true
+            }
+            current = parentMap[ancestor]
+        }
+        return false
+    }
+
+    private func isDirectChildOfVerticalScroll(_ handle: WidgetHandle) -> Bool {
+        guard let parent = parentMap[handle],
+              let parentDesc = liveWidgets[parent],
+              parentDesc.kind == .scrollView else { return false }
+        return parentDesc.properties.scrollAxes?.contains(.vertical) ?? true
+    }
+
+    private func refreshHorizontalScrollLabelsRecursively(under handle: WidgetHandle, depth: Int = 0) {
+        guard depth < 16 else { return }
+        if let desc = liveWidgets[handle], desc.kind == .text,
+           desc.properties.lineLimit == 1,
+           let ptr = nativePointers[handle] {
+            tepui_label_set_single_line_no_ellipsize(ptr)
+        }
+        for child in childMap[handle] ?? [] {
+            refreshHorizontalScrollLabelsRecursively(under: child, depth: depth + 1)
         }
     }
 
@@ -3766,7 +3860,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private func resolvedNavigationTitle(for handle: WidgetHandle, depth: Int = 0) -> String? {
-        guard depth < 16, let descriptor = liveWidgets[handle] else { return nil }
+        guard depth < 64, let descriptor = liveWidgets[handle] else { return nil }
+        if let opacity = descriptor.properties.opacity, opacity <= 0.001 {
+            return nil
+        }
         if let title = descriptor.properties.navigationTitle, !title.isEmpty {
             return title
         }
@@ -3789,20 +3886,28 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private func refreshAncestorNavigationChrome(from handle: WidgetHandle) {
-        var current = parentMap[handle]
+        var current: WidgetHandle? = handle
         var hops = 0
-        while let ancestor = current, hops < 16 {
+        while let ancestor = current, hops < 64 {
             hops += 1
             guard let kind = liveWidgets[ancestor]?.kind else { break }
             if kind == .navigationStack {
                 updateNavigationStackHeader(for: ancestor)
-                break
             } else if kind == .navigationSplitView,
                       let splitPtr = nativePointers[ancestor] {
                 let kids = childMap[ancestor] ?? []
-                let sidebarTitle = kids.count > 0 ? resolvedNavigationTitle(for: kids[0]) : nil
-                let detailTitle = kids.count > 1 ? resolvedNavigationTitle(for: kids[1]) : nil
-                tepui_split_view_update_titles(splitPtr, sidebarTitle ?? "", detailTitle ?? "")
+                if liveWidgets[ancestor]?.properties.columnVisibility == "detailOnly", kids.count == 1 {
+                    let detailTitle = resolvedNavigationTitle(for: kids[0]) ?? ""
+                    tepui_split_view_update_titles(splitPtr, "", detailTitle)
+                } else if kids.count >= 3 {
+                    let sidebarTitle = resolvedNavigationTitle(for: kids[0]) ?? ""
+                    let detailTitle = resolvedNavigationTitle(for: kids[2]) ?? resolvedNavigationTitle(for: kids[1]) ?? ""
+                    tepui_split_view_update_titles(splitPtr, sidebarTitle, detailTitle)
+                } else {
+                    let sidebarTitle = kids.count > 0 ? resolvedNavigationTitle(for: kids[0]) : nil
+                    let detailTitle = kids.count > 1 ? resolvedNavigationTitle(for: kids[1]) : nil
+                    tepui_split_view_update_titles(splitPtr, sidebarTitle ?? "", detailTitle ?? "")
+                }
                 break
             }
             current = parentMap[ancestor]
@@ -3932,7 +4037,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 title.withCString { tepui_adw_dialog_set_chrome_child(existing, $0, sheetPtr, hasOwnHeader ? 1 : 0) }
                 return
             }
-            guard let dialog = title.withCString({ tepui_adw_dialog_new($0, 480, 360) }) else { return }
+            guard let dialog = title.withCString({ tepui_adw_dialog_new($0, 520, 560) }) else { return }
             title.withCString { tepui_adw_dialog_set_chrome_child(dialog, $0, sheetPtr, hasOwnHeader ? 1 : 0) }
             if let ctx = callbackContexts[handle] {
                 let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
@@ -4165,6 +4270,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 || (descriptor.properties.progressViewStyleName != "circular" && descriptor.properties.doubleValue != nil) {
                 return gtk_progress_bar_new()
             }
+            if let title = descriptor.properties.title, !title.isEmpty {
+                return title.withCString { tepui_progress_box_new($0) }
+            }
             let spinner = gtk_spinner_new()
             if let spinner {
                 tepui_widget_set_align(spinner, 2, 2)
@@ -4312,7 +4420,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 baseText
             }
             tepui_label_set_text(ptr, displayText)
-            tepui_label_set_line_limit(ptr, Int32(props.lineLimit ?? 0))
+            if props.lineLimit == 1 && isInsideHorizontalScroll(handle) {
+                tepui_label_set_single_line_no_ellipsize(ptr)
+            } else {
+                tepui_label_set_line_limit(ptr, Int32(props.lineLimit ?? 0))
+            }
             if props.fixedSizeHorizontal == true || props.fixedSizeVertical == true {
                 tepui_label_set_fixed_size(
                     ptr,
@@ -4365,6 +4477,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_toggle_button_set_active(ptr, (props.isOn ?? false) ? 1 : 0)
             default:
                 ensureToggleRowStructure(for: handle, outerBox: ptr)
+                gtk_widget_set_hexpand(ptr, 1)
+                if props.frame?.width == nil {
+                    tepui_widget_set_align(ptr, 0, -1)
+                }
                 if let lbl = toggleLabels[handle] {
                     let title = props.title ?? ""
                     tepui_label_set_text(lbl, title)
@@ -4528,6 +4644,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let total = props.rangeUpper ?? 1.0
                 let fraction = total > 0 ? (value / total) : 0
                 tepui_progress_bar_set_fraction(ptr, fraction)
+            } else {
+                (props.title ?? "").withCString { tepui_progress_box_set_title(ptr, $0) }
             }
         case .gauge:
             let lo = props.rangeLower ?? 0
@@ -4682,6 +4800,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let hasCustomLabel = (props.title ?? "").isEmpty && (childMap[handle]?.count ?? 0) >= 2
             if !hasCustomLabel {
                 tepui_menu_button_set_label(ptr, props.title ?? "Menu")
+            }
+            if props.frame?.maxWidth != .infinity {
+                gtk_widget_set_hexpand(ptr, 0)
             }
             if props.isCommandMenu == true {
                 tepui_widget_add_css_class(ptr, "flat")
@@ -4865,7 +4986,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             // Expanded axes (and naturally horizontally-filling controls when only height is constrained)
             // must use GTK_ALIGN_FILL (0) so the widget stretches across the free space.
-            let hCode: Int32 = if expandH || inheritH || (finiteW <= 0 && shouldFillHorizontallyInVStack(descriptor)) {
+            let hCode: Int32 = if expandH || inheritH || (finiteW <= 0 && shouldFillHorizontallyInVStack(handle)) {
                 0
             } else {
                 switch align.horizontal {
@@ -4876,6 +4997,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             let vCode: Int32 = if expandV || inheritV || (finiteH <= 0 && (descriptor.kind == .scrollView || descriptor.kind == .list || descriptor.kind == .table || descriptor.kind == .textEditor)) {
                 0
+            } else if isDirectChildOfVerticalScroll(handle) {
+                1
             } else {
                 switch align.vertical {
                 case .top, .firstTextBaseline: 1

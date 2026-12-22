@@ -38,6 +38,10 @@ public final class ViewNode {
     /// Keyed child lookup for O(1) structural / `ForEach` reconciliation.
     var childrenByIdentity: [ViewIdentity: ViewNode] = [:]
 
+    /// For a `ForEach` that built only some rows: makes it build the one with this id at its next
+    /// update, if there is one.
+    var revealRow: ((AnyHashableSendable) -> Bool)?
+
     /// Stored closure to re-reconcile this node when its own `@State` or tracked `@Observable` changes.
     var reevaluateSelf: (@MainActor () -> Void)?
 

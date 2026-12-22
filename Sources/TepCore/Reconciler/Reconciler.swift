@@ -16,6 +16,9 @@ public final class Reconciler {
     private var nodesByID: [UInt64: ViewNode] = [:]
     private var dirtyNodes: [UInt64: ViewNode] = [:]
     private var flushScheduled: Bool = false
+    private var batchDepth = 0
+    private var scrollRequests: [ScrollRequest] = []
+    private var flushAfterBatch = false
     private var isFlushing: Bool = false
     private var lastRootHandle: WidgetHandle?
     private let observationQueue = ObservationDirtyQueue()
@@ -156,6 +159,11 @@ public final class Reconciler {
     /// Flushes any dirty nodes invalidated by `@State` mutations or `@Observable` property changes.
     public func flushIfNeeded() {
         guard !isFlushing else { return }
+        updateDirtyNodes()
+        performScrollRequests()
+    }
+
+    private func updateDirtyNodes() {
         drainObservationQueue()
         guard !dirtyNodes.isEmpty else { return }
 
@@ -177,6 +185,49 @@ public final class Reconciler {
         syncRootWidget()
     }
 
+    // MARK: - Scrolling
+
+    private struct ScrollRequest {
+        weak var node: ViewNode?
+        let target: ScrollTarget
+        let anchor: UnitPoint?
+    }
+
+    /// Scrolls to something inside `node` after the next update, so a handler can add a row and
+    /// scroll to it. Does nothing if the target is not there then.
+    func scroll(to target: ScrollTarget, anchor: UnitPoint?, in node: ViewNode) {
+        scrollRequests.append(ScrollRequest(node: node, target: target, anchor: anchor))
+        scheduleFlushIfNeeded()
+    }
+
+    private func performScrollRequests() {
+        let requests = scrollRequests
+        scrollRequests = []
+        for request in requests {
+            guard let node = request.node, nodesByID[node.nodeID] != nil else { continue }
+            switch request.target {
+            case .id(let id):
+                var target = node.descendant(withID: id)
+                if target == nil, let rows = node.revealRow(withID: id) {
+                    dirtyNodes[rows.nodeID] = rows
+                    updateDirtyNodes()
+                    target = node.descendant(withID: id)
+                }
+                guard let handle = target?.collectWidgetHandles().first else { continue }
+                backend.scrollIntoView(handle, anchor: request.anchor)
+            case .edge(let edge):
+                guard let content = node.scrollContentHandle(atEnd: edge == .bottom || edge == .trailing) else { continue }
+                let anchor: UnitPoint = switch edge {
+                case .top: .top
+                case .bottom: .bottom
+                case .leading: .leading
+                case .trailing: .trailing
+                }
+                backend.scrollIntoView(content, anchor: anchor)
+            }
+        }
+    }
+
     // MARK: - Internal Scheduling
 
     func scheduleDirtyNode(_ node: ViewNode) {
@@ -196,7 +247,43 @@ public final class Reconciler {
         }
     }
 
+    /// Runs an event handler and renders once after it, so no view is evaluated while the handler
+    /// has written only some of the state it changes.
+    func batched<T>(_ handler: @MainActor () -> T) -> T {
+        batchDepth += 1
+        defer {
+            batchDepth -= 1
+            if batchDepth == 0, flushAfterBatch {
+                flushAfterBatch = false
+                scheduleFlushIfNeeded()
+            }
+        }
+        return handler()
+    }
+
+    private func batching<Input, Output>(
+        _ handler: (@MainActor (Input) -> Output)?
+    ) -> (@MainActor (Input) -> Output)? {
+        guard let handler else { return nil }
+        return { [weak self] (input: Input) -> Output in
+            guard let self else { return handler(input) }
+            return self.batched { handler(input) }
+        }
+    }
+
+    private func batching(_ handler: (@MainActor () -> Void)?) -> (@MainActor () -> Void)? {
+        guard let handler else { return nil }
+        return { [weak self] () -> Void in
+            guard let self else { return handler() }
+            self.batched { handler() }
+        }
+    }
+
     private func scheduleFlushIfNeeded() {
+        guard batchDepth == 0 else {
+            flushAfterBatch = true
+            return
+        }
         guard !flushScheduled else { return }
         flushScheduled = true
         backend.scheduleFlush { [weak self] in
@@ -416,17 +503,26 @@ public final class Reconciler {
     }
 
     func installDynamicProperties<V>(of view: V, into node: ViewNode, environment: EnvironmentValues) {
-        let mirror = Mirror(reflecting: view)
         var stateSlot = 0
+        installDynamicProperties(in: Mirror(reflecting: view), into: node, slot: &stateSlot, environment: environment)
+    }
+
+    private func installDynamicProperties(
+        in mirror: Mirror, into node: ViewNode, slot stateSlot: inout Int, environment: EnvironmentValues
+    ) {
         for child in mirror.children {
             // Install environment first so wrappers like @EnvironmentObject and @AppStorage
             // can resolve their environment-injected dependencies before subscribing state.
-            if let envProp = child.value as? any EnvironmentPropertyInstallable {
-                envProp.installEnvironment(environment)
-            }
+            let environmentProperty = child.value as? any EnvironmentPropertyInstallable
+            environmentProperty?.installEnvironment(environment)
             if let stateProp = child.value as? any StatePropertyInstallable {
                 stateProp.installState(into: node, slot: stateSlot)
                 stateSlot += 1
+            } else if environmentProperty == nil, var property = child.value as? any DynamicProperty {
+                // An app's own wrapper, made of the ones above. Their storage is shared by reference,
+                // so updating this copy updates the view's.
+                installDynamicProperties(in: Mirror(reflecting: property), into: node, slot: &stateSlot, environment: environment)
+                property.update()
             }
         }
     }
@@ -465,17 +561,17 @@ public final class Reconciler {
             node.lastDescriptor = descriptor
         }
 
-        backend.setAction(action, for: handle)
-        backend.setBoolChanged(boolChanged, for: handle)
-        backend.setTextChanged(textChanged, for: handle)
-        backend.setDoubleChanged(doubleChanged, for: handle)
-        backend.setFocusChanged(focusChanged, for: handle)
-        backend.setSelectionChanged(selectionChanged, for: handle)
-        backend.setHoverChanged(hoverChanged, for: handle)
-        backend.setLongPress(longPress, for: handle)
-        backend.setKeyPress(keyPress, for: handle)
-        backend.setDropReceived(dropReceived, for: handle)
-        backend.setGestureEvent(gestureEvent, for: handle)
+        backend.setAction(batching(action), for: handle)
+        backend.setBoolChanged(batching(boolChanged), for: handle)
+        backend.setTextChanged(batching(textChanged), for: handle)
+        backend.setDoubleChanged(batching(doubleChanged), for: handle)
+        backend.setFocusChanged(batching(focusChanged), for: handle)
+        backend.setSelectionChanged(batching(selectionChanged), for: handle)
+        backend.setHoverChanged(batching(hoverChanged), for: handle)
+        backend.setLongPress(batching(longPress), for: handle)
+        backend.setKeyPress(batching(keyPress), for: handle)
+        backend.setDropReceived(batching(dropReceived), for: handle)
+        backend.setGestureEvent(batching(gestureEvent), for: handle)
         backend.setGeometryChanged(geometryChanged, for: handle)
         backend.setRowsNeeded(rowsNeeded, for: handle)
         return handle

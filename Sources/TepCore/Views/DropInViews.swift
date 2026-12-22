@@ -17,6 +17,7 @@ public struct SecureField: _BuiltinView {
         self.text = text
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?) {
         self.placeholder = prompt?.content ?? title
         self.text = text
@@ -164,6 +165,7 @@ public struct Stepper<LabelView: View>: _BuiltinView {
     public let step: Double
     nonisolated(unsafe) private let customLabel: LabelView?
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         value: Binding<Int>,
@@ -185,6 +187,7 @@ public struct Stepper<LabelView: View>: _BuiltinView {
         self.customLabel = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         value: Binding<Double>,
@@ -292,6 +295,7 @@ public struct Link<LabelView: View>: _BuiltinView {
     public let destination: URL
     nonisolated(unsafe) private let customLabel: LabelView?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, destination: URL) where LabelView == Text {
         self.title = title
         self.destination = destination
@@ -344,6 +348,7 @@ public struct Menu<LabelView: View, Content: View>: _BuiltinView {
     nonisolated(unsafe) public let content: Content
     nonisolated(unsafe) private let customLabel: LabelView?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.systemImage = nil
@@ -351,6 +356,7 @@ public struct Menu<LabelView: View, Content: View>: _BuiltinView {
         self.customLabel = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, systemImage: String, @ViewBuilder content: () -> Content) where LabelView == TepCore.Label<Text, Image> {
         self.title = title
         self.systemImage = systemImage
@@ -451,6 +457,7 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
     nonisolated(unsafe) public let content: Content
     nonisolated(unsafe) private let customLabel: LabelView?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.isExpandedBinding = isExpanded
@@ -458,6 +465,7 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
         self.customLabel = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.isExpandedBinding = nil
@@ -571,6 +579,7 @@ public struct GroupBox<LabelView: View, Content: View>: _BuiltinView {
     nonisolated(unsafe) public let content: Content
     nonisolated(unsafe) private let customLabel: LabelView?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String? = nil, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.content = content()
@@ -1090,6 +1099,7 @@ public struct ContentUnavailableView: _BuiltinView {
     private let customDescription: AnyView?
     private let customActions: AnyView?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, systemImage: String, description: Text? = nil) {
         self.title = title
         self.systemImage = systemImage
@@ -1247,12 +1257,19 @@ public struct GeometryReader<Content: View>: _BuiltinView {
                 node.markDirty()
             }
         )
+        var childEnv = environment
+        if width > 1 && (laidOut != nil || modifiers.frame?.width != nil) {
+            childEnv.viewportSize.width = CGFloat(width)
+        }
+        if height > 1 && (laidOut != nil || modifiers.frame?.height != nil) {
+            childEnv.viewportSize.height = CGFloat(height)
+        }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: reconciler.tracked(node) { content(proxy) },
             existing: node.childrenByIdentity[childID],
             identity: childID,
-            environment: environment,
+            environment: childEnv,
             modifiers: ModifierContext(),
             parent: node
         )

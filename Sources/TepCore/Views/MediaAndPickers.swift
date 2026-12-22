@@ -282,6 +282,7 @@ public struct TepPhotosPicker<Label: View>: View {
         }
     }
 
+    @_disfavoredOverload
     public init(
         _ title: String,
         selection: Binding<TepPhotosPickerItem?>,
@@ -290,6 +291,7 @@ public struct TepPhotosPicker<Label: View>: View {
         self.init(selection: selection, matching: filter) { Text(title) }
     }
 
+    @_disfavoredOverload
     public init(
         _ title: String,
         selection: Binding<[TepPhotosPickerItem]>,

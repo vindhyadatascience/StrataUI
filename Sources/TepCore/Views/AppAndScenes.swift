@@ -86,6 +86,7 @@ public struct CommandMenu<Content: View> {
     public let title: String
     nonisolated(unsafe) public let content: Content
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title
         self.content = content()
@@ -296,6 +297,7 @@ public struct WindowGroup<Content: View>: Scene {
     public var defaultWindowWidth: Double?
     public var defaultWindowHeight: Double?
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String? = nil,
         id: String? = nil,
@@ -379,6 +381,7 @@ public struct Window<Content: View>: Scene {
     public var defaultWindowWidth: Double?
     public var defaultWindowHeight: Double?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, id: String, @ViewBuilder content: @escaping @MainActor () -> Content) {
         self.title = title
         self.id = id
@@ -854,6 +857,60 @@ extension TupleScene: _SceneContentProvider {
         }
     }
 }
+
+/// A scene whose windows all get the same environment values.
+public struct _EnvironmentScene<Content: Scene>: Scene {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let transform: @MainActor (inout EnvironmentValues) -> Void
+
+    public init(content: Content, transform: @escaping @MainActor (inout EnvironmentValues) -> Void) {
+        self.content = content
+        self.transform = transform
+    }
+
+    private func apply(to view: AnyView) -> AnyView {
+        AnyView(EnvironmentModifierView(content: view, transform: transform))
+    }
+}
+
+public extension Scene {
+    func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> some Scene {
+        _EnvironmentScene(content: self) { $0[keyPath: keyPath] = value }
+    }
+
+    func environment<T: AnyObject & Observable>(_ object: T?) -> some Scene {
+        _EnvironmentScene(content: self) { $0[T.self] = object }
+    }
+}
+
+extension _EnvironmentScene: _SceneContentProvider, _SceneTitleProvider {
+    func _extractPrimarySceneView() -> AnyView? { content._resolvePrimarySceneView().map(apply) }
+    func _extractPrimarySceneTitle() -> String? { content._resolvePrimarySceneTitle() }
+
+    func _collectScenes(into collected: inout _CollectedScenes) {
+        func wrap(_ scene: _AuxiliarySceneRegistration) -> _AuxiliarySceneRegistration {
+            _AuxiliarySceneRegistration(
+                id: scene.id, title: scene.title, kind: scene.kind, defaultWidth: scene.defaultWidth,
+                defaultHeight: scene.defaultHeight, makeView: { apply(to: scene.makeView()) }
+            )
+        }
+        var inner = _CollectedScenes()
+        content._collectAllScenes(into: &inner)
+        if let view = inner.primaryView,
+           collected.primaryView == nil || (inner.primaryIsWindowGroup && !collected.primaryIsWindowGroup) {
+            collected.primaryView = apply(to: view)
+            collected.primaryCommandMenus = inner.primaryCommandMenus
+            collected.primaryIsWindowGroup = inner.primaryIsWindowGroup
+        }
+        collected.auxiliaryByID.merge(inner.auxiliaryByID.mapValues(wrap)) { _, new in new }
+        if let settings = inner.settingsScene { collected.settingsScene = wrap(settings) }
+    }
+}
+
+extension _EnvironmentScene: _PrimaryWindowScene where Content: _PrimaryWindowScene {}
 
 @MainActor
 protocol _PrimaryWindowScene {}

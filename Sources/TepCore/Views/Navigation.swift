@@ -453,6 +453,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         self.target = .destination { AnyView(destination()) }
     }
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         @ViewBuilder destination: @escaping @MainActor () -> Destination
@@ -463,6 +464,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
     }
 
     /// Legacy SwiftUI initializer taking a destination view value directly (`NavigationLink("Add", destination: AddView())`).
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         destination: Destination
@@ -499,6 +501,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
         }
     }
 
+    @_disfavoredOverload
     nonisolated public init<P: Hashable>(
         _ title: String,
         value: P?

@@ -270,11 +270,13 @@ public extension View {
         return self
     }
 
+    @_disfavoredOverload
     nonisolated func fileDialogConfirmationLabel(_ label: String) -> Self {
         _ = label
         return self
     }
 
+    @_disfavoredOverload
     nonisolated func fileDialogMessage(_ message: String) -> Self {
         _ = message
         return self

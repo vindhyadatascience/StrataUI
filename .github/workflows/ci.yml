@@ -97,6 +97,8 @@ jobs:
           # swiftc outside SwiftPM needs the #Preview plugin's path (TepPreviewMacros-tool or TepPreviewMacros by build backend).
           PLUGIN=$(ls "$BIN_PATH/TepPreviewMacros-tool" "$BIN_PATH/TepPreviewMacros" 2>/dev/null | head -1)
           swiftc -typecheck -module-alias SwiftUI=TepUI -I "$BIN_PATH" -I "$BIN_PATH/Modules" -I Sources/CGTK4Adwaita -I Sources/CTepRuntimeShims/include -load-plugin-executable "$PLUGIN#TepPreviewMacros" $CC_FLAGS Examples/DropInSwiftUISample/DropInSampleView.swift
+      - name: The same unmodified app sources build against the drop-in products
+        run: swift build --package-path Tests/OptionAFixture --scratch-path "$RUNNER_TEMP/option-a"
       - name: A new `tepui init` app opens a GTK4 window
         run: |
           swift run tepui init "Starter App" --dir "$RUNNER_TEMP/StarterApp" --tepui-path "$PWD"
@@ -277,6 +279,7 @@ jobs:
           swift build --swift-sdk aarch64-unknown-linux-android28 --product TepAndroid
           swift build --swift-sdk aarch64-unknown-linux-android28 --product TepUI
           swift build --swift-sdk aarch64-unknown-linux-android28 --target DropInSwiftUISample
+          swift build --swift-sdk aarch64-unknown-linux-android28 --target TepSwiftData
           swift build --swift-sdk aarch64-unknown-linux-android28 --product TepApp
           BIN_PATH=$(swift build --swift-sdk aarch64-unknown-linux-android28 --show-bin-path)
           test -f "$BIN_PATH/libTepApp.so"
@@ -285,3 +288,11 @@ jobs:
             echo "$SYMS" | grep -q " $sym$" || { echo "Missing exported Android symbol: $sym"; exit 1; }
           done
           echo "PASS: Verified ARM64 Android libTepApp.so exports all tepui_android_* C-ABI symbols."
+      - name: A new `tepui init` app packages into an APK
+        run: |
+          swift build --product tepui
+          TEPUI="$(swift build --show-bin-path)/tepui"
+          "$TEPUI" init "Starter App" --dir "$RUNNER_TEMP/StarterApp" --tepui-path "$PWD"
+          cd "$RUNNER_TEMP/StarterApp"
+          "$TEPUI" package --target android
+          unzip -l dist/*.apk | grep -q 'lib/arm64-v8a/libStarterAppBridge.so'

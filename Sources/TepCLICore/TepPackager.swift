@@ -160,7 +160,7 @@ public enum TepPackageError: Error, Equatable, CustomStringConvertible {
         case .unsupportedCombination(let os, let arch):
             return "Architecture '\(arch.rawValue)' is not supported for target '\(os.rawValue)'"
         case .missingAndroidProjectDir:
-            return "Android packaging requires --project <path-to-gradle-android-project>"
+            return "There is no Android project here. `tepui init` makes one in the app's Android folder; use --project <folder> for one elsewhere."
         case .missingRequiredTool(let msg):
             return msg
         case .commandFailed(let desc, let exitCode, let stderr):
@@ -441,9 +441,15 @@ public enum TepPackagePlanner {
         }
 
         let abiList = specs.map(\.abiName).joined(separator: ",")
+        // Each architecture is built in a folder of its own, with its own copy of the dependencies.
+        let checkout = URL(fileURLWithPath: "\(options.outputDir)/.tepui-scratch/android-\(specs.first?.abiName ?? "")/checkouts/TepUI")
+            .standardizedFileURL.path
         commands.append(TepPlannedCommand(
-            executable: "gradle",
-            arguments: ["--no-daemon", "--console=plain", "-p", projectDir, "-PtepuiAbis=\(abiList)", gradleTask],
+            executable: TepAndroidProject.gradleExecutable(for: projectDir),
+            arguments: [
+                "--no-daemon", "--console=plain", "-p", projectDir, "-PtepuiAbis=\(abiList)",
+                "-PtepuiCheckout=\(checkout)", gradleTask,
+            ],
             description: "Assemble Android \(options.format.rawValue.uppercased()) via Gradle (\(gradleTask))"
         ))
 
@@ -910,7 +916,9 @@ public enum TepPackager {
         for rawCmd in plan.commands {
             // Right before Gradle runs for Android, stage every compiled ABI's lib<Product>.so
             // + Swift runtime .so + NDK libc++_shared.so into <project>/app/src/main/jniLibs/<abi>/.
-            if options.targetOS == .android && rawCmd.executable == "gradle" {
+            if options.targetOS == .android, let projectDir = options.projectDir,
+               rawCmd.executable == TepAndroidProject.gradleExecutable(for: projectDir) {
+                try TepAndroidProject.prepareWrapper(in: projectDir, environment: autoAndroidEnv, runner: runner, log: log)
                 try stageAndroidLibraries(options: options, specs: specs, runner: runner, log: log)
             }
             if options.targetOS == .windows && (rawCmd.executable == "makensis" || rawCmd.executable == "zip") && options.prebuiltSwiftDLL == nil {
@@ -929,7 +937,9 @@ public enum TepPackager {
                     guard arg.hasPrefix(scratchRoot), !fm.fileExists(atPath: arg) else { return arg }
                     let parts = arg.dropFirst(scratchRoot.count + 1).split(separator: "/", maxSplits: 1)
                     if let archDir = parts.first,
-                       let found = findExecutable(named: options.product, under: "\(scratchRoot)/\(archDir)") {
+                       let found = findBuilt(
+                           options.product, configuration: options.configuration, under: "\(scratchRoot)/\(archDir)", executable: true
+                       ) {
                         return found
                     }
                     return arg
@@ -989,7 +999,7 @@ public enum TepPackager {
         let searchRoots = [scratch, "\(options.packagePath)/.build"]
         var builtBinary: String?
         for root in searchRoots where fm.fileExists(atPath: root) {
-            if let found = findExecutable(named: options.product, under: root) {
+            if let found = findBuilt(options.product, configuration: options.configuration, under: root, executable: true) {
                 builtBinary = found
                 break
             }
@@ -1129,12 +1139,6 @@ public enum TepPackager {
         }
 
         let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser.path
-        let sdkSearchRoots = [
-            "\(home)/Library/org.swift.swiftpm/swift-sdks",
-            "\(home)/.swiftpm/swift-sdks",
-        ]
-
         for spec in specs {
             let abi = spec.abiName
             let swiftLibDirName = spec.arch == .arm64 ? "swift-aarch64" : "swift-x86_64"
@@ -1142,18 +1146,13 @@ public enum TepPackager {
             let scratch = "\(options.outputDir)/.tepui-scratch/android-\(abi)"
             let libName = "lib\(options.product).so"
 
-            guard let builtSo = findFile(named: libName, under: scratch) else {
+            guard let builtSo = findBuilt(libName, configuration: options.configuration, under: scratch) else {
                 throw TepPackageError.missingRequiredTool("Compiled \(libName) not found under \(scratch)")
             }
 
-            var swiftRuntimeDir: String?
-            for root in sdkSearchRoots where fm.fileExists(atPath: root) {
-                if let found = findDirectory(endingWith: "swift-android/swift-resources/usr/lib/\(swiftLibDirName)/android", under: root) {
-                    swiftRuntimeDir = found
-                    break
-                }
-            }
-            guard let runtimeDir = swiftRuntimeDir else {
+            guard let runtimeDir = TepAndroidProject.swiftRuntimeDirectory(
+                named: swiftLibDirName, toolchain: options.swiftToolchain, runner: runner
+            ) else {
                 throw TepPackageError.missingRequiredTool("Swift Android runtime directory (\(swiftLibDirName)/android) not found under SwiftPM swift-sdks.")
             }
 
@@ -1167,6 +1166,7 @@ public enum TepPackager {
             }
 
             try copyReplacing(from: builtSo, to: "\(jniOut)/\(libName)")
+            if spec == specs.first { try TepAndroidProject.stageResources(besides: builtSo, in: projectDir, log: log) }
             var stagedCount = 1
 
             var availableRuntime: [String: String] = [:]
@@ -1311,7 +1311,7 @@ public enum TepPackager {
         let fm = FileManager.default
         try fm.createDirectory(atPath: stageDir, withIntermediateDirectories: true)
 
-        if let builtDLL = findFile(named: dllName, under: scratch) {
+        if let builtDLL = findBuilt(dllName, configuration: options.configuration, under: scratch) {
             try copyReplacing(from: builtDLL, to: "\(stageDir)/\(dllName)")
             log("==> Staged \(dllName) into \(stageDir)")
         }
@@ -1335,32 +1335,32 @@ public enum TepPackager {
         return nil
     }
 
-    private static func findExecutable(named filename: String, under root: String) -> String? {
+    /// A build product. Debug and release builds share a scratch folder, in folders such as `release`
+    /// or `Release-android-aarch64`, and one must never be packaged as the other.
+    static func findBuilt(
+        _ filename: String, configuration: String, under root: String, executable: Bool = false
+    ) -> String? {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(atPath: root) else { return nil }
+        let wanted = configuration.lowercased()
+        func configurations(in path: [String]) -> Set<String> {
+            Set(["debug", "release"].filter { name in path.contains { $0 == name || $0.hasPrefix("\(name)-") } })
+        }
         for case let relative as String in enumerator {
-            if URL(fileURLWithPath: relative).lastPathComponent == filename {
-                let full = "\(root)/\(relative)"
-                var isDir: ObjCBool = false
-                if fm.fileExists(atPath: full, isDirectory: &isDir), !isDir.boolValue, fm.isExecutableFile(atPath: full) {
-                    return full
-                }
-            }
+            let parts = relative.split(whereSeparator: { $0 == "/" || $0 == "\\" }).map(String.init)
+            guard parts.last == filename, !parts.contains(where: { $0.hasSuffix(".dSYM") }) else { continue }
+            let found = configurations(in: parts.dropLast().map { $0.lowercased() })
+            guard found.isEmpty || found.contains(wanted) else { continue }
+            let full = "\(root)/\(relative)"
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: full, isDirectory: &isDirectory), !isDirectory.boolValue,
+                  !executable || fm.isExecutableFile(atPath: full) else { continue }
+            return full
         }
         return nil
     }
 
     private static func findFile(endingWith suffix: String, under root: String) -> String? {
-        guard let enumerator = FileManager.default.enumerator(atPath: root) else { return nil }
-        for case let relative as String in enumerator {
-            if relative.hasSuffix(suffix) {
-                return "\(root)/\(relative)"
-            }
-        }
-        return nil
-    }
-
-    private static func findDirectory(endingWith suffix: String, under root: String) -> String? {
         guard let enumerator = FileManager.default.enumerator(atPath: root) else { return nil }
         for case let relative as String in enumerator {
             if relative.hasSuffix(suffix) {

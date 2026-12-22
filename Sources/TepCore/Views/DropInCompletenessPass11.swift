@@ -392,6 +392,7 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene {
     nonisolated(unsafe) public let label: Label
     nonisolated(unsafe) public let content: Content
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         systemImage: String,
@@ -403,6 +404,7 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene {
         self.content = content()
     }
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         image: String,
@@ -572,6 +574,7 @@ public struct MultiDatePicker<Label: View>: View {
     nonisolated(unsafe) private let label: Label
     @State private var activeDate: Date = Date()
 
+    @_disfavoredOverload
     public init(
         _ title: String,
         selection: Binding<Set<DateComponents>>,

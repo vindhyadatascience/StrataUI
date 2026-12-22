@@ -2661,4 +2661,185 @@ struct GTK4LiveBackendTests {
         reconciler.flushIfNeeded()
         #expect(abs(captured.measured - 400) < 1.0)
     }
+
+    #if os(Linux)
+    @Test("GTK4 ProgressView with title allocates labeled box while untitled stays GtkSpinner")
+    func progressViewTitleBoxAndUntitledSpinner() {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        var untitledProps = WidgetProperties()
+        untitledProps.progressViewStyleName = "circular"
+        let untitled = backend.createWidget(WidgetDescriptor(kind: .progress, properties: untitledProps))
+        #expect(backend.liveWidgetTypeName(for: untitled) == "GtkSpinner")
+
+        var titledProps = WidgetProperties()
+        titledProps.progressViewStyleName = "circular"
+        titledProps.title = "Loading records..."
+        let titled = backend.createWidget(WidgetDescriptor(kind: .progress, properties: titledProps))
+        #expect(backend.liveWidgetTypeName(for: titled) == "GtkBox")
+    }
+
+    @Test("scrollTo scrolls a real ScrollView to a row added by the same handler, and back")
+    func scrollToNewRow() async {
+        struct Log: View {
+            @State private var count = 50
+            var body: some View {
+                ScrollViewReader { proxy in
+                    VStack {
+                        Button("Add") {
+                            count += 1
+                            proxy.scrollTo(count - 1, anchor: .bottom)
+                        }
+                        Button("Top") { proxy.scrollTo(0) }
+                        ScrollView { VStack { ForEach(0..<count, id: \.self) { Text(verbatim: "row \($0)") } } }
+                    }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Log())
+        func handles(of kind: WidgetKind, in node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            let own = node.lastDescriptor?.kind == kind ? [node.widgetHandle].compactMap { $0 } : []
+            return own + node.children.flatMap { handles(of: kind, in: $0) }
+        }
+        let buttons = handles(of: .button, in: reconciler.rootNode)
+        guard let scroll = handles(of: .scrollView, in: reconciler.rootNode).first, buttons.count == 2 else {
+            Issue.record("missing widgets")
+            return
+        }
+
+        func wait(until done: (Double) -> Bool) async -> Double {
+            for _ in 0..<100 where !done(backend.liveScrollOffset(for: scroll)) {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            return backend.liveScrollOffset(for: scroll)
+        }
+        await backend.withLiveTestWindow(width: 320, height: 300) {
+            backend.emitNativeClick(for: buttons[0])
+            reconciler.flushIfNeeded()
+            #expect(await wait { $0 > 500 } > 500)
+            backend.emitNativeClick(for: buttons[1])
+            reconciler.flushIfNeeded()
+            #expect(await wait { $0 == 0 } == 0)
+        }
+    }
+
+    @Test("GTK4 vertical ScrollView top-aligns short full-width content")
+    func verticalScrollViewTopAlignsShortChild() {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        var svProps = WidgetProperties()
+        svProps.scrollAxes = .vertical
+        let sv = backend.createWidget(WidgetDescriptor(kind: .scrollView, properties: svProps))
+
+        var childProps = WidgetProperties()
+        childProps.frame = FrameConstraints(maxWidth: .infinity, alignment: .center)
+        let child = backend.createWidget(WidgetDescriptor(kind: .vStack, properties: childProps))
+        backend.setChildren([child], of: sv)
+        // Re-apply properties after attachment to ensure alignment remains top-anchored (GTK_ALIGN_START = 1).
+        backend.updateWidget(child, descriptor: WidgetDescriptor(kind: .vStack, properties: childProps))
+        #expect(backend.liveWidgetVAlignCode(for: child) == 1)
+    }
+
+    @Test("GTK4 transparent sheet wrapper preserves compact Menu alignment and switch Toggle fills width")
+    func sheetWrappedMenuStaysCompactAndToggleSwitchFills() {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        var menuProps = WidgetProperties()
+        menuProps.title = "Actions"
+        let menu = backend.createWidget(WidgetDescriptor(kind: .menu, properties: menuProps))
+        let sheet = backend.createWidget(WidgetDescriptor(kind: .sheet))
+        backend.setChildren([menu], of: sheet)
+
+        var toggleProps = WidgetProperties()
+        toggleProps.title = "Enable Feature"
+        toggleProps.isOn = true
+        let toggle = backend.createWidget(WidgetDescriptor(kind: .toggle, properties: toggleProps))
+
+        var stackProps = WidgetProperties()
+        stackProps.horizontalAlignment = .leading
+        let stack = backend.createWidget(WidgetDescriptor(kind: .vStack, properties: stackProps))
+        backend.setChildren([sheet, toggle], of: stack)
+
+        // Sheet-wrapped Menu should align leading (1), not stretch full width (0).
+        #expect(backend.liveWidgetHAlignCode(for: sheet) == 1)
+        // Switch-style Toggle should fill width (0) so its switch sits on the trailing edge.
+        #expect(backend.liveWidgetHAlignCode(for: toggle) == 0)
+    }
+
+    @Test("GTK4 3-column NavigationSplitView refreshes detail header title when detail subtree swaps")
+    func threeColumnSplitViewRefreshesDetailTitle() {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let sidebar = backend.createWidget(WidgetDescriptor(kind: .vStack))
+        let middle = backend.createWidget(WidgetDescriptor(kind: .vStack))
+        let detailHost = backend.createWidget(WidgetDescriptor(kind: .group))
+
+        var firstProps = WidgetProperties()
+        firstProps.navigationTitle = "First Section"
+        let firstView = backend.createWidget(WidgetDescriptor(kind: .vStack, properties: firstProps))
+        backend.setChildren([firstView], of: detailHost)
+
+        let split = backend.createWidget(WidgetDescriptor(kind: .navigationSplitView))
+        backend.setChildren([sidebar, middle, detailHost], of: split)
+        #expect(backend.liveSplitViewContentTitle(for: split) == "First Section")
+
+        var secondProps = WidgetProperties()
+        secondProps.navigationTitle = "Second Section"
+        let secondView = backend.createWidget(WidgetDescriptor(kind: .vStack, properties: secondProps))
+        backend.setChildren([secondView], of: detailHost)
+        #expect(backend.liveSplitViewContentTitle(for: split) == "Second Section")
+
+        // When a cached ZStack layer transitions to opacity 0, its stale navigationTitle must be ignored
+        // so the visible middle/detail title takes over immediately.
+        var midProps = WidgetProperties()
+        midProps.navigationTitle = "Fallback List Title"
+        backend.updateWidget(middle, descriptor: WidgetDescriptor(kind: .vStack, properties: midProps))
+        var hiddenProps = secondProps
+        hiddenProps.opacity = 0.0
+        backend.updateWidget(secondView, descriptor: WidgetDescriptor(kind: .vStack, properties: hiddenProps))
+        #expect(backend.liveSplitViewContentTitle(for: split) == "Fallback List Title")
+    }
+    #endif
+
+    @Test("Multi-column LazyVGrid narrows child viewportSize so ViewThatFits chooses compact fallback")
+    func multiColumnLazyVGridNarrowsViewportForViewThatFits() {
+        struct WideCardView: View {
+            var body: some View {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
+                    ViewThatFits(in: .horizontal) {
+                        Text("Inline Wide").frame(width: 500)
+                        Text("Scroll Fallback")
+                    }
+                    Text("Second Column")
+                }
+                .frame(width: 680)
+            }
+        }
+
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.setViewportSize(CGSize(width: 1280, height: 800))
+        reconciler.mount(WideCardView())
+        reconciler.flushIfNeeded()
+
+        let texts = backend.widgets.values.compactMap { $0.descriptor.properties.text }
+        #expect(texts.contains("Scroll Fallback"))
+        #expect(!texts.contains("Inline Wide"))
+    }
+
+    @Test("SemanticSymbol maps lungs and cross.case to dedicated symbolic icons")
+    func semanticSymbolMappingsAvoidHelpFallback() {
+        #expect(SemanticSymbol.lookup("lungs").freedesktopIconName == "emoji-body-symbolic")
+        #expect(SemanticSymbol.lookup("cross.case").freedesktopIconName == "applications-science-symbolic")
+    }
 }

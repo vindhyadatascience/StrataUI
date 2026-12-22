@@ -483,6 +483,7 @@ public extension View {
         ModifierView(content: self) { $0.badgeText = count > 0 ? String(count) : nil }
     }
 
+    @_disfavoredOverload
     func badge(_ label: String?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.badgeText = label }
     }

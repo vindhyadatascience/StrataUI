@@ -32,7 +32,7 @@ struct TepAndroidBridgeTests {
 
             var body: some View {
                 VStack(spacing: 12) {
-                    Text("\(clicks)|\(enabled)|\(query)|\(level)|\(queryFocused)|\(selectedRow ?? "none")")
+                    Text(verbatim: "\(clicks)|\(enabled)|\(query)|\(level)|\(queryFocused)|\(selectedRow ?? "none")")
                         .font(.title.monospaced())
                         .bold()
                     Button("Increment", systemImage: "plus") {

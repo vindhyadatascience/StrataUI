@@ -205,7 +205,11 @@ data class TepWidgetNode(
     val windowSceneID: String? = null,
     val matchedGeometryID: String? = null,
     val children: List<Long> = emptyList(),
+    val scrollRequest: TepScrollRequest? = null,
 )
+
+/** Asks for a widget to be scrolled into view; without an anchor, as little as it takes. */
+data class TepScrollRequest(val id: Long, val anchorX: Float?, val anchorY: Float?)
 
 /**
  * Reactive Jetpack Compose widget store backed by [mutableStateMapOf].
@@ -217,6 +221,18 @@ class TepStore {
     val nodes = mutableStateMapOf<Long, TepWidgetNode>()
     var rootHandle by mutableStateOf<Long?>(null)
     var lastBatchAnimationName by mutableStateOf<String?>(null)
+
+    /** The widget last scrolled to, for lists, which may first have to compose its row. */
+    var scrollTarget by mutableStateOf<Pair<Long, TepScrollRequest>?>(null)
+    private var scrollCount = 0L
+    private val openScrolls = mutableSetOf<Long>()
+
+    /** Whether the caller is the one to carry out this request: false once it has been. */
+    fun takeScroll(request: TepScrollRequest): Boolean = openScrolls.remove(request.id)
+
+    /** Whether `handle` is `ancestor` or somewhere below it. */
+    fun contains(ancestor: Long, handle: Long): Boolean =
+        ancestor == handle || nodes[ancestor]?.children?.any { contains(it, handle) } == true
 
     fun applyMutationBatchJson(json: String) {
         if (json.isBlank()) return
@@ -234,8 +250,9 @@ class TepStore {
                 "update" -> {
                     val handle = item.getLong("handle")
                     val payload = item.getJSONObject("widget")
-                    val prevChildren = nodes[handle]?.children ?: emptyList()
-                    nodes[handle] = parseWidget(handle, payload, existingChildren = prevChildren)
+                    val previous = nodes[handle]
+                    nodes[handle] = parseWidget(handle, payload, existingChildren = previous?.children ?: emptyList())
+                        .copy(scrollRequest = previous?.scrollRequest)
                 }
                 "destroy" -> {
                     val handle = item.getLong("handle")
@@ -253,6 +270,18 @@ class TepStore {
                     }
                     nodes[parent]?.let { existing ->
                         nodes[parent] = existing.copy(children = childList)
+                    }
+                }
+                "scrollIntoView" -> {
+                    val handle = item.getLong("handle")
+                    nodes[handle]?.let { existing ->
+                        fun anchor(name: String) = if (item.has(name)) item.getDouble(name).toFloat() else null
+                        val request = TepScrollRequest(++scrollCount, anchor("anchorX"), anchor("anchorY"))
+                        // One that has not been carried out by now has no visible target.
+                        openScrolls.removeAll { it < scrollCount - 8 }
+                        openScrolls.add(request.id)
+                        nodes[handle] = existing.copy(scrollRequest = request)
+                        scrollTarget = handle to request
                     }
                 }
                 "setRoot" -> {

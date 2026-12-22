@@ -21,20 +21,25 @@ import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,15 +53,14 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.mimeTypes
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -94,11 +98,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -112,7 +115,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -121,22 +123,26 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val LocalTepWindowWidthDp = compositionLocalOf { 360.dp }
 private val LocalTepTextInputFocused = compositionLocalOf<MutableState<Boolean>> {
@@ -148,6 +154,9 @@ private val LocalTepInHorizontalRow = compositionLocalOf { false }
 private val LocalTepInList = compositionLocalOf { false }
 private val LocalTepInVerticalScroll = compositionLocalOf { false }
 private val LocalTepInModal = compositionLocalOf { false }
+
+/** The size of what shows of the closest scrolling container. */
+private val LocalTepScrollViewport = compositionLocalOf<MutableState<IntSize>?> { null }
 private val LocalTepSuppressedOffsetHandles = compositionLocalOf<Set<Long>> { emptySet() }
 
 /**
@@ -263,6 +272,69 @@ fun TepComposeHost(
     }
 }
 
+/** Scrolls the containers around this widget to it when Swift asks for that. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.tepScrollTarget(node: TepWidgetNode, store: TepStore): Modifier {
+    val request = node.scrollRequest ?: return this
+    val requester = remember { BringIntoViewRequester() }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val viewport = LocalTepScrollViewport.current
+    LaunchedEffect(request.id) {
+        // The widget may be new: wait for its layout.
+        withFrameNanos { }
+        withFrameNanos { }
+        if (!store.takeScroll(request)) return@LaunchedEffect
+        val page = viewport?.value
+        if (request.anchorX == null || request.anchorY == null || page == null) {
+            requester.bringIntoView()
+        } else {
+            // Showing a whole page around the widget puts it where the anchor says.
+            requester.bringIntoView(
+                Rect(
+                    Offset((size.width - page.width) * request.anchorX, (size.height - page.height) * request.anchorY),
+                    Size(page.width.toFloat(), page.height.toFloat()),
+                ),
+            )
+        }
+    }
+    return this.bringIntoViewRequester(requester).onSizeChanged { size = it }
+}
+
+/** Scrolls a list to one of its rows, or to the row around the widget, which then does the rest. */
+@Composable
+private fun TepRevealRow(listState: LazyListState, node: TepWidgetNode, store: TepStore) {
+    val (target, request) = store.scrollTarget ?: return
+    LaunchedEffect(request.id) {
+        val index = node.children.indexOfFirst { store.contains(it, target) }
+        if (index < 0) return@LaunchedEffect
+        fun row() = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        val isRow = node.children[index] == target && store.takeScroll(request)
+        val wasComposed = row() != null
+        if (wasComposed && !isRow) return@LaunchedEffect
+        val isBelow = index > (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1)
+        if (!wasComposed) {
+            // The list may not have been laid out with a row from this same batch yet.
+            withFrameNanos { }
+            listState.scrollToItem(index)
+        }
+        val row = row() ?: return@LaunchedEffect
+        val info = listState.layoutInfo
+        val start = row.offset - info.viewportStartOffset
+        val spare = info.viewportEndOffset - info.viewportStartOffset - row.size
+        val anchor = request.anchorY.takeIf { isRow } ?: if (!wasComposed && isBelow) 1f else null
+        val distance = when {
+            anchor != null -> start - spare * anchor
+            start < 0 || spare < 0 -> start.toFloat()
+            start > spare -> (start - spare).toFloat()
+            else -> 0f
+        }
+        if (wasComposed) listState.animateScrollBy(distance) else listState.scrollBy(distance)
+    }
+}
+
+
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun TepRenderNode(
@@ -300,6 +372,7 @@ private fun TepRenderNode(
         skipBoxShadow = usesTextGlyphShadow,
         skipOffset = skipOffset,
     )
+    baseModifier = baseModifier.tepScrollTarget(node, store)
     val context = LocalContext.current
     val hoverSource = remember(handle) { MutableInteractionSource() }
     val isHovered by hoverSource.collectIsHoveredAsState()
@@ -898,15 +971,33 @@ private fun TepRenderNode(
                     }
                 }
             } else {
+                val explicitSize = node.widthDp ?: node.heightDp
+                val spinnerSizeDp = when {
+                    explicitSize != null && explicitSize > 0f -> explicitSize.coerceAtLeast(16f)
+                    !node.title.isNullOrEmpty() -> 20f
+                    node.fontSizeSp != null && node.fontSizeSp <= 13f -> 18f
+                    else -> null
+                }
+                val spinnerMod = if (spinnerSizeDp != null) Modifier.size(spinnerSizeDp.dp) else Modifier
+                val strokeWidth = if (spinnerSizeDp != null && spinnerSizeDp <= 22f) 2.5.dp else ProgressIndicatorDefaults.CircularStrokeWidth
                 Row(
                     modifier = baseModifier,
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (node.hasDoubleValue) {
-                        CircularProgressIndicator(progress = { fraction }, color = tint)
+                        CircularProgressIndicator(
+                            progress = { fraction },
+                            color = tint,
+                            strokeWidth = strokeWidth,
+                            modifier = spinnerMod,
+                        )
                     } else {
-                        CircularProgressIndicator(color = tint)
+                        CircularProgressIndicator(
+                            color = tint,
+                            strokeWidth = strokeWidth,
+                            modifier = spinnerMod,
+                        )
                     }
                     if (labelText != null) {
                         Text(labelText, style = MaterialTheme.typography.bodyMedium, color = colorScheme.onSurfaceVariant)
@@ -1111,6 +1202,7 @@ private fun TepRenderNode(
                     OutlinedButton(
                         onClick = { expanded = true },
                         enabled = !node.isDisabled,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         content = menuLabelContent,
                     )
                 }
@@ -1384,7 +1476,8 @@ private fun TepRenderNode(
                                 }
                                 Spacer(modifier = spacerMod)
                             }
-                            !inVerticalScroll && childNode != null && childNode.heightDp == null && childNode.fillMaxHeight -> {
+                            !inVerticalScroll && childNode != null && childNode.heightDp == null &&
+                                (childNode.fillMaxHeight || containsVerticalExpandingChild(child, store)) -> {
                                 Box(modifier = Modifier.weight(1f)) {
                                     TepRenderNode(child, store, bridge)
                                 }
@@ -1422,10 +1515,17 @@ private fun TepRenderNode(
         }
 
         "hStack", "gridRow" -> {
+            val firstSpacerIdx = node.children.indexOfFirst { store.nodes[it]?.kind == "spacer" }
             val hasMinSpacer = node.children.any { id ->
                 val c = store.nodes[id]
                 c?.kind == "spacer" && (c.minLengthDp ?: 0f) > 0f
             }
+            val hasUnweightedTrailingAfterSpacer = firstSpacerIdx >= 0 &&
+                firstSpacerIdx < node.children.lastIndex &&
+                node.children.drop(firstSpacerIdx + 1).any { id ->
+                    val c = store.nodes[id]
+                    c != null && c.kind != "spacer" && !containsHorizontalExpandingChild(id, store)
+                }
             Row(
                 modifier = baseModifier,
                 verticalAlignment = when (node.verticalAlignment) {
@@ -1436,19 +1536,32 @@ private fun TepRenderNode(
                 horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
                 CompositionLocalProvider(LocalTepInHorizontalRow provides true) {
-                    node.children.forEach { child ->
+                    node.children.forEachIndexed { idx, child ->
                         val childNode = store.nodes[child]
+                        val hasFollowingSibling = idx < node.children.lastIndex
+                        val isFlexibleBeforeSpacer = firstSpacerIdx > 0 &&
+                            idx < firstSpacerIdx &&
+                            hasUnweightedTrailingAfterSpacer &&
+                            childNode != null &&
+                            childNode.widthDp == null &&
+                            !childNode.fixedSizeHorizontal &&
+                            (childNode.kind == "menu" || childNode.kind == "hStack")
                         when {
                             childNode?.kind == "spacer" -> {
                                 val minLen = childNode.minLengthDp
                                 if (minLen != null && minLen > 0f) {
                                     Spacer(modifier = Modifier.width(minLen.dp))
                                 }
-                                Spacer(modifier = Modifier.weight(1f))
+                                Spacer(modifier = Modifier.weight(if (hasUnweightedTrailingAfterSpacer) 0.001f else 1f))
                             }
-                            childNode != null && childNode.widthDp == null &&
-                                (childNode.fillMaxWidth || childNode.kind in setOf("textField", "secureField")) -> {
+                            childNode != null && childNode.widthDp == null && !childNode.fixedSizeHorizontal &&
+                                (childNode.fillMaxWidth || childNode.kind in setOf("textField", "secureField") || containsHorizontalExpandingChild(child, store)) -> {
                                 Box(modifier = Modifier.weight(1f)) {
+                                    TepRenderNode(child, store, bridge)
+                                }
+                            }
+                            isFlexibleBeforeSpacer -> {
+                                Box(modifier = Modifier.weight(1f, fill = false)) {
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
@@ -1457,7 +1570,8 @@ private fun TepRenderNode(
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            hasMinSpacer && childNode?.kind == "text" && childNode.widthDp == null && (childNode.text?.length ?: 0) > 4 -> {
+                            childNode?.kind == "text" && childNode.widthDp == null && !childNode.fixedSizeHorizontal &&
+                                (childNode.lineLimit == 1 && hasFollowingSibling || (hasMinSpacer && (childNode.text?.length ?: 0) > 4)) -> {
                                 Box(modifier = Modifier.weight(1f, fill = false)) {
                                     TepRenderNode(child, store, bridge)
                                 }
@@ -1664,7 +1778,11 @@ private fun TepRenderNode(
             }
         }
 
-        "scrollView" -> when (node.scrollAxes) {
+        "scrollView" -> {
+            val viewport = remember { mutableStateOf(IntSize.Zero) }
+            baseModifier = baseModifier.onSizeChanged { viewport.value = it }
+            CompositionLocalProvider(LocalTepScrollViewport provides viewport) {
+            when (node.scrollAxes) {
             "horizontal" -> {
                 val hScroll = rememberScrollState()
                 Box(modifier = baseModifier) {
@@ -1722,19 +1840,24 @@ private fun TepRenderNode(
                 }
             }
         }
+            }
+        }
 
         "list" -> {
             val isInsetCard = node.listStyle in setOf("inset", "insetGrouped", "grouped")
             val listState = rememberLazyListState()
+            val viewport = remember { mutableStateOf(IntSize.Zero) }
+            TepRevealRow(listState, node, store)
             val listContent: @Composable (Modifier) -> Unit = { listMod ->
                 CompositionLocalProvider(
+                    LocalTepScrollViewport provides viewport,
                     LocalTepInList provides true,
                     LocalTepInVerticalScroll provides true,
                 ) {
                 Box(modifier = listMod.fillMaxWidth()) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().onSizeChanged { viewport.value = it },
                         verticalArrangement = Arrangement.spacedBy(if (isInsetCard) 0.dp else 4.dp),
                     ) {
                         itemsIndexed(node.children, key = { _, id -> id }) { rowIdx, child ->
@@ -3014,6 +3137,13 @@ private fun TepButtonOrNavLinkNode(
         !node.materialIcon.isNullOrEmpty() &&
         node.title.isNullOrEmpty() &&
         node.buttonStyle == null
+    val isCompactButton = (node.fontSizeSp != null && node.fontSizeSp <= 13f) ||
+        node.fontTextStyle in setOf("caption", "caption2", "footnote")
+    val compactButtonPadding = if (isCompactButton) {
+        PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+    } else {
+        ButtonDefaults.ContentPadding
+    }
     when {
         isIconOnlyToolbarAction -> IconButton(
             onClick = { bridge.onClick(handle) },
@@ -3030,6 +3160,7 @@ private fun TepButtonOrNavLinkNode(
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
             colors = filledColors,
+            contentPadding = compactButtonPadding,
             modifier = modifier,
             content = content,
         )
@@ -3038,6 +3169,7 @@ private fun TepButtonOrNavLinkNode(
             enabled = !node.isDisabled,
             colors = outlinedColors,
             border = if (isDestructive) BorderStroke(1.dp, colorScheme.error) else ButtonDefaults.outlinedButtonBorder(enabled = !node.isDisabled),
+            contentPadding = compactButtonPadding,
             modifier = modifier,
             content = content,
         )
@@ -3138,13 +3270,17 @@ private fun TepZStackNode(
             }
             layout(w, h) {
                 val containerSize = IntSize(w, h)
-                for (placeable in placeables) {
-                    val offset = zAlignment.align(
-                        size = IntSize(placeable.width, placeable.height),
-                        space = containerSize,
-                        layoutDirection = layoutDirection,
-                    )
-                    placeable.placeRelative(offset)
+                placeables.forEachIndexed { idx, placeable ->
+                    if (idx == primaryIdx) {
+                        placeable.placeRelative(0, 0)
+                    } else {
+                        val offset = zAlignment.align(
+                            size = IntSize(placeable.width, placeable.height),
+                            space = containerSize,
+                            layoutDirection = layoutDirection,
+                        )
+                        placeable.placeRelative(offset)
+                    }
                 }
             }
         }
@@ -4726,7 +4862,7 @@ internal fun computeLazyGridColumnCount(
 ): Int {
     if (specs.isEmpty()) return (fallbackCount ?: 2).coerceAtLeast(1)
     if (specs.size == 1 && specs[0].startsWith("adaptive:")) {
-        val minWidth = specs[0].split(":").getOrNull(1)?.toFloatOrNull() ?: 80f
+        val minWidth = specs[0].substringBefore("@").split(":").getOrNull(1)?.toFloatOrNull() ?: 80f
         if (availableWidthDp.isFinite() && availableWidthDp > 0f && minWidth > 0f) {
             return ((availableWidthDp + spacingDp) / (minWidth + spacingDp)).toInt().coerceAtLeast(1)
         }
@@ -4735,6 +4871,7 @@ internal fun computeLazyGridColumnCount(
 }
 
 internal fun resolveNavigationTitle(node: TepWidgetNode, store: TepStore, maxDepth: Int = 12): String? {
+    if (node.opacity <= 0.001f) return null
     if (!node.navigationTitle.isNullOrEmpty()) return node.navigationTitle
     if (maxDepth <= 0) return null
     val presentationKinds = setOf("sheet", "popover", "alert", "confirmationDialog", "contextMenu")
@@ -4745,6 +4882,7 @@ internal fun resolveNavigationTitle(node: TepWidgetNode, store: TepStore, maxDep
     }
     for (childHandle in childrenToCheck) {
         val child = store.nodes[childHandle] ?: continue
+        if (child.opacity <= 0.001f) continue
         if (!child.navigationTitle.isNullOrEmpty()) return child.navigationTitle
         if (child.kind in setOf("toolbar", "searchBar", "group", "vStack", "zStack") || child.kind in presentationKinds) {
             val nested = resolveNavigationTitle(child, store, maxDepth - 1)
@@ -4945,13 +5083,27 @@ private fun ColumnScope.TepMenuItems(
 
             "menu" -> {
                 var subExpanded by remember(itemHandle) { mutableStateOf(false) }
-                val subTitle = itemNode.title?.takeIf { it.isNotEmpty() } ?: "More"
+                val hasCustomSubLabel = itemNode.title.isNullOrEmpty() && itemNode.children.size >= 2
+                val subTitle = itemNode.title?.takeIf { it.isNotEmpty() }
+                    ?: (if (hasCustomSubLabel) extractMenuLabelText(itemNode.children.last(), store) else null)?.takeIf { it.isNotEmpty() }
+                    ?: "More"
+                val subIconName = itemNode.materialIcon?.takeIf { it.isNotEmpty() }
+                    ?: (if (hasCustomSubLabel) extractMenuLabelIcon(itemNode.children.last(), store) else null)
+                val subChildren = if (hasCustomSubLabel) itemNode.children.dropLast(1) else itemNode.children
                 DropdownMenuItem(
                     text = {
                         Text(
                             text = subTitle,
                             modifier = Modifier.padding(start = indentDp.dp),
                         )
+                    },
+                    leadingIcon = subIconName?.let { iconName ->
+                        {
+                            Icon(
+                                imageVector = resolveMaterialIcon(iconName),
+                                contentDescription = subTitle,
+                            )
+                        }
                     },
                     trailingIcon = {
                         Icon(
@@ -4964,7 +5116,7 @@ private fun ColumnScope.TepMenuItems(
                 )
                 if (subExpanded) {
                     TepMenuItems(
-                        itemHandles = itemNode.children,
+                        itemHandles = subChildren,
                         store = store,
                         bridge = bridge,
                         onDismiss = onDismiss,
@@ -4991,12 +5143,9 @@ private fun ColumnScope.TepMenuItems(
             else -> {
                 val isDestructive = itemNode.buttonRole == "destructive"
                 val shortcut = formatShortcutHint(itemNode.acceleratorKey, itemNode.acceleratorModifiers)
-                val label = itemNode.title?.takeIf { it.isNotEmpty() }
-                    ?: itemNode.text?.takeIf { it.isNotEmpty() }
-                    ?: itemNode.children.firstNotNullOfOrNull { childId ->
-                        val c = store.nodes[childId]
-                        c?.text?.takeIf { it.isNotEmpty() } ?: c?.title?.takeIf { it.isNotEmpty() }
-                    }.orEmpty()
+                val label = extractMenuLabelText(itemHandle, store).orEmpty()
+                val leadingIconName = itemNode.materialIcon?.takeIf { it.isNotEmpty() }
+                    ?: extractMenuLabelIcon(itemHandle, store)
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -5005,7 +5154,7 @@ private fun ColumnScope.TepMenuItems(
                             modifier = Modifier.padding(start = indentDp.dp),
                         )
                     },
-                    leadingIcon = itemNode.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
+                    leadingIcon = leadingIconName?.let { iconName ->
                         {
                             Icon(
                                 imageVector = resolveMaterialIcon(iconName),
@@ -5160,4 +5309,62 @@ internal fun mapComposeKeyToWireName(key: Key): String? = when (key) {
     Key.Eight -> "8"
     Key.Nine -> "9"
     else -> null
+}
+
+private fun extractMenuLabelText(handle: Long, store: TepStore, depth: Int = 0): String? {
+    if (depth > 8) return null
+    val node = store.nodes[handle] ?: return null
+    node.title?.takeIf { it.isNotEmpty() }?.let { return it }
+    node.text?.takeIf { it.isNotEmpty() }?.let { return it }
+    for (child in node.children) {
+        val found = extractMenuLabelText(child, store, depth + 1)
+        if (!found.isNullOrEmpty()) return found
+    }
+    return null
+}
+
+private fun extractMenuLabelIcon(handle: Long, store: TepStore, depth: Int = 0): String? {
+    if (depth > 8) return null
+    val node = store.nodes[handle] ?: return null
+    node.materialIcon?.takeIf { it.isNotEmpty() }?.let { return it }
+    for (child in node.children) {
+        val found = extractMenuLabelIcon(child, store, depth + 1)
+        if (!found.isNullOrEmpty()) return found
+    }
+    return null
+}
+
+private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, depth: Int = 0): Boolean {
+    if (depth > 8) return false
+    val node = store.nodes[handle] ?: return false
+    if (node.widthDp != null || node.fixedSizeHorizontal) return false
+    if (node.fillMaxWidth) return true
+    return when (node.kind) {
+        "textField", "secureField" -> true
+        "sheet", "popover", "alert", "confirmationDialog", "contextMenu" ->
+            node.children.firstOrNull()?.let { containsHorizontalExpandingChild(it, store, depth + 1) } ?: false
+        "group", "zStack", "vStack" -> {
+            if (node.kind == "zStack" && node.gestureKind == "geometry") return false
+            node.children.any { containsHorizontalExpandingChild(it, store, depth + 1) }
+        }
+        else -> false
+    }
+}
+
+private fun containsVerticalExpandingChild(handle: Long, store: TepStore, depth: Int = 0): Boolean {
+    if (depth > 8) return false
+    val node = store.nodes[handle] ?: return false
+    if (node.heightDp != null || node.fixedSizeVertical) return false
+    if (node.fillMaxHeight) return true
+    return when (node.kind) {
+        "list", "table", "textEditor", "navigationSplitView", "navigationStack", "tabView", "contentUnavailable" -> true
+        "scrollView" -> node.scrollAxes != "horizontal"
+        "sheet", "popover", "alert", "confirmationDialog", "contextMenu" ->
+            node.children.firstOrNull()?.let { containsVerticalExpandingChild(it, store, depth + 1) } ?: false
+        "group", "zStack", "vStack" -> {
+            if (node.kind == "zStack" && node.gestureKind == "geometry") return false
+            node.children.any { containsVerticalExpandingChild(it, store, depth + 1) }
+        }
+        else -> false
+    }
 }

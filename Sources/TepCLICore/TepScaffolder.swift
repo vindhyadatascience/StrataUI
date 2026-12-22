@@ -95,10 +95,14 @@ public enum TepScaffolder {
                     dependencies: [
                         .product(name: "TepUI", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
                         .product(name: "TepCombine", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
+                        .product(name: "TepSwiftData", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
                     ],
                     swiftSettings: [
                         .unsafeFlags(
-                            ["-module-alias", "SwiftUI=TepUI", "-module-alias", "Combine=TepCombine"],
+                            [
+                                "-module-alias", "SwiftUI=TepUI", "-module-alias", "Combine=TepCombine",
+                                "-module-alias", "SwiftData=TepSwiftData",
+                            ],
                             .when(platforms: [.android, .windows, .linux])
                         ),
                     ]
@@ -250,8 +254,11 @@ public enum TepScaffolder {
         # Build & run natively on the Mac or Linux desktop you are on
         swift run \(name)
 
-        # Cross-compile shared library for Android ARM64
-        tepui build --target android --arch arm64 --product \(name)Bridge
+        # Build, install and open on an attached Android device or emulator
+        tepui run --target android
+
+        # Package an APK
+        tepui package --target android
 
         # Package macOS universal .app/.dmg
         tepui package --target macos --arch universal --format dmg --product \(name)
@@ -297,7 +304,8 @@ public enum TepScaffolder {
             TepPackageFileWrite(path: "\(root)/Sources/\(name)/AppMain.swift", contents: appMainSwift),
             TepPackageFileWrite(path: "\(root)/README.md", contents: readme),
             TepPackageFileWrite(path: "\(root)/AGENTS.md", contents: agentsMD),
-        ]
+            TepPackageFileWrite(path: "\(root)/.gitignore", contents: ".DS_Store\n.build/\ndist/\n"),
+        ] + TepAndroidProject.files(name: name, bundleID: options.bundleID, root: root, tepuiPath: options.tepuiLocalPath)
     }
 
     public static func scaffold(options: TepInitOptions) throws -> TepInitResult {
@@ -335,7 +343,8 @@ public struct TepRunOptions: Equatable, Sendable {
     public let outputDir: String
     public let swiftToolchain: String?
     public let deviceSerial: String?
-    public let applicationID: String
+    /// `nil` takes it from the Gradle project, as with `product`.
+    public let applicationID: String?
     public let activityName: String
     public let sessionFactory: String?
     public let dryRun: Bool
@@ -350,7 +359,7 @@ public struct TepRunOptions: Equatable, Sendable {
         outputDir: String = ".build/tepui-run",
         swiftToolchain: String? = nil,
         deviceSerial: String? = nil,
-        applicationID: String = "dev.tepui.demo",
+        applicationID: String? = nil,
         activityName: String = ".MainActivity",
         sessionFactory: String? = nil,
         dryRun: Bool = false
@@ -374,6 +383,7 @@ public struct TepRunOptions: Equatable, Sendable {
 public struct TepRunPlan: Equatable, Sendable {
     public let targetOS: TepTargetOS
     public let packagePlan: TepPackagePlan?
+    public var packageOptions: TepPackageOptions?
     public let launchCommands: [TepPlannedCommand]
 }
 
@@ -412,16 +422,18 @@ public enum TepRunPlanner {
     ) throws -> TepRunPlan {
         switch options.targetOS {
         case .android:
-            let projectDir = options.projectDir ?? "Examples/AndroidDemo"
+            let project = try TepAndroidProject.find(packagePath: options.packagePath, given: options.projectDir)
+            let product = options.product ?? project.product ?? "TepApp"
+            let applicationID = options.applicationID ?? project.applicationID ?? "dev.tepui.demo"
             let pkgOptions = TepPackageOptions(
                 targetOS: .android,
                 arch: options.arch,
                 format: .apk,
                 configuration: options.configuration,
-                product: options.product ?? "TepApp",
-                appName: options.product ?? "TepApp",
+                product: product,
+                appName: product,
                 outputDir: options.outputDir,
-                projectDir: projectDir,
+                projectDir: project.directory,
                 packagePath: options.packagePath,
                 swiftToolchain: options.swiftToolchain,
                 dryRun: options.dryRun
@@ -441,7 +453,7 @@ public enum TepRunPlanner {
 
             var startArgs = adbPrefix + [
                 "shell", "am", "start", "-W", "-S",
-                "-n", "\(options.applicationID)/\(options.activityName)",
+                "-n", "\(applicationID)/\(options.activityName)",
             ]
             if let session = options.sessionFactory, !session.isEmpty {
                 startArgs += ["--es", "session", session]
@@ -449,11 +461,12 @@ public enum TepRunPlanner {
             let launchCmd = TepPlannedCommand(
                 executable: adb,
                 arguments: startArgs,
-                description: "Launch \(options.applicationID)/\(options.activityName) on Android device"
+                description: "Launch \(applicationID)/\(options.activityName) on Android device"
             )
             return TepRunPlan(
                 targetOS: .android,
                 packagePlan: pkgPlan,
+                packageOptions: pkgOptions,
                 launchCommands: [installCmd, launchCmd]
             )
 

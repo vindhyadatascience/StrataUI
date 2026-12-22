@@ -262,7 +262,17 @@ public struct TepCLI {
             format = TepPackageFormat.defaultFormat(for: targetOS)
         }
 
-        let product = value(forFlag: "--product", in: arguments) ?? value(forFlag: "--scheme", in: arguments) ?? "TepApp"
+        let packagePath = value(forFlag: "--package-path", in: arguments) ?? "."
+        let givenProject = value(forFlag: "--project", in: arguments)
+        let androidProject: TepAndroidProject?
+        do {
+            androidProject = targetOS == .android ? try .find(packagePath: packagePath, given: givenProject) : nil
+        } catch {
+            writeErr("error: \(error)")
+            return 2
+        }
+        let product = value(forFlag: "--product", in: arguments) ?? value(forFlag: "--scheme", in: arguments)
+            ?? androidProject?.product ?? "TepApp"
         let appName = value(forFlag: "--app-name", in: arguments) ?? product
         let options = TepPackageOptions(
             targetOS: targetOS,
@@ -274,9 +284,9 @@ public struct TepCLI {
             bundleID: value(forFlag: "--bundle-id", in: arguments) ?? "dev.tepui.\(appName.lowercased())",
             version: value(forFlag: "--version", in: arguments) ?? "0.2.0",
             outputDir: value(forFlag: "--out", in: arguments) ?? "dist",
-            projectDir: value(forFlag: "--project", in: arguments),
-            packagePath: value(forFlag: "--package-path", in: arguments) ?? ".",
-            swiftToolchain: value(forFlag: "--swift-toolchain", in: arguments),
+            projectDir: androidProject?.directory ?? givenProject,
+            packagePath: packagePath,
+            swiftToolchain: swiftToolchain(for: targetOS, in: arguments),
             signingIdentity: value(forFlag: "--sign", in: arguments),
             containerImage: value(forFlag: "--container", in: arguments),
             windowsHostPack: value(forFlag: "--host-pack", in: arguments),
@@ -319,12 +329,22 @@ public struct TepCLI {
         }
     }
 
+    private func swiftToolchain(for target: TepTargetOS, in arguments: [String]) -> String? {
+        value(forFlag: "--swift-toolchain", in: arguments)
+            ?? (target == .android ? TepAndroidProject.matchingToolchain(host: host, runner: runner) : nil)
+    }
+
     private func runInit(arguments: [String]) -> Int32 {
         guard let appName = arguments.first, !appName.hasPrefix("-") else {
             writeErr("usage: tepui init <AppName> [--dir <path>] [--tepui-path <local-path>] [--bundle-id <id>] [--force]")
             return 2
         }
         let flags = Array(arguments.dropFirst())
+        let known: Set = ["--dir", "--bundle-id", "--tepui-path", "--force"]
+        if let unknown = flags.first(where: { $0.hasPrefix("-") && !known.contains($0) }) {
+            writeErr("error: unknown option '\(unknown)' for tepui init (expected \(known.sorted().joined(separator: ", ")))")
+            return 2
+        }
         let options = TepInitOptions(
             appName: appName,
             outputDirectory: value(forFlag: "--dir", in: flags),
@@ -373,9 +393,9 @@ public struct TepCLI {
             packagePath: value(forFlag: "--package-path", in: arguments) ?? ".",
             projectDir: value(forFlag: "--project", in: arguments),
             outputDir: value(forFlag: "--out", in: arguments) ?? ".build/tepui-run",
-            swiftToolchain: value(forFlag: "--swift-toolchain", in: arguments),
+            swiftToolchain: swiftToolchain(for: targetOS, in: arguments),
             deviceSerial: value(forFlag: "--device", in: arguments),
-            applicationID: value(forFlag: "--application-id", in: arguments) ?? "dev.tepui.demo",
+            applicationID: value(forFlag: "--application-id", in: arguments),
             activityName: value(forFlag: "--activity", in: arguments) ?? ".MainActivity",
             sessionFactory: value(forFlag: "--session", in: arguments),
             dryRun: arguments.contains("--dry-run")
@@ -402,20 +422,7 @@ public struct TepCLI {
             return 0
         }
 
-        if let pkgPlan = plan.packagePlan {
-            let pkgOptions = TepPackageOptions(
-                targetOS: options.targetOS,
-                arch: options.arch,
-                format: pkgPlan.format,
-                configuration: options.configuration,
-                product: options.product ?? "TepApp",
-                appName: options.product ?? "TepApp",
-                outputDir: options.outputDir,
-                projectDir: options.projectDir ?? "Examples/AndroidDemo",
-                packagePath: options.packagePath,
-                swiftToolchain: options.swiftToolchain,
-                dryRun: false
-            )
+        if let pkgPlan = plan.packagePlan, let pkgOptions = plan.packageOptions {
             do {
                 try TepPackager.execute(plan: pkgPlan, options: pkgOptions, runner: runner, log: writeOut)
             } catch {

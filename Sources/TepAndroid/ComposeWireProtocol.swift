@@ -412,6 +412,9 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     public let handle: UInt64?
     public let widget: WireWidgetPayload?
     public let children: [UInt64]?
+    /// For `scrollIntoView`; absent to scroll as little as it takes.
+    public var anchorX: Double?
+    public var anchorY: Double?
 
     public init(mutation: ComposeMutation) {
         switch mutation {
@@ -440,6 +443,13 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.handle = handle?.rawValue
             self.widget = nil
             self.children = nil
+        case .scrollIntoView(let handle, let anchor):
+            self.op = "scrollIntoView"
+            self.handle = handle.rawValue
+            self.widget = nil
+            self.children = nil
+            self.anchorX = anchor.map { Double($0.x) }
+            self.anchorY = anchor.map { Double($0.y) }
         }
     }
 }

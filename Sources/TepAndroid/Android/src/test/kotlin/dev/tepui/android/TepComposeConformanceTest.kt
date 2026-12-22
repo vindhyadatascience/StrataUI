@@ -1,5 +1,8 @@
 package dev.tepui.android
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -1383,5 +1386,211 @@ class TepComposeConformanceTest {
         composeRule.waitForIdle()
         assertTrue("Column 1 button tap must dispatch onClick", bridge.clicks.contains(4L))
         assertTrue("Column 2 button tap must dispatch onClick", bridge.clicks.contains(7L))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1080dp-h720dp-mdpi")
+    fun menuExtractsLabelChildrenAndCustomLabelSubmenu() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "menu", "title": "More", "accessibilityIdentifier": "menu.root" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "button" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "label", "title": "Preferences", "systemImage": "gearshape" } },
+                { "op": "setChildren", "handle": 2, "children": [3] },
+                { "op": "create", "handle": 4, "widget": { "kind": "menu" } },
+                { "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Dark Mode" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "label", "title": "Appearance", "systemImage": "paintbrush" } },
+                { "op": "setChildren", "handle": 4, "children": [5, 6] },
+                { "op": "setChildren", "handle": 1, "children": [2, 4] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("More").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Preferences").assertIsDisplayed()
+        composeRule.onNodeWithText("Appearance").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Dark Mode").assertIsDisplayed()
+        composeRule.onNodeWithText("Preferences").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicking Label-backed Menu button should fire onClick", bridge.clicks.contains(2L))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w420dp-h720dp-mdpi")
+    fun hStackKeepsTrailingControlsVisibleWithWrappedTextFieldAndLeadingMenu() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 12.0, "horizontalAlignment": "leading", "fillMaxWidth": true } },
+                { "op": "create", "handle": 2, "widget": { "kind": "hStack", "spacing": 8.0, "fillMaxWidth": true } },
+                { "op": "create", "handle": 3, "widget": { "kind": "popover" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "textField", "placeholder": "Search query" } },
+                { "op": "setChildren", "handle": 3, "children": [4] },
+                { "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Analyze", "accessibilityIdentifier": "btn.analyze" } },
+                { "op": "setChildren", "handle": 2, "children": [3, 5] },
+                { "op": "create", "handle": 6, "widget": { "kind": "hStack", "spacing": 8.0, "fillMaxWidth": true } },
+                { "op": "create", "handle": 7, "widget": { "kind": "menu", "title": "Very Long Primary Selection Label That Would Crowd Trailing Button" } },
+                { "op": "create", "handle": 8, "widget": { "kind": "spacer" } },
+                { "op": "create", "handle": 9, "widget": { "kind": "button", "title": "Options…", "accessibilityIdentifier": "btn.options" } },
+                { "op": "setChildren", "handle": 6, "children": [7, 8, 9] },
+                { "op": "setChildren", "handle": 1, "children": [2, 6] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val analyzeBounds = composeRule.onNodeWithTag("btn.analyze").getUnclippedBoundsInRoot()
+        val analyzeWidth = (analyzeBounds.right - analyzeBounds.left).value
+        assertTrue("Trailing Analyze button beside popover-wrapped TextField must stay wide, got $analyzeWidth", analyzeWidth >= 56f)
+
+        val optionsBounds = composeRule.onNodeWithTag("btn.options").getUnclippedBoundsInRoot()
+        val optionsWidth = (optionsBounds.right - optionsBounds.left).value
+        val optionsHeight = (optionsBounds.bottom - optionsBounds.top).value
+        assertTrue("Trailing Options button after leading Menu + Spacer must stay full width, got $optionsWidth", optionsWidth >= 54f)
+        assertTrue("Trailing Options button must not wrap tall vertically, got $optionsHeight", optionsHeight <= 56f)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w600dp-h400dp-mdpi")
+    fun zStackSizedByFirstPlacesPrimaryAtLeadingOrigin() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "zStack", "alignment": "trailing", "stackSizedBy": "first", "fillMaxWidth": true, "accessibilityIdentifier": "zstack.overlay" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "hStack", "spacing": 8.0, "accessibilityIdentifier": "primary.row" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Tab One", "lineLimit": 1 } },
+                { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Tab Two", "lineLimit": 1 } },
+                { "op": "setChildren", "handle": 2, "children": [3, 4] },
+                { "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Badge", "accessibilityIdentifier": "overlay.badge" } },
+                { "op": "setChildren", "handle": 1, "children": [2, 5] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("zstack.overlay").getUnclippedBoundsInRoot()
+        val primaryBounds = composeRule.onNodeWithTag("primary.row").getUnclippedBoundsInRoot()
+        val badgeBounds = composeRule.onNodeWithTag("overlay.badge").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Primary child of stackSizedBy=first overlay must stay at leading origin (0dp), got ${(primaryBounds.left - rootBounds.left).value}",
+            abs((primaryBounds.left - rootBounds.left).value) <= 4f,
+        )
+        assertTrue(
+            "Trailing overlay badge must stay near trailing edge, got badgeRight=${badgeBounds.right.value} rootRight=${rootBounds.right.value}",
+            badgeBounds.left.value > primaryBounds.left.value,
+        )
+    }
+
+    // MARK: - scrollTo
+
+    /** 60 rows in a 400dp tall window; in the scroll view they are 40dp each, with 36dp of text. */
+    private fun scrollFixture(kind: String): TepStore {
+        val store = TepStore()
+        val rows = (100L until 160L).toList()
+        val content = if (kind == "list") rows else listOf(2L)
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "$kind", "scrollAxes": "vertical" } },
+              { "op": "create", "handle": 2, "widget": { "kind": "vStack", "spacing": 0.0 } },
+              ${rows.joinToString(",") { """{ "op": "create", "handle": $it, "widget": { "kind": "text", "text": "row $it", "height": 40.0 } }""" }},
+              { "op": "setChildren", "handle": 2, "children": [${if (kind == "list") "" else rows.joinToString()}] },
+              { "op": "setChildren", "handle": 1, "children": [${content.joinToString()}] },
+              { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent {
+            Box(Modifier.size(300.dp, 400.dp)) { TepComposeHost(store = store, bridge = RecordingBridge()) }
+        }
+        composeRule.waitForIdle()
+        return store
+    }
+
+    private fun TepStore.scrollTo(handle: Long, anchorY: Double? = null, before: String = "") {
+        val anchor = anchorY?.let { """, "anchorX": 0.5, "anchorY": $it""" } ?: ""
+        composeRule.runOnIdle {
+            applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [ $before { "op": "scrollIntoView", "handle": $handle$anchor } ] }""",
+            )
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun rowBounds(handle: Long) = composeRule.onNodeWithText("row $handle").getUnclippedBoundsInRoot()
+
+    @Test
+    fun scrollViewScrollsToAnchorsAndAsLittleAsItTakes() {
+        val store = scrollFixture("scrollView")
+        store.scrollTo(130, 0.0)
+        assertEquals(0f, rowBounds(130).top.value, 2.5f)
+        store.scrollTo(131)
+        assertEquals("already visible", 0f, rowBounds(130).top.value, 2.5f)
+        store.scrollTo(130, 1.0)
+        assertEquals(400f, rowBounds(130).bottom.value, 2.5f)
+        store.scrollTo(110)
+        assertEquals(0f, rowBounds(110).top.value, 2.5f)
+        // A row made in the same batch.
+        store.scrollTo(
+            500, 1.0,
+            """{ "op": "create", "handle": 500, "widget": { "kind": "text", "text": "row 500", "height": 40.0 } },
+               { "op": "setChildren", "handle": 2, "children": [${(100L until 160L).joinToString()}, 500] },""",
+        )
+        assertEquals(400f, rowBounds(500).bottom.value, 2.5f)
+    }
+
+    @Test
+    fun listComposesAndShowsFarRows() {
+        val store = scrollFixture("list")
+        composeRule.onNodeWithText("row 150").assertDoesNotExist()
+        store.scrollTo(150)
+        assertTrue(rowBounds(150).top.value >= 0f && rowBounds(150).bottom.value <= 401f)
+        assertTrue("came in from below", rowBounds(150).top.value > 200f)
+        store.scrollTo(120, 0.5)
+        val middle = (rowBounds(120).top.value + rowBounds(120).bottom.value) / 2
+        assertEquals(200f, middle, 2f)
+        store.scrollTo(100, 0.0)
+        assertTrue(rowBounds(100).top.value >= 0f)
+        store.scrollTo(159, 1.0)
+        assertTrue(rowBounds(159).bottom.value <= 401f)
     }
 }

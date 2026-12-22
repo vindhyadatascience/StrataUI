@@ -15,7 +15,14 @@ public struct Text: _BuiltinView {
     }
 
     nonisolated public let content: String
+    private var localized: LocalizedText?
 
+    nonisolated init(_ localized: LocalizedText) {
+        content = localized.string()
+        self.localized = localized
+    }
+
+    @_disfavoredOverload
     nonisolated public init(_ content: String) {
         self.content = content
     }
@@ -24,6 +31,7 @@ public struct Text: _BuiltinView {
         self.content = content
     }
 
+    @_disfavoredOverload
     nonisolated public init<S: StringProtocol>(_ content: S) {
         self.content = String(content)
     }
@@ -60,6 +68,8 @@ public struct Text: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
+        var content = content
+        if let localized, environment.locale != Localization.locale { content = localized.string(for: environment.locale) }
         switch modifiers.textCase ?? environment.inheritedStyles.textCase ?? nil {
         case .uppercase: props.text = content.uppercased()
         case .lowercase: props.text = content.lowercased()
@@ -104,6 +114,7 @@ public struct Button<LabelView: View>: _BuiltinView {
         self.customLabel = label()
     }
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         role: ButtonRole? = nil,
@@ -116,6 +127,7 @@ public struct Button<LabelView: View>: _BuiltinView {
         self.customLabel = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         systemImage: String,
@@ -279,6 +291,7 @@ public struct Toggle<LabelView: View>: _BuiltinView {
     private let isOn: Binding<Bool>
     nonisolated(unsafe) private let customLabel: LabelView?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, isOn: Binding<Bool>) where LabelView == Text {
         self.title = title
         self.isOn = isOn
@@ -357,6 +370,7 @@ public struct TextField: _BuiltinView {
         self.text = text
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?) {
         self.placeholder = prompt?.content ?? title
         self.isMultiline = false
@@ -369,6 +383,7 @@ public struct TextField: _BuiltinView {
         self.text = text
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?, axis: Axis) {
         self.placeholder = prompt?.content ?? title
         self.isMultiline = (axis == .vertical)
@@ -393,6 +408,7 @@ public struct TextField: _BuiltinView {
         self.text = text
     }
 
+    @_disfavoredOverload
     public init<F: ParseableFormatStyle>(
         _ title: String,
         value: Binding<F.FormatInput>,
@@ -412,6 +428,7 @@ public struct TextField: _BuiltinView {
         )
     }
 
+    @_disfavoredOverload
     public init<F: ParseableFormatStyle>(
         _ title: String,
         value: Binding<F.FormatInput?>,
@@ -485,6 +502,7 @@ public struct Label<Title: View, Icon: View>: View {
     nonisolated(unsafe) private let titleView: Title
     nonisolated(unsafe) private let iconView: Icon
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, systemImage: String) where Title == Text, Icon == Image {
         self.title = title
         self.systemImage = systemImage
@@ -545,6 +563,7 @@ public struct ProgressView: _BuiltinView {
     public let total: Double?
     private let customLabel: AnyView?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String? = nil) {
         self.title = title
         self.value = nil
@@ -552,6 +571,7 @@ public struct ProgressView: _BuiltinView {
         self.customLabel = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String? = nil, value: Double?, total: Double = 1.0) {
         self.title = title
         self.value = value

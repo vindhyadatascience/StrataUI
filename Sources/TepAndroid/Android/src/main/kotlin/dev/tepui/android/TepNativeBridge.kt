@@ -75,6 +75,9 @@ class TepJniBridge(
                 Os.setenv("TMPDIR", tmpDir.absolutePath, true)
                 Os.setenv("TEPUI_ASSETS_DIR", resourcesDir.absolutePath, true)
                 Os.setenv("PACKAGE_RESOURCE_BUNDLE_PATH", resourcesDir.absolutePath, true)
+                // Best first; TepUI picks its translations by these.
+                val languages = appCtx.resources.configuration.locales.toLanguageTags()
+                Os.setenv("LANGUAGE", languages.replace(',', ':'), true)
             }
             return resourcesDir
         }

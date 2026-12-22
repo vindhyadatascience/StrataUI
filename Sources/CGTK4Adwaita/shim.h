@@ -2201,6 +2201,41 @@ static inline void tepui_label_set_line_limit(GtkWidget *w, int limit) {
     }
 }
 
+static inline void tepui_label_set_single_line_no_ellipsize(GtkWidget *w) {
+    if (!w || !GTK_IS_LABEL(w)) return;
+    gtk_label_set_natural_wrap_mode(GTK_LABEL(w), GTK_NATURAL_WRAP_NONE);
+    gtk_label_set_wrap(GTK_LABEL(w), FALSE);
+    gtk_label_set_lines(GTK_LABEL(w), 1);
+    gtk_label_set_ellipsize(GTK_LABEL(w), PANGO_ELLIPSIZE_NONE);
+}
+
+static inline GtkWidget *tepui_progress_box_new(const char *title) {
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
+    GtkWidget *spinner = gtk_spinner_new();
+    gtk_widget_set_halign(spinner, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(spinner, GTK_ALIGN_CENTER);
+    gtk_widget_set_size_request(spinner, 20, 20);
+    gtk_spinner_start(GTK_SPINNER(spinner));
+    GtkWidget *label = gtk_label_new(title ? title : "");
+    gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
+    gtk_widget_add_css_class(label, "dim-label");
+    gtk_box_append(GTK_BOX(box), spinner);
+    gtk_box_append(GTK_BOX(box), label);
+    g_object_set_data(G_OBJECT(box), "tepui-progress-label", label);
+    return box;
+}
+
+static inline void tepui_progress_box_set_title(GtkWidget *w, const char *title) {
+    if (!w) return;
+    GtkWidget *label = (GtkWidget *)g_object_get_data(G_OBJECT(w), "tepui-progress-label");
+    if (label && GTK_IS_LABEL(label)) {
+        const char *txt = title ? title : "";
+        gtk_label_set_text(GTK_LABEL(label), txt);
+        gtk_widget_set_visible(label, txt[0] != '\0');
+    }
+}
+
 static inline void tepui_label_set_fixed_size(GtkWidget *w, int horizontal, int vertical) {
     if (!w || !GTK_IS_LABEL(w)) return;
     if (horizontal) {
@@ -5096,6 +5131,92 @@ static inline void tepui_geometry_clamp_set_max_width(GtkWidget *w, int max_widt
     int limit = max_width > 0 ? max_width : 100000;
     adw_clamp_set_maximum_size(ADW_CLAMP(w), limit);
     adw_clamp_set_tightening_threshold(ADW_CLAMP(w), limit);
+}
+
+// 17. Scrolling to a widget
+typedef struct {
+    gboolean anchored;
+    double x, y;
+    int frames;
+    int last_y;
+} tepui_scroll_request;
+
+static inline void tepui_adjustment_show(GtkAdjustment *adj, double start, double length, gboolean anchored, double at) {
+    if (!adj) return;
+    double value = gtk_adjustment_get_value(adj);
+    double page = gtk_adjustment_get_page_size(adj);
+    // `start` is relative to what shows now.
+    if (anchored) {
+        value += start + length * at - page * at;
+    } else if (start < 0 || length > page) {
+        value += start;
+    } else if (start + length > page) {
+        value += start + length - page;
+    }
+    // GTK keeps the value within the content.
+    gtk_adjustment_set_value(adj, value);
+}
+
+static inline gboolean tepui_on_scroll_tick(GtkWidget *w, GdkFrameClock *clock, gpointer user_data) {
+    (void)clock;
+    tepui_scroll_request *r = (tepui_scroll_request *)user_data;
+    // Frame callbacks run before that frame's layout, so a new widget has its place from the second
+    // one on. Wait until the place is the same twice, but not for ever.
+    GtkWidget *target = w;
+    GtkWidget *scroller = gtk_widget_get_ancestor(w, GTK_TYPE_SCROLLED_WINDOW);
+    if (scroller == w) scroller = NULL;
+    if (!scroller) return G_SOURCE_REMOVE;
+    graphene_rect_t bounds;
+    gboolean placed = gtk_widget_compute_bounds(w, scroller, &bounds) && bounds.size.height > 0;
+    int y = placed ? (int)bounds.origin.y : G_MININT;
+    gboolean settled = placed && r->frames > 0 && y == r->last_y;
+    r->last_y = y;
+    if (++r->frames < 30 && !settled) return G_SOURCE_CONTINUE;
+    if (!placed) return G_SOURCE_REMOVE;
+
+    gboolean anchored = r->anchored;
+    while (scroller) {
+        if (gtk_widget_compute_bounds(target, scroller, &bounds)) {
+            GtkScrolledWindow *sw = GTK_SCROLLED_WINDOW(scroller);
+            tepui_adjustment_show(gtk_scrolled_window_get_hadjustment(sw), bounds.origin.x, bounds.size.width, anchored, r->x);
+            tepui_adjustment_show(gtk_scrolled_window_get_vadjustment(sw), bounds.origin.y, bounds.size.height, anchored, r->y);
+        }
+        // Scrolling views around this one only have to show it.
+        anchored = FALSE;
+        target = scroller;
+        GtkWidget *parent = gtk_widget_get_parent(scroller);
+        scroller = parent ? gtk_widget_get_ancestor(parent, GTK_TYPE_SCROLLED_WINDOW) : NULL;
+    }
+    return G_SOURCE_REMOVE;
+}
+
+/// Scrolls the scrolled windows around `w` to show it, once it has been laid out.
+static inline void tepui_scroll_into_view(GtkWidget *w, gboolean anchored, double x, double y) {
+    if (!w) return;
+    tepui_scroll_request *r = g_new0(tepui_scroll_request, 1);
+    r->anchored = anchored;
+    r->x = x;
+    r->y = y;
+    gtk_widget_add_tick_callback(w, tepui_on_scroll_tick, r, g_free);
+}
+
+/// A plain window around `content`, for tests.
+static inline GtkWidget *tepui_test_window_present(GtkWidget *content, int width, int height) {
+    GtkWidget *win = gtk_window_new();
+    gtk_window_set_default_size(GTK_WINDOW(win), width, height);
+    gtk_window_set_child(GTK_WINDOW(win), content);
+    gtk_window_present(GTK_WINDOW(win));
+    return win;
+}
+
+static inline void tepui_test_window_close(GtkWidget *win) {
+    gtk_window_set_child(GTK_WINDOW(win), NULL);
+    gtk_window_destroy(GTK_WINDOW(win));
+}
+
+static inline double tepui_scrolled_window_get_offset(GtkWidget *w) {
+    if (!w || !GTK_IS_SCROLLED_WINDOW(w)) return -1;
+    return gtk_adjustment_get_value(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w)));
 }
 
 #endif // TEPUI_CGTK4_ADWAITA_SHIM_H
