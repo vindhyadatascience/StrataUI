@@ -10,6 +10,7 @@ NavigationStack screen (a List titled "Inbox") with items in every placement.
 | `toolbar.bottom` | `.bottomBar` / `.status` items in a row at the bottom of the screen. | harness `toolbar` | harness `toolbar` (horizontal bottom bar) | verified on device |
 | `toolbar.keyboard` | `.keyboard` items are not shown (no on-screen keyboard bar on desktop). | harness `toolbar` | harness `toolbar` (unmapped/hidden) | verified on device |
 | `toolbar.content` | The screen still fills its column; toolbar buttons work. | harness `toolbar` | harness `toolbar` (`Add` appends row) | verified on device |
+| `toolbar.compact` | In a row too narrow for them, buttons with an icon and a title show only the icon; the title becomes the tooltip and stays the spoken name. | harness `toolbar` | not checked | not checked |
 | `toolbar.window` | `.toolbar(.hidden, for: .windowToolbar)` hides the window's title and caption buttons; views that ignore the top safe area run up behind them, other content stays where it is. | harness `windowtoolbar` | not checked | no window title bar |
 | `split.toolbar` | A sidebar's `.primaryAction` sits above the rows at the sidebar's trailing edge. | harness `split` | harness `split` (`Cart (0)` → `Cart (1)`) | verified on device |
 

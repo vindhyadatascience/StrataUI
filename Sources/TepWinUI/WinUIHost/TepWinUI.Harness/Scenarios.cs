@@ -926,6 +926,25 @@ public static class Scenarios
         else ctx.Expect(false, "toolbar.bottom: the bottom bar items are missing");
         ctx.Expect(!ctx.HasText("Done typing"), "toolbar.keyboard: a .keyboard item has no place on desktop");
 
+        // toolbar.compact: with too little room, a button with an icon drops its text; none leave the window.
+        if (ctx.TextBlockWith("Share report") is { } shareText && FindAncestor<Button>(shareText, _ => true) is { } share)
+        {
+            var wide = share.ActualWidth;
+            ctx.Root.Width = 300;
+            await Task.Delay(300);
+            var spoken = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(share)?.GetName();
+            var (narrow, bare300) = (ctx.BoundsOf(share), ctx.BoundsOfText("Bare"));
+            ctx.Expect(shareText.Visibility == Visibility.Collapsed && narrow.Width is > 24 and < 60, $"toolbar.compact: 'Share report' should shrink to its icon (width {narrow.Width:F0}, was {wide:F0})");
+            ctx.Expect(bare300 is { } b && b.Right <= ctx.BoundsOf(ctx.Root).Left + 300 - 11, $"toolbar.compact: the last item should stay inside (ends {bare300?.Right:F0})");
+            ctx.Expect(ToolTipService.GetToolTip(share) as string == "Share report" && spoken == "Share report",
+                $"toolbar.compact: its text should be its tooltip and its name (tooltip '{ToolTipService.GetToolTip(share)}', name '{spoken}')");
+            ctx.Root.ClearValue(FrameworkElement.WidthProperty);
+            await Task.Delay(300);
+            ctx.Expect(shareText.Visibility == Visibility.Visible && Math.Abs(share.ActualWidth - wide) < 1 && ToolTipService.GetToolTip(share) is null,
+                $"toolbar.compact: the text should come back with the room (width {share.ActualWidth:F0}, was {wide:F0})");
+        }
+        else ctx.Expect(false, "toolbar.compact: the 'Share report' button is missing");
+
         // toolbar.content: the screen fills the column, so the bottom bar sits at the window's foot.
         var windowHeight = ctx.BoundsOf(ctx.Root).Bottom; // the content's: the window also has a title bar
         if (At("Archive") is { } bottomItem)

@@ -18,7 +18,7 @@ public sealed partial class TepWinUIRenderer
         host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var bar = new Grid { Visibility = Visibility.Collapsed, Margin = new Thickness(16, 0, 16, 8), MinHeight = 32 };
+        var bar = new TepToolbarRow { Visibility = Visibility.Collapsed, Margin = new Thickness(16, 0, 16, 8), MinHeight = 32 };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

@@ -790,6 +790,7 @@ public sealed partial class TepWinUIRenderer
                     // The template's room before its On/Off text, which is not shown: without this
                     // the switch stops short of the edge the other rows end at.
                     Margin = new Thickness(0, 0, -12, 0),
+                    FocusVisualMargin = new Thickness(-7, -3, 5, -3), // around the switch, not that room
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center,
                 };
@@ -1397,7 +1398,7 @@ public sealed partial class TepWinUIRenderer
                     TranslateX = node.OffsetX ?? 0,
                     TranslateY = node.OffsetY ?? 0,
                 });
-                SetOptional(fe, ToolTipService.ToolTipProperty, NonEmpty(node.TooltipText));
+                SetOptional(fe, ToolTipService.ToolTipProperty, NonEmpty(node.TooltipText) ?? TepToolbarRow.CompactTip(fe));
                 SetOptional(fe, AutomationProperties.NameProperty, NonEmpty(node.AutomationName));
                 SetOptional(fe, AutomationProperties.HelpTextProperty, NonEmpty(node.AccessibilityHint));
                 SetOptional(fe, AutomationProperties.AutomationIdProperty, NonEmpty(node.AccessibilityIdentifier));

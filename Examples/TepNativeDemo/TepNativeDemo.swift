@@ -1175,6 +1175,9 @@ public struct TepToolbarDemoView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add") { added += 1 }
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {} label: { Label("Share report", systemImage: "square.and.arrow.up") }
+                }
                 ToolbarItemGroup(placement: .bottomBar) {
                     Button("Archive") {}
                     Button("Delete") {}
