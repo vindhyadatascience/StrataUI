@@ -160,6 +160,8 @@ public struct EnvironmentValues {
     public var openWindow: OpenWindowAction = OpenWindowAction()
     public var openURL: OpenURLAction = OpenURLAction()
     var navigationCoordinator: NavigationCoordinator? = nil
+    /// Set by a `NavigationSplitView` for its leading columns: their `List`'s selection changed.
+    var columnSelectionChanged: (@MainActor () -> Void)? = nil
     /// Set by a `List(selection:)` for its rows: a `NavigationLink(value:)` inside one selects
     /// its value (returns true when the value's type matches the selection) instead of pushing.
     var listSelectValue: (@MainActor (AnyHashable) -> Bool)? = nil

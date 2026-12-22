@@ -32,6 +32,9 @@ public final class ViewNode {
     /// Child reconciler nodes (ordered).
     var children: [ViewNode] = []
 
+    /// The children that are shown, if not all: a navigation stack keeps the pages under the top one.
+    var presentedChildren: [ViewNode]?
+
     /// Keyed child lookup for O(1) structural / `ForEach` reconciliation.
     var childrenByIdentity: [ViewIdentity: ViewNode] = [:]
 
@@ -87,7 +90,7 @@ public final class ViewNode {
             return [handle]
         }
         var result: [WidgetHandle] = []
-        for child in children {
+        for child in presentedChildren ?? children {
             result.append(contentsOf: child.collectWidgetHandles())
         }
         return result

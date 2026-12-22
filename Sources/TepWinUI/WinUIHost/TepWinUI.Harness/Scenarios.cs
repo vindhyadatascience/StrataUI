@@ -417,6 +417,24 @@ public static class Scenarios
             }
             else ctx.Expect(false, "split.rows: sidebar rows are not buttons");
             await ctx.CaptureAsync("selected");
+
+            // split.push: a link in the detail pushes onto that column; Back returns to it as it was.
+            await ctx.InvokeButtonAsync("Notes (0)");
+            await ctx.InvokeButtonAsync("Open Drinks");
+            ctx.ExpectText("Inside Drinks");
+            ctx.ExpectText("Drinks page");
+            ctx.Expect(!ctx.HasText("Showing Drinks") && ctx.HasText("Desserts"), "split.push: the page should replace the detail only");
+            await ctx.CaptureAsync("pushed");
+            Button? Back() => ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Back" && b.Visibility == Visibility.Visible);
+            if (Back() is { } back) await ctx.InvokeAsync(back, "Back");
+            else ctx.Expect(false, "split.push: the pushed page has no Back button");
+            ctx.ExpectText("Showing Drinks");
+            ctx.Expect(ctx.HasText("Notes (1)"), "split.push: the detail should keep its state under a pushed page");
+            await ctx.InvokeButtonAsync("Open Drinks");
+            if (RowOf("Food") is { } food2) await ctx.InvokeAsync(food2, "sidebar row Food");
+            await Task.Delay(200);
+            ctx.Expect(ctx.HasText("Showing Food") && !ctx.HasText("Inside Drinks") && Back() is null,
+                "split.push: a new selection should show its detail, without the pushed page");
         }
         else ctx.Expect(false, "split.select: no selectable row for 'Drinks'");
     }

@@ -285,13 +285,20 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
             showContent = hasMiddleColumn
         }
 
+        // Links in any column push onto the detail; a new selection in a leading one starts it over.
+        let coordinator = node.stateBackings[91] as? NavigationCoordinator ?? NavigationCoordinator()
+        node.stateBackings[91] = coordinator
+        var leadingEnvironment = environment
+        leadingEnvironment.navigationCoordinator = coordinator
+        leadingEnvironment.columnSelectionChanged = { [weak coordinator] in coordinator?.popToRoot() }
+
         if showSidebar {
             let sidebarID = node.identity.appending(.slot(0))
             let sidebarNode = reconciler.reconcile(
                 view: sidebar,
                 existing: node.childrenByIdentity[sidebarID],
                 identity: sidebarID,
-                environment: environment,
+                environment: leadingEnvironment,
                 modifiers: ModifierContext(),
                 parent: node
             )
@@ -311,7 +318,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
                 view: content,
                 existing: node.childrenByIdentity[contentID],
                 identity: contentID,
-                environment: environment,
+                environment: leadingEnvironment,
                 modifiers: ModifierContext(),
                 parent: node
             )
@@ -329,7 +336,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
 
         let detailID = node.identity.appending(.slot(2))
         let detailNode = reconciler.reconcile(
-            view: detail,
+            view: _ColumnNavigation(content: detail, coordinator: coordinator),
             existing: node.childrenByIdentity[detailID],
             identity: detailID,
             environment: environment,

@@ -471,7 +471,7 @@ public final class Reconciler {
 
     func syncNativeChildren(of containerNode: ViewNode) {
         guard let handle = containerNode.widgetHandle else { return }
-        let childHandles = containerNode.children.flatMap { $0.collectWidgetHandles() }
+        let childHandles = (containerNode.presentedChildren ?? containerNode.children).flatMap { $0.collectWidgetHandles() }
         if containerNode.lastAttachedChildHandles != childHandles {
             backend.setChildren(childHandles, of: handle)
             containerNode.lastAttachedChildHandles = childHandles
@@ -530,6 +530,7 @@ public final class Reconciler {
             cleanup()
         }
         node.children.removeAll()
+        node.presentedChildren = nil
         node.childrenByIdentity.removeAll()
         if let handle = node.widgetHandle {
             backend.destroyWidget(handle)

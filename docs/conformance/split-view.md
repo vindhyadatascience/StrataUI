@@ -12,6 +12,7 @@ and a `.toolbar` button; the detail column shows "Pick a category" or "Showing <
 | `split.columns` | A non-greedy detail view is centered in the detail column. | harness `split` | harness `split` | verified on device |
 | `split.select` | Choosing Drinks sets the `selection` binding: the detail shows "Showing Drinks". A `NavigationLink(value:)` in a `List(selection:)` selects its value instead of pushing it. | harness `split`; TepCore test `ListSelectionLinkTests` | harness `split` (`Showing Drinks` + `.accent`) | verified (TepCore `ListSelectionLinkTests` + Compose list click) |
 | `split.rows` | Rows span the sidebar with leading content and no button chrome; only the selected row is highlighted. | harness `split` | harness `split` (`.flat` rows + `.accent` selection) | verified on device (flat leading rows + `secondaryContainer` highlight) |
+| `split.push` | A link in the detail column pushes onto the column, with a title row and Back button, without a `NavigationStack`. Back shows the detail with its state; a new selection in a leading column starts the detail over. | harness `split` | shared core; not checked on device | shared core; not checked on device |
 
 Entry points: `tepui_demo_create_winui_split_session`, `tepui_demo_create_android_split_session`.
 

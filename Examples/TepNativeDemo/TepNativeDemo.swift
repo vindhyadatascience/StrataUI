@@ -693,10 +693,27 @@ public struct TepSplitViewDemoView: View {
             }
         } detail: {
             if let selection {
-                Text("Showing \(selection.rawValue)")
+                TepSplitDetailDemoView(category: selection)
             } else {
                 Text("Pick a category")
             }
+        }
+    }
+}
+
+/// A detail column whose link pushes a page onto the column, with no NavigationStack of its own.
+private struct TepSplitDetailDemoView: View {
+    let category: TepSplitViewDemoView.Category
+    @State private var notes = 0
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("Showing \(category.rawValue)")
+            Button("Notes (\(notes))") { notes += 1 }
+            NavigationLink("Open \(category.rawValue)", value: category)
+        }
+        .navigationDestination(for: TepSplitViewDemoView.Category.self) { category in
+            Text("Inside \(category.rawValue)").navigationTitle("\(category.rawValue) page")
         }
     }
 }

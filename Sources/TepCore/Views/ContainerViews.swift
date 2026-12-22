@@ -315,6 +315,20 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         let entries: [_SelectionEntry]
         let selectionHandler: (@MainActor (Int) -> Void)?
         var rowEnvironment = environment
+        rowEnvironment.columnSelectionChanged = nil
+        let selected: AnyHashable? = switch selectionMode {
+        case .none: nil
+        case .single(let binding): binding.wrappedValue.map(AnyHashable.init)
+        case .multiple(let binding): AnyHashable(binding.wrappedValue)
+        }
+        if let last = node.stateBackings[102] as? LastSelection {
+            if last.value != selected {
+                last.value = selected
+                environment.columnSelectionChanged?()
+            }
+        } else {
+            node.stateBackings[102] = LastSelection(selected)
+        }
         switch selectionMode {
         case .none:
             entries = []
@@ -379,6 +393,11 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         )
         reconciler.attachChildren([childNode], to: node)
     }
+}
+
+private final class LastSelection {
+    var value: AnyHashable?
+    init(_ value: AnyHashable?) { self.value = value }
 }
 
 public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
