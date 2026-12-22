@@ -1485,7 +1485,7 @@ public sealed partial class TepWinUIRenderer
                     toggle.IsOn = node.IsOn;
                     break;
 
-                case SelectorBar selectorBar:
+                case TepSelectorBar selectorBar:
                     ApplySegmentedPicker(selectorBar, node);
                     break;
 

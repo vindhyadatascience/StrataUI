@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using TepWinUI.Host;
 
 namespace TepWinUI.Harness;
 
@@ -402,7 +403,11 @@ public static class Scenarios
                 var f = ctx.BoundsOf(foodRow); var d = ctx.BoundsOf(dessertsRow);
                 ctx.Expect(Math.Abs(f.Width - d.Width) <= 1 && f.Width >= 150,
                     $"split.rows: rows should share the sidebar's width (Food {f.Width:F0}, Desserts {d.Width:F0})");
-                ctx.Expect(foodRow.HorizontalContentAlignment == HorizontalAlignment.Left, "split.rows: row labels should be leading-aligned");
+                foreach (var (label, rowBounds) in new[] { ("Food", f), ("Desserts", d) })
+                {
+                    var start = ctx.BoundsOfText(label)!.Value.X - rowBounds.X;
+                    ctx.Expect(start < 80, $"split.rows: row labels should be leading-aligned ({label} starts {start:F0} into its row)");
+                }
                 bool Filled(Button b) => b.Background is not SolidColorBrush { Color.A: 0 };
                 ctx.Expect(Filled(drinksRow) && !Filled(foodRow) && !Filled(dessertsRow),
                     "split.rows: only the selected row (Drinks) should be highlighted");
@@ -1034,7 +1039,8 @@ public static class Scenarios
     private static async Task CheckStylesAsync(HarnessContext ctx)
     {
         // styles.picker-segmented: a SelectorBar with the options, selecting one updates the binding.
-        var segmented = ctx.Find<SelectorBar>(_ => true);
+        var segmentedHost = ctx.Find<TepSelectorBar>(_ => true);
+        var segmented = segmentedHost?.Bar;
         ctx.Expect(segmented is not null && segmented.Items.Select(i => i.Text).SequenceEqual(new[] { "S", "M", "L" }) && segmented.SelectedItem == segmented.Items[1],
             "styles.picker-segmented: .segmented should be a SelectorBar S/M/L with M selected");
         if (segmented is not null)
@@ -1042,6 +1048,19 @@ public static class Scenarios
             segmented.SelectedItem = segmented.Items[2];
             await Task.Delay(300);
             ctx.Expect(ctx.TextBlockWith("Size: 2 Flavor: 0") is not null, "styles.picker-segmented: choosing L should update the selection");
+
+            // styles.picker-segmented-overflow: what does not fit is in the More menu, the selection never is.
+            segmentedHost!.MaxWidth = 90;   // S, M and L are about 100 across
+            await Task.Delay(300);
+            var menu = (segmentedHost.More.Flyout as MenuFlyout)?.Items.OfType<MenuFlyoutItem>().Select(i => i.Text).ToList();
+            ctx.Expect(segmented.Items.Select(i => i.Text).SequenceEqual(new[] { "L" }) && segmented.SelectedItem == segmented.Items[0]
+                    && menu is not null && menu.SequenceEqual(new[] { "S", "M" }),
+                $"styles.picker-segmented-overflow: a narrow picker should show L with S and M under More (shown [{string.Join(", ", segmented.Items.Select(i => i.Text))}], menu [{string.Join(", ", menu ?? new List<string>())}], width {segmentedHost.ActualWidth:0}, More {segmentedHost.More.DesiredSize.Width:0})");
+            await ctx.CaptureAsync("styles-overflow");
+            segmentedHost.MaxWidth = double.PositiveInfinity;
+            await Task.Delay(300);
+            ctx.Expect(segmented.Items.Count == 3 && segmented.SelectedItem == segmented.Items[2] && ctx.TextBlockWith("Size: 2 Flavor: 0") is not null,
+                "styles.picker-segmented-overflow: with room again every option should return, the selection unchanged");
         }
 
         // styles.picker-inline: radio buttons under the label.

@@ -12,33 +12,19 @@ public sealed partial class TepWinUIRenderer
 {
     // ---- Picker styles ----------------------------------------------------------------------
 
-    /// <summary>.pickerStyle(.segmented): a SelectorBar, one item per option.</summary>
-    private SelectorBar CreateSegmentedPicker(ulong handle)
+    /// <summary>.pickerStyle(.segmented): a SelectorBar, one item per option, "More" for the rest.</summary>
+    private TepSelectorBar CreateSegmentedPicker(ulong handle)
     {
-        var bar = new SelectorBar();
-        bar.SelectionChanged += (_, _) =>
+        var bar = new TepSelectorBar();
+        bar.Chosen += index =>
         {
-            if (_isApplyingProperties || bar.SelectedItem is null) return;
-            var index = bar.Items.IndexOf(bar.SelectedItem);
-            if (index >= 0) _events.SendSelectionChanged(handle, index);
+            if (!_isApplyingProperties) _events.SendSelectionChanged(handle, index);
         };
         return bar;
     }
 
-    private static void ApplySegmentedPicker(SelectorBar bar, TepWinUIWidgetNode node)
-    {
-        var options = node.Options ?? Array.Empty<string>();
-        if (bar.Items.Count != options.Count || bar.Items.Select(i => i.Text).Where((t, i) => t != options[i]).Any())
-        {
-            bar.Items.Clear();
-            foreach (var option in options) bar.Items.Add(new SelectorBarItem { Text = option });
-        }
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(bar, node.Title ?? string.Empty);
-        if (node.SelectedIndex >= 0 && node.SelectedIndex < bar.Items.Count && !ReferenceEquals(bar.SelectedItem, bar.Items[node.SelectedIndex]))
-        {
-            bar.SelectedItem = bar.Items[node.SelectedIndex];
-        }
-    }
+    private static void ApplySegmentedPicker(TepSelectorBar bar, TepWinUIWidgetNode node)
+        => bar.Apply(node.Options ?? Array.Empty<string>(), node.SelectedIndex, node.Title ?? string.Empty);
 
     /// <summary>.pickerStyle(.inline): the options laid out as radio buttons under the label.</summary>
     private RadioButtons CreateInlinePicker(ulong handle)
