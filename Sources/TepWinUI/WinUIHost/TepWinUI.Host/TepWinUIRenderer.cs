@@ -799,10 +799,16 @@ public sealed partial class TepWinUIRenderer
             case "textField":
             case "textEditor":
             {
-                var box = new TextBox { AcceptsReturn = node.Kind == "textEditor" };
+                var box = new TextBox();
+                if (node.Kind == "textEditor")
+                {
+                    box.AcceptsReturn = true;
+                    box.TextWrapping = TextWrapping.Wrap;
+                    ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Auto);
+                }
                 box.TextChanged += (_, _) =>
                 {
-                    if (!_isApplyingProperties) _events.SendTextChanged(handle, box.Text);
+                    if (!_isApplyingProperties) _events.SendTextChanged(handle, WithNewlines(box.Text));
                 };
                 box.GotFocus += (_, _) =>
                 {
@@ -1318,27 +1324,19 @@ public sealed partial class TepWinUIRenderer
 
             if (element is FrameworkElement fe)
             {
-                if (node.Padding is { } pad)
-                {
-                    fe.Margin = new Thickness(pad.Left, pad.Top, pad.Right, pad.Bottom);
-                }
-                if (node.Width is double w) fe.Width = w;
-                if (node.Height is double h) fe.Height = h;
+                SetOptional(fe, FrameworkElement.MarginProperty, node.Padding is null ? null : ToThickness(node.Padding));
+                var (width, height) = (node.Width, node.Height);
                 if (node.AspectRatio is double aspectRatio && aspectRatio > 0)
                 {
-                    if (node.Width is double aw && node.Height is null)
-                    {
-                        fe.Height = aw / aspectRatio;
-                    }
-                    else if (node.Height is double ah && node.Width is null)
-                    {
-                        fe.Width = ah * aspectRatio;
-                    }
+                    if (height is null) height = width / aspectRatio;
+                    else width ??= height * aspectRatio;
                 }
-                if (node.MinWidth is double minW) fe.MinWidth = minW;
-                if (node.MaxWidth is double maxW) fe.MaxWidth = maxW;
-                if (node.MinHeight is double minH) fe.MinHeight = minH;
-                if (node.MaxHeight is double maxH) fe.MaxHeight = maxH;
+                SetOptional(fe, FrameworkElement.WidthProperty, width);
+                SetOptional(fe, FrameworkElement.HeightProperty, height);
+                SetOptional(fe, FrameworkElement.MinWidthProperty, node.MinWidth);
+                SetOptional(fe, FrameworkElement.MaxWidthProperty, node.MaxWidth);
+                SetOptional(fe, FrameworkElement.MinHeightProperty, node.MinHeight);
+                SetOptional(fe, FrameworkElement.MaxHeightProperty, node.MaxHeight);
                 // A node's own HorizontalAlignment/VerticalAlignment describe how a stack aligns its
                 // children (ApplyChildAlignment), never the node itself. frame(max…: .infinity) also
                 // stretches outside stacks (ScrollView content, Border children), which that pass skips.
@@ -1360,10 +1358,7 @@ public sealed partial class TepWinUIRenderer
                 }
                 if (node.Kind == "navigationSplitView" && element is NavigationView splitNav)
                 {
-                    if (node.SidebarWidth is double sw && sw > 0)
-                    {
-                        splitNav.OpenPaneLength = sw;
-                    }
+                    SetOptional(splitNav, NavigationView.OpenPaneLengthProperty, node.SidebarWidth is > 0 ? node.SidebarWidth : null);
                     bool detailOnly = node.ColumnVisibility == "detailOnly" ||
                         (node.SplitColumns is { } columns && !columns.StartsWith("sidebar", StringComparison.Ordinal));
                     _splitDetailOnly[splitNav] = detailOnly;
@@ -1382,34 +1377,20 @@ public sealed partial class TepWinUIRenderer
                         glassBorder.CornerRadius = new CornerRadius(16);
                     }
                 }
-                if (node.RotationDegrees is not null || node.ScaleX is not null || node.ScaleY is not null || node.OffsetX is not null || node.OffsetY is not null)
+                var transformed = node.RotationDegrees is not null || node.ScaleX is not null || node.ScaleY is not null || node.OffsetX is not null || node.OffsetY is not null;
+                SetOptional(fe, UIElement.RenderTransformOriginProperty, transformed ? new Point(0.5, 0.5) : null);
+                SetOptional(fe, UIElement.RenderTransformProperty, !transformed ? null : new CompositeTransform
                 {
-                    fe.RenderTransformOrigin = new Point(0.5, 0.5);
-                    fe.RenderTransform = new CompositeTransform
-                    {
-                        Rotation = node.RotationDegrees ?? 0,
-                        ScaleX = node.ScaleX ?? 1,
-                        ScaleY = node.ScaleY ?? 1,
-                        TranslateX = node.OffsetX ?? 0,
-                        TranslateY = node.OffsetY ?? 0,
-                    };
-                }
-                if (!string.IsNullOrEmpty(node.TooltipText))
-                {
-                    ToolTipService.SetToolTip(fe, node.TooltipText);
-                }
-                if (!string.IsNullOrEmpty(node.AutomationName))
-                {
-                    AutomationProperties.SetName(fe, node.AutomationName);
-                }
-                if (!string.IsNullOrEmpty(node.AccessibilityHint))
-                {
-                    AutomationProperties.SetHelpText(fe, node.AccessibilityHint);
-                }
-                if (!string.IsNullOrEmpty(node.AccessibilityIdentifier))
-                {
-                    AutomationProperties.SetAutomationId(fe, node.AccessibilityIdentifier);
-                }
+                    Rotation = node.RotationDegrees ?? 0,
+                    ScaleX = node.ScaleX ?? 1,
+                    ScaleY = node.ScaleY ?? 1,
+                    TranslateX = node.OffsetX ?? 0,
+                    TranslateY = node.OffsetY ?? 0,
+                });
+                SetOptional(fe, ToolTipService.ToolTipProperty, NonEmpty(node.TooltipText));
+                SetOptional(fe, AutomationProperties.NameProperty, NonEmpty(node.AutomationName));
+                SetOptional(fe, AutomationProperties.HelpTextProperty, NonEmpty(node.AccessibilityHint));
+                SetOptional(fe, AutomationProperties.AutomationIdProperty, NonEmpty(node.AccessibilityIdentifier));
                 // .accessibilityValue: read after the name (e.g. "Volume, 50 percent"). WinUI has no
                 // per-element Value outside controls with a value pattern; ItemStatus is what Narrator reads.
                 if (!string.IsNullOrEmpty(node.AccessibilityValue)) AutomationProperties.SetItemStatus(fe, node.AccessibilityValue);
@@ -1436,9 +1417,9 @@ public sealed partial class TepWinUIRenderer
             {
                 case TextBlock tb:
                     tb.Text = node.Text ?? string.Empty;
-                    if (node.FontSize is double fs) tb.FontSize = fs;
-                    if (node.FluentFontFamily is string fam) tb.FontFamily = new FontFamily(fam);
-                    if (node.FluentFontWeight is string fw) tb.FontWeight = ParseFontWeight(fw);
+                    SetOptional(tb, TextBlock.FontSizeProperty, node.FontSize);
+                    SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? new FontFamily(fam) : null);
+                    SetOptional(tb, TextBlock.FontWeightProperty, node.FluentFontWeight is string fw ? ParseFontWeight(fw) : null);
                     tb.FontStyle = node.IsItalic ? FontStyle.Italic : FontStyle.Normal;
                     // SwiftUI Text wraps when width is constrained and truncates with an ellipsis
                     // only past lineLimit; WinUI's TextBlock defaults to a single clipped line.
@@ -1452,26 +1433,21 @@ public sealed partial class TepWinUIRenderer
                         tb.TextWrapping = TextWrapping.Wrap;
                         tb.TextTrimming = TextTrimming.CharacterEllipsis;
                     }
-                    if (node.LineLimit is int lines) tb.MaxLines = lines;
-                    if (node.LineSpacing is double ls && ls > 0)
-                    {
-                        var baseSize = node.FontSize ?? (tb.FontSize > 0 ? tb.FontSize : 14.0);
-                        tb.LineHeight = baseSize + ls;
-                        tb.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-                    }
+                    SetOptional(tb, TextBlock.MaxLinesProperty, node.LineLimit);
+                    var spaced = node.LineSpacing is > 0;
+                    SetOptional(tb, TextBlock.LineHeightProperty, spaced ? (node.FontSize ?? (tb.FontSize > 0 ? tb.FontSize : 14.0)) + node.LineSpacing : null);
+                    SetOptional(tb, TextBlock.LineStackingStrategyProperty, spaced ? LineStackingStrategy.BlockLineHeight : null);
                     // WinUI counts letter spacing in thousandths of the font size.
                     tb.CharacterSpacing = node.Tracking is double tracking && tb.FontSize > 0
                         ? (int)Math.Round(tracking / tb.FontSize * 1000) : 0;
-                    if (node.TextAlignment is string ta)
+                    SetOptional(tb, TextBlock.TextAlignmentProperty, node.TextAlignment switch
                     {
-                        tb.TextAlignment = ta switch
-                        {
-                            "center" => TextAlignment.Center,
-                            "trailing" => TextAlignment.Right,
-                            _ => TextAlignment.Left,
-                        };
-                    }
-                    if (BrushFrom(node.ForegroundHex) is { } fg) tb.Foreground = fg;
+                        null => null,
+                        "center" => TextAlignment.Center,
+                        "trailing" => TextAlignment.Right,
+                        _ => TextAlignment.Left,
+                    });
+                    SetOptional(tb, TextBlock.ForegroundProperty, BrushFrom(node.ForegroundHex));
                     break;
 
                 case MenuBarItem menuBarItem:
@@ -1503,13 +1479,14 @@ public sealed partial class TepWinUIRenderer
                     {
                         SetButtonTitle(btn, node.Title);
                     }
+                    SetOptional(btn, Control.BackgroundProperty, node is { ButtonRole: "destructive", FluentButtonStyle: "AccentButtonStyle" }
+                        ? ThemeBrush("SystemFillColorCriticalBrush") : null);
                     if (node.ButtonRole == "destructive")
                     {
                         // role: .destructive is red: the label, or the fill of a prominent button.
                         var critical = ThemeBrush("SystemFillColorCriticalBrush")!;
                         if (node.FluentButtonStyle == "AccentButtonStyle")
                         {
-                            btn.Background = critical;
                             btn.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
                         }
                         else
@@ -1522,12 +1499,9 @@ public sealed partial class TepWinUIRenderer
                     {
                         btn.ClearValue(Control.ForegroundProperty);
                     }
-                    if (!string.IsNullOrEmpty(node.FluentButtonStyle) &&
-                        Application.Current?.Resources.TryGetValue(node.FluentButtonStyle, out var styleObj) == true &&
-                        styleObj is Style style)
-                    {
-                        btn.Style = style;
-                    }
+                    object? buttonStyle = null;
+                    if (!string.IsNullOrEmpty(node.FluentButtonStyle)) Application.Current?.Resources.TryGetValue(node.FluentButtonStyle, out buttonStyle);
+                    SetOptional(btn, FrameworkElement.StyleProperty, buttonStyle as Style);
                     ApplyPlainButtonStyle(btn, node.FluentButtonStyle == PlainButtonStyleKey);
                     ApplyKeyboardAccelerator(btn, node.AcceleratorKey, node.AcceleratorModifiers);
                     break;
@@ -1549,6 +1523,8 @@ public sealed partial class TepWinUIRenderer
                     toggleLabel.Visibility = VisibleLabel(node) is null ? Visibility.Collapsed : Visibility.Visible;
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, node.Title ?? string.Empty);
                     toggle.IsOn = node.IsOn;
+                    toggle.IsEnabled = !node.IsDisabled; // the row is a Grid, which has no such state
+                    SetOptional(toggleLabel, TextBlock.ForegroundProperty, node.IsDisabled ? ThemeBrush("TextFillColorDisabledBrush") : null);
                     break;
 
                 case ToggleSwitch toggle:
@@ -1567,7 +1543,7 @@ public sealed partial class TepWinUIRenderer
 
                 case TextBox textBox:
                     ApplyTextFieldStyle(textBox, node.TextFieldStyle);
-                    if (textBox.Text != (node.Text ?? string.Empty))
+                    if (WithNewlines(textBox.Text) != WithNewlines(node.Text ?? string.Empty))
                     {
                         textBox.Text = node.Text ?? string.Empty;
                     }
@@ -1608,10 +1584,7 @@ public sealed partial class TepWinUIRenderer
 
                 case HyperlinkButton link:
                     link.Content = node.Title ?? node.UrlString ?? string.Empty;
-                    if (Uri.TryCreate(node.UrlString, UriKind.Absolute, out var uri))
-                    {
-                        link.NavigateUri = uri;
-                    }
+                    link.NavigateUri = Uri.TryCreate(node.UrlString, UriKind.Absolute, out var uri) ? uri : null;
                     break;
 
                 case FontIcon icon:
@@ -1759,6 +1732,7 @@ public sealed partial class TepWinUIRenderer
                         search.Text = node.Text ?? string.Empty;
                     }
                     search.PlaceholderText = node.Placeholder ?? "Search";
+                    search.IsEnabled = !node.IsDisabled;
                     break;
 
                 case ProgressBar bar:
@@ -1792,6 +1766,10 @@ public sealed partial class TepWinUIRenderer
                     else if (node.ShapeKind == "roundedRectangle")
                     {
                         SetCornerRadius(border, 8);
+                    }
+                    else if (_requestedRadii.TryGetValue(border, out _))
+                    {
+                        SetCornerRadius(border, 0); // it had a radius before
                     }
                     if (node.GradientStops is { Count: >= 2 } stops)
                     {
@@ -1840,17 +1818,14 @@ public sealed partial class TepWinUIRenderer
                             border.Background = brush;
                         }
                     }
-                    else if (BrushFrom(node.FillHex ?? node.BackgroundHex) is { } bg)
+                    else
                     {
-                        border.Background = bg;
+                        SetOptional(border, Border.BackgroundProperty, BrushFrom(node.FillHex ?? node.BackgroundHex));
                     }
-                    var effectiveBorderHex = node.StrokeHex ?? node.BorderHex;
-                    var effectiveBorderWidth = node.StrokeWidth ?? node.BorderWidth;
-                    if (BrushFrom(effectiveBorderHex) is { } bc && effectiveBorderWidth is double bw)
-                    {
-                        border.BorderBrush = bc;
-                        border.BorderThickness = new Thickness(bw);
-                    }
+                    var stroke = BrushFrom(node.StrokeHex ?? node.BorderHex);
+                    var strokeWidth = stroke is null ? null : node.StrokeWidth ?? node.BorderWidth;
+                    SetOptional(border, Border.BorderBrushProperty, strokeWidth is null ? null : stroke);
+                    SetOptional(border, Border.BorderThicknessProperty, strokeWidth is double bw ? new Thickness(bw) : null);
                     break;
 
                 case StackPanel stack:
@@ -1882,34 +1857,6 @@ public sealed partial class TepWinUIRenderer
         {
             _isApplyingProperties = false;
         }
-    }
-
-    private static void ApplyKeyboardAccelerator(
-        UIElement element,
-        string? key,
-        IReadOnlyList<string>? modifiers)
-    {
-        element.KeyboardAccelerators.Clear();
-        if (string.IsNullOrEmpty(key)) return;
-
-        var upper = char.ToUpperInvariant(key[0]);
-        if (!Enum.TryParse<VirtualKey>(upper.ToString(), out var vk))
-        {
-            return;
-        }
-
-        var mods = VirtualKeyModifiers.None;
-        if (modifiers is not null)
-        {
-            foreach (var m in modifiers)
-            {
-                if (m == "Control") mods |= VirtualKeyModifiers.Control;
-                if (m == "Shift") mods |= VirtualKeyModifiers.Shift;
-                if (m == "Menu") mods |= VirtualKeyModifiers.Menu;
-            }
-        }
-
-        element.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = vk, Modifiers = mods });
     }
 
     private static FontWeight ParseFontWeight(string weight) => weight switch

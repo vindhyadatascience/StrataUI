@@ -2347,6 +2347,49 @@ public func tepui_demo_create_winui_longtitle_session() -> UInt64 {
     } ?? 0
 }
 
+/// Modifiers that come and go on views that stay, disabled controls, shortcuts, and an editor.
+public struct TepModifierChangesDemoView: View {
+    @State private var on = false
+    @State private var text = "One"
+    @State private var query = ""
+    @State private var flag = true
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button("Switch") { on.toggle() }
+            Text("Changing text")
+                .font(on ? .title : nil)
+                .foregroundColor(on ? .red : nil)
+                .lineLimit(on ? 1 : nil)
+            Text("Framed text").frame(width: on ? 300 : nil)
+            VStack { Text("In a stack") }
+                .frame(minWidth: on ? 320 : nil, maxWidth: on ? 340 : nil, minHeight: on ? 60 : nil)
+            Toggle("Switch row", isOn: $flag).disabled(on)
+            HStack {
+                Button("Settings") {}.keyboardShortcut(on ? KeyboardShortcut(",") : nil)
+                Button("Tab three") {}.keyboardShortcut("3")
+                Button("Default") {}.keyboardShortcut(.defaultAction)
+                Button("Back out") {}.keyboardShortcut(.cancelAction)
+            }
+            TextEditor(text: $text).frame(height: 70)
+            Text("Lines: \(text.split(separator: "\n", omittingEmptySubsequences: false).count)")
+            List { Text("A row") }.searchable(text: $query).disabled(on)
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_changes_session")
+public func tepui_demo_create_winui_changes_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepModifierChangesDemoView()
+        }
+    } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_longlists_session")
 public func tepui_demo_create_winui_longlists_session() -> UInt64 {
     TepUIThread.withUIThread {

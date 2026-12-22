@@ -78,7 +78,37 @@ public sealed partial class TepWinUIRenderer
             ApplyWrapper(node, decoration!.Wrapper, decoration.Content);
             SyncShadow(node, decoration, attached);
         }
-        else if (WantsDecoration(node) || node.CornerRadius is not null) ApplyNativeDecoration(node, content);
+        else if (WantsDecoration(node) || node.CornerRadius is not null)
+        {
+            ApplyNativeDecoration(node, content);
+            _nativelyDecorated.AddOrUpdate(content, content);
+        }
+        else if (_nativelyDecorated.Remove(content))
+        {
+            RemoveNativeDecoration(content);
+        }
+    }
+
+    /// <summary>Panels and controls whose own background or corners a modifier set.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, object> _nativelyDecorated = new();
+
+    private static void RemoveNativeDecoration(UIElement element)
+    {
+        var (background, padding, corners) = element switch
+        {
+            StackPanel => (Panel.BackgroundProperty, StackPanel.PaddingProperty, StackPanel.CornerRadiusProperty),
+            Grid => (Panel.BackgroundProperty, Grid.PaddingProperty, Grid.CornerRadiusProperty),
+            Control => (Control.BackgroundProperty, Control.PaddingProperty, Control.CornerRadiusProperty),
+            _ => default,
+        };
+        if (background is null) return;
+        SetOptional(element, background, null);
+        SetOptional(element, padding, null);
+        if (_requestedRadii.TryGetValue((FrameworkElement)element, out var radius))
+        {
+            radius.Value = double.NaN; // its own corners again, at any size
+            element.ClearValue(corners);
+        }
     }
 
     /// <summary>Swaps a newly wrapped element for its wrapper in the parent (or as the root).</summary>
@@ -172,6 +202,7 @@ public sealed partial class TepWinUIRenderer
 
     private static void ApplyCornerRadius(FrameworkElement element, double requested)
     {
+        if (double.IsNaN(requested)) return;
         var shorter = Math.Min(element.ActualWidth, element.ActualHeight);
         var radius = new CornerRadius(shorter > 0 ? Math.Min(requested, shorter / 2) : double.IsInfinity(requested) ? 0 : requested);
         switch (element)
@@ -209,19 +240,22 @@ public sealed partial class TepWinUIRenderer
             case Border:
                 return; // shapes, colors and Borders handle their own fill and corners
             case StackPanel stack:
-                if (background is not null) stack.Background = background;
+                SetOptional(stack, Panel.BackgroundProperty, background);
                 SetCornerRadius(stack, radius);
-                if (insidePadding) { stack.Padding = ToThickness(node.Padding); stack.Margin = new Thickness(0); }
+                SetOptional(stack, StackPanel.PaddingProperty, insidePadding ? ToThickness(node.Padding) : null);
+                if (insidePadding) { stack.Margin = new Thickness(0); }
                 break;
             case Grid grid:
-                if (background is not null) grid.Background = background;
+                SetOptional(grid, Panel.BackgroundProperty, background);
                 SetCornerRadius(grid, radius);
-                if (insidePadding) { grid.Padding = ToThickness(node.Padding); grid.Margin = new Thickness(0); }
+                SetOptional(grid, Grid.PaddingProperty, insidePadding ? ToThickness(node.Padding) : null);
+                if (insidePadding) { grid.Margin = new Thickness(0); }
                 break;
             case Control control:
-                if (background is not null) control.Background = background;
+                if (background is not null) SetOptional(control, Control.BackgroundProperty, background);
                 SetCornerRadius(control, radius);
-                if (insidePadding) { control.Padding = ToThickness(node.Padding); control.Margin = new Thickness(0); }
+                SetOptional(control, Control.PaddingProperty, insidePadding ? ToThickness(node.Padding) : null);
+                if (insidePadding) { control.Margin = new Thickness(0); }
                 break;
         }
     }
