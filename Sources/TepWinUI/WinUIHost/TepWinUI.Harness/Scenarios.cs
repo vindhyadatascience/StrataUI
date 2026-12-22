@@ -1733,6 +1733,10 @@ public static class Scenarios
         var labels = ctx.All().OfType<TextBlock>().Where(t => t.ActualWidth > 0 && t.Text.Length > 0).ToList();
         ctx.Expect(labels.Count >= 20, $"containers.layout-labels: expected 20 labels, found {labels.Count}");
         var cut = labels.Where(t => t.IsTextTrimmed).Select(t => $"'{t.Text}' in {t.ActualWidth:F2}").ToList();
+        var phrases = labels.Where(t => t.Text.StartsWith("Item ")).ToList();
+        ctx.Expect(phrases.Count == 240, $"containers.layout-labels: expected 240 phrases, found {phrases.Count}");
+        var wrapped = phrases.Where(t => t.ActualHeight > t.FontSize * 2).Select(t => $"'{t.Text}'").ToList();
+        ctx.Expect(wrapped.Count == 0, $"containers.layout-labels: at its natural width no label wraps, but {wrapped.Count} did: {string.Join(", ", wrapped)}");
         ctx.Expect(cut.Count == 0, $"containers.layout-labels: no label should be cut short, but {string.Join(", ", cut)}");
     }
 

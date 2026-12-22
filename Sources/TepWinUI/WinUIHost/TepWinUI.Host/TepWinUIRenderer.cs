@@ -691,9 +691,10 @@ public sealed partial class TepWinUIRenderer
         element.SizeChanged += (_, e) =>
         {
             // A custom Layout gives a child the width it reported here, so a natural width rounds
-            // up: a point less and the child's text no longer fits.
+            // up, with half a point to spare: XAML itself rounds a text to the nearest pixel, and a hair
+            // less than its true width makes it wrap or end in "…".
             var isNatural = element is TepIdealHeightHost && double.IsNaN(element.Width);
-            var size = new Size(isNatural ? Math.Ceiling(e.NewSize.Width) : Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
+            var size = new Size(isNatural ? Math.Ceiling(e.NewSize.Width + 0.5) : Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
             if (size == reported) return;
             reported = size;
             QueueSizeReport(element, handle, size);
