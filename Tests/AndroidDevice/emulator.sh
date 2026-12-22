@@ -38,4 +38,7 @@ for try in 1 2 3; do
     [ $try -lt 3 ] || failed "The emulator doesn't answer"
     sleep 5
 done
+# The lock screen can come up after the system says that it has started.
+locked() { LIMIT=60 adb shell 'wm dismiss-keyguard; sleep 1; dumpsys window' | grep -q mDreamingLockscreen=true; }
+for _ in $(seq 20); do locked || break; sleep 2; done
 "$@"
