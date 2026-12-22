@@ -1243,6 +1243,15 @@ public struct TepAccessibilityDemoView: View {
                     HStack { Text("Sort") }
                 }
             }
+            HStack(spacing: 8) {
+                HStack { Text("Open"); Text("\(volume) files") }
+                    .onTapGesture {}
+                ZStack {
+                    Color.gray.frame(width: 60, height: 20).accessibilityLabel("Drawing of two bars")
+                    Color.clear.frame(width: 10, height: 10).accessibilityLabel("First bar")
+                }
+                .onTapGesture {}
+            }
             Image(systemName: "star")
                 .accessibilityHidden(true)
             VStack(alignment: .leading) {
@@ -1406,6 +1415,12 @@ public struct TepStylesDemoView: View {
                     Button {} label: { Text("Low").font(.caption) }
                         .frame(height: 24)
                         .accessibilityLabel("Low")
+                    Link(destination: URL(string: "https://example.com/site")!) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "globe")
+                            Text("Our site")
+                        }
+                    }
                 }
                 List {
                     Text("Inbox").badge(3)
@@ -2332,13 +2347,14 @@ public struct TepFormDemoView: View {
     public var body: some View {
         Form {
             Section {
-                TextField("Name", text: $name)
+                TextField("Name, saved \(saves) times", text: $name)
                 HStack {
                     Text("Owner")
                     Spacer()
                     Text("Nobody")
                 }
                 Button("Save draft") { saves += 1 }
+                Button("Clear name") { name = "" }
             } header: {
                 Text("Details")
             } footer: {

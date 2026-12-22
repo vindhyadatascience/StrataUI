@@ -341,8 +341,11 @@ public static class Scenarios
                 if (expander is not null)
                 {
                     var ex = ctx.BoundsOf(expander);
-                    ctx.Expect(Math.Abs(sw.Right - ex.Right) <= 2,
-                        $"controls.toggle-row: the switch should end at the row's trailing edge, like the expander ({sw.Right:F0} vs {ex.Right:F0})");
+                    // The switch as drawn: its control has room after it for On/Off text.
+                    var drawn = VisualTreeDump.Walk(toggle).OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().FirstOrDefault(r => r.Name == "OuterBorder");
+                    var end = drawn is null ? double.NaN : ctx.BoundsOf(drawn).Right;
+                    ctx.Expect(Math.Abs(end - ex.Right) <= 2,
+                        $"controls.toggle-row: the switch should end at the row's trailing edge, like the expander ({end:F0} vs {ex.Right:F0})");
                     var contentWidth = (navView?.Content as FrameworkElement)?.ActualWidth ?? ctx.BoundsOf(ctx.Root).Width;
                     ctx.Expect(ex.Width >= contentWidth - 80,
                         $"controls.expander-width: the Expander should span the content ({ex.Width:F0} of {contentWidth:F0})");
@@ -965,6 +968,11 @@ public static class Scenarios
         await Task.Delay(300);
         ctx.Expect(Names().Contains("Report, 70 pages"), "a11y.button-name: the name should follow the label's text");
 
+        // a11y.tap-name: a view with a tap gesture is a button to UI Automation, so it needs a name too.
+        var taps = ctx.TepElements().OfType<TepWinUI.Host.TepTapGestureHost>().Select(t => Peer(t)?.GetName() ?? "").ToArray();
+        ctx.Expect(taps.Contains("Open, 70 files"), $"a11y.tap-name: its texts should name it (names: {string.Join(" | ", taps)})");
+        ctx.Expect(taps.Contains("Drawing of two bars"), $"a11y.tap-name: the first label should name it, not every label in it (names: {string.Join(" | ", taps)})");
+
         // a11y.hidden: hidden views and everything inside them are not exposed; others are.
         var star = ctx.TepElements().OfType<FontIcon>().FirstOrDefault();
         ctx.Expect(star is not null && !Exposed(star), "a11y.hidden: the hidden star image should not be exposed");
@@ -1273,6 +1281,23 @@ public static class Scenarios
 
         ctx.Expect(hugging?.Content is FontIcon { FontSize: 16 }, "symbols.size: a symbol with no font should be 16, to go with body text");
 
+        // styles.link-label: a link shows its own label, not its address, and is named by it.
+        var link = ctx.TepElements().OfType<HyperlinkButton>().FirstOrDefault();
+        ctx.Expect(link is { Content: UIElement } && ctx.TextBlockWith("Our site") is not null
+                && ctx.TextBlockWith("https://example.com/site") is null
+                && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(link) == "Our site",
+            $"styles.link-label: the link should show and be named 'Our site' (named '{(link is null ? "no link" : Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(link))}')");
+
+        // styles.field-height: a one-line field and a button in a row are one height.
+        var field = ctx.TepElements().OfType<TextBox>().FirstOrDefault(t => t.PlaceholderText == "Rounded field");
+        ctx.Expect(field is not null && Math.Abs(field.ActualHeight - 32) <= 0.7, $"styles.field-height: a field should be 32 high (was {field?.ActualHeight:F1})");
+
+        // styles.picker-segmented-edge: the first label starts where the picker does.
+        var first = ctx.Find<TepSelectorBar>(_ => true) is { } edgeHost
+            ? VisualTreeDump.Walk(edgeHost).OfType<TextBlock>().FirstOrDefault(t => t.Text == "S")?.TransformToVisual(edgeHost).TransformPoint(new Windows.Foundation.Point(0, 0)).X
+            : null;
+        ctx.Expect(first is double x && Math.Abs(x) <= 1, $"styles.picker-segmented-edge: 'S' should start at the picker's edge (was {first:F1})");
+
         // styles.picker-segmented: a SelectorBar with the options, selecting one updates the binding.
         var segmentedHost = ctx.Find<TepSelectorBar>(_ => true);
         var segmented = segmentedHost?.Bar;
@@ -1285,7 +1310,7 @@ public static class Scenarios
             ctx.Expect(ctx.TextBlockWith("Size: 2 Flavor: 0") is not null, "styles.picker-segmented: choosing L should update the selection");
 
             // styles.picker-segmented-overflow: what does not fit is in the More menu, the selection never is.
-            segmentedHost!.MaxWidth = 90;   // S, M and L are about 100 across
+            segmentedHost!.MaxWidth = 66;   // S, M and L are about 76 across
             await Task.Delay(300);
             var menu = (segmentedHost.More.Flyout as MenuFlyout)?.Items.OfType<MenuFlyoutItem>().Select(i => i.Text).ToList();
             ctx.Expect(segmented.Items.Select(i => i.Text).SequenceEqual(new[] { "L" }) && segmented.SelectedItem == segmented.Items[0]
@@ -1479,7 +1504,7 @@ public static class Scenarios
             var fieldBounds = ctx.BoundsOf(field);
             ctx.Expect(Math.Abs(fieldBounds.Width - (440 - 48)) < 3, $"sheet.form: a 440-wide sheet has a 392-wide field (was {fieldBounds.Width:F0})");
             var (s, c) = (ctx.BoundsOf(save), ctx.BoundsOf(cancelButton));
-            ctx.Expect(c.Left >= s.Right && Math.Abs(c.Right - (fieldBounds.Right)) < 3, $"sheet.form: Save then Cancel at the trailing edge (Save {s.Left:F0}-{s.Right:F0}, Cancel {c.Left:F0}-{c.Right:F0})");
+            ctx.Expect(c.Left >= s.Right && Math.Abs(c.Right - (fieldBounds.Right + 24 - 16)) < 3, $"sheet.form: Save then Cancel, 16 from the trailing edge like the title (field, padded 24, ends {fieldBounds.Right:F0}; Save {s.Left:F0}-{s.Right:F0}, Cancel {c.Left:F0}-{c.Right:F0})");
             ctx.Expect(Math.Abs(s.Top - (fieldBounds.Top - 24 + 240 + 17)) < 4, $"sheet.form: the footer is under 240 points of content (Save top {s.Top:F0}, field top {fieldBounds.Top:F0})");
             var unloaded = 0;
             field.Unloaded += (_, _) => unloaded++;
@@ -1830,6 +1855,19 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Save draft");
         await ctx.InvokeButtonAsync("Save draft");
         ctx.Expect(ctx.BoundsOfText("Entry 0 of 2") is { } again && Math.Abs(again.Left - edges.Left - 16) <= 1, "containers.form: rows should keep their inset after an update");
+        // containers.form-typing: WinUI reports typing a moment later. An update of the field in
+        // between (here its prompt changes) must not put the old text back.
+        if (field is not null)
+        {
+            field.Text = "Typed";
+            await ctx.InvokeButtonAsync("Save draft");
+            await Task.Delay(200);
+            ctx.Expect(field.Text == "Typed" && field.PlaceholderText == "Name, saved 3 times",
+                $"containers.form-typing: an update must keep what was just typed (text '{field.Text}', prompt '{field.PlaceholderText}')");
+            await ctx.InvokeButtonAsync("Clear name");
+            await Task.Delay(200);
+            ctx.Expect(field.Text.Length == 0, $"containers.form-typing: the app can still clear the field (text '{field.Text}')");
+        }
         await ctx.CaptureAsync("form");
     }
 

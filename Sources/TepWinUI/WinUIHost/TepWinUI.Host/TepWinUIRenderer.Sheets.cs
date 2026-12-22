@@ -35,7 +35,7 @@ public sealed partial class TepWinUIRenderer
             FooterBand = new Border
             {
                 Child = Footer,
-                Padding = new Thickness(24, 16, 24, 16),
+                Padding = new Thickness(16), // level with the title and a page's own padding
                 BorderThickness = new Thickness(0, 1, 0, 0),
                 BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush"),
                 Background = ThemeBrush("SolidBackgroundFillColorBaseBrush"),

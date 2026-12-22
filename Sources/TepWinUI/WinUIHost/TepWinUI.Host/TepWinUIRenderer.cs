@@ -485,7 +485,7 @@ public sealed partial class TepWinUIRenderer
     /// <summary>The label view of a button, link or custom-label menu (a menu's is its last child).</summary>
     private static ulong? LabelOf(TepWinUIWidgetNode node) => node.Kind switch
     {
-        "button" or "navigationLink" when node.SafeChildren.Count > 0 => node.SafeChildren[0],
+        "button" or "navigationLink" or "link" when node.SafeChildren.Count > 0 => node.SafeChildren[0],
         "menu" when string.IsNullOrEmpty(node.Title) && node.SafeChildren.Count >= 2 => node.SafeChildren[^1],
         _ => null,
     };
@@ -787,6 +787,9 @@ public sealed partial class TepWinUIRenderer
                     OnContent = null,
                     OffContent = null,
                     MinWidth = 0,
+                    // The template's room before its On/Off text, which is not shown: without this
+                    // the switch stops short of the edge the other rows end at.
+                    Margin = new Thickness(0, 0, -12, 0),
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center,
                 };
@@ -814,10 +817,7 @@ public sealed partial class TepWinUIRenderer
                     box.TextWrapping = TextWrapping.Wrap;
                     ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Auto);
                 }
-                box.TextChanged += (_, _) =>
-                {
-                    if (!_isApplyingProperties) _events.SendTextChanged(handle, WithNewlines(box.Text));
-                };
+                box.TextChanged += (_, _) => ReportText(handle, box, WithNewlines(box.Text));
                 box.GotFocus += (_, _) =>
                 {
                     if (!_isApplyingProperties) _events.SendFocusChanged(handle, true);
@@ -842,10 +842,7 @@ public sealed partial class TepWinUIRenderer
             case "secureField":
             {
                 var pwd = new PasswordBox();
-                pwd.PasswordChanged += (_, _) =>
-                {
-                    if (!_isApplyingProperties) _events.SendTextChanged(handle, pwd.Password);
-                };
+                pwd.PasswordChanged += (_, _) => ReportText(handle, pwd, pwd.Password);
                 pwd.GotFocus += (_, _) =>
                 {
                     if (!_isApplyingProperties) _events.SendFocusChanged(handle, true);
@@ -921,10 +918,7 @@ public sealed partial class TepWinUIRenderer
                 var search = new AutoSuggestBox { QueryIcon = new SymbolIcon(Symbol.Find), Margin = new Thickness(16, 0, 16, 0) };
                 search.TextChanged += (_, e) =>
                 {
-                    if (!_isApplyingProperties && e.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
-                    {
-                        _events.SendTextChanged(handle, search.Text);
-                    }
+                    if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ReportText(handle, search, search.Text);
                 };
                 var host = new Grid { RowSpacing = 8 };
                 host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -1563,18 +1557,12 @@ public sealed partial class TepWinUIRenderer
 
                 case TextBox textBox:
                     ApplyTextFieldStyle(textBox, node.TextFieldStyle);
-                    if (WithNewlines(textBox.Text) != WithNewlines(node.Text ?? string.Empty))
-                    {
-                        textBox.Text = node.Text ?? string.Empty;
-                    }
+                    if (TextToShow(textBox, WithNewlines(textBox.Text), node.Text) is { } boxText) textBox.Text = boxText;
                     textBox.PlaceholderText = node.Placeholder ?? string.Empty;
                     break;
 
                 case PasswordBox pwdBox:
-                    if (pwdBox.Password != (node.Text ?? string.Empty))
-                    {
-                        pwdBox.Password = node.Text ?? string.Empty;
-                    }
+                    if (TextToShow(pwdBox, pwdBox.Password, node.Text) is { } secret) pwdBox.Password = secret;
                     pwdBox.PlaceholderText = node.Placeholder ?? string.Empty;
                     break;
 
@@ -1603,7 +1591,8 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case HyperlinkButton link:
-                    link.Content = node.Title ?? node.UrlString ?? string.Empty;
+                    // A label built from views is its content already (SetChildren).
+                    if (node.SafeChildren.Count == 0) link.Content = node.Title ?? node.UrlString ?? string.Empty;
                     link.NavigateUri = Uri.TryCreate(node.UrlString, UriKind.Absolute, out var uri) ? uri : null;
                     break;
 
@@ -1747,10 +1736,7 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case Grid { Children: [AutoSuggestBox search, ..] } when node.Kind == "searchBar":
-                    if (search.Text != (node.Text ?? string.Empty))
-                    {
-                        search.Text = node.Text ?? string.Empty;
-                    }
+                    if (TextToShow(search, search.Text, node.Text) is { } query) search.Text = query;
                     search.PlaceholderText = node.Placeholder ?? "Search";
                     search.IsEnabled = !node.IsDisabled;
                     break;
