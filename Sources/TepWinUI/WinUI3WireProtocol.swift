@@ -146,6 +146,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let lineLimit: Int?
     public let lineSpacing: Double?
     public let tracking: Double?
+    public let labelsHidden: Bool?
     public let foregroundHex: String?
     public let backgroundHex: String?
     public let fillHex: String?
@@ -302,6 +303,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.lineLimit = p.lineLimit
         self.lineSpacing = p.lineSpacing
         self.tracking = p.tracking
+        self.labelsHidden = p.labelsHidden
         self.foregroundHex = p.foregroundColor.flatMap {
             $0.semantic == .primary ? nil : WinUI3StyleRenderer.fluentColorSpec($0)
         }

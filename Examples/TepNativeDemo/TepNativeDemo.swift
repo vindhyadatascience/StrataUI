@@ -1616,6 +1616,10 @@ public struct TepControlsDemoView: View {
                 }
 
                 DatePicker("Launch Date", selection: $selectedDate)
+                Picker("Hidden label", selection: $stepCount) {
+                    ForEach(0..<11, id: \.self) { Text("Choice \($0)").tag($0) }
+                }
+                .labelsHidden()
                 ColorPicker("Accent", selection: $pickedColor)
                 TextEditor(text: $notes)
                     .frame(height: 60)

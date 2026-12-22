@@ -48,7 +48,8 @@ public sealed partial class TepWinUIRenderer
 
     private static void ApplyInlinePicker(RadioButtons radios, TepWinUIWidgetNode node)
     {
-        radios.Header = string.IsNullOrEmpty(node.Title) ? null : node.Title;
+        radios.Header = VisibleLabel(node);
+        NameHiddenLabel(radios, node);
         var options = node.Options ?? Array.Empty<string>();
         if (radios.ItemsSource is not IReadOnlyList<string> current || !current.SequenceEqual(options))
         {

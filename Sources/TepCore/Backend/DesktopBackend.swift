@@ -228,6 +228,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var lineSpacing: Double?
         /// `.tracking` / `.kerning`: extra space after each character, in points.
         public var tracking: Double?
+        /// `.labelsHidden`: a control's `title` names it for assistive technologies only.
+        public var labelsHidden: Bool?
         public var textAlignment: TextAlignment?
         public var buttonStyleName: String?
         /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).

@@ -1421,6 +1421,9 @@ public static class Scenarios
         ctx.Expect(ctx.Find<ProgressRing>(_ => true) is not null, "controls.progress-circular: expected ProgressRing");
         ctx.Expect(ctx.Find<HyperlinkButton>(_ => true) is not null, "controls.link: expected HyperlinkButton");
         ctx.Expect(ctx.Find<Expander>(_ => true) is not null, "controls.disclosure: expected Expander");
+        // controls.labels-hidden: no label is drawn, and assistive technologies still get it.
+        var unlabeled = ctx.Find<ComboBox>(c => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(c) == "Hidden label");
+        ctx.Expect(unlabeled is { Header: null }, "controls.labels-hidden: expected a ComboBox named, not headed, 'Hidden label'");
         ctx.ExpectText("Grouped metrics");
         // controls.groupbox: a card hugs its content, or fills the width when its content does.
         double CardWidth(string text)
