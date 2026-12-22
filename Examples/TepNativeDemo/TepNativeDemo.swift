@@ -2176,6 +2176,14 @@ public struct TepLayoutLabelsDemoView: View {
                         Text(word).lineLimit(1)
                     }
                 }
+                // These may wrap, which they have no need to at their natural width.
+                ForEach(0..<120, id: \.self) { index in
+                    let phrase = "Item \(Self.words[index % 10].prefix(3 + index % 7)) vs \(String(repeating: "il", count: index % 9)) \(index)"
+                    AnyLayout(TepCompactRowLayout()) {
+                        Button {} label: { Text(phrase).font(index % 2 == 0 ? .subheadline : .body) }
+                        Text(phrase)
+                    }
+                }
             }
             .padding(12)
         }
