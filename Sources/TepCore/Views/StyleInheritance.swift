@@ -19,6 +19,7 @@ struct _InheritedStyles {
     var textCase: Text.Case??
     var labelsHidden: Bool?
     var textAlignment: TextAlignment?
+    var labelStyle: _LabelStyleBox?
     var allowsHitTesting: Bool?
     var autocorrectionDisabled: Bool?
 

@@ -1312,12 +1312,6 @@ public extension View {
         ModifierView(content: self) { $0.textCase = .some(textCase) }
     }
 
-    func labelStyle(_ style: LabelStyleDescriptor) -> Self {
-        _ = style
-        _hasNoEffectYet()
-        return self
-    }
-
     func progressViewStyle(_ style: ProgressViewStyleDescriptor) -> ModifierView<Self> {
         ModifierView(content: self) { $0.progressViewStyleName = style.name }
     }
@@ -1786,14 +1780,6 @@ public extension Gesture {
     func onEnded(_ action: @escaping @MainActor (Self.Value) -> Void) -> GestureCallbackWrapper<Self> {
         GestureCallbackWrapper(base: self, onChangedHandler: nil, onEndedHandler: action)
     }
-}
-
-public struct LabelStyleDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = LabelStyleDescriptor(name: "automatic")
-    public static let titleOnly = LabelStyleDescriptor(name: "titleOnly")
-    public static let iconOnly = LabelStyleDescriptor(name: "iconOnly")
-    public static let titleAndIcon = LabelStyleDescriptor(name: "titleAndIcon")
 }
 
 public protocol ProgressViewStyle: Sendable {}
