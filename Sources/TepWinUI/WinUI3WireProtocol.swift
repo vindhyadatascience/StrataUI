@@ -123,6 +123,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let glassEffect: Bool?
     public let columnVisibility: String?
     public let sidebarWidth: Double?
+    public let listRowInsets: WinUIInsetsPayload?
     public let splitColumns: String?
     public let contentColumnWidth: Double?
     public let stackSizedBy: String?
@@ -383,6 +384,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.glassEffect = p.glassEffect
         self.columnVisibility = p.columnVisibility
         self.sidebarWidth = p.sidebarWidth
+        self.listRowInsets = p.listRowInsets.map(WinUIInsetsPayload.init)
         self.splitColumns = p.splitColumns
         self.contentColumnWidth = p.contentColumnWidth
         self.stackSizedBy = p.stackSizedBy

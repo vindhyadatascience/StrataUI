@@ -37,7 +37,7 @@ against is in [docs/conformance](conformance/README.md), and remaining WinUI gap
 | `Section` | `ItemsRepeater` header/footer / `Expander` | `AdwPreferencesGroup` |
 | `Form` | `ScrollViewer` + Fluent Settings cards | `AdwPreferencesPage` + `AdwPreferencesGroup` |
 | `DisclosureGroup` | Full-width `Expander` | `GtkExpander` / `AdwExpanderRow` |
-| `GroupBox` | `Border` (`CardBackgroundFillColorDefaultBrush`) | `GtkFrame` / `.card` CSS class |
+| `GroupBox` | `Border` (`CardBackgroundFillColorDefaultBrush`), as wide as its content or, when that fills, as its container | `GtkFrame` / `.card` CSS class |
 | `Table` | Header + row `Grid`s with shared columns, selection and sorting (no virtualization yet) | `GtkColumnView` |
 | `Spacer` | Flexible child of `TepStackLayoutPanel` | `hexpand` / `vexpand` + `StackLayoutEngine` |
 

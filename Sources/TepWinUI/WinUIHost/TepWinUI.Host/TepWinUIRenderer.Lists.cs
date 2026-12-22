@@ -75,12 +75,13 @@ public sealed partial class TepWinUIRenderer
     private StackPanel CreateSection(ulong handle)
     {
         var section = new StackPanel { Orientation = Orientation.Vertical };
-        var header = new Grid { Padding = new Thickness(12, 12, 12, 4), ColumnSpacing = 8, Visibility = Visibility.Collapsed };
+        var header = new Grid { Padding = new Thickness(16, 12, 16, 4), Visibility = Visibility.Collapsed };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var chevron = new Button
         {
             Padding = new Thickness(4),
+            Margin = new Thickness(-4, 0, 4, 0), // its glyph, not its frame, is level with the rows
             BorderThickness = new Thickness(0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             VerticalAlignment = VerticalAlignment.Center,
@@ -142,6 +143,23 @@ public sealed partial class TepWinUIRenderer
         SyncSectionHeader(section, node);
     }
 
+    // Level with the content of a tappable row: its margin and padding below.
+    private static readonly TepWinUIInsets DefaultRowInsets = new(16, 4, 16, 4);
+
+    private sealed record RowInset(Thickness Own, Thickness Applied);
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, RowInset> _rowInsets = new();
+
+    /// <summary>Insets a row that is not a button from the list's edges, on top of its own .padding (its Margin).</summary>
+    private void InsetRow(FrameworkElement row, TepWinUIInsets? rowInsets)
+    {
+        var insets = rowInsets ?? DefaultRowInsets;
+        // An update sets the row's own margin again, or leaves what was applied here before.
+        var own = _rowInsets.TryGetValue(row, out var last) && row.Margin == last.Applied ? last.Own : row.Margin;
+        var applied = new Thickness(own.Left + insets.Left, own.Top + insets.Top, own.Right + insets.Right, own.Bottom + insets.Bottom);
+        row.Margin = applied;
+        _rowInsets.AddOrUpdate(row, new RowInset(own, applied));
+    }
+
     // Wrappers a List row can sit in (ForEach flattens into its parent).
     private static readonly HashSet<string> ListRowWrapperKinds = new() { "group", "section", "contextMenu", "swipeActions" };
 
@@ -179,6 +197,7 @@ public sealed partial class TepWinUIRenderer
             // A wrapped row (background, badge) keeps its content leading, as rows do.
             if (ContentElementOf(childHandle, row) is FrameworkElement inner && !ReferenceEquals(inner, row) && !child.FillMaxWidth)
                 inner.HorizontalAlignment = HorizontalAlignment.Left;
+            if (row is not Button) InsetRow(row, child.ListRowInsets);
             if (row is Button button && child.Kind is "navigationLink" or "button")
             {
                 button.HorizontalContentAlignment = HorizontalAlignment.Left;

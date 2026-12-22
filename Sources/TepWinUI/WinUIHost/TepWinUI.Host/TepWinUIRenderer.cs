@@ -442,6 +442,7 @@ public sealed partial class TepWinUIRenderer
     private static readonly HashSet<string> TransparentContainerKinds = new()
     {
         "vStack", "hStack", "zStack", "group", "section", "grid", "gridRow", "window",
+        "groupBox", // its card is as flexible as what is in it
         // A presentation modifier (or .searchable) wraps the view it is attached to and takes its size.
         "searchBar", "alert", "confirmationDialog", "sheet", "popover", "toolbar", "contextMenu", "swipeActions",
     };

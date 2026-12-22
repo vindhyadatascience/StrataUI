@@ -166,6 +166,18 @@ struct TepDeflateTests {
         return rgba
     }
 
+    @Test("Runs of one value round-trip at every length around the longest match")
+    func runsRoundTrip() {
+        for length in [1, 2, 3, 8, 9, 257, 258, 259, 260, 515, 516, 517, 70_000] {
+            let input: [UInt8] = [7] + [UInt8](repeating: 0, count: length) + [9, 0, 0, 5]
+            var inflater = TestInflater(TepDeflate.zlibCompress(input))
+            #expect(inflater.inflate() == input, "a run of \(length)")
+        }
+        #expect(TepDeflate.zlibCompress([UInt8](repeating: 0, count: 1_000_000)).count < 8_000)
+        var empty = TestInflater(TepDeflate.zlibCompress([]))
+        #expect(empty.inflate().isEmpty)
+    }
+
     @Test("A rendered raster round-trips and compresses")
     func chartRasterRoundTripsCompressed() throws {
         let width = 320, height = 200
