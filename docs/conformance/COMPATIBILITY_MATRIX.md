@@ -17,7 +17,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | Shared logic | 111 | 6 | 48 |
 | Linux | 85 | 48 | 32 |
 | Windows | 91 | 32 | 42 |
-| Android | 68 | 13 | 84 |
+| Android | 69 | 13 | 83 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -25,9 +25,8 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 
 | | Where | What |
 | --- | --- | --- |
-| `DocumentGroup` | all | shows one document at a time; closing the window doesn't ask to save (strata-s4u) |
+| `DocumentGroup` | all | shows one document at a time; closing the window doesn't ask to save (strata-ogi) |
 | `DocumentGroup` | Windows | can't open or save, for lack of file dialogs (strata-33m) |
-| `DocumentGroup` | Android | can't open or save, for lack of file dialogs (strata-ujg) |
 | `ScenePhase` | Windows | always .active (strata-czz) |
 | `@AppStorage` | all | doesn't notice values written to UserDefaults directly (strata-977) |
 | `@SceneStorage` | Linux | lost when the app quits (strata-0dt) |
@@ -40,7 +39,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
 | `Menu` | all | .menuStyle changes nothing (strata-roi.9) |
 | `.fileImporter / .fileExporter` | Windows | always fails, for lack of file dialogs (strata-33m) |
-| `.fileImporter / .fileExporter` | Android | always fails, for lack of file dialogs (strata-ujg) |
+| `.fileImporter / .fileExporter` | Android | can't choose a folder (strata-05p) |
 | `Text` | Windows | .minimumScaleFactor changes nothing (strata-roi.9) |
 | `PasteButton` | Android | reads only what this app copied (strata-akh.22) |
 | `Image` | Linux | images over 256 points shrink when they don't fit |
@@ -194,7 +193,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.contextMenu` | ✅ works | ✅ works | untested | untested |
 | `Menu` | untested (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
-| `.fileImporter / .fileExporter` | ✅ works | ✅ works | untested (gap) | untested (gap) |
+| `.fileImporter / .fileExporter` | ✅ works | ✅ works | untested (gap) | ✅ works (gap) |
 | `ShareLink` | 🟡 shown | untested | untested | untested |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | untested |
 

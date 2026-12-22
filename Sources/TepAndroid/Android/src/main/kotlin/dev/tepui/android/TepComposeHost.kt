@@ -247,8 +247,9 @@ fun TepComposeHost(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
+    val showFiles = rememberTepFileDialogs(store, bridge)
     DisposableEffect(store, hostContext) {
-        store.onHostCommand = { it.run(hostContext) }
+        store.onHostCommand = { if (it is TepHostCommand.RequestFiles) showFiles(it.request) else it.run(hostContext) }
         onDispose { store.onHostCommand = null }
     }
     val root = store.rootHandle

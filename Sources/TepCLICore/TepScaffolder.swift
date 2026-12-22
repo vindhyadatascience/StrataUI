@@ -96,12 +96,14 @@ public enum TepScaffolder {
                         .product(name: "TepUI", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
                         .product(name: "TepCombine", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
                         .product(name: "TepSwiftData", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
+                        .product(name: "TepUniformTypeIdentifiers", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
                     ],
                     swiftSettings: [
                         .unsafeFlags(
                             [
                                 "-module-alias", "SwiftUI=TepUI", "-module-alias", "Combine=TepCombine",
                                 "-module-alias", "SwiftData=TepSwiftData",
+                                "-module-alias", "UniformTypeIdentifiers=TepUniformTypeIdentifiers",
                                 // On Apple platforms, files that import only Foundation can use these too.
                                 "-Xfrontend", "-import-module", "-Xfrontend", "Observation",
                                 "-Xfrontend", "-import-module", "-Xfrontend", "FoundationNetworking",

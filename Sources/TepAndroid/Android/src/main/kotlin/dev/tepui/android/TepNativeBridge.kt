@@ -28,6 +28,8 @@ interface TepEventBridge {
     fun onMagnification(handle: Long, phase: String, scale: Double) {}
     fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {}
     fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
+    /** The answer to a [TepFileRequest]; without files or an error, the person cancelled. */
+    fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String? = null) {}
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
 
@@ -353,6 +355,15 @@ class TepJniBridge(
 
     override fun onLongPress(handle: Long) {
         sendEvent(JSONObject().put("type", "longPress").put("handle", handle))
+    }
+
+    override fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String?) {
+        val event = JSONObject().put("type", "filesChosen").put("handle", id)
+        if (error != null) event.put("textValue", error)
+        if (files.isNotEmpty()) {
+            event.put("files", JSONArray(files.map { JSONObject().put("path", it.path).put("uri", it.uri) }))
+        }
+        sendEvent(event)
     }
 
     override fun onKeyPress(handle: Long, key: String, modifiers: Int) {

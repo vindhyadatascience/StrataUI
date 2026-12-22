@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What device_test.py drives. Each `Text` that it reads is "name value".
 public struct ContentView: View {
@@ -7,6 +8,9 @@ public struct ContentView: View {
     @State private var task = "waiting"
     @State private var showsSheet = false
     @State private var isOn = false
+    @State private var exports = false
+    @State private var imports = false
+    @State private var file = "none"
     @SceneStorage("scene") private var scene = 0
     @AppStorage("setting") private var setting = 0
     @AppStorage("group", store: UserDefaults(suiteName: "group.device.test")) private var group = 0
@@ -37,6 +41,9 @@ public struct ContentView: View {
                     Toggle("Switch", isOn: $isOn)
                     Text(verbatim: "hello \(name)")
                     TextField("Name", text: $name)
+                    Text(verbatim: "file \(file)")
+                    Button("Export") { exports = true }
+                    Button("Import") { imports = true }
                     Button("Sheet") { showsSheet = true }
                     NavigationLink("Next") { List(0..<200) { Text(verbatim: "row \($0)") } }
                 }
@@ -44,11 +51,33 @@ public struct ContentView: View {
             }
             .navigationTitle("Device test")
         }
+        .fileExporter(isPresented: $exports, document: Note(text: "from the app"), contentType: .plainText,
+                      defaultFilename: "tepui-device-test.txt") { result in
+            file = (try? result.get()) == nil ? "not saved" : "saved"
+        }
+        .fileImporter(isPresented: $imports, allowedContentTypes: [.plainText]) { result in
+            file = (try? String(contentsOf: result.get(), encoding: .utf8)) ?? "not read"
+        }
         .sheet(isPresented: $showsSheet) { Text(verbatim: "in the sheet") }
         .task {
             try? await Task.sleep(for: .milliseconds(200))
             task = await Task.detached { "done" }.value
         }
         .onChange(of: phase) { _, new in phases += " \(new)" }
+    }
+}
+
+struct Note: FileDocument {
+    static var readableContentTypes: [UTType] { [.plainText] }
+    var text: String
+
+    init(text: String) { self.text = text }
+
+    init(configuration: ReadConfiguration) throws {
+        text = String(decoding: configuration.file.regularFileContents ?? Data(), as: UTF8.self)
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
     }
 }

@@ -697,7 +697,7 @@ public final class GTK4FileDialogHandler: FileDialogHandler {
         } else {
             request.allowsMultipleSelection ? TEPUI_FILES_OPEN_MULTIPLE : TEPUI_FILES_OPEN
         }
-        let filter = Self.filter(for: types)
+        let filter = request.typeFilter
         tepui_gtk_file_dialog_show(
             parentWindow, kind, request.defaultFilename, filter.suffixes.joined(separator: "\n"),
             filter.mimeTypes.joined(separator: "\n"),
@@ -714,28 +714,6 @@ public final class GTK4FileDialogHandler: FileDialogHandler {
                 }
             },
             Unmanaged.passRetained(Answer(completion)).toOpaque())
-    }
-
-    /// Nothing when all files may be chosen.
-    static func filter(for types: [UTType]) -> (suffixes: [String], mimeTypes: [String]) {
-        var suffixes: [String] = []
-        var mimeTypes: [String] = []
-        for type in types {
-            let families: [String] = switch type.identifier {
-            case "public.image": ["image/*"]
-            case "public.text": ["text/*"]
-            case "public.audio": ["audio/*"]
-            case "public.movie", "public.video": ["video/*"]
-            case "public.audiovisual-content": ["audio/*", "video/*"]
-            default: []
-            }
-            mimeTypes += families
-            guard families.isEmpty else { continue }
-            if type.preferredMIMEType == nil, type.preferredFilenameExtension == nil { return ([], []) }
-            type.preferredMIMEType.map { mimeTypes.append($0) }
-            type.preferredFilenameExtension.map { suffixes.append($0) }
-        }
-        return (suffixes, mimeTypes)
     }
 }
 

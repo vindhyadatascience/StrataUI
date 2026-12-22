@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(UniformTypeIdentifiers)
+#if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(UniformTypeIdentifiers)
 import UniformTypeIdentifiers
 #else
 @_exported import TepUniformTypeIdentifiers
@@ -280,12 +280,12 @@ private struct _DocumentGroupHostView<Document>: View {
         session.document = document
         session.fileURL = url
         session.number += 1
-        session.savedData = new == nil ? nil : try? data(of: document, as: type(for: url), existing: nil)
+        session.savedData = new == nil ? nil : try? data(of: document, as: contentType(for: url), existing: nil)
     }
 
     private func afterSaving(_ next: @escaping @MainActor () -> Void) {
         guard new != nil, let document = session.document,
-              (try? data(of: document, as: type(for: session.fileURL), existing: nil)) != session.savedData
+              (try? data(of: document, as: contentType(for: session.fileURL), existing: nil)) != session.savedData
         else { return next() }
         session.next = next
         asksToSave = true
@@ -312,16 +312,23 @@ private struct _DocumentGroupHostView<Document>: View {
         guard new != nil, let document = session.document else { return }
         guard let dialogs else { return fail(FileDialogError.noHandlerConfigured) }
         do {
-            if !elsewhere, let url = session.fileURL, access.writable().contains(where: { type(for: url).conforms(to: $0) }) {
+            if !elsewhere, let url = session.fileURL, access.writable().contains(where: { contentType(for: url).conforms(to: $0) }) {
                 let existing = (try? Data(contentsOf: url)).map { FileWrapper(regularFileWithContents: $0) }
-                let data = try data(of: document, as: type(for: url), existing: existing)
-                let saved = try? self.data(of: document, as: type(for: url), existing: nil)
-                try dialogs.write(data, to: url)
-                session.savedData = saved
-                return next()
+                let data = try self.data(of: document, as: contentType(for: url), existing: existing)
+                let saved = try? self.data(of: document, as: contentType(for: url), existing: nil)
+                dialogs.write(data, to: url) { result in
+                    do {
+                        try result.get()
+                        session.savedData = saved
+                        next()
+                    } catch {
+                        fail(error)
+                    }
+                }
+                return
             }
             let type = access.writable().first ?? .data
-            let data = try data(of: document, as: type, existing: nil)
+            let data = try self.data(of: document, as: type, existing: nil)
             let request = FileDialogRequest(
                 mode: .save, allowedContentTypes: access.writable(),
                 defaultFilename: _suggestedFilename(session.fileURL?.deletingPathExtension().lastPathComponent, for: type))
@@ -342,7 +349,7 @@ private struct _DocumentGroupHostView<Document>: View {
     }
 
     /// The type to write a file as: its own if the document can be written so.
-    private func type(for url: URL?) -> UTType {
+    private func contentType(for url: URL?) -> UTType {
         let writable = access.writable()
         let own: UTType? = url.flatMap { UTType(filenameExtension: $0.pathExtension) }
         if let own, writable.contains(where: { own.conforms(to: $0) }) { return own }

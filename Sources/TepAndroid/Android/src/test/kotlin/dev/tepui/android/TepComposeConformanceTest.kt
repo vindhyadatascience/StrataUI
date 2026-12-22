@@ -47,6 +47,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -149,6 +151,12 @@ class TepComposeConformanceTest {
 
         override fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {
             sizeChanges += Triple(handle, widthDp, heightDp)
+        }
+
+        val chosenFiles = mutableListOf<Triple<Long, List<TepChosenFile>, String?>>()
+
+        override fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String?) {
+            chosenFiles += Triple(id, files, error)
         }
 
         override fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {
@@ -2054,6 +2062,77 @@ class TepComposeConformanceTest {
         }
         composeRule.waitForIdle()
         assertEquals("still scrolled, 40 lower", 40f, rowBounds(120).top.value - top, 3f)
+    }
+
+    @Test
+    fun filesAreOpenedSavedAndWrittenBack() {
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Files" } }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val activity = (composeRule as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>).activity
+        val shadow = org.robolectric.Shadows.shadowOf(activity)
+        val folder = java.io.File(activity.cacheDir, "theirs").apply { mkdirs() }
+        fun ask(request: String) = composeRule.runOnIdle {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "requestFiles", "files": $request } ] }""")
+        }
+        fun answer(asked: android.content.Intent, result: Int, data: android.content.Intent?) {
+            composeRule.runOnIdle { shadow.receiveResult(asked, result, data) }
+        }
+        fun chosen(count: Int): Triple<Long, List<TepChosenFile>, String?> {
+            composeRule.waitUntil(5000) { composeRule.waitForIdle(); bridge.chosenFiles.size == count }
+            return bridge.chosenFiles.last()
+        }
+
+        // Two files, of which the app gets copies.
+        val theirs = listOf("a.txt", "b.txt").map { name -> java.io.File(folder, name).apply { writeText("in $name") } }
+        ask("""{ "id": 1, "kind": "open", "mimeTypes": ["text/plain"], "suffixes": [], "allowsMultiple": true }""")
+        val open = shadow.nextStartedActivityForResult.intent
+        assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT, open.action)
+        assertEquals(listOf("text/plain"), open.getStringArrayExtra(android.content.Intent.EXTRA_MIME_TYPES)!!.toList())
+        assertTrue(open.getBooleanExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, false))
+        // One dialog at a time.
+        ask("""{ "id": 2, "kind": "open", "mimeTypes": [], "suffixes": [], "allowsMultiple": false }""")
+        assertEquals(2L, chosen(1).first)
+        assertNotNull(bridge.chosenFiles.last().third)
+        val clip = android.content.ClipData.newRawUri(null, android.net.Uri.fromFile(theirs[0]))
+        clip.addItem(android.content.ClipData.Item(android.net.Uri.fromFile(theirs[1])))
+        answer(open, android.app.Activity.RESULT_OK, android.content.Intent().apply { clipData = clip })
+        val opened = chosen(2)
+        assertEquals(1L to null, opened.first to opened.third)
+        assertEquals(listOf("in a.txt", "in b.txt"), opened.second.map { java.io.File(it.path).readText() })
+        assertFalse(opened.second.any { java.io.File(it.path) in theirs })
+
+        // A shorter text leaves nothing of the longer one.
+        java.io.File(opened.second[0].path).writeText("new")
+        ask("""{ "id": 3, "kind": "write", "mimeTypes": [], "suffixes": [], "allowsMultiple": false,
+            "path": "${opened.second[0].path}", "uri": "${opened.second[0].uri}" }""")
+        assertEquals(3L to null, chosen(3).let { it.first to it.third })
+        assertEquals("new", theirs[0].readText())
+
+        // Cancelled, with a type that Android doesn't know: all files show.
+        ask("""{ "id": 4, "kind": "open", "mimeTypes": ["text/plain"], "suffixes": ["tepuitest"], "allowsMultiple": false }""")
+        val any = shadow.nextStartedActivityForResult.intent
+        assertNull(any.getStringArrayExtra(android.content.Intent.EXTRA_MIME_TYPES))
+        answer(any, android.app.Activity.RESULT_CANCELED, null)
+        assertEquals(Triple(4L, emptyList<TepChosenFile>(), null), chosen(4))
+
+        val ours = java.io.File(activity.cacheDir, "ours/file").apply { parentFile!!.mkdirs(); writeText("saved") }
+        ask("""{ "id": 5, "kind": "save", "mimeTypes": ["text/plain"], "suffixes": ["txt"], "allowsMultiple": false,
+            "name": "Notes.txt", "path": "${ours.path}" }""")
+        val save = shadow.nextStartedActivityForResult.intent
+        assertEquals(android.content.Intent.ACTION_CREATE_DOCUMENT, save.action)
+        assertEquals("text/plain" to "Notes.txt", save.type to save.getStringExtra(android.content.Intent.EXTRA_TITLE))
+        val place = java.io.File(folder, "place.txt").apply { writeText("") }
+        answer(save, android.app.Activity.RESULT_OK, android.content.Intent().setData(android.net.Uri.fromFile(place)))
+        val saved = chosen(5)
+        assertEquals(5L to null, saved.first to saved.third)
+        assertEquals("saved", place.readText())
+        assertEquals("Notes.txt", java.io.File(saved.second.single().path).name)
+
+        ask("""{ "id": 6, "kind": "write", "mimeTypes": [], "suffixes": [], "allowsMultiple": false,
+            "path": "${ours.path}", "uri": "content://nobody/1" }""")
+        assertNotNull("a failure is told", chosen(6).third)
     }
 
     @Test

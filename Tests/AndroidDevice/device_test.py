@@ -16,6 +16,7 @@ os.makedirs(options.out, exist_ok=True)
 ADB = shutil.which("adb") or os.path.join(os.environ["ANDROID_HOME"], "platform-tools", "adb")
 PACKAGE = options.package
 failures = []
+SAVED = "/sdcard/Download/tepui-device-test.txt"
 
 
 def adb(*command, check=True, binary=False):
@@ -117,6 +118,19 @@ def run():
     expect("@State outlives rotation", "switch true")
     shell("settings put system user_rotation 0")
     time.sleep(2)
+
+    # The system's own dialogs, which start in Downloads or in the last folder used.
+    shell(f"rm -f {SAVED}")
+    tap("Export")
+    tap("(?i)save")
+    expect("fileExporter saves through the system's dialog", "file saved")
+    if (content := shell(f"cat {SAVED}", check=False)) != "from the app":
+        print(f"FAIL  the saved file has {content!r}", flush=True)
+        failures.append("saved file")
+    tap("Import")
+    tap(os.path.basename(SAVED))
+    expect("fileImporter reads what the person chose", "file from the app")
+    shell(f"rm -f {SAVED}")
 
     tap("Sheet")
     expect("a sheet opens", "in the sheet")

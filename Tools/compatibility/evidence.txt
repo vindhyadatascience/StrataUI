@@ -25,9 +25,9 @@ android works device: the app starts
 [DocumentGroup]
 shared works Opening a document reads the file, and saving writes it back
 shared works Unsaved changes are not lost by opening another file
-gap all shows one document at a time; closing the window doesn't ask to save (strata-s4u)
+gap all shows one document at a time; closing the window doesn't ask to save (strata-ogi)
 gap winui can't open or save, for lack of file dialogs (strata-33m)
-gap android can't open or save, for lack of file dialogs (strata-ujg)
+shared works Android: files are asked for
 gtk shown scenes.descriptors-and-media
 winui shown scenes: conformance-aux
 [Window]
@@ -396,7 +396,10 @@ shared works .fileImporter and .fileExporter invoke
 shared works An importer can take several files
 gtk works test: GTK4: a file dialog offers the allowed types
 gap winui always fails, for lack of file dialogs (strata-33m)
-gap android always fails, for lack of file dialogs (strata-ujg)
+android works device: fileExporter saves through the system's dialog
+android works device: fileImporter reads what the person chose
+android works test: filesAreOpenedSavedAndWrittenBack
+gap android can't choose a folder (strata-05p)
 [ShareLink]
 shared shown PasteButton, TepClipboard, Gauge, ShareLink
 [@Environment(\.dismiss)]

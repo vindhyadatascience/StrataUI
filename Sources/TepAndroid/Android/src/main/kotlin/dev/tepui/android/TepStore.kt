@@ -272,6 +272,10 @@ class TepStore {
                 waiting.forEach(value)
             }
         }
+
+    /** The file dialog that is open. Here, as the activity may be made anew behind it. */
+    internal var openFileDialog: TepFileRequest? = null
+
     private val waitingCommands = mutableListOf<TepHostCommand>()
 
     private fun send(command: TepHostCommand) {
@@ -330,6 +334,8 @@ class TepStore {
                 }
                 "openURL" -> send(TepHostCommand.OpenUrl(item.getString("text")))
                 "sceneState" -> sceneState = item.getString("text").ifEmpty { null }
+                "requestFiles" -> send(TepHostCommand.RequestFiles(TepFileRequest(item.getJSONObject("files"))))
+
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text")))
                 "setRoot" -> {
                     rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
@@ -618,6 +624,7 @@ class TepStore {
         )
     }
 
-    private fun JSONObject.optStringOrNull(key: String): String? =
-        if (has(key) && !isNull(key)) optString(key) else null
 }
+
+internal fun JSONObject.optStringOrNull(key: String): String? =
+    if (has(key) && !isNull(key)) optString(key) else null

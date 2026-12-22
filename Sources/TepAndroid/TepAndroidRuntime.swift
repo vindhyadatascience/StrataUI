@@ -41,6 +41,9 @@ public final class TepAndroidSessionRegistry {
         var environment = environment
         if connectsToSystem {
             environment.clipboard = PasteboardClipboard()
+            let dialogs = AndroidFileDialogs(backend: backend)
+            backend.fileDialogs = dialogs
+            environment.fileDialogHandler = dialogs
             // The activity reports each phase, from when it shows.
             environment.scenePhase = .inactive
         }
@@ -96,6 +99,11 @@ public final class TepAndroidSessionRegistry {
             return false
         }
         return true
+    }
+
+    /// Has the host fetch what was asked of it, unless it is about to anyway.
+    func wakeHostsIfIdle() {
+        if activeID == nil { wakeHosts() }
     }
 
     /// Runs `body` as something that happens in one window.

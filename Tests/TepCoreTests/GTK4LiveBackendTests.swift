@@ -3435,8 +3435,6 @@ struct GTK4LiveBackendTests {
     func fileDialogs() throws {
         guard GTK4AdwaitaBackend(enableLiveDisplay: true).isLiveDisplayActive else { return }
         func pump(_ rounds: Int) { for _ in 0..<rounds { tepui_harness_pump(1); usleep(5_000) } }
-        #expect(GTK4FileDialogHandler.filter(for: [.png, .image]) == (["png"], ["image/png", "image/*"]))
-        #expect(GTK4FileDialogHandler.filter(for: [.png, .data]) == ([], []))
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-\(UUID().uuidString).txt")
         try Data("Hello".utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }

@@ -85,6 +85,39 @@ public struct FileDialogRequest: Equatable, Sendable {
     }
 }
 
+/// Which files a dialog offers. All of them, if everything is empty.
+public struct FileTypeFilter: Equatable, Sendable {
+    public var mimeTypes: [String] = []
+    public var suffixes: [String] = []
+    public var suffixesWithoutMIMEType: [String] = []
+}
+
+public extension FileDialogRequest {
+    var typeFilter: FileTypeFilter {
+        var filter = FileTypeFilter()
+        for type in allowedContentTypes {
+            let families: [String] = switch type.identifier {
+            case "public.image": ["image/*"]
+            case "public.text": ["text/*"]
+            case "public.audio": ["audio/*"]
+            case "public.movie", "public.video": ["video/*"]
+            case "public.audiovisual-content": ["audio/*", "video/*"]
+            default: []
+            }
+            filter.mimeTypes += families
+            guard families.isEmpty else { continue }
+            if let mimeType = type.preferredMIMEType { filter.mimeTypes.append(mimeType) }
+            if let suffix = type.preferredFilenameExtension {
+                filter.suffixes.append(suffix)
+                if type.preferredMIMEType == nil { filter.suffixesWithoutMIMEType.append(suffix) }
+            } else if type.preferredMIMEType == nil {
+                return FileTypeFilter() // Such as .data: no way to tell.
+            }
+        }
+        return filter
+    }
+}
+
 public enum FileDialogError: Error, Equatable, Sendable {
     case cancelled
     case noHandlerConfigured
@@ -101,7 +134,7 @@ public protocol FileDialogHandler: AnyObject {
     /// Asks where to save, and saves there.
     func save(_ data: Data, _ request: FileDialogRequest, completion: @escaping @MainActor (Result<URL, any Error>) -> Void)
     /// Saves to a place that a dialog gave earlier.
-    func write(_ data: Data, to url: URL) throws
+    func write(_ data: Data, to url: URL, completion: @escaping @MainActor (Result<Void, any Error>) -> Void)
 }
 
 public extension FileDialogHandler {
@@ -115,16 +148,17 @@ public extension FileDialogHandler {
 
     func save(_ data: Data, _ request: FileDialogRequest, completion: @escaping @MainActor (Result<URL, any Error>) -> Void) {
         present(request) { result in
-            completion(Result {
-                guard let url = try result.get().first else { throw FileDialogError.cancelled }
-                try self.write(data, to: url)
-                return url
-            })
+            switch result {
+            case .failure(let error): completion(.failure(error))
+            case .success(let urls):
+                guard let url = urls.first else { return completion(.failure(FileDialogError.cancelled)) }
+                self.write(data, to: url) { completion($0.map { url }) }
+            }
         }
     }
 
-    func write(_ data: Data, to url: URL) throws {
-        try data.write(to: url, options: .atomic)
+    func write(_ data: Data, to url: URL, completion: @escaping @MainActor (Result<Void, any Error>) -> Void) {
+        completion(Result { try data.write(to: url, options: .atomic) })
     }
 }
 

@@ -78,6 +78,53 @@ struct LinksAndWireTests {
         #expect(registry.session(id: second)?.backend.hasPendingMutations == false)
     }
 
+    @Test("Android: files are asked for, and saving again goes back to where they came from")
+    func androidFiles() throws {
+        let backend = ComposeBackend()
+        let dialogs = AndroidFileDialogs(backend: backend)
+        backend.fileDialogs = dialogs
+        func asked() throws -> WireFileRequest {
+            let batch = try JSONDecoder().decode(WireMutationBatch.self, from: backend.drainEncodedBatchJSON())
+            #expect(batch.mutations.map(\.op) == ["requestFiles"])
+            return try #require(batch.mutations.first?.files)
+        }
+        func answer(_ json: String) throws { try backend.applyInboundEventJSON(Data(json.utf8)) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let copy = folder.appendingPathComponent("a.txt")
+
+        var opened: [Result<[URL], any Error>] = []
+        dialogs.present(FileDialogRequest(mode: .open, allowedContentTypes: [.plainText, .image], allowsMultipleSelection: true)) {
+            opened.append($0)
+        }
+        let open = try asked()
+        #expect(open.kind == .open && open.allowsMultiple && open.mimeTypes == ["text/plain", "image/*"])
+        try answer(#"{"type":"filesChosen","handle":\#(open.id),"files":[{"path":"\#(copy.path)","uri":"content://a/1"}]}"#)
+        try answer(#"{"type":"filesChosen","handle":\#(open.id)}"#)
+        #expect(opened.count == 1)
+        #expect(try opened[0].get().map(\.path) == [copy.path])
+
+        var written: [Result<Void, any Error>] = []
+        dialogs.write(Data("new".utf8), to: copy) { written.append($0) }
+        let write = try asked()
+        #expect(write.kind == .write && write.path == copy.path && write.uri == "content://a/1")
+        #expect(try String(contentsOf: copy, encoding: .utf8) == "new")
+        #expect(written.isEmpty, "not before it is there")
+        try answer(#"{"type":"filesChosen","handle":\#(write.id),"textValue":"No space"}"#)
+        #expect(throws: (any Error).self) { try written[0].get() }
+
+        var saved: [Result<URL, any Error>] = []
+        dialogs.save(Data("x".utf8), FileDialogRequest(mode: .save, allowedContentTypes: [.json], defaultFilename: "D.json")) {
+            saved.append($0)
+        }
+        let save = try asked()
+        #expect(save.kind == .save && save.name == "D.json" && save.mimeTypes == ["application/json"])
+        #expect(try String(contentsOfFile: #require(save.path), encoding: .utf8) == "x")
+        try answer(#"{"type":"filesChosen","handle":\#(save.id)}"#)
+        #expect(throws: FileDialogError.cancelled) { try saved[0].get() }
+    }
+
     @Test("A number that is not finite loses that number, not the batch")
     func notFinite() throws {
         let backend = ComposeBackend()
