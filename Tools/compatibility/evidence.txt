@@ -301,6 +301,7 @@ gtk works test: Live GTK4 drop-in runtime: App.main()
 [NavigationStack]
 shared works NavigationStack(path:) supports value NavigationLink
 gtk works nav.push
+gtk works test: GTK4: a page is still scrolled when coming back to it
 winui works navigation: nav.push: the title should change
 android works device: Back leaves the list
 android works test: aPageIsStillScrolledWhenComingBackToIt
@@ -313,6 +314,7 @@ android works test: backClosesTheSidebarBeforeAnythingElse
 [NavigationLink]
 shared works Unmanaged NavigationStack pushes NavigationLink
 gtk works nav.push
+gtk works test: GTK4: a page is still scrolled when coming back to it
 winui works navigation: Message: Hello
 android works device: a link opens a list
 [NavigationPath]

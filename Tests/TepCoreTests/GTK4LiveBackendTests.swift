@@ -3041,6 +3041,61 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a page is still scrolled when coming back to it", arguments: [false, true])
+    func pageKeepsItsPlace(isList: Bool) async throws {
+        final class Model: ObservableObject { @Published var path: [Int] = [] }
+        struct Screen: View {
+            @ObservedObject var model: Model
+            let isList: Bool
+            var body: some View {
+                NavigationStack(path: $model.path) {
+                    Group {
+                        if isList {
+                            List(0..<60, id: \.self) { row($0) }
+                        } else {
+                            ScrollView { VStack { ForEach(0..<60, id: \.self) { row($0) } } }
+                        }
+                    }
+                    .navigationDestination(for: Int.self) { Text(verbatim: "Page \($0)") }
+                }
+            }
+            func row(_ index: Int) -> some View { Text(verbatim: "row \(index)").frame(height: 40) }
+        }
+        let model = Model()
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Screen(model: model, isList: isList))
+        func find(_ node: ViewNode?, _ isWanted: @escaping (WidgetDescriptor) -> Bool) -> WidgetHandle? {
+            guard let node else { return nil }
+            if let own = node.lastDescriptor, isWanted(own) { return node.widgetHandle }
+            return node.children.lazy.compactMap { find($0, isWanted) }.first
+        }
+        let scroller = try #require(find(reconciler.rootNode) { $0.kind == (isList ? .list : .scrollView) })
+        let row = try #require(find(reconciler.rootNode) { $0.properties.text == "row 30" })
+        @MainActor func settle() async {
+            for _ in 0..<20 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        await backend.withLiveTestWindow(width: 400, height: 400) {
+            await settle()
+            let start = backend.livePick(centerOf: row, in: scroller).point.y
+            backend.scrollLive(scroller, to: 900)
+            await settle()
+            let scrolled = backend.livePick(centerOf: row, in: scroller).point.y
+            #expect(scrolled < start - 800)
+            model.path = [1]
+            await settle()
+            model.path = []
+            await settle()
+            #expect(abs(backend.livePick(centerOf: row, in: scroller).point.y - scrolled) < 2)
+        }
+    }
+
     @Test("GTK4: a long table loads its rows as it scrolls, and the arrow keys take it along")
     func longTable() async throws {
         struct Item: Identifiable { let id: Int; var name: String { "Row \(id)" } }
