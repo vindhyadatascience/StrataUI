@@ -69,6 +69,7 @@ public func tepui_demo_create_android_session() -> UInt64 {
 /// onTapGesture, and Menu, which previously fell back to an empty Grid on Windows.
 public struct TepLayoutDemoView: View {
     @State private var taps = 0
+    @State private var name = ""
 
     public init() {}
 
@@ -92,6 +93,26 @@ public struct TepLayoutDemoView: View {
             Menu("Actions") {
                 Button("Add 10") { taps += 10 }
                 Button("Reset") { taps = 0 }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                // layout.frame.stack-position
+                Color.gray.frame(height: 1)
+                VStack {
+                    Text("Held in the middle")
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                Color.gray.frame(height: 1)
+                HStack {
+                    Text("Held at the end")
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                // layout.frame.capped-fill
+                TextField("Capped field", text: $name)
+                    .frame(maxWidth: 200)
+                TextField("Boxed field", text: $name)
+                    .frame(maxWidth: 200)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .padding(16)
@@ -1663,6 +1684,12 @@ public struct TepDrawingDemoView: View {
                     let rect = CGRect(x: 4, y: 4, width: max(10, size.width - 8), height: max(10, size.height - 8))
                     context.fill(Path(roundedRect: rect, cornerRadius: 8), with: .color(.blue))
                     context.stroke(Path(ellipseIn: rect.insetBy(dx: 8, dy: 8)), with: .color(.white), lineWidth: 2)
+                    var peak = Path()
+                    peak.move(to: LayoutPoint(x: 70, y: 44))
+                    peak.addLine(to: LayoutPoint(x: 90, y: 16))
+                    peak.addQuadCurve(to: LayoutPoint(x: 110, y: 44), control: LayoutPoint(x: 110, y: 24))
+                    peak.closeSubpath()
+                    context.fill(peak, with: .color(.orange))
                 }
                 .frame(width: 180, height: 60)
 

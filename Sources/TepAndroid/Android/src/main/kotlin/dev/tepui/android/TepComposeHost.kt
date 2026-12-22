@@ -4780,7 +4780,7 @@ internal fun computeLazyGridColumnCount(
 ): Int {
     if (specs.isEmpty()) return (fallbackCount ?: 2).coerceAtLeast(1)
     if (specs.size == 1 && specs[0].startsWith("adaptive:")) {
-        val minWidth = specs[0].split(":").getOrNull(1)?.toFloatOrNull() ?: 80f
+        val minWidth = specs[0].substringBefore("@").split(":").getOrNull(1)?.toFloatOrNull() ?: 80f
         if (availableWidthDp.isFinite() && availableWidthDp > 0f && minWidth > 0f) {
             return ((availableWidthDp + spacingDp) / (minWidth + spacingDp)).toInt().coerceAtLeast(1)
         }
@@ -4789,6 +4789,7 @@ internal fun computeLazyGridColumnCount(
 }
 
 internal fun resolveNavigationTitle(node: TepWidgetNode, store: TepStore, maxDepth: Int = 12): String? {
+    if (node.opacity <= 0.001f) return null
     if (!node.navigationTitle.isNullOrEmpty()) return node.navigationTitle
     if (maxDepth <= 0) return null
     val presentationKinds = setOf("sheet", "popover", "alert", "confirmationDialog", "contextMenu")
@@ -4799,6 +4800,7 @@ internal fun resolveNavigationTitle(node: TepWidgetNode, store: TepStore, maxDep
     }
     for (childHandle in childrenToCheck) {
         val child = store.nodes[childHandle] ?: continue
+        if (child.opacity <= 0.001f) continue
         if (!child.navigationTitle.isNullOrEmpty()) return child.navigationTitle
         if (child.kind in setOf("toolbar", "searchBar", "group", "vStack", "zStack") || child.kind in presentationKinds) {
             val nested = resolveNavigationTitle(child, store, maxDepth - 1)
