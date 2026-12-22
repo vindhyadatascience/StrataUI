@@ -11,6 +11,7 @@ public enum ComposeMutation: Equatable, Sendable {
     case destroy(handle: WidgetHandle)
     case setChildren(parent: WidgetHandle, children: [WidgetHandle])
     case setRoot(handle: WidgetHandle?)
+    case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
 }
 
 /// Native Android Jetpack Compose (Material 3) backend driven from compiled Swift 6
@@ -157,6 +158,10 @@ public final class ComposeBackend: TepBackend {
     public func setRoot(_ handle: WidgetHandle?) {
         rootHandle = handle
         pendingMutations.append(.setRoot(handle: handle))
+    }
+
+    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {
+        pendingMutations.append(.scrollIntoView(handle: handle, anchor: anchor))
     }
 
     public func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {

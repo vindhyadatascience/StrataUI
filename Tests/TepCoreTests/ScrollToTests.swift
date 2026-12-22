@@ -78,6 +78,24 @@ final class ScrollToTests {
         #expect(scrolledTo(backend) == ["end"])
     }
 
+    @Test("The edges of a list are its first and last rows")
+    func edges() throws {
+        struct Edges: View {
+            @TepCore.State private var position = TepCore.ScrollPosition()
+            @TepCore.State private var edge = Edge.bottom
+            var body: some View {
+                TepCore.Button("go") { position.scrollTo(edge: edge); edge = .top }
+                TepCore.List { TepCore.ForEach(0..<5, id: \.self) { TepCore.Text("row \($0)") } }
+                    .scrollPosition($position)
+            }
+        }
+        let backend = mount(Edges())
+        try tap(backend)
+        try tap(backend)
+        #expect(scrolledTo(backend) == ["row 4", "row 0"])
+        #expect(backend.scrolls.map(\.anchor) == [.bottom, .top])
+    }
+
     @Test("scrollPosition scrolls when the app sets it, also twice to the same place")
     func position() throws {
         struct Positioned: View {

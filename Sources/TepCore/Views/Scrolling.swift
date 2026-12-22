@@ -28,13 +28,13 @@ extension ViewNode {
         return nil
     }
 
-    /// The content of the first scrolling widget at or below this node.
-    var scrollContentHandle: WidgetHandle? {
+    /// What is at the start or end of the first scrolling widget at or below this node.
+    func scrollContentHandle(atEnd: Bool) -> WidgetHandle? {
         if let kind = lastDescriptor?.kind, [.scrollView, .list, .form].contains(kind) {
-            return lastAttachedChildHandles.first
+            return atEnd ? lastAttachedChildHandles.last : lastAttachedChildHandles.first
         }
         for child in presentedChildren ?? children {
-            if let found = child.scrollContentHandle { return found }
+            if let found = child.scrollContentHandle(atEnd: atEnd) { return found }
         }
         return nil
     }

@@ -21,20 +21,25 @@ import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,15 +53,14 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.mimeTypes
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -94,11 +98,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -112,7 +115,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -121,22 +123,26 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val LocalTepWindowWidthDp = compositionLocalOf { 360.dp }
 private val LocalTepTextInputFocused = compositionLocalOf<MutableState<Boolean>> {
@@ -148,6 +154,9 @@ private val LocalTepInHorizontalRow = compositionLocalOf { false }
 private val LocalTepInList = compositionLocalOf { false }
 private val LocalTepInVerticalScroll = compositionLocalOf { false }
 private val LocalTepInModal = compositionLocalOf { false }
+
+/** The size of what shows of the closest scrolling container. */
+private val LocalTepScrollViewport = compositionLocalOf<MutableState<IntSize>?> { null }
 private val LocalTepSuppressedOffsetHandles = compositionLocalOf<Set<Long>> { emptySet() }
 
 /**
@@ -263,6 +272,69 @@ fun TepComposeHost(
     }
 }
 
+/** Scrolls the containers around this widget to it when Swift asks for that. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.tepScrollTarget(node: TepWidgetNode, store: TepStore): Modifier {
+    val request = node.scrollRequest ?: return this
+    val requester = remember { BringIntoViewRequester() }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val viewport = LocalTepScrollViewport.current
+    LaunchedEffect(request.id) {
+        // The widget may be new: wait for its layout.
+        withFrameNanos { }
+        withFrameNanos { }
+        if (!store.takeScroll(request)) return@LaunchedEffect
+        val page = viewport?.value
+        if (request.anchorX == null || request.anchorY == null || page == null) {
+            requester.bringIntoView()
+        } else {
+            // Showing a whole page around the widget puts it where the anchor says.
+            requester.bringIntoView(
+                Rect(
+                    Offset((size.width - page.width) * request.anchorX, (size.height - page.height) * request.anchorY),
+                    Size(page.width.toFloat(), page.height.toFloat()),
+                ),
+            )
+        }
+    }
+    return this.bringIntoViewRequester(requester).onSizeChanged { size = it }
+}
+
+/** Scrolls a list to one of its rows, or to the row around the widget, which then does the rest. */
+@Composable
+private fun TepRevealRow(listState: LazyListState, node: TepWidgetNode, store: TepStore) {
+    val (target, request) = store.scrollTarget ?: return
+    LaunchedEffect(request.id) {
+        val index = node.children.indexOfFirst { store.contains(it, target) }
+        if (index < 0) return@LaunchedEffect
+        fun row() = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        val isRow = node.children[index] == target && store.takeScroll(request)
+        val wasComposed = row() != null
+        if (wasComposed && !isRow) return@LaunchedEffect
+        val isBelow = index > (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1)
+        if (!wasComposed) {
+            // The list may not have been laid out with a row from this same batch yet.
+            withFrameNanos { }
+            listState.scrollToItem(index)
+        }
+        val row = row() ?: return@LaunchedEffect
+        val info = listState.layoutInfo
+        val start = row.offset - info.viewportStartOffset
+        val spare = info.viewportEndOffset - info.viewportStartOffset - row.size
+        val anchor = request.anchorY.takeIf { isRow } ?: if (!wasComposed && isBelow) 1f else null
+        val distance = when {
+            anchor != null -> start - spare * anchor
+            start < 0 || spare < 0 -> start.toFloat()
+            start > spare -> (start - spare).toFloat()
+            else -> 0f
+        }
+        if (wasComposed) listState.animateScrollBy(distance) else listState.scrollBy(distance)
+    }
+}
+
+
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun TepRenderNode(
@@ -300,6 +372,7 @@ private fun TepRenderNode(
         skipBoxShadow = usesTextGlyphShadow,
         skipOffset = skipOffset,
     )
+    baseModifier = baseModifier.tepScrollTarget(node, store)
     val context = LocalContext.current
     val hoverSource = remember(handle) { MutableInteractionSource() }
     val isHovered by hoverSource.collectIsHoveredAsState()
@@ -1705,7 +1778,11 @@ private fun TepRenderNode(
             }
         }
 
-        "scrollView" -> when (node.scrollAxes) {
+        "scrollView" -> {
+            val viewport = remember { mutableStateOf(IntSize.Zero) }
+            baseModifier = baseModifier.onSizeChanged { viewport.value = it }
+            CompositionLocalProvider(LocalTepScrollViewport provides viewport) {
+            when (node.scrollAxes) {
             "horizontal" -> {
                 val hScroll = rememberScrollState()
                 Box(modifier = baseModifier) {
@@ -1763,19 +1840,24 @@ private fun TepRenderNode(
                 }
             }
         }
+            }
+        }
 
         "list" -> {
             val isInsetCard = node.listStyle in setOf("inset", "insetGrouped", "grouped")
             val listState = rememberLazyListState()
+            val viewport = remember { mutableStateOf(IntSize.Zero) }
+            TepRevealRow(listState, node, store)
             val listContent: @Composable (Modifier) -> Unit = { listMod ->
                 CompositionLocalProvider(
+                    LocalTepScrollViewport provides viewport,
                     LocalTepInList provides true,
                     LocalTepInVerticalScroll provides true,
                 ) {
                 Box(modifier = listMod.fillMaxWidth()) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().onSizeChanged { viewport.value = it },
                         verticalArrangement = Arrangement.spacedBy(if (isInsetCard) 0.dp else 4.dp),
                     ) {
                         itemsIndexed(node.children, key = { _, id -> id }) { rowIdx, child ->

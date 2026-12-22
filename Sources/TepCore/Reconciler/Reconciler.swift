@@ -216,7 +216,7 @@ public final class Reconciler {
                 guard let handle = target?.collectWidgetHandles().first else { continue }
                 backend.scrollIntoView(handle, anchor: request.anchor)
             case .edge(let edge):
-                guard let content = node.scrollContentHandle else { continue }
+                guard let content = node.scrollContentHandle(atEnd: edge == .bottom || edge == .trailing) else { continue }
                 let anchor: UnitPoint = switch edge {
                 case .top: .top
                 case .bottom: .bottom

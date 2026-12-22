@@ -1,5 +1,8 @@
 package dev.tepui.android
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -1518,5 +1521,76 @@ class TepComposeConformanceTest {
             "Trailing overlay badge must stay near trailing edge, got badgeRight=${badgeBounds.right.value} rootRight=${rootBounds.right.value}",
             badgeBounds.left.value > primaryBounds.left.value,
         )
+    }
+
+    // MARK: - scrollTo
+
+    /** 60 rows in a 400dp tall window; in the scroll view they are 40dp each, with 36dp of text. */
+    private fun scrollFixture(kind: String): TepStore {
+        val store = TepStore()
+        val rows = (100L until 160L).toList()
+        val content = if (kind == "list") rows else listOf(2L)
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "$kind", "scrollAxes": "vertical" } },
+              { "op": "create", "handle": 2, "widget": { "kind": "vStack", "spacing": 0.0 } },
+              ${rows.joinToString(",") { """{ "op": "create", "handle": $it, "widget": { "kind": "text", "text": "row $it", "height": 40.0 } }""" }},
+              { "op": "setChildren", "handle": 2, "children": [${if (kind == "list") "" else rows.joinToString()}] },
+              { "op": "setChildren", "handle": 1, "children": [${content.joinToString()}] },
+              { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent {
+            Box(Modifier.size(300.dp, 400.dp)) { TepComposeHost(store = store, bridge = RecordingBridge()) }
+        }
+        composeRule.waitForIdle()
+        return store
+    }
+
+    private fun TepStore.scrollTo(handle: Long, anchorY: Double? = null, before: String = "") {
+        val anchor = anchorY?.let { """, "anchorX": 0.5, "anchorY": $it""" } ?: ""
+        composeRule.runOnIdle {
+            applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [ $before { "op": "scrollIntoView", "handle": $handle$anchor } ] }""",
+            )
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun rowBounds(handle: Long) = composeRule.onNodeWithText("row $handle").getUnclippedBoundsInRoot()
+
+    @Test
+    fun scrollViewScrollsToAnchorsAndAsLittleAsItTakes() {
+        val store = scrollFixture("scrollView")
+        store.scrollTo(130, 0.0)
+        assertEquals(0f, rowBounds(130).top.value, 2.5f)
+        store.scrollTo(131)
+        assertEquals("already visible", 0f, rowBounds(130).top.value, 2.5f)
+        store.scrollTo(130, 1.0)
+        assertEquals(400f, rowBounds(130).bottom.value, 2.5f)
+        store.scrollTo(110)
+        assertEquals(0f, rowBounds(110).top.value, 2.5f)
+        // A row made in the same batch.
+        store.scrollTo(
+            500, 1.0,
+            """{ "op": "create", "handle": 500, "widget": { "kind": "text", "text": "row 500", "height": 40.0 } },
+               { "op": "setChildren", "handle": 2, "children": [${(100L until 160L).joinToString()}, 500] },""",
+        )
+        assertEquals(400f, rowBounds(500).bottom.value, 2.5f)
+    }
+
+    @Test
+    fun listComposesAndShowsFarRows() {
+        val store = scrollFixture("list")
+        composeRule.onNodeWithText("row 150").assertDoesNotExist()
+        store.scrollTo(150)
+        assertTrue(rowBounds(150).top.value >= 0f && rowBounds(150).bottom.value <= 401f)
+        assertTrue("came in from below", rowBounds(150).top.value > 200f)
+        store.scrollTo(120, 0.5)
+        val middle = (rowBounds(120).top.value + rowBounds(120).bottom.value) / 2
+        assertEquals(200f, middle, 2f)
+        store.scrollTo(100, 0.0)
+        assertTrue(rowBounds(100).top.value >= 0f)
+        store.scrollTo(159, 1.0)
+        assertTrue(rowBounds(159).bottom.value <= 401f)
     }
 }
