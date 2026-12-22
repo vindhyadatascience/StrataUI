@@ -30,6 +30,22 @@ public enum TepPackageFormat: String, CaseIterable, Equatable, Hashable, Sendabl
     }
 }
 
+/// How a release build for Android is signed. The passwords come from `TEPUI_KEYSTORE_PASSWORD` and
+/// `TEPUI_KEY_PASSWORD`, so that they are in no command line.
+public enum TepAndroidSigning: Equatable, Sendable {
+    /// With the key every Android SDK has, which devices accept but stores do not.
+    case debug
+    case keystore(path: String, alias: String)
+
+    var gradleArguments: [String] {
+        switch self {
+        case .debug: ["-Ptepui.debugSigned=true"]
+        case .keystore(let path, let alias):
+            ["-Ptepui.keystore=\(URL(fileURLWithPath: path).standardizedFileURL.path)", "-Ptepui.keyAlias=\(alias)"]
+        }
+    }
+}
+
 public struct TepPackageOptions: Equatable, Sendable {
     public var targetOS: TepTargetOS
     public var arch: TepArch
@@ -53,6 +69,7 @@ public struct TepPackageOptions: Equatable, Sendable {
     public var windowsSignPassword: String?
     public var windowsTimestampURL: String
     public var prebuiltSwiftDLL: String?
+    public var androidSigning: TepAndroidSigning?
     public var dryRun: Bool
 
     public init(
@@ -78,6 +95,7 @@ public struct TepPackageOptions: Equatable, Sendable {
         windowsSignPassword: String? = nil,
         windowsTimestampURL: String = "http://timestamp.digicert.com",
         prebuiltSwiftDLL: String? = nil,
+        androidSigning: TepAndroidSigning? = nil,
         dryRun: Bool = false
     ) {
         self.targetOS = targetOS
@@ -102,6 +120,7 @@ public struct TepPackageOptions: Equatable, Sendable {
         self.windowsSignPassword = windowsSignPassword
         self.windowsTimestampURL = windowsTimestampURL
         self.prebuiltSwiftDLL = prebuiltSwiftDLL
+        self.androidSigning = androidSigning
         self.dryRun = dryRun
     }
 }
@@ -434,7 +453,7 @@ public enum TepPackagePlanner {
             artifactRelPath = "app/build/outputs/bundle/debug/app-debug.aab"
         case (_, true):
             gradleTask = "assembleRelease"
-            artifactRelPath = "app/build/outputs/apk/release/app-release-unsigned.apk"
+            artifactRelPath = "app/build/outputs/apk/release/app-release\(options.androidSigning == nil ? "-unsigned" : "").apk"
         case (_, false):
             gradleTask = "assembleDebug"
             artifactRelPath = "app/build/outputs/apk/debug/app-debug.apk"
@@ -448,8 +467,8 @@ public enum TepPackagePlanner {
             executable: TepAndroidProject.gradleExecutable(for: projectDir),
             arguments: [
                 "--no-daemon", "--console=plain", "-p", projectDir, "-PtepuiAbis=\(abiList)",
-                "-PtepuiCheckout=\(checkout)", gradleTask,
-            ],
+                "-PtepuiCheckout=\(checkout)",
+            ] + (isRelease ? options.androidSigning?.gradleArguments ?? [] : []) + [gradleTask],
             description: "Assemble Android \(options.format.rawValue.uppercased()) via Gradle (\(gradleTask))"
         ))
 

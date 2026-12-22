@@ -294,5 +294,14 @@ jobs:
           TEPUI="$(swift build --show-bin-path)/tepui"
           "$TEPUI" init "Starter App" --dir "$RUNNER_TEMP/StarterApp" --tepui-path "$PWD"
           cd "$RUNNER_TEMP/StarterApp"
-          "$TEPUI" package --target android
-          unzip -l dist/*.apk | grep -q 'lib/arm64-v8a/libStarterAppBridge.so'
+          # As for a package that had no Android app, signed with a key of its own.
+          rm -r Android
+          "$TEPUI" add android --app-name "Starter & App"
+          export TEPUI_KEYSTORE_PASSWORD=ci-only-password
+          keytool -genkeypair -keystore ci.jks -storepass "$TEPUI_KEYSTORE_PASSWORD" -alias upload \
+            -keyalg RSA -validity 2 -dname CN=CI
+          "$TEPUI" package --target android --keystore ci.jks
+          unzip -l dist/*.apk > apk.txt
+          grep -q 'lib/arm64-v8a/libStarterAppBridge.so' apk.txt
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)" verify --print-certs dist/*.apk | tee certs.txt
+          grep -q 'CN=CI' certs.txt

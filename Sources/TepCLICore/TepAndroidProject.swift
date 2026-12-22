@@ -159,7 +159,10 @@ public struct TepAndroidProject: Equatable, Sendable {
         }.joined(separator: ".")
     }
 
-    static func files(name: String, bundleID: String, root: String, tepuiPath: String?) -> [TepPackageFileWrite] {
+    /// The project's files, for an app that loads `product`.
+    static func files(
+        name: String, product: String, bundleID: String, root: String, tepuiPath: String?, hasIcon: Bool = false
+    ) -> [TepPackageFileWrite] {
         let id = applicationID(from: bundleID)
         let local = tepuiPath.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
         let candidates = (local.map { ["\"\($0)\""] } ?? []) + ["\"../.build/checkouts/TepUI\""]
@@ -213,8 +216,22 @@ public struct TepAndroidProject: Equatable, Sendable {
                 }
             }
 
+            // Given by `tepui package --keystore`, or set these yourself.
+            val keystore = providers.gradleProperty("tepui.keystore").orNull
+            if (keystore != null) {
+                signingConfigs.create("release") {
+                    storeFile = file(keystore)
+                    storePassword = System.getenv("TEPUI_KEYSTORE_PASSWORD")
+                    keyAlias = providers.gradleProperty("tepui.keyAlias").orNull
+                    keyPassword = System.getenv("TEPUI_KEY_PASSWORD") ?: storePassword
+                }
+            }
+
             buildTypes {
                 release {
+                    signingConfig = signingConfigs.findByName("release")
+                        // `tepui run -c release`, for a device of your own.
+                        ?: signingConfigs.getByName("debug").takeIf { providers.gradleProperty("tepui.debugSigned").isPresent }
                     isMinifyEnabled = true
                     isShrinkResources = true
                     proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -235,11 +252,13 @@ public struct TepAndroidProject: Equatable, Sendable {
             implementation("dev.tepui:tepui-android:0.1.0")
         }
         """
+        let label = [("&", "&amp;"), ("<", "&lt;"), ("\"", "&quot;"), ("'", "\\'")]
+            .reduce(name) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
         let manifest = """
         <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET" />
             <application
-                android:label="\(name)"
+                android:label="\(label)"\(hasIcon ? "\n        android:icon=\"@mipmap/ic_launcher\"" : "")
                 android:supportsRtl="true"
                 android:theme="@android:style/Theme.Material.Light.NoActionBar">
                 <activity
@@ -260,16 +279,16 @@ public struct TepAndroidProject: Equatable, Sendable {
 
         import dev.tepui.android.TepActivity
 
-        /** Shows the interface in Sources/\(name)Bridge. */
+        /** Shows the interface that the Swift library \(product) starts. */
         class MainActivity : TepActivity() {
-            override val libraryName = "\(name)Bridge"
+            override val libraryName = "\(product)"
         }
         """
         let properties = """
         android.useAndroidX=true
         org.gradle.jvmargs=-Xmx2048m
         # The Swift product that `tepui run` and `tepui package` build for this app.
-        tepui.product=\(name)Bridge
+        tepui.product=\(product)
         """
         let wrapper = """
         distributionBase=GRADLE_USER_HOME
@@ -288,6 +307,16 @@ public struct TepAndroidProject: Equatable, Sendable {
         app/src/main/assets/*.bundle/
         app/src/main/assets/*.resources/
         """
+        // The icon fills the part of an adaptive icon that shows; the rest is for motion effects.
+        let icon = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@android:color/white" />
+            <foreground>
+                <inset android:drawable="@drawable/app_icon" android:inset="16.67%" />
+            </foreground>
+        </adaptive-icon>
+        """
         let folder = "\(root)/Android"
         let sources = "\(folder)/app/src/main"
         return [
@@ -297,7 +326,132 @@ public struct TepAndroidProject: Equatable, Sendable {
             ("\(folder)/.gitignore", ignored),
             ("\(folder)/app/build.gradle.kts", build),
             ("\(sources)/AndroidManifest.xml", manifest),
+            (hasIcon ? "\(sources)/res/mipmap-anydpi/ic_launcher.xml" : "", icon),
             ("\(sources)/kotlin/\(id.replacingOccurrences(of: ".", with: "/"))/MainActivity.kt", activity),
-        ].map { TepPackageFileWrite(path: $0.0, contents: $0.1 + "\n") }
+        ].filter { !$0.0.isEmpty }.map { TepPackageFileWrite(path: $0.0, contents: $0.1 + "\n") }
+    }
+
+    // MARK: Existing packages
+
+    struct Package {
+        let name: String
+        let dynamicLibraries: [String]
+        /// Where TepUI is, if the package refers to a local copy.
+        let tepuiPath: String?
+
+        init?(path: String, runner: any TepCommandRunner) {
+            let result = runner.run(
+                executable: "swift", arguments: ["package", "--package-path", path, "dump-package"], environment: [:]
+            )
+            guard let json = try? JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any],
+                  let name = json["name"] as? String else { return nil }
+            self.name = name
+            dynamicLibraries = (json["products"] as? [[String: Any]] ?? []).compactMap { product in
+                let kinds = (product["type"] as? [String: Any])?["library"] as? [String]
+                return kinds == ["dynamic"] ? product["name"] as? String : nil
+            }
+            tepuiPath = (json["dependencies"] as? [[String: Any]] ?? [])
+                .flatMap { $0["fileSystem"] as? [[String: Any]] ?? [] }.compactMap { $0["path"] as? String }
+                .first { FileManager.default.fileExists(atPath: "\($0)/Sources/TepAndroid/Android") }
+        }
+    }
+
+    enum AddError: Error, CustomStringConvertible {
+        case noPackage(String)
+        case exists(String)
+        case noLibrary(name: String)
+        case severalLibraries([String])
+        case badIcon(String)
+
+        var description: String {
+            switch self {
+            case .noPackage(let path): "There is no Swift package in \(path)."
+            case .exists(let path): "\(path) already exists (pass --force to overwrite its files)."
+            case .severalLibraries(let names): "Say which library starts the app, with --product: \(names.joined(separator: ", "))."
+            case .badIcon(let path): "\(path) is not a PNG image."
+            case .noLibrary(let name):
+                """
+                \(name) has no dynamic library for the Android app to load. Add one to Package.swift:
+
+                    products: [.library(name: "\(name)Bridge", type: .dynamic, targets: ["\(name)Bridge"])],
+                    targets: [.target(name: "\(name)Bridge", dependencies: [
+                        "<your views' target>",
+                        .product(name: "TepCore", package: "TepUI", condition: .when(platforms: [.android])),
+                        .product(name: "TepAndroid", package: "TepUI", condition: .when(platforms: [.android])),
+                    ])]
+
+                and Sources/\(name)Bridge/Bridge.swift:
+
+                    #if os(Android)
+                    import TepAndroid
+                    import TepCore
+                    import <your views' target>
+
+                    @_cdecl("tepui_app_create_android_session")
+                    public func tepui_app_create_android_session() -> UInt64 {
+                        TepUIThread.withUIThread {
+                            TepAndroidSessionRegistry.shared.createSession { ContentView() }
+                        } ?? 0
+                    }
+                    #endif
+
+                Then run this again.
+                """
+            }
+        }
+    }
+
+    /// Adds an `Android` folder to an existing package and returns the files written.
+    static func add(
+        toPackageAt path: String, product: String?, name: String?, bundleID: String?, icon: String?, force: Bool,
+        runner: any TepCommandRunner
+    ) throws -> [String] {
+        let fm = FileManager.default
+        guard let package = Package(path: path, runner: runner) else { throw AddError.noPackage(path) }
+        let given = product != nil
+        let folder = "\(path)/Android"
+        if !force, fm.fileExists(atPath: folder) { throw AddError.exists(folder) }
+        let libraries = package.dynamicLibraries
+        guard !libraries.isEmpty, let product = product ?? libraries.first else { throw AddError.noLibrary(name: package.name) }
+        guard libraries.contains(product), libraries.count == 1 || given else { throw AddError.severalLibraries(libraries) }
+        if let icon, pngWidth(icon) == nil { throw AddError.badIcon(icon) }
+        let icon = icon ?? appIcon(in: path)
+        let name = name ?? package.name
+        let id = bundleID ?? "dev.tepui.\(TepInitOptions.sanitizeIdentifier(name).lowercased())"
+        let files = files(
+            name: name, product: product, bundleID: id, root: path, tepuiPath: package.tepuiPath, hasIcon: icon != nil
+        )
+        for file in files {
+            let url = URL(fileURLWithPath: file.path)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(file.contents.utf8).write(to: url)
+        }
+        guard let icon else { return files.map(\.path) }
+        let target = URL(fileURLWithPath: "\(folder)/app/src/main/res/drawable-nodpi/app_icon.png")
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(contentsOf: URL(fileURLWithPath: icon)).write(to: target)
+        return files.map(\.path) + ["\(folder)/app/src/main/res/drawable-nodpi/app_icon.png (from \(icon))"]
+    }
+
+    /// The width of a PNG file in pixels.
+    static func pngWidth(_ path: String) -> Int? {
+        guard let file = FileHandle(forReadingAtPath: path), let head = try? file.read(upToCount: 24),
+              head.count == 24, head.prefix(8).elementsEqual([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) else { return nil }
+        return head.dropFirst(16).prefix(4).reduce(0) { $0 << 8 | Int($1) }
+    }
+
+    /// The largest image of the first `AppIcon` in the package's asset catalogs.
+    static func appIcon(in path: String) -> String? {
+        guard let files = FileManager.default.enumerator(atPath: path) else { return nil }
+        var icons: [String] = []
+        for case let file as String in files {
+            let name = URL(fileURLWithPath: file).lastPathComponent
+            if name == ".build" || name == "node_modules" || name == "build" { files.skipDescendants() }
+            if file.hasSuffix(".appiconset") { icons.append("\(path)/\(file)") }
+        }
+        let set = icons.sorted().first { $0.hasSuffix("/AppIcon.appiconset") } ?? icons.sorted().first
+        guard let set, let images = try? FileManager.default.contentsOfDirectory(atPath: set) else { return nil }
+        return images.sorted().map { "\(set)/\($0)" }.compactMap { file in pngWidth(file).map { (file, $0) } }
+            .max { $0.1 < $1.1 }?.0
     }
 }

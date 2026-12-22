@@ -569,6 +569,67 @@ struct TepCLITests {
         #expect(find(nil)?.hasSuffix("/6.5/usr/lib/swift-aarch64/android") == true)
     }
 
+    private static func dump(libraries: [String]) -> [String: TepCommandResult] {
+        let products = libraries.map { #"{"name":"\#($0)","type":{"library":["dynamic"]}}"# }.joined(separator: ",")
+        let json = #"{"name":"Notes","products":[{"name":"NotesUI","type":{"library":["automatic"]}},\#(products)],"dependencies":[]}"#
+            .replacingOccurrences(of: ",]", with: "]")
+        return ["dump": TepCommandResult(exitCode: 0, stdout: json, stderr: "")]
+    }
+
+    @Test("An Android app is added to an existing package, with the app's own icon")
+    func addAndroid() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("tepui-add-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let icons = root.appendingPathComponent("Sources/NotesUI/Assets.xcassets/AppIcon.appiconset")
+        try fm.createDirectory(at: icons, withIntermediateDirectories: true)
+        func png(_ width: UInt8) -> Data { Data([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, width]) + Data(count: 8) }
+        try png(200).write(to: icons.appendingPathComponent("a.png"))
+        try png(60).write(to: icons.appendingPathComponent("b.png"))
+        try Data("not an image, though long enough".utf8).write(to: icons.appendingPathComponent("c.png"))
+
+        func add(_ libraries: [String], product: String? = nil, force: Bool = false) throws {
+            let command = "swift package --package-path \(root.path) dump-package"
+            let runner = MockRunner(outputs: [command: Self.dump(libraries: libraries)["dump"]!], files: [], env: [:])
+            _ = try TepAndroidProject.add(
+                toPackageAt: root.path, product: product, name: "Notes & More", bundleID: "com.example.notes", icon: nil,
+                force: force, runner: runner
+            )
+        }
+        #expect(throws: TepAndroidProject.AddError.self) { try add([]) }
+        #expect(throws: TepAndroidProject.AddError.self) { try add([], product: "NotesUI") }
+        #expect(throws: TepAndroidProject.AddError.self) { try add(["One", "Two"]) }
+        #expect(!fm.fileExists(atPath: root.appendingPathComponent("Android").path))
+
+        try add(["One", "Two"], product: "Two")
+        let main = root.appendingPathComponent("Android/app/src/main")
+        let manifest = try String(contentsOf: main.appendingPathComponent("AndroidManifest.xml"), encoding: .utf8)
+        #expect(manifest.contains(#"android:label="Notes &amp; More""#))
+        #expect(manifest.contains(#"android:icon="@mipmap/ic_launcher""#))
+        #expect(try Data(contentsOf: main.appendingPathComponent("res/drawable-nodpi/app_icon.png")) == png(200))
+        let project = try TepAndroidProject.find(packagePath: root.path, given: nil)
+        #expect(project.product == "Two")
+        #expect(project.applicationID == "com.example.notes")
+
+        #expect(throws: TepAndroidProject.AddError.self) { try add(["Two"]) }
+        try add(["Two"], force: true)
+    }
+
+    @Test("A release build for Android is signed with the key given, whose password is in no command")
+    func androidSigning() throws {
+        func plan(_ signing: TepAndroidSigning?, _ configuration: String = "release") throws -> String {
+            try TepPackagePlanner.plan(options: TepPackageOptions(
+                targetOS: .android, arch: .arm64, format: .apk, configuration: configuration, product: "App", appName: "App",
+                outputDir: "dist", projectDir: "Android", packagePath: ".", androidSigning: signing, dryRun: true
+            ), host: TepHostPlatform(os: .macos, arch: .arm64)).commands.map { ([$0.executable] + $0.arguments).joined(separator: " ") }.joined(separator: "\n")
+        }
+        let signed = try plan(.keystore(path: "/keys/my.jks", alias: "upload"))
+        #expect(signed.contains("-Ptepui.keystore=/keys/my.jks -Ptepui.keyAlias=upload assembleRelease"))
+        #expect(signed.contains("app-release.apk"))
+        #expect(try plan(nil).contains("app-release-unsigned.apk"))
+        #expect(try !plan(.debug, "debug").contains("tepui.debugSigned"))
+    }
+
     @Test("A debug build is never packaged as a release one")
     func builtProductConfiguration() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-built-\(UUID().uuidString)")

@@ -23,8 +23,22 @@ android {
         }
     }
 
+    // Given by `tepui package --keystore`.
+    val keystore = providers.gradleProperty("tepui.keystore").orNull
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("TEPUI_KEYSTORE_PASSWORD")
+            keyAlias = providers.gradleProperty("tepui.keyAlias").orNull
+            keyPassword = System.getenv("TEPUI_KEY_PASSWORD") ?: storePassword
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
+                // `tepui run -c release`, for a device of your own.
+                ?: signingConfigs.getByName("debug").takeIf { providers.gradleProperty("tepui.debugSigned").isPresent }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
