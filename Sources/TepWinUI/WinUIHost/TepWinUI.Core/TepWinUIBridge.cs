@@ -31,6 +31,13 @@ public interface ITepWinUIEventSink
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
     void SendMagnification(ulong handle, string phase, double scale) { }
     void SendSizeChanged(ulong handle, double width, double height) { }
+    void SendRowsNeeded(ulong handle, int first, int end) { }
+
+    /// <summary>Several laid-out sizes at once, applied before the app renders again.</summary>
+    void SendSizesChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes)
+    {
+        foreach (var (handle, width, height) in sizes) SendSizeChanged(handle, width, height);
+    }
 }
 
 /// <summary>
@@ -141,6 +148,30 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint tepui_winui_pop_window_command();
 
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint tepui_winui_accent_colors();
+
+    /// <summary>
+    /// The app's accent (its AccentColor color set) as #AARRGGBB for the light and dark themes,
+    /// or null when the app has none or the Swift library predates the export.
+    /// </summary>
+    public static (string Light, string Dark)? AppAccentColors()
+    {
+        try
+        {
+            var json = ConsumeOwnedUtf8(tepui_winui_accent_colors());
+            if (json is null) return null;
+            using var doc = JsonDocument.Parse(json);
+            var light = doc.RootElement.GetProperty("light").GetString();
+            var dark = doc.RootElement.GetProperty("dark").GetString();
+            return light is null || dark is null ? null : (light, dark);
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return null;
+        }
+    }
+
     public void SyncInitialTree()
     {
         VerifyThread();
@@ -162,7 +193,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     {
         if (_disposed) return;
         VerifyThread();
-        var started = TimingTrace.Start();
+        var started = TimingTrace.Begin("drain");
         var json = ConsumeOwnedUtf8(tepui_winui_drain_batch(_sessionId));
         var drained = TimingTrace.Start();
         if (json is not null)
@@ -170,7 +201,7 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
             _store.ApplyMutationBatchJson(json);
         }
         TimingTrace.Report("drain", started, drained, json?.Length ?? 0);
-        if (json is { Length: > 2_000_000 }) TimingTrace.DumpLarge(json);
+        if (json is not null) TimingTrace.DumpLarge(json);
         DrainHostCommands();
     }
 
@@ -316,19 +347,40 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     public void SendSizeChanged(ulong handle, double width, double height) =>
         Dispatch(new { type = "sizeChanged", handle, doubleValue = width, heightValue = height });
 
+    /// <summary>Rows of a lazily built list that should exist now, asked for through one of its placeholders.</summary>
+    public void SendRowsNeeded(ulong handle, int first, int end) =>
+        Dispatch(new { type = "rowsNeeded", handle, intValue = first, endValue = end });
+
+    /// <summary>
+    /// The sizes one layout pass settled on, as one event array: the app applies them all and
+    /// renders once, rather than once (and at an intermediate size) per view.
+    /// </summary>
+    public void SendSizesChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes)
+    {
+        if (sizes.Count == 0) return;
+        if (sizes.Count == 1)
+        {
+            SendSizeChanged(sizes[0].Handle, sizes[0].Width, sizes[0].Height);
+            return;
+        }
+        Dispatch(sizes.Select(s => new { type = "sizeChanged", handle = s.Handle, doubleValue = s.Width, heightValue = s.Height }).ToArray());
+    }
+
     private void Dispatch(object payload)
     {
         if (_disposed) return;
         VerifyThread();
         var eventJson = JsonSerializer.Serialize(payload);
-        var started = TimingTrace.Start();
+        var started = TimingTrace.Begin(eventJson);
         var diffJson = ConsumeOwnedUtf8(tepui_winui_dispatch_event(_sessionId, eventJson));
         var dispatched = TimingTrace.Start();
+        TimingTrace.Mark($"returned {diffJson?.Length ?? 0}");
         if (diffJson is not null)
         {
             _store.ApplyMutationBatchJson(diffJson);
         }
         TimingTrace.Report(eventJson, started, dispatched, diffJson?.Length ?? 0);
+        if (diffJson is not null) TimingTrace.DumpLarge(diffJson);
         DrainHostCommands();
     }
 

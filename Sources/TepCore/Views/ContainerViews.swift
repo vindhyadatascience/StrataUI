@@ -9,6 +9,8 @@ public struct VStack<Content: View>: _BuiltinView {
     nonisolated public let alignment: HorizontalAlignment
     nonisolated public let spacing: Double?
     nonisolated(unsafe) public let content: Content
+    /// A `LazyVStack`.
+    nonisolated(unsafe) var isLazy = false
 
     nonisolated public init(
         alignment: HorizontalAlignment = .center,
@@ -34,6 +36,7 @@ public struct VStack<Content: View>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .vStack, properties: props)
         )
+        node.laysOutRowsLazily = isLazy
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -174,6 +177,7 @@ public struct ScrollView<Content: View>: _BuiltinView {
     ) {
         var props = WidgetProperties()
         props.scrollAxes = axes
+        if !showsIndicators { props.scrollIndicatorsHidden = true }
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -311,6 +315,20 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         let entries: [_SelectionEntry]
         let selectionHandler: (@MainActor (Int) -> Void)?
         var rowEnvironment = environment
+        rowEnvironment.columnSelectionChanged = nil
+        let selected: AnyHashable? = switch selectionMode {
+        case .none: nil
+        case .single(let binding): binding.wrappedValue.map(AnyHashable.init)
+        case .multiple(let binding): AnyHashable(binding.wrappedValue)
+        }
+        if let last = node.stateBackings[102] as? LastSelection {
+            if last.value != selected {
+                last.value = selected
+                environment.columnSelectionChanged?()
+            }
+        } else {
+            node.stateBackings[102] = LastSelection(selected)
+        }
         switch selectionMode {
         case .none:
             entries = []
@@ -362,6 +380,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .list, properties: props),
             selectionChanged: selectionHandler
         )
+        node.laysOutRowsLazily = true
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -374,6 +393,11 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         )
         reconciler.attachChildren([childNode], to: node)
     }
+}
+
+private final class LastSelection {
+    var value: AnyHashable?
+    init(_ value: AnyHashable?) { self.value = value }
 }
 
 public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
@@ -472,6 +496,8 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         var props = WidgetProperties()
         props.title = header
         props.isExpanded = isExpanded
+        props.sectionHasHeaderView = headerView != nil ? true : nil
+        props.isCollapsible = isExpandedBinding != nil ? true : nil
         modifiers.applying(to: &props, environment: environment)
         let binding = isExpandedBinding
         let boolHandler: (@MainActor (Bool) -> Void)? = if let binding {
@@ -484,6 +510,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .section, properties: props),
             boolChanged: boolHandler
         )
+        node.laysOutRowsLazily = node.parent?.nearestWidgetNode?.laysOutRowsLazily == true
         var attached: [ViewNode] = []
         if let headerView {
             let headerID = node.identity.appending(.slot(1))

@@ -1,0 +1,218 @@
+// How modifiers nest: which ones a container passes to its descendants, when two in a chain need
+// a box each, and custom control styles.
+
+/// Text and control styles set on a container for everything inside it. Font, foreground and tint
+/// have environment values of their own.
+struct _InheritedStyles {
+    var buttonStyleName: String?
+    var customButtonStyle: _CustomButtonStyle?
+    var toggleStyleName: String?
+    var customToggleStyle: _CustomToggleStyle?
+    var textFieldStyleName: String?
+    var pickerStyleName: String?
+    var isBold: Bool?
+    var isItalic: Bool?
+    var isMonospacedDigit: Bool?
+    var lineLimit: Int?
+    var lineSpacing: Double?
+    var textAlignment: TextAlignment?
+
+    /// Fills in what the widget does not set itself.
+    func apply(to descriptor: inout WidgetDescriptor) {
+        func fill<T>(_ value: T?, _ property: WritableKeyPath<WidgetProperties, T?>) {
+            if let value, descriptor.properties[keyPath: property] == nil {
+                descriptor.properties[keyPath: property] = value
+            }
+        }
+        switch descriptor.kind {
+        case .button:
+            fill(buttonStyleName, \.buttonStyleName)
+        case .toggle:
+            fill(toggleStyleName, \.toggleStyleName)
+        case .textField:
+            fill(textFieldStyleName, \.textFieldStyleName)
+        case .picker:
+            fill(pickerStyleName, \.pickerStyleName)
+        case .text:
+            fill(isBold, \.isBold)
+            fill(isItalic, \.isItalic)
+            fill(isMonospacedDigit, \.isMonospacedDigit)
+            fill(lineLimit, \.lineLimit)
+            fill(lineSpacing, \.lineSpacing)
+            fill(textAlignment, \.textAlignment)
+        default:
+            break
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Passes the styles a modifier sets (`own`, with their final values in `resolved`) down.
+    mutating func inheritStyles(set own: ModifierContext, resolved: ModifierContext) {
+        if own.font != nil { font = resolved.font }
+        if own.foregroundColor != nil { foregroundColor = own.foregroundColor }
+        if own.buttonStyleName != nil {
+            inheritedStyles.buttonStyleName = own.buttonStyleName
+            inheritedStyles.customButtonStyle = own.customButtonStyle
+        }
+        if own.toggleStyleName != nil {
+            inheritedStyles.toggleStyleName = own.toggleStyleName
+            inheritedStyles.customToggleStyle = own.customToggleStyle
+        }
+        if let value = own.textFieldStyleName { inheritedStyles.textFieldStyleName = value }
+        if let value = own.pickerStyleName { inheritedStyles.pickerStyleName = value }
+        if let value = own.isBold { inheritedStyles.isBold = value }
+        if let value = own.isItalic { inheritedStyles.isItalic = value }
+        if let value = own.isMonospacedDigit { inheritedStyles.isMonospacedDigit = value }
+        if let value = own.lineLimit { inheritedStyles.lineLimit = value }
+        if let value = own.lineSpacing { inheritedStyles.lineSpacing = value }
+        if let value = own.textAlignment { inheritedStyles.textAlignment = value }
+    }
+}
+
+/// Views as large as what they show, which a larger frame around them does not stretch.
+@MainActor
+protocol _HuggingContent {
+    var _hugsContent: Bool { get }
+}
+
+extension Text: _HuggingContent {
+    var _hugsContent: Bool { true }
+}
+
+extension ModifierContext {
+    /// Whether these modifiers, which come after `own` in the chain and so are outside it, must
+    /// be drawn by a widget of their own. One widget has one background, padding, frame, border,
+    /// corner radius and shadow, in a fixed order.
+    func needsOwnBox(around own: ModifierContext, hugging: Bool) -> Bool {
+        if own.frame != nil, frame != nil { return true }
+        if own.backgroundColor != nil {
+            if backgroundColor != nil { return true }
+            // A frame around a colored label does not grow the color.
+            if frame != nil, hugging { return true }
+        }
+        if own.padding != nil, padding != nil {
+            let insideBackground = backgroundColor != nil
+            let insideFrame = frame?.width != nil || frame?.height != nil
+            if (paddingInsideBackground ?? false) != insideBackground || (paddingInsideFrame ?? false) != insideFrame {
+                return true
+            }
+        }
+        if own.cornerRadius != nil, cornerRadius != nil || backgroundColor != nil { return true }
+        if own.borderColor != nil, borderColor != nil || (backgroundColor != nil && padding != nil) { return true }
+        if own.shadowColor != nil, shadowColor != nil { return true }
+        return false
+    }
+
+    /// The part a box draws or is laid out by, and the rest, which is for the widget inside it.
+    func splitForBox() -> (box: ModifierContext, rest: ModifierContext) {
+        var box = ModifierContext()
+        var rest = self
+        func move<T>(_ property: WritableKeyPath<ModifierContext, T?>) {
+            box[keyPath: property] = self[keyPath: property]
+            rest[keyPath: property] = nil
+        }
+        move(\.padding)
+        move(\.paddingInsideBackground)
+        move(\.paddingInsideFrame)
+        move(\.toolbarPlacement)
+        move(\.frame)
+        move(\.backgroundColor)
+        move(\.borderColor)
+        move(\.borderWidth)
+        move(\.shadowColor)
+        move(\.shadowRadius)
+        move(\.shadowX)
+        move(\.shadowY)
+        move(\.cornerRadius)
+        move(\.opacity)
+        move(\.rotationDegrees)
+        move(\.scaleX)
+        move(\.scaleY)
+        move(\.offsetX)
+        move(\.offsetY)
+        move(\.blurRadius)
+        move(\.glassEffect)
+        move(\.layoutPriority)
+        move(\.fixedSizeHorizontal)
+        move(\.fixedSizeVertical)
+        move(\.ignoresSafeArea)
+        move(\.transitionName)
+        move(\.matchedGeometryID)
+        move(\.sidebarWidth)
+        move(\.helpText)
+        move(\.dragPayload)
+        box.animationName = animationName
+        return (box, rest)
+    }
+
+    /// Effects that add up instead of replacing the ones outside them.
+    mutating func accumulate(_ own: ModifierContext, over outer: ModifierContext) {
+        if let value = own.opacity, let outer = outer.opacity { opacity = value * outer }
+        if let value = own.offsetX, let outer = outer.offsetX { offsetX = value + outer }
+        if let value = own.offsetY, let outer = outer.offsetY { offsetY = value + outer }
+    }
+}
+
+// MARK: - Custom control styles
+
+/// TepUI's own styles, which backends draw natively; any other style's `makeBody` is used.
+protocol _BuiltinControlStyle {}
+extension PlainButtonStyle: _BuiltinControlStyle {}
+extension BorderlessButtonStyle: _BuiltinControlStyle {}
+extension BorderedButtonStyle: _BuiltinControlStyle {}
+extension BorderedProminentButtonStyle: _BuiltinControlStyle {}
+extension DefaultButtonStyle: _BuiltinControlStyle {}
+extension DefaultToggleStyle: _BuiltinControlStyle {}
+extension SwitchToggleStyle: _BuiltinControlStyle {}
+extension CheckboxToggleStyle: _BuiltinControlStyle {}
+extension ButtonToggleStyle: _BuiltinControlStyle {}
+
+struct _CustomButtonStyle {
+    let body: @MainActor (ButtonStyleConfiguration) -> AnyView
+
+    @MainActor init<S: ButtonStyle>(_ style: S) {
+        body = { configuration in
+            AnyView(_StyleBody(style: style) { $0.makeBody(configuration: configuration) })
+        }
+    }
+}
+
+struct _CustomToggleStyle {
+    let body: @MainActor (ToggleStyleConfiguration) -> AnyView
+
+    nonisolated init<S: ToggleStyle>(_ style: S) {
+        nonisolated(unsafe) let style = style
+        body = { configuration in
+            AnyView(_StyleBody(style: style) { $0.makeBody(configuration: configuration) })
+        }
+    }
+}
+
+/// Runs a style's `makeBody` with its `@Environment` and `@State` properties in place.
+struct _StyleBody<Style, Content: View>: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    nonisolated(unsafe) let style: Style
+    let makeBody: @MainActor (Style) -> Content
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        reconciler.installDynamicProperties(of: style, into: node, environment: environment)
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: reconciler.tracked(node) { makeBody(style) },
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}

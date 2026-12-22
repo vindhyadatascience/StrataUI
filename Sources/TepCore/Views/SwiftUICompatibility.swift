@@ -573,6 +573,10 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 view: _LayoutMeasureSlot(content: subview, width: slotWidth) { [weak node, weak state] size in
                     guard let node, let state else { return }
                     let measured = _LayoutMeasureState.Measured(size: size, width: slotWidth)
+                    if slotWidth == nil {
+                        state.natural[idx] = _LayoutMeasureState.Natural(size: size, limit: nil)
+                        state.remeasuring.remove(idx)
+                    }
                     if let previous = state.measured[idx], previous.isClose(to: measured) { return }
                     state.measured[idx] = measured
                     node.markDirty()
@@ -584,7 +588,14 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 parent: node
             )
             childNodes.append(childNode)
+            // New text has a new natural size, which a slot held at the old one cannot show.
+            let texts = childNode.layoutTexts()
+            if let previous = state.texts[idx], previous != texts, slotWidth != nil {
+                state.remeasuring.insert(idx)
+            }
+            state.texts[idx] = texts
         }
+        state.resolveNaturalLimits()
 
         let availW: Double? = {
             if let w = modifiers.frame?.width, w.isFinite { return w }
@@ -610,8 +621,9 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             let handles = (childNode.children.first ?? childNode).collectWidgetHandles()
             let subviewValues = extracted[idx].containerValues
             let reported = state.measured[idx]
+            let natural = state.natural[idx]
             let measure: (ProposedViewSize) -> CGSize = { subProposal in
-                if let reported { return reported.size(for: subProposal) }
+                if let reported { return reported.size(for: subProposal, natural: natural) }
                 guard let first = handles.first else {
                     return subProposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
                 }
@@ -642,7 +654,13 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let bounds = CGRect(origin: .zero, size: fittedSize)
         placeSubviewsClosure?(bounds, proposal, subviewsCollection)
 
-        // A slot takes the width its child was proposed, so its next report is at that width.
+        // A slot takes the width its child was proposed, so its next report is at that width. Not
+        // before the child has reported its natural size: a slot held at an estimate never would.
+        if reconciler.backend.reportsLaidOutSizes {
+            for idx in proposedWidths.keys where state.natural[idx] == nil || state.remeasuring.contains(idx) {
+                proposedWidths[idx] = .some(nil)
+            }
+        }
         if proposedWidths.count == childNodes.count, proposedWidths != state.slotWidths {
             state.slotWidths = proposedWidths
             node.markDirty()
@@ -714,20 +732,54 @@ final class _LayoutMeasureState {
             abs(size.width - other.size.width) < 0.5 && abs(size.height - other.size.height) < 0.5 && width == other.width
         }
 
-        /// The reported size, adjusted to a proposal at another width: a view laid out at its
-        /// natural width keeps it when offered more; otherwise it takes the offered width, and
-        /// the next report (at that width) corrects the height.
-        func size(for proposal: ProposedViewSize) -> CGSize {
-            guard let offered = proposal.width, offered.isFinite else { return size }
+        /// The reported size, adjusted to a proposal at another width: a view keeps its natural
+        /// width when offered more; otherwise it takes the offered width, and the next report
+        /// (at that width) corrects the height.
+        func size(for proposal: ProposedViewSize, natural: Natural?) -> CGSize {
+            guard let offered = proposal.width, offered.isFinite else { return natural?.size ?? size }
             if let width, abs(width - Double(offered)) < 0.5 { return size }
+            if let natural, natural.size.width <= offered, !natural.filledItsContainer { return natural.size }
             if width == nil, size.width <= offered { return size }
             return CGSize(width: offered, height: size.height)
         }
     }
 
+    /// The size a child took in a slot of no set width, and the container's width at the time.
+    struct Natural {
+        var size: CGSize
+        var limit: Double?
+
+        /// It had no more room to take, so it may be wider in a wider container.
+        var filledItsContainer: Bool { limit.map { Double(size.width) >= $0 - 0.5 } ?? false }
+    }
+
+    /// A container and its children report in one batch, in any order: a natural size's limit is
+    /// the container width known at the layout that follows.
+    func resolveNaturalLimits() {
+        guard let containerWidth else { return }
+        for (idx, natural) in natural where natural.limit == nil { self.natural[idx]?.limit = containerWidth }
+    }
+
     var measured: [Int: Measured] = [:]
+    var natural: [Int: Natural] = [:]
+    /// Children whose text changed, laid out without a width until they report again.
+    var remeasuring: Set<Int> = []
+    var texts: [Int: [String]] = [:]
     var slotWidths: [Int: Double?] = [:]
     var containerWidth: Double?
+}
+
+private extension ViewNode {
+    /// Every text shown in this subtree, in order.
+    func layoutTexts() -> [String] {
+        var found: [String] = []
+        if let properties = lastDescriptor?.properties {
+            if let text = properties.text { found.append(text) }
+            if let title = properties.title { found.append(title) }
+        }
+        for child in children { found.append(contentsOf: child.layoutTexts()) }
+        return found
+    }
 }
 
 /// Holds one child of a custom `Layout` at the width it was proposed and reports the size it was
@@ -748,6 +800,10 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
     ) {
         var props = WidgetProperties()
         props.gestureKind = "geometry"
+        // Report the content's own height, not the height of the container it is laid out in
+        // (which the layout sized from the previous report): a view that fills its container
+        // would otherwise report back whatever height it was first given.
+        props.measuresIdealHeight = true
         props.frame = FrameConstraints(width: width, alignment: .topLeading)
         _ = reconciler.upsertWidget(
             on: node,
@@ -1068,8 +1124,7 @@ public extension View {
         initial: Bool = false,
         _ action: @escaping @MainActor () -> Void
     ) -> OnChangeView<Self, V> {
-        _ = initial
-        return OnChangeView(content: self, value: value) { _, _ in action() }
+        OnChangeView(content: self, value: value, initial: initial) { _, _ in action() }
     }
 
     /// SwiftUI 2-argument `.onChange(of:initial:_:)` overload with `initial` parameter.
@@ -1078,8 +1133,7 @@ public extension View {
         initial: Bool,
         _ action: @escaping @MainActor (_ oldValue: V, _ newValue: V) -> Void
     ) -> OnChangeView<Self, V> {
-        _ = initial
-        return OnChangeView(content: self, value: value, action: action)
+        OnChangeView(content: self, value: value, initial: initial, action: action)
     }
 
     /// Legacy SwiftUI 1-argument `.onChange(of:perform:)` overload.
@@ -1237,9 +1291,9 @@ public extension View {
         return self
     }
 
-    func scrollIndicators(_ visibility: ScrollIndicatorVisibility, axes: Axis.Set = [.vertical, .horizontal]) -> Self {
-        _ = (visibility, axes)
-        return self
+    func scrollIndicators(_ visibility: ScrollIndicatorVisibility, axes: Axis.Set = [.vertical, .horizontal]) -> ModifierView<Self> {
+        _ = axes
+        return ModifierView(content: self) { $0.scrollIndicatorsHidden = visibility == .hidden ? true : nil }
     }
 
     func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> ModifierView<Self> {
@@ -1272,9 +1326,8 @@ public extension View {
         return self
     }
 
-    func listRowInsets(_ insets: EdgeInsets?) -> Self {
-        _ = insets
-        return self
+    func listRowInsets(_ insets: EdgeInsets?) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.listRowInsets = insets }
     }
 
     func listRowBackground<V: View>(_ view: V?) -> Self {
@@ -2140,7 +2193,11 @@ public extension View {
         case is SwitchToggleStyle: "switch"
         default: "automatic"
         }
-        return ModifierView(content: self) { $0.toggleStyleName = styleName }
+        let custom: _CustomToggleStyle? = style is any _BuiltinControlStyle ? nil : _CustomToggleStyle(style)
+        return ModifierView(content: self) {
+            $0.toggleStyleName = styleName
+            $0.customToggleStyle = custom
+        }
     }
 
     func gridColumnAlignment(_ guide: HorizontalAlignment) -> Self {
@@ -2607,7 +2664,7 @@ public protocol AXChartDescriptorRepresentable {
 public extension View {
     @_disfavoredOverload
     func buttonStyle<S: ButtonStyle>(_ style: S) -> ModifierView<Self> {
-        _ = style
+        let custom: _CustomButtonStyle? = style is any _BuiltinControlStyle ? nil : _CustomButtonStyle(style)
         let styleName: String = switch S.self {
         case is PlainButtonStyle.Type: "plain"
         case is BorderlessButtonStyle.Type: "borderless"
@@ -2616,7 +2673,10 @@ public extension View {
         case is DefaultButtonStyle.Type: "automatic"
         default: String(describing: S.self)
         }
-        return ModifierView(content: self) { $0.buttonStyleName = styleName }
+        return ModifierView(content: self) {
+            $0.buttonStyleName = styleName
+            $0.customButtonStyle = custom
+        }
     }
 
     func buttonBorderShape(_ shape: ButtonBorderShape) -> Self {
@@ -2678,9 +2738,8 @@ public extension View {
         return self
     }
 
-    func menuIndicator(_ visibility: Visibility) -> Self {
-        _ = visibility
-        return self
+    func menuIndicator(_ visibility: Visibility) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.menuIndicatorHidden = visibility == .hidden ? true : nil }
     }
 
     func presentationDetents(_ detents: Set<PresentationDetent>) -> Self {
@@ -3541,7 +3600,7 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
         let ctx = TimelineViewDefaultContext(date: Date(), cadence: cadence)
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
-            view: content(ctx),
+            view: reconciler.tracked(node) { content(ctx) },
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: environment,

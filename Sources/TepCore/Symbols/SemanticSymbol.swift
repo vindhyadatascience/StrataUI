@@ -93,7 +93,7 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
     /// Common SF Symbols. Every glyph was checked by rendering it: Segoe Fluent Icons (`nil` where
     /// it has no faithful counterpart, e.g. `bookmark`, `map`) and Fluent UI System Icons at 20px
     /// (`Tools/symbols/*.json` map icon names to codepoints at the bundled fonts' revision).
-    public static let table: [String: SemanticSymbol] = Dictionary(uniqueKeysWithValues: [
+    public static let table: [String: SemanticSymbol] = Dictionary([
         entry("plus",                               "\u{E710}", "list-add-symbolic", "add", fluent: 0x0F109, filled: 0x0F109),
         entry("minus",                              "\u{E738}", "list-remove-symbolic", "remove", fluent: 0x0EBD0, filled: 0x0EBCA),
         entry("xmark",                              "\u{E711}", "window-close-symbolic", "close", fluent: 0x0F369, filled: 0x0F369),
@@ -933,9 +933,25 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         entry("homepodmini",                           nil       , "audio-speakers-symbolic", "speaker", fluent: 0x0EB42, filled: 0x0EB4B),
         entry("appletv",                               nil       , "video-display-symbolic", "tv", fluent: 0x0EDC2, filled: 0x0EDC2),
         entry("visionpro",                             nil       , "video-display-symbolic", "view_in_ar", fluent: 0x0E6AA, filled: 0x0E6B7),
+        // Compound names whose base alone reads as a different icon (circle.hexagongrid is not
+        // a circle) or that have no base entry at all.
+        entry("arrow.up.forward",                           nil       , "go-jump-symbolic", "open_in_new", fluent: 0x0F582, filled: 0x0F58C),
+        entry("character.textbox",                          nil       , "insert-text-symbolic", "abc", fluent: 0x0F80F, filled: 0x0F828),
+        entry("circle.grid.2x2",                            nil       , "view-grid-symbolic", "grid_view", fluent: 0x0E6C4, filled: 0x0E6D1),
+        entry("circle.hexagongrid",                         nil       , "view-grid-symbolic", "hexagon", fluent: 0xF02B6, filled: 0xF02C9),
+        entry("doc.text.below.ecg",                         nil       , "x-office-document-symbolic", "assessment", fluent: 0x0E50A, filled: 0x0E516),
+        entry("iphone.and.arrow.forward",                   nil       , "phone-symbolic", "devices", fluent: 0x0E956, filled: 0x0E968),
+        entry("photo.badge.exclamationmark",                nil       , "image-missing-symbolic", "broken_image", fluent: 0x0E72C, filled: 0x0E739),
+        entry("plus.rectangle",                             "\u{E710}", "list-add-symbolic", "add_box", fluent: 0x0E007, filled: 0x0E007),
+        entry("plus.circle",                                "\u{E710}", "list-add-symbolic", "add_circle", fluent: 0x0F10C, filled: 0x0F10C),
+        entry("minus.circle",                               "\u{E738}", "list-remove-symbolic", "remove_circle", fluent: 0x0F7B0, filled: 0x0F7C8),
+        entry("safari",                                     nil       , "web-browser-symbolic", "public", fluent: 0x0F310, filled: 0x0F310),
+        entry("square.grid.3x2",                            nil       , "view-grid-symbolic", "dashboard", fluent: 0x0F462, filled: 0x0F466),
+        entry("xmark.octagon",                              "\u{EA39}", "dialog-error-symbolic", "dangerous", fluent: 0x0F36D, filled: 0x0F36D),
+        entry("rectangle.stack.badge.plus",                 nil       , "view-paged-symbolic", "library_add", fluent: 0xF0144, filled: 0xF0143),
         entry("gauge",                                 "\u{EC4A}", "power-profile-performance-symbolic", "speed", fluent: 0x0EA35, filled: 0x0EA43),
         entry("gauge.with.needle",                     "\u{EC4A}", "power-profile-performance-symbolic", "speed", fluent: 0x0EA35, filled: 0x0EA43),
         entry("list.dash.header.rectangle",            "\u{E8FD}", "view-list-symbolic", "list_alt", fluent: 0x0ECD9, filled: 0x0ECD7),
         entry("apps.iphone",                           "\u{E8EA}", "view-app-grid-symbolic", "apps", fluent: 0x0F5E0, filled: 0x0F5EA),
-    ])
+    ], uniquingKeysWith: { first, _ in first }) // branches often add the same symbol; never trap
 }

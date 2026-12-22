@@ -27,11 +27,17 @@ struct TepWinUIBridgeTests {
         #expect(WinUI3StyleRenderer.fluentColorHex(.white) == "#FFFFFFFF")
         // Theme-dependent styles travel as Fluent theme brush keys (strata-637.15).
         #expect(WinUI3StyleRenderer.fluentColorSpec(.secondary) == "theme:TextFillColorSecondaryBrush")
-        #expect(WinUI3StyleRenderer.fluentColorSpec(BackgroundStyle().resolvedColorValue!) == "theme:SolidBackgroundFillColorBaseBrush")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(BackgroundStyle().resolvedColorValue!) == "theme:SolidBackgroundFillColorTertiaryBrush")
         #expect(WinUI3StyleRenderer.fluentColorSpec(Material.thinMaterial.resolvedColorValue!) == "theme:AcrylicInAppFillColorDefaultBrush")
         #expect(WinUI3StyleRenderer.fluentColorSpec(.red) == WinUI3StyleRenderer.fluentColorHex(.red))
         // A theme style made translucent keeps that fraction of the theme brush.
         #expect(WinUI3StyleRenderer.fluentColorSpec(Color.secondary.opacity(0.1).value) == "theme:TextFillColorSecondaryBrush@0.1000")
+    // Text styles take the Fluent desktop ramp on Windows; explicit sizes are kept.
+    #expect(WinUI3StyleRenderer.fluentFontSize(for: .headline) == 14)
+    #expect(WinUI3StyleRenderer.fluentFontSize(for: .largeTitle) == 28)
+    #expect(WinUI3StyleRenderer.fluentFontSize(for: .caption) == 12)
+    #expect(WinUI3StyleRenderer.fluentFontSize(for: .headline.weight(.bold)) == 14)
+    #expect(WinUI3StyleRenderer.fluentFontSize(for: .system(size: 31)) == 31)
         #expect(WinUI3StyleRenderer.fluentColorHex(.black) == "#FF000000")
 
         // SwiftUI .command translates to Windows Control accelerator!

@@ -93,6 +93,7 @@ public enum TepDeflate {
         var previous = [Int32](repeating: -1, count: windowSize)
         input.withUnsafeBufferPointer { data in
             let count = data.count
+            guard count > 0 else { return }
             func hash(_ at: Int) -> Int {
                 (Int(data[at]) << 10 ^ Int(data[at + 1]) << 5 ^ Int(data[at + 2])) & (hashSize - 1)
             }
@@ -102,6 +103,19 @@ public enum TepDeflate {
                 previous[at & (windowSize - 1)] = head[h]
                 head[h] = Int32(at)
             }
+            let bytes = UnsafeRawPointer(data.baseAddress!)
+            /// How many bytes at `a` and `b` are the same, up to `limit`: eight at a time.
+            func matchLength(_ a: Int, _ b: Int, limit: Int) -> Int {
+                var length = 0
+                while length + 8 <= limit {
+                    let difference = bytes.loadUnaligned(fromByteOffset: a + length, as: UInt64.self)
+                        ^ bytes.loadUnaligned(fromByteOffset: b + length, as: UInt64.self)
+                    if difference != 0 { return length + UInt64(littleEndian: difference).trailingZeroBitCount / 8 }
+                    length += 8
+                }
+                while length < limit, data[a + length] == data[b + length] { length += 1 }
+                return length
+            }
             func literal(_ byte: UInt8) {
                 let (code, bits) = literalCodes[Int(byte)]
                 writer.write(code, bits)
@@ -109,6 +123,15 @@ public enum TepDeflate {
 
             var position = 0
             while position < count {
+                // A long run of one value, as flat fills are once filtered, needs no search.
+                if position > 0, count - position >= 258, data[position] == data[position - 1],
+                   matchLength(position - 1, position, limit: 258) == 258 {
+                    let (code, bits) = literalCodes[285]
+                    writer.write(code, bits)
+                    writer.write(0, 5) // distance 1
+                    position += 258
+                    continue
+                }
                 var bestLength = 0
                 var bestDistance = 0
                 if position + 2 < count {
@@ -117,10 +140,7 @@ public enum TepDeflate {
                     let limit = min(258, count - position)
                     while candidate >= 0, position - candidate <= windowSize, chain < maxChain {
                         if data[candidate + bestLength] == data[position + bestLength] || bestLength == 0 {
-                            var length = 0
-                            while length < limit, data[candidate + length] == data[position + length] {
-                                length += 1
-                            }
+                            let length = matchLength(candidate, position, limit: limit)
                             if length > bestLength {
                                 bestLength = length
                                 bestDistance = position - candidate

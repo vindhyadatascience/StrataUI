@@ -122,6 +122,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var stepValue: Double?
         public var urlString: String?
         public var isExpanded: Bool?
+        /// A Section whose first child is its header view (`Section { } header: { }`).
+        public var sectionHasHeaderView: Bool?
+        /// A Section the user can collapse (`Section(_:isExpanded:)`): hosts draw a disclosure control.
+        public var isCollapsible: Bool?
         public var buttonRole: String?
         public var subtitle: String?
         public var shapeKind: String?
@@ -145,6 +149,11 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".
         /// Backends need it because all three share `.group` and an action.
         public var gestureKind: String?
+        /// A custom `Layout`'s subview slot: the host lays its content out at its ideal height
+        /// (unbounded, as when a layout proposes only a width) and reports that size.
+        public var measuresIdealHeight: Bool?
+        /// A `.group` that stands in for rows a lazy container has not built (`LazyRowsSpan`).
+        public var lazyRows: LazyRowsSpan?
         public var dragPayload: String?
         public var acceptsDrop: Bool?
         public var selectedIndex: Int?
@@ -219,6 +228,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var lineSpacing: Double?
         public var textAlignment: TextAlignment?
         public var buttonStyleName: String?
+        /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).
+        public var menuIndicatorHidden: Bool?
+        /// `ScrollView(showsIndicators: false)` / `.scrollIndicators(.hidden)`: scrolls without visible scroll bars.
+        public var scrollIndicatorsHidden: Bool?
         public var toggleStyleName: String?
         public var textFieldStyleName: String?
         public var pickerStyleName: String?
@@ -260,6 +273,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var glassEffect: Bool?
         /// Preferred sidebar width in points for `NavigationSplitView` (from `.navigationSplitViewColumnWidth` or SplitViewController shims).
         public var sidebarWidth: Double?
+        /// `.listRowInsets`: the space around a List row's content, instead of the host's own.
+        public var listRowInsets: EdgeInsets?
         /// The `NavigationSplitView` columns sent as children, in order, joined with "+":
         /// "sidebar+content+detail", "sidebar+detail", "content+detail" or "detail".
         public var splitColumns: String?
@@ -366,9 +381,42 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
 /// and `MockBackend` (headless test runner).
 public typealias TepBackend = DesktopBackend
 
+/// When a backend needs a large image's `imageData`. Its point size is always sent at once.
+public enum LargeImageDataTiming: Sendable {
+    /// With the widget: the image is encoded on the main thread, before it shows.
+    case immediately
+    /// In an update that follows: the image is encoded off the main thread.
+    case later
+    /// Never: the tree is only measured, not shown.
+    case never
+}
+
+/// Rows of a lazily built `ForEach` that have no widgets: the ones before or after the rows that
+/// do. The host gives the placeholder the height those rows would take and asks for the rows
+/// that scroll into view (`setRowsNeeded`).
+public struct LazyRowsSpan: Hashable, Sendable {
+    /// Identifies the `ForEach`: its placeholders before and after the built rows share it.
+    public var group: UInt64
+    /// The rows this placeholder stands for.
+    public var first: Int
+    public var count: Int
+    /// The rows that are built, how many widgets they are, and how many rows there are in all.
+    public var builtFirst: Int
+    public var builtCount: Int
+    public var builtWidgets: Int
+    public var total: Int
+}
+
 @MainActor
 public protocol DesktopBackend: AnyObject {
     var backendName: String { get }
+    /// When an image widget needs the encoded data of a large image.
+    var largeImageData: LargeImageDataTiming { get }
+    /// Whether the host calls the `setGeometryChanged` handler with laid-out sizes.
+    var reportsLaidOutSizes: Bool { get }
+    /// Whether the host shows `lazyRows` placeholders and calls the `setRowsNeeded` handler. If
+    /// not, a `List` or `LazyVStack` builds all its rows.
+    var buildsRowsLazily: Bool { get }
 
     func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle
     func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor)
@@ -390,12 +438,17 @@ public protocol DesktopBackend: AnyObject {
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle)
     /// The host reports the laid-out size of a `.onGeometryChange` host (gestureKind "geometry").
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle)
+    /// The host reports the rows a `lazyRows` placeholder's `ForEach` should have built.
+    func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle)
 
     func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize
     func scheduleFlush(_ callback: @escaping @MainActor () -> Void)
 }
 
 public extension DesktopBackend {
+    var largeImageData: LargeImageDataTiming { .immediately }
+    var reportsLaidOutSizes: Bool { false }
+    var buildsRowsLazily: Bool { false }
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {}
@@ -408,6 +461,7 @@ public extension DesktopBackend {
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {}
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {}
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {}
+    func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {}
 }
 
 /// Baseline deterministic widget measurement estimator used by headless backends

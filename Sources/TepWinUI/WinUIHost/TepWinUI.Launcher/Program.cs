@@ -70,13 +70,7 @@ public static class Program
     private static void Main(string[] args)
     {
         var manifest = TepAppManifest.Load(AppContext.BaseDirectory, args);
-        WinRT.ComWrappersSupport.InitializeComWrappers();
-        Application.Start(_launchParams =>
-        {
-            SynchronizationContext.SetSynchronizationContext(
-                new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-            _ = new GenericTepApp(manifest);
-        });
+        TepWinUIApplication.Run(() => new GenericTepApp(manifest));
     }
 }
 

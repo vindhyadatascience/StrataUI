@@ -52,6 +52,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let stepValue: Double?
     public let urlString: String?
     public let isExpanded: Bool?
+    public let menuIndicatorHidden: Bool?
+    public let scrollIndicatorsHidden: Bool?
+    public let sectionHasHeaderView: Bool?
+    public let isCollapsible: Bool?
     public let buttonRole: String?
     public let fluentButtonStyle: String?
     public let spacing: Double?
@@ -63,6 +67,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let minLength: Double?
     /// For `group`: "tap" | "longPress" | "refresh".
     public let gestureKind: String?
+    public let measuresIdealHeight: Bool?
+    /// For a `group` that stands in for unbuilt rows: `LazyRowsSpan` as
+    /// [group, first, count, builtFirst, builtCount, builtWidgets, total].
+    public let lazyRows: [Int]?
     /// For `nativeHost`: the Swift type name of the `TepNativeViewRepresentable`.
     public let nativeViewType: String?
     public let padding: WinUIInsetsPayload?
@@ -115,6 +123,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let glassEffect: Bool?
     public let columnVisibility: String?
     public let sidebarWidth: Double?
+    public let listRowInsets: WinUIInsetsPayload?
     public let splitColumns: String?
     public let contentColumnWidth: Double?
     public let stackSizedBy: String?
@@ -222,6 +231,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.stepValue = p.stepValue
         self.urlString = p.urlString
         self.isExpanded = p.isExpanded
+        self.menuIndicatorHidden = p.menuIndicatorHidden
+        self.scrollIndicatorsHidden = p.scrollIndicatorsHidden
+        self.sectionHasHeaderView = p.sectionHasHeaderView
+        self.isCollapsible = p.isCollapsible
         self.buttonRole = p.buttonRole
         self.fluentButtonStyle = WinUI3StyleRenderer.fluentButtonStyleResource(
             styleName: p.buttonStyleName,
@@ -231,6 +244,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.horizontalAlignment = (p.horizontalAlignment ?? p.alignment?.horizontal).map(Self.wireAlignment)
         self.verticalAlignment = (p.verticalAlignment ?? p.alignment?.vertical).map(Self.wireAlignment)
         self.gestureKind = p.gestureKind
+        self.measuresIdealHeight = p.measuresIdealHeight
+        self.lazyRows = p.lazyRows.map {
+            [Int($0.group), $0.first, $0.count, $0.builtFirst, $0.builtCount, $0.builtWidgets, $0.total]
+        }
         self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
         self.nativeViewType = p.nativeViewType
         self.padding = p.padding.map(WinUIInsetsPayload.init)
@@ -273,7 +290,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         } else {
             self.scrollAxes = nil
         }
-        self.fontSize = p.font?.pointSize
+        self.fontSize = p.font.map { WinUI3StyleRenderer.fluentFontSize(for: $0) }
         if p.isBold == true {
             self.fluentFontWeight = "Bold"
         } else {
@@ -367,6 +384,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.glassEffect = p.glassEffect
         self.columnVisibility = p.columnVisibility
         self.sidebarWidth = p.sidebarWidth
+        self.listRowInsets = p.listRowInsets.map(WinUIInsetsPayload.init)
         self.splitColumns = p.splitColumns
         self.contentColumnWidth = p.contentColumnWidth
         self.stackSizedBy = p.stackSizedBy
@@ -463,6 +481,8 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         case magnification
         /// A .onGeometryChange host was laid out (`doubleValue` = width, `heightValue` = height).
         case sizeChanged
+        /// Rows of a lazily built `ForEach` came near the viewport (`intValue` ..< `endValue`).
+        case rowsNeeded
     }
 
     public let type: EventType
@@ -478,6 +498,7 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
     public let y: Double?
     public let scale: Double?
     public let heightValue: Double?
+    public let endValue: Int?
 
     public init(
         type: EventType,
@@ -492,10 +513,12 @@ public struct WinUIInboundEvent: Codable, Equatable, Sendable {
         x: Double? = nil,
         y: Double? = nil,
         scale: Double? = nil,
-        heightValue: Double? = nil
+        heightValue: Double? = nil,
+        endValue: Int? = nil
     ) {
         self.textValues = textValues
         self.heightValue = heightValue
+        self.endValue = endValue
         self.type = type
         self.handle = handle
         self.boolValue = boolValue

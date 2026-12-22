@@ -693,10 +693,27 @@ public struct TepSplitViewDemoView: View {
             }
         } detail: {
             if let selection {
-                Text("Showing \(selection.rawValue)")
+                TepSplitDetailDemoView(category: selection)
             } else {
                 Text("Pick a category")
             }
+        }
+    }
+}
+
+/// A detail column whose link pushes a page onto the column, with no NavigationStack of its own.
+private struct TepSplitDetailDemoView: View {
+    let category: TepSplitViewDemoView.Category
+    @State private var notes = 0
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("Showing \(category.rawValue)")
+            Button("Notes (\(notes))") { notes += 1 }
+            NavigationLink("Open \(category.rawValue)", value: category)
+        }
+        .navigationDestination(for: TepSplitViewDemoView.Category.self) { category in
+            Text("Inside \(category.rawValue)").navigationTitle("\(category.rawValue) page")
         }
     }
 }
@@ -1587,6 +1604,9 @@ public struct TepControlsDemoView: View {
                 GroupBox("Summary") {
                     Text("Grouped metrics")
                 }
+                GroupBox {
+                    Text("Full width").frame(maxWidth: .infinity, alignment: .leading)
+                }
 
                 HStack(spacing: 8) {
                     Button("Toggle Advanced") {
@@ -1599,6 +1619,11 @@ public struct TepControlsDemoView: View {
 
                 DisclosureGroup("Advanced", isExpanded: $expanded) {
                     Text("Secret detail")
+                }
+                DisclosureGroup {
+                    Text("Unbound detail")
+                } label: {
+                    Text("Custom heading").bold()
                 }
             }
             .padding(16)
@@ -2077,6 +2102,8 @@ public struct TepContainersDemoView: View {
                         .frame(height: 80)
 
                         List {
+                            Button("Row Sheet") {}
+                                .sheet(isPresented: .constant(false)) { Text("Row sheet body") }
                             ForEach(items, id: \.self) { row in
                                 Text("Row \(row)")
                                     .swipeActions {
@@ -2127,6 +2154,70 @@ public struct TepContainersDemoView: View {
             .fileImporter(isPresented: $showImporter, allowedContentTypes: [.plainText]) { _ in }
         }
     }
+}
+
+/// Long lists: rows are built as they scroll into view.
+public struct TepLongListsDemoView: View {
+    @State private var opened = "none"
+    @State private var filtered = false
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Opened: \(opened)")
+                Button("Filter") { filtered.toggle() }
+            }
+            HStack(spacing: 16) {
+                List {
+                    Text("Before the section")
+                    Section("Long section") {
+                        ForEach(0..<(filtered ? 70 : 1000)) { row in
+                            Button {
+                                opened = "\(row)"
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("List row \(row)")
+                                    if row % 3 == 0 || row % 50 < 10 { Text("Some rows are taller") }
+                                }
+                            }
+                        }
+                    }
+                }
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(0..<1000) { row in
+                            Text("Stack row \(row)")
+                            Divider()
+                        }
+                    }
+                }
+                List {
+                    Section("Short section") {
+                        Button("Button row") {}
+                        HStack {
+                            Text("Plain row")
+                            Spacer()
+                            Text("End")
+                        }
+                        Text("Inset row").listRowInsets(EdgeInsets(top: 0, leading: 40, bottom: 0, trailing: 0))
+                    }
+                    ForEach(0..<50) { row in Text("Short row \(row)") }
+                }
+            }
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_longlists_session")
+public func tepui_demo_create_winui_longlists_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepLongListsDemoView()
+        }
+    } ?? 0
 }
 
 @_cdecl("tepui_demo_create_winui_containers_session")

@@ -282,7 +282,7 @@ public enum GTK4StyleRenderer {
             return LazyGridTrackPlan(trackCount: n, fixedTrackSizes: Array(repeating: nil, count: n), isHomogeneous: true)
         }
         if specs.count == 1, specs[0].hasPrefix("adaptive:") {
-            let parts = specs[0].split(separator: ":")
+            let parts = specs[0].split(separator: "@")[0].split(separator: ":") // "…@leading,top": the cells' alignment
             let minSize = parts.count >= 2 ? (Double(parts[1]) ?? 80.0) : 80.0
             let avail = availableSize ?? 300.0
             let step = max(1.0, minSize + max(0.0, spacing))
@@ -293,7 +293,7 @@ public enum GTK4StyleRenderer {
         var anyFixed = false
         for spec in specs {
             if spec.hasPrefix("fixed:") {
-                let parts = spec.split(separator: ":")
+                let parts = spec.split(separator: "@")[0].split(separator: ":")
                 let w = parts.count >= 2 ? Int((Double(parts[1]) ?? 80.0).rounded()) : 80
                 fixedSizes.append(max(1, w))
                 anyFixed = true
@@ -2526,7 +2526,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func liveWidgetHasCSSClass(_ name: String, for handle: WidgetHandle) -> Bool {
         guard let ptr = nativePointers[handle] else { return false }
-        return tepui_widget_has_css_class_named(ptr, name) != 0
+        if tepui_widget_has_css_class_named(ptr, name) != 0 { return true }
+        // A List's style classes sit on the GtkListBox inside its scroller.
+        guard descriptor(for: handle)?.kind == .list, let list = tepui_list_box_unwrap(ptr) else { return false }
+        return tepui_widget_has_css_class_named(list, name) != 0
     }
 
     public func liveWidgetIsVisible(for handle: WidgetHandle) -> Bool {

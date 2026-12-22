@@ -22,11 +22,18 @@ public final class ViewNode {
     /// Last `WidgetDescriptor` sent to the backend (used for minimal diff patching).
     var lastDescriptor: WidgetDescriptor?
 
+    /// Whether a `ForEach` directly in this node's container (a `List`, a `LazyVStack`) builds
+    /// only the rows near the viewport.
+    var laysOutRowsLazily = false
+
     /// Last child widget handles attached to `widgetHandle`.
     var lastAttachedChildHandles: [WidgetHandle] = []
 
     /// Child reconciler nodes (ordered).
     var children: [ViewNode] = []
+
+    /// The children that are shown, if not all: a navigation stack keeps the pages under the top one.
+    var presentedChildren: [ViewNode]?
 
     /// Keyed child lookup for O(1) structural / `ForEach` reconciliation.
     var childrenByIdentity: [ViewIdentity: ViewNode] = [:]
@@ -36,6 +43,8 @@ public final class ViewNode {
 
     /// Stored previous value for `.onChange(of:)` and `.onPreferenceChange(_:)` modifiers.
     var previousObservedValue: Any?
+    /// Tells "no value yet" from an observed `nil`.
+    var hasObservedValue = false
 
     /// Upward preference values emitted by `.preference(key:value:)` on this node.
     var preferences: [ObjectIdentifier: Any] = [:]
@@ -83,7 +92,7 @@ public final class ViewNode {
             return [handle]
         }
         var result: [WidgetHandle] = []
-        for child in children {
+        for child in presentedChildren ?? children {
             result.append(contentsOf: child.collectWidgetHandles())
         }
         return result

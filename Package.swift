@@ -379,19 +379,18 @@ var packageProducts: [Product] = [
     .executable(name: "tepui", targets: ["TepCLI"]),
 ]
 
-if includeSwiftUIShim {
-    packageProducts.append(.library(name: "SwiftUI", targets: ["SwiftUI"]))
-    packageProducts.append(.library(name: "Combine", targets: ["Combine"]))
-    packageProducts.append(.library(name: "UniformTypeIdentifiers", targets: ["UniformTypeIdentifiers"]))
-    packageProducts.append(.library(name: "OSLog", targets: ["OSLog"]))
-    packageProducts.append(.library(name: "os", targets: ["os"]))
-    packageProducts.append(.library(name: "CoreGraphics", targets: ["CoreGraphics"]))
-    packageProducts.append(.library(name: "CoreTransferable", targets: ["CoreTransferable"]))
-    packageProducts.append(.library(name: "Accessibility", targets: ["Accessibility"]))
-    packageProducts.append(.library(name: "StoreKit", targets: ["StoreKit"]))
-    packageProducts.append(.library(name: "Charts", targets: ["Charts"]))
-    packageProducts.append(.library(name: "AVKit", targets: ["AVKit"]))
-    packageProducts.append(.library(name: "PhotosUI", targets: ["PhotosUI"]))
+// Apple's own frameworks serve these imports on Apple platforms. The products still exist when a
+// Mac resolves the package (backed by an empty target), because SwiftPM rejects a dependency on a
+// missing product even when its platform condition is false.
+let shimProducts = [
+    "SwiftUI", "Combine", "UniformTypeIdentifiers", "OSLog", "os", "CoreGraphics",
+    "CoreTransferable", "Accessibility", "StoreKit", "Charts", "AVKit", "PhotosUI",
+]
+if !includeSwiftUIShim {
+    packageTargets.append(.target(name: "TepAppleSDKStub", path: "Sources/TepAppleSDKStub"))
+}
+for name in shimProducts {
+    packageProducts.append(.library(name: name, targets: [includeSwiftUIShim ? name : "TepAppleSDKStub"]))
 }
 
 let package = Package(

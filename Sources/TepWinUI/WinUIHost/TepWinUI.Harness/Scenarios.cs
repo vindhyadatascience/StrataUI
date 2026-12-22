@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using TepWinUI.Host;
 
 namespace TepWinUI.Harness;
 
@@ -77,6 +78,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_containers_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scenes_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_longlists_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -104,6 +107,7 @@ public static class Scenarios
         ["gestures"] = new Scenario("gestures", tepui_demo_create_winui_gestures_session, CheckGesturesAsync),
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
+        ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
     };
 
@@ -402,13 +406,35 @@ public static class Scenarios
                 var f = ctx.BoundsOf(foodRow); var d = ctx.BoundsOf(dessertsRow);
                 ctx.Expect(Math.Abs(f.Width - d.Width) <= 1 && f.Width >= 150,
                     $"split.rows: rows should share the sidebar's width (Food {f.Width:F0}, Desserts {d.Width:F0})");
-                ctx.Expect(foodRow.HorizontalContentAlignment == HorizontalAlignment.Left, "split.rows: row labels should be leading-aligned");
+                foreach (var (label, rowBounds) in new[] { ("Food", f), ("Desserts", d) })
+                {
+                    var start = ctx.BoundsOfText(label)!.Value.X - rowBounds.X;
+                    ctx.Expect(start < 80, $"split.rows: row labels should be leading-aligned ({label} starts {start:F0} into its row)");
+                }
                 bool Filled(Button b) => b.Background is not SolidColorBrush { Color.A: 0 };
                 ctx.Expect(Filled(drinksRow) && !Filled(foodRow) && !Filled(dessertsRow),
                     "split.rows: only the selected row (Drinks) should be highlighted");
             }
             else ctx.Expect(false, "split.rows: sidebar rows are not buttons");
             await ctx.CaptureAsync("selected");
+
+            // split.push: a link in the detail pushes onto that column; Back returns to it as it was.
+            await ctx.InvokeButtonAsync("Notes (0)");
+            await ctx.InvokeButtonAsync("Open Drinks");
+            ctx.ExpectText("Inside Drinks");
+            ctx.ExpectText("Drinks page");
+            ctx.Expect(!ctx.HasText("Showing Drinks") && ctx.HasText("Desserts"), "split.push: the page should replace the detail only");
+            await ctx.CaptureAsync("pushed");
+            Button? Back() => ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Back" && b.Visibility == Visibility.Visible);
+            if (Back() is { } back) await ctx.InvokeAsync(back, "Back");
+            else ctx.Expect(false, "split.push: the pushed page has no Back button");
+            ctx.ExpectText("Showing Drinks");
+            ctx.Expect(ctx.HasText("Notes (1)"), "split.push: the detail should keep its state under a pushed page");
+            await ctx.InvokeButtonAsync("Open Drinks");
+            if (RowOf("Food") is { } food2) await ctx.InvokeAsync(food2, "sidebar row Food");
+            await Task.Delay(200);
+            ctx.Expect(ctx.HasText("Showing Food") && !ctx.HasText("Inside Drinks") && Back() is null,
+                "split.push: a new selection should show its detail, without the pushed page");
         }
         else ctx.Expect(false, "split.select: no selectable row for 'Drinks'");
     }
@@ -426,7 +452,7 @@ public static class Scenarios
         if (ctx.BoundsOfText("Inbox") is { } title && ctx.BoundsOfText("Inbox root") is { } body)
         {
             ctx.Expect(title.Bottom <= body.Top + 1, "nav.title: 'Inbox' should sit above the content");
-            ctx.Expect(Math.Abs(title.Left - body.Left) <= 2, $"nav.title: the root title should line up with the content ({title.Left:F0} vs {body.Left:F0})");
+            ctx.Expect(Math.Abs(title.Left - ctx.BoundsOf(ctx.Root).Left - 16) <= 2, $"nav.title: the root title should be inset 16 ({title.Left:F0})");
             ctx.Expect(ctx.TextBlockWith("Inbox")!.FontSize > ctx.TextBlockWith("Inbox root")!.FontSize,
                 "nav.title: the title should be larger than body text");
         }
@@ -505,8 +531,8 @@ public static class Scenarios
         ctx.Expect(fills.Count >= 4, $"theme.backgrounds: expected the four 160-wide swatches (found {fills.Count})");
         if (fills.Count >= 4)
         {
-            ctx.Expect(ReferenceEquals(fills[0].Background, Theme("SolidBackgroundFillColorBaseBrush")),
-                "theme.backgrounds: .background should use SolidBackgroundFillColorBaseBrush");
+            ctx.Expect(ReferenceEquals(fills[0].Background, Theme("SolidBackgroundFillColorTertiaryBrush")),
+                "theme.backgrounds: .background should use SolidBackgroundFillColorTertiaryBrush");
             ctx.Expect(ReferenceEquals(fills[1].Background, Theme("SolidBackgroundFillColorSecondaryBrush")),
                 "theme.backgrounds: .background.secondary should use SolidBackgroundFillColorSecondaryBrush");
             ctx.Expect(ReferenceEquals(fills[2].Background, Theme("AcrylicInAppFillColorDefaultBrush")),
@@ -658,6 +684,23 @@ public static class Scenarios
                 $"decor.shadow: the card's shadow should blur 12 (radius 6), drop 4pt, be 40% black and rounded (blur {s.shadow?.BlurRadius}, y {s.shadow?.Offset.Y}, alpha {s.shadow?.Color.A})");
             ctx.Expect(s.visual is { } v && Math.Abs(v.Size.X - raisedCard.ActualWidth) < 1 && Math.Abs(v.Size.Y - raisedCard.ActualHeight) < 1,
                 "decor.shadow: the card's shadow should match the card's size");
+            // A card of a set size, centered in a wide host that then narrows, moves without
+            // resizing: its shadow should move with it.
+            if (host is not null && s.visual is { } moved)
+            {
+                (raisedCard.Width, raisedCard.HorizontalAlignment) = (raisedCard.ActualWidth, HorizontalAlignment.Center);
+                foreach (var hostWidth in new[] { raisedCard.ActualWidth + 200, raisedCard.ActualWidth + 40 })
+                {
+                    host.Width = hostWidth;
+                    await Task.Delay(200);
+                    var x = raisedCard.TransformToVisual(host).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+                    ctx.Expect(Math.Abs(moved.Offset.X - x) < 1, $"decor.shadow: the shadow should be under the card at {x:F0} (it is at {moved.Offset.X:F0})");
+                }
+                host.ClearValue(FrameworkElement.WidthProperty);
+                raisedCard.ClearValue(FrameworkElement.WidthProperty);
+                raisedCard.HorizontalAlignment = HorizontalAlignment.Stretch;
+                await Task.Delay(100);
+            }
         }
         else ctx.Expect(false, "decor.shadow: the 'Raised' card has no background");
         if (ctx.TextBlockWith("Glow") is { } glow)
@@ -721,6 +764,12 @@ public static class Scenarios
             ctx.Expect(Math.Abs((principal.Left + principal.Right) / 2 - width / 2) <= 40,
                 $"toolbar.placement: the principal item should be centered ({(principal.Left + principal.Right) / 2:F0} of {width:F0})");
             ctx.Expect(Math.Max(add.Right, bare.Right) >= width - 60, "toolbar.placement: actions should be at the trailing edge");
+            // toolbar.margins: neither the title nor the items touch the column's edges.
+            var column = ctx.BoundsOf(ctx.Root);
+            Windows.Foundation.Rect ButtonAround(string text) => ctx.BoundsOf(FindAncestor<Button>(ctx.TextBlockWith(text)!, _ => true)!);
+            var (first0, last0) = (ButtonAround("Lead").Left - column.Left, column.Right - Math.Max(ButtonAround("Add").Right, ButtonAround("Bare").Right));
+            ctx.Expect(title.Left - column.Left >= 12 && first0 >= 11 && last0 >= 11,
+                $"toolbar.margins: the title and items should be inset (title {title.Left - column.Left:F0}, leading {first0:F0}, trailing {last0:F0})");
         }
         else ctx.Expect(false, "toolbar.bar: an item, the title or the content is missing");
 
@@ -734,7 +783,7 @@ public static class Scenarios
         ctx.Expect(!ctx.HasText("Done typing"), "toolbar.keyboard: a .keyboard item has no place on desktop");
 
         // toolbar.content: the screen fills the column, so the bottom bar sits at the window's foot.
-        var windowHeight = ctx.TextBlockWith("Inbox")!.XamlRoot.Size.Height;
+        var windowHeight = ctx.BoundsOf(ctx.Root).Bottom; // the content's: the window also has a title bar
         if (At("Archive") is { } bottomItem)
         {
             ctx.Expect(bottomItem.Bottom >= windowHeight - 40,
@@ -1034,7 +1083,8 @@ public static class Scenarios
     private static async Task CheckStylesAsync(HarnessContext ctx)
     {
         // styles.picker-segmented: a SelectorBar with the options, selecting one updates the binding.
-        var segmented = ctx.Find<SelectorBar>(_ => true);
+        var segmentedHost = ctx.Find<TepSelectorBar>(_ => true);
+        var segmented = segmentedHost?.Bar;
         ctx.Expect(segmented is not null && segmented.Items.Select(i => i.Text).SequenceEqual(new[] { "S", "M", "L" }) && segmented.SelectedItem == segmented.Items[1],
             "styles.picker-segmented: .segmented should be a SelectorBar S/M/L with M selected");
         if (segmented is not null)
@@ -1042,6 +1092,19 @@ public static class Scenarios
             segmented.SelectedItem = segmented.Items[2];
             await Task.Delay(300);
             ctx.Expect(ctx.TextBlockWith("Size: 2 Flavor: 0") is not null, "styles.picker-segmented: choosing L should update the selection");
+
+            // styles.picker-segmented-overflow: what does not fit is in the More menu, the selection never is.
+            segmentedHost!.MaxWidth = 90;   // S, M and L are about 100 across
+            await Task.Delay(300);
+            var menu = (segmentedHost.More.Flyout as MenuFlyout)?.Items.OfType<MenuFlyoutItem>().Select(i => i.Text).ToList();
+            ctx.Expect(segmented.Items.Select(i => i.Text).SequenceEqual(new[] { "L" }) && segmented.SelectedItem == segmented.Items[0]
+                    && menu is not null && menu.SequenceEqual(new[] { "S", "M" }),
+                $"styles.picker-segmented-overflow: a narrow picker should show L with S and M under More (shown [{string.Join(", ", segmented.Items.Select(i => i.Text))}], menu [{string.Join(", ", menu ?? new List<string>())}], width {segmentedHost.ActualWidth:0}, More {segmentedHost.More.DesiredSize.Width:0})");
+            await ctx.CaptureAsync("styles-overflow");
+            segmentedHost.MaxWidth = double.PositiveInfinity;
+            await Task.Delay(300);
+            ctx.Expect(segmented.Items.Count == 3 && segmented.SelectedItem == segmented.Items[2] && ctx.TextBlockWith("Size: 2 Flavor: 0") is not null,
+                "styles.picker-segmented-overflow: with room again every option should return, the selection unchanged");
         }
 
         // styles.picker-inline: radio buttons under the label.
@@ -1336,6 +1399,15 @@ public static class Scenarios
         ctx.Expect(ctx.Find<HyperlinkButton>(_ => true) is not null, "controls.link: expected HyperlinkButton");
         ctx.Expect(ctx.Find<Expander>(_ => true) is not null, "controls.disclosure: expected Expander");
         ctx.ExpectText("Grouped metrics");
+        // controls.groupbox: a card hugs its content, or fills the width when its content does.
+        double CardWidth(string text)
+        {
+            DependencyObject? d = ctx.TextBlockWith(text);
+            while (d is not null and not Border { CornerRadius.TopLeft: 8 }) d = VisualTreeHelper.GetParent(d);
+            return (d as Border)?.ActualWidth ?? 0;
+        }
+        ctx.Expect(CardWidth("Full width") > 2 * CardWidth("Grouped metrics") && CardWidth("Grouped metrics") > 0,
+            $"controls.groupbox: expected a filling card, got {CardWidth("Full width"):0} beside a hugging {CardWidth("Grouped metrics"):0}");
 
         var disabledBtn = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Disabled Action");
         ctx.Expect(disabledBtn is { IsEnabled: false }, "controls.disabled: Disabled Action button should have IsEnabled == false");
@@ -1343,6 +1415,23 @@ public static class Scenarios
         ctx.Expect(ctx.TextBlockWith("Secret detail") is null, "controls.disclosure: should start collapsed");
         await ctx.InvokeButtonAsync("Toggle Advanced");
         ctx.ExpectText("Secret detail");
+
+        // controls.disclosure-label: a label view is the header; without a binding the group opens itself.
+        var custom = ctx.Find<Expander>(e => e.Header is TextBlock { Text: "Custom heading" });
+        ctx.Expect(custom is not null, "controls.disclosure-label: the label view should be the expander's header");
+        if (custom is not null)
+        {
+            var (heading, box) = (ctx.BoundsOf((TextBlock)custom.Header), ctx.BoundsOf(custom));
+            ctx.Expect(heading.Width > 0 && heading.Left - box.Left < 30, $"controls.disclosure-label: the label should lead the header (at {heading.Left - box.Left:F0})");
+            ctx.Expect(!custom.IsExpanded && ctx.TextBlockWith("Unbound detail") is null, "controls.disclosure-label: without a binding it should start collapsed");
+            custom.IsExpanded = true;
+            await Task.Delay(500);
+            ctx.ExpectText("Unbound detail");
+            ctx.ExpectText("Custom heading");
+            custom.IsExpanded = false;
+            await Task.Delay(500);
+            ctx.Expect(ctx.TextBlockWith("Unbound detail") is null, "controls.disclosure-label: closing it should remove the content");
+        }
     }
 
     /// <summary>TepDrawingDemoView: Canvas, Radial/Angular/Mesh gradients, glass/blur/transforms, layoutPriority, ViewThatFits, GeometryReader, containerRelativeFrame.</summary>
@@ -1416,6 +1505,11 @@ public static class Scenarios
         ctx.ExpectText("Top Right");
         ctx.ExpectText("Bottom Right");
         ctx.ExpectText("Row Alpha");
+        // containers.list-row-sheet: a Button row with a sheet is a row like any other: leading, not a push button.
+        var sheetRow = ctx.TextBlockWith("Row Sheet");
+        ctx.Expect(sheetRow is not null && FindAncestor<Button>(sheetRow, _ => true) is { BorderThickness.Left: 0 } rowButton &&
+            ctx.BoundsOf(sheetRow).Left - ctx.BoundsOf(rowButton).Left < 20,
+            "containers.list-row-sheet: a Button row with a sheet should be a borderless row with a leading label");
 
         await ctx.InvokeButtonAsync("Toggle Inspector");
         ctx.ExpectText("Inspector Panel");
@@ -1426,6 +1520,120 @@ public static class Scenarios
             "containers.fullScreenCover: expected ContentDialog showing Full Screen Cover Body");
         ctx.OpenDialog()?.Hide();
         await Task.Delay(200);
+    }
+
+    /// <summary>TepLongListsDemoView: a List scrolls, and long lists build only the rows near the viewport.</summary>
+    private static async Task CheckLongListsAsync(HarnessContext ctx)
+    {
+        ScrollViewer? ScrollerOf(string row) =>
+            ctx.TextBlockWith(row) is { } text ? FindAncestor<ScrollViewer>(text, _ => true) : null;
+        List<(int Row, double Top)> Visible(string prefix, ScrollViewer scroller)
+        {
+            var frame = ctx.BoundsOf(scroller);
+            return ctx.All().OfType<TextBlock>()
+                .Where(t => t.Text.StartsWith(prefix, StringComparison.Ordinal))
+                .Select(t => (Row: int.Parse(t.Text[prefix.Length..]), Bounds: ctx.BoundsOf(t)))
+                .Where(t => t.Bounds.Bottom > frame.Top && t.Bounds.Top < frame.Bottom)
+                .Select(t => (t.Row, t.Bounds.Top))
+                .OrderBy(t => t.Top)
+                .ToList();
+        }
+        int Built(string prefix) => ctx.All().OfType<TextBlock>().Count(t => t.Text.StartsWith(prefix, StringComparison.Ordinal));
+        async Task ScrollAsync(ScrollViewer scroller, double y)
+        {
+            scroller.ChangeView(null, y, null, disableAnimation: true);
+            await Task.Delay(350);
+            // Rows built for a jump can take longer on a busy machine.
+            for (var i = 0; i < 20 && Visible("List row ", scroller).Count + Visible("Stack row ", scroller).Count <= 4; i++) await Task.Delay(100);
+        }
+        // No gaps: consecutive rows from the top of the viewport to its bottom.
+        void ExpectFilled(string prefix, ScrollViewer scroller, string where)
+        {
+            var rows = Visible(prefix, scroller);
+            ctx.Expect(rows.Count > 4 && rows[^1].Row - rows[0].Row == rows.Count - 1 && rows[0].Top - ctx.BoundsOf(scroller).Top < 90 &&
+                ctx.BoundsOf(scroller).Bottom - rows[^1].Top < 90,
+                $"longlists.filled: {prefix.Trim()}s {where} should fill the viewport, got {string.Join(",", rows.Select(r => r.Row))}");
+            ctx.Expect(Built(prefix) < 200, $"longlists.lazy: {where}, {Built(prefix)} {prefix.Trim()}s are built");
+        }
+
+        async Task ExpectSteadyAsync(string prefix, ScrollViewer scroller, int step)
+        {
+            var worst = 0.0;
+            for (var i = 0; i < 14; i++)
+            {
+                if (scroller.VerticalOffset + step < 0) break;
+                var before = Visible(prefix, scroller).ToDictionary(r => r.Row, r => r.Top);
+                scroller.ChangeView(null, scroller.VerticalOffset + step, null, disableAnimation: true);
+                await Task.Delay(130);
+                foreach (var (row, top) in Visible(prefix, scroller))
+                    if (before.TryGetValue(row, out var was)) worst = Math.Max(worst, Math.Abs(was - top - step));
+            }
+            ctx.Expect(worst < 3, $"longlists.steady: {prefix.Trim()}s jumped by {worst:0} while scrolling by {step}");
+            ExpectFilled(prefix, scroller, $"after steps of {step}");
+        }
+
+        await Task.Delay(300);
+        var shortList = ScrollerOf("Short row 0");
+        ctx.Expect(shortList is { ScrollableHeight: > 100 }, "longlists.scrolls: a List taller than its space should scroll");
+        // Rows, tappable or not, and section titles start at the same inset; a row reaches as far as the other edge's.
+        double LeftOf(string text) => (ctx.BoundsOfText(text)?.Left ?? double.NaN) - ctx.BoundsOf(shortList!).Left;
+        foreach (var text in new[] { "Short section", "Button row", "Plain row", "Short row 0" })
+            ctx.Expect(Math.Abs(LeftOf(text) - 16) <= 1, $"longlists.insets: '{text}' should start 16 in, got {LeftOf(text):0.0}");
+        ctx.Expect(Math.Abs(LeftOf("Inset row") - 40) <= 1, $"longlists.insets: .listRowInsets(leading: 40) gave {LeftOf("Inset row"):0.0}");
+        ctx.Expect(ctx.BoundsOfText("End") is { } end && Math.Abs(ctx.BoundsOf(shortList!).Right - end.Right - 16) <= 1,
+            "longlists.insets: a row's trailing content should end 16 from the edge");
+
+        foreach (var prefix in new[] { "List row ", "Stack row " })
+        {
+            if (ScrollerOf(prefix + "0") is not { } scroller)
+            {
+                ctx.Expect(false, $"longlists: no scroller around {prefix}0");
+                continue;
+            }
+            ExpectFilled(prefix, scroller, "at the top");
+            var extent = scroller.ExtentHeight;
+            await ScrollAsync(scroller, scroller.ScrollableHeight / 2);
+            ExpectFilled(prefix, scroller, "after a jump to the middle");
+            var middle = Visible(prefix, scroller).FirstOrDefault().Row;
+            ctx.Expect(middle is > 450 and < 550, $"longlists.jump: halfway should be near row 500, got {middle}");
+
+            // Small steps either way move every row by the step: nothing jumps as rows are replaced,
+            // whether they were built before (down, then back) or not (on up from the middle).
+            foreach (var step in new[] { 120, -120, -121 }) await ExpectSteadyAsync(prefix, scroller, step);
+            await ScrollAsync(scroller, scroller.ScrollableHeight);
+            await ScrollAsync(scroller, scroller.ScrollableHeight);
+            ExpectFilled(prefix, scroller, "at the end");
+            ctx.Expect(Visible(prefix, scroller).LastOrDefault().Row == 999, $"longlists.end: the last {prefix.Trim()} should be 999");
+            ctx.Expect(Math.Abs(scroller.ExtentHeight - extent) < extent * 0.05, $"longlists.extent: {extent:0} became {scroller.ExtentHeight:0}");
+            await ScrollAsync(scroller, 0);
+            ExpectFilled(prefix, scroller, "back at the top");
+            ctx.Expect(Visible(prefix, scroller).FirstOrDefault().Row == 0, $"longlists.top: the first {prefix.Trim()} should be 0");
+        }
+
+        // A focused row that scrolls out of view does not pull the list back to it.
+        if (ScrollerOf("List row 0") is { } list)
+        {
+            if (FindAncestor<Button>(ctx.TextBlockWith("List row 2")!, _ => true) is { } row) row.Focus(FocusState.Pointer);
+            for (var i = 0; i < 12; i++)
+            {
+                list.ChangeView(null, list.VerticalOffset + 300, null, disableAnimation: true);
+                await Task.Delay(100);
+            }
+            ctx.Expect(Math.Abs(list.VerticalOffset - 3600) < 200, $"longlists.focus: the list should stay at 3600, it is at {list.VerticalOffset:0}");
+            await ctx.CaptureAsync("scrolled");
+            // A row built by scrolling works; a shorter list still fills the viewport.
+            var shown = Visible("List row ", list)[3].Row;
+            await ctx.InvokeAsync(FindAncestor<Button>(ctx.TextBlockWith($"List row {shown}")!, _ => true)!, $"List row {shown}");
+            ctx.ExpectText($"Opened: {shown}");
+            await ctx.InvokeButtonAsync("Filter");
+            await Task.Delay(400);
+            ExpectFilled("List row ", list, "after the list became shorter");
+            // Up to the top through rows not built since: the list scrolls by what they differ from the estimate.
+            await ScrollAsync(list, list.ScrollableHeight);
+            await ExpectSteadyAsync("List row ", list, -170);
+            await ScrollAsync(list, 0);
+            ctx.Expect(Visible("List row ", list).FirstOrDefault().Row == 0, "longlists.top: the first row should show at the top");
+        }
     }
 
     /// <summary>TepScenesAndMediaDemoView: Settings, DocumentGroup, Window, MenuBarExtra, SidebarCommands, ScenePhase, MultiDatePicker, PasteButton, RenameButton, AsyncImage, PhaseAnimator/KeyframeAnimator, visualEffect/scrollTransition, ImageRenderer, Material, AssetCatalog, NativeRepresentable.</summary>

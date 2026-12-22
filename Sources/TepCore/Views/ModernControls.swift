@@ -159,11 +159,25 @@ extension GridItem {
     /// How a backend sizes this column (row): "fixed:80", "flexible:10:inf", "adaptive:80:inf".
     var wireSpec: String {
         func n(_ v: Double) -> String { v.isFinite ? String(v) : "inf" }
+        let track: String
         switch size {
-        case .fixed(let v): return "fixed:\(n(v))"
-        case .flexible(let lo, let hi): return "flexible:\(n(lo)):\(n(hi))"
-        case .adaptive(let lo, let hi): return "adaptive:\(n(lo)):\(n(hi))"
+        case .fixed(let v): track = "fixed:\(n(v))"
+        case .flexible(let lo, let hi): track = "flexible:\(n(lo)):\(n(hi))"
+        case .adaptive(let lo, let hi): track = "adaptive:\(n(lo)):\(n(hi))"
         }
+        // The cells' alignment in this track's slots, e.g. "flexible:10:inf@leading,top".
+        guard let alignment else { return track }
+        let horizontal: String = switch alignment.horizontal {
+        case .leading, .listRowSeparatorLeading: "leading"
+        case .trailing, .listRowSeparatorTrailing: "trailing"
+        case .center: "center"
+        }
+        let vertical: String = switch alignment.vertical {
+        case .top, .firstTextBaseline: "top"
+        case .bottom, .lastTextBaseline: "bottom"
+        case .center: "center"
+        }
+        return "\(track)@\(horizontal),\(vertical)"
     }
 }
 
@@ -359,7 +373,7 @@ public struct ScrollViewReader<Content: View>: _BuiltinView {
         let proxy = ScrollViewProxy(record: record)
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
-            view: content(proxy),
+            view: reconciler.tracked(node) { content(proxy) },
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: environment,

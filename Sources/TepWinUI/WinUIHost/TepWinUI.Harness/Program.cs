@@ -166,6 +166,14 @@ public sealed class HarnessApp : TepWinUIApplication
 
         if (!_options.Interactive)
         {
+            // Release the captures' bitmaps while the UI thread still runs: exiting with some
+            // alive crashed in WinUI's teardown now and then (0xC0000005, behind a dialog).
+            for (var i = 0; i < 2; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                await Task.Delay(100);
+            }
             _window?.Close(); // disposes the bridge and destroys the Swift session
             Exit();
         }

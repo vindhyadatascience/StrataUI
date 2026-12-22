@@ -132,6 +132,46 @@ public enum TepAssetCatalog {
         return nil
     }
 
+    /// A named color set's light (any-appearance) and dark variants, as an Xcode color set
+    /// declares them (`appearances: [{appearance: luminosity, value: dark}]`). Nil when no
+    /// catalog has the set; `dark` is nil when the set has a single color.
+    nonisolated public static func resolveColorAppearances(
+        named name: String, bundle: Bundle? = nil
+    ) -> (light: ColorValue, dark: ColorValue?)? {
+        let fm = FileManager.default
+        for root in candidateRoots(bundle: bundle) {
+            guard let data = fm.contents(atPath: "\(root)/\(name).colorset/Contents.json"),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let colors = json["colors"] as? [[String: Any]] else {
+                continue
+            }
+            var light: ColorValue?
+            var dark: ColorValue?
+            for entry in colors {
+                guard let colorDict = entry["color"] as? [String: Any],
+                      let comps = colorDict["components"] as? [String: String] else {
+                    continue
+                }
+                let value = ColorValue(
+                    semantic: .custom,
+                    red: parseComponent(comps["red"]) ?? 0,
+                    green: parseComponent(comps["green"]) ?? 0,
+                    blue: parseComponent(comps["blue"]) ?? 0,
+                    opacity: parseComponent(comps["alpha"]) ?? 1
+                )
+                let appearances = entry["appearances"] as? [[String: String]] ?? []
+                if appearances.isEmpty {
+                    light = light ?? value
+                } else if appearances.contains(where: { $0["appearance"] == "luminosity" && $0["value"] == "dark" }),
+                          !appearances.contains(where: { $0["appearance"] == "contrast" }) {
+                    dark = dark ?? value
+                }
+            }
+            if let light { return (light, dark) }
+        }
+        return nil
+    }
+
     /// Resolves the app's Xcode `AccentColor.colorset` if bundled in the asset catalog.
     nonisolated public static func resolveAccentColor(bundle: Bundle? = nil) -> AdaptiveColorSet? {
         resolveAdaptiveColor(named: "AccentColor", bundle: bundle)
@@ -190,7 +230,17 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     public var body: Never { fatalError() }
 
     nonisolated public let source: ImageSource
-    nonisolated public let rawData: Data?
+    /// The encoded image. For a large `CGImage` this encodes it if nothing has yet; showing the
+    /// image does that off the main thread where the host allows (`_reconcile`).
+    nonisolated public var rawData: Data? {
+        if let storedData { return storedData }
+        return largeCGImage.flatMap { _tepEncodeCGImageToPNG($0) }
+    }
+    nonisolated private let storedData: Data?
+    /// The `CGImage` shown, when it is too large to encode while a body builds the view.
+    nonisolated private var largeCGImage: CGImage? = nil
+    /// The most pixels encoded in place: a few milliseconds' work.
+    nonisolated static let inPlaceEncodingPixelLimit = 256 * 256
     nonisolated public let isResizable: Bool
     nonisolated public let contentMode: ContentMode?
     nonisolated public let accessibilityLabelText: String?
@@ -209,7 +259,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
 
     nonisolated public init(systemName: String) {
         self.source = .systemSymbol(systemName)
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = nil
@@ -222,7 +272,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         } else {
             self.source = .named(name)
         }
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = nil
@@ -240,7 +290,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         } else {
             self.source = .named(name)
         }
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = label.content
@@ -249,7 +299,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
 
     nonisolated public init(filePath: String) {
         self.source = .filePath(filePath)
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = nil
@@ -277,7 +327,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public init(data: Data, scale: CGFloat = 1.0, label: Text? = nil) {
         self.dataScale = Double(scale)
         self.source = .data(byteCount: data.count, checksum: Self.dataChecksum(data))
-        self.rawData = data
+        self.storedData = data
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = label?.content
@@ -328,7 +378,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         } else {
             self.source = .named(name)
         }
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = nil
@@ -339,7 +389,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
         _ = (scale, orientation)
         self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = nil
@@ -349,7 +399,7 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
         _ = (scale, orientation)
         self.source = .data(byteCount: cgImage.width * cgImage.height * 4, checksum: cgImage.width ^ (cgImage.height << 16))
-        self.rawData = nil
+        self.storedData = nil
         self.isResizable = false
         self.contentMode = nil
         self.accessibilityLabelText = label.content
@@ -359,15 +409,32 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     // The PNG is made once per CGImage (`encodingCache`), not each time a body builds the view.
     nonisolated public init(decorative cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up) {
         _ = orientation
-        self.init(data: _tepEncodeCGImageToPNG(cgImage) ?? Data(), scale: scale, label: nil)
+        self.init(encoding: cgImage, scale: scale, label: nil)
         if !cgImage.shouldInterpolate {
             self.imageInterpolation = Image.Interpolation.none
         }
     }
 
+    nonisolated private init(encoding cgImage: CGImage, scale: CGFloat, label: Text?) {
+        guard cgImage.width * cgImage.height > Self.inPlaceEncodingPixelLimit else {
+            self.init(data: _tepEncodeCGImageToPNG(cgImage) ?? Data(), scale: scale, label: label)
+            return
+        }
+        self.init(
+            source: .data(byteCount: cgImage.rgbaData.count, checksum: Self.dataChecksum(cgImage.rgbaData)),
+            storedData: nil,
+            largeCGImage: cgImage,
+            isResizable: false,
+            contentMode: nil,
+            accessibilityLabelText: label?.content,
+            isDecorative: label == nil
+        )
+        self.dataScale = Double(scale)
+    }
+
     nonisolated public init(_ cgImage: CGImage, scale: CGFloat, orientation: ImageOrientation = .up, label: Text) {
         _ = orientation
-        self.init(data: _tepEncodeCGImageToPNG(cgImage) ?? Data(), scale: scale, label: label)
+        self.init(encoding: cgImage, scale: scale, label: label)
         if !cgImage.shouldInterpolate {
             self.imageInterpolation = Image.Interpolation.none
         }
@@ -376,7 +443,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
 
     nonisolated private init(
         source: ImageSource,
-        rawData: Data?,
+        storedData: Data?,
+        largeCGImage: CGImage?,
         isResizable: Bool,
         contentMode: ContentMode?,
         accessibilityLabelText: String?,
@@ -386,7 +454,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
         imageInterpolation: Interpolation? = nil
     ) {
         self.source = source
-        self.rawData = rawData
+        self.storedData = storedData
+        self.largeCGImage = largeCGImage
         self.isResizable = isResizable
         self.contentMode = contentMode
         self.accessibilityLabelText = accessibilityLabelText
@@ -406,7 +475,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public func resizable() -> Image {
         Image(
             source: source,
-            rawData: rawData,
+            storedData: storedData,
+            largeCGImage: largeCGImage,
             isResizable: true,
             contentMode: contentMode,
             accessibilityLabelText: accessibilityLabelText,
@@ -420,7 +490,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public func interpolation(_ interpolation: Interpolation) -> Image {
         Image(
             source: source,
-            rawData: rawData,
+            storedData: storedData,
+            largeCGImage: largeCGImage,
             isResizable: isResizable,
             contentMode: contentMode,
             accessibilityLabelText: accessibilityLabelText,
@@ -439,7 +510,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     nonisolated public func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> Image {
         Image(
             source: source,
-            rawData: rawData,
+            storedData: storedData,
+            largeCGImage: largeCGImage,
             isResizable: isResizable,
             contentMode: contentMode,
             accessibilityLabelText: accessibilityLabelText,
@@ -456,7 +528,8 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
             : explicitAspectRatio
         return Image(
             source: source,
-            rawData: rawData,
+            storedData: storedData,
+            largeCGImage: largeCGImage,
             isResizable: isResizable,
             contentMode: contentMode,
             accessibilityLabelText: accessibilityLabelText,
@@ -479,8 +552,26 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
     ) {
         var props = WidgetProperties()
         props.imageSource = source
-        props.imageData = rawData
-        if let rawData, dataScale > 0, dataScale != 1, let pixels = _tepParseImagePixelSize(from: rawData) {
+        if let largeCGImage {
+            // Its size is known now, so nothing moves when the encoded image arrives.
+            switch reconciler.backend.largeImageData {
+            case .immediately: props.imageData = rawData
+            case .later: props.imageData = Self.encodedData(of: largeCGImage, for: node)
+            case .never: break
+            }
+            if dataScale > 0 {
+                props.imagePointWidth = Double(largeCGImage.width) / dataScale
+                props.imagePointHeight = Double(largeCGImage.height) / dataScale
+            }
+            node.reevaluateSelf = { [weak reconciler, weak node] in
+                guard let reconciler, let node else { return }
+                self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            }
+        } else {
+            props.imageData = storedData
+            node.reevaluateSelf = nil
+        }
+        if let rawData = storedData, dataScale > 0, dataScale != 1, let pixels = _tepParseImagePixelSize(from: rawData) {
             props.imagePointWidth = Double(pixels.width) / dataScale
             props.imagePointHeight = Double(pixels.height) / dataScale
         }
@@ -514,6 +605,39 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
             descriptor: WidgetDescriptor(kind: .image, properties: props)
         )
     }
+}
+
+extension Image {
+    /// The image's encoded form if it has been made. If not, makes it off the main thread, then
+    /// has `node` show it.
+    @MainActor
+    fileprivate static func encodedData(of cgImage: CGImage, for node: ViewNode) -> Data? {
+        #if (os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && canImport(CoreGraphics)
+        return _tepEncodeCGImageToPNG(cgImage)
+        #else
+        if let cached = cgImage.encodingCache.cachedPNG { return cached }
+        let state = node.stateBackings[_ImageEncodingState.slot] as? _ImageEncodingState ?? _ImageEncodingState()
+        node.stateBackings[_ImageEncodingState.slot] = state
+        guard state.encoding !== cgImage else { return nil }
+        state.encoding = cgImage
+        Task { @MainActor [weak node, weak state] in
+            await Task.detached(priority: .userInitiated) { _ = _tepEncodeCGImageToPNG(cgImage) }.value
+            // The view may have moved on to another image meanwhile, or the encoding failed.
+            guard let node, let state, state.encoding === cgImage else { return }
+            guard cgImage.encodingCache.cachedPNG != nil else { return }
+            state.encoding = nil
+            node.markDirty()
+        }
+        return nil
+        #endif
+    }
+}
+
+/// The large image a node is waiting to show.
+@MainActor
+final class _ImageEncodingState {
+    static let slot = 96
+    var encoding: CGImage?
 }
 
 // MARK: - Zero-Dependency Pure-Swift RGBA8888 -> PNG Encoder
@@ -558,13 +682,52 @@ public enum TepRasterImageEncoder {
         appendBE32(crc32(typeAndPayload), to: &out)
     }
 
-    nonisolated private static func paethPredictor(_ a: Int, _ b: Int, _ c: Int) -> Int {
-        let p = a + b - c
-        let pa = abs(p - a)
-        let pb = abs(p - b)
-        let pc = abs(p - c)
-        if pa <= pb && pa <= pc { return a }
-        return pb <= pc ? b : c
+    /// Copies a row of pixels, dividing premultiplied colors by their alpha.
+    nonisolated private static func straightenRow(
+        _ row: UnsafePointer<UInt8>, width: Int, premultiplied: Bool, into out: UnsafeMutablePointer<UInt8>
+    ) {
+        memcpy(out, row, width * 4)
+        guard premultiplied else { return }
+        var i = 0
+        while i < width * 4 {
+            let alpha = Int(row[i + 3])
+            if alpha != 0, alpha != 255 {
+                let half = alpha / 2
+                out[i] = UInt8(min(255, (Int(row[i]) * 255 + half) / alpha))
+                out[i + 1] = UInt8(min(255, (Int(row[i + 1]) * 255 + half) / alpha))
+                out[i + 2] = UInt8(min(255, (Int(row[i + 2]) * 255 + half) / alpha))
+            }
+            i += 4
+        }
+    }
+
+    /// Writes a PNG scanline: its filter type (0 None, 1 Sub, 2 Up), then the filtered row.
+    nonisolated private static func filterRow(
+        _ row: UnsafePointer<UInt8>, above: UnsafePointer<UInt8>, count: Int, into line: UnsafeMutablePointer<UInt8>
+    ) {
+        // The size of a residual as a signed byte.
+        func size(_ residual: UInt8) -> Int { Int(min(residual, 0 &- residual)) }
+        var none = 0, sub = 0, up = 0
+        var i = 0
+        while i < count {
+            let value = row[i]
+            none &+= size(value)
+            sub &+= size(value &- (i >= 4 ? row[i - 4] : 0))
+            up &+= size(value &- above[i])
+            i += 1
+        }
+        let filter: UInt8 = up <= sub && up <= none ? 2 : sub <= none ? 1 : 0
+        line[0] = filter
+        let out = line + 1
+        i = 0
+        switch filter {
+        case 2:
+            while i < count { out[i] = row[i] &- above[i]; i += 1 }
+        case 1:
+            while i < count { out[i] = row[i] &- (i >= 4 ? row[i - 4] : 0); i += 1 }
+        default:
+            memcpy(out, row, count)
+        }
     }
 
     /// Encodes `width * height * 4` RGBA8888 bytes into a valid PNG `Data`.
@@ -580,67 +743,30 @@ public enum TepRasterImageEncoder {
         let expectedBytes = rowBytes * height
         guard rgba.count >= expectedBytes else { return nil }
 
-        // Build filtered scanlines: each row takes whichever standard filter (None, Sub, Up, Average,
-        // Paeth) leaves the smallest residuals, the usual heuristic, so flat fills compress well.
-        var raw = [UInt8]()
-        raw.reserveCapacity(height * (1 + rowBytes))
+        // Each row is a filter type and its filtered bytes. UI rasters are mostly rows equal to the
+        // one above, which are all zeros under the Up filter; other rows take whichever of None,
+        // Sub and Up leaves the smallest residuals.
+        let stride = rowBytes + 1
+        var raw = [UInt8](repeating: 0, count: height * stride)
         var prior = [UInt8](repeating: 0, count: rowBytes)
         var current = [UInt8](repeating: 0, count: rowBytes)
-        var candidates = [[UInt8]](repeating: [UInt8](repeating: 0, count: rowBytes), count: 4)
-        rgba.withUnsafeBytes { rawBuf in
-            guard let base = rawBuf.bindMemory(to: UInt8.self).baseAddress else { return }
-            for y in 0..<height {
-                let rowStart = y * rowBytes
-                if !premultiplied {
-                    for i in 0..<rowBytes { current[i] = base[rowStart + i] }
-                } else {
-                    for x in 0..<width {
-                        let idx = rowStart + x * 4
-                        let r = Int(base[idx])
-                        let g = Int(base[idx + 1])
-                        let b = Int(base[idx + 2])
-                        let a = Int(base[idx + 3])
-                        if a == 0 || a == 255 {
-                            current[x * 4] = UInt8(r)
-                            current[x * 4 + 1] = UInt8(g)
-                            current[x * 4 + 2] = UInt8(b)
-                        } else {
-                            let half = a / 2
-                            current[x * 4] = UInt8(min(255, (r * 255 + half) / a))
-                            current[x * 4 + 1] = UInt8(min(255, (g * 255 + half) / a))
-                            current[x * 4 + 2] = UInt8(min(255, (b * 255 + half) / a))
+        rgba.withUnsafeBytes { source in
+            raw.withUnsafeMutableBufferPointer { out in
+                for y in 0..<height {
+                    let row = source.baseAddress! + y * rowBytes
+                    let line = out.baseAddress! + y * stride
+                    if y > 0, memcmp(row, row - rowBytes, rowBytes) == 0 {
+                        line[0] = 2
+                        continue
+                    }
+                    current.withUnsafeMutableBufferPointer { current in
+                        prior.withUnsafeMutableBufferPointer { prior in
+                            straightenRow(row.assumingMemoryBound(to: UInt8.self), width: width, premultiplied: premultiplied, into: current.baseAddress!)
+                            filterRow(current.baseAddress!, above: prior.baseAddress!, count: rowBytes, into: line)
                         }
-                        current[x * 4 + 3] = UInt8(a)
                     }
+                    swap(&prior, &current)
                 }
-                var bestFilter = 0
-                var bestScore = Int.max
-                for filter in 0..<5 {
-                    var score = 0
-                    for i in 0..<rowBytes {
-                        let left = i >= 4 ? Int(current[i - 4]) : 0
-                        let up = Int(prior[i])
-                        let upLeft = i >= 4 ? Int(prior[i - 4]) : 0
-                        let predictor: Int
-                        switch filter {
-                        case 0: predictor = 0
-                        case 1: predictor = left
-                        case 2: predictor = up
-                        case 3: predictor = (left + up) / 2
-                        default: predictor = paethPredictor(left, up, upLeft)
-                        }
-                        let residual = UInt8(truncatingIfNeeded: Int(current[i]) - predictor)
-                        if filter > 0 { candidates[filter - 1][i] = residual }
-                        score += residual < 128 ? Int(residual) : 256 - Int(residual)
-                    }
-                    if score < bestScore {
-                        bestScore = score
-                        bestFilter = filter
-                    }
-                }
-                raw.append(UInt8(bestFilter))
-                raw.append(contentsOf: bestFilter == 0 ? current : candidates[bestFilter - 1])
-                swap(&prior, &current)
             }
         }
 
@@ -816,7 +942,7 @@ public struct AsyncImage<Content: View>: _BuiltinView {
 
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
-            view: content(state.phase),
+            view: reconciler.tracked(node) { content(state.phase) },
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: environment,

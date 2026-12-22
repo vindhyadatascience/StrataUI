@@ -9,6 +9,9 @@ import TepCore
 @MainActor
 public final class WinUI3Backend: TepBackend {
     public let backendName = "WinUI3"
+    public let largeImageData = LargeImageDataTiming.later
+    public let reportsLaidOutSizes = true
+    public let buildsRowsLazily = true
 
     /// Curated WinRT namespaces required by `TepWinUI` when generating projections via `swift-winrt`.
     public static let requiredWinRTNamespaces: [String] = [
@@ -106,6 +109,7 @@ public final class WinUI3Backend: TepBackend {
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
@@ -144,6 +148,7 @@ public final class WinUI3Backend: TepBackend {
         dropHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        rowsNeededHandlers.removeValue(forKey: handle)
         selectionHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
@@ -202,6 +207,10 @@ public final class WinUI3Backend: TepBackend {
         geometryHandlers[handle] = handler
     }
 
+    public func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
+        rowsNeededHandlers[handle] = handler
+    }
+
     public func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {
         selectionHandlers[handle] = handler
     }
@@ -226,6 +235,12 @@ public final class WinUI3Backend: TepBackend {
     }
 
     public func scheduleFlush(_ callback: @escaping @MainActor () -> Void) {
+        // While inbound events are being applied, renders wait until they all have been, so
+        // handlers that change several states (or several size reports) cost one render.
+        if isApplyingEvents {
+            deferredFlushes.append(callback)
+            return
+        }
         #if os(Windows) && canImport(WinUI)
         // DispatcherQueue.TryEnqueue(callback)
         callback()
@@ -250,8 +265,30 @@ public final class WinUI3Backend: TepBackend {
         return try JSONEncoder().encode(batch)
     }
 
+    /// Applies one inbound event, or a JSON array of them in order. Hosts send an array for
+    /// reports that settle together (all the sizes one layout pass produced), so the view graph
+    /// re-renders once for the lot instead of once per event.
     public func applyInboundEventJSON(_ data: Data) throws {
-        let event = try JSONDecoder().decode(WinUIInboundEvent.self, from: data)
+        isApplyingEvents = true
+        defer {
+            isApplyingEvents = false
+            let flushes = deferredFlushes
+            deferredFlushes.removeAll()
+            for flush in flushes { flush() }
+        }
+        if data.first(where: { !$0.isWhitespaceByte }) == UInt8(ascii: "[") {
+            for event in try JSONDecoder().decode([WinUIInboundEvent].self, from: data) {
+                applyInboundEvent(event)
+            }
+        } else {
+            applyInboundEvent(try JSONDecoder().decode(WinUIInboundEvent.self, from: data))
+        }
+    }
+
+    private var isApplyingEvents = false
+    private var deferredFlushes: [@MainActor () -> Void] = []
+
+    private func applyInboundEvent(_ event: WinUIInboundEvent) {
         let handle = WidgetHandle(rawValue: event.handle)
         switch event.type {
         case .click:
@@ -273,6 +310,10 @@ public final class WinUI3Backend: TepBackend {
         case .sizeChanged:
             if let width = event.doubleValue, let height = event.heightValue {
                 geometryHandlers[handle]?(CGSize(width: width, height: height))
+            }
+        case .rowsNeeded:
+            if let first = event.intValue, let end = event.endValue, first >= 0, first < end {
+                rowsNeededHandlers[handle]?(first..<end)
             }
         case .longPress:
             if let handler = longPressHandlers[handle] {
@@ -322,4 +363,8 @@ public final class WinUI3Backend: TepBackend {
     public var currentRoot: WidgetHandle? {
         rootHandle
     }
+}
+
+private extension UInt8 {
+    var isWhitespaceByte: Bool { self == 0x20 || self == 0x09 || self == 0x0A || self == 0x0D }
 }

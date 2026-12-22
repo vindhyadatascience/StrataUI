@@ -164,11 +164,15 @@ public struct EnvironmentValues {
     public var openWindow: OpenWindowAction = OpenWindowAction()
     public var openURL: OpenURLAction = OpenURLAction()
     var navigationCoordinator: NavigationCoordinator? = nil
+    /// Set by a `NavigationSplitView` for its leading columns: their `List`'s selection changed.
+    var columnSelectionChanged: (@MainActor () -> Void)? = nil
     /// Set by a `List(selection:)` for its rows: a `NavigationLink(value:)` inside one selects
     /// its value (returns true when the value's type matches the selection) instead of pushing.
     var listSelectValue: (@MainActor (AnyHashable) -> Bool)? = nil
     /// Whether a value is the current selection of the enclosing `List(selection:)`.
     var listIsSelected: (@MainActor (AnyHashable) -> Bool)? = nil
+    /// Styles a container passes to the controls and text inside it.
+    var inheritedStyles = _InheritedStyles()
     var autoDismissOnButtonAction: (@MainActor () -> Void)? = nil
     var listOnDelete: (@MainActor (IndexSet) -> Void)? = nil
     var listOnMove: (@MainActor (IndexSet, Int) -> Void)? = nil
@@ -375,7 +379,10 @@ public struct Binding<Value> {
     }
 
     public var wrappedValue: Value {
-        get { getter() }
+        get {
+            guard let node = Reconciler.bindingReader, let reconciler = node.reconciler else { return getter() }
+            return reconciler.tracked(node, getter)
+        }
         nonmutating set { setter(newValue) }
     }
 

@@ -492,7 +492,15 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let expanded = isExpandedBinding?.wrappedValue ?? true
+        // Without a binding the group keeps its own state, collapsed at first, as in SwiftUI.
+        let own: _DisclosureState
+        if let existing = node.stateBackings[_DisclosureState.slot] as? _DisclosureState {
+            own = existing
+        } else {
+            own = _DisclosureState()
+            node.stateBackings[_DisclosureState.slot] = own
+        }
+        let expanded = isExpandedBinding?.wrappedValue ?? own.isExpanded
         var props = WidgetProperties()
         props.title = title
         props.isExpanded = expanded
@@ -501,7 +509,11 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
         let boolHandler: (@MainActor (Bool) -> Void)? = if let binding {
             { @MainActor newValue in binding.wrappedValue = newValue }
         } else {
-            nil
+            { @MainActor [weak node, weak own] newValue in
+                guard let node, let own, own.isExpanded != newValue else { return }
+                own.isExpanded = newValue
+                node.markDirty()
+            }
         }
         _ = reconciler.upsertWidget(
             on: node,
@@ -535,7 +547,20 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
             attached.append(childNode)
         }
         reconciler.attachChildren(attached, to: node)
+
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
     }
+}
+
+/// Whether a `DisclosureGroup` without a binding is open.
+@MainActor
+final class _DisclosureState {
+    static let slot = 97
+    var isExpanded = false
 }
 
 public struct GroupBox<LabelView: View, Content: View>: _BuiltinView {
@@ -615,7 +640,9 @@ public struct LazyVStack<Content: View>: View {
     }
 
     public var body: some View {
-        VStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
+        var stack = VStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
+        stack.isLazy = true
+        return stack
     }
 }
 
@@ -1210,7 +1237,7 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
-            view: content(proxy),
+            view: reconciler.tracked(node) { content(proxy) },
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: childEnv,
@@ -1308,9 +1335,20 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             return
         }
 
+        // The width the host offers this view (SwiftUI decides from the proposal): a "proposal"
+        // wrapper reports it. Until the first report, and on hosts that never report, the
+        // viewport stands in.
+        let state: _ViewThatFitsState
+        if let existing = node.stateBackings[_ViewThatFitsState.slot] as? _ViewThatFitsState {
+            state = existing
+        } else {
+            state = _ViewThatFitsState()
+            node.stateBackings[_ViewThatFitsState.slot] = state
+        }
         let availW: Double = {
             if let w = modifiers.frame?.width, w.isFinite { return w }
             if let mw = modifiers.frame?.maxWidth, mw.isFinite { return mw }
+            if let proposed = state.proposedWidth { return proposed }
             return Double(environment.viewportSize.width)
         }()
         let availH: Double = {
@@ -1322,6 +1360,7 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
         var chosenIndex = candidates.count - 1
         for (idx, candidate) in candidates.enumerated() {
             let probeBackend = MockBackend(autoFlush: true)
+            probeBackend.largeImageData = .never
             let probeReconciler = Reconciler(backend: probeBackend)
             probeReconciler.isMeasurementProbe = true
             defer { probeReconciler.unmount() }
@@ -1349,6 +1388,36 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             modifiers: modifiers,
             parent: node
         )
-        reconciler.replaceChildren(of: node, with: [childNode])
+        guard axes.contains(.horizontal) else {
+            reconciler.replaceChildren(of: node, with: [childNode])
+            return
+        }
+        // A transparent wrapper whose host reports the width it is offered, not its own.
+        var props = WidgetProperties()
+        props.gestureKind = "proposal"
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .group, properties: props),
+            geometryChanged: { [weak node, weak state] size in
+                guard let node, let state else { return }
+                let width = Double(size.width)
+                if let previous = state.proposedWidth, abs(previous - width) < 0.5 { return }
+                state.proposedWidth = width
+                node.markDirty()
+            }
+        )
+        reconciler.attachChildren([childNode], to: node)
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
     }
+}
+
+/// The width a `ViewThatFits` was last offered, as its host reported it.
+@MainActor
+final class _ViewThatFitsState {
+    static let slot = 95
+    var proposedWidth: Double?
 }

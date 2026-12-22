@@ -12,6 +12,26 @@ public enum WinUI3StyleRenderer {
         }
     }
 
+    /// The size a SwiftUI text style takes on Windows: the Fluent desktop type ramp (Body 14,
+    /// BodyStrong 14 semibold for a headline, Caption 12, Subtitle 20, Title 28), which sits near
+    /// macOS's sizes rather than the larger phone sizes `Font` carries. An explicit size is kept.
+    public static func fluentFontSize(for font: Font) -> Double {
+        guard let style = font.style else { return font.pointSize }
+        switch style {
+        case .largeTitle: return 28
+        case .title: return 24
+        case .title2: return 20
+        case .title3: return 17
+        case .headline: return 14
+        case .subheadline: return 13
+        case .body: return 14
+        case .callout: return 13
+        case .footnote: return 12
+        case .caption: return 12
+        case .caption2: return 11
+        }
+    }
+
     /// Maps SwiftUI `Font.Weight` to WinUI `Windows.UI.Text.FontWeights` names.
     public static func fluentFontWeight(for weight: Font.Weight) -> String {
         switch weight {
@@ -73,9 +93,15 @@ public enum WinUI3StyleRenderer {
     public static func fluentThemeBrushKey(_ semantic: ColorValue.Semantic) -> String? {
         switch semantic {
         case .primary: return "TextFillColorPrimaryBrush"
+        // The app's accent, as the native controls draw it (the host sets it from the
+        // AccentColor color set, else it is the Windows accent).
+        case .accent: return "AccentFillColorDefaultBrush"
         case .secondary: return "TextFillColorSecondaryBrush"
         case .tertiary: return "TextFillColorTertiaryBrush"
-        case .background: return "SolidBackgroundFillColorBaseBrush"
+        // The content surface: a window's content sits on the layer fill over Mica, whose solid
+        // equal is Tertiary (#282828 dark, #F9F9F9 light). Base, the bare window color, reads as
+        // a dark band where a view paints .background to stay opaque over scrolled content.
+        case .background: return "SolidBackgroundFillColorTertiaryBrush"
         case .secondaryBackground: return "SolidBackgroundFillColorSecondaryBrush"
         case .tertiaryBackground: return "SolidBackgroundFillColorTertiaryBrush"
         case .material: return "AcrylicInAppFillColorDefaultBrush"

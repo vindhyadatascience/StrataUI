@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**", "integrate/**"]
   pull_request:
 
 concurrency:
@@ -28,6 +28,11 @@ jobs:
         run: swift test
       - name: Run CounterDemo
         run: swift run CounterDemo
+      - name: An app using the drop-in products, and a new `tepui init` app, build on a Mac
+        run: |
+          swift build --package-path Tests/OptionAFixture
+          swift run tepui init "Starter App" --dir "$RUNNER_TEMP/StarterApp" --tepui-path "$PWD"
+          swift build --package-path "$RUNNER_TEMP/StarterApp"
       - name: Verify tepui CLI doctor, 11-triple target matrix, and Windows NSIS packaging plan
         run: |
           swift run tepui doctor
@@ -92,6 +97,13 @@ jobs:
           # swiftc outside SwiftPM needs the #Preview plugin's path (TepPreviewMacros-tool or TepPreviewMacros by build backend).
           PLUGIN=$(ls "$BIN_PATH/TepPreviewMacros-tool" "$BIN_PATH/TepPreviewMacros" 2>/dev/null | head -1)
           swiftc -typecheck -module-alias SwiftUI=TepUI -I "$BIN_PATH" -I "$BIN_PATH/Modules" -I Sources/CGTK4Adwaita -I Sources/CTepRuntimeShims/include -load-plugin-executable "$PLUGIN#TepPreviewMacros" $CC_FLAGS Examples/DropInSwiftUISample/DropInSampleView.swift
+      - name: A new `tepui init` app opens a GTK4 window
+        run: |
+          swift run tepui init "Starter App" --dir "$RUNNER_TEMP/StarterApp" --tepui-path "$PWD"
+          cd "$RUNNER_TEMP/StarterApp"
+          swift build --product StarterApp
+          SWIFT_BACKTRACE=enable=no G_DEBUG=fatal-criticals TEPUI_AUTO_EXIT_MS=800 TEPUI_AUTO_SCREENSHOT_PATH="$RUNNER_TEMP/gtk4-harness/starter-app.png" xvfb-run -a "$(swift build --show-bin-path)/StarterApp"
+          test -s "$RUNNER_TEMP/gtk4-harness/starter-app.png"
       - name: Live Swift .so <-> tepui_jni.c end-to-end integration test
         run: |
           swift build --product TepApp

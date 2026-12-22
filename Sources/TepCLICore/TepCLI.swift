@@ -347,7 +347,7 @@ public struct TepCLI {
 
     private func runLaunch(arguments: [String]) -> Int32 {
         guard let targetRaw = value(forFlag: "--target", in: arguments) else {
-            writeErr("error: missing --target <android|macos>")
+            writeErr("error: missing --target <android|macos|linux>")
             return 2
         }
         guard let targetOS = TepTargetOS.parse(targetRaw) else {
@@ -369,7 +369,7 @@ public struct TepCLI {
             targetOS: targetOS,
             arch: arch,
             configuration: value(forFlag: "--configuration", in: arguments) ?? value(forFlag: "-c", in: arguments) ?? "debug",
-            product: value(forFlag: "--product", in: arguments) ?? "TepApp",
+            product: value(forFlag: "--product", in: arguments),
             packagePath: value(forFlag: "--package-path", in: arguments) ?? ".",
             projectDir: value(forFlag: "--project", in: arguments),
             outputDir: value(forFlag: "--out", in: arguments) ?? ".build/tepui-run",
@@ -408,8 +408,8 @@ public struct TepCLI {
                 arch: options.arch,
                 format: pkgPlan.format,
                 configuration: options.configuration,
-                product: options.product,
-                appName: options.product,
+                product: options.product ?? "TepApp",
+                appName: options.product ?? "TepApp",
                 outputDir: options.outputDir,
                 projectDir: options.projectDir ?? "Examples/AndroidDemo",
                 packagePath: options.packagePath,
@@ -466,7 +466,7 @@ public struct TepCLI {
       init <AppName>           Scaffold a ready-to-build cross-platform SwiftUI app
                                Flags: --dir <path> --tepui-path <local-path>
                                       --bundle-id <id> --force
-      run --target <os>        Build/package and launch on macOS or an attached Android device
+      run --target <os>        Build/package and launch on this Mac or Linux desktop, or an attached Android device
                                Flags: --arch <arm64|x86_64> -c <debug|release>
                                       --product <name> --project <android-gradle-dir>
                                       --device <adb-serial> --session <cdecl>

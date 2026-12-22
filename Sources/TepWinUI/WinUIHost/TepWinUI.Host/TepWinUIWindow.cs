@@ -28,10 +28,23 @@ public sealed class TepWinUIWindow : Window
 
     private readonly TepWinUINativeBridge? _nativeBridge;
 
+    /// <summary>
+    /// The window's own title bar (content extends into it, as Windows 11 apps do): Mica runs to
+    /// the top edge behind the title, and the system draws its caption buttons over the row's end.
+    /// </summary>
+    public const double TitleBarHeight = 40;
+    private readonly Grid _titleBar = new() { Height = TitleBarHeight, Padding = new Thickness(16, 0, 0, 0) };
+    private readonly TextBlock _titleText = new() { VerticalAlignment = VerticalAlignment.Center };
+
     public TepWinUIWindow(string title, TepWinUIStore store, ITepWinUIEventSink eventSink)
     {
         Title = title;
         SystemBackdrop = new MicaBackdrop();
+        _titleText.Text = title;
+        _titleText.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
+        _titleBar.Children.Add(_titleText);
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(_titleBar);
 
         Store = store;
         Renderer = new TepWinUIRenderer(store, eventSink);
@@ -64,7 +77,13 @@ public sealed class TepWinUIWindow : Window
             }
         };
 
-        Content = RootHost;
+        var frame = new Grid();
+        frame.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        frame.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        Grid.SetRow(RootHost, 1);
+        frame.Children.Add(_titleBar);
+        frame.Children.Add(RootHost);
+        Content = frame;
         AttachRootElement(Renderer.CurrentRootElement);
     }
 
@@ -93,11 +112,14 @@ public sealed class TepWinUIWindow : Window
     private void SyncTheme(ElementTheme theme)
     {
         _nativeBridge?.SetColorScheme(theme == ElementTheme.Dark);
+        // The caption buttons follow the system theme, not the content they are drawn over.
+        AppWindow.TitleBar.PreferredTheme = theme == ElementTheme.Dark
+            ? Microsoft.UI.Windowing.TitleBarTheme.Dark : Microsoft.UI.Windowing.TitleBarTheme.Light;
     }
 
     /// <summary>
     /// Sizes the window so its client area is <paramref name="width"/> x <paramref name="height"/>
-    /// effective pixels (SwiftUI points), whatever the display scale. <c>AppWindow.Resize</c>
+    /// effective pixels (SwiftUI points) below the title bar, whatever the display scale. <c>AppWindow.Resize</c>
     /// takes physical pixels, so at 150% a 1280 x 820 request would give an 853 x 547 window.
     /// </summary>
     public void ResizeClient(double width, double height)
@@ -105,7 +127,7 @@ public sealed class TepWinUIWindow : Window
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         if (scale <= 0) scale = 1;
         AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(
-            (int)Math.Round(width * scale), (int)Math.Round(height * scale)));
+            (int)Math.Round(width * scale), (int)Math.Round((height + TitleBarHeight) * scale)));
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]

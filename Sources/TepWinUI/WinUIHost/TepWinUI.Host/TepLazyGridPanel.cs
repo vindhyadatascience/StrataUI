@@ -17,7 +17,8 @@ namespace TepWinUI.Host;
 /// leave, clamped to its bounds.</item>
 /// </list>
 /// Cells flow across the tracks, then on to the next line; each line is as long as its longest
-/// cell. A cell positions itself in its slot with its own alignment (default center).
+/// cell. A cell sits in its slot at its track's <c>GridItem</c> alignment ("…@leading,top"), else
+/// with its own alignment (default center).
 /// </summary>
 public sealed class TepLazyGridPanel : Panel
 {
@@ -55,13 +56,23 @@ public sealed class TepLazyGridPanel : Panel
     private Size MakeSize(double track, double line) => IsVertical ? new Size(track, line) : new Size(line, track);
 
     private double[] _tracks = Array.Empty<double>();
+    private (string? horizontal, string? vertical)[] _trackAlignments = Array.Empty<(string?, string?)>();
     private readonly List<double> _lines = new();
 
     private enum Kind { Fixed, Flexible, Adaptive }
 
+    private static (string? horizontal, string? vertical) ParseAlignment(string spec)
+    {
+        var at = spec.IndexOf('@');
+        if (at < 0) return (null, null);
+        var parts = spec[(at + 1)..].Split(',');
+        return (parts[0], parts.Length > 1 ? parts[1] : null);
+    }
+
     private static (Kind kind, double min, double max) Parse(string spec)
     {
-        var parts = spec.Split(':');
+        var at = spec.IndexOf('@');
+        var parts = (at < 0 ? spec : spec[..at]).Split(':');
         static double Num(string s) =>
             s == "inf" ? double.PositiveInfinity : double.Parse(s, CultureInfo.InvariantCulture);
         return parts[0] switch
@@ -122,10 +133,20 @@ public sealed class TepLazyGridPanel : Panel
         return tracks.ToArray();
     }
 
+    /// <summary>Each resolved track's alignment (an adaptive item's tracks share its own).</summary>
+    private (string?, string?)[] ResolveTrackAlignments()
+    {
+        if (_tracks.Length == _specs.Count) return _specs.Select(ParseAlignment).ToArray();
+        // An adaptive item expanded into several tracks: they all take its alignment.
+        var adaptive = _specs.FirstOrDefault(s => s.StartsWith("adaptive", StringComparison.Ordinal));
+        return Enumerable.Repeat(adaptive is null ? ((string?)null, (string?)null) : ParseAlignment(adaptive), _tracks.Length).ToArray();
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
         var children = Children.Where(c => c.Visibility == Visibility.Visible).ToList();
         _tracks = ResolveTracks(Track(availableSize), children);
+        _trackAlignments = ResolveTrackAlignments();
         _lines.Clear();
 
         var perLine = Math.Max(1, _tracks.Length);
@@ -168,13 +189,38 @@ public sealed class TepLazyGridPanel : Panel
             for (var i = 0; i < perLine && l * perLine + i < children.Count; i++)
             {
                 var child = children[l * perLine + i];
-                child.Arrange(IsVertical
+                var slot = IsVertical
                     ? new Rect(trackPos, linePos, _tracks[i], lineLength)
-                    : new Rect(linePos, trackPos, lineLength, _tracks[i]));
+                    : new Rect(linePos, trackPos, lineLength, _tracks[i]);
+                child.Arrange(i < _trackAlignments.Length ? Place(child, slot, _trackAlignments[i]) : slot);
                 trackPos += _tracks[i] + _spacing;
             }
             linePos += lineLength + _spacing;
         }
         return finalSize;
+    }
+
+    /// <summary>
+    /// The part of its slot a cell takes at its track's alignment: its own size there, unless it
+    /// stretches (a view that takes all offered space fills the slot, as in SwiftUI).
+    /// </summary>
+    private static Rect Place(UIElement child, Rect slot, (string? horizontal, string? vertical) alignment)
+    {
+        var fe = child as FrameworkElement;
+        var x = slot.X;
+        var width = slot.Width;
+        if (alignment.horizontal is { } h && fe?.HorizontalAlignment != HorizontalAlignment.Stretch)
+        {
+            width = Math.Min(child.DesiredSize.Width, slot.Width);
+            x += h switch { "leading" => 0, "trailing" => slot.Width - width, _ => (slot.Width - width) / 2 };
+        }
+        var y = slot.Y;
+        var height = slot.Height;
+        if (alignment.vertical is { } v && fe?.VerticalAlignment != VerticalAlignment.Stretch)
+        {
+            height = Math.Min(child.DesiredSize.Height, slot.Height);
+            y += v switch { "top" => 0, "bottom" => slot.Height - height, _ => (slot.Height - height) / 2 };
+        }
+        return new Rect(x, y, width, height);
     }
 }

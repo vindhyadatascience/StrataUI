@@ -45,6 +45,7 @@ public sealed partial class TepWinUIRenderer
                 if (_store.Nodes.TryGetValue(handle, out var n) && _decorations.TryGetValue(handle, out var d)) UpdateShadow(n, d);
             }
             wrapper.SizeChanged += Refresh;
+            host.SizeChanged += Refresh; // a view of a set size moves, not resizes, in a new host size
             if (decoration.Content is FrameworkElement fe) fe.SizeChanged += Refresh;
         }
         if (node.FillMaxWidth) decoration.ShadowHost.HorizontalAlignment = HorizontalAlignment.Stretch;

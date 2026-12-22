@@ -173,6 +173,7 @@ struct TepChartsAndParityTests {
         }
     }
 
+    #if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
     @Test("Chart nested ForEach+if with Date unit X-axis formats date ticks and vertex dots")
     @MainActor
     func chartNestedForEachDateAxisAndVertexDots() {
@@ -225,6 +226,7 @@ struct TepChartsAndParityTests {
         }
         #expect(hasEllipseFill)
     }
+    #endif
 
     @Test("Real-world SwiftUI adoption parity APIs: TextField(value:format:), DatePicker, Resources, dynamicTypeSize, Link custom label, UIPasteboard, Symbols")
     @MainActor

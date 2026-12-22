@@ -15,13 +15,7 @@ public static class Program
     [STAThread]
     private static void Main()
     {
-        WinRT.ComWrappersSupport.InitializeComWrappers();
-        Application.Start(_launchParams =>
-        {
-            SynchronizationContext.SetSynchronizationContext(
-                new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-            _ = new DemoApp();
-        });
+        TepWinUIApplication.Run(() => new DemoApp());
     }
 }
 

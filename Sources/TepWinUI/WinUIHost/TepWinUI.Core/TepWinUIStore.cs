@@ -32,12 +32,18 @@ public sealed record TepWinUIWidgetNode(
     double StepValue = 1.0,
     string? UrlString = null,
     bool IsExpanded = true,
+    bool MenuIndicatorHidden = false,
+    bool ScrollIndicatorsHidden = false,
+    bool SectionHasHeaderView = false,
+    bool IsCollapsible = false,
     string? ButtonRole = null,
     string? FluentButtonStyle = null,
     double Spacing = 8.0,
     string? HorizontalAlignment = null,
     string? VerticalAlignment = null,
     string? GestureKind = null,
+    bool MeasuresIdealHeight = false,
+    TepLazyRows? LazyRows = null,
     double? MinLength = null,
     string? NativeViewType = null,
     TepWinUIInsets? Padding = null,
@@ -147,6 +153,7 @@ public sealed record TepWinUIWidgetNode(
     double? BlurRadius = null,
     bool GlassEffect = false,
     string? ColumnVisibility = null,
+    TepWinUIInsets? ListRowInsets = null,
     double? SidebarWidth = null,
     string? SplitColumns = null,
     double? ContentColumnWidth = null,
@@ -198,6 +205,9 @@ public sealed class TepWinUIStore
         {
             return;
         }
+        // Most state changes that touch no widget still send a batch. Nothing in the tree changed,
+        // so the renderer's pass over all of it has nothing to do.
+        if (mutations.GetArrayLength() == 0) return;
         BatchAnimationName = doc.RootElement.TryGetProperty("animationName", out var anim) && anim.ValueKind == JsonValueKind.String
             ? anim.GetString()
             : null;
@@ -273,16 +283,15 @@ public sealed class TepWinUIStore
 
     private static TepWinUIWidgetNode ParseWidget(ulong handle, JsonElement el, IReadOnlyList<ulong> existingChildren)
     {
-        TepWinUIInsets? padding = null;
-        if (el.TryGetProperty("padding", out var padEl) && padEl.ValueKind == JsonValueKind.Object)
-        {
-            padding = new TepWinUIInsets(
-                GetDouble(padEl, "left") ?? 0,
-                GetDouble(padEl, "top") ?? 0,
-                GetDouble(padEl, "right") ?? 0,
-                GetDouble(padEl, "bottom") ?? 0
-            );
-        }
+        TepWinUIInsets? InsetsOf(string name) =>
+            el.TryGetProperty(name, out var insets) && insets.ValueKind == JsonValueKind.Object
+                ? new TepWinUIInsets(
+                    GetDouble(insets, "left") ?? 0,
+                    GetDouble(insets, "top") ?? 0,
+                    GetDouble(insets, "right") ?? 0,
+                    GetDouble(insets, "bottom") ?? 0)
+                : null;
+        var padding = InsetsOf("padding");
 
         IReadOnlyList<TepWinUIGradientStop>? gradientStops = null;
         if (el.TryGetProperty("gradientStops", out var stopsEl) && stopsEl.ValueKind == JsonValueKind.Array)
@@ -330,12 +339,18 @@ public sealed class TepWinUIStore
             StepValue: GetDouble(el, "stepValue") ?? 1.0,
             UrlString: GetString(el, "urlString"),
             IsExpanded: GetBool(el, "isExpanded") ?? true,
+            MenuIndicatorHidden: GetBool(el, "menuIndicatorHidden") ?? false,
+            ScrollIndicatorsHidden: GetBool(el, "scrollIndicatorsHidden") ?? false,
+            SectionHasHeaderView: GetBool(el, "sectionHasHeaderView") ?? false,
+            IsCollapsible: GetBool(el, "isCollapsible") ?? false,
             ButtonRole: GetString(el, "buttonRole"),
             FluentButtonStyle: GetString(el, "fluentButtonStyle"),
             Spacing: GetDouble(el, "spacing") ?? 8.0,
             HorizontalAlignment: GetString(el, "horizontalAlignment"),
             VerticalAlignment: GetString(el, "verticalAlignment"),
             GestureKind: GetString(el, "gestureKind"),
+            MeasuresIdealHeight: GetBool(el, "measuresIdealHeight") ?? false,
+            LazyRows: TepLazyRows.Parse(el),
             MinLength: GetDouble(el, "minLength"),
             NativeViewType: GetString(el, "nativeViewType"),
             Padding: padding,
@@ -446,6 +461,7 @@ public sealed class TepWinUIStore
             GlassEffect: GetBool(el, "glassEffect") ?? false,
             ColumnVisibility: GetString(el, "columnVisibility"),
             SidebarWidth: GetDouble(el, "sidebarWidth"),
+            ListRowInsets: InsetsOf("listRowInsets"),
             SplitColumns: GetString(el, "splitColumns"),
             ContentColumnWidth: GetDouble(el, "contentColumnWidth"),
             StackSizedBy: GetString(el, "stackSizedBy"),
