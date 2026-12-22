@@ -293,6 +293,8 @@ jobs:
             echo "$SYMS" | grep -q " $sym$" || { echo "Missing exported Android symbol: $sym"; exit 1; }
           done
           echo "PASS: Verified ARM64 Android libTepApp.so exports all tepui_android_* C-ABI symbols."
+      # Keeps the packages Gradle downloads: Maven Central refuses runners that ask too often.
+      - uses: gradle/actions/setup-gradle@v4
       - name: A new `tepui init` app packages into an APK
         run: |
           swift build --product tepui
