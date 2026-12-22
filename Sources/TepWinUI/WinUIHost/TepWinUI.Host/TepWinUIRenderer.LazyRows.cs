@@ -103,6 +103,8 @@ public sealed partial class TepWinUIRenderer
         foreach (var (handle, leading, trailing, rows) in lists)
         {
             if ((leading ?? trailing)?.Parent is not Panel panel || !_lazyViewports.TryGetValue(panel, out var viewport) || viewport.Rect.IsEmpty) continue;
+            // Rows that just came are at 0 until they are laid out, which would put the viewport past the last one.
+            panel.UpdateLayout();
             if (LayOutLazyRows(panel, leading, trailing, rows) is not { } geometry) continue;
             if (geometry.Needed(Math.Max(0, viewport.Rect.Top), Math.Min(panel.ActualHeight, viewport.Rect.Bottom), rows) is var (first, end))
                 needed.Add((handle, first, end));
