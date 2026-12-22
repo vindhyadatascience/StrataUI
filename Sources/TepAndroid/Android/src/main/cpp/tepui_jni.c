@@ -172,6 +172,8 @@ typedef char *(*tepui_set_size_class_fn)(uint64_t, int32_t, int32_t);
 typedef char *(*tepui_set_viewport_size_fn)(uint64_t, double, double);
 typedef void (*tepui_destroy_session_fn)(uint64_t);
 typedef void (*tepui_set_wakeup_callback_fn)(tepui_android_wakeup_callback_t, void *);
+typedef char *(*tepui_deliver_open_url_fn)(uint64_t, const char *);
+typedef void (*tepui_set_open_url_callback_fn)(tepui_android_open_url_callback_t, void *);
 typedef void (*tepui_string_free_fn)(char *);
 typedef uint64_t (*tepui_session_factory_fn)(void);
 typedef void (*tepui_void_fn)(void);
@@ -186,12 +188,17 @@ static tepui_set_size_class_fn g_fn_set_size_class = NULL;
 static tepui_set_viewport_size_fn g_fn_set_viewport_size = NULL;
 static tepui_destroy_session_fn g_fn_destroy_session = NULL;
 static tepui_set_wakeup_callback_fn g_fn_set_wakeup_callback = NULL;
+static tepui_deliver_open_url_fn g_fn_deliver_open_url = NULL;
+static tepui_set_open_url_callback_fn g_fn_set_open_url_callback = NULL;
 static tepui_string_free_fn g_fn_string_free = NULL;
 
 static JavaVM *g_tepui_jvm = NULL;
 static pthread_mutex_t g_tepui_jni_wakeup_mutex = PTHREAD_MUTEX_INITIALIZER;
 static jobject g_tepui_wakeup_runnable = NULL;
 static jmethodID g_tepui_runnable_run = NULL;
+static pthread_mutex_t g_tepui_jni_open_url_mutex = PTHREAD_MUTEX_INITIALIZER;
+static jobject g_tepui_open_url_listener = NULL;
+static jmethodID g_tepui_open_url_method = NULL;
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     (void)reserved;
@@ -245,6 +252,10 @@ static int tepui_bind_library_name(const char *lib_name) {
         (tepui_destroy_session_fn)dlsym(handle, "tepui_android_destroy_session");
     tepui_set_wakeup_callback_fn wakeup_fn =
         (tepui_set_wakeup_callback_fn)dlsym(handle, "tepui_android_set_wakeup_callback");
+    tepui_deliver_open_url_fn deliver_url_fn =
+        (tepui_deliver_open_url_fn)dlsym(handle, "tepui_android_deliver_open_url");
+    tepui_set_open_url_callback_fn open_url_cb_fn =
+        (tepui_set_open_url_callback_fn)dlsym(handle, "tepui_android_set_open_url_callback");
     tepui_string_free_fn free_fn =
         (tepui_string_free_fn)dlsym(handle, "tepui_android_string_free");
 
@@ -263,6 +274,8 @@ static int tepui_bind_library_name(const char *lib_name) {
     g_fn_set_viewport_size = viewport_size_fn;
     g_fn_destroy_session = destroy_fn;
     g_fn_set_wakeup_callback = wakeup_fn;
+    g_fn_deliver_open_url = deliver_url_fn;
+    g_fn_set_open_url_callback = open_url_cb_fn;
     g_fn_string_free = free_fn;
     return 1;
 }
@@ -300,6 +313,16 @@ static void call_destroy_session(uint64_t session_id) {
 static void call_set_wakeup_callback(tepui_android_wakeup_callback_t cb, void *userdata) {
     if (g_fn_set_wakeup_callback) {
         g_fn_set_wakeup_callback(cb, userdata);
+    }
+}
+
+static char *call_deliver_open_url(uint64_t session_id, const char *url_utf8) {
+    return g_fn_deliver_open_url ? g_fn_deliver_open_url(session_id, url_utf8) : NULL;
+}
+
+static void call_set_open_url_callback(tepui_android_open_url_callback_t cb, void *userdata) {
+    if (g_fn_set_open_url_callback) {
+        g_fn_set_open_url_callback(cb, userdata);
     }
 }
 
@@ -456,7 +479,95 @@ Java_dev_tepui_android_TepJniBridge_nativeSetWakeupCallback(
     }
 }
 
+static void tepui_jni_open_url_trampoline(const char *url_utf8, void *userdata) {
+    (void)userdata;
+    JavaVM *vm = g_tepui_jvm;
+    if (!vm || !url_utf8) {
+        return;
+    }
+
+    JNIEnv *env = NULL;
+    int did_attach = 0;
+    jint status = (*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6);
+    if (status == JNI_EDETACHED) {
+        if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK || !env) {
+            return;
+        }
+        did_attach = 1;
+    } else if (status != JNI_OK || !env) {
+        return;
+    }
+
+    pthread_mutex_lock(&g_tepui_jni_open_url_mutex);
+    jobject local_listener = g_tepui_open_url_listener
+        ? (*env)->NewLocalRef(env, g_tepui_open_url_listener)
+        : NULL;
+    jmethodID open_method = g_tepui_open_url_method;
+    pthread_mutex_unlock(&g_tepui_jni_open_url_mutex);
+
+    if (local_listener && open_method) {
+        jstring jurl = tepui_utf8_to_jstring(env, url_utf8);
+        if (jurl) {
+            (*env)->CallVoidMethod(env, local_listener, open_method, jurl);
+            if ((*env)->ExceptionCheck(env)) {
+                (*env)->ExceptionClear(env);
+            }
+            (*env)->DeleteLocalRef(env, jurl);
+        }
+    }
+    if (local_listener) {
+        (*env)->DeleteLocalRef(env, local_listener);
+    }
+
+    if (did_attach) {
+        (*vm)->DetachCurrentThread(vm);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_dev_tepui_android_TepJniBridge_nativeSetOpenUrlCallback(
+    JNIEnv *env,
+    jobject thiz,
+    jobject listener
+) {
+    (void)thiz;
+    if (!g_tepui_jvm) {
+        (*env)->GetJavaVM(env, &g_tepui_jvm);
+    }
+
+    call_set_open_url_callback(NULL, NULL);
+
+    pthread_mutex_lock(&g_tepui_jni_open_url_mutex);
+    if (g_tepui_open_url_listener) {
+        (*env)->DeleteGlobalRef(env, g_tepui_open_url_listener);
+        g_tepui_open_url_listener = NULL;
+        g_tepui_open_url_method = NULL;
+    }
+
+    if (listener) {
+        jclass cls = (*env)->GetObjectClass(env, listener);
+        jmethodID mid = cls ? (*env)->GetMethodID(env, cls, "onOpenUrl", "(Ljava/lang/String;)V") : NULL;
+        if (mid) {
+            g_tepui_open_url_listener = (*env)->NewGlobalRef(env, listener);
+            g_tepui_open_url_method = mid;
+        }
+        if (cls) {
+            (*env)->DeleteLocalRef(env, cls);
+        }
+    }
+    int active = (g_tepui_open_url_listener != NULL);
+    pthread_mutex_unlock(&g_tepui_jni_open_url_mutex);
+
+    if (active) {
+        call_set_open_url_callback(tepui_jni_open_url_trampoline, NULL);
+    }
+}
+
 #else
+
+static char *call_deliver_open_url(uint64_t session_id, const char *url_utf8) {
+    return tepui_android_deliver_open_url(session_id, url_utf8);
+}
 
 static uint32_t call_abi_version(void) {
     return tepui_android_abi_version();
@@ -593,6 +704,31 @@ Java_dev_tepui_android_TepJniBridge_nativeSetViewportSize(
 ) {
     (void)thiz;
     char *diff_json = call_set_viewport_size((uint64_t)session_id, (double)width, (double)height);
+    if (!diff_json) {
+        return NULL;
+    }
+    jstring result = tepui_utf8_to_jstring(env, diff_json);
+    call_string_free(diff_json);
+    return result;
+}
+
+JNIEXPORT jstring JNICALL
+Java_dev_tepui_android_TepJniBridge_nativeDeliverOpenUrl(
+    JNIEnv *env,
+    jobject thiz,
+    jlong session_id,
+    jstring url
+) {
+    (void)thiz;
+    if (!url) {
+        return NULL;
+    }
+    char *utf8 = tepui_jstring_to_utf8(env, url);
+    if (!utf8) {
+        return NULL;
+    }
+    char *diff_json = call_deliver_open_url((uint64_t)session_id, utf8);
+    free(utf8);
     if (!diff_json) {
         return NULL;
     }
