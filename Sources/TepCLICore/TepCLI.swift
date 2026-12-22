@@ -573,6 +573,8 @@ public struct TepCLI {
                                       --product <name> --project <android-gradle-dir>
                                       --device <adb-serial> --session <cdecl>
                                       --swift-toolchain <6.4.4> --dry-run
+      symbols <folder>...      Write the Swift names Xcode generates from .xcassets and .xcstrings
+                               Flags: --out <file> --bundle <expression, such as Bundle.module>
       targets                  List all 11 supported target triples (x86_64 + arm64)
       doctor [--json]          Check Swift toolchain, SE-0387 SDKs, NDK, NSIS, Xcode, GTK4
       sdk list                 Show available and installed Swift cross-compilation SDKs
