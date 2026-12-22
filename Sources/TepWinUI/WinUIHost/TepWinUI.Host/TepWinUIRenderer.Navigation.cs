@@ -296,7 +296,7 @@ public sealed partial class TepWinUIRenderer
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
         back.Margin = new Thickness(0, 0, 8, 0); // collapses with the button, unlike ColumnSpacing
-        var row = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        var row = new Grid { Margin = new Thickness(16, 0, 16, 8) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Grid.SetColumn(title, 1);
@@ -322,7 +322,7 @@ public sealed partial class TepWinUIRenderer
             barTitle = new TextBlock
             {
                 Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
-                Margin = new Thickness(16, 0, 12, 0),
+                Margin = new Thickness(4, 0, 12, 0), // with the bar's own 12, level with a title row
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
             };

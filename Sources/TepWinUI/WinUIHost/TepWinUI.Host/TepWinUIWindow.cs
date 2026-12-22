@@ -112,6 +112,9 @@ public sealed class TepWinUIWindow : Window
     private void SyncTheme(ElementTheme theme)
     {
         _nativeBridge?.SetColorScheme(theme == ElementTheme.Dark);
+        // The caption buttons follow the system theme, not the content they are drawn over.
+        AppWindow.TitleBar.PreferredTheme = theme == ElementTheme.Dark
+            ? Microsoft.UI.Windowing.TitleBarTheme.Dark : Microsoft.UI.Windowing.TitleBarTheme.Light;
     }
 
     /// <summary>
