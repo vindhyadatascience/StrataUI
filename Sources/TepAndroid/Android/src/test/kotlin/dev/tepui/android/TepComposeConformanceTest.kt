@@ -63,6 +63,7 @@ class TepComposeConformanceTest {
         val focusChanges = mutableListOf<Pair<Long, Boolean>>()
         val drops = mutableListOf<Pair<Long, List<String>>>()
         val hoverChanges = mutableListOf<Pair<Long, Boolean>>()
+        val sizeChanges = mutableListOf<Triple<Long, Double, Double>>()
         val sizeClassUpdates = mutableListOf<Pair<Boolean, Boolean>>()
 
         override fun onClick(handle: Long) {
@@ -95,6 +96,10 @@ class TepComposeConformanceTest {
 
         override fun onHoverChanged(handle: Long, isHovering: Boolean) {
             hoverChanges += handle to isHovering
+        }
+
+        override fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {
+            sizeChanges += Triple(handle, widthDp, heightDp)
         }
 
         override fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {
@@ -1118,5 +1123,265 @@ class TepComposeConformanceTest {
         assertEquals(calBefore.get(java.util.Calendar.YEAR), calAfter.get(java.util.Calendar.YEAR))
         assertEquals(calBefore.get(java.util.Calendar.MONTH), calAfter.get(java.util.Calendar.MONTH))
         assertEquals(calBefore.get(java.util.Calendar.DAY_OF_MONTH), calAfter.get(java.util.Calendar.DAY_OF_MONTH))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1080dp-h720dp-mdpi")
+    fun multiToolbarHoistingThroughAlertAndCustomLabelLink() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "toolbar" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "button", "title": "Share", "toolbarPlacement": "navigationBarLeading" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "toolbar" } },
+                { "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Add", "toolbarPlacement": "primaryAction" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "alert", "title": "Error", "isPresented": false } },
+                { "op": "create", "handle": 7, "widget": { "kind": "vStack", "navigationTitle": "Dashboard" } },
+                { "op": "create", "handle": 8, "widget": { "kind": "link", "urlString": "https://github.com/mikaelacaron/Basic-Car-Maintenance" } },
+                { "op": "create", "handle": 9, "widget": { "kind": "text", "text": "GitHub Repo" } },
+                { "op": "setChildren", "handle": 8, "children": [9] },
+                { "op": "setChildren", "handle": 7, "children": [8] },
+                { "op": "setChildren", "handle": 6, "children": [7] },
+                { "op": "setChildren", "handle": 4, "children": [6, 5] },
+                { "op": "setChildren", "handle": 2, "children": [4, 3] },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        // Both chained toolbars hoist into the NavigationStack
+        val hoisted = findHoistableToolbars(store.nodes[1L]!!.children, store)
+        assertEquals(listOf(2L, 4L), hoisted)
+        // Navigation title resolves through nested toolbars + alert base view
+        assertEquals("Dashboard", resolveNavigationTitle(store.nodes[1L]!!, store))
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Dashboard").assertIsDisplayed()
+        composeRule.onNodeWithText("Share").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Add").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("GitHub Repo").assertIsDisplayed().performClick()
+        assertTrue(bridge.clicks.containsAll(listOf(3L, 5L, 8L)))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1080dp-h720dp-mdpi")
+    fun overlaySizingIntrinsicRasterSizeAndGeometryCallback() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        // 1x1 red PNG
+        val oneByOnePngBase64 =
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "horizontalAlignment": "leading", "spacing": 12.0 } },
+
+                { "op": "create", "handle": 10, "widget": { "kind": "zStack", "stackSizedBy": "first", "alignment": "center", "accessibilityIdentifier": "overlay.sizedByFirst" } },
+                { "op": "create", "handle": 11, "widget": { "kind": "color", "width": 180.0, "height": 60.0 } },
+                { "op": "create", "handle": 12, "widget": { "kind": "color", "fillMaxWidth": true, "fillMaxHeight": true } },
+                { "op": "setChildren", "handle": 10, "children": [11, 12] },
+
+                { "op": "create", "handle": 20, "widget": { "kind": "zStack", "stackSizedBy": "last", "alignment": "center", "accessibilityIdentifier": "background.sizedByLast" } },
+                { "op": "create", "handle": 21, "widget": { "kind": "color", "fillMaxWidth": true, "fillMaxHeight": true } },
+                { "op": "create", "handle": 22, "widget": { "kind": "color", "width": 160.0, "height": 50.0 } },
+                { "op": "setChildren", "handle": 20, "children": [21, 22] },
+
+                { "op": "create", "handle": 30, "widget": { "kind": "group", "gestureKind": "geometry", "width": 240.0, "height": 120.0, "accessibilityIdentifier": "geo.box" } },
+                { "op": "create", "handle": 31, "widget": { "kind": "text", "text": "Measured" } },
+                { "op": "setChildren", "handle": 30, "children": [31] },
+
+                { "op": "create", "handle": 40, "widget": { "kind": "image", "imageDataBase64": "$oneByOnePngBase64", "imagePointWidth": 64.0, "imagePointHeight": 32.0, "imageInterpolation": "none", "imageResizable": false, "accessibilityIdentifier": "img.pointSized" } },
+
+                { "op": "setChildren", "handle": 1, "children": [10, 20, 30, 40] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val overlayBounds = composeRule.onNodeWithTag("overlay.sizedByFirst").getUnclippedBoundsInRoot()
+        assertTrue("stackSizedBy=first width should stay 180dp", abs((overlayBounds.right - overlayBounds.left).value - 180f) <= 2f)
+        assertTrue("stackSizedBy=first height should stay 60dp", abs((overlayBounds.bottom - overlayBounds.top).value - 60f) <= 2f)
+
+        val bgBounds = composeRule.onNodeWithTag("background.sizedByLast").getUnclippedBoundsInRoot()
+        assertTrue("stackSizedBy=last width should stay 160dp", abs((bgBounds.right - bgBounds.left).value - 160f) <= 2f)
+        assertTrue("stackSizedBy=last height should stay 50dp", abs((bgBounds.bottom - bgBounds.top).value - 50f) <= 2f)
+
+        val imgBounds = composeRule.onNodeWithTag("img.pointSized").getUnclippedBoundsInRoot()
+        assertTrue("point-sized image width should be 64dp", abs((imgBounds.right - imgBounds.left).value - 64f) <= 2f)
+        assertTrue("point-sized image height should be 32dp", abs((imgBounds.bottom - imgBounds.top).value - 32f) <= 2f)
+
+        assertTrue(
+            "Expected geometry onSizeChanged(30, 240.0, 120.0), got ${bridge.sizeChanges}",
+            bridge.sizeChanges.any { it.first == 30L && abs(it.second - 240.0) <= 2.0 && abs(it.third - 120.0) <= 2.0 },
+        )
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1080dp-h720dp-mdpi")
+    fun overlayShapeFillsPrimaryAndFlexibleVStackKeepsFooterVisible() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "height": 420.0, "spacing": 0.0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "vStack", "fillMaxWidth": true, "fillMaxHeight": true } },
+                { "op": "create", "handle": 3, "widget": { "kind": "zStack", "stackSizedBy": "first", "alignment": "center" } },
+                { "op": "create", "handle": 4, "widget": { "kind": "color", "width": 200.0, "height": 80.0 } },
+                { "op": "create", "handle": 5, "widget": { "kind": "shape", "shapeKind": "roundedRectangle", "cornerRadius": 10.0, "strokeWidth": 1.0, "accessibilityIdentifier": "overlay.strokeShape" } },
+                { "op": "setChildren", "handle": 3, "children": [4, 5] },
+                { "op": "setChildren", "handle": 2, "children": [3] },
+                { "op": "create", "handle": 6, "widget": { "kind": "button", "title": "Continue", "buttonStyle": "borderedProminent" } },
+                { "op": "setChildren", "handle": 1, "children": [2, 6] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val strokeBounds = composeRule.onNodeWithTag("overlay.strokeShape").getUnclippedBoundsInRoot()
+        assertTrue("Overlay shape should match primary width 200dp", abs((strokeBounds.right - strokeBounds.left).value - 200f) <= 2f)
+        assertTrue("Overlay shape should match primary height 80dp", abs((strokeBounds.bottom - strokeBounds.top).value - 80f) <= 2f)
+
+        composeRule.onNodeWithText("Continue").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue("Footer button in VStack with fillMaxHeight sibling should remain clickable", bridge.clicks.contains(6L))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1080dp-h720dp-mdpi")
+    fun outerPaddingFixedFrameGradientZStackAndUnboundedLayoutMeasureSlot() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 8.0 } },
+                { "op": "create", "handle": 2, "widget": { "kind": "shape", "shapeKind": "circle", "width": 8.0, "height": 8.0, "padding": { "top": 6.0, "leading": 6.0, "bottom": 6.0, "trailing": 6.0 }, "paddingInsideFrame": false, "accessibilityIdentifier": "dot.outerPadding" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "zStack", "width": 64.0, "height": 64.0 } },
+                { "op": "create", "handle": 4, "widget": { "kind": "linearGradient", "gradientStops": [ { "color": { "r": 0.2, "g": 0.3, "b": 0.8, "a": 1.0 }, "location": 0.0 }, { "color": { "r": 0.6, "g": 0.2, "b": 0.7, "a": 1.0 }, "location": 1.0 } ], "accessibilityIdentifier": "zstack.gradient" } },
+                { "op": "create", "handle": 5, "widget": { "kind": "text", "text": "M" } },
+                { "op": "setChildren", "handle": 3, "children": [4, 5] },
+                { "op": "create", "handle": 6, "widget": { "kind": "zStack", "gestureKind": "geometry", "width": 300.0, "height": 40.0 } },
+                { "op": "create", "handle": 7, "widget": { "kind": "group", "gestureKind": "geometry", "width": 300.0 } },
+                { "op": "create", "handle": 8, "widget": { "kind": "color", "width": 300.0, "height": 220.0 } },
+                { "op": "setChildren", "handle": 7, "children": [8] },
+                { "op": "setChildren", "handle": 6, "children": [7] },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 6] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dotBounds = composeRule.onNodeWithTag("dot.outerPadding").getUnclippedBoundsInRoot()
+        assertTrue("Dot with outer padding should keep 8dp shape size, got ${dotBounds.right - dotBounds.left}", abs((dotBounds.right - dotBounds.left).value - 8f) <= 2f)
+        assertTrue("Dot height should stay 8dp", abs((dotBounds.bottom - dotBounds.top).value - 8f) <= 2f)
+
+        val gradBounds = composeRule.onNodeWithTag("zstack.gradient").getUnclippedBoundsInRoot()
+        assertTrue("LinearGradient inside framed ZStack should fill 64dp width", abs((gradBounds.right - gradBounds.left).value - 64f) <= 2f)
+        assertTrue("LinearGradient inside framed ZStack should fill 64dp height", abs((gradBounds.bottom - gradBounds.top).value - 64f) <= 2f)
+
+        assertTrue(
+            "Custom layout slot inside 40dp geometry ZStack should still report its true 220dp natural height, got ${bridge.sizeChanges}",
+            bridge.sizeChanges.any { it.first == 7L && abs(it.third - 220.0) <= 2.0 },
+        )
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1080dp-h720dp-mdpi")
+    fun customLayoutHoistsSlotOffsetAndPreservesClickHitTesting() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "zStack", "gestureKind": "geometry", "alignment": "top_leading", "width": 700.0, "height": 260.0, "accessibilityIdentifier": "layout.root" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "geometry", "width": 300.0, "frameHorizontalAlignment": "leading", "frameVerticalAlignment": "top" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "vStack", "horizontalAlignment": "leading", "offsetX": 20.0, "offsetY": 20.0 } },
+                { "op": "create", "handle": 4, "widget": { "kind": "button", "buttonStyle": "plain", "title": "Open Column 1", "accessibilityIdentifier": "col1.button" } },
+                { "op": "setChildren", "handle": 3, "children": [4] },
+                { "op": "setChildren", "handle": 2, "children": [3] },
+                { "op": "create", "handle": 5, "widget": { "kind": "group", "gestureKind": "geometry", "width": 300.0, "frameHorizontalAlignment": "leading", "frameVerticalAlignment": "top" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "vStack", "horizontalAlignment": "leading", "offsetX": 340.0, "offsetY": 20.0 } },
+                { "op": "create", "handle": 7, "widget": { "kind": "button", "buttonStyle": "plain", "title": "Open Column 2", "accessibilityIdentifier": "col2.button" } },
+                { "op": "setChildren", "handle": 6, "children": [7] },
+                { "op": "setChildren", "handle": 5, "children": [6] },
+                { "op": "setChildren", "handle": 1, "children": [2, 5] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        composeRule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                TepComposeHost(store = store, bridge = bridge)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("layout.root").getUnclippedBoundsInRoot()
+        val col1Bounds = composeRule.onNodeWithTag("col1.button").getUnclippedBoundsInRoot()
+        val col2Bounds = composeRule.onNodeWithTag("col2.button").getUnclippedBoundsInRoot()
+        val col1RelX = (col1Bounds.left - rootBounds.left).value
+        val col2RelX = (col2Bounds.left - rootBounds.left).value
+        assertTrue(
+            "Column 1 button should be placed near relative x=20dp (not double-offset), got relX=$col1RelX",
+            abs(col1RelX - 20f) <= 4f,
+        )
+        assertTrue(
+            "Column 2 button should be placed near relative x=340dp (not double-offset), got relX=$col2RelX",
+            abs(col2RelX - 340f) <= 4f,
+        )
+
+        composeRule.onNodeWithTag("col1.button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("col2.button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue("Column 1 button tap must dispatch onClick", bridge.clicks.contains(4L))
+        assertTrue("Column 2 button tap must dispatch onClick", bridge.clicks.contains(7L))
     }
 }

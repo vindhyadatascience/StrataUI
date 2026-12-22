@@ -311,7 +311,9 @@ public struct Link<LabelView: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.title = title
+        if customLabel == nil {
+            props.title = title
+        }
         props.urlString = destination.absoluteString
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
@@ -1353,6 +1355,8 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             let probeBackend = MockBackend(autoFlush: true)
             probeBackend.largeImageData = .never
             let probeReconciler = Reconciler(backend: probeBackend)
+            probeReconciler.isMeasurementProbe = true
+            defer { probeReconciler.unmount() }
             probeReconciler.mount(EnvironmentModifierView(content: candidate) { $0 = environment })
             let ideal: LayoutSize
             if let rootHandle = probeBackend.rootHandle {

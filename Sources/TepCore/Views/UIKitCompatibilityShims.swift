@@ -647,8 +647,8 @@ public final class UIColor: Equatable, Hashable, Sendable {
     nonisolated public static let systemGray2 = UIColor(red: 0.68, green: 0.68, blue: 0.70, alpha: 1.0)
     nonisolated public static let systemGray3 = UIColor(red: 0.78, green: 0.78, blue: 0.80, alpha: 1.0)
     nonisolated public static let systemGray4 = UIColor(red: 0.82, green: 0.82, blue: 0.84, alpha: 1.0)
-    nonisolated public static let systemGray5 = UIColor(red: 0.90, green: 0.90, blue: 0.92, alpha: 1.0)
-    nonisolated public static let systemGray6 = UIColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1.0)
+    nonisolated public static let systemGray5 = UIColor(colorValue: ColorValue(semantic: .tertiaryBackground, red: 0.90, green: 0.90, blue: 0.92, opacity: 1.0))
+    nonisolated public static let systemGray6 = UIColor(colorValue: ColorValue(semantic: .secondaryBackground, red: 0.95, green: 0.95, blue: 0.97, opacity: 1.0))
     nonisolated public static let tintColor = UIColor(colorValue: .accentColor)
 }
 
@@ -1110,6 +1110,7 @@ public final class UIPasteboard {
     public var onReadString: (@MainActor () -> String?)?
 
     private var storedURL: URL?
+    private var typedValues: [String: Any] = [:]
 
     private init() {}
 
@@ -1140,6 +1141,35 @@ public final class UIPasteboard {
     public var hasStrings: Bool {
         guard let s = string else { return false }
         return !s.isEmpty
+    }
+
+    public func setValue(_ value: Any, forPasteboardType pasteboardType: String) {
+        typedValues[pasteboardType] = value
+        if let str = value as? String {
+            self.string = str
+        } else if let u = value as? URL {
+            self.url = u
+        } else if let data = value as? Data, let str = String(data: data, encoding: .utf8) {
+            self.string = str
+        }
+    }
+
+    public func value(forPasteboardType pasteboardType: String) -> Any? {
+        typedValues[pasteboardType] ?? string
+    }
+
+    public func setData(_ data: Data, forPasteboardType pasteboardType: String) {
+        typedValues[pasteboardType] = data
+        if let str = String(data: data, encoding: .utf8) {
+            self.string = str
+        }
+    }
+
+    public func data(forPasteboardType pasteboardType: String) -> Data? {
+        if let data = typedValues[pasteboardType] as? Data {
+            return data
+        }
+        return string?.data(using: .utf8)
     }
 }
 

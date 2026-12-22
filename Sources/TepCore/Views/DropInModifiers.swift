@@ -27,6 +27,7 @@ public struct PickerStyleDescriptor: Equatable, Hashable, Sendable {
     public static let menu = PickerStyleDescriptor(name: "menu")
     public static let segmented = PickerStyleDescriptor(name: "segmented")
     public static let inline = PickerStyleDescriptor(name: "inline")
+    public static let wheel = PickerStyleDescriptor(name: "wheel")
 }
 
 public struct ListStyleDescriptor: Equatable, Hashable, Sendable {
@@ -359,6 +360,7 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
             parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
+        guard !reconciler.isMeasurementProbe else { return }
 
         let sameAsPrevious = node.lastTaskIDEquals?(taskID) ?? false
         if !sameAsPrevious {

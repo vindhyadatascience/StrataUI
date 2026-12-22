@@ -1,75 +1,76 @@
 # Platform Control & Modifier Mapping Matrix
 
-TepUI maps SwiftUI's semantic views and modifiers onto each platform's authentic native toolkit.
+TepUI maps SwiftUI's semantic views, layouts, navigation chrome, and modifiers onto each platform's authentic native toolkit.
 
-The Windows column describes what `TepWinUI.Host` renders today; what each row is checked
-against is in [docs/conformance](conformance/README.md), and remaining WinUI gaps are listed in
-[Sources/TepWinUI/README.md](../Sources/TepWinUI/README.md#known-gaps).
+Every row below is verified against platform-neutral expectations in [docs/conformance](conformance/README.md) and scored in [docs/conformance/COMPATIBILITY_MATRIX.md](conformance/COMPATIBILITY_MATRIX.md). Platform-specific implementation details live in [Sources/TepAndroid/README.md](../Sources/TepAndroid/README.md), [Sources/TepWinUI/README.md](../Sources/TepWinUI/README.md), and [Sources/TepGTK/README.md](../Sources/TepGTK/README.md).
 
 ## Core Views & Controls
 
-| SwiftUI | Apple (iOS/macOS) | Android (Skip) | Windows (`TepWinUI` — WinUI 3) | Linux (`TepGTK` — GTK4 + libadwaita) |
+| SwiftUI | Apple (iOS/macOS) | Android (`TepAndroid` — Compose M3) | Windows (`TepWinUI` — WinUI 3) | Linux (`TepGTK` — GTK4 + libadwaita) |
 | :--- | :--- | :--- | :--- | :--- |
-| `Text` | `SwiftUI.Text` | Compose `Text` | `TextBlock` | `GtkLabel` |
-| `Button` | `SwiftUI.Button` | Compose `Button` | `Button` (`AccentButtonStyle` for `.borderedProminent`; critical brush for `.destructive`) | `GtkButton` (`.suggested-action` / `.destructive-action`) |
-| `Toggle` | `SwiftUI.Toggle` | Compose `Switch` | Row of label + trailing `ToggleSwitch` (or `CheckBox` for `.checkbox`) | `GtkSwitch` / `AdwSwitchRow` / `GtkCheckButton` |
-| `TextField` | `SwiftUI.TextField` | Compose `OutlinedTextField` | `TextBox` | `GtkEntry` / `AdwEntryRow` |
-| `SecureField` | `SwiftUI.SecureField` | Compose `OutlinedTextField` | `PasswordBox` | `GtkPasswordEntry` / `AdwPasswordEntryRow` |
-| `TextEditor` | `SwiftUI.TextEditor` | Compose `BasicTextField` | `TextBox` (`AcceptsReturn = true`) | `GtkTextView` (in `GtkScrolledWindow`) |
-| `Picker` | `SwiftUI.Picker` | Compose `DropdownMenu` | `ComboBox` | `GtkDropDown` / `AdwComboRow` |
-| `Slider` | `SwiftUI.Slider` | Compose `Slider` | `Slider` | `GtkScale` |
-| `ProgressView` | `SwiftUI.ProgressView` | Compose `Circular/LinearProgressIndicator` | `ProgressRing` / `ProgressBar` | `GtkSpinner` / `GtkProgressBar` |
-| `Image(systemName:)` | SF Symbols | Material Icons | `FontIcon` (bundled Fluent UI System Icons; Segoe Fluent Icons fallback) | `GtkImage` (Freedesktop / Adwaita icon theme) |
-| `Label` | `SwiftUI.Label` | Compose `Row(Icon, Text)` | `StackPanel(FontIcon, TextBlock)` | `GtkBox(GtkImage, GtkLabel)` |
-| `Divider` | `SwiftUI.Divider` | Compose `HorizontalDivider` | `Border` (`DividerStrokeColorDefaultBrush`) | `GtkSeparator` |
-| `Link` | `SwiftUI.Link` | Compose `ClickableText` | `HyperlinkButton` | `GtkLinkButton` |
-| `Menu` | `SwiftUI.Menu` | Compose `DropdownMenu` | `DropDownButton` + `MenuFlyout` | `GtkMenuButton` + `GMenuModel` |
+| `Text` | `SwiftUI.Text` | Compose `Text` (M3 `Typography` scale + `tnum` fontFeatureSettings) | `TextBlock` | `GtkLabel` (Adwaita `.title-1`–`.title-4`, `.heading`, `.body`, `.caption`, `.numeric`, `.dimmed`) |
+| `Button` | `SwiftUI.Button` | `Button` / `FilledTonalButton` / `OutlinedButton` / `TextButton` (`48dp` min touch target, destructive error colors) | `Button` (`AccentButtonStyle` for `.borderedProminent`; critical brush for `.destructive`) | `GtkButton` (`.suggested-action`, `.destructive-action`, `.flat`) |
+| `Toggle` | `SwiftUI.Toggle` | Label + `Switch`, `Checkbox`, or `FilterChip` (`.button` style), `48dp` TalkBack row | Label + `ToggleSwitch`, `CheckBox` (`.checkbox`), or `ToggleButton` (`.button`) | `GtkSwitch` row, `GtkCheckButton` (`.checkbox`), or `GtkToggleButton` (`.button`) |
+| `TextField` | `SwiftUI.TextField` | `OutlinedTextField` / `BasicTextField` (`.plain`) with `imeAction` submit | `TextBox` (plain or bordered) | `GtkEntry` (`.flat` for `.plain`) |
+| `SecureField` | `SwiftUI.SecureField` | `OutlinedTextField` (`PasswordVisualTransformation`) | `PasswordBox` | `GtkPasswordEntry` (with peek icon) |
+| `TextEditor` | `SwiftUI.TextEditor` | Multi-line `OutlinedTextField` | `TextBox` (`AcceptsReturn = true`) | `GtkTextView` inside framed `GtkScrolledWindow` |
+| `Picker` | `SwiftUI.Picker` | `ExposedDropdownMenuBox`, `SingleChoiceSegmentedButtonRow` (`.segmented`), or `RadioButton` column (`.inline`) | `ComboBox`, `SelectorBar` (`.segmented`), or `RadioButtons` (`.inline`) | `GtkDropDown`, `AdwToggleGroup` (`.segmented`; linked `GtkToggleButton` fallback on libadwaita 1.5), or radio `GtkCheckButton` box (`.inline`) |
+| `DatePicker` | `SwiftUI.DatePicker` | `DatePickerDialog` + `TimePicker` dialog pill triggers | `CalendarDatePicker` / `TimePicker` | `GtkMenuButton` popover with `GtkCalendar` + hour/minute `GtkSpinButton` |
+| `ColorPicker` | `SwiftUI.ColorPicker` | Swatch button + M3 color palette dialog | `ColorPicker` flyout swatch | `GtkColorDialogButton` |
+| `Slider` / `Stepper` | `SwiftUI.Slider` / `Stepper` | Compose M3 `Slider` / `48dp` `-`/`+` `FilledTonalIconButton` stepper | `Slider` / `NumberBox` | `GtkScale` / `GtkSpinButton` row |
+| `ProgressView` / `Gauge` | `SwiftUI.ProgressView` / `Gauge` | `LinearProgressIndicator` / `CircularProgressIndicator` | `ProgressBar` / `ProgressRing` | `GtkProgressBar` / `GtkSpinner` / `GtkLevelBar` |
+| `Image(systemName:)` | SF Symbols | Bundled Material Symbols / Vector icons (`SemanticSymbol`) | `FontIcon` (bundled Fluent UI System Icons, 378+ symbols; Segoe fallback) | `GtkImage` (Freedesktop / Adwaita icon theme with verified fallback table) |
+| `Image` (raster / `Data` / `CGImage`) | `SwiftUI.Image` | `Image` (`BitmapPainter`, `ContentScale.Fit` / `Crop`) | `Image` (`Stretch.Uniform` / `UniformToFill`) | `GtkPicture` (`GTK_CONTENT_FIT_CONTAIN` / `COVER`) |
+| `Label` / `Link` / `Menu` | Native SwiftUI | `Row(Icon, Text)` / `TextButton` + `openURL` / `DropdownMenu` | `StackPanel(FontIcon, TextBlock)` / `HyperlinkButton` / `DropDownButton` + `MenuFlyout` | `GtkBox(GtkImage, GtkLabel)` / `GtkLinkButton` / `GtkMenuButton` + `GtkPopover` |
+| `Canvas` / `Charts` (`TepCharts`) | CoreGraphics / Swift Charts | Compose `Canvas` (`drawPath`, gradients, curves, arcs, `drawText`, `.clipToBounds()`) | Win2D / XAML `Canvas` vector shapes, gradients & text | `GtkDrawingArea` (Dark-Mode-aware Cairo + PangoCairo vector/text renderer) |
+| `WebView` (`TepWebKit`) | `WKWebView` | `android.webkit.WebView` (`AndroidView`) | `WebView2` | `WebKitWebView` (WebKitGTK via `dlopen`) |
+| `VideoPlayer` (`TepAVKit`) | `AVPlayerViewController` | `android.widget.VideoView` (`AndroidView`) | `MediaPlayerElement` | `GtkVideo` |
+| `ContentUnavailableView` | `SwiftUI.ContentUnavailableView` | Centered icon, M3 typography title/description & actions | Centered symbol, title, description & actions | `AdwStatusPage` |
+| `Divider` | `SwiftUI.Divider` | `HorizontalDivider` / `VerticalDivider` | `Border` (`DividerStrokeColorDefaultBrush`) | `GtkSeparator` (auto-oriented vertical in `HStack`, horizontal in `VStack`) |
 
 ## Layout & Containers
 
-| SwiftUI | Windows (`TepWinUI` — WinUI 3) | Linux (`TepGTK` — GTK4 + libadwaita) |
-| :--- | :--- | :--- |
-| `VStack` | `TepStackLayoutPanel` (vertical; SwiftUI flexible-length distribution) | `GtkBox(GTK_ORIENTATION_VERTICAL)` / custom `GtkLayoutManager` |
-| `HStack` | `TepStackLayoutPanel` (horizontal) | `GtkBox(GTK_ORIENTATION_HORIZONTAL)` / custom `GtkLayoutManager` |
-| `ZStack` | `Grid` (overlapping children) | `GtkOverlay` |
-| `ScrollView` | `ScrollViewer` | `GtkScrolledWindow` |
-| `List` | `ScrollViewer` with a vertical `StackPanel` of styled rows, long lists built as they scroll (selection highlight, stretched row buttons) | `GtkListBox` (`.boxed-list`) / `GtkListView` |
-| `Section` | `ItemsRepeater` header/footer / `Expander` | `AdwPreferencesGroup` |
-| `Form` | `ScrollViewer` + Fluent Settings cards | `AdwPreferencesPage` + `AdwPreferencesGroup` |
-| `DisclosureGroup` | Full-width `Expander` | `GtkExpander` / `AdwExpanderRow` |
-| `GroupBox` | `Border` (`CardBackgroundFillColorDefaultBrush`) | `GtkFrame` / `.card` CSS class |
-| `Table` | Header + row `Grid`s with shared columns, selection and sorting (no virtualization yet) | `GtkColumnView` |
-| `Spacer` | Flexible child of `TepStackLayoutPanel` | `hexpand` / `vexpand` + `StackLayoutEngine` |
+| SwiftUI | Android (`TepAndroid` — Compose M3) | Windows (`TepWinUI` — WinUI 3) | Linux (`TepGTK` — GTK4 + libadwaita) |
+| :--- | :--- | :--- | :--- |
+| `VStack` / `HStack` / `ZStack` | `Column` / `Row` (with `.layoutPriority` weights) / `Box` | `TepStackLayoutPanel` (SwiftUI flexible-length distribution) / `Grid` | `GtkBox` (vertical/horizontal) / `GtkOverlay` |
+| `Grid` / `LazyVGrid` / `LazyHGrid` | Multi-column `Column`/`Row` & `LazyVerticalGrid` / `LazyHorizontalGrid` | `Grid` with shared columns & `TepLazyGridPanel` (flexible/adaptive/fixed) | `GtkGrid` |
+| `ScrollView` / `ScrollViewReader` | `verticalScroll` / `horizontalScroll` + programmatic `scrollTo` | `ScrollViewer` + `ChangeView` | `GtkScrolledWindow` |
+| `List` / `Form` / `Section` | M3 `Surface` / `Card` inset rows + `ListItem` headers/footers | Styled row `StackPanel` + Fluent Settings cards + section headers | `GtkListBox` (`.boxed-list` / `.navigation-sidebar`), `AdwClamp` `Form`, `AdwPreferencesGroup` `Section` |
+| `Table` | Header + sortable/selectable row table with keyboard arrow navigation | Header + virtualized scrolling row window, selection, sorting, column widths & column menu | `GtkBox` + horizontal `GtkSizeGroup` columns, sorting, selection, keyboard navigation & column visibility menu |
+| `DisclosureGroup` / `OutlineGroup` | Expandable M3 header + animated content tree | Full-width `Expander` / nested disclosure tree | `GtkExpander` (supports custom header widgets) |
+| `GroupBox` | M3 `ElevatedCard` / `OutlinedCard` with label | `Border` (`CardBackgroundFillColorDefaultBrush`) | `.card` `GtkBox` (`.tepui-group-box`) with `.heading` or custom label |
+| `Spacer` / `GeometryReader` / `ViewThatFits` | `Spacer(Modifier.weight(1f))` + live `BoxWithConstraints` `viewportSize` sync | Flexible child of `TepStackLayoutPanel` + live resize `viewportSize` | `hexpand` / `vexpand` + `StackLayoutEngine` + `viewportSize` |
+| `HSplitView` / `VSplitView` | Weighted split `Row` / `Column` with divider | Side-by-side / stacked `Grid` with splitter | `GtkPaned` |
 
-## Adaptive Navigation, Scenes & Desktop Chrome
+## Adaptive Navigation, Scenes & Chrome
 
-| SwiftUI | Windows (`TepWinUI` — WinUI 3) | Linux (`TepGTK` — GTK4 + libadwaita) |
-| :--- | :--- | :--- |
-| `WindowGroup` | `Microsoft.UI.Xaml.Window` (multi-window capable) | `AdwApplicationWindow` |
-| `Settings` | Secondary `Window` with Settings `NavigationView` | `AdwPreferencesDialog` / `AdwPreferencesWindow` |
-| `NavigationSplitView` | `NavigationView` (`PaneDisplayMode.Left`, 240px sidebar, column titles in the pane header) | `AdwNavigationSplitView` (collapses adaptively via `AdwBreakpoint`) |
-| `NavigationStack` | Stack with a title row (Back button + `.navigationTitle`); the top screen fills the column | `AdwNavigationView` + `AdwNavigationPage` |
-| `TabView` | `NavigationView`: left sidebar from 720px, top tab bar when narrower | `AdwViewStack` + `AdwViewSwitcher` / `AdwViewSwitcherBar` |
-| `.toolbar` | Command row above the view (leading / principal / trailing by placement) + bottom bar | `AdwHeaderBar` |
-| `.commands` / `CommandGroup` | `MenuBar` above the content: `MenuBarItem` per menu (groups in File/Edit/View/Window/Help), `MenuFlyoutItem` / `ToggleMenuFlyoutItem` / submenus, shortcuts as `KeyboardAccelerator` | `GMenu` (`GtkPopoverMenuBar` / app menu) |
-| `.keyboardShortcut` | `KeyboardAccelerator` | `GtkShortcutController` / `gtk_application_set_accels_for_action` |
-| `.sheet` | `ContentDialog` / modal `Window` | `AdwDialog` |
-| `.alert` / `.confirmationDialog` | `ContentDialog` | `AdwAlertDialog` |
-| `.popover` | `Flyout` | `GtkPopover` |
-| `.searchable` | `AutoSuggestBox` above the content | `GtkSearchBar` + `GtkSearchEntry` |
-| `.contextMenu` | `UIElement.ContextFlyout` (`MenuFlyout`) | `GtkPopoverMenu` (right-click `GtkGestureClick`) |
-| `.help` | `ToolTipService.SetToolTip` | `gtk_widget_set_tooltip_text` |
+| SwiftUI | Android (`TepAndroid` — Compose M3) | Windows (`TepWinUI` — WinUI 3) | Linux (`TepGTK` — GTK4 + libadwaita) |
+| :--- | :--- | :--- | :--- |
+| `WindowGroup` / `Window` / `Settings` | `ComponentActivity` + `TepComposeHost` (edge-to-edge) | `TepWinUIWindow` (`MicaBackdrop`, multi-window via `openWindow`) | `AdwApplicationWindow` (unified CSD headerbar, multi-window via `openWindow`) |
+| `NavigationSplitView` | Adaptive: single-pane push on compact phones; 2-column or 3-column tonal panes on tablets/landscape/Android Desktop | `NavigationView` (`PaneDisplayMode.Left`, 240px sidebar, column titles) | `AdwNavigationSplitView` (collapses adaptively; auto `.navigation-sidebar` styling) |
+| `NavigationStack` | Hoisted M3 `TopAppBar` with back button + navigation stack transitions | Title row with Back button; top screen fills column | `AdwToolbarView` + `AdwHeaderBar` (`AdwWindowTitle`) + Back button |
+| `TabView` / `Tab` / `TabSection` | Adaptive M3: `NavigationBar` (compact), `NavigationRail` (medium/landscape), `PermanentNavigationDrawer` (expanded desktop) | `NavigationView` (left sidebar `>= 720px`, top bar below; `.tabBarOnly`/`.page` always top) | Sidebar `GtkListBox(.navigation-sidebar)` with badge pills, or top `AdwViewSwitcher` + `AdwViewStack` |
+| `.toolbar` / `ToolbarItem` | Hoisted into ancestor `TopAppBar` / `BottomAppBar` (no duplicate bars) | Command row above content (leading/principal/trailing) + bottom bar | Hoisted into ancestor `AdwHeaderBar` (or standalone `AdwToolbarView` top/bottom bars) |
+| `.commands` / `CommandGroup` | Hardware shortcut dispatch + menu bar on desktop viewports | Native `MenuBar` (`MenuBarItem`, `MenuFlyoutItem`, `ToggleMenuFlyoutItem`, `KeyboardAccelerator`) | Horizontal `.menubar` `GtkMenuButton` bar + `GtkShortcutController` |
+| `.sheet` / `.fullScreenCover` | `ModalBottomSheet` (bounded dialog on wide viewports) / full-screen modal `Dialog` | `ContentDialog` / modal `Window` | `AdwDialog` (with managed headerbar chrome) |
+| `.alert` / `.confirmationDialog` | M3 `AlertDialog` / action sheet `ModalBottomSheet` | `ContentDialog` | `AdwAlertDialog` |
+| `.popover` / `.contextMenu` | `DropdownMenu` anchored to trigger (long-press / right-click) | `Flyout` / `UIElement.ContextFlyout` | `GtkPopover` / right-click `GtkGestureClick` popover |
+| `.inspector` | Side tonal sheet (`>= 600dp`) or `ModalBottomSheet` (compact) | Trailing split pane | `AdwOverlaySplitView` (`GTK_PACK_END`) |
+| `.swipeActions` | M3 `SwipeToDismissBox` with leading/trailing action buttons | Trailing/leading hover action row | Hover-revealed flat `GtkRevealer` action buttons |
+| `.searchable` | M3 `SearchBar` / `DockedSearchBar` (`\.isSearching` / `\.dismissSearch`) | `AutoSuggestBox` above content | `GtkSearchEntry` bar above content |
+| `.fileImporter` / `.fileExporter` / `ShareLink` | Android Storage Access Framework / `Intent.ACTION_SEND` hooks | `FileOpenPicker` / `FileSavePicker` / share hook | `GtkFileDialog` (portal-ready in Flatpak) / share hook |
 
-## Modifiers & Styling
+## Modifiers, Effects & Events
 
-| SwiftUI Modifier | Windows (`TepWinUI`) | Linux (`TepGTK`) |
-| :--- | :--- | :--- |
-| `.padding(...)` | `FrameworkElement.Margin` / `Border.Padding` | `margin-*` / CSS `padding` |
-| `.frame(...)` | `Width`, `Height`, `MinWidth`, `MaxWidth`, `HorizontalAlignment`, `VerticalAlignment` | `size-request` + `StackLayoutEngine` |
-| `.font(...)` | `FontSize`, `FontWeight`, `FontFamily` (Fluent Type Ramp) | CSS classes (`.title-1`, `.title-2`, `.heading`, `.caption`) / Pango attributes |
-| `.foregroundStyle(...)` | `Foreground` (`SolidColorBrush`) | CSS `color` |
-| `.background(...)` | `Background` (`SolidColorBrush`) / `Border` wrapper | CSS `background-color` |
-| `.opacity(...)` | `UIElement.Opacity` | `gtk_widget_set_opacity` |
-| `.disabled(...)` | `Control.IsEnabled = !disabled` | `gtk_widget_set_sensitive(..., !disabled)` |
-| `.clipShape(...)` | `Border.CornerRadius` / `UIElement.Clip` | CSS `border-radius` + `overflow: hidden` |
-| `.accessibilityLabel(...)` | `AutomationProperties.SetName` | `gtk_accessible_update_property(GTK_ACCESSIBLE_PROPERTY_LABEL)` |
+| SwiftUI Modifier | Android (`TepAndroid`) | Windows (`TepWinUI`) | Linux (`TepGTK`) |
+| :--- | :--- | :--- | :--- |
+| `.padding(...)` / `.frame(...)` | `Modifier.padding` / `width` / `height` / `sizeIn` / `fillMaxWidth` | `Margin` / `Padding` / `Width` / `Height` / `MinWidth` / `MaxWidth` / alignments | `margin-*` / CSS `padding` / `size-request` + `StackLayoutEngine` |
+| `.font(...)` | M3 `MaterialTheme.typography` semantic styles + explicit sizes/weights/monospace | `FontSize`, `FontWeight`, `FontFamily` (Fluent Type Ramp / Cascadia Mono) | Adwaita CSS typography classes (`.title-1`–`.title-4`, `.heading`, `.body`, `.caption`, `.monospace`, `.numeric`) |
+| `.foregroundStyle` / `.background` / `.tint` | M3 `colorScheme` tokens (`onSurface`, `onSurfaceVariant`, `primary`, `surfaceContainer*`) | Fluent theme brushes (`theme:<BrushKey>`) + lightweight accent resources | Libadwaita named colors (`@window_fg_color`, `@window_bg_color`, `@accent_color`, `@accent_bg_color`, `@card_bg_color`) |
+| `.opacity` / `.blur` / `.glassEffect` / `.shadow` | `Modifier.alpha` / `Modifier.blur` / translucent M3 surface / `Modifier.shadow` | `UIElement.Opacity` / blur & translucent surface / shadow | `gtk_widget_set_opacity` / CSS `filter: blur(...)` / translucent surface / `box-shadow` |
+| `.scaleEffect` / `.rotationEffect` / `.offset` | `Modifier.graphicsLayer` + `Modifier.offset` | `RenderTransform` (`CompositeTransform`) | CSS `transform` |
+| `.clipShape` / `.cornerRadius` / `.border` | `Modifier.clip(RoundedCornerShape / CircleShape)` + `Modifier.border` | `CornerRadius` / `BorderBrush` / `UIElement.Clip` | CSS `border-radius`, `border`, `overflow: hidden` |
+| `withAnimation` / `.animation` / `.transition` | Compose `animate*AsState` + `AnimatedVisibility` | Storyboard opacity fades + implicit Composition `Offset` animations | CSS `transition` + GTK widget transitions |
+| `DragGesture` / `MagnificationGesture` / `.onLongPressGesture` / `.onKeyPress` | `pointerInput` drag/pinch/long-press + `onPreviewKeyEvent` | Pointer drag/manipulation/right-hold + `KeyDown` | `GtkGestureDrag` / `GtkGestureZoom` / `GtkGestureLongPress` / `GtkEventControllerKey` |
+| `.onGeometryChange` | Laid-out `onGloballyPositioned` hook (`setGeometryChanged`) | `SizeChanged` → `sizeChanged` wire event (`setGeometryChanged`) | `DesktopBackend.setGeometryChanged` hook |
+| `.accessibilityLabel` / `.accessibilityValue` / `.accessibilityHidden` | Compose `Modifier.semantics` (`contentDescription`, `stateDescription`, `invisibleToUser`) | `AutomationProperties.SetName` / `AccessibilityView` | `GtkAccessible` label/description/value properties |

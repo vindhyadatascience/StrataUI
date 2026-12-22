@@ -85,6 +85,10 @@ public struct AnyChartContent: ChartContent, Sendable {
 
 @resultBuilder
 public struct ChartContentBuilder {
+    nonisolated public static func buildExpression<C: ChartContent>(_ expression: C) -> AnyChartContent {
+        AnyChartContent(expression._tepChartEntries)
+    }
+
     nonisolated public static func buildBlock() -> EmptyChartContent {
         EmptyChartContent()
     }
@@ -100,24 +104,24 @@ public struct ChartContentBuilder {
         AnyChartContent(accumulated._tepChartEntries + next._tepChartEntries)
     }
 
-    nonisolated public static func buildOptional<C: ChartContent>(_ component: C?) -> AnyChartContent {
-        AnyChartContent(component?._tepChartEntries ?? [])
+    nonisolated public static func buildOptional(_ component: AnyChartContent?) -> AnyChartContent {
+        component ?? AnyChartContent([])
     }
 
-    nonisolated public static func buildEither<C: ChartContent>(first: C) -> AnyChartContent {
-        AnyChartContent(first._tepChartEntries)
+    nonisolated public static func buildEither(first component: AnyChartContent) -> AnyChartContent {
+        component
     }
 
-    nonisolated public static func buildEither<C: ChartContent>(second: C) -> AnyChartContent {
-        AnyChartContent(second._tepChartEntries)
+    nonisolated public static func buildEither(second component: AnyChartContent) -> AnyChartContent {
+        component
     }
 
-    nonisolated public static func buildArray<C: ChartContent>(_ components: [C]) -> AnyChartContent {
+    nonisolated public static func buildArray(_ components: [AnyChartContent]) -> AnyChartContent {
         AnyChartContent(components.flatMap(\._tepChartEntries))
     }
 
-    nonisolated public static func buildLimitedAvailability<C: ChartContent>(_ component: C) -> C {
-        component
+    nonisolated public static func buildLimitedAvailability<C: ChartContent>(_ component: C) -> AnyChartContent {
+        AnyChartContent(component._tepChartEntries)
     }
 }
 

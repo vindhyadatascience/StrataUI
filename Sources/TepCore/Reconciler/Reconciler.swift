@@ -8,6 +8,9 @@ public final class Reconciler {
 
     public private(set) var rootNode: ViewNode?
     public private(set) var renderPassCount: Int = 0
+    /// When `true`, lifecycle side effects (`.onAppear`, `.onDisappear`, `.onChange`, `.task`)
+    /// are suppressed because the reconciler is only probing candidate layout metrics.
+    var isMeasurementProbe: Bool = false
 
     private var nextNodeID: UInt64 = 1
     private var nodesByID: [UInt64: ViewNode] = [:]
@@ -625,13 +628,24 @@ public struct ModifierContext {
         if let frame { properties.frame = frame }
         let resolvedFont = font ?? environment.font
         if let resolvedFont { properties.font = resolvedFont }
+        let resolvedTint = tintColor ?? environment.tintColor
+        func applyActiveTint(_ color: ColorValue) -> ColorValue {
+            guard color.semantic == .accent, let active = resolvedTint, active.semantic != .accent else {
+                return color
+            }
+            var next = active
+            next.opacity = active.opacity * color.opacity
+            return next
+        }
         let resolvedFG = foregroundColor ?? environment.foregroundColor
         if let resolvedFG {
-            properties.foregroundColor = resolvedFG
+            properties.foregroundColor = applyActiveTint(resolvedFG)
         }
-        if let backgroundColor { properties.backgroundColor = backgroundColor }
-        if let tintColor { properties.tintColor = tintColor }
-        if let borderColor { properties.borderColor = borderColor }
+        if let backgroundColor { properties.backgroundColor = applyActiveTint(backgroundColor) }
+        if let resolvedTint { properties.tintColor = resolvedTint }
+        if let borderColor { properties.borderColor = applyActiveTint(borderColor) }
+        if let stroke = properties.strokeColor { properties.strokeColor = applyActiveTint(stroke) }
+        if let color = properties.color { properties.color = applyActiveTint(color) }
         if let borderWidth { properties.borderWidth = borderWidth }
         if let shadowColor { properties.shadowColor = shadowColor }
         if let shadowRadius { properties.shadowRadius = shadowRadius }

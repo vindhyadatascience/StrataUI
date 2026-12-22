@@ -163,6 +163,7 @@ public final class CGImage: Equatable, Hashable, Sendable {
     public let bitmapInfo: CGBitmapInfo
     public let alphaInfo: CGImageAlphaInfo
     public let byteOrderInfo: CGImageByteOrderInfo
+    public let shouldInterpolate: Bool
     public let dataProvider: CGDataProvider?
     public let rgbaData: Data
     /// Encodings derived from the pixels, made at most once: the image is immutable, and views
@@ -186,7 +187,7 @@ public final class CGImage: Equatable, Hashable, Sendable {
         shouldInterpolate: Bool = true,
         intent: CGColorRenderingIntent = .defaultIntent
     ) {
-        _ = (decode, shouldInterpolate, intent)
+        _ = (decode, intent)
         guard width > 0, height > 0, bitsPerComponent == 8, let raw = provider.data else {
             return nil
         }
@@ -208,6 +209,7 @@ public final class CGImage: Equatable, Hashable, Sendable {
         self.bitmapInfo = bitmapInfo
         self.alphaInfo = alpha
         self.byteOrderInfo = order
+        self.shouldInterpolate = shouldInterpolate
         self.dataProvider = provider
         self.rgbaData = Self.normalizeToRGBA(
             raw: raw,

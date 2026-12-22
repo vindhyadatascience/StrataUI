@@ -33,9 +33,9 @@ Then choose **one of three import strategies** depending on whether you are brin
 
 ## 3. Choosing Your Import Strategy
 
-### Option A (Recommended for Existing SwiftUI Apps): Drop-In `SwiftUI` Shim
+### Option A (Recommended for Existing SwiftUI Apps): Drop-In `SwiftUI` & Ecosystem Shims
 
-TepUI vends a non-Apple `SwiftUI` library product (`Sources/SwiftUIShim/SwiftUI.swift`) that re-exports `TepUI` on Linux, Windows, and Android, and is omitted on Apple platforms.
+TepUI vends conditional non-Apple drop-in library products (`SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, and `StoreKit`) on Linux, Windows, and Android, and omits them on Apple platforms so Apple targets compile directly against Apple's real SDK frameworks.
 
 This lets **100% unmodified `import SwiftUI` source files** compile with zero compiler flags:
 
@@ -50,9 +50,25 @@ This lets **100% unmodified `import SwiftUI` source files** compile with zero co
             package: "TepUI",
             condition: .when(platforms: [.linux, .windows, .android])
         ),
+        // Add any additional non-Apple drop-in shims your views import:
+        .product(name: "Combine", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
+        .product(name: "Charts", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
+        .product(name: "UniformTypeIdentifiers", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
+        .product(name: "OSLog", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
+        .product(name: "os", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
+        .product(name: "CoreGraphics", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
+        .product(name: "CoreTransferable", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
+        .product(name: "Accessibility", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
+        .product(name: "StoreKit", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
+        .product(name: "AVKit", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
+        .product(name: "PhotosUI", package: "TepUI", condition: .when(platforms: [.linux, .windows, .android])),
     ]
 )
 ```
+
+> **Cross-compiling from macOS:** Set `TEPUI_SWIFTUI_SHIM=1` in the environment when running `swift build --swift-sdk ...` on macOS so `Package.swift` exposes these non-Apple shim products (`tepui build` and `tepui package` set this automatically).
+
+Cross-platform `TepWebKit` (`WebView`), `TepUIKit`, and `TepAppKit` are also available as opt-in products without affecting `#if canImport(UIKit)` / `#if canImport(AppKit)` guards.
 
 See [Examples/DropInSwiftUISample/DropInSampleView.swift](../Examples/DropInSwiftUISample/DropInSampleView.swift) for a complete, CI-verified screen with zero `TepUI` imports and zero `#if` guards that compiles on macOS, Linux, Windows, and ARM64 Android.
 
@@ -228,7 +244,7 @@ xvfb-run -a swift test
        } ?? 0
    }
    ```
-2. On the WinUI UI thread, call `TepWinUINativeBridge.Preload()` first (for example in your `App` constructor), then launch `TepWinUIWindow` in `Sources/TepWinUI/WinUIHost/TepWinUI.Host` with a `TepWinUINativeBridge` for the session ID. `TepWinUIWindow` automatically wires `RegisterWakeupCallback` to `DispatcherQueue.TryEnqueue(() => bridge.DrainPending())` so `.task`, `AsyncImage`, and `Task { @MainActor }` updates render with zero user input.
+2. On the WinUI UI thread, either subclass `TepWinUIApplication` (overriding `NativeLibraryName` for your DLL) or run the prebuilt `TepWinUI.Launcher.exe --dll MyApp.dll --entry my_app_create_session`. Both call `TepWinUINativeBridge.Preload()` on the UI thread, wire `RegisterWakeupCallback` to `DispatcherQueue.TryEnqueue(() => bridge.DrainPending())` for `.task`/`AsyncImage`/`Task { @MainActor }`, and connect live resize (`viewportSize`, `onGeometryChange`), theme sync, multi-window (`openWindow`), `openURL`, and Windows Clipboard automatically.
 3. Every UI interaction runs a single-hop C-ABI call (`tepui_winui_dispatch_event`) that mutates Swift state, reconciles minimal diffs, and updates authentic `Microsoft.UI.Xaml` controls on WinUI's `DispatcherQueue`.
 
 Or, to bypass .NET entirely and build pure-Swift WinRT bindings, run [Tools/winui-projections/generate-winrt.ps1](../Tools/winui-projections/generate-winrt.ps1) against your installed Windows App SDK NuGet package.

@@ -1169,23 +1169,132 @@ public enum TepPackager {
             try copyReplacing(from: builtSo, to: "\(jniOut)/\(libName)")
             var stagedCount = 1
 
+            var availableRuntime: [String: String] = [:]
             if let runtimeFiles = try? fm.contentsOfDirectory(atPath: runtimeDir) {
                 for name in runtimeFiles where name.hasSuffix(".so") {
                     if name.hasPrefix("libTesting") || name.hasPrefix("libXCTest") || name.hasPrefix("lib_Testing") {
                         continue
                     }
-                    try copyReplacing(from: "\(runtimeDir)/\(name)", to: "\(jniOut)/\(name)")
-                    stagedCount += 1
+                    availableRuntime[name] = "\(runtimeDir)/\(name)"
                 }
             }
+            let libcxxPath = findFile(
+                endingWith: "sysroot/usr/lib/\(ndkTripleDir)/libc++_shared.so",
+                under: "\(ndkHome)/toolchains/llvm/prebuilt"
+            )
+            if let libcxxPath {
+                availableRuntime["libc++_shared.so"] = libcxxPath
+            }
 
-            if let libcxx = findFile(endingWith: "sysroot/usr/lib/\(ndkTripleDir)/libc++_shared.so", under: "\(ndkHome)/toolchains/llvm/prebuilt") {
-                try copyReplacing(from: libcxx, to: "\(jniOut)/libc++_shared.so")
+            let readelf = discoverAndroidReadelf(ndkHome: ndkHome, runner: runner)
+            let neededClosure = readelf.flatMap { tool in
+                resolveAndroidRuntimeClosure(
+                    rootLibraryPath: builtSo,
+                    availableRuntimeFiles: availableRuntime,
+                    readelfExecutable: tool,
+                    runner: runner
+                )
+            }
+
+            let libsToStage: [String]
+            if let neededClosure {
+                libsToStage = neededClosure.sorted()
+            } else {
+                libsToStage = availableRuntime.keys.sorted()
+            }
+
+            for name in libsToStage {
+                guard let src = availableRuntime[name] else { continue }
+                try copyReplacing(from: src, to: "\(jniOut)/\(name)")
                 stagedCount += 1
             }
 
-            log("==> Staged \(stagedCount) Android \(abi) shared libraries into \(jniOut)")
+            let prunedCount = availableRuntime.count - libsToStage.count
+            if prunedCount > 0 {
+                log("==> Staged \(stagedCount) Android \(abi) shared libraries into \(jniOut) (pruned \(prunedCount) unused runtime .so)")
+            } else {
+                log("==> Staged \(stagedCount) Android \(abi) shared libraries into \(jniOut)")
+            }
         }
+    }
+
+    /// Parses `(NEEDED)` shared-library sonames from GNU `readelf -d` or LLVM `llvm-readelf -d` output.
+    public static func parseELFNeededLibraries(from readelfOutput: String) -> [String] {
+        var result: [String] = []
+        for line in readelfOutput.split(whereSeparator: \.isNewline) {
+            guard line.contains("(NEEDED)"),
+                  let open = line.firstIndex(of: "["),
+                  let close = line[line.index(after: open)...].firstIndex(of: "]") else {
+                continue
+            }
+            let soname = String(line[line.index(after: open)..<close])
+            if !soname.isEmpty && !result.contains(soname) {
+                result.append(soname)
+            }
+        }
+        return result
+    }
+
+    /// Computes the transitive `DT_NEEDED` closure of Swift/NDK runtime `.so` libraries required by
+    /// `rootLibraryPath`. Returns `nil` if `readelf` cannot inspect `rootLibraryPath` so callers
+    /// can fall back to staging all available runtime libraries safely.
+    public static func resolveAndroidRuntimeClosure(
+        rootLibraryPath: String,
+        availableRuntimeFiles: [String: String],
+        readelfExecutable: String,
+        runner: any TepCommandRunner
+    ) -> Set<String>? {
+        let rootResult = runner.run(
+            executable: readelfExecutable,
+            arguments: ["-d", rootLibraryPath],
+            environment: [:],
+            workingDirectory: nil
+        )
+        guard rootResult.succeeded else { return nil }
+
+        var needed: Set<String> = []
+        var queue: [String] = []
+        for dep in parseELFNeededLibraries(from: rootResult.stdout) {
+            if availableRuntimeFiles[dep] != nil, needed.insert(dep).inserted {
+                queue.append(dep)
+            }
+        }
+
+        var idx = 0
+        while idx < queue.count {
+            let current = queue[idx]
+            idx += 1
+            guard let path = availableRuntimeFiles[current] else { continue }
+            let depResult = runner.run(
+                executable: readelfExecutable,
+                arguments: ["-d", path],
+                environment: [:],
+                workingDirectory: nil
+            )
+            guard depResult.succeeded else { continue }
+            for dep in parseELFNeededLibraries(from: depResult.stdout) {
+                if availableRuntimeFiles[dep] != nil, needed.insert(dep).inserted {
+                    queue.append(dep)
+                }
+            }
+        }
+
+        return needed
+    }
+
+    private static func discoverAndroidReadelf(
+        ndkHome: String,
+        runner: any TepCommandRunner
+    ) -> String? {
+        if let ndkReadelf = findFile(named: "llvm-readelf", under: "\(ndkHome)/toolchains/llvm/prebuilt") {
+            return ndkReadelf
+        }
+        let hostCheck = runner.run(executable: "which", arguments: ["readelf"], environment: [:], workingDirectory: nil)
+        let path = hostCheck.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        if hostCheck.succeeded && !path.isEmpty {
+            return path
+        }
+        return nil
     }
 
     static func stageWindowsSwiftDLLs(

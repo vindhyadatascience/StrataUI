@@ -172,4 +172,139 @@ struct TepChartsAndParityTests {
             #expect(bytes[off2 + 3] == 0)
         }
     }
+
+    #if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
+    @Test("Chart nested ForEach+if with Date unit X-axis formats date ticks and vertex dots")
+    @MainActor
+    func chartNestedForEachDateAxisAndVertexDots() {
+        struct Series: Identifiable {
+            let id: String
+            let points: [(id: Int, date: Date, value: Int)]
+        }
+        let d1 = Date(timeIntervalSince1970: 1_760_000_000)
+        let d2 = Date(timeIntervalSince1970: 1_762_592_000)
+        let series = [
+            Series(id: "Civic", points: [(1, d1, 39400), (2, d2, 42150)]),
+            Series(id: "Empty", points: []),
+        ]
+        let chart = Chart {
+            TepCharts.ForEach(series) { s in
+                if !s.points.isEmpty {
+                    TepCharts.ForEach(s.points, id: \.id) { pt in
+                        LineMark(
+                            x: .value("Date", pt.date, unit: .day),
+                            y: .value("Odometer", pt.value)
+                        )
+                    }
+                    .foregroundStyle(by: .value("Vehicle", s.id))
+                    .symbol(by: .value("Vehicle", s.id))
+                    .interpolationMethod(.monotone)
+                }
+            }
+        }
+        #expect(chart.entries.count == 2)
+
+        var ctx = TepCore.GraphicsContext()
+        TepChartRenderer.render(
+            entries: chart.entries,
+            configuration: chart.configuration,
+            into: &ctx,
+            size: CGSize(width: 500, height: 200)
+        )
+        let drawnTexts = ctx.commands.compactMap { cmd -> String? in
+            if case .drawText(let text, _, _, _) = cmd { return text }
+            return nil
+        }
+        // Date ticks must be formatted dates, never raw 1.76e9 epoch seconds
+        #expect(!drawnTexts.contains { $0.contains("1760000") || $0.contains("1762592") })
+        // Vertex dots for series LineMarks should emit ellipse fill commands
+        let hasEllipseFill = ctx.commands.contains { cmd in
+            if case .fill(let elems, _) = cmd {
+                return elems.contains { if case .ellipse = $0 { return true }; return false }
+            }
+            return false
+        }
+        #expect(hasEllipseFill)
+    }
+    #endif
+
+    @Test("Real-world SwiftUI adoption parity APIs: TextField(value:format:), DatePicker, Resources, dynamicTypeSize, Link custom label, UIPasteboard, Symbols")
+    @MainActor
+    func realWorldAdoptionParityAPIs() {
+        var mileage: Int = 42150
+        var optionalMileage: Int? = 12480
+        var notes = "Oil change"
+        var selectedDate = Date(timeIntervalSince1970: 1_760_000_000)
+        var showAlert = false
+        let fmt = DateFormatter()
+        fmt.dateStyle = .short
+        fmt.timeStyle = .none
+
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(
+            TepCore.NavigationStack {
+                TepCore.VStack {
+                    TepCore.Text(selectedDate, formatter: fmt)
+                    TepCore.TextField("Mileage", value: Binding(get: { mileage }, set: { mileage = $0 }), format: .number)
+                    TepCore.TextField("Optional", value: Binding(get: { optionalMileage }, set: { optionalMileage = $0 }), format: .number)
+                    TepCore.TextField(text: Binding(get: { notes }, set: { notes = $0 }), prompt: TepCore.Text("Notes"), axis: .vertical) {
+                        TepCore.Text("Notes")
+                    }
+                    TepCore.DatePicker(selection: Binding(get: { selectedDate }, set: { selectedDate = $0 }), displayedComponents: .date) {
+                        TepCore.Text("Service Date")
+                    }
+                    TepCore.Link(destination: URL(string: "https://example.com")!) {
+                        TepCore.Label("GitHub Repo", systemImage: "doc.badge.plus")
+                    }
+                    TepCore.Color(ColorResource(name: "AccentColor", bundle: .main))
+                    TepCore.Image(ImageResource(name: "github-logo", bundle: .main))
+                }
+                .pickerStyle(.wheel)
+                .dynamicTypeSize(.medium ... .xxxLarge)
+                .accessibilityShowsLargeContentViewer { TepCore.Text("Large") }
+                .navigationTitle(TepCore.Text("Dashboard"))
+                .alert(TepCore.Text("Error"), isPresented: Binding(get: { showAlert }, set: { showAlert = $0 })) {
+                    TepCore.Button("OK") { showAlert = false }
+                } message: {
+                    TepCore.Text("Failed")
+                }
+            }
+        )
+
+        // Custom-label Link leaves title nil and attaches child node
+        let linkHandle = backend.widgets.first { $0.value.descriptor.kind == .link }?.key
+        #expect(linkHandle != nil)
+        #expect(backend.widgets[linkHandle!]?.descriptor.properties.title == nil)
+        #expect(!(backend.widgets[linkHandle!]?.children.isEmpty ?? true))
+
+        // TextField(value:format:) parses edits back into Int and Int? bindings
+        let fields = backend.widgets.filter { $0.value.descriptor.kind == .textField }
+        #expect(fields.count >= 3)
+        if let mileageField = fields.first(where: { $0.value.descriptor.properties.placeholder == "Mileage" })?.key {
+            backend.enterText(mileageField, text: "50000")
+            #expect(mileage == 50000)
+        }
+        if let optField = fields.first(where: { $0.value.descriptor.properties.placeholder == "Optional" })?.key {
+            backend.enterText(optField, text: "")
+            #expect(optionalMileage == nil)
+        }
+
+        // PickerStyleDescriptor.wheel
+        #expect(WheelPickerStyle().pickerStyleDescriptor == .wheel)
+
+        // UIPasteboard setValue/value & setData/data
+        UIPasteboard.general.setValue("v1.2.3", forPasteboardType: "public.plain-text")
+        #expect(UIPasteboard.general.value(forPasteboardType: "public.plain-text") as? String == "v1.2.3")
+        let payload = Data([0x41, 0x42])
+        UIPasteboard.general.setData(payload, forPasteboardType: "public.data")
+        #expect(UIPasteboard.general.data(forPasteboardType: "public.data") == payload)
+
+        // Newly added SF Symbols resolve cleanly without image-missing-symbolic
+        for sf in ["gauge", "gauge.with.needle", "list.dash.header.rectangle", "apps.iphone", "person.3.fill"] {
+            let sym = SemanticSymbol.lookup(sf)
+            #expect(sym.freedesktopIconName != "image-missing-symbolic")
+            #expect(sym.materialIconName != "help_outline")
+        }
+    }
 }

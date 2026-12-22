@@ -19,9 +19,12 @@ data class TepColor(
 ) {
     fun resolve(colorScheme: ColorScheme): Color = when (semantic) {
         "primary" -> colorScheme.onSurface.copy(alpha = fallback.alpha)
-        "secondary" -> colorScheme.onSurfaceVariant
+        "secondary" -> {
+            val alpha = if (fallback.alpha >= 0.695f) 1f else (fallback.alpha / 0.7f).coerceIn(0f, 1f)
+            colorScheme.onSurfaceVariant.copy(alpha = alpha)
+        }
         "tertiary" -> {
-            val alpha = if (fallback.alpha < 0.4f) fallback.alpha.coerceIn(0.25f, 1f) else 0.65f
+            val alpha = (0.65f * (fallback.alpha / 0.45f)).coerceIn(0f, 1f)
             colorScheme.onSurfaceVariant.copy(alpha = alpha)
         }
         "accent" -> colorScheme.primary.copy(alpha = fallback.alpha)
@@ -29,7 +32,10 @@ data class TepColor(
         "secondaryBackground" -> colorScheme.surfaceContainerLow.copy(alpha = fallback.alpha)
         "tertiaryBackground" -> colorScheme.surfaceContainerHigh.copy(alpha = fallback.alpha)
         "material" -> colorScheme.surfaceContainer.copy(alpha = fallback.alpha.coerceIn(0f, 1f))
-        "separator" -> colorScheme.outlineVariant
+        "separator" -> {
+            val alpha = if (fallback.alpha >= 0.345f) 1f else (fallback.alpha / 0.35f).coerceIn(0f, 1f)
+            colorScheme.outlineVariant.copy(alpha = alpha)
+        }
         else -> fallback
     }
 }
@@ -163,6 +169,9 @@ data class TepWidgetNode(
     val imageName: String? = null,
     val imageResizable: Boolean = false,
     val imageContentMode: String? = null,
+    val imagePointWidthDp: Float? = null,
+    val imagePointHeightDp: Float? = null,
+    val imageInterpolation: String? = null,
     val animationName: String? = null,
     val transitionName: String? = null,
     val dragPayload: String? = null,
@@ -192,6 +201,7 @@ data class TepWidgetNode(
     val glassEffect: Boolean = false,
     val columnVisibility: String? = null,
     val sidebarWidthDp: Float? = null,
+    val stackSizedBy: String? = null,
     val windowSceneID: String? = null,
     val matchedGeometryID: String? = null,
     val children: List<Long> = emptyList(),
@@ -452,6 +462,9 @@ class TepStore {
             imageName = obj.optStringOrNull("imageName"),
             imageResizable = obj.optBoolean("imageResizable", false),
             imageContentMode = obj.optStringOrNull("imageContentMode"),
+            imagePointWidthDp = if (obj.has("imagePointWidth")) obj.optDouble("imagePointWidth").toFloat() else null,
+            imagePointHeightDp = if (obj.has("imagePointHeight")) obj.optDouble("imagePointHeight").toFloat() else null,
+            imageInterpolation = obj.optStringOrNull("imageInterpolation"),
             animationName = obj.optStringOrNull("animationName"),
             transitionName = obj.optStringOrNull("transitionName"),
             dragPayload = obj.optStringOrNull("dragPayload"),
@@ -481,6 +494,7 @@ class TepStore {
             glassEffect = obj.optBoolean("glassEffect", false),
             columnVisibility = obj.optStringOrNull("columnVisibility"),
             sidebarWidthDp = if (obj.has("sidebarWidth")) obj.optDouble("sidebarWidth").toFloat() else null,
+            stackSizedBy = obj.optStringOrNull("stackSizedBy"),
             windowSceneID = obj.optStringOrNull("windowSceneID"),
             matchedGeometryID = obj.optStringOrNull("matchedGeometryID"),
             children = existingChildren,

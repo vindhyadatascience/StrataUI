@@ -93,7 +93,7 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
     /// Common SF Symbols. Every glyph was checked by rendering it: Segoe Fluent Icons (`nil` where
     /// it has no faithful counterpart, e.g. `bookmark`, `map`) and Fluent UI System Icons at 20px
     /// (`Tools/symbols/*.json` map icon names to codepoints at the bundled fonts' revision).
-    public static let table: [String: SemanticSymbol] = Dictionary(uniqueKeysWithValues: [
+    public static let table: [String: SemanticSymbol] = Dictionary([
         entry("plus",                               "\u{E710}", "list-add-symbolic", "add", fluent: 0x0F109, filled: 0x0F109),
         entry("minus",                              "\u{E738}", "list-remove-symbolic", "remove", fluent: 0x0EBD0, filled: 0x0EBCA),
         entry("xmark",                              "\u{E711}", "window-close-symbolic", "close", fluent: 0x0F369, filled: 0x0F369),
@@ -442,7 +442,16 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         entry("sterlingsign",                         nil       , "credit-card-symbolic", "currency_pound", fluent: 0x0F54F, filled: 0x0F559),
         entry("yensign",                              nil       , "credit-card-symbolic", "currency_yen", fluent: 0x0F54F, filled: 0x0F559),
         entry("chart.xyaxis.line",                    nil       , "utilities-system-monitor-symbolic", "timeline", fluent: 0x0E458, filled: 0x0E464),
+        entry("chart.bar.xaxis",                      nil       , "utilities-system-monitor-symbolic", "bar_chart", fluent: 0x0E457, filled: 0x0E463),
         entry("chart.bar.doc.horizontal",             nil       , "utilities-system-monitor-symbolic", "bar_chart", fluent: 0x0E457, filled: 0x0E463),
+        entry("sparkle",                              "\u{F4A5}", "starred-symbolic", "auto_awesome", fluent: 0x0EB33, filled: 0x0EB3C),
+        entry("star.bubble",                          "\u{F4A5}", "starred-symbolic", "auto_awesome", fluent: 0x0EB33, filled: 0x0EB3C),
+        entry("questionmark.bubble.fill",             "\u{E897}", "dialog-question-symbolic", "live_help", fluent: 0x0EAA2, filled: 0x0EAA2),
+        entry("testtube.2",                           nil       , "applications-science-symbolic", "science", fluent: 0x0F1D7, filled: 0x0F1D7),
+        entry("figure.child",                         nil       , "avatar-default-symbolic", "accessibility_new", fluent: 0x0E9C2, filled: 0x0E9C2),
+        entry("waveform.path",                        "\u{E9D2}", "utilities-system-monitor-symbolic", "show_chart", fluent: 0x0E45D, filled: 0x0E469),
+        entry("doc.slash",                            nil       , "dialog-warning-symbolic", "description", fluent: 0x0E524, filled: 0x0E524),
+        entry("externaldrive.badge.exclamationmark",  nil       , "drive-harddisk-symbolic", "storage", fluent: 0x0E597, filled: 0x0E597),
         entry("gauge.with.dots.needle.67percent",     nil       , "utilities-system-monitor-symbolic", "speed", fluent: 0x0F4C7, filled: 0x0F4D1),
         entry("flask",                                nil       , "applications-science-symbolic", "science", fluent: 0x0F1D7, filled: 0x0F1D7),
         entry("atom",                                 nil       , "applications-science-symbolic", "hub", fluent: 0x0F659, filled: 0x0F663),
@@ -928,12 +937,9 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         // a circle) or that have no base entry at all.
         entry("arrow.up.forward",                           nil       , "go-jump-symbolic", "open_in_new", fluent: 0x0F582, filled: 0x0F58C),
         entry("character.textbox",                          nil       , "insert-text-symbolic", "abc", fluent: 0x0F80F, filled: 0x0F828),
-        entry("chart.bar.xaxis",                            nil       , "utilities-system-monitor-symbolic", "bar_chart", fluent: 0x0E457, filled: 0x0E463),
         entry("circle.grid.2x2",                            nil       , "view-grid-symbolic", "grid_view", fluent: 0x0E6C4, filled: 0x0E6D1),
         entry("circle.hexagongrid",                         nil       , "view-grid-symbolic", "hexagon", fluent: 0xF02B6, filled: 0xF02C9),
         entry("doc.text.below.ecg",                         nil       , "x-office-document-symbolic", "assessment", fluent: 0x0E50A, filled: 0x0E516),
-        entry("externaldrive.badge.exclamationmark",        nil       , "drive-harddisk-symbolic", "sd_card_alert", fluent: 0x0E475, filled: 0x0E481),
-        entry("figure.child",                               nil       , "avatar-default-symbolic", "child_care", fluent: 0x0F103, filled: 0x0F103),
         entry("iphone.and.arrow.forward",                   nil       , "phone-symbolic", "devices", fluent: 0x0E956, filled: 0x0E968),
         entry("photo.badge.exclamationmark",                nil       , "image-missing-symbolic", "broken_image", fluent: 0x0E72C, filled: 0x0E739),
         entry("plus.rectangle",                             "\u{E710}", "list-add-symbolic", "add_box", fluent: 0x0E007, filled: 0x0E007),
@@ -941,12 +947,11 @@ public struct SemanticSymbol: Equatable, Hashable, Sendable {
         entry("minus.circle",                               "\u{E738}", "list-remove-symbolic", "remove_circle", fluent: 0x0F7B0, filled: 0x0F7C8),
         entry("safari",                                     nil       , "web-browser-symbolic", "public", fluent: 0x0F310, filled: 0x0F310),
         entry("square.grid.3x2",                            nil       , "view-grid-symbolic", "dashboard", fluent: 0x0F462, filled: 0x0F466),
-        entry("testtube.2",                                 nil       , "applications-science-symbolic", "biotech", fluent: 0x0F1D7, filled: 0x0F1D7),
-        entry("waveform.path",                              nil       , "audio-x-generic-symbolic", "graphic_eq", fluent: 0x0E9DC, filled: 0x0E9E4),
         entry("xmark.octagon",                              "\u{EA39}", "dialog-error-symbolic", "dangerous", fluent: 0x0F36D, filled: 0x0F36D),
-        entry("sparkle",                                    nil       , "starred-symbolic", "auto_awesome", fluent: 0x0EB33, filled: 0x0EB3C),
-        entry("doc.slash",                                  nil       , "x-office-document-symbolic", "scan_delete", fluent: 0x0F383, filled: 0x0F383),
         entry("rectangle.stack.badge.plus",                 nil       , "view-paged-symbolic", "library_add", fluent: 0xF0144, filled: 0xF0143),
-        entry("star.bubble",                                nil       , "starred-symbolic", "reviews", fluent: 0x0F5D2, filled: 0x0F5DC),
-    ])
+        entry("gauge",                                 "\u{EC4A}", "power-profile-performance-symbolic", "speed", fluent: 0x0EA35, filled: 0x0EA43),
+        entry("gauge.with.needle",                     "\u{EC4A}", "power-profile-performance-symbolic", "speed", fluent: 0x0EA35, filled: 0x0EA43),
+        entry("list.dash.header.rectangle",            "\u{E8FD}", "view-list-symbolic", "list_alt", fluent: 0x0ECD9, filled: 0x0ECD7),
+        entry("apps.iphone",                           "\u{E8EA}", "view-app-grid-symbolic", "apps", fluent: 0x0F5E0, filled: 0x0F5EA),
+    ], uniquingKeysWith: { first, _ in first }) // branches often add the same symbol; never trap
 }

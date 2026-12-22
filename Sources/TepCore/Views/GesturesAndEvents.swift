@@ -161,7 +161,7 @@ public struct HoverModifierView<Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.gestureKind = "keyPress"
+        props.gestureKind = "hover"
         modifiers.applying(to: &props, environment: environment)
 
         let hoverAction = action

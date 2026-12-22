@@ -352,12 +352,14 @@ public struct LayoutSubview: @unchecked Sendable {
         id: Int,
         priority: Double = 0,
         containerValues: ContainerValues = ContainerValues(),
+        layoutValues: [ObjectIdentifier: Any] = [:],
         measure: @escaping (ProposedViewSize) -> CGSize,
         place: @escaping (CGPoint, UnitPoint, ProposedViewSize) -> Void
     ) {
         self.id = id
         self.priority = priority
         self.containerValues = containerValues
+        self.values = layoutValues
         self.measureHandler = measure
         self.placeHandler = place
     }
@@ -631,6 +633,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             let proxy = LayoutSubview(
                 id: idx,
                 containerValues: subviewValues,
+                layoutValues: subviewValues.layoutValues,
                 measure: measure,
                 place: { point, anchor, subProposal in
                     let measuredSize = measure(subProposal)
@@ -807,12 +810,16 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .group, properties: props),
             geometryChanged: report
         )
+        var childEnvironment = environment
+        if let width, width.isFinite, width > 0 {
+            childEnvironment.viewportSize.width = CGFloat(width)
+        }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,
             existing: node.childrenByIdentity[childID],
             identity: childID,
-            environment: environment,
+            environment: childEnvironment,
             modifiers: ModifierContext(),
             parent: node
         )
@@ -974,12 +981,18 @@ public extension View {
         return ModifierView(content: self) { $0.foregroundColor = primary.resolvedColorValue }
     }
 
-    func tint(_ color: Color?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.tintColor = color?.value }
+    func tint(_ color: Color?) -> EnvironmentModifierView<ModifierView<Self>> {
+        let value = color?.value
+        return EnvironmentModifierView(content: ModifierView(content: self) { $0.tintColor = value }) { env in
+            env.tintColor = value
+        }
     }
 
-    func tint<S: ShapeStyle>(_ style: S?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.tintColor = style?.resolvedColorValue }
+    func tint<S: ShapeStyle>(_ style: S?) -> EnvironmentModifierView<ModifierView<Self>> {
+        let value = style?.resolvedColorValue
+        return EnvironmentModifierView(content: ModifierView(content: self) { $0.tintColor = value }) { env in
+            env.tintColor = value
+        }
     }
 
     func background<S: ShapeStyle>(_ style: S) -> ModifierView<Self> {
@@ -2078,6 +2091,31 @@ public protocol ButtonStyle {
     func makeBody(configuration: Self.Configuration) -> Self.Body
 }
 
+public struct PlainButtonStyle: ButtonStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+public struct BorderlessButtonStyle: ButtonStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+public struct BorderedButtonStyle: ButtonStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+public struct BorderedProminentButtonStyle: ButtonStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+public struct DefaultButtonStyle: ButtonStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
 public struct ToggleStyleConfiguration {
     public struct Label: View {
         let content: AnyView
@@ -2626,7 +2664,15 @@ public extension View {
     @_disfavoredOverload
     func buttonStyle<S: ButtonStyle>(_ style: S) -> ModifierView<Self> {
         _ = style
-        return ModifierView(content: self) { $0.buttonStyleName = String(describing: S.self) }
+        let styleName: String = switch S.self {
+        case is PlainButtonStyle.Type: "plain"
+        case is BorderlessButtonStyle.Type: "borderless"
+        case is BorderedButtonStyle.Type: "bordered"
+        case is BorderedProminentButtonStyle.Type: "borderedProminent"
+        case is DefaultButtonStyle.Type: "automatic"
+        default: String(describing: S.self)
+        }
+        return ModifierView(content: self) { $0.buttonStyleName = styleName }
     }
 
     func buttonBorderShape(_ shape: ButtonBorderShape) -> Self {
@@ -2796,9 +2842,10 @@ public extension View {
         padding(insets)
     }
 
-    func layoutValue<K: LayoutValueKey>(key: K.Type, value: K.Value) -> Self {
-        _ = (key, value)
-        return self
+    nonisolated func layoutValue<K: LayoutValueKey>(key: K.Type, value: K.Value) -> ContainerValueModifierView<Self> {
+        ContainerValueModifierView(content: self) { values in
+            values.layoutValues[ObjectIdentifier(key)] = value
+        }
     }
 
     func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> Self {
@@ -3056,7 +3103,7 @@ public extension View {
         return navigationTitle(title.content)
     }
 
-    func navigationBarTitleDisplayMode(_ displayMode: NavigationBarItem.TitleDisplayMode) -> Self {
+    nonisolated func navigationBarTitleDisplayMode(_ displayMode: NavigationBarItem.TitleDisplayMode) -> Self {
         _ = displayMode
         return self
     }
@@ -3083,12 +3130,12 @@ public extension View {
         }
     }
 
-    func navigationViewStyle(_ style: NavigationViewStyleDescriptor) -> Self {
+    nonisolated func navigationViewStyle(_ style: NavigationViewStyleDescriptor) -> Self {
         _ = style
         return self
     }
 
-    func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> Self {
+    nonisolated func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> Self {
         _ = (visibility, bars)
         return self
     }
@@ -3102,28 +3149,28 @@ public extension View {
         return self.padding(edges, 16)
     }
 
-    func textInputAutocapitalization(_ autocapitalization: TextInputAutocapitalization?) -> ModifierView<Self> {
+    nonisolated func textInputAutocapitalization(_ autocapitalization: TextInputAutocapitalization?) -> ModifierView<Self> {
         ModifierView(content: self) {
             $0.autocapitalization = autocapitalization?.rawValue
         }
     }
 
-    func previewLayout(_ value: PreviewLayout) -> Self {
+    nonisolated func previewLayout(_ value: PreviewLayout) -> Self {
         _ = value
         return self
     }
 
-    func previewDevice(_ value: PreviewDevice?) -> Self {
+    nonisolated func previewDevice(_ value: PreviewDevice?) -> Self {
         _ = value
         return self
     }
 
-    func previewDisplayName(_ value: String?) -> Self {
+    nonisolated func previewDisplayName(_ value: String?) -> Self {
         _ = value
         return self
     }
 
-    func previewInterfaceOrientation(_ value: InterfaceOrientation) -> Self {
+    nonisolated func previewInterfaceOrientation(_ value: InterfaceOrientation) -> Self {
         _ = value
         return self
     }

@@ -109,6 +109,7 @@ public protocol ContainerValueKey {
 
 public struct ContainerValues: @unchecked Sendable {
     private var storage: [ObjectIdentifier: Any] = [:]
+    internal var layoutValues: [ObjectIdentifier: Any] = [:]
 
     nonisolated public init() {}
 
@@ -2131,7 +2132,7 @@ public struct InlinePickerStyle: _ConcretePickerStyle, Sendable {
 
 public struct WheelPickerStyle: _ConcretePickerStyle, Sendable {
     nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .automatic }
+    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .wheel }
 }
 
 public struct PalettePickerStyle: _ConcretePickerStyle, Sendable {

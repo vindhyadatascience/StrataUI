@@ -32,6 +32,10 @@ public struct Text: _BuiltinView {
         self.content = format.format(input)
     }
 
+    nonisolated public init<Subject>(_ subject: Subject, formatter: Formatter) {
+        self.content = formatter.string(for: subject) ?? String(describing: subject)
+    }
+
     nonisolated public init(_ date: Date, style: Text.DateStyle) {
         let formatter = DateFormatter()
         switch style {
@@ -324,6 +328,7 @@ public struct TextField: _BuiltinView {
     nonisolated public init<Label: View>(
         text: Binding<String>,
         prompt: Text? = nil,
+        axis: Axis = .horizontal,
         @ViewBuilder label: () -> Label
     ) {
         let built = label()
@@ -334,8 +339,66 @@ public struct TextField: _BuiltinView {
         } else {
             self.placeholder = ""
         }
-        self.isMultiline = false
+        self.isMultiline = (axis == .vertical)
         self.text = text
+    }
+
+    public init<F: ParseableFormatStyle>(
+        _ title: String,
+        value: Binding<F.FormatInput>,
+        format: F,
+        prompt: Text? = nil
+    ) where F.FormatOutput == String {
+        self.placeholder = prompt?.content ?? title
+        self.isMultiline = false
+        nonisolated(unsafe) let fmt = format
+        self.text = Binding<String>(
+            get: { fmt.format(value.wrappedValue) },
+            set: { newText in
+                if let parsed = try? fmt.parseStrategy.parse(newText) {
+                    value.wrappedValue = parsed
+                }
+            }
+        )
+    }
+
+    public init<F: ParseableFormatStyle>(
+        _ title: String,
+        value: Binding<F.FormatInput?>,
+        format: F,
+        prompt: Text? = nil
+    ) where F.FormatOutput == String {
+        self.placeholder = prompt?.content ?? title
+        self.isMultiline = false
+        nonisolated(unsafe) let fmt = format
+        self.text = Binding<String>(
+            get: { value.wrappedValue.map { fmt.format($0) } ?? "" },
+            set: { newText in
+                if newText.isEmpty {
+                    value.wrappedValue = nil
+                } else if let parsed = try? fmt.parseStrategy.parse(newText) {
+                    value.wrappedValue = parsed
+                }
+            }
+        )
+    }
+
+    public init<F: ParseableFormatStyle>(
+        _ titleKey: LocalizedStringKey,
+        value: Binding<F.FormatInput>,
+        format: F,
+        prompt: Text? = nil
+    ) where F.FormatOutput == String {
+        self.init(titleKey.stringValue, value: value, format: format, prompt: prompt)
+    }
+
+    public init<F: ParseableFormatStyle>(
+        _ titleKey: LocalizedStringKey,
+        value: Binding<F.FormatInput?>,
+        format: F,
+        prompt: Text? = nil
+    ) where F.FormatOutput == String {
+        self.init(titleKey.stringValue, value: value, format: format, prompt: prompt)
     }
 
     func _reconcile(
@@ -513,6 +576,46 @@ public struct Spacer: _BuiltinView {
     }
 }
 
+/// Xcode 15+ generated asset-catalog color reference (`Color(.myColor)`).
+public struct ColorResource: Hashable, @unchecked Sendable {
+    public let name: String
+    public let bundle: Bundle?
+
+    nonisolated public init(name: String, bundle: Bundle? = nil) {
+        self.name = name
+        self.bundle = bundle
+    }
+
+    nonisolated public static func == (lhs: ColorResource, rhs: ColorResource) -> Bool {
+        lhs.name == rhs.name && lhs.bundle === rhs.bundle
+    }
+
+    nonisolated public func hash(into hasher: inout Hasher) {
+        hasher.combine(name)
+        hasher.combine(bundle.map(ObjectIdentifier.init))
+    }
+}
+
+/// Xcode 15+ generated asset-catalog image reference (`Image(.myImage)`).
+public struct ImageResource: Hashable, @unchecked Sendable {
+    public let name: String
+    public let bundle: Bundle?
+
+    nonisolated public init(name: String, bundle: Bundle? = nil) {
+        self.name = name
+        self.bundle = bundle
+    }
+
+    nonisolated public static func == (lhs: ImageResource, rhs: ImageResource) -> Bool {
+        lhs.name == rhs.name && lhs.bundle === rhs.bundle
+    }
+
+    nonisolated public func hash(into hasher: inout Hasher) {
+        hasher.combine(name)
+        hasher.combine(bundle.map(ObjectIdentifier.init))
+    }
+}
+
 public struct Color: Equatable, Hashable, Sendable {
     public let value: ColorValue
 
@@ -583,6 +686,11 @@ public struct Color: Equatable, Hashable, Sendable {
         } else {
             self.value = ColorValue.accentColor
         }
+    }
+
+    /// Creates a `Color` from an Xcode 15+ asset-catalog `ColorResource` symbol (e.g. `Color(.brandAccent)`).
+    nonisolated public init(_ resource: ColorResource) {
+        self.init(resource.name, bundle: resource.bundle)
     }
 
     /// Returns a copy of this `Color` with its opacity multiplied by `opacity`.

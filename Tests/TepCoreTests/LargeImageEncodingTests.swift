@@ -1,3 +1,4 @@
+#if !canImport(CoreGraphics) || !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
 import Foundation
 @testable import TepCore
 import TepWinUI
@@ -125,3 +126,4 @@ struct LargeImageEncodingTests {
         #expect(fitted.rawData == image.encodingCache.cachedPNG)
     }
 }
+#endif

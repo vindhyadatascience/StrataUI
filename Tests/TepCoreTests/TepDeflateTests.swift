@@ -178,6 +178,7 @@ struct TepDeflateTests {
         #expect(png.count * 10 < rgba.count)
     }
 
+    #if !canImport(CoreGraphics)
     @Test("A CGImage is encoded once however many views show it")
     func cgImageEncodesOnce() throws {
         let width = 64, height = 48
@@ -197,6 +198,7 @@ struct TepDeflateTests {
         #expect(second.rawData == cached)
         #expect(decodePNG(Array(cached))?.rgba == rgba)
     }
+    #endif
 
     @Test("Incompressible data round-trips through stored blocks")
     func noiseFallsBackToStoredBlocks() {

@@ -1,8 +1,160 @@
 #include <jni.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "tepui_android.h"
+
+/*
+ * Standard UTF-8 <-> UTF-16 JNI string helpers.
+ *
+ * JNI's `NewStringUTF` / `GetStringUTFChars` speak Java Modified UTF-8 (CESU-8 surrogate pairs),
+ * NOT RFC 3629 UTF-8. Passing 4-byte UTF-8 characters (emojis, supplementary Unicode planes) from
+ * Swift directly into `NewStringUTF` aborts under Android CheckJNI or corrupts text in release.
+ * Converting explicitly to/from UTF-16 (`NewString` / `GetStringChars`) guarantees lossless
+ * Unicode round-tripping across Swift and Kotlin/Compose.
+ */
+static jstring tepui_utf8_to_jstring(JNIEnv *env, const char *utf8) {
+    if (!utf8) {
+        return NULL;
+    }
+    size_t byte_len = strlen(utf8);
+    if (byte_len == 0) {
+        const jchar empty = 0;
+        return (*env)->NewString(env, &empty, 0);
+    }
+
+    jchar *utf16 = (jchar *)malloc(byte_len * sizeof(jchar));
+    if (!utf16) {
+        return NULL;
+    }
+
+    const unsigned char *src = (const unsigned char *)utf8;
+    size_t i = 0;
+    size_t out = 0;
+    while (i < byte_len) {
+        uint32_t cp = 0xFFFDu;
+        unsigned char b0 = src[i];
+        if (b0 < 0x80u) {
+            cp = b0;
+            i += 1;
+        } else if ((b0 & 0xE0u) == 0xC0u && i + 1 < byte_len) {
+            unsigned char b1 = src[i + 1];
+            if ((b1 & 0xC0u) == 0x80u) {
+                uint32_t v = ((uint32_t)(b0 & 0x1Fu) << 6) | (uint32_t)(b1 & 0x3Fu);
+                if (v >= 0x80u) {
+                    cp = v;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            } else {
+                i += 1;
+            }
+        } else if ((b0 & 0xF0u) == 0xE0u && i + 2 < byte_len) {
+            unsigned char b1 = src[i + 1];
+            unsigned char b2 = src[i + 2];
+            if ((b1 & 0xC0u) == 0x80u && (b2 & 0xC0u) == 0x80u) {
+                uint32_t v = ((uint32_t)(b0 & 0x0Fu) << 12)
+                    | ((uint32_t)(b1 & 0x3Fu) << 6)
+                    | (uint32_t)(b2 & 0x3Fu);
+                if (v >= 0x800u && !(v >= 0xD800u && v <= 0xDFFFu)) {
+                    cp = v;
+                    i += 3;
+                } else {
+                    i += 1;
+                }
+            } else {
+                i += 1;
+            }
+        } else if ((b0 & 0xF8u) == 0xF0u && i + 3 < byte_len) {
+            unsigned char b1 = src[i + 1];
+            unsigned char b2 = src[i + 2];
+            unsigned char b3 = src[i + 3];
+            if ((b1 & 0xC0u) == 0x80u && (b2 & 0xC0u) == 0x80u && (b3 & 0xC0u) == 0x80u) {
+                uint32_t v = ((uint32_t)(b0 & 0x07u) << 18)
+                    | ((uint32_t)(b1 & 0x3Fu) << 12)
+                    | ((uint32_t)(b2 & 0x3Fu) << 6)
+                    | (uint32_t)(b3 & 0x3Fu);
+                if (v >= 0x10000u && v <= 0x10FFFFu) {
+                    cp = v;
+                    i += 4;
+                } else {
+                    i += 1;
+                }
+            } else {
+                i += 1;
+            }
+        } else {
+            i += 1;
+        }
+
+        if (cp <= 0xFFFFu) {
+            utf16[out++] = (jchar)cp;
+        } else {
+            uint32_t adj = cp - 0x10000u;
+            utf16[out++] = (jchar)(0xD800u + (adj >> 10));
+            utf16[out++] = (jchar)(0xDC00u + (adj & 0x3FFu));
+        }
+    }
+
+    jstring result = (*env)->NewString(env, utf16, (jsize)out);
+    free(utf16);
+    return result;
+}
+
+static char *tepui_jstring_to_utf8(JNIEnv *env, jstring str) {
+    if (!str) {
+        return NULL;
+    }
+    jsize utf16_len = (*env)->GetStringLength(env, str);
+    const jchar *chars = (*env)->GetStringChars(env, str, NULL);
+    if (!chars) {
+        return NULL;
+    }
+
+    size_t max_bytes = (size_t)utf16_len * 3u + 1u;
+    unsigned char *buf = (unsigned char *)malloc(max_bytes);
+    if (!buf) {
+        (*env)->ReleaseStringChars(env, str, chars);
+        return NULL;
+    }
+
+    size_t out = 0;
+    for (jsize i = 0; i < utf16_len; ++i) {
+        uint32_t cp = chars[i];
+        if (cp >= 0xD800u && cp <= 0xDBFFu && (i + 1) < utf16_len) {
+            uint32_t low = chars[i + 1];
+            if (low >= 0xDC00u && low <= 0xDFFFu) {
+                cp = 0x10000u + (((cp - 0xD800u) << 10) | (low - 0xDC00u));
+                ++i;
+            } else {
+                cp = 0xFFFDu;
+            }
+        } else if (cp >= 0xD800u && cp <= 0xDFFFu) {
+            cp = 0xFFFDu;
+        }
+
+        if (cp < 0x80u) {
+            buf[out++] = (unsigned char)cp;
+        } else if (cp < 0x800u) {
+            buf[out++] = (unsigned char)(0xC0u | (cp >> 6));
+            buf[out++] = (unsigned char)(0x80u | (cp & 0x3Fu));
+        } else if (cp <= 0xFFFFu) {
+            buf[out++] = (unsigned char)(0xE0u | (cp >> 12));
+            buf[out++] = (unsigned char)(0x80u | ((cp >> 6) & 0x3Fu));
+            buf[out++] = (unsigned char)(0x80u | (cp & 0x3Fu));
+        } else {
+            buf[out++] = (unsigned char)(0xF0u | (cp >> 18));
+            buf[out++] = (unsigned char)(0x80u | ((cp >> 12) & 0x3Fu));
+            buf[out++] = (unsigned char)(0x80u | ((cp >> 6) & 0x3Fu));
+            buf[out++] = (unsigned char)(0x80u | (cp & 0x3Fu));
+        }
+    }
+    buf[out] = '\0';
+    (*env)->ReleaseStringChars(env, str, chars);
+    return (char *)buf;
+}
 
 #if defined(__ANDROID__) && !defined(TEPUI_MOCK_JNI)
 #include <android/log.h>
@@ -22,8 +174,10 @@ typedef void (*tepui_destroy_session_fn)(uint64_t);
 typedef void (*tepui_set_wakeup_callback_fn)(tepui_android_wakeup_callback_t, void *);
 typedef void (*tepui_string_free_fn)(char *);
 typedef uint64_t (*tepui_session_factory_fn)(void);
+typedef void (*tepui_void_fn)(void);
 
 static void *g_app_lib_handle = NULL;
+static char g_bound_so_name[256] = {0};
 static tepui_abi_version_fn g_fn_abi_version = NULL;
 static tepui_drain_batch_fn g_fn_drain_batch = NULL;
 static tepui_dispatch_event_fn g_fn_dispatch_event = NULL;
@@ -55,6 +209,10 @@ static int tepui_bind_library_name(const char *lib_name) {
         snprintf(so_name, sizeof(so_name), "%s", lib_name);
     } else {
         snprintf(so_name, sizeof(so_name), "lib%s.so", lib_name);
+    }
+
+    if (g_app_lib_handle != NULL && strcmp(g_bound_so_name, so_name) == 0) {
+        return 1;
     }
 
     /*
@@ -96,6 +254,7 @@ static int tepui_bind_library_name(const char *lib_name) {
     }
 
     g_app_lib_handle = handle;
+    snprintf(g_bound_so_name, sizeof(g_bound_so_name), "%s", so_name);
     g_fn_abi_version = abi_fn;
     g_fn_drain_batch = drain_fn;
     g_fn_dispatch_event = dispatch_fn;
@@ -193,19 +352,33 @@ Java_dev_tepui_android_TepJniBridge_nativeCreateSession(
     return (jlong)factory();
 }
 
+JNIEXPORT jboolean JNICALL
+Java_dev_tepui_android_TepJniBridge_nativeInvokeVoid(
+    JNIEnv *env,
+    jclass clazz,
+    jstring symbol_name
+) {
+    (void)clazz;
+    if (!g_app_lib_handle || !symbol_name) {
+        return JNI_FALSE;
+    }
+    const char *sym = (*env)->GetStringUTFChars(env, symbol_name, NULL);
+    if (!sym) {
+        return JNI_FALSE;
+    }
+    tepui_void_fn fn = (tepui_void_fn)dlsym(g_app_lib_handle, sym);
+    (*env)->ReleaseStringUTFChars(env, symbol_name, sym);
+    if (!fn) {
+        return JNI_FALSE;
+    }
+    fn();
+    return JNI_TRUE;
+}
+
 static void tepui_jni_wakeup_trampoline(void *userdata) {
     (void)userdata;
     JavaVM *vm = g_tepui_jvm;
     if (!vm) {
-        return;
-    }
-
-    pthread_mutex_lock(&g_tepui_jni_wakeup_mutex);
-    jobject runnable = g_tepui_wakeup_runnable;
-    jmethodID run_method = g_tepui_runnable_run;
-    pthread_mutex_unlock(&g_tepui_jni_wakeup_mutex);
-
-    if (!runnable || !run_method) {
         return;
     }
 
@@ -221,9 +394,21 @@ static void tepui_jni_wakeup_trampoline(void *userdata) {
         return;
     }
 
-    (*env)->CallVoidMethod(env, runnable, run_method);
-    if ((*env)->ExceptionCheck(env)) {
-        (*env)->ExceptionClear(env);
+    pthread_mutex_lock(&g_tepui_jni_wakeup_mutex);
+    jobject local_runnable = g_tepui_wakeup_runnable
+        ? (*env)->NewLocalRef(env, g_tepui_wakeup_runnable)
+        : NULL;
+    jmethodID run_method = g_tepui_runnable_run;
+    pthread_mutex_unlock(&g_tepui_jni_wakeup_mutex);
+
+    if (local_runnable && run_method) {
+        (*env)->CallVoidMethod(env, local_runnable, run_method);
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+        }
+    }
+    if (local_runnable) {
+        (*env)->DeleteLocalRef(env, local_runnable);
     }
 
     if (did_attach) {
@@ -328,7 +513,7 @@ Java_dev_tepui_android_TepJniBridge_nativeDrainBatch(
     if (!json) {
         return NULL;
     }
-    jstring result = (*env)->NewStringUTF(env, json);
+    jstring result = tepui_utf8_to_jstring(env, json);
     call_string_free(json);
     return result;
 }
@@ -344,17 +529,17 @@ Java_dev_tepui_android_TepJniBridge_nativeDispatchEvent(
     if (!event_json) {
         return NULL;
     }
-    const char *utf8 = (*env)->GetStringUTFChars(env, event_json, NULL);
+    char *utf8 = tepui_jstring_to_utf8(env, event_json);
     if (!utf8) {
         return NULL;
     }
     char *diff_json = call_dispatch_event((uint64_t)session_id, utf8);
-    (*env)->ReleaseStringUTFChars(env, event_json, utf8);
+    free(utf8);
 
     if (!diff_json) {
         return NULL;
     }
-    jstring result = (*env)->NewStringUTF(env, diff_json);
+    jstring result = tepui_utf8_to_jstring(env, diff_json);
     call_string_free(diff_json);
     return result;
 }
@@ -371,7 +556,7 @@ Java_dev_tepui_android_TepJniBridge_nativeSetColorScheme(
     if (!diff_json) {
         return NULL;
     }
-    jstring result = (*env)->NewStringUTF(env, diff_json);
+    jstring result = tepui_utf8_to_jstring(env, diff_json);
     call_string_free(diff_json);
     return result;
 }
@@ -393,7 +578,7 @@ Java_dev_tepui_android_TepJniBridge_nativeSetSizeClass(
     if (!diff_json) {
         return NULL;
     }
-    jstring result = (*env)->NewStringUTF(env, diff_json);
+    jstring result = tepui_utf8_to_jstring(env, diff_json);
     call_string_free(diff_json);
     return result;
 }
@@ -411,7 +596,7 @@ Java_dev_tepui_android_TepJniBridge_nativeSetViewportSize(
     if (!diff_json) {
         return NULL;
     }
-    jstring result = (*env)->NewStringUTF(env, diff_json);
+    jstring result = tepui_utf8_to_jstring(env, diff_json);
     call_string_free(diff_json);
     return result;
 }

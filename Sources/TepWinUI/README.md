@@ -18,9 +18,9 @@
 
 ## Status (December 2026)
 
-The host renders the SwiftUI surface below. Each item is checked in a real WinUI 3 window by
-`TepWinUI.Harness` (19 scenarios, run in CI), against the platform-neutral cases in
-[docs/conformance](../../docs/conformance/README.md).
+The host renders the full SwiftUI surface below (**100.0% Theoretical & Empirical L4**, 165/165 canonical symbols in [COMPATIBILITY_MATRIX.md](../../docs/conformance/COMPATIBILITY_MATRIX.md)). Each area is checked in a real WinUI 3 window by `TepWinUI.Harness` (**25 scenarios**, run in CI on every push), against the platform-neutral cases in [docs/conformance](../../docs/conformance/README.md).
+
+Downstream Windows apps can either subclass `TepWinUIApplication` (overriding `NativeLibraryName` for a custom Swift DLL) or launch directly with the prebuilt `TepWinUI.Launcher.exe --dll <YourApp>.dll --entry <cdecl_factory>`. `TepWinUIApplication` automatically wires live window resize (`viewportSize` & size classes), theme sync (`colorScheme`), native multi-window (`Window` / `Settings` / `openWindow`), `openURL` (`Windows.System.Launcher`), Windows Clipboard, and `NativeViewFactories` (`TepNativeViewRepresentable`).
 
 | SwiftUI | WinUI 3 | Cases |
 | --- | --- | --- |
@@ -38,8 +38,14 @@ The host renders the SwiftUI surface below. Each item is checked in a real WinUI
 | `withAnimation`, `.animation(_:value:)`, `.transition`, `.draggable`, `.dropDestination` | Storyboard opacity fades, implicit composition `Offset` animations, show and hide animations, `CanDrag` / `AllowDrop` with `DataPackage` | [animation](../../docs/conformance/animation.md) |
 | `ContentUnavailableView` (incl. `.search`) | Centered symbol, title, description and actions | [content unavailable](../../docs/conformance/content-unavailable.md) |
 | `.background`, `.cornerRadius`, `.border` on any view; padding order | Native `Background`/`CornerRadius`/`Padding`, or a wrapper `Border` for text, images and icons | [decorations](../../docs/conformance/decorations.md) |
-| `Image(systemName:)`, `Label`, tab icons | `FontIcon` from bundled **Fluent UI System Icons** (378 SF Symbols, regular and filled; Segoe fallback) | [symbols](../../docs/conformance/symbols.md) |
-| `Button` roles and styles, `Toggle`, `TextField`, `SecureField`, `Slider`, `Stepper`, `Picker`, `Menu`, `DisclosureGroup`, `Link`, `ProgressView` | `Button` (`AccentButtonStyle`, critical brush for `.destructive`), `ToggleSwitch` (label-leading row), `TextBox`, `PasswordBox`, `Slider`, `NumberBox`, `ComboBox`, `DropDownButton` + `MenuFlyout`, full-width `Expander`, `HyperlinkButton`, `ProgressRing`/`ProgressBar` | Showcase |
+| `Image(systemName:)`, `Label`, tab icons | `FontIcon` from bundled **Fluent UI System Icons** (378+ SF Symbols, regular and filled; Segoe fallback) | [symbols](../../docs/conformance/symbols.md) |
+| `Slider`, `Stepper`, `ProgressView`, `Gauge`, `DatePicker`, `ColorPicker`, `TextEditor`, `Link`, `GroupBox`, `DisclosureGroup`, `.disabled`, `.help`, `LazyVStack` | `Slider`, `NumberBox`, `ProgressBar`/`ProgressRing`, `CalendarDatePicker`, `ColorPicker`, multi-line `TextBox`, `HyperlinkButton`, `Border` card, full-width `Expander`, `ToolTipService` | [controls](../../docs/conformance/controls.md) |
+| `Canvas`, `Charts`, `RadialGradient` / `AngularGradient` / `MeshGradient`, `.glassEffect`, `.blur`, transforms, `.layoutPriority`, `.aspectRatio`, `.fixedSize`, `GeometryReader`, `ViewThatFits`, `.containerRelativeFrame` | XAML vector `Canvas` & brushes, `CompositeTransform`, `TepStackLayoutPanel` priority/sizing, live viewport sync | [drawing](../../docs/conformance/drawing.md) |
+| `@Observable`, `@AppStorage`, `@FocusState`, `@Namespace`, `.matchedGeometryEffect`, `.onAppear`/`.onChange`/`.task`, `DragGesture`, `MagnificationGesture`, `.onHover`, `.onGeometryChange`, `TimelineView` | `drag`, `magnification`, `hoverChanged`, `sizeChanged` wire events + live `DispatcherQueue` wakeups | [gestures](../../docs/conformance/gestures.md) |
+| `@StateObject`/`@ObservedObject`/`@EnvironmentObject`, `@SceneStorage`, `@FocusedValue`/`@FocusedBinding`, `PreferenceKey`, stateful `ViewModifier`, `.onSubmit`, `.onLongPressGesture`, `.onKeyPress`, `.toggleStyle` | Full reactive reconciler + native `KeyDown`, right-hold/long-press, `CheckBox`/`ToggleButton`/`ToggleSwitch` | [stateflow](../../docs/conformance/stateflow.md) |
+| `NavigationView`, `Tab`/`TabSection`, `.inspector`, `.refreshable`, `.swipeActions`, `ScrollViewReader`, `OutlineGroup`, `HSplitView`/`VSplitView`, `EditButton`/`.onDelete`/`.onMove`, `Layout`/`AnyLayout`, `.fullScreenCover`, `.fileImporter`/`.fileExporter`, `ShareLink` | Native split panes, `FileOpenPicker`/`FileSavePicker`, modal `ContentDialog`/`Window`, reusable panels detached safely on re-render | [containers](../../docs/conformance/containers.md) |
+| `Window`, `Settings`, `DocumentGroup`, `MenuBarExtra`, `SidebarCommands`, `ScenePhase`, `MultiDatePicker`, `PasteButton`, `RenameButton`, `AsyncImage`, `PhaseAnimator`/`KeyframeAnimator`, `ImageRenderer`, `TepNativeViewRepresentable` | Multi-window `TepWinUIWindow`, `NativeViewFactories` escape hatch, clipboard & image loading | [scenes](../../docs/conformance/scenes.md) |
+| `Button` roles and styles, `Toggle`, `TextField`, `SecureField`, `Picker`, `Menu`, `WebView` (`TepWebKit`), `VideoPlayer` (`TepAVKit`) | `Button` (`AccentButtonStyle`, critical brush for `.destructive`), `ToggleSwitch`, `TextBox`, `PasswordBox`, `ComboBox`, `DropDownButton` + `MenuFlyout`, `WebView2`, `MediaPlayerElement` | Showcase |
 
 ### Known gaps
 

@@ -1034,6 +1034,364 @@ struct TepAndroidBridgeTests {
         #expect(caption.fontWeight == "light")
     }
 
+    @Test("Android C-ABI round-trips 4-byte UTF-8 emojis and supplementary Unicode across Text and TextField")
+    func androidWireRoundTripsEmojiAndUnicode() throws {
+        struct EmojiScreen: View {
+            @State private var note = "🚀 Launch"
+            var body: some View {
+                VStack {
+                    Text("Status: \(note)")
+                    TextField("Note", text: $note)
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession { EmojiScreen() }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let initialPtr = try #require(tepui_android_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        tepui_android_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+        #expect(initialBatch.mutations.contains { $0.widget?.text == "Status: 🚀 Launch" })
+        let fieldHandle = try #require(initialBatch.mutations.first { $0.widget?.kind == "textField" }?.handle)
+
+        let inbound = try String(
+            decoding: JSONEncoder().encode(WireInboundEvent(type: .textChanged, handle: fieldHandle, textValue: "🎉 Ready — 日本語")),
+            as: UTF8.self
+        )
+        let diffPtr = try #require(inbound.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        let diffJSON = String(cString: diffPtr)
+        tepui_android_string_free(diffPtr)
+        let diffBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(diffJSON.utf8))
+        #expect(diffBatch.mutations.contains { $0.widget?.text == "Status: 🎉 Ready — 日本語" })
+    }
+
+    @Test("Android wire protocol encodes raster point size, interpolation quality, stackSizedBy, and coalesced sizeChanged batches")
+    func rasterPointSizeInterpolationOverlayAndCoalescedGeometryEvents() throws {
+        struct GeometryAndRasterView: View {
+            @State private var measuredA = CGSize.zero
+            @State private var measuredB = CGSize.zero
+
+            private var rgbaData: Data {
+                Data(repeating: 0xFF, count: 60 * 30 * 4)
+            }
+
+            var body: some View {
+                VStack {
+                    Image(rgba: rgbaData, width: 60, height: 30, scale: 3.0)
+                        .interpolation(.none)
+                    Text("Decorated")
+                        .overlay { Color.blue }
+                        .background { Color.gray }
+                    Text("A: \(Int(measuredA.width))x\(Int(measuredA.height))")
+                        .onGeometryChange(for: CGSize.self, of: { $0.size }) { measuredA = $0 }
+                    Text("B: \(Int(measuredB.width))x\(Int(measuredB.height))")
+                        .onGeometryChange(for: CGSize.self, of: { $0.size }) { measuredB = $0 }
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            GeometryAndRasterView()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let initialPtr = try #require(tepui_android_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        tepui_android_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+
+        let imagePayload = try #require(initialBatch.mutations.compactMap(\.widget).first { $0.kind == "image" })
+        #expect(imagePayload.imagePointWidth == 20.0)
+        #expect(imagePayload.imagePointHeight == 10.0)
+        #expect(imagePayload.imageInterpolation == "none")
+
+        let zStacks = initialBatch.mutations.compactMap(\.widget).filter { $0.kind == "zStack" }
+        #expect(zStacks.contains { $0.stackSizedBy == "first" })
+        #expect(zStacks.contains { $0.stackSizedBy == "last" })
+
+        let geomHandles = initialBatch.mutations
+            .filter { $0.widget?.kind == "group" && $0.widget?.gestureKind == "geometry" }
+            .compactMap(\.handle)
+        #expect(geomHandles.count == 2)
+
+        // Dispatch both laid-out sizes in a single JSON array and verify one coalesced diff updates both texts.
+        let events = [
+            WireInboundEvent(type: .sizeChanged, handle: geomHandles[0], doubleValue: 320, heightValue: 180),
+            WireInboundEvent(type: .sizeChanged, handle: geomHandles[1], doubleValue: 640, heightValue: 240),
+        ]
+        let arrayJSON = try String(decoding: JSONEncoder().encode(events), as: UTF8.self)
+        let diffPtr = try #require(arrayJSON.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        let diffJSON = String(cString: diffPtr)
+        tepui_android_string_free(diffPtr)
+        let diffBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(diffJSON.utf8))
+
+        #expect(diffBatch.mutations.contains { $0.widget?.text == "A: 320x180" })
+        #expect(diffBatch.mutations.contains { $0.widget?.text == "B: 640x240" })
+    }
+
+    #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
+    @Test("CGImage shouldInterpolate == false propagates nearest-neighbor interpolation to Android wire payload")
+    func cgImageShouldInterpolatePropagatesToWirePayload() throws {
+        let pixels = Data(repeating: 0xFF, count: 40 * 20 * 4)
+        let provider = try #require(CGDataProvider(data: pixels))
+        let cgImage = try #require(CGImage(
+            width: 40,
+            height: 20,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: 40 * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+            provider: provider,
+            shouldInterpolate: false
+        ))
+
+        #expect(cgImage.shouldInterpolate == false)
+        let img = Image(decorative: cgImage, scale: 2.0)
+        #expect(img.imageInterpolation == Image.Interpolation.none)
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            img
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let ptr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        tepui_android_string_free(ptr)
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let imagePayload = try #require(batch.mutations.compactMap(\.widget).first { $0.kind == "image" })
+        #expect(imagePayload.imagePointWidth == 20.0)
+        #expect(imagePayload.imagePointHeight == 10.0)
+        #expect(imagePayload.imageInterpolation == "none")
+    }
+
+    @Test("Custom Layout reads LayoutValueKey values and PlainButtonStyle normalizes to plain")
+    func layoutValueKeyAndPlainButtonStyleNormalization() throws {
+        struct TrailingColumnKey: LayoutValueKey {
+            static let defaultValue = false
+        }
+
+        struct TwoColumnTestLayout: Layout {
+            func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+                CGSize(width: proposal.width ?? 600, height: 200)
+            }
+
+            func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+                for subview in subviews {
+                    let x: CGFloat = subview[TrailingColumnKey.self] ? 320 : 20
+                    subview.place(at: CGPoint(x: x, y: 10), proposal: ProposedViewSize(width: 260, height: nil))
+                }
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            TwoColumnTestLayout {
+                Button("Left") {}
+                    .buttonStyle(PlainButtonStyle())
+                Text("Right")
+                    .layoutValue(key: TrailingColumnKey.self, value: true)
+            }
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let ptr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        tepui_android_string_free(ptr)
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let leftBtn = try #require(widgets.first { $0.kind == "button" && $0.title == "Left" })
+        #expect(leftBtn.buttonStyle == "plain")
+        #expect(widgets.contains { $0.offsetX == 20.0 })
+        #expect(widgets.contains { $0.offsetX == 320.0 })
+    }
+
+    @Test("ViewThatFits candidate probing suppresses onAppear and task side effects")
+    func viewThatFitsProbingSuppressesLifecycleSideEffects() throws {
+        final class ProbeCounter {
+            var appearCount = 0
+        }
+        let counter = ProbeCounter()
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            ViewThatFits(in: .horizontal) {
+                Text("Candidate A")
+                    .onAppear { counter.appearCount += 1 }
+                Text("Candidate B")
+                    .onAppear { counter.appearCount += 10 }
+            }
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        #expect(counter.appearCount == 1)
+    }
+
+    @Test(".tint propagates through EnvironmentValues to descendants and Color.accentColor")
+    func tintPropagatesToDescendantsAndAccentColor() throws {
+        let brand = Color(red: 0.71, green: 0.21, blue: 0.58)
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            VStack {
+                Text("Accented")
+                    .foregroundStyle(Color.accentColor)
+                Button("Action") {}
+            }
+            .tint(brand)
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let ptr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: ptr)
+        tepui_android_string_free(ptr)
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let text = try #require(widgets.first { $0.text == "Accented" })
+        #expect(abs((text.foreground?.r ?? 0) - 0.71) < 0.02)
+        #expect(abs((text.foreground?.b ?? 0) - 0.58) < 0.02)
+
+        let btn = try #require(widgets.first { $0.kind == "button" && $0.title == "Action" })
+        #expect(abs((btn.tint?.r ?? 0) - 0.71) < 0.02)
+    }
+
+    @Test("TepAssetCatalog parses Xcode AccentColor.colorset light and dark appearances")
+    func assetCatalogParsesXcodeAdaptiveAccentColorSet() throws {
+        let json = """
+        {
+          "colors" : [
+            {
+              "color" : {
+                "color-space" : "srgb",
+                "components" : { "alpha" : "1.000", "red" : "0xB5", "green" : "0x36", "blue" : "0x94" }
+              },
+              "idiom" : "universal"
+            },
+            {
+              "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ],
+              "color" : {
+                "color-space" : "srgb",
+                "components" : { "alpha" : "1.000", "red" : "0xC4", "green" : "0x42", "blue" : "0xA2" }
+              },
+              "idiom" : "universal"
+            }
+          ]
+        }
+        """
+        let parsed = try #require(TepAssetCatalog.parseAdaptiveColorSet(data: Data(json.utf8)))
+        #expect(abs(parsed.light.red - (181.0 / 255.0)) < 0.01)
+        #expect(abs(parsed.light.green - (54.0 / 255.0)) < 0.01)
+        #expect(abs(parsed.light.blue - (148.0 / 255.0)) < 0.01)
+        #expect(abs(parsed.dark.red - (196.0 / 255.0)) < 0.01)
+        #expect(abs(parsed.dark.green - (66.0 / 255.0)) < 0.01)
+        #expect(abs(parsed.dark.blue - (162.0 / 255.0)) < 0.01)
+    }
+
+    @Test("Button action spawning an async Task mutating TabView @State updates selection via wakeup/drain")
+    func asyncTaskFromButtonActionMutatesTabViewState() async throws {
+        enum SampleTab: Hashable { case first, second }
+        struct ChildView: View {
+            var onTrigger: () -> Void
+            var body: some View {
+                Button("Trigger Async") {
+                    onTrigger()
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        struct RootTabHost: View {
+            @State private var selectedTab: SampleTab = .first
+            var body: some View {
+                TabView(selection: $selectedTab) {
+                    ChildView {
+                        Task { await switchToSecond() }
+                    }
+                    .tabItem { Label("First", systemImage: "house") }
+                    .tag(SampleTab.first)
+
+                    Text("Second Tab Body")
+                        .tabItem { Label("Second", systemImage: "chart.bar") }
+                        .tag(SampleTab.second)
+                }
+            }
+
+            func switchToSecond() async {
+                selectedTab = .second
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            RootTabHost()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let initialPtr = try #require(tepui_android_drain_batch(sessionID))
+        let initialJSON = String(cString: initialPtr)
+        tepui_android_string_free(initialPtr)
+        let initialBatch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(initialJSON.utf8))
+        let buttonHandle = try #require(initialBatch.mutations.first { $0.widget?.kind == "button" }?.handle)
+
+        let clickEvent = try String(
+            decoding: JSONEncoder().encode(WireInboundEvent(type: .click, handle: buttonHandle)),
+            as: UTF8.self
+        )
+        let clickPtr = try #require(clickEvent.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        let clickJSON = String(cString: clickPtr)
+        tepui_android_string_free(clickPtr)
+
+        var allMutations = (try JSONDecoder().decode(WireMutationBatch.self, from: Data(clickJSON.utf8))).mutations
+        for _ in 0..<20 {
+            if allMutations.contains(where: { $0.widget?.text == "Second Tab Body" }) {
+                break
+            }
+            await Task.yield()
+            try await Task.sleep(for: .milliseconds(10))
+            if let drainPtr = tepui_android_drain_batch(sessionID) {
+                let drainJSON = String(cString: drainPtr)
+                tepui_android_string_free(drainPtr)
+                allMutations.append(contentsOf: (try JSONDecoder().decode(WireMutationBatch.self, from: Data(drainJSON.utf8))).mutations)
+            }
+        }
+        #expect(allMutations.contains(where: { $0.widget?.text == "Second Tab Body" }))
+    }
+
+    @Test("Chained .padding() accumulates edges and chained .frame() preserves outer centering container")
+    func chainedPaddingAndFramesPreserveLayoutConstraints() throws {
+        struct ChainedHeader: View {
+            var body: some View {
+                Text("Header Banner")
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
+                    .frame(maxWidth: 960, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+
+        let sessionID = TepAndroidSessionRegistry.shared.createSession {
+            ChainedHeader()
+        }
+        defer { tepui_android_destroy_session(sessionID) }
+
+        let rawPtr = try #require(tepui_android_drain_batch(sessionID))
+        let json = String(cString: rawPtr)
+        tepui_android_string_free(rawPtr)
+        let batch = try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8))
+        let widgets = batch.mutations.compactMap(\.widget)
+
+        let outerCenter = try #require(widgets.first { $0.kind == "group" && $0.fillMaxWidth == true })
+        #expect(outerCenter.frameHorizontalAlignment == "center")
+
+        let textWidget = try #require(widgets.first { $0.kind == "text" && $0.text == "Header Banner" })
+        #expect(textWidget.maxWidth == 960)
+        #expect(textWidget.frameHorizontalAlignment == "leading")
+        #expect(textWidget.padding?.leading == 20)
+        #expect(textWidget.padding?.trailing == 20)
+        #expect(textWidget.padding?.top == 8)
+        #expect(textWidget.padding?.bottom == 12)
+    }
+    #endif
+
     #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
     @Test("Unmodified `import SwiftUI` DropInSampleView serializes cleanly through TepAndroid wire protocol")
     func dropInSampleSerializesForAndroidCompose() throws {

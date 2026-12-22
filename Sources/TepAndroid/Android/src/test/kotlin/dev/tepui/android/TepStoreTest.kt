@@ -1080,4 +1080,134 @@ class TepStoreTest {
         assertEquals("button", store.nodes[411L]?.toggleStyle)
         assertEquals("close", store.nodes[412L]?.buttonRole)
     }
+
+    @Test
+    fun parsesImagePointSizeInterpolationAndStackSizedBy() {
+        val store = TepStore()
+        val batch = """
+        {
+          "abiVersion": 1,
+          "mutations": [
+            {
+              "op": "create",
+              "handle": 420,
+              "widget": {
+                "kind": "image",
+                "imagePointWidth": 200.0,
+                "imagePointHeight": 100.0,
+                "imageInterpolation": "none",
+                "imageResizable": false
+              }
+            },
+            {
+              "op": "create",
+              "handle": 421,
+              "widget": {
+                "kind": "zStack",
+                "stackSizedBy": "first",
+                "gestureKind": "geometry"
+              }
+            }
+          ]
+        }
+        """.trimIndent()
+
+        store.applyMutationBatchJson(batch)
+
+        assertEquals(200f, store.nodes[420L]?.imagePointWidthDp)
+        assertEquals(100f, store.nodes[420L]?.imagePointHeightDp)
+        assertEquals("none", store.nodes[420L]?.imageInterpolation)
+        assertEquals("first", store.nodes[421L]?.stackSizedBy)
+        assertEquals("geometry", store.nodes[421L]?.gestureKind)
+    }
+
+    @Test
+    fun semanticColorsPreserveAlphaInDarkMode() {
+        val scheme = androidx.compose.material3.darkColorScheme()
+        // Color.secondary (baseline alpha 0.7) with .opacity(0.12) => fallback alpha 0.084.
+        val secondaryTint = TepColor(
+            fallback = androidx.compose.ui.graphics.Color(0.5f, 0.5f, 0.5f, 0.7f * 0.12f),
+            semantic = "secondary",
+        ).resolve(scheme)
+        // Color.tertiary (baseline alpha 0.45) with .opacity(0.10) => fallback alpha 0.045.
+        val tertiaryTint = TepColor(
+            fallback = androidx.compose.ui.graphics.Color(0.5f, 0.5f, 0.5f, 0.45f * 0.10f),
+            semantic = "tertiary",
+        ).resolve(scheme)
+        // Separator (baseline alpha 0.35) with .opacity(0.25) => fallback alpha 0.0875.
+        val separatorTint = TepColor(
+            fallback = androidx.compose.ui.graphics.Color(0.5f, 0.5f, 0.5f, 0.35f * 0.25f),
+            semantic = "separator",
+        ).resolve(scheme)
+
+        assertEquals(0.12f, secondaryTint.alpha, 0.01f)
+        assertEquals(0.065f, tertiaryTint.alpha, 0.01f)
+        assertEquals(0.25f, separatorTint.alpha, 0.01f)
+    }
+
+    @Test
+    fun tepAccentColorSchemeDerivesHarmoniousBrandSlotsInLightAndDark() {
+        val lightAccent = androidx.compose.ui.graphics.Color(0xFFB53694)
+        val darkAccent = androidx.compose.ui.graphics.Color(0xFFD57BBA)
+
+        val light = tepAccentColorScheme(lightColorScheme(), lightAccent, darkAccent, isDark = false)
+        val dark = tepAccentColorScheme(darkColorScheme(), lightAccent, darkAccent, isDark = true)
+
+        assertEquals(lightAccent, light.primary)
+        assertEquals(darkAccent, dark.primary)
+        assertTrue("Light accent onPrimary should be light", light.onPrimary.luminance() > 0.8f)
+        assertTrue("Dark accent onPrimary should be dark", dark.onPrimary.luminance() < 0.2f)
+        assertTrue("Dark secondaryContainer should stay dark", dark.secondaryContainer.luminance() < 0.25f)
+        assertTrue("Light secondaryContainer should stay light", light.secondaryContainer.luminance() > 0.6f)
+        assertTrue("Dark secondaryContainer should carry accent hue", dark.secondaryContainer.red > dark.secondaryContainer.green)
+    }
+
+    @Test
+    fun parsesXcodeAccentColorSetWithHexAndDarkAppearance() {
+        val manifest = """
+        {
+          "colors" : [
+            {
+              "color" : {
+                "color-space" : "srgb",
+                "components" : {
+                  "alpha" : "1.000",
+                  "blue" : "0x94",
+                  "green" : "0x36",
+                  "red" : "0xB5"
+                }
+              },
+              "idiom" : "universal"
+            },
+            {
+              "appearances" : [
+                {
+                  "appearance" : "luminosity",
+                  "value" : "dark"
+                }
+              ],
+              "color" : {
+                "color-space" : "srgb",
+                "components" : {
+                  "alpha" : "1.000",
+                  "blue" : "0xA2",
+                  "green" : "0x42",
+                  "red" : "0xC4"
+                }
+              },
+              "idiom" : "universal"
+            }
+          ]
+        }
+        """.trimIndent()
+
+        val pair = tepParseXcodeColorSet(manifest)
+        assertNotNull(pair)
+        assertEquals(0xB5 / 255f, pair!!.first.red, 0.01f)
+        assertEquals(0x36 / 255f, pair.first.green, 0.01f)
+        assertEquals(0x94 / 255f, pair.first.blue, 0.01f)
+        assertEquals(0xC4 / 255f, pair.second.red, 0.01f)
+        assertEquals(0x42 / 255f, pair.second.green, 0.01f)
+        assertEquals(0xA2 / 255f, pair.second.blue, 0.01f)
+    }
 }

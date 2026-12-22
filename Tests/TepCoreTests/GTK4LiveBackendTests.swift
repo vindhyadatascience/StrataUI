@@ -2342,11 +2342,168 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveWidgetTypeName(for: groupBox!) == "GtkBox")
 
         // Verified Adwaita icon fallbacks never return image-missing-symbolic
-        for sf in ["tray", "fork.knife", "cup.and.saucer", "birthday.cake", "gear", "heart"] {
+        for sf in ["tray", "fork.knife", "cup.and.saucer", "birthday.cake", "gear", "heart", "gauge", "gauge.with.needle", "list.dash.header.rectangle", "apps.iphone", "person.3.fill"] {
             let resolved = GTK4AdwaitaBackend.freedesktopIconName(for: sf)
             #expect(resolved != "image-missing-symbolic")
             #expect(!resolved.isEmpty)
         }
+    }
+
+    @Test("Nested NavigationSplitView + NavigationStack + chained toolbars + custom Link + Canvas sizing")
+    func nestedSplitViewMultiToolbarCustomLinkAndCanvas() {
+        struct AdoptionPatternView: View {
+            @State var showAlert = false
+            var body: some View {
+                NavigationSplitView {
+                    List {
+                        Text("Dashboard")
+                    }
+                    .navigationTitle("App")
+                } detail: {
+                    NavigationStack {
+                        VStack {
+                            Canvas { ctx, size in
+                                ctx.fill(
+                                    Path(CGRect(x: 0, y: 0, width: size.width, height: size.height)),
+                                    with: .color(.blue)
+                                )
+                            }
+                            .frame(height: 180)
+                            Link(destination: URL(string: "https://example.com")!) {
+                                Label("GitHub Repo", systemImage: "doc.badge.plus")
+                            }
+                        }
+                        .navigationTitle(Text("Dashboard"))
+                        .alert(Text("Alert"), isPresented: $showAlert) {
+                            Button("OK") { showAlert = false }
+                        }
+                        .toolbar {
+                            ToolbarItemGroup(placement: .primaryAction) {
+                                Menu {
+                                    Button("All") {}
+                                } label: {
+                                    Image(systemName: "line.3.horizontal.decrease")
+                                }
+                                Button("Add") {}
+                            }
+                        }
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("Share") {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(AdoptionPatternView())
+
+        let root = backend.currentRoot!
+        let split = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .navigationSplitView }
+        let navStack = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .navigationStack }
+        let canvas = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .canvas }
+        let link = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .link }
+
+        #expect(split != nil)
+        #expect(backend.liveWidgetHExpand(for: split!) == true)
+        #expect(navStack != nil)
+        #expect(backend.liveNavStackTitle(for: navStack!) == "Dashboard")
+        #expect(backend.liveNavStackHeaderVisible(for: navStack!) == true)
+        #expect(canvas != nil)
+        #expect(backend.liveWidgetHExpand(for: canvas!) == true)
+        #expect(link != nil)
+        #expect(!(backend.children(of: link!).isEmpty))
+    }
+
+    @Test("Live GTK4 scrollable List, scroll axes, transparent sheet expansion, spinner alignment, and re-entrant hover")
+    func liveGTK4ScrollableListSheetExpansionSpinnerAndHover() {
+        struct DetailSheetHostView: View {
+            @State private var hovered = false
+            @State private var showSheet = false
+
+            var body: some View {
+                VStack(alignment: .leading, spacing: 0) {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            Text("Tab A")
+                            Text("Tab B")
+                        }
+                    }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Row 1")
+                            ProgressView()
+                            ProgressView(value: 0.5)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .sheet(isPresented: $showSheet) {
+                    Text("Modal")
+                }
+                .frame(width: nil, alignment: .topLeading)
+                .onHover { isHovering in
+                    hovered = isHovering
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(DetailSheetHostView())
+
+        let root = backend.currentRoot!
+        // Re-updating hover handler in-place (simulating re-entrant hover state change) must stay safe.
+        var hoverCount = 0
+        backend.setHoverChanged({ _ in
+            hoverCount += 1
+            backend.setHoverChanged({ _ in hoverCount += 1 }, for: root)
+        }, for: root)
+        backend.dispatchHoverChange(true, on: root)
+        backend.dispatchHoverChange(false, on: root)
+        #expect(hoverCount == 2)
+
+        // Sheet host with alignment-only .frame must inherit vertical expansion (vexpand=true, valign=FILL=0).
+        let sheetHandle = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .sheet }
+        #expect(sheetHandle != nil)
+        #expect(backend.liveWidgetVExpand(for: sheetHandle!) == true)
+        #expect(backend.liveWidgetVAlignCode(for: sheetHandle!) == 0)
+
+        // Horizontal-only ScrollView does not expand vertically; vertical ScrollView expands vertically.
+        var scrollHandles: [WidgetHandle] = []
+        func collectScrolls(_ h: WidgetHandle) {
+            if backend.descriptor(for: h)?.kind == .scrollView { scrollHandles.append(h) }
+            for c in backend.children(of: h) { collectScrolls(c) }
+        }
+        collectScrolls(root)
+        #expect(scrollHandles.count == 2)
+        let hScroll = scrollHandles[0]
+        let vScroll = scrollHandles[1]
+        #expect(backend.liveScrollAllowsHorizontal(for: hScroll) == true)
+        #expect(backend.liveWidgetVExpand(for: hScroll) == false)
+        #expect(backend.liveScrollAllowsHorizontal(for: vScroll) == false)
+        #expect(backend.liveWidgetVExpand(for: vScroll) == true)
+
+        // Circular ProgressView (GtkSpinner) stays centered (not stretched across VStack); linear ProgressBar fills.
+        var progressHandles: [WidgetHandle] = []
+        func collectProgress(_ h: WidgetHandle) {
+            if backend.descriptor(for: h)?.kind == .progress { progressHandles.append(h) }
+            for c in backend.children(of: h) { collectProgress(c) }
+        }
+        collectProgress(root)
+        #expect(progressHandles.count == 2)
+        #expect(backend.liveWidgetTypeName(for: progressHandles[0]) == "GtkSpinner")
+        #expect(backend.liveWidgetTypeName(for: progressHandles[1]) == "GtkProgressBar")
+
+        // List is wrapped in a GtkScrolledWindow so long lists scroll without stretching the window.
+        let listHandle = backend.createWidget(WidgetDescriptor(kind: .list))
+        #expect(backend.liveWidgetTypeName(for: listHandle) == "GtkScrolledWindow")
+        backend.destroyWidget(listHandle)
     }
 
     private func findFirstWidget(
@@ -2363,4 +2520,106 @@ struct GTK4LiveBackendTests {
         return nil
     }
     #endif
+
+    @Test("GTK4 accentColorCSS uses WCAG linearized luminance for foreground contrast")
+    func accentColorCSSLinearizedLuminanceContrast() {
+        let midDarkAccent = TepAssetCatalog.AdaptiveColorSet(
+            light: ColorValue(semantic: .custom, red: 0.71, green: 0.21, blue: 0.58, opacity: 1.0),
+            dark: ColorValue(semantic: .custom, red: 0.88, green: 0.42, blue: 0.76, opacity: 1.0)
+        )
+        let lightCSS = GTK4AdwaitaBackend.accentColorCSS(for: midDarkAccent, isDark: false)
+        #expect(lightCSS.contains("@define-color accent_fg_color #FFFFFF;"))
+
+        let brightAccent = TepAssetCatalog.AdaptiveColorSet(
+            light: ColorValue(semantic: .custom, red: 0.96, green: 0.90, blue: 0.38, opacity: 1.0),
+            dark: ColorValue(semantic: .custom, red: 0.96, green: 0.90, blue: 0.38, opacity: 1.0)
+        )
+        let brightCSS = GTK4AdwaitaBackend.accentColorCSS(for: brightAccent, isDark: false)
+        #expect(brightCSS.contains("@define-color accent_fg_color #1A0A14;"))
+    }
+
+    @Test("GTK4 rootContainsNavigationChrome traverses deep transparent wrapper chains")
+    func rootContainsNavigationChromeTraversesDeepWrappers() {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: false)
+        let split = backend.createWidget(WidgetDescriptor(kind: .navigationSplitView))
+        var current = split
+        for _ in 0..<15 {
+            let sheet = backend.createWidget(WidgetDescriptor(kind: .sheet))
+            backend.setChildren([current], of: sheet)
+            current = sheet
+        }
+        let vstack = backend.createWidget(WidgetDescriptor(kind: .vStack))
+        backend.setChildren([current], of: vstack)
+        let zstack = backend.createWidget(WidgetDescriptor(kind: .zStack))
+        backend.setChildren([vstack], of: zstack)
+        backend.setRoot(zstack)
+
+        #expect(backend.rootContainsNavigationChrome() == true)
+
+        let plainText = backend.createWidget(WidgetDescriptor(kind: .text))
+        backend.setRoot(plainText)
+        #expect(backend.rootContainsNavigationChrome() == false)
+    }
+
+    @Test("GTK4 geometry observer callback dispatches positive and single-axis zero sizes while ignoring 0x0")
+    func geometryObserverCallbackDispatchesSizes() {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: false)
+        let box = backend.createWidget(WidgetDescriptor(kind: .group))
+        var reported: [CGSize] = []
+        backend.setGeometryChanged({ size in
+            reported.append(size)
+        }, for: box)
+
+        backend.handleNativeGeometryChanged(box, width: 0, height: 0)
+        backend.handleNativeGeometryChanged(box, width: 640, height: 0)
+        backend.handleNativeGeometryChanged(box, width: 640, height: 480)
+        #expect(reported == [CGSize(width: 640, height: 0), CGSize(width: 640, height: 480)])
+
+        backend.destroyWidget(box)
+        backend.handleNativeGeometryChanged(box, width: 800, height: 600)
+        #expect(reported.count == 2)
+    }
+
+    @Test("Custom Layout slot propagates proposed slot width to child viewportSize")
+    func customLayoutSlotPropagatesViewportWidth() {
+        struct SplitTwoColumnLayout: Layout {
+            func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+                let w = proposal.width ?? 600
+                return CGSize(width: w, height: 200)
+            }
+            func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+                let colW = bounds.width / 2
+                for (i, subview) in subviews.enumerated() {
+                    subview.place(
+                        at: CGPoint(x: bounds.minX + CGFloat(i) * colW, y: bounds.minY),
+                        anchor: .topLeading,
+                        proposal: ProposedViewSize(width: colW, height: bounds.height)
+                    )
+                }
+            }
+        }
+
+        final class WidthBox { var measured: CGFloat = 0 }
+        let captured = WidthBox()
+
+        struct ProbeHost: View {
+            let box: WidthBox
+            var body: some View {
+                SplitTwoColumnLayout {
+                    GeometryReader { geo in
+                        let _ = (box.measured = geo.size.width)
+                        Text("Left")
+                    }
+                    Text("Right")
+                }
+                .frame(width: 800)
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: false)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ProbeHost(box: captured))
+        reconciler.flushIfNeeded()
+        #expect(abs(captured.measured - 400) < 1.0)
+    }
 }

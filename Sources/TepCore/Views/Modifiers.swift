@@ -8,7 +8,18 @@ public struct ModifierView<Content: View>: _BuiltinView {
     public var body: Never { fatalError() }
 
     nonisolated(unsafe) let content: Content
+    let splitsOnExistingFrame: Bool
     let transform: @MainActor (inout ModifierContext) -> Void
+
+    nonisolated init(
+        content: Content,
+        splitsOnExistingFrame: Bool = false,
+        transform: @escaping @MainActor (inout ModifierContext) -> Void
+    ) {
+        self.content = content
+        self.splitsOnExistingFrame = splitsOnExistingFrame
+        self.transform = transform
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -16,6 +27,31 @@ public struct ModifierView<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if splitsOnExistingFrame, modifiers.frame != nil {
+            // Preserve chained `.frame(...)` modifiers (e.g. `.frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)`)
+            // by materializing the outer frame onto a transparent `.group` container and reconciling
+            // the inner frame on a fresh ModifierContext.
+            var outerProps = WidgetProperties()
+            modifiers.applying(to: &outerProps, environment: environment)
+            _ = reconciler.upsertWidget(
+                on: node,
+                descriptor: WidgetDescriptor(kind: .group, properties: outerProps)
+            )
+            var innerModifiers = ModifierContext()
+            transform(&innerModifiers)
+            let childIdentity = node.identity.appending(.slot(0))
+            let existing = node.childrenByIdentity[childIdentity]
+            let childNode = reconciler.reconcile(
+                view: content,
+                existing: existing,
+                identity: childIdentity,
+                environment: environment,
+                modifiers: innerModifiers,
+                parent: node
+            )
+            reconciler.attachChildren([childNode], to: node)
+            return
+        }
         var nextModifiers = modifiers
         transform(&nextModifiers)
         let childIdentity = node.identity.appending(.slot(0))
@@ -148,7 +184,7 @@ public struct OnAppearView<Content: View>: _BuiltinView {
             parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
-        if !node.hasAppeared {
+        if !reconciler.isMeasurementProbe && !node.hasAppeared {
             node.hasAppeared = true
             action()
         }
@@ -168,7 +204,7 @@ public struct OnDisappearView<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        node.onDisappear = action
+        node.onDisappear = reconciler.isMeasurementProbe ? nil : action
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -209,6 +245,7 @@ public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
         )
         reconciler.replaceChildren(of: node, with: [childNode])
 
+        guard !reconciler.isMeasurementProbe else { return }
         if let previous = node.previousObservedValue as? Value {
             if previous != value {
                 node.previousObservedValue = value
@@ -261,7 +298,7 @@ public extension View {
         height: CGFloat? = nil,
         alignment: Alignment = .center
     ) -> ModifierView<Self> {
-        ModifierView(content: self) {
+        ModifierView(content: self, splitsOnExistingFrame: true) {
             $0.frame = FrameConstraints(
                 width: width.map(Double.init),
                 height: height.map(Double.init),
@@ -279,7 +316,7 @@ public extension View {
         maxHeight: CGFloat? = nil,
         alignment: Alignment = .center
     ) -> ModifierView<Self> {
-        ModifierView(content: self) {
+        ModifierView(content: self, splitsOnExistingFrame: true) {
             $0.frame = FrameConstraints(
                 minWidth: minWidth.map(Double.init),
                 idealWidth: idealWidth.map(Double.init),
@@ -339,6 +376,42 @@ public extension View {
 
     func navigationTitle(_ titleKey: LocalizedStringKey) -> ModifierView<Self> {
         navigationTitle(titleKey.stringValue)
+    }
+
+    nonisolated func navigationTitle(_ title: Text) -> ModifierView<Self> {
+        navigationTitle(title.content)
+    }
+
+    nonisolated func accessibilityShowsLargeContentViewer() -> Self {
+        self
+    }
+
+    nonisolated func accessibilityShowsLargeContentViewer<V: View>(
+        @ViewBuilder _ largeContentView: () -> V
+    ) -> Self {
+        _ = largeContentView
+        return self
+    }
+
+    nonisolated func dynamicTypeSize(_ size: DynamicTypeSize) -> EnvironmentModifierView<Self> {
+        EnvironmentModifierView(content: self) { env in
+            env.dynamicTypeSize = size
+        }
+    }
+
+    nonisolated func dynamicTypeSize<T: RangeExpression>(
+        _ range: T
+    ) -> EnvironmentModifierView<Self> where T.Bound == DynamicTypeSize {
+        nonisolated(unsafe) let allowed = range
+        return EnvironmentModifierView(content: self) { env in
+            let current = env.dynamicTypeSize
+            if !allowed.contains(current) {
+                if let clamped = DynamicTypeSize.allCases.last(where: { allowed.contains($0) && $0 < current })
+                    ?? DynamicTypeSize.allCases.first(where: { allowed.contains($0) }) {
+                    env.dynamicTypeSize = clamped
+                }
+            }
+        }
     }
 
     func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> ModifierView<Self> {

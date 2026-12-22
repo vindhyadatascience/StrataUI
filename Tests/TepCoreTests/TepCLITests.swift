@@ -537,4 +537,71 @@ struct TepCLITests {
         #expect(macPlan.launchCommands[0].executable == "swift")
         #expect(macPlan.launchCommands[0].arguments == ["run", "-c", "debug", "CounterDemo"])
     }
+
+    @Test("TepPackager prunes unused Android Swift runtime .so libraries via transitive DT_NEEDED ELF closure")
+    func androidRuntimeClosurePrunesUnusedLibraries() {
+        let appNeeded = """
+         0x0000000000000001 (NEEDED)             Shared library: [libswiftCore.so]
+         0x0000000000000001 (NEEDED)             Shared library: [libFoundation.so]
+         0x0000000000000001 (NEEDED)             Shared library: [libc.so]
+        """
+        let foundationNeeded = """
+         0x0000000000000001 (NEEDED)             Shared library: [lib_FoundationICU.so]
+         0x0000000000000001 (NEEDED)             Shared library: [libswiftCore.so]
+        """
+        let icuNeeded = """
+         0x0000000000000001 (NEEDED)             Shared library: [libc++_shared.so]
+        """
+        #expect(TepPackager.parseELFNeededLibraries(from: appNeeded) == [
+            "libswiftCore.so",
+            "libFoundation.so",
+            "libc.so",
+        ])
+
+        let runner = MockRunner(
+            outputs: [
+                "llvm-readelf -d /build/libTepApp.so": TepCommandResult(exitCode: 0, stdout: appNeeded),
+                "llvm-readelf -d /sdk/libFoundation.so": TepCommandResult(exitCode: 0, stdout: foundationNeeded),
+                "llvm-readelf -d /sdk/lib_FoundationICU.so": TepCommandResult(exitCode: 0, stdout: icuNeeded),
+                "llvm-readelf -d /sdk/libswiftCore.so": TepCommandResult(exitCode: 0, stdout: ""),
+                "llvm-readelf -d /ndk/libc++_shared.so": TepCommandResult(exitCode: 0, stdout: ""),
+            ],
+            files: [],
+            env: [:]
+        )
+
+        let available: [String: String] = [
+            "libswiftCore.so": "/sdk/libswiftCore.so",
+            "libFoundation.so": "/sdk/libFoundation.so",
+            "lib_FoundationICU.so": "/sdk/lib_FoundationICU.so",
+            "libc++_shared.so": "/ndk/libc++_shared.so",
+            "libFoundationXML.so": "/sdk/libFoundationXML.so",
+            "libswift_Differentiation.so": "/sdk/libswift_Differentiation.so",
+        ]
+
+        let closure = TepPackager.resolveAndroidRuntimeClosure(
+            rootLibraryPath: "/build/libTepApp.so",
+            availableRuntimeFiles: available,
+            readelfExecutable: "llvm-readelf",
+            runner: runner
+        )
+        #expect(closure == Set([
+            "libswiftCore.so",
+            "libFoundation.so",
+            "lib_FoundationICU.so",
+            "libc++_shared.so",
+        ]))
+        #expect(closure?.contains("libFoundationXML.so") == false)
+        #expect(closure?.contains("libswift_Differentiation.so") == false)
+
+        // Fallback to nil when readelf fails on the root library so callers copy all runtime .so safely
+        let failingRunner = MockRunner(outputs: [:], files: [], env: [:])
+        let fallback = TepPackager.resolveAndroidRuntimeClosure(
+            rootLibraryPath: "/build/libTepApp.so",
+            availableRuntimeFiles: available,
+            readelfExecutable: "llvm-readelf",
+            runner: failingRunner
+        )
+        #expect(fallback == nil)
+    }
 }

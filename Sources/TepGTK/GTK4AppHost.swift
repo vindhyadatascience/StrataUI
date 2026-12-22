@@ -224,11 +224,22 @@ public final class GTK4AppHost {
         let auxiliaryWindows = GTK4AuxiliaryWindowStore()
 
         let box = GTKActivationBox {
+            _ = tepui_gtk_init_headless_safe()
+            if let schemeEnv = ProcessInfo.processInfo.environment["TEPUI_GTK_COLOR_SCHEME"]?.lowercased() {
+                if schemeEnv == "dark" {
+                    tepui_adw_style_manager_set_color_scheme(1)
+                } else if schemeEnv == "light" {
+                    tepui_adw_style_manager_set_color_scheme(-1)
+                }
+            }
             let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
             backend.managesWindowChrome = true
             let window = tepui_adw_window_new(app, self.title, Int32(self.defaultWidth), Int32(self.defaultHeight))
             var initialEnv = EnvironmentValues()
             initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
+            initialEnv.viewportSize = CGSize(width: Double(self.defaultWidth), height: Double(self.defaultHeight))
+            initialEnv.horizontalSizeClass = self.defaultWidth >= 700 ? .regular : .compact
+            initialEnv.verticalSizeClass = self.defaultHeight >= 500 ? .regular : .compact
             initialEnv.clipboard = GTK4Clipboard()
             initialEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: window)
             initialEnv.openURL = OpenURLAction { url in
@@ -307,8 +318,7 @@ public final class GTK4AppHost {
             let reconciler = Reconciler(backend: backend, environment: initialEnv)
 
             backend.onRootChanged = { rootPtr in
-                let rootKind = backend.currentRoot.flatMap { backend.descriptor(for: $0)?.kind }
-                let hasOwnHeader = (rootKind == .navigationStack || rootKind == .navigationSplitView)
+                let hasOwnHeader = backend.rootContainsNavigationChrome()
                 self.title.withCString { cTitle in
                     tepui_adw_window_set_managed_content(window, cTitle, rootPtr, hasOwnHeader ? 1 : 0)
                 }
@@ -443,6 +453,9 @@ public final class GTK4HarnessSession {
         self.backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
         var initialEnv = EnvironmentValues()
         initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
+        initialEnv.viewportSize = CGSize(width: Double(width), height: Double(height))
+        initialEnv.horizontalSizeClass = width >= 700 ? .regular : .compact
+        initialEnv.verticalSizeClass = height >= 500 ? .regular : .compact
         self.reconciler = Reconciler(backend: backend, environment: initialEnv)
         self.themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
         self.wakeupBridge = GTK4MainQueueBridge(reconciler: reconciler)

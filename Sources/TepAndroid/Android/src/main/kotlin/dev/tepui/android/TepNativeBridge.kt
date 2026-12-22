@@ -1,9 +1,12 @@
 package dev.tepui.android
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.system.Os
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 interface TepEventBridge {
     fun onClick(handle: Long)
@@ -18,6 +21,7 @@ interface TepEventBridge {
     fun onKeyPress(handle: Long, key: String, modifiers: Int = 0) {}
     fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {}
     fun onMagnification(handle: Long, phase: String, scale: Double) {}
+    fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {}
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
 }
@@ -37,23 +41,117 @@ class TepJniBridge(
     companion object {
         const val EXPECTED_ABI_VERSION = 1
 
+        private val loadedLibraries = mutableSetOf<String>()
+
         @JvmStatic
         private external fun nativeBindAppLibrary(libraryName: String): Boolean
 
         @JvmStatic
         private external fun nativeCreateSession(factorySymbol: String): Long
 
+        @JvmStatic
+        private external fun nativeInvokeVoid(symbolName: String): Boolean
+
+        /**
+         * Configures POSIX environment variables (`HOME`, `XDG_*`, `TMPDIR`, `TEPUI_ASSETS_DIR`,
+         * and `PACKAGE_RESOURCE_BUNDLE_PATH`) to point inside the Android app's sandboxed
+         * `filesDir` and `cacheDir` so Swift `Foundation`, `UserDefaults`, `FileManager`, and
+         * `TepAssetCatalog` have writable app-private storage before native initialization runs.
+         */
+        fun configureEnvironment(context: Context): File {
+            val appCtx = context.applicationContext
+            val filesDir = appCtx.filesDir
+            val cacheDir = appCtx.cacheDir
+            val dataDir = File(filesDir, "data").apply { mkdirs() }
+            val configDir = File(filesDir, "config").apply { mkdirs() }
+            val resourcesDir = File(filesDir, "resources").apply { mkdirs() }
+            val tmpDir = File(cacheDir, "tmp").apply { mkdirs() }
+
+            runCatching {
+                Os.setenv("HOME", filesDir.absolutePath, true)
+                Os.setenv("XDG_DATA_HOME", dataDir.absolutePath, true)
+                Os.setenv("XDG_CONFIG_HOME", configDir.absolutePath, true)
+                Os.setenv("XDG_CACHE_HOME", cacheDir.absolutePath, true)
+                Os.setenv("TMPDIR", tmpDir.absolutePath, true)
+                Os.setenv("TEPUI_ASSETS_DIR", resourcesDir.absolutePath, true)
+                Os.setenv("PACKAGE_RESOURCE_BUNDLE_PATH", resourcesDir.absolutePath, true)
+            }
+            return resourcesDir
+        }
+
+        /**
+         * Extracts a packaged asset bundle directory (for example `"MyPkg_MyTarget.bundle"`) from
+         * APK `assets/<assetBundleName>` into `filesDir/resources/<assetBundleName>` once per APK
+         * install/update so Swift `Bundle.module` and `TepAssetCatalog` can read files via POSIX I/O.
+         */
+        fun extractAssetBundleIfNeeded(context: Context, assetBundleName: String): File {
+            val appCtx = context.applicationContext
+            val resourcesDir = configureEnvironment(appCtx)
+            val targetDir = File(resourcesDir, assetBundleName)
+            val stampFile = File(targetDir, ".tepui_extract_stamp")
+            val apkStamp = runCatching {
+                @Suppress("DEPRECATION")
+                val info = appCtx.packageManager.getPackageInfo(appCtx.packageName, 0)
+                "${info.lastUpdateTime}:${info.longVersionCode}"
+            }.getOrDefault("0")
+
+            if (targetDir.isDirectory && stampFile.isFile && runCatching { stampFile.readText() }.getOrNull() == apkStamp) {
+                return targetDir
+            }
+
+            targetDir.mkdirs()
+            copyAssetTree(appCtx.assets, assetBundleName, targetDir)
+            runCatching { stampFile.writeText(apkStamp) }
+            return targetDir
+        }
+
+        private fun copyAssetTree(assets: android.content.res.AssetManager, assetPath: String, destDir: File) {
+            val children = assets.list(assetPath) ?: return
+            if (children.isEmpty()) {
+                return
+            }
+            destDir.mkdirs()
+            for (child in children) {
+                val childAssetPath = "$assetPath/$child"
+                val subChildren = assets.list(childAssetPath)
+                if (!subChildren.isNullOrEmpty()) {
+                    copyAssetTree(assets, childAssetPath, File(destDir, child))
+                } else {
+                    val outFile = File(destDir, child)
+                    assets.open(childAssetPath).use { input ->
+                        outFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                }
+            }
+        }
+
+        /**
+         * Invokes an exported Swift `@_cdecl` void lifecycle callback (for example on Activity
+         * pause/resume/stop/low-memory) inside the loaded app library without app-specific JNI glue.
+         */
+        fun invokeVoidSymbol(symbolName: String): Boolean {
+            if (loadedLibraries.isEmpty()) return false
+            return nativeInvokeVoid(symbolName)
+        }
+
         /**
          * Loads the Swift-compiled app library and `libtepui_jni.so`, then binds the
          * `tepui_android_*` symbols across Android's Bionic `RTLD_LOCAL` linker namespace.
          * Must be called on the Android Main Looper thread before any background thread touches Swift.
          */
+        @Synchronized
         fun loadNativeLibraries(appLibraryName: String = "TepApp") {
+            if (loadedLibraries.contains(appLibraryName)) {
+                return
+            }
             System.loadLibrary(appLibraryName)
             System.loadLibrary("tepui_jni")
             check(nativeBindAppLibrary(appLibraryName)) {
                 "Failed to bind tepui_android_* exports from lib$appLibraryName.so"
             }
+            loadedLibraries.add(appLibraryName)
         }
 
         /**
@@ -70,6 +168,22 @@ class TepJniBridge(
         }
     }
 
+    @Volatile
+    private var isDestroyed: Boolean = false
+    private var wakeupHandler: Handler? = null
+    private val mainLooperHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
+    private val pendingSizeEvents = LinkedHashMap<Long, Pair<Double, Double>>()
+    private var sizeFlushScheduled = false
+    private val pendingDrainRunnable = Runnable {
+        if (!isDestroyed) {
+            drainPending()
+        }
+    }
+    private val flushSizeEventsRunnable = Runnable {
+        sizeFlushScheduled = false
+        flushPendingSizeEvents()
+    }
+
     external fun nativeAbiVersion(): Int
     external fun nativeDrainBatch(sessionId: Long): String?
     external fun nativeDispatchEvent(sessionId: Long, eventJson: String): String?
@@ -80,6 +194,7 @@ class TepJniBridge(
     external fun nativeSetWakeupCallback(callback: Runnable?)
 
     fun syncInitialTree() {
+        if (isDestroyed) return
         check(nativeAbiVersion() == EXPECTED_ABI_VERSION) {
             "TepAndroid ABI mismatch: expected $EXPECTED_ABI_VERSION"
         }
@@ -92,6 +207,7 @@ class TepJniBridge(
      * Android Main Looper thread.
      */
     fun drainPending() {
+        if (isDestroyed) return
         nativeDrainBatch(sessionId)?.let(store::applyMutationBatchJson)
     }
 
@@ -100,6 +216,7 @@ class TepJniBridge(
      * and applies any resulting widget mutations to [store].
      */
     fun setColorScheme(isDark: Boolean) {
+        if (isDestroyed) return
         nativeSetColorScheme(sessionId, isDark)?.let(store::applyMutationBatchJson)
     }
 
@@ -109,10 +226,12 @@ class TepJniBridge(
      * and applies any resulting widget mutations to [store].
      */
     override fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {
+        if (isDestroyed) return
         nativeSetSizeClass(sessionId, horizontalRegular, verticalRegular)?.let(store::applyMutationBatchJson)
     }
 
     override fun setViewportSize(widthDp: Double, heightDp: Double) {
+        if (isDestroyed) return
         nativeSetViewportSize(sessionId, widthDp, heightDp)?.let(store::applyMutationBatchJson)
     }
 
@@ -121,12 +240,20 @@ class TepJniBridge(
      * marshal a [drainPending] call onto [mainHandler] with zero user input.
      */
     fun startAsyncWakeups(mainHandler: Handler = Handler(Looper.getMainLooper())) {
+        if (isDestroyed) return
+        wakeupHandler?.removeCallbacks(pendingDrainRunnable)
+        wakeupHandler = mainHandler
         nativeSetWakeupCallback(Runnable {
-            mainHandler.post { drainPending() }
+            if (!isDestroyed) {
+                mainHandler.removeCallbacks(pendingDrainRunnable)
+                mainHandler.post(pendingDrainRunnable)
+            }
         })
     }
 
     fun stopAsyncWakeups() {
+        wakeupHandler?.removeCallbacks(pendingDrainRunnable)
+        wakeupHandler = null
         nativeSetWakeupCallback(null)
     }
 
@@ -201,12 +328,48 @@ class TepJniBridge(
         )
     }
 
+    override fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {
+        if (isDestroyed) return
+        pendingSizeEvents[handle] = widthDp to heightDp
+        if (!sizeFlushScheduled) {
+            sizeFlushScheduled = true
+            (wakeupHandler ?: mainLooperHandler).post(flushSizeEventsRunnable)
+        }
+    }
+
+    private fun flushPendingSizeEvents() {
+        if (isDestroyed || pendingSizeEvents.isEmpty()) {
+            pendingSizeEvents.clear()
+            return
+        }
+        val batch = JSONArray()
+        for ((handle, size) in pendingSizeEvents) {
+            batch.put(
+                JSONObject()
+                    .put("type", "sizeChanged")
+                    .put("handle", handle)
+                    .put("doubleValue", size.first)
+                    .put("heightValue", size.second),
+            )
+        }
+        pendingSizeEvents.clear()
+        val diffJson = nativeDispatchEvent(sessionId, batch.toString()) ?: return
+        store.applyMutationBatchJson(diffJson)
+    }
+
     fun destroy() {
+        if (isDestroyed) return
+        isDestroyed = true
+        pendingSizeEvents.clear()
+        sizeFlushScheduled = false
+        wakeupHandler?.removeCallbacks(flushSizeEventsRunnable)
+        mainLooperHandler.removeCallbacks(flushSizeEventsRunnable)
         stopAsyncWakeups()
         nativeDestroySession(sessionId)
     }
 
     private fun sendEvent(event: JSONObject) {
+        if (isDestroyed) return
         val diffJson = nativeDispatchEvent(sessionId, event.toString()) ?: return
         store.applyMutationBatchJson(diffJson)
     }

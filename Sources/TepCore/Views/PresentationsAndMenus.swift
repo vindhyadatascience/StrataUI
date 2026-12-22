@@ -617,6 +617,50 @@ public extension View {
         )
     }
 
+    func alert(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        message: String? = nil
+    ) -> AlertPresentationView<Self, EmptyView, EmptyView> {
+        alert(title.content, isPresented: isPresented, message: message)
+    }
+
+    func alert<Actions: View>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: @escaping @MainActor () -> Actions
+    ) -> AlertPresentationView<Self, Actions, EmptyView> {
+        alert(title.content, isPresented: isPresented, actions: actions)
+    }
+
+    func alert<Actions: View, Message: View>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: @escaping @MainActor () -> Actions,
+        @ViewBuilder message: @escaping @MainActor () -> Message
+    ) -> AlertPresentationView<Self, Actions, Message> {
+        alert(title.content, isPresented: isPresented, actions: actions, message: message)
+    }
+
+    func alert<Actions: View, T>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        presenting data: T?,
+        @ViewBuilder actions: @escaping @MainActor (T) -> Actions
+    ) -> AlertPresentationView<Self, OptionalView<Actions>, EmptyView> {
+        alert(title.content, isPresented: isPresented, presenting: data, actions: actions)
+    }
+
+    func alert<Actions: View, Message: View, T>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        presenting data: T?,
+        @ViewBuilder actions: @escaping @MainActor (T) -> Actions,
+        @ViewBuilder message: @escaping @MainActor (T) -> Message
+    ) -> AlertPresentationView<Self, OptionalView<Actions>, OptionalView<Message>> {
+        alert(title.content, isPresented: isPresented, presenting: data, actions: actions, message: message)
+    }
+
     func confirmationDialog<Actions: View>(
         _ title: String,
         isPresented: Binding<Bool>,
