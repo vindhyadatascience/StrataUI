@@ -246,11 +246,15 @@ struct TepCLITests {
         #expect(debPlan.commands.contains { cmd in
             cmd.executable == "docker"
                 && cmd.arguments.contains("linux/arm64")
-                && cmd.arguments.contains(where: { !$0.hasPrefix(".:") && $0.hasSuffix(":/workspace") })
+                && cmd.arguments.contains("/tmp/dist:/tmp/dist") && cmd.arguments.contains("swift")
         })
-        #expect(debPlan.commands.contains { $0.executable == "dpkg-deb" && $0.arguments.contains("--root-owner-group") })
+        // From a Mac everything runs in the container, and nothing is built with the static SDK.
+        #expect(debPlan.commands.contains { $0.executable == "docker" && $0.arguments.contains("dpkg-deb") && $0.arguments.contains("--root-owner-group") })
+        #expect(!debPlan.commands.contains { $0.arguments.contains("--swift-sdk") })
+        #expect(debPlan.generatedFiles.contains { $0.path.hasSuffix("DEBIAN/control") && $0.contents.contains("libgtk-4-1 (>= 4.10), libadwaita-1-0 (>= 1.5)") })
+        #expect(debPlan.generatedFiles.contains { $0.path.hasSuffix(".metainfo.xml") && $0.contents.contains("version=\"1.0.0\"") })
         #expect(debPlan.generatedFiles.contains {
-            $0.path.hasSuffix("/usr/bin/tepdemo") && $0.executable && $0.contents.contains("LD_LIBRARY_PATH=\"/usr/lib/tepdemo:")
+            $0.path.hasSuffix("/usr/bin/tepdemo") && $0.executable && $0.contents.contains("LD_LIBRARY_PATH=\"/usr/lib/tepdemo/lib:")
         })
 
         let appImagePlan = try TepPackagePlanner.plan(
@@ -280,10 +284,15 @@ struct TepCLITests {
                 bundleID: "org.tepui.Demo",
                 outputDir: "/tmp/dist"
             ),
-            host: linuxHost
+            host: TepHostPlatform(os: .linux, arch: .arm64)
         )
         #expect(flatpakPlan.generatedFiles.contains { $0.path.hasSuffix("/org.tepui.Demo.flatpak.yml") && $0.contents.contains("org.gnome.Platform") })
         #expect(flatpakPlan.commands.contains { $0.executable == "flatpak-builder" })
+        #expect(flatpakPlan.generatedFiles.contains { $0.path.hasSuffix(".flatpak.yml") && $0.contents.contains("--share=network") })
+
+        #expect(throws: TepPackageError.flatpakRequiresLinux) {
+            try TepPackagePlanner.plan(options: TepPackageOptions(targetOS: .linux, format: .flatpak), host: macHost)
+        }
 
         // 5. CLI dry-run smoke test for `tepui package`
         let runner = MockRunner(outputs: [:], files: [], env: [:])

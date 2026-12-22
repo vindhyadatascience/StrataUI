@@ -249,6 +249,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+      # Robolectric downloads the Android versions it tests against while the tests run.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('Sources/TepAndroid/Android/build.gradle.kts') }}
       - name: Run Kotlin TepStore JUnit tests
         run: gradle -p Sources/TepAndroid/Android testDebugUnitTest --stacktrace
       - name: Assemble Android library (Kotlin Compose Material 3 + NDK tepui_jni.c)

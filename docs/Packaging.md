@@ -39,12 +39,12 @@ swift run tepui package --target windows --arch x86_64 --format nsis \
   --product TepApp --app-name TepDemo --version 1.0.0 \
   --icon Assets/TepUI.ico --out dist/windows
 
-# Linux .deb, AppImage, or Flatpak (native or via --container swift:6.4.2-noble)
-# Automatically stages the compiled binary + Swift runtime .so libraries while keeping GTK4/libadwaita dynamic
+# Linux .deb or AppImage, from any machine. On a Mac or PC this needs Docker.
 swift run tepui package --target linux --arch arm64 --format deb \
-  --product GTK4Demo --app-name TepDemo --icon Assets/linux/tepui-512.png \
-  --out dist/linux
+  --product GTK4Demo --app-name TepDemo --bundle-id org.tepui.Demo \
+  --icon Assets/linux/tepui-512.png --out dist/linux
 
+# A Flatpak, on a Linux machine with flatpak-builder
 swift run tepui package --target linux --arch arm64 --format flatpak \
   --product GTK4Demo --app-name TepDemo --bundle-id org.tepui.Demo \
   --out dist/linux
@@ -71,66 +71,35 @@ swift bundler bundle -c release --bundler linuxDeb
 swift bundler bundle -c release --bundler windowsMSI
 ```
 
-> **Linux GTK4 / libadwaita Note:** Keep `libgtk-4.so.1` and `libadwaita-1.so.0` dynamically linked from the host system (or GNOME Flatpak runtime) while bundling the Swift runtime libraries (`libswiftCore.so`, `libFoundationEssentials.so`, `libdispatch.so`, etc.) next to your binary.
+> **Linux GTK4 / libadwaita Note:** A `.deb` or Flatpak uses the GTK and libadwaita of the system or the GNOME runtime. Bundle only the Swift runtime libraries (`libswiftCore.so`, `libFoundation.so`, `libdispatch.so`, etc.) with it.
 
 ---
 
 ## 2. Linux Packaging
 
-### 2.1 Flatpak (Recommended for GNOME / Flathub)
+`tepui package --target linux` builds the app and collects the binary, the resources of its targets (`Bundle.module`), the Swift libraries, a desktop entry, an icon and the data that software centers show. On a Linux machine of the same architecture it uses that machine's tools. Elsewhere, or with `--container <image>`, it builds in a Docker container made from `swift:6.4.2-noble`; the first time takes a few minutes. Give `--icon` a 512×512 PNG: without one the app gets a plain blue placeholder.
 
-Flatpak is the gold-standard distribution format for GTK4 + libadwaita apps because `org.gnome.Platform//47` already provides matching GTK4, libadwaita, portals (`GtkFileDialog`), and Adwaita icons out of the box.
+| Format | GTK and libadwaita | Runs on |
+| --- | --- | --- |
+| `flatpak` | from the GNOME 51 runtime, which Flatpak installs | any distribution with Flatpak |
+| `deb` | from the system, as a dependency | the distribution release it was built on, and newer |
+| `appimage` | in the file (about 60 MB) | desktops with a C library as new as the build machine's (glibc 2.38 with the default container) |
 
-Templates:
-- [Packaging/linux/org.tepui.Demo.flatpak.yml](../Packaging/linux/org.tepui.Demo.flatpak.yml)
-- [Packaging/linux/org.tepui.Demo.desktop](../Packaging/linux/org.tepui.Demo.desktop)
+**`.deb`:** the dependencies and their versions come from the libraries the build uses (`dpkg-shlibdeps`). The least are GTK 4.10 and libadwaita 1.5.
 
-Build & install locally:
+**AppImage:** graphics drivers, the C library and fonts come from the system. Without FUSE, start it with `APPIMAGE_EXTRACT_AND_RUN=1`.
+
+**Flatpak:** it has to be built on Linux:
 
 ```bash
-# One-time setup: install GNOME 47 runtime & SDK
-flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-flatpak install -y flathub org.gnome.Platform//47 org.gnome.Sdk//47
-
-# Stage release binary + Swift runtime libraries into dist/linux/
-swift build -c release --product GTK4Demo
-mkdir -p dist/linux/bin dist/linux/lib
-cp -f "$(swift build -c release --show-bin-path)/GTK4Demo" dist/linux/bin/tepui-demo
-SWIFT_LIB_DIR="$(dirname "$(which swift)")/../lib/swift/linux"
-cp -f "$SWIFT_LIB_DIR"/lib*.so* dist/linux/lib/
-
-# Build and install Flatpak
-flatpak-builder --force-clean --user --install build-flatpak \
-  Packaging/linux/org.tepui.Demo.flatpak.yml
-
-# Run inside the Flatpak sandbox
+sudo apt install flatpak flatpak-builder elfutils
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+swift run tepui package --target linux --format flatpak --product GTK4Demo --app-name TepDemo --bundle-id org.tepui.Demo
+flatpak install --user dist/TepDemo-x86_64.flatpak
 flatpak run org.tepui.Demo
 ```
 
-**Sandbox Permissions:** The template grants `--socket=wayland`, `--socket=fallback-x11`, `--device=dri`, and `--share=ipc`. File open/save dialogs (`fileImporter` / `fileExporter`) work automatically inside the sandbox via `xdg-desktop-portal` without needing broad `--filesystem=host` access.
-
-### 2.2 AppImage (Portable Single-File Linux Binary)
-
-To produce a distro-independent `.AppImage`:
-
-```bash
-mkdir -p AppDir/usr/bin AppDir/usr/lib
-cp -f "$(swift build -c release --show-bin-path)/GTK4Demo" AppDir/usr/bin/tepui-demo
-SWIFT_LIB_DIR="$(dirname "$(which swift)")/../lib/swift/linux"
-cp -f "$SWIFT_LIB_DIR"/lib*.so* AppDir/usr/lib/
-cp -f Packaging/linux/org.tepui.Demo.desktop AppDir/org.tepui.Demo.desktop
-
-cat <<'EOF' > AppDir/AppRun
-#!/bin/sh
-HERE="$(dirname "$(readlink -f "$0")")"
-export LD_LIBRARY_PATH="$HERE/usr/lib:${LD_LIBRARY_PATH:-}"
-exec "$HERE/usr/bin/tepui-demo" "$@"
-EOF
-chmod +x AppDir/AppRun
-
-# Package with appimagetool (https://github.com/AppImage/appimagetool)
-ARCH=x86_64 appimagetool AppDir TepDemo-x86_64.AppImage
-```
+The sandbox allows the display, graphics and the network. File dialogs (`fileImporter` / `fileExporter`) work through `xdg-desktop-portal`, without access to the user's files. For Flathub, start from the generated manifest in `dist/<name>-flatpak/` or from [Packaging/linux/org.tepui.Demo.flatpak.yml](../Packaging/linux/org.tepui.Demo.flatpak.yml), and complete the generated `.metainfo.xml`: a description, a homepage, the license and screenshots.
 
 ---
 
