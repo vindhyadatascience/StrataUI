@@ -71,6 +71,7 @@ public extension View {
     /// Classic SwiftUI alias for `.ignoresSafeArea(edges:)`.
     nonisolated func edgesIgnoringSafeArea(_ edges: Edge.Set) -> Self {
         _ = edges
+        _hasNoEffectYet()
         return self
     }
 
@@ -974,6 +975,7 @@ public extension View {
         @ViewBuilder representation: () -> V
     ) -> Self {
         _ = representation
+        _hasNoEffectYet()
         return self
     }
 
@@ -981,6 +983,7 @@ public extension View {
         @ViewBuilder children: () -> V
     ) -> Self {
         _ = children
+        _hasNoEffectYet()
         return self
     }
 
@@ -999,6 +1002,7 @@ public extension View {
         importance: AXCustomContent.Importance = .default
     ) -> Self {
         _ = (label, value, importance)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1008,6 +1012,7 @@ public extension View {
         importance: AXCustomContent.Importance = .default
     ) -> Self {
         _ = (label, value, importance)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1017,6 +1022,7 @@ public extension View {
         importance: AXCustomContent.Importance = .default
     ) -> Self {
         _ = (key, value, importance)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1026,6 +1032,7 @@ public extension View {
         importance: AXCustomContent.Importance = .default
     ) -> Self {
         _ = (key, value, importance)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1036,6 +1043,7 @@ public extension View {
 
     func accessibilityFocused(_ condition: AccessibilityFocusState<Bool>.Binding) -> Self {
         _ = condition
+        _hasNoEffectYet()
         return self
     }
 
@@ -1044,6 +1052,7 @@ public extension View {
         equals value: Value
     ) -> Self {
         _ = (binding, value)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1054,6 +1063,7 @@ public extension View {
         entryLabel: KeyPath<EntryModel, String>
     ) -> Self {
         _ = (label, entries, entryLabel)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1065,6 +1075,7 @@ public extension View {
         entryLabel: KeyPath<EntryModel, String>
     ) -> Self {
         _ = (label, entries, entryID, entryLabel)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1074,6 +1085,7 @@ public extension View {
         entryLabel: KeyPath<EntryModel, String>
     ) -> Self {
         _ = (label, entries, entryLabel)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1104,6 +1116,7 @@ public extension View {
 
     nonisolated func accessibilityHeading(_ level: AccessibilityHeadingLevel) -> Self {
         _ = level
+        _hasNoEffectYet()
         return self
     }
 }
@@ -1253,6 +1266,7 @@ public extension View {
         in namespace: Namespace.ID
     ) -> Self {
         _ = (id, namespace)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1262,11 +1276,13 @@ public extension View {
         configuration: (MatchedTransitionSourceConfiguration) -> MatchedTransitionSourceConfiguration
     ) -> Self {
         _ = (id, namespace, configuration)
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func navigationTransition(_ style: NavigationTransition) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 
@@ -1282,6 +1298,7 @@ public extension View {
 
     nonisolated func fontWidth(_ width: Font.Width?) -> Self {
         _ = width
+        _hasNoEffectYet()
         return self
     }
 
@@ -1925,12 +1942,14 @@ public extension View {
         @ViewBuilder _ mask: () -> Mask
     ) -> Self {
         _ = (alignment, mask)
+        _hasNoEffectYet()
         return self
     }
 
     @_disfavoredOverload
     nonisolated func mask<Mask: View>(_ mask: Mask) -> Self {
         _ = mask
+        _hasNoEffectYet()
         return self
     }
 
@@ -1955,16 +1974,19 @@ public extension View {
 
     nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> Self {
         _ = isEnabled
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func scrollTargetBehavior(_ behavior: some ScrollTargetBehavior) -> Self {
         _ = behavior
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func scrollClipDisabled(_ disabled: Bool = true) -> Self {
         _ = disabled
+        _hasNoEffectYet()
         return self
     }
 
@@ -1976,6 +1998,7 @@ public extension View {
         perspective: CGFloat = 1
     ) -> Self {
         _ = (angle, axis, anchor, anchorZ, perspective)
+        _hasNoEffectYet()
         return self
     }
 }
@@ -2095,6 +2118,7 @@ public extension View {
         for bars: ToolbarPlacement...
     ) -> Self {
         _ = (visibility, bars)
+        _hasNoEffectYet()
         return self
     }
 
@@ -2767,6 +2791,7 @@ public extension View {
         _ interaction: PresentationBackgroundInteraction
     ) -> Self {
         _ = interaction
+        _hasNoEffectYet()
         return self
     }
 
@@ -3090,6 +3115,7 @@ public struct ControlGroup<Content: View>: View {
 public extension View {
     nonisolated func controlGroupStyle<S: ControlGroupStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 }
@@ -3193,6 +3219,7 @@ public enum ColorRenderingMode: String, Equatable, Hashable, Sendable {
 public extension View {
     nonisolated func blendMode(_ blendMode: BlendMode) -> Self {
         _ = blendMode
+        _hasNoEffectYet()
         return self
     }
 }
@@ -3415,6 +3442,7 @@ public extension View {
         _ handler: @escaping @MainActor @Sendable () -> Void
     ) -> Self {
         _ = (actionKind, handler)
+        _hasNoEffectYet()
         return self
     }
 
@@ -3424,6 +3452,7 @@ public extension View {
         value: U
     ) -> Self {
         _ = (effect, options, value)
+        _hasNoEffectYet()
         return self
     }
 
@@ -3433,6 +3462,7 @@ public extension View {
         isActive: Bool = true
     ) -> Self {
         _ = (effect, options, isActive)
+        _hasNoEffectYet()
         return self
     }
 

@@ -485,11 +485,13 @@ extension CommandGroup: Commands {
 public extension Scene {
     func defaultSize(width: CGFloat, height: CGFloat) -> Self {
         _ = (width, height)
+        _hasNoEffectYet()
         return self
     }
 
     func defaultSize(_ size: CGSize) -> Self {
         _ = size
+        _hasNoEffectYet()
         return self
     }
 }

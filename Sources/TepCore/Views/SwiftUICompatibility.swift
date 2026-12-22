@@ -1084,26 +1084,31 @@ public extension View {
 
     nonisolated func autocorrectionDisabled(_ disable: Bool = true) -> Self {
         _ = disable
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func contentShape<S: Shape>(_ shape: S, eoFill: Bool = false) -> Self {
         _ = (shape, eoFill)
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func contentShape<S: Shape>(_ kind: ContentShapeKinds, _ shape: S, eoFill: Bool = false) -> Self {
         _ = (kind, shape, eoFill)
+        _hasNoEffectYet()
         return self
     }
 
     func submitLabel(_ submitLabel: SubmitLabel) -> Self {
         _ = submitLabel
+        _hasNoEffectYet()
         return self
     }
 
     func allowsHitTesting(_ enabled: Bool) -> Self {
         _ = enabled
+        _hasNoEffectYet()
         return self
     }
 
@@ -1128,26 +1133,31 @@ public extension View {
 
     func textSelection(_ selection: TextSelection) -> Self {
         _ = selection
+        _hasNoEffectYet()
         return self
     }
 
     func accessibilityAddTraits(_ traits: AccessibilityTraits) -> Self {
         _ = traits
+        _hasNoEffectYet()
         return self
     }
 
     func accessibilityRemoveTraits(_ traits: AccessibilityTraits) -> Self {
         _ = traits
+        _hasNoEffectYet()
         return self
     }
 
     func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> Self {
         _ = children
+        _hasNoEffectYet()
         return self
     }
 
     func accessibilitySortPriority(_ priority: Double) -> Self {
         _ = priority
+        _hasNoEffectYet()
         return self
     }
 
@@ -1192,21 +1202,23 @@ public extension View {
         NavigationDestinationItemModifierView(content: self, item: item, destination: destination)
     }
 
-    func scaledToFit() -> Self {
-        self
+    func scaledToFit() -> ModifierView<Self> {
+        aspectRatio(contentMode: .fit)
     }
 
-    func scaledToFill() -> Self {
-        self
+    func scaledToFill() -> ModifierView<Self> {
+        aspectRatio(contentMode: .fill)
     }
 
     func interactiveDismissDisabled(_ isDisabled: Bool = true) -> Self {
         _ = isDisabled
+        _hasNoEffectYet()
         return self
     }
 
     func searchSuggestions<S: View>(@ViewBuilder _ suggestions: () -> S) -> Self {
         _ = suggestions()
+        _hasNoEffectYet()
         return self
     }
 
@@ -1217,6 +1229,7 @@ public extension View {
 
     func windowResizability(_ resizability: WindowResizability) -> Self {
         _ = resizability
+        _hasNoEffectYet()
         return self
     }
 
@@ -1265,11 +1278,13 @@ public extension View {
 
     func minimumScaleFactor(_ factor: CGFloat) -> Self {
         _ = factor
+        _hasNoEffectYet()
         return self
     }
 
     func truncationMode(_ mode: Text.TruncationMode) -> Self {
         _ = mode
+        _hasNoEffectYet()
         return self
     }
 
@@ -1281,6 +1296,7 @@ public extension View {
 
     func labelStyle(_ style: LabelStyleDescriptor) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 
@@ -1309,6 +1325,7 @@ public extension View {
 
     func zIndex(_ value: Double) -> Self {
         _ = value
+        _hasNoEffectYet()
         return self
     }
 
@@ -1365,6 +1382,7 @@ public extension View {
 
     func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
         _ = (visibility, edges)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1374,26 +1392,31 @@ public extension View {
 
     func listRowBackground<V: View>(_ view: V?) -> Self {
         _ = view
+        _hasNoEffectYet()
         return self
     }
 
     func accessibilityAction(named name: String, _ handler: @escaping @MainActor () -> Void) -> Self {
         _ = (name, handler)
+        _hasNoEffectYet()
         return self
     }
 
     func accessibilityAction(named name: Text, _ handler: @escaping @MainActor () -> Void) -> Self {
         _ = (name, handler)
+        _hasNoEffectYet()
         return self
     }
 
     func accessibilityAction(_ handler: @escaping @MainActor () -> Void) -> Self {
         _ = handler
+        _hasNoEffectYet()
         return self
     }
 
     func controlSize(_ controlSize: ControlSize) -> Self {
         _ = controlSize
+        _hasNoEffectYet()
         return self
     }
 
@@ -1408,16 +1431,19 @@ public extension View {
 
     func position(x: CGFloat = 0, y: CGFloat = 0) -> Self {
         _ = (x, y)
+        _hasNoEffectYet()
         return self
     }
 
     func position(_ position: CGPoint) -> Self {
         _ = position
+        _hasNoEffectYet()
         return self
     }
 
     func onOpenURL(perform action: @escaping @MainActor (URL) -> Void) -> Self {
         _ = action
+        _hasNoEffectYet()
         return self
     }
 
@@ -1489,6 +1515,7 @@ public extension View {
         computeValue: @escaping (ViewDimensions) -> CGFloat
     ) -> Self {
         _ = (g, computeValue)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1497,6 +1524,7 @@ public extension View {
         computeValue: @escaping (ViewDimensions) -> CGFloat
     ) -> Self {
         _ = (g, computeValue)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1576,6 +1604,7 @@ public enum WindowResizability: String, Equatable, Hashable, Sendable {
 public extension Scene {
     func windowResizability(_ resizability: WindowResizability) -> Self {
         _ = resizability
+        _hasNoEffectYet()
         return self
     }
 
@@ -2215,26 +2244,31 @@ public extension View {
 
     func gridColumnAlignment(_ guide: HorizontalAlignment) -> Self {
         _ = guide
+        _hasNoEffectYet()
         return self
     }
 
     func gridCellColumns(_ count: Int) -> Self {
         _ = count
+        _hasNoEffectYet()
         return self
     }
 
     func gridCellAnchor(_ anchor: UnitPoint) -> Self {
         _ = anchor
+        _hasNoEffectYet()
         return self
     }
 
     func gridCellUnsizedAxes(_ axes: Axis.Set) -> Self {
         _ = axes
+        _hasNoEffectYet()
         return self
     }
 
     func containerShape<S: Shape>(_ shape: S) -> Self {
         _ = shape
+        _hasNoEffectYet()
         return self
     }
 }
@@ -2710,6 +2744,7 @@ public extension View {
 
     func buttonBorderShape(_ shape: ButtonBorderShape) -> Self {
         _ = shape
+        _hasNoEffectYet()
         return self
     }
 
@@ -2745,6 +2780,7 @@ public extension View {
 
     func clipped(antialiased: Bool = false) -> Self {
         _ = antialiased
+        _hasNoEffectYet()
         return self
     }
 
@@ -2754,6 +2790,7 @@ public extension View {
 
     func searchCompletion(_ completion: String) -> Self {
         _ = completion
+        _hasNoEffectYet()
         return self
     }
 
@@ -2764,6 +2801,7 @@ public extension View {
 
     func menuStyle(_ style: MenuStyleDescriptor) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 
@@ -2773,6 +2811,7 @@ public extension View {
 
     func presentationDetents(_ detents: Set<PresentationDetent>) -> Self {
         _ = detents
+        _hasNoEffectYet()
         return self
     }
 
@@ -2781,6 +2820,7 @@ public extension View {
         selection: Binding<PresentationDetent>
     ) -> Self {
         _ = (detents, selection)
+        _hasNoEffectYet()
         return self
     }
 
@@ -2791,11 +2831,13 @@ public extension View {
 
     func presentationSizing(_ sizing: PresentationSizing) -> Self {
         _ = sizing
+        _hasNoEffectYet()
         return self
     }
 
     func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Self {
         _ = mode
+        _hasNoEffectYet()
         return self
     }
 
@@ -2806,6 +2848,7 @@ public extension View {
 
     func scrollContentBackground(_ visibility: Visibility) -> Self {
         _ = visibility
+        _hasNoEffectYet()
         return self
     }
 
@@ -2815,6 +2858,7 @@ public extension View {
         for placement: ContentMarginPlacement = .automatic
     ) -> Self {
         _ = (edges, length, placement)
+        _hasNoEffectYet()
         return self
     }
 
@@ -2824,16 +2868,19 @@ public extension View {
         for placement: ContentMarginPlacement = .automatic
     ) -> Self {
         _ = (edges, insets, placement)
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
         _ = (visibility, edges)
+        _hasNoEffectYet()
         return self
     }
 
     func focusable(_ isFocusable: Bool = true, interactions: FocusInteractions = .automatic) -> Self {
         _ = (isFocusable, interactions)
+        _hasNoEffectYet()
         return self
     }
 
@@ -2903,11 +2950,13 @@ public extension View {
         action: @escaping @MainActor (_ oldValue: T, _ newValue: T) -> Void
     ) -> Self {
         _ = (type, transform, action)
+        _hasNoEffectYet()
         return self
     }
 
     func accessibilityChartDescriptor<R: AXChartDescriptorRepresentable>(_ representable: R) -> Self {
         _ = representable
+        _hasNoEffectYet()
         return self
     }
 
@@ -2952,11 +3001,13 @@ public extension View {
 
     func deleteDisabled(_ isDisabled: Bool) -> Self {
         _ = isDisabled
+        _hasNoEffectYet()
         return self
     }
 
     func moveDisabled(_ isDisabled: Bool) -> Self {
         _ = isDisabled
+        _hasNoEffectYet()
         return self
     }
 
@@ -2974,6 +3025,7 @@ public extension View {
 
     func transaction(_ transform: @escaping (inout Transaction) -> Void) -> Self {
         _ = transform
+        _hasNoEffectYet()
         return self
     }
 }
@@ -3120,6 +3172,7 @@ public enum InterfaceOrientation: String, Equatable, Hashable, Sendable, CaseIte
 public extension View {
     func symbolVariant(_ variant: SymbolVariants) -> Self {
         _ = variant
+        _hasNoEffectYet()
         return self
     }
 
@@ -3511,6 +3564,7 @@ public extension View {
         for bars: ToolbarPlacement...
     ) -> Self {
         _ = (style, bars)
+        _hasNoEffectYet()
         return self
     }
 
@@ -3519,6 +3573,7 @@ public extension View {
         for bars: ToolbarPlacement...
     ) -> Self {
         _ = (visibility, bars)
+        _hasNoEffectYet()
         return self
     }
 
@@ -3527,11 +3582,13 @@ public extension View {
         for bars: ToolbarPlacement...
     ) -> Self {
         _ = (colorScheme, bars)
+        _hasNoEffectYet()
         return self
     }
 
     func disableAutocorrection(_ disable: Bool?) -> Self {
         _ = disable
+        _hasNoEffectYet()
         return self
     }
 }

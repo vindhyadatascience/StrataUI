@@ -161,11 +161,13 @@ public extension View {
 
     nonisolated func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> Self {
         _ = hidesBackButton
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func navigationBarHidden(_ hidden: Bool) -> Self {
         _ = hidden
+        _hasNoEffectYet()
         return self
     }
 
@@ -176,6 +178,7 @@ public extension View {
 
     nonisolated func imageScale(_ scale: Image.Scale) -> Self {
         _ = scale
+        _hasNoEffectYet()
         return self
     }
 
@@ -185,6 +188,7 @@ public extension View {
 
     nonisolated func redacted(reason: RedactionReasons) -> Self {
         _ = reason
+        _hasNoEffectYet()
         return self
     }
 
@@ -194,26 +198,31 @@ public extension View {
 
     nonisolated func privacySensitive(_ sensitive: Bool = true) -> Self {
         _ = sensitive
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func selectionDisabled(_ isDisabled: Bool = true) -> Self {
         _ = isDisabled
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func tableColumnHeaders(_ visibility: Visibility) -> Self {
         _ = visibility
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func tableStyle<S: TableStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func alternatingRowBackgrounds(_ behavior: Visibility = .visible) -> Self {
         _ = behavior
+        _hasNoEffectYet()
         return self
     }
 
@@ -224,26 +233,31 @@ public extension View {
 
     nonisolated func grayscale(_ amount: Double) -> Self {
         _ = amount
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func brightness(_ amount: Double) -> Self {
         _ = amount
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func contrast(_ amount: Double) -> Self {
         _ = amount
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func saturation(_ amount: Double) -> Self {
         _ = amount
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func colorInvert() -> Self {
-        self
+        _hasNoEffectYet()
+        return self
     }
 
     nonisolated func compositingGroup() -> Self {
@@ -262,52 +276,62 @@ public extension View {
 
     nonisolated func menuActionDismissBehavior(_ behavior: MenuActionDismissBehavior) -> Self {
         _ = behavior
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func backgroundStyle<S: ShapeStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 
     @_disfavoredOverload
     nonisolated func fileDialogConfirmationLabel(_ label: String) -> Self {
         _ = label
+        _hasNoEffectYet()
         return self
     }
 
     @_disfavoredOverload
     nonisolated func fileDialogMessage(_ message: String) -> Self {
         _ = message
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func accessibilityInputLabels(_ inputLabels: [String]) -> Self {
         _ = inputLabels
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func defaultFocus<Value: Hashable>(_ binding: FocusState<Value>.Binding, _ value: Value) -> Self {
         _ = (binding, value)
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func focusSection() -> Self {
-        self
+        _hasNoEffectYet()
+        return self
     }
 
     nonisolated func badgeProminence(_ prominence: BadgeProminence) -> Self {
         _ = prominence
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func presentationBackground<S: ShapeStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func presentationCornerRadius(_ radius: CGFloat?) -> Self {
         _ = radius
+        _hasNoEffectYet()
         return self
     }
 }
@@ -315,6 +339,7 @@ public extension View {
 public extension Scene {
     nonisolated func windowStyle<S: WindowStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 }

@@ -144,7 +144,8 @@ var packageTargets: [Target] = [
         name: "TepCore",
         dependencies: tepCoreDependencies,
         path: "Sources/TepCore",
-        swiftSettings: tepCoreSwiftSettings
+        swiftSettings: tepCoreSwiftSettings,
+        linkerSettings: [.linkedLibrary("log", .when(platforms: [.android]))]
     ),
     // Tiny C shim exposing the Swift runtime's non-trapping executor-isolation query, used by
     // `TepUIThread` to reject off-thread C-ABI calls instead of crashing the host process.

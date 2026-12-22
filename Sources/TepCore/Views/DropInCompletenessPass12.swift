@@ -297,11 +297,13 @@ public enum ListSectionSpacing: Equatable, Hashable, Sendable {
 public extension View {
     func listSectionSpacing(_ spacing: ListSectionSpacing) -> Self {
         _ = spacing
+        _hasNoEffectYet()
         return self
     }
 
     func listSectionSpacing(_ spacing: CGFloat) -> Self {
         _ = spacing
+        _hasNoEffectYet()
         return self
     }
 }
@@ -380,6 +382,7 @@ public enum AccessibilityAdjustmentDirection: Equatable, Hashable, Sendable {
 public extension View {
     func accessibilityAdjustableAction(_ handler: @escaping @MainActor (AccessibilityAdjustmentDirection) -> Void) -> Self {
         _ = handler
+        _hasNoEffectYet()
         return self
     }
 }
@@ -486,6 +489,7 @@ public extension View {
 
     func pointerStyle(_ style: PointerStyle?) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 
@@ -496,6 +500,7 @@ public extension View {
 
     func containerBackground<S: ShapeStyle>(_ style: S, for placement: ContainerBackgroundPlacement) -> Self {
         _ = (style, placement)
+        _hasNoEffectYet()
         return self
     }
 
@@ -505,6 +510,7 @@ public extension View {
         @ViewBuilder content: () -> V
     ) -> Self {
         _ = (placement, alignment, content)
+        _hasNoEffectYet()
         return self
     }
 
