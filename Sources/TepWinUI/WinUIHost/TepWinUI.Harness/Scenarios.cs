@@ -2001,6 +2001,8 @@ public static class Scenarios
             await Task.Delay(350);
             // Rows built for a jump can take longer on a busy machine.
             for (var i = 0; i < 30 && Math.Max(RowsIn("List row ", scroller), RowsIn("Stack row ", scroller)) <= 4; i++) await Task.Delay(100);
+            // The rows of the place it left go a moment after the new ones come.
+            for (var i = 0; i < 30 && Math.Max(Built("List row "), Built("Stack row ")) >= 200; i++) await Task.Delay(100);
         }
         // No gaps: consecutive rows from the top of the viewport to its bottom.
         void ExpectFilled(string prefix, ScrollViewer scroller, string where)
