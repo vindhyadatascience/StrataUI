@@ -56,15 +56,19 @@ def find(text, seconds=15):
             return None
 
 
+def seen_on_screen(name):
+    """The texts on screen, for a message; also saves a screenshot."""
+    name = re.sub(r"\W+", "-", name)
+    with open(os.path.join(options.out, f"{name}.png"), "wb") as file:
+        file.write(adb("exec-out", "screencap", "-p", binary=True))
+    return [node.get("text") for node in nodes() if node.get("text")]
+
+
 def expect(what, text):
     if find(text) is not None:
         print(f"ok    {what}", flush=True)
         return
-    seen = [node.get("text") for node in nodes() if node.get("text")]
-    print(f"FAIL  {what}: no {text!r} among {seen}", flush=True)
-    name = re.sub(r"\W+", "-", what)
-    with open(os.path.join(options.out, f"{name}.png"), "wb") as file:
-        file.write(adb("exec-out", "screencap", "-p", binary=True))
+    print(f"FAIL  {what}: no {text!r} among {seen_on_screen(what)}", flush=True)
     failures.append(what)
 
 
@@ -76,7 +80,7 @@ def tap(text):
             shell(f"input swipe {width // 2} {height * 7 // 10} {width // 2} {height * 3 // 10} 300")
             node = find(text, seconds=5)
     if node is None:
-        raise RuntimeError(f"nothing to tap called {text!r}")
+        raise RuntimeError(f"nothing to tap called {text!r} among {seen_on_screen('tap ' + text)}")
     left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
 
