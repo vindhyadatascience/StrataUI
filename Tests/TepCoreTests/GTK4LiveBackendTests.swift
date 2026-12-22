@@ -3255,6 +3255,14 @@ struct GTK4LiveBackendTests {
         #expect(geometry.neededRows(in: 6520..<7020, span) == 115..<155)
         #expect(geometry.neededRows(in: 20..<520, span) == 0..<25)
         #expect(geometry.neededRows(in: 49520..<50020, span) == 975..<1000)
+        // Far too many, built when their heights were still guessed, are let go.
+        for (count, expected) in [(200, 0..<25), (80, nil), (25, nil)] as [(Int, Range<Int>?)] {
+            var many = span
+            many.builtFirst = 0
+            many.builtCount = count
+            let top = LazyRowsGeometry(hiddenTop: 20, builtTop: 20, builtBottom: 20 + Double(count) * 50, heights: geometry.heights)
+            #expect(top.neededRows(in: 20..<520, many) == expected)
+        }
     }
 
     @Test("GTK4: clicks pass through a view without hit testing, and position puts a view's center")

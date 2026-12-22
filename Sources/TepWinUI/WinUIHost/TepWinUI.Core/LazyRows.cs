@@ -99,7 +99,7 @@ public sealed record LazyRowsGeometry(double HiddenTop, double BuiltTop, double 
     /// <summary>
     /// The rows to build for a viewport, or null while the built ones reach half a page beyond it
     /// either way. A page and a half is built each way, so a list asks again only after scrolling
-    /// about a page.
+    /// about a page. Rows built for an estimate that was far too low, as after a long jump, go again.
     /// </summary>
     public (int First, int End)? Needed(double viewportTop, double viewportBottom, TepLazyRows rows)
     {
@@ -107,8 +107,9 @@ public sealed record LazyRowsGeometry(double HiddenTop, double BuiltTop, double 
         var first = Math.Min((int)Math.Floor(RowAt(viewportTop, rows)), rows.Total - 1);
         var end = Math.Clamp((int)Math.Ceiling(RowAt(viewportBottom, rows)), first + 1, rows.Total);
         var page = end - first;
-        if (rows.BuiltFirst <= Math.Max(0, first - page / 2) && rows.BuiltEnd >= Math.Min(rows.Total, end + page / 2)) return null;
         var margin = Math.Max(page * 3 / 2, 10);
+        var isEnough = rows.BuiltFirst <= Math.Max(0, first - page / 2) && rows.BuiltEnd >= Math.Min(rows.Total, end + page / 2);
+        if (isEnough && rows.BuiltCount <= 2 * (page + 2 * margin)) return null;
         return (Math.Max(0, first - margin), Math.Min(rows.Total, end + margin));
     }
 }
