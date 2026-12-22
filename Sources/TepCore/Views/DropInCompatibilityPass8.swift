@@ -137,9 +137,9 @@ public extension View {
     }
 
     nonisolated func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> ModifierView<Self> {
-        _ = anchor
-        return ModifierView(content: self) {
+        ModifierView(content: self) {
             $0.rotationDegrees = angle.degrees
+            $0.transformAnchor = anchor
         }
     }
 

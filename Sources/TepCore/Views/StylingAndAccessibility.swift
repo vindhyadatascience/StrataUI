@@ -130,6 +130,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView {
     public let gradientStops: [GradientStop]?
     public let gradientStart: UnitPoint?
     public let gradientEnd: UnitPoint?
+    var dash: [Double] = []
 
     public init(
         shape: S,
@@ -150,24 +151,18 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView {
     }
 
     public func fill<ST: ShapeStyle>(_ content: ST) -> StrokedShapeView<S> {
-        if let linear = content as? LinearGradient {
-            let stops = linear.gradient.stops
-            return StrokedShapeView(
-                shape: shape,
-                strokeColor: strokeColor,
-                lineWidth: lineWidth,
-                fillColor: stops.first?.color,
-                gradientStops: stops,
-                gradientStart: linear.startPoint,
-                gradientEnd: linear.endPoint
-            )
-        }
-        return StrokedShapeView(
+        let linear = content as? LinearGradient
+        var view = StrokedShapeView(
             shape: shape,
             strokeColor: strokeColor,
             lineWidth: lineWidth,
-            fillColor: content.resolvedColorValue ?? .primary
+            fillColor: linear?.gradient.stops.first?.color ?? content.resolvedColorValue ?? .primary,
+            gradientStops: linear?.gradient.stops,
+            gradientStart: linear?.startPoint,
+            gradientEnd: linear?.endPoint
         )
+        view.dash = dash
+        return view
     }
 
     func _reconcile(
@@ -176,6 +171,15 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if shape.isDrawn(in: modifiers.frame) || !dash.isEmpty {
+            _ShapeDrawing(
+                path: { shape.path(in: $0) }, fill: fillColor, stops: gradientStops ?? [],
+                start: gradientStart ?? .top, end: gradientEnd ?? .bottom,
+                stroke: strokeColor, lineWidth: lineWidth, dash: dash
+            )
+            .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            return
+        }
         var props = WidgetProperties()
         props.shapeKind = shape.shapeKind
         props.cornerRadius = shape.shapeCornerRadius
@@ -227,7 +231,11 @@ public extension Shape {
     }
 
     func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle) -> StrokedShapeView<Self> {
-        StrokedShapeView(shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: style.lineWidth)
+        var view = StrokedShapeView(
+            shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(style.lineWidth)
+        )
+        view.dash = style.dash.map { Double($0) }
+        return view
     }
 
     func strokeBorder<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokedShapeView<Self> {
@@ -237,7 +245,7 @@ public extension Shape {
 
     func strokeBorder<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> StrokedShapeView<Self> {
         _ = antialiased
-        return StrokedShapeView(shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: style.lineWidth)
+        return stroke(content, style: style)
     }
 }
 

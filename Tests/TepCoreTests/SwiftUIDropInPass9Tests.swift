@@ -646,8 +646,8 @@ struct SwiftUIDropInPass9Tests {
             .controlGroupStyle(.navigation)
         })
 
-        let shapeWidget = backend.widgets.values.first { $0.descriptor.kind == .shape }
-        #expect(shapeWidget?.descriptor.properties.cornerRadius == 16)
+        // Corners that differ are drawn: no native box has them.
+        #expect(!backend.widgets.values.contains { $0.descriptor.kind == .shape })
         #expect(backend.widgets.values.contains { $0.descriptor.kind == .canvas && !($0.descriptor.properties.canvasCommands ?? []).isEmpty })
 
         let buttonTitles = Set(backend.widgets.values.compactMap {

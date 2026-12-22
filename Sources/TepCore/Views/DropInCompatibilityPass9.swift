@@ -1338,6 +1338,11 @@ public struct _CustomShapeView<S: Shape>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if shape.isDrawn(in: modifiers.frame) {
+            _ShapeDrawing(path: { shape.path(in: $0) }, fill: modifiers.foregroundColor ?? environment.foregroundColor ?? .primary)
+                .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            return
+        }
         var props = WidgetProperties()
         props.shapeKind = shape.shapeKind
         props.cornerRadius = shape.shapeCornerRadius
@@ -2876,20 +2881,33 @@ public struct UnevenRoundedRectangle: Shape, InsettableShape, _BuiltinView, Equa
         )
     }
 
+    nonisolated public func path(in rect: CGRect) -> Path {
+        let limit = min(rect.width, rect.height) / 2
+        func radius(_ value: CGFloat) -> CGFloat { min(max(value, 0), limit) }
+        let corners: [(x: CGFloat, y: CGFloat, radius: CGFloat)] = [
+            (rect.maxX, rect.minY, radius(cornerRadii.topTrailing)), (rect.maxX, rect.maxY, radius(cornerRadii.bottomTrailing)),
+            (rect.minX, rect.maxY, radius(cornerRadii.bottomLeading)), (rect.minX, rect.minY, radius(cornerRadii.topLeading)),
+        ]
+        var path = Path()
+        for (i, corner) in corners.enumerated() {
+            let center = CGPoint(
+                x: corner.x + (corner.x == rect.minX ? corner.radius : -corner.radius),
+                y: corner.y + (corner.y == rect.minY ? corner.radius : -corner.radius)
+            )
+            let start = Angle(degrees: Double(i - 1) * 90)
+            path.addArc(center: center, radius: corner.radius, startAngle: start, endAngle: start + .degrees(90), clockwise: false)
+        }
+        path.closeSubpath()
+        return path
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        var props = WidgetProperties()
-        props.shapeKind = shapeKind
-        props.cornerRadius = shapeCornerRadius
-        modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .shape, properties: props)
-        )
+        _CustomShapeView(shape: self)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
     }
 }
 

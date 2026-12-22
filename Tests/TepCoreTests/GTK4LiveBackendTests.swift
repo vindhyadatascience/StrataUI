@@ -373,7 +373,7 @@ struct GTK4LiveBackendTests {
     }
 
     @Test("Live GTK4 deep controls: GtkDropDown Picker, GtkProgressBar, GtkLevelBar, GtkPaned, GtkSearchEntry, Cairo Canvas")
-    func liveGTK4DeepControls() {
+    func liveGTK4DeepControls() throws {
         struct DeepGTKView: View {
             @State private var env = "dev"
             @State private var search = ""
@@ -427,7 +427,7 @@ struct GTK4LiveBackendTests {
         let pickerHandle = controls[1]
         let progressHandle = controls[2]
         let gaugeHandle = controls[3]
-        let canvasHandle = controls[4]
+        let canvasHandle = try #require(backend.children(of: controls[4]).first)
 
         #expect(backend.liveWidgetTypeName(for: pickerHandle) == "GtkBox")
         #expect(backend.livePickerControlTypeName(for: pickerHandle) == "GtkDropDown")
@@ -2519,7 +2519,9 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveNavStackTitle(for: navStack!) == "Dashboard")
         #expect(backend.liveNavStackHeaderVisible(for: navStack!) == true)
         #expect(canvas != nil)
-        #expect(backend.liveWidgetHExpand(for: canvas!) == true)
+        // Without a width of its own, what holds it takes the width there is.
+        let holder = findFirstWidget(in: backend, root: root) { backend.children(of: $0).contains(canvas!) }
+        #expect(backend.liveWidgetHExpand(for: holder!) == true)
         #expect(link != nil)
         #expect(!(backend.children(of: link!).isEmpty))
     }

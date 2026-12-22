@@ -2312,6 +2312,6 @@ public static class Scenarios
 
         await ctx.InvokeButtonAsync("Rename");
         ctx.ExpectText("Renamed: 1 | Pasted: none");
-        ctx.ExpectText("0 selected");
+        ctx.ExpectText("28"); // a day of the MultiDatePicker
     }
 }

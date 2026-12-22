@@ -104,6 +104,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -607,7 +608,9 @@ private fun TepRenderNode(
                 ) }
                 if (node.isTextSelectable) SelectionContainer { label() } else label()
             }
-            if (hasFixedFrame) {
+            // Text smaller than its frame is where the frame aligns it: in the middle, unless told otherwise.
+            val hasRoom = node.fillMaxWidth || node.fillMaxHeight || node.minWidthDp != null || node.minHeightDp != null
+            if (hasFixedFrame || hasRoom) {
                 Box(
                     modifier = baseModifier,
                     contentAlignment = resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment),
@@ -4052,7 +4055,13 @@ private fun Modifier.applyTepWidgetModifiers(
         )
     }
     if (fixedSizeHorizontal) {
-        mod = mod.wrapContentWidth(align = Alignment.Start, unbounded = true)
+        // Too wide for its frame, it sticks out on both sides unless the frame aligns it.
+        val align = when (frameHorizontalAlignment) {
+            "leading" -> Alignment.Start
+            "trailing" -> Alignment.End
+            else -> Alignment.CenterHorizontally
+        }
+        mod = mod.wrapContentWidth(align = align, unbounded = true)
     }
     if (fixedSizeVertical) {
         mod = mod.wrapContentHeight(align = Alignment.Top, unbounded = true)
@@ -4148,6 +4157,7 @@ private fun Modifier.applyTepWidgetModifiers(
             val baseScaleX = scaleX ?: 1f
             val baseScaleY = scaleY ?: 1f
             rotationZ = rotationDegrees ?: 0f
+            if (anchorX != null && anchorY != null) transformOrigin = TransformOrigin(anchorX, anchorY)
             if (hasActiveTransition) {
                 when (transitionName) {
                     "scale" -> {
@@ -4176,7 +4186,7 @@ private fun Modifier.applyTepWidgetModifiers(
     } else if (effectiveOpacity < 1f) {
         mod = mod.alpha(effectiveOpacity)
     }
-    if (ignoresSafeArea && !fixedSizeHorizontal) {
+    if (ignoresSafeArea && !fixedSizeHorizontal && kind !in setOf("text", "label", "button", "image")) {
         mod = mod.fillMaxWidth()
     }
     if (blurRadiusDp != null && blurRadiusDp > 0.1f) {
@@ -5331,6 +5341,11 @@ private fun ColumnScope.TepMenuItems(
     }
 }
 
+/** As large as fits, in the middle. Compose's CircleShape is a pill unless the view is square. */
+private val TepCircleShape = GenericShape { size, _ ->
+    addOval(androidx.compose.ui.geometry.Rect(Offset(size.width / 2, size.height / 2), size.minDimension / 2))
+}
+
 private val TepEllipseShape = GenericShape { size, _ ->
     addOval(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
 }
@@ -5370,7 +5385,8 @@ internal fun resolveTepShape(
     cornerRadiusDp: Float?,
     defaultRoundedCornerDp: Float = 0f,
 ): androidx.compose.ui.graphics.Shape = when (shapeKind) {
-    "circle", "capsule" -> CircleShape
+    "circle" -> TepCircleShape
+    "capsule" -> CircleShape
     "ellipse" -> TepEllipseShape
     "roundedRectangle" -> RoundedCornerShape((cornerRadiusDp ?: defaultRoundedCornerDp).dp)
     "rectangle" -> RectangleShape

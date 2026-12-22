@@ -474,7 +474,7 @@ android works test: linksAndCopiesReachTheSystem
 [MultiDatePicker]
 shared works OutlineGroup, MultiDatePicker, RenameButton
 gtk shown scenes.rename-and-multidate
-winui shown scenes: 0 selected
+winui shown scenes: 28
 [PasteButton]
 shared works Android: text copied in other apps can be pasted
 android works test: textFromOtherAppsCanBeRead

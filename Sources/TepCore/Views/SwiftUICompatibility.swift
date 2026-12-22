@@ -1352,18 +1352,32 @@ public extension View {
     }
 
     func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> ModifierView<Self> {
-        _ = anchor
-        return ModifierView(content: self) {
+        ModifierView(content: self) {
             $0.scaleX = Double(s)
             $0.scaleY = Double(s)
+            $0.transformAnchor = anchor
         }
     }
 
     func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> ModifierView<Self> {
-        _ = anchor
-        return ModifierView(content: self) {
+        ModifierView(content: self) {
             $0.scaleX = Double(x)
             $0.scaleY = Double(y)
+            $0.transformAnchor = anchor
+        }
+    }
+
+    /// Moves, turns and scales the drawn view from its top left corner. Shear is left out.
+    func transformEffect(_ transform: CGAffineTransform) -> ModifierView<Self> {
+        let (a, b, c, d) = (Double(transform.a), Double(transform.b), Double(transform.c), Double(transform.d))
+        let scaleX = (a * a + b * b).squareRoot()
+        return ModifierView(content: self) {
+            $0.offsetX = Double(transform.tx)
+            $0.offsetY = Double(transform.ty)
+            $0.rotationDegrees = Angle(radians: atan2(b, a)).degrees
+            $0.scaleX = scaleX
+            $0.scaleY = scaleX == 0 ? 0 : (a * d - b * c) / scaleX
+            $0.transformAnchor = .topLeading
         }
     }
 

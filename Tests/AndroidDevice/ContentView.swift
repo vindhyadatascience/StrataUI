@@ -18,7 +18,18 @@ private class AppDelegate: NSObject, UIApplicationDelegate {
 public struct DelegateApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     public init() {}
-    public var body: some Scene { WindowGroup { ContentView() } }
+    public var body: some Scene { WindowGroup { Root() } }
+}
+
+/// The main page, until a link asks for one of Screens.swift.
+private struct Root: View {
+    @State private var screen: String?
+    var body: some View {
+        Group {
+            if let screen { Screens(name: screen).id(screen) } else { ContentView() }
+        }
+        .onOpenURL { if $0.host == "screen" { screen = $0.lastPathComponent } }
+    }
 }
 
 /// What device_test.py drives. Each `Text` that it reads is "name value".

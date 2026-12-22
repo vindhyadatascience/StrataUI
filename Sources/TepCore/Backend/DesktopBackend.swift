@@ -284,6 +284,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var rotationDegrees: Double?
         public var scaleX: Double?
         public var scaleY: Double?
+        /// What rotation and scale leave in place; nil is the center.
+        public var transformAnchor: UnitPoint?
         /// `.clipped()`: nothing is drawn outside the view's bounds.
         public var isClipped: Bool?
         /// The order of siblings in a `ZStack`; TepCore attaches them in that order.

@@ -246,13 +246,15 @@ struct LayoutAndCompletenessTests {
         #expect(!backend.widgets.values.contains { $0.descriptor.properties.text == "File A" })
         backend.setToggle(folder.handle, isOn: true)
         #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "File A" })
-        #expect(backend.widgets.values.contains { $0.descriptor.kind == .datePicker })
-
-        let toggleDateBtn = try #require(
-            backend.widgets.values.first { $0.descriptor.kind == .button && $0.descriptor.properties.title == "Toggle Date" }
+        // The days of a month, each a button that chooses it or takes it back.
+        let day = try #require(backend.widgets.values.first { $0.descriptor.properties.text == "15" })
+        let tappable = try #require(
+            backend.widgets.values.first { $0.descriptor.properties.gestureKind == "tap" && $0.children.contains(day.handle) }
         )
-        backend.tap(toggleDateBtn.handle)
-        #expect(selectedDates.count == 1)
+        backend.tap(tappable.handle)
+        #expect(selectedDates.map(\.day) == [15] && selectedDates.first?.month == Calendar.current.component(.month, from: Date()))
+        backend.tap(tappable.handle)
+        #expect(selectedDates.isEmpty)
 
         let renameBtn = try #require(
             backend.widgets.values.first { $0.descriptor.kind == .button && $0.descriptor.properties.title == "Rename" }

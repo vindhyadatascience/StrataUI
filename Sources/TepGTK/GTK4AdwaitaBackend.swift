@@ -209,6 +209,9 @@ public enum GTK4StyleRenderer {
         }
         if !transformParts.isEmpty {
             declarations.append("transform: \(transformParts.joined(separator: " "));")
+            if let anchor = properties.transformAnchor {
+                declarations.append("transform-origin: \(anchor.x * 100)% \(anchor.y * 100)%;")
+            }
         }
         if let blur = properties.blurRadius, blur > 0.01 {
             filterParts.append("blur(\(blur)px)")

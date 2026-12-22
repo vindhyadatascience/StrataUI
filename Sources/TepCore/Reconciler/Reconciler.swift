@@ -586,6 +586,12 @@ public final class Reconciler {
     ) -> WidgetHandle {
         var descriptor = descriptor
         node.environment.inheritedStyles.apply(to: &descriptor)
+        if descriptor.kind == .shape {
+            let own = descriptor.properties
+            if own.color == nil, own.gradientStops == nil, own.strokeColor == nil {
+                descriptor.properties.color = own.foregroundColor ?? .primary
+            }
+        }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
         let handle: WidgetHandle
@@ -805,6 +811,9 @@ public struct ModifierContext {
     public var rotationDegrees: Double?
     public var scaleX: Double?
     public var scaleY: Double?
+    public var transformAnchor: UnitPoint?
+    /// Set to clip to a circle or ellipse, which no corner radius describes.
+    public var clipShapeKind: String?
     public var isClipped: Bool?
     public var zIndex: Double?
     public var autocorrectionDisabled: Bool?
@@ -920,6 +929,8 @@ public struct ModifierContext {
         if let rotationDegrees { properties.rotationDegrees = rotationDegrees }
         if let scaleX { properties.scaleX = scaleX }
         if let scaleY { properties.scaleY = scaleY }
+        if let clipShapeKind { properties.shapeKind = clipShapeKind }
+        if let transformAnchor { properties.transformAnchor = transformAnchor }
         if let isClipped { properties.isClipped = isClipped }
         if let zIndex { properties.zIndex = zIndex }
         if let autocorrectionDisabled { properties.autocorrectionDisabled = autocorrectionDisabled }

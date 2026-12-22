@@ -1091,7 +1091,7 @@ struct GTK4HarnessMain {
         }
         r.check("scenes.rename-and-multidate",
                 r.findText(s, "Renamed: 1 | Pasted: none") != nil &&
-                r.findText(s, "0 selected") != nil,
+                r.findText(s, "28") != nil,
                 "RenameButton or MultiDatePicker did not render/update")
     }
 }

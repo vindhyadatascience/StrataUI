@@ -1339,7 +1339,7 @@ public sealed partial class TepWinUIRenderer
                     }
                 }
                 var transformed = node.RotationDegrees is not null || node.ScaleX is not null || node.ScaleY is not null || node.OffsetX is not null || node.OffsetY is not null;
-                SetOptional(fe, UIElement.RenderTransformOriginProperty, transformed ? new Point(0.5, 0.5) : null);
+                SetOptional(fe, UIElement.RenderTransformOriginProperty, transformed ? new Point(node.AnchorX ?? 0.5, node.AnchorY ?? 0.5) : null);
                 SetOptional(fe, UIElement.RenderTransformProperty, !transformed ? null : new CompositeTransform
                 {
                     Rotation = node.RotationDegrees ?? 0,
