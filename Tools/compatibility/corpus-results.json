@@ -1,6 +1,6 @@
 {
  "date": "2026-12-22",
- "commit": "37af18c",
+ "commit": "14acaf4",
  "apps": [
   {
    "name": "ComposingCustomLayouts (Apple)",
@@ -27,12 +27,36 @@
    "found": true,
    "files": 21,
    "tried": 21,
-   "clean": 20,
-   "errors": 1,
+   "clean": 18,
+   "errors": 7,
    "absent": [],
    "messages": [
     [
      "cannot find 'ContinueButtonStyle' in scope",
+     1
+    ],
+    [
+     "cannot find 'categories' in scope",
+     1
+    ],
+    [
+     "cannot find '$navigationModel' in scope",
+     1
+    ],
+    [
+     "cannot find '$showExperiencePicker' in scope",
+     1
+    ],
+    [
+     "value of type 'Int' has no member 'localizedName'",
+     1
+    ],
+    [
+     "generic parameter 'SelectionValue' could not be inferred",
+     1
+    ],
+    [
+     "cannot convert value of type 'CGSize' to expected argument type 'CGFloat'",
      1
     ]
    ]
@@ -42,14 +66,58 @@
    "found": true,
    "files": 22,
    "tried": 21,
-   "clean": 20,
-   "errors": 1,
+   "clean": 18,
+   "errors": 14,
    "absent": [
     "AppKit"
    ],
    "messages": [
     [
-     "instance method 'fileExporter(isPresented:document:contentType:defaultFilename:onCompletion:)' requires that 'Store' conform to 'FileDocument'",
+     "cannot find '$garden' in scope",
+     2
+    ],
+    [
+     "cannot find type 'NSItemProvider' in scope",
+     2
+    ],
+    [
+     "cannot find '$selection' in scope",
+     1
+    ],
+    [
+     "cannot find 'NSItemProvider' in scope",
+     1
+    ],
+    [
+     "'nil' requires a contextual type",
+     1
+    ],
+    [
+     "cannot find 'TableRow' in scope",
+     1
+    ],
+    [
+     "incorrect argument labels in call (have 'selection:sortOrder:_:rows:', expected '_:selection:sortOrder:columnCustomization:visibleRange:defaultWindowSize:columns:')",
+     1
+    ],
+    [
+     "cannot convert value of type 'Binding<[KeyPathComparator<Plant>]>' to expected argument type 'Binding<[TableSortDescriptor<RowValue>]>'",
+     1
+    ],
+    [
+     "trailing closure passed to parameter of type '[RowValue]' that does not accept a closure",
+     1
+    ],
+    [
+     "extra arguments at positions #3, #4 in call",
+     1
+    ],
+    [
+     "value of type 'ModifierView<ToolbarModifierView<SearchableModifierView<FocusedValueModifierView<FocusedValueModifierView<Group<ConditionalView<some View, PlantGallery>>, Binding<Garden>>, Binding<Set<Plant.ID>>>>, TupleView<DisplayModePicker, Button<Label<Text, Image>>>>>' (aka 'ModifierView<ToolbarModifierView<SearchableModifierView<FocusedValueModifierView<FocusedValueModifierView<Group<ConditionalView<some View, PlantGallery>>, Binding<Garden>>, Binding<Set<UUID>>>>, TupleView<DisplayModePicker, Button<Label<Text, Image>>>>>') has no member 'navigationSubtitle'",
+     1
+    ],
+    [
+     "from a file left out",
      1
     ]
    ]
@@ -69,8 +137,8 @@
    "found": true,
    "files": 30,
    "tried": 27,
-   "clean": 24,
-   "errors": 14,
+   "clean": 19,
+   "errors": 67,
    "absent": [
     "CoreLocation",
     "AuthenticationServices"
@@ -78,7 +146,15 @@
    "messages": [
     [
      "from a file left out",
-     10
+     30
+    ],
+    [
+     "cannot find type 'Product' in scope",
+     11
+    ],
+    [
+     "cannot find 'Product' in scope",
+     3
     ],
     [
      "generic parameter 'Key' could not be inferred",
@@ -87,6 +163,34 @@
     [
      "generic parameter 'Value' could not be inferred",
      2
+    ],
+    [
+     "type 'Transaction' has no member 'currentEntitlement'",
+     2
+    ],
+    [
+     "cannot infer contextual base in reference to member 'subscribed'",
+     2
+    ],
+    [
+     "cannot infer contextual base in reference to member 'inGracePeriod'",
+     2
+    ],
+    [
+     "type 'Order' does not conform to protocol 'Equatable'",
+     1
+    ],
+    [
+     "cannot find type 'VerificationResult' in scope",
+     1
+    ],
+    [
+     "cannot find type 'Storefront' in scope",
+     1
+    ],
+    [
+     "type 'Transaction' has no member 'updates'",
+     1
     ]
    ]
   },
@@ -95,8 +199,8 @@
    "found": true,
    "files": 45,
    "tried": 36,
-   "clean": 34,
-   "errors": 4,
+   "clean": 9,
+   "errors": 244,
    "absent": [
     "RealityKit",
     "GroupActivities",
@@ -109,11 +213,51 @@
    "messages": [
     [
      "from a file left out",
-     3
+     79
+    ],
+    [
+     "missing argument for parameter '_$faults' in call",
+     43
+    ],
+    [
+     "extra arguments at positions #1, #2, #3 in call",
+     34
     ],
     [
      "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
-     1
+     21
+    ],
+    [
+     "extra arguments at positions #1, #2 in call",
+     9
+    ],
+    [
+     "cannot find type 'PrimitiveButtonStyle' in scope",
+     6
+    ],
+    [
+     "cannot infer contextual base in reference to member 'fault'",
+     5
+    ],
+    [
+     "cannot find type 'CustomHoverEffect' in scope",
+     4
+    ],
+    [
+     "cannot convert value of type 'KeyPath<Person, Value>' to expected argument type 'ReferenceWritableKeyPath<Person, _$PersistedValue<Target>>'",
+     3
+    ],
+    [
+     "cannot find type 'Content' in scope",
+     3
+    ],
+    [
+     "cannot find type 'AVPlayerViewController' in scope",
+     3
+    ],
+    [
+     "cannot find type 'Configuration' in scope",
+     2
     ]
    ]
   },
@@ -122,8 +266,8 @@
    "found": true,
    "files": 37,
    "tried": 31,
-   "clean": 29,
-   "errors": 4,
+   "clean": 3,
+   "errors": 109,
    "absent": [
     "MapKit",
     "CoreLocation"
@@ -131,11 +275,51 @@
    "messages": [
     [
      "from a file left out",
-     2
+     64
     ],
     [
      "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
-     2
+     24
+    ],
+    [
+     "type 'LocalizedStringResource' has no member 'LandmarkCollectionData'",
+     9
+    ],
+    [
+     "cannot find 'LocalizedStringResource' in scope",
+     4
+    ],
+    [
+     "cannot find type 'LocalizedStringResource' in scope",
+     1
+    ],
+    [
+     "type 'LocalizedStringResource' has no member 'LandmarkData'",
+     1
+    ],
+    [
+     "value of type 'Measurement<UnitLength>' has no member 'formatted'",
+     1
+    ],
+    [
+     "function declares an opaque return type, but has no return statements in its body from which to infer an underlying type [#OpaqueTypeInference]",
+     1
+    ],
+    [
+     "cannot find 'deleteButtonPlacement' in scope",
+     1
+    ],
+    [
+     "cannot find 'editButtonPlacement' in scope",
+     1
+    ],
+    [
+     "generic parameter 'P' could not be inferred",
+     1
+    ],
+    [
+     "cannot convert value of type 'P?' to expected argument type 'LandmarkCollection'",
+     1
     ]
    ]
   },
@@ -164,12 +348,12 @@
    "found": true,
    "files": 32,
    "tried": 28,
-   "clean": 27,
-   "errors": 5,
+   "clean": 10,
+   "errors": 80,
    "absent": [
     "UserNotifications",
-    "FirebaseMessaging",
     "FirebaseCore",
+    "FirebaseMessaging",
     "MapKit",
     "CoreLocation",
     "UIKit"
@@ -177,18 +361,46 @@
    "messages": [
     [
      "from a file left out",
-     2
+     54
     ],
     [
-     "generic parameter 'C' could not be inferred",
-     1
+     "cannot call value of non-function type 'Binding<Subject>'",
+     7
+    ],
+    [
+     "referencing subscript 'subscript(dynamicMember:)' requires wrapper 'ObservedObjectWrapper<ProductsFetcher>'",
+     5
     ],
     [
      "cannot infer key path type from context; consider explicitly specifying a root type",
-     1
+     3
+    ],
+    [
+     "generic parameter 'C' could not be inferred",
+     2
+    ],
+    [
+     "cannot infer type of closure parameter 'item' without a type annotation",
+     2
+    ],
+    [
+     "referencing subscript 'subscript(dynamicMember:)' requires wrapper 'ObservedObjectWrapper<NavigationRouter>'",
+     2
+    ],
+    [
+     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
+     2
     ],
     [
      "initializer 'init(_:)' requires that 'Binding<Subject>' conform to 'StringProtocol'",
+     1
+    ],
+    [
+     "cannot convert value of type 'Binding<Subject>' to expected argument type 'Int'",
+     1
+    ],
+    [
+     "cannot convert value of type 'Binding<Subject>' to expected argument type 'LocalizedStringKey'",
      1
     ]
    ]
@@ -198,18 +410,30 @@
    "found": true,
    "files": 19,
    "tried": 18,
-   "clean": 17,
-   "errors": 3,
+   "clean": 13,
+   "errors": 8,
    "absent": [
     "UIKit"
    ],
    "messages": [
+    [
+     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
+     3
+    ],
     [
      "type 'Color' has no member 'searchBox'",
      2
     ],
     [
      "from a file left out",
+     1
+    ],
+    [
+     "type '(Color) -> (S) -> ModifierView<Color>' cannot conform to 'ShapeStyle' [#ProtocolTypeNonConformance]",
+     1
+    ],
+    [
+     "generic parameter 'S' could not be inferred",
      1
     ]
    ]
@@ -219,8 +443,8 @@
    "found": true,
    "files": 47,
    "tried": 26,
-   "clean": 25,
-   "errors": 9,
+   "clean": 7,
+   "errors": 132,
    "absent": [
     "FirebaseFirestore",
     "UIKit",
@@ -237,18 +461,46 @@
    "messages": [
     [
      "from a file left out",
-     6
+     105
+    ],
+    [
+     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
+     10
     ],
     [
      "generic parameter 'C' could not be inferred",
-     1
+     3
     ],
     [
      "initializer 'init(_:)' requires that 'Binding<Subject>' conform to 'StringProtocol'",
-     1
+     3
+    ],
+    [
+     "cannot infer key path type from context; consider explicitly specifying a root type",
+     3
     ],
     [
      "instance method 'tag' requires that 'Binding<Subject>' conform to 'Hashable'",
+     2
+    ],
+    [
+     "cannot infer contextual base in reference to member 'basicGreen'",
+     2
+    ],
+    [
+     "cannot infer type of closure parameter '$0' without a type annotation",
+     1
+    ],
+    [
+     "contextual closure type '@MainActor @Sendable (V) -> Void' expects 1 argument, but 2 were used in closure body",
+     1
+    ],
+    [
+     "cannot infer type of closure parameter 'alert' without a type annotation",
+     1
+    ],
+    [
+     "trailing closure passed to parameter of type 'Visibility' that does not accept a closure",
      1
     ]
    ]
@@ -258,8 +510,8 @@
    "found": true,
    "files": 143,
    "tried": 138,
-   "clean": 137,
-   "errors": 1,
+   "clean": 128,
+   "errors": 23,
    "absent": [
     "TipKit",
     "UIKit",
@@ -268,7 +520,31 @@
    ],
    "messages": [
     [
+     "from a file left out",
+     10
+    ],
+    [
+     "cannot infer key path type from context; consider explicitly specifying a root type",
+     4
+    ],
+    [
+     "initializer 'init(_:)' requires that 'any SessionControllerProtocol' be a class type",
+     3
+    ],
+    [
+     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type '(any SessionControllerProtocol).Type'",
+     3
+    ],
+    [
      "'init(format:_:)' has been renamed to 'init(block:)': Predicate strings and key-value coding are not supported in swift-corelibs-foundation. Use a closure instead if possible.",
+     1
+    ],
+    [
+     "generic parameter 'Value' could not be inferred",
+     1
+    ],
+    [
+     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type 'Value.Type'",
      1
     ]
    ]

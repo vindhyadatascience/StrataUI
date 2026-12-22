@@ -48,7 +48,7 @@ Modifiers that TepUI accepts but ignores say so once in the console of a debug b
 
 ## Do existing apps compile?
 
-Unchanged source of 14 sample and open-source apps, compiled on Linux on 2026-12-22 (commit 37af18c): **5 of 14 compile completely**, and 385 of 448 files have no errors. Compiling says nothing about how an app looks or behaves.
+Unchanged source of 14 sample and open-source apps, compiled on Linux on 2026-12-22 (commit 14acaf4): **5 of 14 compile completely**, and 277 of 448 files have no errors. Compiling says nothing about how an app looks or behaves.
 
 Files that import something TepUI has no replacement for are left out, and count as not compiling.
 
@@ -56,18 +56,18 @@ Files that import something TepUI has no replacement for are left out, and count
 | --- | ---: | --- |
 | ComposingCustomLayouts (Apple) | 12 of 12 |  |
 | FocusCookbook (Apple) | 20 of 20 |  |
-| NavigationCookbook (Apple) | 20 of 21 |  |
-| BuildingAGreatMacApp / GardenApp (Apple) | 20 of 22 | `AppKit` |
+| NavigationCookbook (Apple) | 18 of 21 |  |
+| BuildingAGreatMacApp / GardenApp (Apple) | 18 of 22 | `AppKit` |
 | ManagingModelData (Apple) | 8 of 8 |  |
-| FoodTruckKit (Apple) | 24 of 30 | `CoreLocation`, `AuthenticationServices` |
-| DestinationVideo (Apple) | 34 of 45 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio`, `UIKit`, `AppKit`, `CoreMedia` |
-| Landmarks Liquid Glass (Apple) | 29 of 37 | `MapKit`, `CoreLocation` |
+| FoodTruckKit (Apple) | 19 of 30 | `CoreLocation`, `AuthenticationServices` |
+| DestinationVideo (Apple) | 9 of 45 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio`, `UIKit`, `AppKit`, `CoreMedia` |
+| Landmarks Liquid Glass (Apple) | 3 of 37 | `MapKit`, `CoreLocation` |
 | TodoListMVVM (SwiftfulThinking) | 7 of 7 |  |
 | HackerNews (matteom) | 5 of 5 |  |
-| NavMultiplatform (tunds) | 27 of 32 | `UserNotifications`, `FirebaseMessaging`, `FirebaseCore`, `MapKit`, `CoreLocation`, `UIKit` |
-| GithubUsers (meetAhmed) | 17 of 19 | `UIKit` |
-| Basic-Car-Maintenance (mikaelacaron) | 25 of 47 | `FirebaseFirestore`, `UIKit`, `TipKit`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore` … |
-| NativeAppTemplate-Free-iOS | 137 of 143 | `TipKit`, `UIKit`, `Security`, `Network` |
+| NavMultiplatform (tunds) | 10 of 32 | `UserNotifications`, `FirebaseCore`, `FirebaseMessaging`, `MapKit`, `CoreLocation`, `UIKit` |
+| GithubUsers (meetAhmed) | 13 of 19 | `UIKit` |
+| Basic-Car-Maintenance (mikaelacaron) | 7 of 47 | `FirebaseFirestore`, `UIKit`, `TipKit`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore` … |
+| NativeAppTemplate-Free-iOS | 128 of 143 | `TipKit`, `UIKit`, `Security`, `Network` |
 
 ## Everything
 

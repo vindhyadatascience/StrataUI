@@ -161,12 +161,13 @@ def compile_app(app, folder, binaries):
         "Swift", "Foundation", "FoundationNetworking", "Observation", "Dispatch", "_Concurrency", "Synchronization", "RegexBuilder"}
     imports = {f: set(re.findall(r"^\s*(?:@\w+\s+)*import\s+(?:(?:struct|class|enum|func|protocol|typealias|let|var) )?(\w+)", f.read_text(errors="replace"), re.M))
                for f in files}
-    own = re.sub(r"\W", "", app["id"])
+    own = app.get("module") or re.sub(r"\W", "", app["id"])
     used = [f for f in files if imports[f] <= modules]
     absent = collections.Counter(m for f in files for m in imports[f] - modules)
     left_out = "\n".join(f.read_text(errors="replace") for f in files if f not in used)
     plugin = next(p for p in (binaries / "TepPreviewMacros-tool", binaries / "TepPreviewMacros") if p.exists())
-    command = ["swiftc", "-typecheck", "-parse-as-library", "-swift-version", "5", "-module-name", own, "-diagnostic-style", "llvm",
+    # Without -continue-building-after-errors, files in batches after the first failure go unchecked and look clean.
+    command = ["swiftc", "-typecheck", "-continue-building-after-errors", "-parse-as-library", "-swift-version", "5", "-module-name", own, "-diagnostic-style", "llvm",
                "-I", str(binaries), "-I", str(binaries / "Modules"), "-I", str(ROOT / "Sources/CTepRuntimeShims/include"),
                "-I", str(ROOT / "Sources/CGTK4Adwaita"), "-load-plugin-executable", f"{plugin}#TepPreviewMacros"]
     # As docs/GettingStarted.md says, for files that import only Foundation.

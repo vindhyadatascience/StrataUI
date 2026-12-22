@@ -133,7 +133,7 @@
       "notes": "Real open-source App Store app exercising localized Text(..., comment:), TextField(text:prompt:label:), Form/Picker, and Firebase/WidgetKit boundaries."
     },
     {
-      "id": "community-native-app-template",
+      "id": "community-native-app-template", "module": "NativeAppTemplate",
       "name": "NativeAppTemplate-Free-iOS",
       "tier": "B-Community",
       "source_type": "git",
