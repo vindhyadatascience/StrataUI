@@ -92,6 +92,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_scrollto_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_sidebar_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_vector_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -102,6 +104,7 @@ public static class Scenarios
         ["grid"] = new Scenario("grid", tepui_demo_create_winui_grid_session, CheckGridAsync),
         ["search"] = new Scenario("search", tepui_demo_create_winui_search_session, CheckSearchAsync),
         ["sidebar"] = new Scenario("sidebar", tepui_demo_create_winui_sidebar_session, CheckSidebarAsync),
+        ["vector"] = new Scenario("vector", () => { WriteStyledVector(); return tepui_demo_create_winui_vector_session(); }, CheckVectorAsync),
         ["split"] = new Scenario("split", tepui_demo_create_winui_split_session, CheckSplitAsync),
         ["navigation"] = new Scenario("navigation", tepui_demo_create_winui_navigation_session, CheckNavigationAsync),
         ["theme"] = new Scenario("theme", tepui_demo_create_winui_theme_session, CheckThemeAsync),
@@ -133,6 +136,35 @@ public static class Scenarios
         All.TryGetValue(name, out var s)
             ? s
             : throw new ArgumentException($"Unknown scenario '{name}'. Known: {string.Join(", ", All.Keys)}");
+
+    /// <summary>Assets/tepui-styled.svg: a green picture whose color is in a style sheet.</summary>
+    private static void WriteStyledVector()
+    {
+        var dir = Path.Combine(AppContext.BaseDirectory, "Assets");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "tepui-styled.svg"),
+            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 60"><style type="text/css">.st0{fill:#20C040;}</style><rect class="st0" width="80" height="60"/></svg>""");
+    }
+
+    private static async Task CheckVectorAsync(HarnessContext ctx)
+    {
+        // styles.svg-style-sheet: shapes colored by class are drawn in their colors, not in black.
+        var image = ctx.Find<Microsoft.UI.Xaml.Controls.Image>(_ => true);
+        if (image is null) { ctx.Expect(false, "styles.svg-style-sheet: no image"); return; }
+        byte[] pixels = Array.Empty<byte>();
+        for (var attempt = 0; attempt < 20; attempt++) // the picture is decoded in the background
+        {
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await bitmap.RenderAsync(image);
+            pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+            var middle = (bitmap.PixelHeight / 2 * bitmap.PixelWidth + bitmap.PixelWidth / 2) * 4;
+            pixels = pixels.Length >= middle + 4 ? pixels[middle..(middle + 4)] : Array.Empty<byte>();
+            if (pixels.Length == 4 && pixels[3] == 255) break;
+            await Task.Delay(100);
+        }
+        ctx.Expect(pixels is [> 50 and < 80, > 180 and < 205, > 20 and < 45, 255],
+            $"styles.svg-style-sheet: the picture should be green (BGRA {string.Join(",", pixels)})");
+    }
 
     /// <summary>TepSidebarFooterDemoView: a sidebar of label rows with buttons below them.</summary>
     private static async Task CheckSidebarAsync(HarnessContext ctx)
@@ -1753,6 +1785,13 @@ public static class Scenarios
         var save = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Save draft");
         ctx.Expect(save is { BorderThickness.Left: > 0 } && ctx.BoundsOf(save).Width < 200 && Math.Abs(ctx.BoundsOf(save).Left - edges.Left - 16) <= 1,
             "containers.form: a button should stay a bordered button at the leading edge");
+        // containers.section-footer: a footer is a small, secondary note, level with the rows.
+        var note = ctx.TextBlockWith("Drafts stay on this device.");
+        var owner = ctx.TextBlockWith("Owner");
+        ctx.Expect(note is not null && owner is not null && note.FontSize < owner.FontSize &&
+            note.Foreground is SolidColorBrush noteBrush && owner.Foreground is SolidColorBrush rowBrush && noteBrush.Color != rowBrush.Color &&
+            Math.Abs(ctx.BoundsOf(note).Left - edges.Left - 16) <= 1,
+            $"containers.section-footer: the footer should be smaller and dimmer than the rows, and level with them (size {note?.FontSize}, rows {owner?.FontSize})");
         // An update lays the rows out again: their insets must not add up.
         await ctx.InvokeButtonAsync("Save draft");
         await ctx.InvokeButtonAsync("Save draft");

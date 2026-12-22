@@ -809,6 +809,16 @@ private struct TepSplitDetailDemoView: View {
     }
 }
 
+/// Vector artwork whose colors are in a style sheet, as Illustrator exports it.
+@_cdecl("tepui_demo_create_winui_vector_session")
+public func tepui_demo_create_winui_vector_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            Image("tepui-styled").resizable().frame(width: 80, height: 60)
+        }
+    } ?? 0
+}
+
 /// A desktop sidebar: a plain list of places, and buttons kept below it.
 public struct TepSidebarFooterDemoView: View {
     @State private var selection: String? = "Inbox"
@@ -2292,7 +2302,7 @@ public struct TepFormDemoView: View {
 
     public var body: some View {
         Form {
-            Section("Details") {
+            Section {
                 TextField("Name", text: $name)
                 HStack {
                     Text("Owner")
@@ -2300,6 +2310,10 @@ public struct TepFormDemoView: View {
                     Text("Nobody")
                 }
                 Button("Save draft") { saves += 1 }
+            } header: {
+                Text("Details")
+            } footer: {
+                Text("Drafts stay on this device.")
             }
             Section("History") {
                 ForEach(0..<40, id: \.self) { index in

@@ -94,4 +94,14 @@ extension ViewNode {
         while let current = cursor, current.widgetHandle == nil { cursor = current.parent }
         return cursor
     }
+
+    /// Whether a `List` or `Form` holds this node, at any depth.
+    var isInListOrForm: Bool {
+        var cursor = parent
+        while let current = cursor {
+            if let kind = current.lastDescriptor?.kind, kind == .list || kind == .form { return true }
+            cursor = current.parent
+        }
+        return false
+    }
 }
