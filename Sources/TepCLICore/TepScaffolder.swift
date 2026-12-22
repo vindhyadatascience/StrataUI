@@ -8,13 +8,16 @@ public struct TepInitOptions: Equatable, Sendable {
     public let bundleID: String
     public let tepuiLocalPath: String?
     public let force: Bool
+    /// The `myapp` of links such as `myapp://…` that open the app.
+    public let urlScheme: String?
 
     public init(
         appName: String,
         outputDirectory: String? = nil,
         bundleID: String? = nil,
         tepuiLocalPath: String? = nil,
-        force: Bool = false
+        force: Bool = false,
+        urlScheme: String? = nil
     ) {
         let sanitized = Self.sanitizeIdentifier(appName)
         self.appName = sanitized
@@ -22,6 +25,7 @@ public struct TepInitOptions: Equatable, Sendable {
         self.bundleID = bundleID ?? "dev.tepui.\(sanitized.lowercased())"
         self.tepuiLocalPath = tepuiLocalPath
         self.force = force
+        self.urlScheme = urlScheme
     }
 
     public static func sanitizeIdentifier(_ raw: String) -> String {
@@ -313,7 +317,8 @@ public enum TepScaffolder {
             TepPackageFileWrite(path: "\(root)/AGENTS.md", contents: agentsMD),
             TepPackageFileWrite(path: "\(root)/.gitignore", contents: ".DS_Store\n.build/\ndist/\n"),
         ] + TepAndroidProject.files(
-            name: name, product: "\(name)Bridge", bundleID: options.bundleID, root: root, tepuiPath: options.tepuiLocalPath
+            name: name, product: "\(name)Bridge", bundleID: options.bundleID, root: root, tepuiPath: options.tepuiLocalPath,
+            urlScheme: options.urlScheme
         )
     }
 

@@ -466,6 +466,11 @@ class TepJniBridge(
         store.applyMutationBatchJson(diffJson)
     }
 
+    /** Hands a link that opened the app to `.onOpenURL`. [TepActivity] does this by itself. */
+    fun openURL(url: String) {
+        sendEvent(JSONObject().put("type", "openURL").put("handle", 0).put("textValue", url))
+    }
+
     fun destroy() {
         if (isDestroyed) return
         isDestroyed = true

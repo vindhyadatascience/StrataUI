@@ -569,6 +569,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         /// The answer to the `requestFiles` whose id is in `handle`: `files`, an error in
         /// `textValue`, or neither when the person cancelled.
         case filesChosen
+        /// A link that opened the app, in `textValue`, for `.onOpenURL`.
+        case openURL
     }
 
     public let type: EventType
@@ -652,6 +654,10 @@ public extension ComposeBackend {
         switch event.type {
         case .filesChosen:
             fileDialogs?.answer(event.handle, files: event.files, error: event.textValue)
+        case .openURL:
+            if let url = event.textValue.flatMap({ URL(string: $0) }) {
+                TepPlatformIncomingURLCenter.shared.deliver(url)
+            }
         case .click:
             dispatchClick(handle: handle)
         case .boolChanged:

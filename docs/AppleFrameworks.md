@@ -236,7 +236,7 @@ Colors, images, fonts, paths, the clipboard and haptics have stand-ins that come
 | `UIImagePickerController` | `PhotosPicker` |
 | `SFSafariViewController` | `Link` or `@Environment(\.openURL)` |
 | `MFMailComposeViewController` | a `mailto:` link |
-| `UIApplicationDelegate` | `App.init` for work at launch, `scenePhase` for coming and going, `.onOpenURL` for links (Linux only so far) |
+| `UIApplicationDelegate` | `App.init` for work at launch, `scenePhase` for coming and going, `.onOpenURL` for links (not on Windows yet) |
 | `UIViewRepresentable`, `NSViewRepresentable` | rebuild it in SwiftUI if you can, with `Canvas` for custom drawing |
 
 `TepNativeViewRepresentable` can show your own Compose or WinUI control. The control isn't told anything by the Swift
@@ -301,9 +301,13 @@ Signing in through the browser works on every platform, for your own accounts as
 3. Receive it in `.onOpenURL` and swap the code for a session on your server. Use PKCE, so a code caught by another app
    is worthless.
 
-**Step 3 works on Apple platforms and Linux only.** TepUI doesn't pass incoming links to the app on Android and Windows
-yet (`strata-dtu`). Until it does, have the page show a short code to type in, or receive the link in your own Android
-activity or Windows host and hand it to `TepPlatformIncomingURLCenter.shared.deliver(_:)` on the UI thread.
+Tell each system which links are yours. For `myapp://…`:
+
+| Platform | How |
+| --- | --- |
+| Android | `tepui init` or `tepui add android` with `--url-scheme myapp`, or add the [intent filter](Packaging.md#links-that-open-the-app) yourself |
+| macOS, Linux | `tepui package --url-scheme myapp`; in an Xcode project, add it under URL Types |
+| Windows | **not yet** (`strata-8ke`): have the page show a short code to type in |
 
 ### Tips
 

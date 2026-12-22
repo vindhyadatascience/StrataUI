@@ -12,6 +12,7 @@ public struct ContentView: View {
     @State private var imports = false
     @State private var file = "none"
     @State private var pasted = "nothing"
+    @State private var links = ""
     @SceneStorage("scene") private var scene = 0
     @AppStorage("setting") private var setting = 0
     @AppStorage("group", store: UserDefaults(suiteName: "group.device.test")) private var group = 0
@@ -26,6 +27,7 @@ public struct ContentView: View {
             ScrollView {
                 VStack(spacing: 8) {
                     Text(verbatim: "taps \(taps)")
+                    Text(verbatim: "links\(links)")
                     Text(verbatim: "saved \(scene) \(setting) \(group) \(UserDefaults.standard.integer(forKey: "direct"))")
                     Text(verbatim: "scheme \(scheme == .dark ? "dark" : "light")")
                     Text(verbatim: "task \(task)")
@@ -66,6 +68,7 @@ public struct ContentView: View {
             try? await Task.sleep(for: .milliseconds(200))
             task = await Task.detached { "done" }.value
         }
+        .onOpenURL { links += " \($0.absoluteString)" }
         .onChange(of: phase) { _, new in phases += " \(new)" }
     }
 }

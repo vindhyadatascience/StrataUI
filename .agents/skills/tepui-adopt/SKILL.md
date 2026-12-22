@@ -195,7 +195,7 @@ TepUI provides SwiftUI, not the rest of Apple's SDK. For each framework, take th
 | --- | --- |
 | CoreLocation | 4, and own `Coordinate` type in models. Android `LocationManager`, Windows `Windows.Devices.Geolocation`, Linux GeoClue |
 | MapKit | Map behind `#if canImport(MapKit)`; elsewhere a `Link` to a map page, or a web map in `TepWebKit` |
-| AuthenticationServices | 4. Browser sign-in through `openURL` and `.onOpenURL` (**TepUI passes incoming links on only on Linux so far**, not Android or Windows) |
+| AuthenticationServices | 4. Browser sign-in through `openURL` and `.onOpenURL` with `--url-scheme` for `tepui init`, `add android` and `package` (**not on Windows yet**) |
 | Security, LocalAuthentication | 4 |
 | UserNotifications | 4. Android `NotificationManager`, Windows `AppNotificationManager`, Linux `GNotification`; push has no Linux counterpart |
 | StoreKit purchases | 4. Google Play Billing, `Windows.Services.Store`; none on Linux. `requestReview` has a stand-in |

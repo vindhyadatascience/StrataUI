@@ -66,6 +66,11 @@ def expect(what, text):
 
 def tap(text):
     node = find(text)
+    for _ in range(2):  # It may be below the edge of a small screen.
+        if node is None:
+            width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+            shell(f"input swipe {width // 2} {height * 7 // 10} {width // 2} {height * 3 // 10} 300")
+            node = find(text, seconds=5)
     if node is None:
         raise RuntimeError(f"nothing to tap called {text!r}")
     left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
@@ -80,6 +85,11 @@ def start():
     shell(f"monkey --pct-syskeys 0 -p {PACKAGE} -c android.intent.category.LAUNCHER 1")
 
 
+def follow(link):
+    """What a browser does with a link that isn't a web page."""
+    shell(f"am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '{link}'")
+
+
 def pid():
     return shell(f"pidof {PACKAGE}", check=False).strip()
 
@@ -91,6 +101,8 @@ def run():
     tap("Tap")
     tap("Tap")
     expect("a button changes @State", "taps 2")
+    follow("tepuitest://signed-in?code=1&state=2")
+    expect("a link reaches the running app", re.escape("links tepuitest://signed-in?code=1&state=2"))
     tap("Switch")
     expect("a toggle changes its binding", "switch true")
 
@@ -146,10 +158,6 @@ def run():
     back()
     expect("Back closes the sheet", "file from the app")
 
-    # Below the edge of a small screen.
-    width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
-    for _ in range(2):
-        shell(f"input swipe {width // 2} {height * 7 // 10} {width // 2} {height * 3 // 10} 300")
     tap("Next")
     expect("a link opens a list", "row 0")
     for _ in range(3):
@@ -177,7 +185,17 @@ def run():
     start()
     expect("settings outlive a forced stop", r"saved \d 2 2 2")
 
+    shell(f"am force-stop {PACKAGE}")
+    follow("tepuitest://cold")
+    expect("a link starts the app", "links tepuitest://cold")
+    # Android recreates the activity for a new language, which isn't in its configChanges.
+    shell(f"cmd locale set-app-locales {PACKAGE} --locales fr-FR", check=False)
+    time.sleep(2)
+    expect("a link is delivered once", "links tepuitest://cold")
 
+
+if "mDreamingLockscreen=true" in shell("wm dismiss-keyguard; sleep 1; dumpsys window"):
+    sys.exit("The device is locked. Unlock it and keep it awake, then run this again.")
 rotation = shell("settings get system accelerometer_rotation; settings get system user_rotation").split()
 night = shell("cmd uimode night").split(":")[-1].strip()
 adb("uninstall", PACKAGE, check=False)

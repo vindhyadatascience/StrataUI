@@ -8,6 +8,27 @@ import Testing
 @MainActor
 struct TepAndroidBridgeTests {
 
+    @Test("Android: a link that opens the app reaches onOpenURL, also when it comes before the view")
+    func linkReachesOnOpenURL() throws {
+        struct Receiver: View {
+            @State private var links = ""
+            var body: some View { Text(verbatim: "links\(links)").onOpenURL { links += " \($0.absoluteString)" } }
+        }
+        TepPlatformIncomingURLCenter.shared.reset()
+        defer { TepPlatformIncomingURLCenter.shared.reset() }
+        TepPlatformIncomingURLCenter.shared.deliver(URL(string: "myapp://early")!)
+        let sessionID = TepAndroidSessionRegistry.shared.createSession { Receiver() }
+        defer { tepui_android_destroy_session(sessionID) }
+        let first = try #require(tepui_android_drain_batch(sessionID))
+        defer { tepui_android_string_free(first) }
+
+        let event = #"{"type": "openURL", "handle": 0, "textValue": "myapp://signed-in?code=1&state=2"}"#
+        let diff = try #require(event.withCString { tepui_android_dispatch_event(sessionID, $0) })
+        defer { tepui_android_string_free(diff) }
+        let text = String(cString: diff).replacingOccurrences(of: "\\/", with: "/")
+        #expect(text.contains("links myapp://early myapp://signed-in?code=1&state=2"))
+    }
+
     @Test("C-ABI single-hop dispatch handles click, toggle, text, slider, focus, and table selection")
     func fullCAbiJsonRoundTrip() throws {
         #expect(tepui_android_abi_version() == 1)
