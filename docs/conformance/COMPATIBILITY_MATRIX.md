@@ -48,7 +48,7 @@ Modifiers that TepUI accepts but ignores say so once in the console of a debug b
 
 ## Do existing apps compile?
 
-Unchanged source of 14 sample and open-source apps, compiled on Linux on 2026-12-22 (commit fb1c877): **5 of 14 compile completely**, and 281 of 448 files have no errors. Compiling says nothing about how an app looks or behaves.
+Unchanged source of 14 sample and open-source apps, compiled on Linux on 2026-12-22 (commit bc9c328): **5 of 14 compile completely**, and 284 of 448 files have no errors. Compiling says nothing about how an app looks or behaves.
 
 Files that import something TepUI has no replacement for are left out, and count as not compiling.
 
@@ -57,11 +57,11 @@ Files that import something TepUI has no replacement for are left out, and count
 | ComposingCustomLayouts (Apple) | 12 of 12 |  |
 | FocusCookbook (Apple) | 20 of 20 |  |
 | NavigationCookbook (Apple) | 19 of 21 |  |
-| BuildingAGreatMacApp / GardenApp (Apple) | 19 of 22 | `AppKit` |
+| BuildingAGreatMacApp / GardenApp (Apple) | 20 of 22 | `AppKit` |
 | ManagingModelData (Apple) | 8 of 8 |  |
 | FoodTruckKit (Apple) | 19 of 30 | `CoreLocation`, `AuthenticationServices` |
 | DestinationVideo (Apple) | 11 of 45 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio`, `AppKit`, `UIKit`, `CoreMedia` |
-| Landmarks Liquid Glass (Apple) | 3 of 37 | `MapKit`, `CoreLocation` |
+| Landmarks Liquid Glass (Apple) | 5 of 37 | `MapKit`, `CoreLocation` |
 | TodoListMVVM (SwiftfulThinking) | 7 of 7 |  |
 | HackerNews (matteom) | 5 of 5 |  |
 | NavMultiplatform (tunds) | 10 of 32 | `UserNotifications`, `FirebaseCore`, `FirebaseMessaging`, `MapKit`, `CoreLocation`, `UIKit` |

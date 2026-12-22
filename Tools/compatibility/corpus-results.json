@@ -1,6 +1,6 @@
 {
  "date": "2026-12-22",
- "commit": "fb1c877",
+ "commit": "bc9c328",
  "apps": [
   {
    "name": "ComposingCustomLayouts (Apple)",
@@ -62,27 +62,15 @@
    "found": true,
    "files": 22,
    "tried": 21,
-   "clean": 19,
-   "errors": 6,
+   "clean": 20,
+   "errors": 2,
    "absent": [
     "AppKit"
    ],
    "messages": [
     [
-     "cannot find type 'NSItemProvider' in scope",
-     2
-    ],
-    [
      "from a file left out",
      2
-    ],
-    [
-     "cannot find 'NSItemProvider' in scope",
-     1
-    ],
-    [
-     "'nil' requires a contextual type",
-     1
     ]
    ]
   },
@@ -164,7 +152,7 @@
    "files": 45,
    "tried": 36,
    "clean": 11,
-   "errors": 223,
+   "errors": 221,
    "absent": [
     "RealityKit",
     "GroupActivities",
@@ -230,8 +218,8 @@
    "found": true,
    "files": 37,
    "tried": 31,
-   "clean": 3,
-   "errors": 109,
+   "clean": 5,
+   "errors": 103,
    "absent": [
     "MapKit",
     "CoreLocation"
@@ -250,19 +238,7 @@
      9
     ],
     [
-     "cannot find 'LocalizedStringResource' in scope",
-     4
-    ],
-    [
-     "cannot find type 'LocalizedStringResource' in scope",
-     1
-    ],
-    [
      "type 'LocalizedStringResource' has no member 'LandmarkData'",
-     1
-    ],
-    [
-     "value of type 'Measurement<UnitLength>' has no member 'formatted'",
      1
     ],
     [
