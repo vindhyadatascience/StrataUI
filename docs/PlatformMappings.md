@@ -38,7 +38,7 @@ Every row below is verified against platform-neutral expectations in [docs/confo
 | `List` / `Form` / `Section` | M3 `Surface` / `Card` inset rows + `ListItem` headers/footers | Styled row `StackPanel` + Fluent Settings cards + section headers | `GtkListBox` (`.boxed-list` / `.navigation-sidebar`), `AdwClamp` `Form`, `AdwPreferencesGroup` `Section` |
 | `Table` | Header + sortable/selectable row table with keyboard arrow navigation | Header + virtualized scrolling row window, selection, sorting, column widths & column menu | `GtkBox` + horizontal `GtkSizeGroup` columns, sorting, selection, keyboard navigation & column visibility menu |
 | `DisclosureGroup` / `OutlineGroup` | Expandable M3 header + animated content tree | Full-width `Expander` / nested disclosure tree | `GtkExpander` (supports custom header widgets) |
-| `GroupBox` | M3 `ElevatedCard` / `OutlinedCard` with label | `Border` (`CardBackgroundFillColorDefaultBrush`) | `.card` `GtkBox` (`.tepui-group-box`) with `.heading` or custom label |
+| `GroupBox` | M3 `ElevatedCard` / `OutlinedCard` with label | `Border` (`CardBackgroundFillColorDefaultBrush`), as wide as its content or, when that fills, as its container | `.card` `GtkBox` (`.tepui-group-box`) with `.heading` or custom label |
 | `Spacer` / `GeometryReader` / `ViewThatFits` | `Spacer(Modifier.weight(1f))` + live `BoxWithConstraints` `viewportSize` sync | Flexible child of `TepStackLayoutPanel` + live resize `viewportSize` | `hexpand` / `vexpand` + `StackLayoutEngine` + `viewportSize` |
 | `HSplitView` / `VSplitView` | Weighted split `Row` / `Column` with divider | Side-by-side / stacked `Grid` with splitter | `GtkPaned` |
 

@@ -632,6 +632,7 @@ public struct ModifierContext {
     public var blurRadius: Double?
     public var glassEffect: Bool?
     public var sidebarWidth: Double?
+    public var listRowInsets: EdgeInsets?
     public var matchedGeometryID: String?
 
     public init() {}
@@ -720,6 +721,7 @@ public struct ModifierContext {
         if let blurRadius { properties.blurRadius = blurRadius }
         if let glassEffect { properties.glassEffect = glassEffect }
         if let sidebarWidth { properties.sidebarWidth = sidebarWidth }
+        if let listRowInsets { properties.listRowInsets = listRowInsets }
         if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
     }
 }

@@ -153,6 +153,7 @@ public sealed record TepWinUIWidgetNode(
     double? BlurRadius = null,
     bool GlassEffect = false,
     string? ColumnVisibility = null,
+    TepWinUIInsets? ListRowInsets = null,
     double? SidebarWidth = null,
     string? SplitColumns = null,
     double? ContentColumnWidth = null,
@@ -282,16 +283,15 @@ public sealed class TepWinUIStore
 
     private static TepWinUIWidgetNode ParseWidget(ulong handle, JsonElement el, IReadOnlyList<ulong> existingChildren)
     {
-        TepWinUIInsets? padding = null;
-        if (el.TryGetProperty("padding", out var padEl) && padEl.ValueKind == JsonValueKind.Object)
-        {
-            padding = new TepWinUIInsets(
-                GetDouble(padEl, "left") ?? 0,
-                GetDouble(padEl, "top") ?? 0,
-                GetDouble(padEl, "right") ?? 0,
-                GetDouble(padEl, "bottom") ?? 0
-            );
-        }
+        TepWinUIInsets? InsetsOf(string name) =>
+            el.TryGetProperty(name, out var insets) && insets.ValueKind == JsonValueKind.Object
+                ? new TepWinUIInsets(
+                    GetDouble(insets, "left") ?? 0,
+                    GetDouble(insets, "top") ?? 0,
+                    GetDouble(insets, "right") ?? 0,
+                    GetDouble(insets, "bottom") ?? 0)
+                : null;
+        var padding = InsetsOf("padding");
 
         IReadOnlyList<TepWinUIGradientStop>? gradientStops = null;
         if (el.TryGetProperty("gradientStops", out var stopsEl) && stopsEl.ValueKind == JsonValueKind.Array)
@@ -461,6 +461,7 @@ public sealed class TepWinUIStore
             GlassEffect: GetBool(el, "glassEffect") ?? false,
             ColumnVisibility: GetString(el, "columnVisibility"),
             SidebarWidth: GetDouble(el, "sidebarWidth"),
+            ListRowInsets: InsetsOf("listRowInsets"),
             SplitColumns: GetString(el, "splitColumns"),
             ContentColumnWidth: GetDouble(el, "contentColumnWidth"),
             StackSizedBy: GetString(el, "stackSizedBy"),

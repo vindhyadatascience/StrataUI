@@ -682,13 +682,52 @@ public enum TepRasterImageEncoder {
         appendBE32(crc32(typeAndPayload), to: &out)
     }
 
-    nonisolated private static func paethPredictor(_ a: Int, _ b: Int, _ c: Int) -> Int {
-        let p = a + b - c
-        let pa = abs(p - a)
-        let pb = abs(p - b)
-        let pc = abs(p - c)
-        if pa <= pb && pa <= pc { return a }
-        return pb <= pc ? b : c
+    /// Copies a row of pixels, dividing premultiplied colors by their alpha.
+    nonisolated private static func straightenRow(
+        _ row: UnsafePointer<UInt8>, width: Int, premultiplied: Bool, into out: UnsafeMutablePointer<UInt8>
+    ) {
+        memcpy(out, row, width * 4)
+        guard premultiplied else { return }
+        var i = 0
+        while i < width * 4 {
+            let alpha = Int(row[i + 3])
+            if alpha != 0, alpha != 255 {
+                let half = alpha / 2
+                out[i] = UInt8(min(255, (Int(row[i]) * 255 + half) / alpha))
+                out[i + 1] = UInt8(min(255, (Int(row[i + 1]) * 255 + half) / alpha))
+                out[i + 2] = UInt8(min(255, (Int(row[i + 2]) * 255 + half) / alpha))
+            }
+            i += 4
+        }
+    }
+
+    /// Writes a PNG scanline: its filter type (0 None, 1 Sub, 2 Up), then the filtered row.
+    nonisolated private static func filterRow(
+        _ row: UnsafePointer<UInt8>, above: UnsafePointer<UInt8>, count: Int, into line: UnsafeMutablePointer<UInt8>
+    ) {
+        // The size of a residual as a signed byte.
+        func size(_ residual: UInt8) -> Int { Int(min(residual, 0 &- residual)) }
+        var none = 0, sub = 0, up = 0
+        var i = 0
+        while i < count {
+            let value = row[i]
+            none &+= size(value)
+            sub &+= size(value &- (i >= 4 ? row[i - 4] : 0))
+            up &+= size(value &- above[i])
+            i += 1
+        }
+        let filter: UInt8 = up <= sub && up <= none ? 2 : sub <= none ? 1 : 0
+        line[0] = filter
+        let out = line + 1
+        i = 0
+        switch filter {
+        case 2:
+            while i < count { out[i] = row[i] &- above[i]; i += 1 }
+        case 1:
+            while i < count { out[i] = row[i] &- (i >= 4 ? row[i - 4] : 0); i += 1 }
+        default:
+            memcpy(out, row, count)
+        }
     }
 
     /// Encodes `width * height * 4` RGBA8888 bytes into a valid PNG `Data`.
@@ -704,67 +743,30 @@ public enum TepRasterImageEncoder {
         let expectedBytes = rowBytes * height
         guard rgba.count >= expectedBytes else { return nil }
 
-        // Build filtered scanlines: each row takes whichever standard filter (None, Sub, Up, Average,
-        // Paeth) leaves the smallest residuals, the usual heuristic, so flat fills compress well.
-        var raw = [UInt8]()
-        raw.reserveCapacity(height * (1 + rowBytes))
+        // Each row is a filter type and its filtered bytes. UI rasters are mostly rows equal to the
+        // one above, which are all zeros under the Up filter; other rows take whichever of None,
+        // Sub and Up leaves the smallest residuals.
+        let stride = rowBytes + 1
+        var raw = [UInt8](repeating: 0, count: height * stride)
         var prior = [UInt8](repeating: 0, count: rowBytes)
         var current = [UInt8](repeating: 0, count: rowBytes)
-        var candidates = [[UInt8]](repeating: [UInt8](repeating: 0, count: rowBytes), count: 4)
-        rgba.withUnsafeBytes { rawBuf in
-            guard let base = rawBuf.bindMemory(to: UInt8.self).baseAddress else { return }
-            for y in 0..<height {
-                let rowStart = y * rowBytes
-                if !premultiplied {
-                    for i in 0..<rowBytes { current[i] = base[rowStart + i] }
-                } else {
-                    for x in 0..<width {
-                        let idx = rowStart + x * 4
-                        let r = Int(base[idx])
-                        let g = Int(base[idx + 1])
-                        let b = Int(base[idx + 2])
-                        let a = Int(base[idx + 3])
-                        if a == 0 || a == 255 {
-                            current[x * 4] = UInt8(r)
-                            current[x * 4 + 1] = UInt8(g)
-                            current[x * 4 + 2] = UInt8(b)
-                        } else {
-                            let half = a / 2
-                            current[x * 4] = UInt8(min(255, (r * 255 + half) / a))
-                            current[x * 4 + 1] = UInt8(min(255, (g * 255 + half) / a))
-                            current[x * 4 + 2] = UInt8(min(255, (b * 255 + half) / a))
+        rgba.withUnsafeBytes { source in
+            raw.withUnsafeMutableBufferPointer { out in
+                for y in 0..<height {
+                    let row = source.baseAddress! + y * rowBytes
+                    let line = out.baseAddress! + y * stride
+                    if y > 0, memcmp(row, row - rowBytes, rowBytes) == 0 {
+                        line[0] = 2
+                        continue
+                    }
+                    current.withUnsafeMutableBufferPointer { current in
+                        prior.withUnsafeMutableBufferPointer { prior in
+                            straightenRow(row.assumingMemoryBound(to: UInt8.self), width: width, premultiplied: premultiplied, into: current.baseAddress!)
+                            filterRow(current.baseAddress!, above: prior.baseAddress!, count: rowBytes, into: line)
                         }
-                        current[x * 4 + 3] = UInt8(a)
                     }
+                    swap(&prior, &current)
                 }
-                var bestFilter = 0
-                var bestScore = Int.max
-                for filter in 0..<5 {
-                    var score = 0
-                    for i in 0..<rowBytes {
-                        let left = i >= 4 ? Int(current[i - 4]) : 0
-                        let up = Int(prior[i])
-                        let upLeft = i >= 4 ? Int(prior[i - 4]) : 0
-                        let predictor: Int
-                        switch filter {
-                        case 0: predictor = 0
-                        case 1: predictor = left
-                        case 2: predictor = up
-                        case 3: predictor = (left + up) / 2
-                        default: predictor = paethPredictor(left, up, upLeft)
-                        }
-                        let residual = UInt8(truncatingIfNeeded: Int(current[i]) - predictor)
-                        if filter > 0 { candidates[filter - 1][i] = residual }
-                        score += residual < 128 ? Int(residual) : 256 - Int(residual)
-                    }
-                    if score < bestScore {
-                        bestScore = score
-                        bestFilter = filter
-                    }
-                }
-                raw.append(UInt8(bestFilter))
-                raw.append(contentsOf: bestFilter == 0 ? current : candidates[bestFilter - 1])
-                swap(&prior, &current)
             }
         }
 

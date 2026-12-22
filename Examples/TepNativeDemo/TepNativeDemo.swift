@@ -1604,6 +1604,9 @@ public struct TepControlsDemoView: View {
                 GroupBox("Summary") {
                     Text("Grouped metrics")
                 }
+                GroupBox {
+                    Text("Full width").frame(maxWidth: .infinity, alignment: .leading)
+                }
 
                 HStack(spacing: 8) {
                     Button("Toggle Advanced") {
@@ -2191,6 +2194,15 @@ public struct TepLongListsDemoView: View {
                     }
                 }
                 List {
+                    Section("Short section") {
+                        Button("Button row") {}
+                        HStack {
+                            Text("Plain row")
+                            Spacer()
+                            Text("End")
+                        }
+                        Text("Inset row").listRowInsets(EdgeInsets(top: 0, leading: 40, bottom: 0, trailing: 0))
+                    }
                     ForEach(0..<50) { row in Text("Short row \(row)") }
                 }
             }

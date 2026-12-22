@@ -1326,9 +1326,8 @@ public extension View {
         return self
     }
 
-    func listRowInsets(_ insets: EdgeInsets?) -> Self {
-        _ = insets
-        return self
+    func listRowInsets(_ insets: EdgeInsets?) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.listRowInsets = insets }
     }
 
     func listRowBackground<V: View>(_ view: V?) -> Self {

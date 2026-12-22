@@ -138,8 +138,9 @@ public sealed partial class TepWinUIRenderer
             var height = leading.Height + SpacingOf(panel) - moved;
             moved = -heights.FitLeading(rows.Count, height);
             SetPlaceholderHeight(rows, leading);
-            if (Math.Abs(moved) < 0.5) return;
+            // Now, not with the next frame: the rows' positions may be read before that.
             panel.UpdateLayout();
+            if (Math.Abs(moved) < 0.5) return;
         }
         if (ScrollerAround(panel) is { } scroller) scroller.ChangeView(null, scroller.VerticalOffset + moved, null, disableAnimation: true);
     }

@@ -1399,6 +1399,15 @@ public static class Scenarios
         ctx.Expect(ctx.Find<HyperlinkButton>(_ => true) is not null, "controls.link: expected HyperlinkButton");
         ctx.Expect(ctx.Find<Expander>(_ => true) is not null, "controls.disclosure: expected Expander");
         ctx.ExpectText("Grouped metrics");
+        // controls.groupbox: a card hugs its content, or fills the width when its content does.
+        double CardWidth(string text)
+        {
+            DependencyObject? d = ctx.TextBlockWith(text);
+            while (d is not null and not Border { CornerRadius.TopLeft: 8 }) d = VisualTreeHelper.GetParent(d);
+            return (d as Border)?.ActualWidth ?? 0;
+        }
+        ctx.Expect(CardWidth("Full width") > 2 * CardWidth("Grouped metrics") && CardWidth("Grouped metrics") > 0,
+            $"controls.groupbox: expected a filling card, got {CardWidth("Full width"):0} beside a hugging {CardWidth("Grouped metrics"):0}");
 
         var disabledBtn = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Disabled Action");
         ctx.Expect(disabledBtn is { IsEnabled: false }, "controls.disabled: Disabled Action button should have IsEnabled == false");
@@ -1534,6 +1543,8 @@ public static class Scenarios
         {
             scroller.ChangeView(null, y, null, disableAnimation: true);
             await Task.Delay(350);
+            // Rows built for a jump can take longer on a busy machine.
+            for (var i = 0; i < 20 && Visible("List row ", scroller).Count + Visible("Stack row ", scroller).Count <= 4; i++) await Task.Delay(100);
         }
         // No gaps: consecutive rows from the top of the viewport to its bottom.
         void ExpectFilled(string prefix, ScrollViewer scroller, string where)
@@ -1564,6 +1575,13 @@ public static class Scenarios
         await Task.Delay(300);
         var shortList = ScrollerOf("Short row 0");
         ctx.Expect(shortList is { ScrollableHeight: > 100 }, "longlists.scrolls: a List taller than its space should scroll");
+        // Rows, tappable or not, and section titles start at the same inset; a row reaches as far as the other edge's.
+        double LeftOf(string text) => (ctx.BoundsOfText(text)?.Left ?? double.NaN) - ctx.BoundsOf(shortList!).Left;
+        foreach (var text in new[] { "Short section", "Button row", "Plain row", "Short row 0" })
+            ctx.Expect(Math.Abs(LeftOf(text) - 16) <= 1, $"longlists.insets: '{text}' should start 16 in, got {LeftOf(text):0.0}");
+        ctx.Expect(Math.Abs(LeftOf("Inset row") - 40) <= 1, $"longlists.insets: .listRowInsets(leading: 40) gave {LeftOf("Inset row"):0.0}");
+        ctx.Expect(ctx.BoundsOfText("End") is { } end && Math.Abs(ctx.BoundsOf(shortList!).Right - end.Right - 16) <= 1,
+            "longlists.insets: a row's trailing content should end 16 from the edge");
 
         foreach (var prefix in new[] { "List row ", "Stack row " })
         {

@@ -273,6 +273,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var glassEffect: Bool?
         /// Preferred sidebar width in points for `NavigationSplitView` (from `.navigationSplitViewColumnWidth` or SplitViewController shims).
         public var sidebarWidth: Double?
+        /// `.listRowInsets`: the space around a List row's content, instead of the host's own.
+        public var listRowInsets: EdgeInsets?
         /// The `NavigationSplitView` columns sent as children, in order, joined with "+":
         /// "sidebar+content+detail", "sidebar+detail", "content+detail" or "detail".
         public var splitColumns: String?
