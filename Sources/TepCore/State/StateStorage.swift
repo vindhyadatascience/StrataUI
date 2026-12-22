@@ -173,6 +173,8 @@ public struct EnvironmentValues {
     var listIsSelected: (@MainActor (AnyHashable) -> Bool)? = nil
     /// Styles a container passes to the controls and text inside it.
     var inheritedStyles = _InheritedStyles()
+    /// A Label in a ContentUnavailableView's label slot shows a large icon above its title.
+    var stacksLabels = false
     var autoDismissOnButtonAction: (@MainActor () -> Void)? = nil
     var listOnDelete: (@MainActor (IndexSet) -> Void)? = nil
     var listOnMove: (@MainActor (IndexSet, Int) -> Void)? = nil

@@ -226,6 +226,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isMonospacedDigit: Bool?
         public var lineLimit: Int?
         public var lineSpacing: Double?
+        /// `.tracking` / `.kerning`: extra space after each character, in points.
+        public var tracking: Double?
         public var textAlignment: TextAlignment?
         public var buttonStyleName: String?
         /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).

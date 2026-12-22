@@ -1436,6 +1436,9 @@ public sealed partial class TepWinUIRenderer
                         tb.LineHeight = baseSize + ls;
                         tb.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
                     }
+                    // WinUI counts letter spacing in thousandths of the font size.
+                    tb.CharacterSpacing = node.Tracking is double tracking && tb.FontSize > 0
+                        ? (int)Math.Round(tracking / tb.FontSize * 1000) : 0;
                     if (node.TextAlignment is string ta)
                     {
                         tb.TextAlignment = ta switch
