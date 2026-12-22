@@ -86,15 +86,15 @@ struct LazyRowsGeometry {
 
     /// The rows to build for a viewport, or nil while the built ones reach half a page beyond it
     /// either way. A page and a half is built each way, so a list asks again only after scrolling
-    /// about a page.
+    /// about a page. Rows built for an estimate that was far too low, as after a long jump, go again.
     func neededRows(in viewport: Range<Double>, _ span: LazyRowsSpan) -> Range<Int>? {
         guard let visible = visibleRows(in: viewport, span) else { return nil }
         let first = visible.lowerBound, end = visible.upperBound
         let page = end - first
         let isEnough = span.builtFirst <= max(0, first - page / 2)
             && span.builtFirst + span.builtCount >= min(span.total, end + page / 2)
-        guard !isEnough else { return nil }
         let margin = max(page * 3 / 2, 10)
+        guard !isEnough || span.builtCount > 2 * (page + 2 * margin) else { return nil }
         return max(0, first - margin)..<min(span.total, end + margin)
     }
 }

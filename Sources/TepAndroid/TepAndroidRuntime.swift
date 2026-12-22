@@ -52,6 +52,7 @@ public final class TepAndroidSessionRegistry {
     /// The window whose event or update is being handled.
     private var activeID: UInt64?
     var connectsToSystem = false
+    var clipboardReader: (@convention(c) (Int32) -> UnsafeMutablePointer<CChar>?)?
     private var restoredScene: String?
     var wakeHosts: @MainActor () -> Void = { TepUIThread.wakeHosts() }
 
@@ -69,9 +70,6 @@ public final class TepAndroidSessionRegistry {
         #endif
         let backend = ComposeBackend()
         var environment = environment
-        environment.openURL = OpenURLAction { url in
-            TepPlatformURLOpener.open(url) ? .handled : .systemAction
-        }
         if TepPlatformURLOpener.handler == nil {
             TepPlatformURLOpener.handler = { url in
                 TepAndroidOpenURLBridge.shared.open(url)
@@ -79,6 +77,9 @@ public final class TepAndroidSessionRegistry {
         }
         if connectsToSystem {
             environment.clipboard = PasteboardClipboard()
+            let dialogs = AndroidFileDialogs(backend: backend)
+            backend.fileDialogs = dialogs
+            environment.fileDialogHandler = dialogs
             // The activity reports each phase, from when it shows.
             environment.scenePhase = .inactive
         }
@@ -117,11 +118,26 @@ public final class TepAndroidSessionRegistry {
         connectsToSystem = true
         TepPlatformURLOpener.handler = { [weak self] url in
             guard url.scheme != nil else { return false }
+            // An app that opens links itself comes first.
+            if TepAndroidOpenURLBridge.shared.open(url) { return true }
             return self?.send { $0.openURL(url) } ?? false
         }
         UIPasteboard.general.onWriteString = { [weak self] text in
             _ = self?.send { $0.copyText(text ?? "") }
         }
+        if clipboardReader != nil {
+            UIPasteboard.general.onReadString = { [weak self] in self?.readClipboard(onlyCheck: false) }
+            UIPasteboard.general.onCheckString = { [weak self] in self?.readClipboard(onlyCheck: true) != nil }
+        }
+    }
+
+    private func readClipboard(onlyCheck: Bool) -> String? {
+        if let copied = sessions.values.lazy.compactMap(\.backend.pendingCopy).first {
+            return copied.isEmpty ? nil : copied
+        }
+        guard let text = clipboardReader?(onlyCheck ? 1 : 0) else { return nil }
+        defer { free(text) }
+        return String(cString: text)
     }
 
     private func send(_ command: (ComposeBackend) -> Void) -> Bool {
@@ -134,6 +150,11 @@ public final class TepAndroidSessionRegistry {
             return false
         }
         return true
+    }
+
+    /// Has the host fetch what was asked of it, unless it is about to anyway.
+    func wakeHostsIfIdle() {
+        if activeID == nil { wakeHosts() }
     }
 
     /// Runs `body` as something that happens in one window.
@@ -385,6 +406,11 @@ public func tepui_android_set_scene_phase(_ sessionID: UInt64, _ phase: Int32) -
 public func tepui_android_restore_scene(_ values: UnsafePointer<CChar>?) {
     guard let values = values.map({ String(cString: $0) }) else { return }
     _ = TepUIThread.withUIThread { TepAndroidSessionRegistry.shared.restoreScene(values) }
+}
+
+@_cdecl("tepui_android_set_clipboard_reader")
+public func tepui_android_set_clipboard_reader(_ reader: (@convention(c) (Int32) -> UnsafeMutablePointer<CChar>?)?) {
+    _ = TepUIThread.withUIThread { TepAndroidSessionRegistry.shared.clipboardReader = reader }
 }
 
 @_cdecl("tepui_android_destroy_session")

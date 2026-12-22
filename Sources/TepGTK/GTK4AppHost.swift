@@ -696,17 +696,37 @@ public final class GTK4FileDialogHandler: FileDialogHandler {
         self.parentWindow = parentWindow
     }
 
-    public func present(_ request: FileDialogRequest) -> Result<URL, any Error> {
-        let isSave: gboolean = request.mode == .save ? 1 : 0
-        let rawPath: UnsafeMutablePointer<CChar>? = (request.defaultFilename ?? "").withCString { cName in
-            tepui_gtk_file_dialog_run(parentWindow, isSave, cName)
+    private final class Answer {
+        let completion: @MainActor (Result<[URL], any Error>) -> Void
+        init(_ completion: @escaping @MainActor (Result<[URL], any Error>) -> Void) { self.completion = completion }
+    }
+
+    public func present(_ request: FileDialogRequest, completion: @escaping @MainActor (Result<[URL], any Error>) -> Void) {
+        let types = request.allowedContentTypes
+        let kind: TepuiFileDialogKind = if request.mode == .save {
+            TEPUI_FILES_SAVE
+        } else if types.first == .folder || types.first == .directory {
+            TEPUI_FILES_FOLDER
+        } else {
+            request.allowsMultipleSelection ? TEPUI_FILES_OPEN_MULTIPLE : TEPUI_FILES_OPEN
         }
-        guard let rawPath else {
-            return .failure(FileDialogError.cancelled)
-        }
-        let path = String(cString: rawPath)
-        g_free(rawPath)
-        return .success(URL(fileURLWithPath: path))
+        let filter = request.typeFilter
+        tepui_gtk_file_dialog_show(
+            parentWindow, kind, request.defaultFilename, filter.suffixes.joined(separator: "\n"),
+            filter.mimeTypes.joined(separator: "\n"),
+            { userdata, paths, count, error in
+                let answer = Unmanaged<Answer>.fromOpaque(userdata!).takeRetainedValue()
+                let urls = (0..<Int(count)).compactMap { paths?[$0].map { URL(fileURLWithPath: String(cString: $0)) } }
+                let message = error.map { String(cString: $0) }
+                MainActor.assumeIsolated {
+                    if let message {
+                        answer.completion(.failure(CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: message])))
+                    } else {
+                        answer.completion(urls.isEmpty ? .failure(FileDialogError.cancelled) : .success(urls))
+                    }
+                }
+            },
+            Unmanaged.passRetained(Answer(completion)).toOpaque())
     }
 }
 

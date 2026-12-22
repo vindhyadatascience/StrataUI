@@ -341,8 +341,11 @@ public static class Scenarios
                 if (expander is not null)
                 {
                     var ex = ctx.BoundsOf(expander);
-                    ctx.Expect(Math.Abs(sw.Right - ex.Right) <= 2,
-                        $"controls.toggle-row: the switch should end at the row's trailing edge, like the expander ({sw.Right:F0} vs {ex.Right:F0})");
+                    // The switch as drawn: its control has room after it for On/Off text.
+                    var drawn = VisualTreeDump.Walk(toggle).OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().FirstOrDefault(r => r.Name == "OuterBorder");
+                    var end = drawn is null ? double.NaN : ctx.BoundsOf(drawn).Right;
+                    ctx.Expect(Math.Abs(end - ex.Right) <= 2,
+                        $"controls.toggle-row: the switch should end at the row's trailing edge, like the expander ({end:F0} vs {ex.Right:F0})");
                     var contentWidth = (navView?.Content as FrameworkElement)?.ActualWidth ?? ctx.BoundsOf(ctx.Root).Width;
                     ctx.Expect(ex.Width >= contentWidth - 80,
                         $"controls.expander-width: the Expander should span the content ({ex.Width:F0} of {contentWidth:F0})");
@@ -923,6 +926,25 @@ public static class Scenarios
         else ctx.Expect(false, "toolbar.bottom: the bottom bar items are missing");
         ctx.Expect(!ctx.HasText("Done typing"), "toolbar.keyboard: a .keyboard item has no place on desktop");
 
+        // toolbar.compact: with too little room, a button with an icon drops its text; none leave the window.
+        if (ctx.TextBlockWith("Share report") is { } shareText && FindAncestor<Button>(shareText, _ => true) is { } share)
+        {
+            var wide = share.ActualWidth;
+            ctx.Root.Width = 300;
+            await Task.Delay(300);
+            var spoken = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(share)?.GetName();
+            var (narrow, bare300) = (ctx.BoundsOf(share), ctx.BoundsOfText("Bare"));
+            ctx.Expect(shareText.Visibility == Visibility.Collapsed && narrow.Width is > 24 and < 60, $"toolbar.compact: 'Share report' should shrink to its icon (width {narrow.Width:F0}, was {wide:F0})");
+            ctx.Expect(bare300 is { } b && b.Right <= ctx.BoundsOf(ctx.Root).Left + 300 - 11, $"toolbar.compact: the last item should stay inside (ends {bare300?.Right:F0})");
+            ctx.Expect(ToolTipService.GetToolTip(share) as string == "Share report" && spoken == "Share report",
+                $"toolbar.compact: its text should be its tooltip and its name (tooltip '{ToolTipService.GetToolTip(share)}', name '{spoken}')");
+            ctx.Root.ClearValue(FrameworkElement.WidthProperty);
+            await Task.Delay(300);
+            ctx.Expect(shareText.Visibility == Visibility.Visible && Math.Abs(share.ActualWidth - wide) < 1 && ToolTipService.GetToolTip(share) is null,
+                $"toolbar.compact: the text should come back with the room (width {share.ActualWidth:F0}, was {wide:F0})");
+        }
+        else ctx.Expect(false, "toolbar.compact: the 'Share report' button is missing");
+
         // toolbar.content: the screen fills the column, so the bottom bar sits at the window's foot.
         var windowHeight = ctx.BoundsOf(ctx.Root).Bottom; // the content's: the window also has a title bar
         if (At("Archive") is { } bottomItem)
@@ -964,6 +986,11 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Louder");
         await Task.Delay(300);
         ctx.Expect(Names().Contains("Report, 70 pages"), "a11y.button-name: the name should follow the label's text");
+
+        // a11y.tap-name: a view with a tap gesture is a button to UI Automation, so it needs a name too.
+        var taps = ctx.TepElements().OfType<TepWinUI.Host.TepTapGestureHost>().Select(t => Peer(t)?.GetName() ?? "").ToArray();
+        ctx.Expect(taps.Contains("Open, 70 files"), $"a11y.tap-name: its texts should name it (names: {string.Join(" | ", taps)})");
+        ctx.Expect(taps.Contains("Drawing of two bars"), $"a11y.tap-name: the first label should name it, not every label in it (names: {string.Join(" | ", taps)})");
 
         // a11y.hidden: hidden views and everything inside them are not exposed; others are.
         var star = ctx.TepElements().OfType<FontIcon>().FirstOrDefault();
@@ -1273,6 +1300,23 @@ public static class Scenarios
 
         ctx.Expect(hugging?.Content is FontIcon { FontSize: 16 }, "symbols.size: a symbol with no font should be 16, to go with body text");
 
+        // styles.link-label: a link shows its own label, not its address, and is named by it.
+        var link = ctx.TepElements().OfType<HyperlinkButton>().FirstOrDefault();
+        ctx.Expect(link is { Content: UIElement } && ctx.TextBlockWith("Our site") is not null
+                && ctx.TextBlockWith("https://example.com/site") is null
+                && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(link) == "Our site",
+            $"styles.link-label: the link should show and be named 'Our site' (named '{(link is null ? "no link" : Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(link))}')");
+
+        // styles.field-height: a one-line field and a button in a row are one height.
+        var field = ctx.TepElements().OfType<TextBox>().FirstOrDefault(t => t.PlaceholderText == "Rounded field");
+        ctx.Expect(field is not null && Math.Abs(field.ActualHeight - 32) <= 0.7, $"styles.field-height: a field should be 32 high (was {field?.ActualHeight:F1})");
+
+        // styles.picker-segmented-edge: the first label starts where the picker does.
+        var first = ctx.Find<TepSelectorBar>(_ => true) is { } edgeHost
+            ? VisualTreeDump.Walk(edgeHost).OfType<TextBlock>().FirstOrDefault(t => t.Text == "S")?.TransformToVisual(edgeHost).TransformPoint(new Windows.Foundation.Point(0, 0)).X
+            : null;
+        ctx.Expect(first is double x && Math.Abs(x) <= 1, $"styles.picker-segmented-edge: 'S' should start at the picker's edge (was {first:F1})");
+
         // styles.picker-segmented: a SelectorBar with the options, selecting one updates the binding.
         var segmentedHost = ctx.Find<TepSelectorBar>(_ => true);
         var segmented = segmentedHost?.Bar;
@@ -1285,7 +1329,7 @@ public static class Scenarios
             ctx.Expect(ctx.TextBlockWith("Size: 2 Flavor: 0") is not null, "styles.picker-segmented: choosing L should update the selection");
 
             // styles.picker-segmented-overflow: what does not fit is in the More menu, the selection never is.
-            segmentedHost!.MaxWidth = 90;   // S, M and L are about 100 across
+            segmentedHost!.MaxWidth = 66;   // S, M and L are about 76 across
             await Task.Delay(300);
             var menu = (segmentedHost.More.Flyout as MenuFlyout)?.Items.OfType<MenuFlyoutItem>().Select(i => i.Text).ToList();
             ctx.Expect(segmented.Items.Select(i => i.Text).SequenceEqual(new[] { "L" }) && segmented.SelectedItem == segmented.Items[0]
@@ -1479,7 +1523,7 @@ public static class Scenarios
             var fieldBounds = ctx.BoundsOf(field);
             ctx.Expect(Math.Abs(fieldBounds.Width - (440 - 48)) < 3, $"sheet.form: a 440-wide sheet has a 392-wide field (was {fieldBounds.Width:F0})");
             var (s, c) = (ctx.BoundsOf(save), ctx.BoundsOf(cancelButton));
-            ctx.Expect(c.Left >= s.Right && Math.Abs(c.Right - (fieldBounds.Right)) < 3, $"sheet.form: Save then Cancel at the trailing edge (Save {s.Left:F0}-{s.Right:F0}, Cancel {c.Left:F0}-{c.Right:F0})");
+            ctx.Expect(c.Left >= s.Right && Math.Abs(c.Right - (fieldBounds.Right + 24 - 16)) < 3, $"sheet.form: Save then Cancel, 16 from the trailing edge like the title (field, padded 24, ends {fieldBounds.Right:F0}; Save {s.Left:F0}-{s.Right:F0}, Cancel {c.Left:F0}-{c.Right:F0})");
             ctx.Expect(Math.Abs(s.Top - (fieldBounds.Top - 24 + 240 + 17)) < 4, $"sheet.form: the footer is under 240 points of content (Save top {s.Top:F0}, field top {fieldBounds.Top:F0})");
             var unloaded = 0;
             field.Unloaded += (_, _) => unloaded++;
@@ -1494,6 +1538,25 @@ public static class Scenarios
             ctx.Expect(ctx.OpenDialog() is null, "sheet.form: Save should close it");
         }
         else ctx.Expect(false, "sheet.form: the field and both buttons should show");
+
+        // present.sheet.fit: a sheet that asks for no size is as tall as its content, up to the window.
+        await ctx.InvokeButtonAsync("Show Options");
+        await Task.Delay(500);
+        var lastLine = ctx.AllIncludingPopups().OfType<TextBlock>().FirstOrDefault(t => t.Text == "Last line");
+        if (lastLine is not null && PopupButton("Close Options") is { } close)
+        {
+            var below = ctx.BoundsOf(close).Top - ctx.BoundsOf(lastLine).Bottom;
+            ctx.Expect(below is > 16 and < 60, $"sheet.fit: the buttons should follow the content (they are {below:F0} below it)");
+            await ctx.CaptureAsync("sheet-fit");
+            await ctx.InvokePopupButtonAsync("More lines");
+            await Task.Delay(400);
+            var bottom = close.TransformToVisual(null).TransformPoint(new(0, close.ActualHeight)).Y;
+            var windowHeight = ctx.Root.XamlRoot.Size.Height;
+            ctx.Expect(Math.Abs(bottom - (windowHeight - 32 - 16)) < 4, $"sheet.fit: with more than fits it should stop at the window (buttons end at {bottom:F0} of {windowHeight:F0})");
+            await ctx.InvokePopupButtonAsync("Close Options");
+            await Task.Delay(500);
+        }
+        else ctx.Expect(false, "sheet.fit: the content and its button should show");
 
         // present.popover.anchor: a flyout next to its button; light dismiss resets the binding.
         await ctx.InvokeButtonAsync("Show Popover");
@@ -1665,9 +1728,45 @@ public static class Scenarios
         {
             await ctx.InvokePopupButtonAsync("Add 10");
             ctx.ExpectText("Taps: 11");
-            ctx.Expect(!VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Any(p => p.IsOpen && p.Child is FlyoutPresenter),
+            ctx.Expect(!VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Any(p => p.IsOpen && p.Child is FlyoutPresenter or MenuFlyoutPresenter),
                 "menu flyout should close after choosing an item");
         }
+
+        // menu.native: a Menu is the platform's own menu, not a box of buttons.
+        var actions = ctx.Find<DropDownButton>(b => VisualTreeDump.TextOf(b) == "Actions")!;
+        if (actions.Flyout is MenuFlyout menu)
+        {
+            string Describe(MenuFlyoutItemBase i) => i switch
+            {
+                RadioMenuFlyoutItem r => $"({(r.IsChecked ? "x" : " ")}) {r.Text}",
+                ToggleMenuFlyoutItem t => $"[{(t.IsChecked ? "x" : " ")}] {t.Text}",
+                MenuFlyoutSubItem s => $"{(s.Icon is null ? "" : "*")}{s.Text} > {string.Join(", ", s.Items.Select(Describe))}",
+                MenuFlyoutItem m => $"{(m.Icon is null ? "" : "*")}{m.Text}{(m.IsEnabled ? "" : " (off)")}",
+                _ => "-",
+            };
+            var items = string.Join(" | ", menu.Items.Select(Describe));
+            const string wanted = "Add 10 | Reset | - | Options (off) | *Starred | [ ] Flag | Size > ( ) Small, (x) Large | *More > Inner | - | Erase | Ask first";
+            ctx.Expect(items == wanted, $"menu.native: expected '{wanted}', got '{items}'");
+
+            // menu.items: choosing an item acts, and the menu follows the state.
+            if (await ctx.ExpandAsync("Actions")) await ctx.InvokePopupButtonAsync("Starred");
+            ctx.ExpectText("Taps: 12");
+            var flag = menu.Items.OfType<ToggleMenuFlyoutItem>().First();
+            if (await ctx.ExpandAsync("Actions") && Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(flag)?
+                    .GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Toggle) is Microsoft.UI.Xaml.Automation.Provider.IToggleProvider toggler) toggler.Toggle();
+            await Task.Delay(300);
+            ctx.Expect(menu.Items.OfType<ToggleMenuFlyoutItem>().FirstOrDefault()?.IsChecked == true, "menu.items: the toggle's item should be checked");
+            menu.Hide();
+
+            // menu.alert: an alert on a menu item shows after the menu has closed.
+            if (await ctx.ExpandAsync("Actions")) await ctx.InvokePopupButtonAsync("Ask first");
+            await Task.Delay(400);
+            await ctx.InvokePopupButtonAsync("Yes");
+            ctx.ExpectText("Taps: 17");
+        }
+        else ctx.Expect(false, $"menu.native: a Menu should open a MenuFlyout (was {actions.Flyout?.GetType().Name})");
+        var contextMenu = VisualTreeDump.Walk(ctx.Root).OfType<FrameworkElement>().Select(e => e.ContextFlyout).FirstOrDefault(f => f is not null and not TextCommandBarFlyout);
+        ctx.Expect(contextMenu is MenuFlyout { Items: [MenuFlyoutItem { Text: "From context" }] }, $"menu.context: a .contextMenu should be a MenuFlyout (was {contextMenu?.GetType().Name})");
     }
 
     /// <summary>TepControlsDemoView: Slider, Stepper, ProgressView styles, Gauge, DatePicker, ColorPicker, TextEditor, Link, GroupBox, DisclosureGroup, disabled, help.</summary>
@@ -1830,6 +1929,19 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Save draft");
         await ctx.InvokeButtonAsync("Save draft");
         ctx.Expect(ctx.BoundsOfText("Entry 0 of 2") is { } again && Math.Abs(again.Left - edges.Left - 16) <= 1, "containers.form: rows should keep their inset after an update");
+        // containers.form-typing: WinUI reports typing a moment later. An update of the field in
+        // between (here its prompt changes) must not put the old text back.
+        if (field is not null)
+        {
+            field.Text = "Typed";
+            await ctx.InvokeButtonAsync("Save draft");
+            await Task.Delay(200);
+            ctx.Expect(field.Text == "Typed" && field.PlaceholderText == "Name, saved 3 times",
+                $"containers.form-typing: an update must keep what was just typed (text '{field.Text}', prompt '{field.PlaceholderText}')");
+            await ctx.InvokeButtonAsync("Clear name");
+            await Task.Delay(200);
+            ctx.Expect(field.Text.Length == 0, $"containers.form-typing: the app can still clear the field (text '{field.Text}')");
+        }
         await ctx.CaptureAsync("form");
     }
 
@@ -1884,9 +1996,9 @@ public static class Scenarios
             ctx.Expect(PlaceOf(label) is { } place && right(place), $"{id}: '{label}' is in the wrong place ({PlaceOf(label)?.ToString() ?? "not built"})");
         static bool Visible((double Top, double Bottom, double Height) p) => p.Top >= -1 && p.Bottom <= p.Height + 1;
 
-        // scroll.appear: a scroll asked for before the first layout.
+        // scroll.appear: a scroll asked for before the first layout. Enough lines follow for it to reach the top.
         await Task.Delay(300);
-        ExpectPlace("scroll.appear", "Line 60", p => Math.Abs(p.Top) < 6);
+        ExpectPlace("scroll.appear", "Line 45", p => Math.Abs(p.Top) < 6);
         // scroll.lazy: a row not built yet goes to its anchor, and stays as rows around it are built.
         await ctx.InvokeButtonAsync("Row 600 to the top");
         await Task.Delay(500);
@@ -1910,6 +2022,19 @@ public static class Scenarios
         await Task.Delay(1200);
         ExpectPlace("scroll.animated", "Line 40", p => Math.Abs((p.Top + p.Bottom) / 2 - p.Height / 2) < 6);
         ExpectPlace("scroll.edge", "Item 59", p => Visible(p) && p.Height - p.Bottom < 12);
+        // scroll.anchor: starts at the bottom, stays there as it grows, and lets go once scrolled away.
+        bool AtBottom((double Top, double Bottom, double Height) p) => Visible(p) && p.Height - p.Bottom < 12;
+        ExpectPlace("scroll.anchor", "Message 49", AtBottom);
+        await ctx.InvokeButtonAsync("New message");
+        await Task.Delay(500);
+        ExpectPlace("scroll.anchor", "Message 50", AtBottom);
+        DependencyObject? chat = ctx.TextBlockWith("Message 50");
+        while (chat is not null and not ScrollViewer) chat = VisualTreeHelper.GetParent(chat);
+        (chat as ScrollViewer)?.ChangeView(null, 100, null, disableAnimation: true);
+        await Task.Delay(500);
+        await ctx.InvokeButtonAsync("New message");
+        await Task.Delay(500);
+        ctx.Expect(chat is ScrollViewer { VerticalOffset: > 98 and < 102 }, $"scroll.anchor: scrolled away, it should stay ({(chat as ScrollViewer)?.VerticalOffset})");
         await ctx.CaptureAsync("after");
     }
 
@@ -2000,6 +2125,19 @@ public static class Scenarios
             ctx.Expect(second.Right <= window, $"split.long-title: the toolbar should stay in the window ({second.Right:F0} of {window:F0})");
         }
         else ctx.Expect(false, "split.long-title: the title and both buttons should show");
+
+        // toolbar.page: the page's item is in the same row, before those of every page, and goes with it.
+        for (var round = 0; round < 2; round++)
+        {
+            if (ctx.BoundsOfText("Own") is { } own && ctx.BoundsOfText("First") is { } shared)
+                ctx.Expect(Math.Abs(own.Top - shared.Top) < 1 && own.Right < shared.Left, $"toolbar.page: 'Own' should be in the row, before 'First' ({own} vs {shared})");
+            else ctx.Expect(false, "toolbar.page: the page's item should show");
+            await ctx.InvokeButtonAsync("First");
+            await Task.Delay(300);
+            ctx.Expect(ctx.HasText("Other page") && !ctx.HasText("Own") && ctx.HasText("First"), "toolbar.page: the page's item should go with its page");
+            await ctx.InvokeButtonAsync("First");
+            await Task.Delay(300);
+        }
     }
 
     private static async Task CheckLongListsAsync(HarnessContext ctx)
@@ -2035,6 +2173,8 @@ public static class Scenarios
             await Task.Delay(350);
             // Rows built for a jump can take longer on a busy machine.
             for (var i = 0; i < 30 && Math.Max(RowsIn("List row ", scroller), RowsIn("Stack row ", scroller)) <= 4; i++) await Task.Delay(100);
+            // The rows of the place it left go a moment after the new ones come.
+            for (var i = 0; i < 30 && Math.Max(Built("List row "), Built("Stack row ")) >= 200; i++) await Task.Delay(100);
         }
         // No gaps: consecutive rows from the top of the viewport to its bottom.
         void ExpectFilled(string prefix, ScrollViewer scroller, string where)

@@ -15,6 +15,7 @@ public enum ComposeMutation: Equatable, Sendable {
     case openURL(String)
     case copyText(String)
     case sceneState(String)
+    case requestFiles(WireFileRequest)
 }
 
 /// Native Android Jetpack Compose (Material 3) backend driven from compiled Swift 6
@@ -23,6 +24,7 @@ public enum ComposeMutation: Equatable, Sendable {
 /// See `docs/RFC-0002-Android-Compose.md` and `Sources/TepAndroid/Android/TepComposeHost.kt`.
 @MainActor
 public final class ComposeBackend: TepBackend {
+    var fileDialogs: AndroidFileDialogs?
     public let backendName = "AndroidComposeMaterial3"
 
     /// Maps each logical SwiftUI control kind to its canonical Jetpack Compose Material 3 composable.
@@ -181,6 +183,17 @@ public final class ComposeBackend: TepBackend {
     /// Has the host put text on the system's clipboard.
     func copyText(_ text: String) {
         pendingMutations.append(.copyText(text))
+    }
+
+    /// What `copyText` was given and the host doesn't have yet.
+    var pendingCopy: String? {
+        for case .copyText(let text) in pendingMutations.reversed() { return text }
+        return nil
+    }
+
+    /// Has the host show a file dialog, or copy a file to where it belongs.
+    func requestFiles(_ request: WireFileRequest) {
+        pendingMutations.append(.requestFiles(request))
     }
 
     /// Has the host keep the window's `@SceneStorage`, for when Android ends the app.

@@ -496,11 +496,11 @@ public extension Scene {
     }
 }
 
-@MainActor
+@MainActor @preconcurrency
 public protocol App {
     associatedtype Body: Scene
     @SceneBuilder var body: Self.Body { get }
-    nonisolated init()
+    init()
 }
 
 // MARK: - OpenSettingsAction & Multi-Window Host Bridge

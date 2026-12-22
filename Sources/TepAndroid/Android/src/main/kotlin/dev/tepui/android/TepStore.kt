@@ -114,6 +114,9 @@ data class TepWidgetNode(
     val alignment: String? = null,
     val textAlignment: String? = null,
     val scrollAxes: String? = null,
+    /** Where the scroll view starts and stays, 0 to 1, until someone scrolls away. */
+    val scrollAnchorX: Double? = null,
+    val scrollAnchorY: Double? = null,
     val fontSizeSp: Float? = null,
     val fontTextStyle: String? = null,
     val fontWeightName: String? = null,
@@ -273,6 +276,20 @@ class TepStore {
                 waiting.forEach(value)
             }
         }
+
+    /** The file dialog that is open. Here, as the activity may be made anew behind it. */
+    internal var openFileDialog: TepFileRequest? = null
+
+    private val keptStates = mutableMapOf<Long, MutableMap<String, Any>>()
+
+    /**
+     * Where a view is scrolled to, for as long as it exists. Compose forgets what isn't shown, such
+     * as a page that another was pushed over.
+     */
+    @Suppress("UNCHECKED_CAST")
+    internal fun <State : Any> kept(handle: Long, name: String, make: () -> State): State =
+        keptStates.getOrPut(handle) { mutableMapOf() }.getOrPut(name, make) as State
+
     private val waitingCommands = mutableListOf<TepHostCommand>()
 
     private fun send(command: TepHostCommand) {
@@ -302,6 +319,7 @@ class TepStore {
                 "destroy" -> {
                     val handle = item.getLong("handle")
                     nodes.remove(handle)
+                    keptStates.remove(handle)
                 }
                 "setChildren" -> {
                     val parent = item.getLong("handle")
@@ -331,6 +349,8 @@ class TepStore {
                 }
                 "openURL" -> send(TepHostCommand.OpenUrl(item.getString("text")))
                 "sceneState" -> sceneState = item.getString("text").ifEmpty { null }
+                "requestFiles" -> send(TepHostCommand.RequestFiles(TepFileRequest(item.getJSONObject("files"))))
+
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text")))
                 "setRoot" -> {
                     rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
@@ -483,6 +503,8 @@ class TepStore {
             alignment = obj.optStringOrNull("alignment"),
             textAlignment = obj.optStringOrNull("textAlignment"),
             scrollAxes = obj.optStringOrNull("scrollAxes"),
+            scrollAnchorX = if (obj.has("scrollAnchorX")) obj.getDouble("scrollAnchorX") else null,
+            scrollAnchorY = if (obj.has("scrollAnchorY")) obj.getDouble("scrollAnchorY") else null,
             fontSizeSp = if (obj.has("fontSize")) obj.optDouble("fontSize").toFloat() else null,
             fontTextStyle = obj.optStringOrNull("fontTextStyle"),
             fontWeightName = obj.optStringOrNull("fontWeight"),
@@ -620,6 +642,7 @@ class TepStore {
         )
     }
 
-    private fun JSONObject.optStringOrNull(key: String): String? =
-        if (has(key) && !isNull(key)) optString(key) else null
 }
+
+internal fun JSONObject.optStringOrNull(key: String): String? =
+    if (has(key) && !isNull(key)) optString(key) else null

@@ -6,10 +6,12 @@
 struct _InheritedStyles {
     var buttonStyleName: String?
     var customButtonStyle: _CustomButtonStyle?
+    var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
     var controlSize: ControlSize?
     var submitLabel: SubmitLabel?
     var isTextSelectable: Bool?
     var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
+    var scrollAnchor: UnitPoint?
     var textContentType: String?
     var toggleStyleName: String?
     var customToggleStyle: _CustomToggleStyle?
@@ -85,6 +87,7 @@ extension EnvironmentValues {
         if own.buttonStyleName != nil {
             inheritedStyles.buttonStyleName = own.buttonStyleName
             inheritedStyles.customButtonStyle = own.customButtonStyle
+            inheritedStyles.customPrimitiveButtonStyle = own.customPrimitiveButtonStyle
         }
         if own.toggleStyleName != nil {
             inheritedStyles.toggleStyleName = own.toggleStyleName
@@ -93,6 +96,7 @@ extension EnvironmentValues {
         if let value = own.submitLabel { inheritedStyles.submitLabel = value }
         if let value = own.isTextSelectable { inheritedStyles.isTextSelectable = value }
         if let value = own.scrollDismissesKeyboard { inheritedStyles.scrollDismissesKeyboard = value }
+        if let value = own.scrollAnchor { inheritedStyles.scrollAnchor = value }
         if let value = own.textContentType { inheritedStyles.textContentType = value }
         if let value = own.controlSize { inheritedStyles.controlSize = value }
         if let value = own.textFieldStyleName { inheritedStyles.textFieldStyleName = value }

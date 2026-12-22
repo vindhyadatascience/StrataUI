@@ -368,6 +368,51 @@ static inline void tepui_scrolled_window_set_axes(GtkWidget *w, gboolean allow_h
     tepui_scrolled_window_sync_hscroll_policy(w);
 }
 
+typedef struct {
+    double at;       // 0 to 1; negative: none
+    gboolean is_there;
+} tepui_scroll_hold;
+
+static inline double tepui_scroll_hold_value(GtkAdjustment *adj, tepui_scroll_hold *hold) {
+    double range = gtk_adjustment_get_upper(adj) - gtk_adjustment_get_page_size(adj) - gtk_adjustment_get_lower(adj);
+    return gtk_adjustment_get_lower(adj) + (range > 0 ? range : 0) * hold->at;
+}
+
+static inline void tepui_on_scroll_range_changed(GtkAdjustment *adj, gpointer data) {
+    tepui_scroll_hold *hold = (tepui_scroll_hold *)data;
+    if (hold->at >= 0 && hold->is_there) gtk_adjustment_set_value(adj, tepui_scroll_hold_value(adj, hold));
+}
+
+static inline void tepui_on_scroll_value_changed(GtkAdjustment *adj, gpointer data) {
+    tepui_scroll_hold *hold = (tepui_scroll_hold *)data;
+    double distance = gtk_adjustment_get_value(adj) - tepui_scroll_hold_value(adj, hold);
+    hold->is_there = distance < 2 && distance > -2;
+}
+
+/// Where the scrolling starts, and stays as the content or the view changes size, until someone
+/// scrolls away from there. A negative `at` turns it off.
+static inline void tepui_adjustment_hold(GtkAdjustment *adj, double at) {
+    if (!adj) return;
+    tepui_scroll_hold *hold = (tepui_scroll_hold *)g_object_get_data(G_OBJECT(adj), "tepui-scroll-hold");
+    if (!hold) {
+        if (at < 0) return;
+        hold = g_new0(tepui_scroll_hold, 1);
+        hold->is_there = TRUE;
+        g_object_set_data_full(G_OBJECT(adj), "tepui-scroll-hold", hold, g_free);
+        g_signal_connect(adj, "changed", G_CALLBACK(tepui_on_scroll_range_changed), hold);
+        g_signal_connect(adj, "value-changed", G_CALLBACK(tepui_on_scroll_value_changed), hold);
+    }
+    if (hold->at == at) return;
+    hold->at = at;
+    tepui_on_scroll_range_changed(adj, hold);
+}
+
+static inline void tepui_scrolled_window_hold(GtkWidget *w, double x, double y) {
+    if (!w || !GTK_IS_SCROLLED_WINDOW(w)) return;
+    tepui_adjustment_hold(gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(w)), x);
+    tepui_adjustment_hold(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w)), y);
+}
+
 static inline gboolean tepui_scrolled_window_allows_horizontal(GtkWidget *w) {
     if (!w) return FALSE;
     GtkPolicyType h = GTK_POLICY_NEVER;
@@ -4557,57 +4602,127 @@ static inline void tepui_clipboard_watch(tepui_clipboard_fn fn) {
     tepui_on_clipboard_changed(clipboard, (gpointer)fn);
 }
 
+/// Called once: with the paths chosen, with none when the dialog was closed, or with an error.
+typedef void (*TepuiFilesChosen)(gpointer userdata, const char *const *paths, int count, const char *error);
+
+typedef enum { TEPUI_FILES_OPEN, TEPUI_FILES_OPEN_MULTIPLE, TEPUI_FILES_FOLDER, TEPUI_FILES_SAVE } TepuiFileDialogKind;
+
 typedef struct {
-    gboolean done;
-    char *path;
-} tepui_file_dialog_state;
+    TepuiFileDialogKind kind;
+    TepuiFilesChosen chosen;
+    gpointer userdata;
+} tepui_file_dialog_ctx;
 
-static inline void tepui_on_file_dialog_open_done(GObject *source, GAsyncResult *res, gpointer user_data) {
-    tepui_file_dialog_state *st = (tepui_file_dialog_state *)user_data;
+static inline void tepui_on_file_dialog_done(GObject *source, GAsyncResult *res, gpointer user_data) {
+    tepui_file_dialog_ctx *ctx = (tepui_file_dialog_ctx *)user_data;
+    GtkFileDialog *dialog = GTK_FILE_DIALOG(source);
     GError *err = NULL;
-    GFile *file = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source), res, &err);
-    if (err) {
-        g_error_free(err);
+    GFile *file = NULL;
+    GListModel *files = NULL;
+    switch (ctx->kind) {
+        case TEPUI_FILES_OPEN: file = gtk_file_dialog_open_finish(dialog, res, &err); break;
+        case TEPUI_FILES_OPEN_MULTIPLE: files = gtk_file_dialog_open_multiple_finish(dialog, res, &err); break;
+        case TEPUI_FILES_FOLDER: file = gtk_file_dialog_select_folder_finish(dialog, res, &err); break;
+        case TEPUI_FILES_SAVE: file = gtk_file_dialog_save_finish(dialog, res, &err); break;
     }
+    GPtrArray *paths = g_ptr_array_new_with_free_func(g_free);
     if (file) {
-        st->path = g_file_get_path(file);
+        char *path = g_file_get_path(file);
+        if (path) g_ptr_array_add(paths, path);
         g_object_unref(file);
     }
-    st->done = TRUE;
+    for (guint n = 0; files && n < g_list_model_get_n_items(files); n++) {
+        GFile *item = G_FILE(g_list_model_get_item(files, n));
+        char *path = g_file_get_path(item);
+        if (path) g_ptr_array_add(paths, path);
+        g_object_unref(item);
+    }
+    gboolean closed = err && (g_error_matches(err, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED)
+        || g_error_matches(err, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_CANCELLED));
+    const char *message = err && !closed ? err->message : NULL;
+    if (!err && paths->len == 0) message = "The file is not on this computer.";
+    ctx->chosen(ctx->userdata, (const char *const *)paths->pdata, (int)paths->len, message);
+    g_ptr_array_unref(paths);
+    g_clear_object(&files);
+    g_clear_error(&err);
+    g_free(ctx);
 }
 
-static inline void tepui_on_file_dialog_save_done(GObject *source, GAsyncResult *res, gpointer user_data) {
-    tepui_file_dialog_state *st = (tepui_file_dialog_state *)user_data;
-    GError *err = NULL;
-    GFile *file = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), res, &err);
-    if (err) {
-        g_error_free(err);
-    }
-    if (file) {
-        st->path = g_file_get_path(file);
-        g_object_unref(file);
-    }
-    st->done = TRUE;
-}
-
-static inline char *tepui_gtk_file_dialog_run(GtkWidget *parent_window, gboolean is_save, const char *default_name) {
+/// `suffixes` and `mime_types` are separated by newlines; with neither, all files show.
+static inline void tepui_gtk_file_dialog_show(
+    GtkWidget *parent_window, TepuiFileDialogKind kind, const char *default_name,
+    const char *suffixes, const char *mime_types, TepuiFilesChosen chosen, gpointer userdata
+) {
     GtkFileDialog *dialog = gtk_file_dialog_new();
-    if (!dialog) return NULL;
-    if (default_name && default_name[0] != '\0') {
+    if (default_name && default_name[0] && kind == TEPUI_FILES_SAVE) {
         gtk_file_dialog_set_initial_name(dialog, default_name);
     }
-    GtkWindow *win = (parent_window && GTK_IS_WINDOW(parent_window)) ? GTK_WINDOW(parent_window) : NULL;
-    tepui_file_dialog_state st = { FALSE, NULL };
-    if (is_save) {
-        gtk_file_dialog_save(dialog, win, NULL, tepui_on_file_dialog_save_done, &st);
-    } else {
-        gtk_file_dialog_open(dialog, win, NULL, tepui_on_file_dialog_open_done, &st);
+    if (kind != TEPUI_FILES_FOLDER && ((suffixes && suffixes[0]) || (mime_types && mime_types[0]))) {
+        GtkFileFilter *filter = gtk_file_filter_new();
+        char **parts = g_strsplit(suffixes ? suffixes : "", "\n", -1);
+        for (char **part = parts; *part; part++) if (**part) gtk_file_filter_add_suffix(filter, *part);
+        g_strfreev(parts);
+        parts = g_strsplit(mime_types ? mime_types : "", "\n", -1);
+        for (char **part = parts; *part; part++) if (**part) gtk_file_filter_add_mime_type(filter, *part);
+        g_strfreev(parts);
+        gtk_file_dialog_set_default_filter(dialog, filter);
+        g_object_unref(filter);
     }
-    while (!st.done) {
-        g_main_context_iteration(NULL, TRUE);
+    GtkWindow *win = (parent_window && GTK_IS_WINDOW(parent_window)) ? GTK_WINDOW(parent_window) : NULL;
+    tepui_file_dialog_ctx *ctx = g_new0(tepui_file_dialog_ctx, 1);
+    ctx->kind = kind;
+    ctx->chosen = chosen;
+    ctx->userdata = userdata;
+    switch (kind) {
+        case TEPUI_FILES_OPEN: gtk_file_dialog_open(dialog, win, NULL, tepui_on_file_dialog_done, ctx); break;
+        case TEPUI_FILES_OPEN_MULTIPLE: gtk_file_dialog_open_multiple(dialog, win, NULL, tepui_on_file_dialog_done, ctx); break;
+        case TEPUI_FILES_FOLDER: gtk_file_dialog_select_folder(dialog, win, NULL, tepui_on_file_dialog_done, ctx); break;
+        case TEPUI_FILES_SAVE: gtk_file_dialog_save(dialog, win, NULL, tepui_on_file_dialog_done, ctx); break;
     }
     g_object_unref(dialog);
-    return st.path;
+}
+
+/// For tests: the file chooser that is open, if it is GTK's own and not the desktop's.
+static inline GtkWidget *tepui_gtk_open_file_chooser(void) {
+    GListModel *windows = gtk_window_get_toplevels();
+    GtkWidget *found = NULL;
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    for (guint n = 0; n < g_list_model_get_n_items(windows); n++) {
+        GtkWidget *window = GTK_WIDGET(g_list_model_get_item(windows, n));
+        if (GTK_IS_FILE_CHOOSER_DIALOG(window) && gtk_widget_get_visible(window)) found = window;
+        g_object_unref(window);
+    }
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    return found;
+}
+
+/// For tests: selects a file, or for a new one its folder and name.
+static inline void tepui_gtk_file_chooser_select(GtkWidget *chooser, const char *path) {
+    GFile *file = g_file_new_for_path(path);
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    if (gtk_file_chooser_get_action(GTK_FILE_CHOOSER(chooser)) == GTK_FILE_CHOOSER_ACTION_SAVE) {
+        GFile *folder = g_file_get_parent(file);
+        gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(chooser), folder, NULL);
+        g_object_unref(folder);
+    } else {
+        gtk_file_chooser_set_file(GTK_FILE_CHOOSER(chooser), file, NULL);
+    }
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    g_object_unref(file);
+}
+
+/// For tests: the name that a save dialog suggests. Free it with g_free.
+static inline char *tepui_gtk_file_chooser_name(GtkWidget *chooser) {
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    return gtk_file_chooser_get_current_name(GTK_FILE_CHOOSER(chooser));
+    G_GNUC_END_IGNORE_DEPRECATIONS
+}
+
+/// For tests: presses the dialog's main button, or Cancel.
+static inline void tepui_gtk_file_chooser_answer(GtkWidget *chooser, gboolean accepts) {
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    gtk_dialog_response(GTK_DIALOG(chooser), accepts ? GTK_RESPONSE_ACCEPT : GTK_RESPONSE_CANCEL);
+    G_GNUC_END_IGNORE_DEPRECATIONS
 }
 
 typedef struct {

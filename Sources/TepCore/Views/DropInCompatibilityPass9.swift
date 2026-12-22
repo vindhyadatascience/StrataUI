@@ -3656,6 +3656,13 @@ extension Data: Transferable {
     }
 }
 
+/// Can be received, not sent, as an `Image` may be a symbol or a name.
+extension Image: Transferable {
+    public static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(importedContentType: .image) { Image(data: $0) }
+    }
+}
+
 extension String: Transferable {
     public static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(contentType: .utf8PlainText) { Data($0.utf8) } importing: {

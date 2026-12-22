@@ -308,21 +308,24 @@ public sealed partial class TepWinUIRenderer
             host.ColumnDefinitions.Add(new ColumnDefinition());
             host.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            // Room above both columns: a toolbar or search field would touch the pane's edge.
+            host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(8) });
             host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             var rule = new Border { Width = 1, Background = DividerBrush() };
             Grid.SetColumn(rule, 1);
-            Grid.SetRowSpan(rule, 2);
+            Grid.SetRowSpan(rule, 3);
             host.Children.Add(rule);
             var title = new TextBlock
             {
                 Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
-                Margin = new Thickness(16, 8, 16, 4),
+                Margin = new Thickness(16, 0, 16, 4),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 TextWrapping = TextWrapping.NoWrap,
                 Visibility = Visibility.Collapsed,
             };
             Grid.SetColumn(title, 2);
+            Grid.SetRow(title, 1);
             host.Children.Add(title);
             _splitDetailTitles[nav] = title;
             _splitContentHosts[nav] = host;
@@ -337,7 +340,7 @@ public sealed partial class TepWinUIRenderer
             if (element is null) continue;
             DetachFromParent(element);
             Grid.SetColumn((FrameworkElement)element, column);
-            Grid.SetRow((FrameworkElement)element, column == 0 ? 0 : 1);
+            Grid.SetRow((FrameworkElement)element, column == 0 ? 1 : 2);
             Grid.SetRowSpan((FrameworkElement)element, column == 0 ? 2 : 1);
             host.Children.Add(element);
         }
@@ -396,7 +399,7 @@ public sealed partial class TepWinUIRenderer
             barTitle = new TextBlock
             {
                 Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
-                Margin = new Thickness(4, 0, 12, 0), // with the bar's own 12, level with a title row
+                Margin = new Thickness(0, 0, 12, 0), // the bar's own 16 puts it level with a title row
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 TextWrapping = TextWrapping.NoWrap,
                 VerticalAlignment = VerticalAlignment.Center,

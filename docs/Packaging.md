@@ -183,6 +183,31 @@ A project made by an older TepUI needs `com.android.application` 8.13.2, `compil
 
 ---
 
+## Links that open the app
+
+`.onOpenURL` receives links such as `myapp://item/3` once the system knows that they belong to your app:
+
+```bash
+tepui init MyApp --url-scheme myapp                   # writes it to the Android manifest
+tepui add android --url-scheme myapp                  # the same, for an existing package
+tepui package --target macos --url-scheme myapp       # Info.plist
+tepui package --target linux --url-scheme myapp       # the .desktop file of a deb, AppImage or Flatpak
+```
+
+In an Android project that you already have, add this to the activity:
+
+```xml
+<intent-filter>
+    <action android:name="android.intent.action.VIEW" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <category android:name="android.intent.category.BROWSABLE" />
+    <data android:scheme="myapp" />
+</intent-filter>
+```
+
+`TepActivity` passes the link on. An activity of your own calls `bridge.deliverOpenUrl(link)`. An AppImage has to be integrated
+into the desktop, with a tool such as Gear Lever, before links reach it. Windows doesn't pass links on yet.
+
 ## 5. Release Verification Checklist
 
 Before cutting a release tag, confirm:

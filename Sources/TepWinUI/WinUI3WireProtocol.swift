@@ -144,6 +144,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let fillMaxHeight: Bool?
     public let textAlignment: String?
     public let scrollAxes: String?
+    public let scrollAnchorX: Double?
+    public let scrollAnchorY: Double?
     public let fontSize: Double?
     public let fluentFontWeight: String?
     public let fluentFontFamily: String?
@@ -294,6 +296,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.fillMaxWidth = p.frame?.maxWidth == .infinity ? true : nil
         self.fillMaxHeight = p.frame?.maxHeight == .infinity ? true : nil
         self.textAlignment = p.textAlignment?.rawValue
+        self.scrollAnchorX = p.scrollAnchor.map { Double($0.x) }
+        self.scrollAnchorY = p.scrollAnchor.map { Double($0.y) }
         if let axes = p.scrollAxes {
             if axes.contains(.horizontal) && axes.contains(.vertical) {
                 self.scrollAxes = "both"

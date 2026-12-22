@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using TepWinUI.Core;
 
 namespace TepWinUI.Host;
 
@@ -75,13 +76,15 @@ public sealed partial class TepWinUIRenderer
     {
         foreach (var node in _store.Nodes.Values)
         {
-            if (node.Kind is not ("button" or "navigationLink" or "menu") || node.SafeChildren.Count == 0) continue;
-            if (!TryGetContentElement(node.Handle, out var element) || element is not (Button or DropDownButton)) continue;
+            var isTap = node.Kind == "group" && node.GestureKind == "tap";
+            if (!(isTap || node.Kind is "button" or "navigationLink" or "link" or "menu") || node.SafeChildren.Count == 0) continue;
+            if (!TryGetContentElement(node.Handle, out var element) || element is not (Button or DropDownButton or HyperlinkButton or TepTapGestureHost)) continue;
             var current = AutomationProperties.GetName(element);
             var isOurs = _spokenNames.TryGetValue(element, out var given) && given == current;
             if (current.Length > 0 && !isOurs) continue;
             var words = new List<string>();
-            if (node.Kind != "menu") foreach (var child in node.SafeChildren) CollectSpokenText(child, words, depth: 0);
+            if (isTap && FirstSpokenLabel(node, depth: 0) is { } label) words.Add(label); // its parts are read on their own
+            else if (node.Kind != "menu") foreach (var child in node.SafeChildren) CollectSpokenText(child, words, depth: 0);
             else if (string.IsNullOrEmpty(node.Title) && node.SafeChildren.Count >= 2) CollectSpokenText(node.SafeChildren[^1], words, depth: 0); // its label; the rest are its items
             var name = string.Join(", ", words);
             if (name == current) continue;
@@ -89,6 +92,19 @@ public sealed partial class TepWinUIRenderer
             else AutomationProperties.SetName(element, name);
             _spokenNames.AddOrUpdate(element, name);
         }
+    }
+
+    /// <summary>The first .accessibilityLabel inside a view.</summary>
+    private string? FirstSpokenLabel(TepWinUIWidgetNode view, int depth)
+    {
+        if (depth > 64) return null;
+        foreach (var child in view.SafeChildren)
+        {
+            if (!_store.Nodes.TryGetValue(child, out var node) || node.AccessibilityHidden || node.Opacity <= 0) continue;
+            if (!string.IsNullOrEmpty(node.AutomationName)) return node.AutomationName;
+            if (FirstSpokenLabel(node, depth + 1) is { } inner) return inner;
+        }
+        return null;
     }
 
     private void CollectSpokenText(ulong handle, List<string> words, int depth)

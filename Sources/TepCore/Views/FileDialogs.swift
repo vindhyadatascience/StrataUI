@@ -37,13 +37,14 @@ public struct FileDocumentWriteConfiguration: @unchecked Sendable {
     }
 }
 
-/// SwiftUI-compatible document abstraction for `.fileExporter`.
+/// A document kept as a value, for `DocumentGroup` and `.fileExporter`.
 public protocol FileDocument: Sendable {
     typealias ReadConfiguration = FileDocumentReadConfiguration
     typealias WriteConfiguration = FileDocumentWriteConfiguration
 
     static var readableContentTypes: [UTType] { get }
     static var writableContentTypes: [UTType] { get }
+    init(configuration: ReadConfiguration) throws
     func encodeData() throws -> Data
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper
 }
@@ -72,11 +73,48 @@ public struct FileDialogRequest: Equatable, Sendable {
     public let mode: Mode
     public let allowedContentTypes: [UTType]
     public let defaultFilename: String?
+    public let allowsMultipleSelection: Bool
 
-    nonisolated public init(mode: Mode, allowedContentTypes: [UTType], defaultFilename: String? = nil) {
+    nonisolated public init(
+        mode: Mode, allowedContentTypes: [UTType], defaultFilename: String? = nil, allowsMultipleSelection: Bool = false
+    ) {
         self.mode = mode
         self.allowedContentTypes = allowedContentTypes
         self.defaultFilename = defaultFilename
+        self.allowsMultipleSelection = allowsMultipleSelection
+    }
+}
+
+/// Which files a dialog offers. All of them, if everything is empty.
+public struct FileTypeFilter: Equatable, Sendable {
+    public var mimeTypes: [String] = []
+    public var suffixes: [String] = []
+    public var suffixesWithoutMIMEType: [String] = []
+}
+
+public extension FileDialogRequest {
+    var typeFilter: FileTypeFilter {
+        var filter = FileTypeFilter()
+        for type in allowedContentTypes {
+            let families: [String] = switch type.identifier {
+            case "public.image": ["image/*"]
+            case "public.text": ["text/*"]
+            case "public.audio": ["audio/*"]
+            case "public.movie", "public.video": ["video/*"]
+            case "public.audiovisual-content": ["audio/*", "video/*"]
+            default: []
+            }
+            filter.mimeTypes += families
+            guard families.isEmpty else { continue }
+            if let mimeType = type.preferredMIMEType { filter.mimeTypes.append(mimeType) }
+            if let suffix = type.preferredFilenameExtension {
+                filter.suffixes.append(suffix)
+                if type.preferredMIMEType == nil { filter.suffixesWithoutMIMEType.append(suffix) }
+            } else if type.preferredMIMEType == nil {
+                return FileTypeFilter() // Such as .data: no way to tell.
+            }
+        }
+        return filter
     }
 }
 
@@ -85,12 +123,43 @@ public enum FileDialogError: Error, Equatable, Sendable {
     case noHandlerConfigured
 }
 
-/// Pluggable host handler invoked by `.fileImporter` and `.fileExporter`.
-/// Backends inject platform pickers (GTK4 `GtkFileDialog`, WinUI `FileOpenPicker`/`FileSavePicker`),
-/// and unit tests inject deterministic mock responses via `.environment(\.fileDialogHandler, ...)`.
+/// Shows the platform's file dialogs, for `.fileImporter`, `.fileExporter` and `DocumentGroup`.
+/// A host sets one in `\.fileDialogHandler`; tests can set their own.
 @MainActor
 public protocol FileDialogHandler: AnyObject {
+    /// For handlers that have the answer at once. Others implement `present(_:completion:)`.
     func present(_ request: FileDialogRequest) -> Result<URL, any Error>
+    /// Fails with `FileDialogError.cancelled` when the person closes the dialog.
+    func present(_ request: FileDialogRequest, completion: @escaping @MainActor (Result<[URL], any Error>) -> Void)
+    /// Asks where to save, and saves there.
+    func save(_ data: Data, _ request: FileDialogRequest, completion: @escaping @MainActor (Result<URL, any Error>) -> Void)
+    /// Saves to a place that a dialog gave earlier.
+    func write(_ data: Data, to url: URL, completion: @escaping @MainActor (Result<Void, any Error>) -> Void)
+}
+
+public extension FileDialogHandler {
+    func present(_ request: FileDialogRequest) -> Result<URL, any Error> {
+        .failure(FileDialogError.noHandlerConfigured)
+    }
+
+    func present(_ request: FileDialogRequest, completion: @escaping @MainActor (Result<[URL], any Error>) -> Void) {
+        completion(present(request).map { [$0] })
+    }
+
+    func save(_ data: Data, _ request: FileDialogRequest, completion: @escaping @MainActor (Result<URL, any Error>) -> Void) {
+        present(request) { result in
+            switch result {
+            case .failure(let error): completion(.failure(error))
+            case .success(let urls):
+                guard let url = urls.first else { return completion(.failure(FileDialogError.cancelled)) }
+                self.write(data, to: url) { completion($0.map { url }) }
+            }
+        }
+    }
+
+    func write(_ data: Data, to url: URL, completion: @escaping @MainActor (Result<Void, any Error>) -> Void) {
+        completion(Result { try data.write(to: url, options: .atomic) })
+    }
 }
 
 private struct FileDialogHandlerKey: EnvironmentKey {
@@ -104,14 +173,17 @@ public extension EnvironmentValues {
     }
 }
 
-public struct FileImporterModifierView<Content: View>: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
+/// Shows a file dialog when `isPresented` becomes true.
+struct FileDialogModifierView<Content: View>: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
 
     let content: Content
     let isPresented: Binding<Bool>
-    let allowedContentTypes: [UTType]
-    let onCompletion: @MainActor (Result<URL, any Error>) -> Void
+    /// False while there is nothing to export.
+    var isReady = true
+    let present: @MainActor (_ handler: any FileDialogHandler, _ finish: @escaping @MainActor () -> Void) -> Void
+    let fail: @MainActor (any Error) -> Void
 
     func _reconcile(
         into node: ViewNode,
@@ -131,97 +203,31 @@ public struct FileImporterModifierView<Content: View>: _BuiltinView {
         reconciler.replaceChildren(of: node, with: [childNode])
 
         let wasPresented = (node.previousObservedValue as? Bool) ?? false
-        let nowPresented = isPresented.wrappedValue
-        node.previousObservedValue = nowPresented
-
-        if !wasPresented && nowPresented {
-            let request = FileDialogRequest(mode: .open, allowedContentTypes: allowedContentTypes)
-            let result: Result<URL, any Error>
-            if let handler = environment.fileDialogHandler {
-                result = handler.present(request)
-            } else {
-                result = .failure(FileDialogError.noHandlerConfigured)
-            }
+        let isNowPresented = isPresented.wrappedValue && isReady
+        node.previousObservedValue = isNowPresented
+        guard isNowPresented, !wasPresented else { return }
+        let finish: @MainActor () -> Void = { [isPresented, weak node] in
             isPresented.wrappedValue = false
-            node.previousObservedValue = false
-            onCompletion(result)
+            node?.previousObservedValue = false
+        }
+        if let handler = environment.fileDialogHandler {
+            present(handler, finish)
+        } else {
+            finish()
+            fail(FileDialogError.noHandlerConfigured)
         }
     }
 }
 
-public struct FileExporterModifierView<Content: View, Document: FileDocument>: _BuiltinView {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
+extension Error {
+    var isFileDialogCancellation: Bool { (self as? FileDialogError) == .cancelled }
+}
 
-    let content: Content
-    let isPresented: Binding<Bool>
-    let document: Document?
-    let contentTypes: [UTType]
-    let defaultFilename: String?
-    let onCompletion: @MainActor (Result<URL, any Error>) -> Void
-    let onCancellation: (@MainActor () -> Void)?
-
-    func _reconcile(
-        into node: ViewNode,
-        reconciler: Reconciler,
-        environment: EnvironmentValues,
-        modifiers: ModifierContext
-    ) {
-        let childID = node.identity.appending(.slot(0))
-        let childNode = reconciler.reconcile(
-            view: content,
-            existing: node.childrenByIdentity[childID],
-            identity: childID,
-            environment: environment,
-            modifiers: modifiers,
-            parent: node
-        )
-        reconciler.replaceChildren(of: node, with: [childNode])
-
-        let wasPresented = (node.previousObservedValue as? Bool) ?? false
-        let nowPresented = isPresented.wrappedValue
-        node.previousObservedValue = nowPresented
-
-        if !wasPresented && nowPresented {
-            let request = FileDialogRequest(
-                mode: .save,
-                allowedContentTypes: contentTypes,
-                defaultFilename: defaultFilename
-            )
-            let result: Result<URL, any Error>
-            var wasCancelled = false
-            if let handler = environment.fileDialogHandler {
-                switch handler.present(request) {
-                case .success(let destinationURL):
-                    if let document {
-                        do {
-                            let bytes = try document.encodeData()
-                            try bytes.write(to: destinationURL, options: .atomic)
-                            result = .success(destinationURL)
-                        } catch {
-                            result = .failure(error)
-                        }
-                    } else {
-                        result = .success(destinationURL)
-                    }
-                case .failure(let error):
-                    if let dialogError = error as? FileDialogError, dialogError == .cancelled {
-                        wasCancelled = true
-                    }
-                    result = .failure(error)
-                }
-            } else {
-                result = .failure(FileDialogError.noHandlerConfigured)
-            }
-            isPresented.wrappedValue = false
-            node.previousObservedValue = false
-            if wasCancelled, let onCancellation {
-                onCancellation()
-            } else {
-                onCompletion(result)
-            }
-        }
-    }
+/// The name a save dialog suggests, with the type's extension as on Apple platforms.
+func _suggestedFilename(_ name: String?, for type: UTType?) -> String {
+    let name = name.flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled"
+    guard let ext = type?.preferredFilenameExtension, !ext.isEmpty, (name as NSString).pathExtension.isEmpty else { return name }
+    return "\(name).\(ext)"
 }
 
 public extension View {
@@ -229,13 +235,35 @@ public extension View {
         isPresented: Binding<Bool>,
         allowedContentTypes: [UTType],
         onCompletion: @escaping @MainActor (Result<URL, any Error>) -> Void
-    ) -> FileImporterModifierView<Self> {
-        FileImporterModifierView(
-            content: self,
-            isPresented: isPresented,
-            allowedContentTypes: allowedContentTypes,
-            onCompletion: onCompletion
-        )
+    ) -> some View {
+        fileImporter(isPresented: isPresented, allowedContentTypes: allowedContentTypes, allowsMultipleSelection: false) { result in
+            onCompletion(Result {
+                guard let url = try result.get().first else { throw FileDialogError.cancelled }
+                return url
+            })
+        }
+    }
+
+    /// When the person cancels, `onCompletion` is not called.
+    func fileImporter(
+        isPresented: Binding<Bool>,
+        allowedContentTypes: [UTType],
+        allowsMultipleSelection: Bool,
+        onCompletion: @escaping @MainActor (Result<[URL], any Error>) -> Void,
+        onCancellation: @escaping @MainActor () -> Void = {}
+    ) -> some View {
+        FileDialogModifierView(content: self, isPresented: isPresented, present: { handler, finish in
+            let request = FileDialogRequest(
+                mode: .open, allowedContentTypes: allowedContentTypes, allowsMultipleSelection: allowsMultipleSelection)
+            handler.present(request) { result in
+                finish()
+                if case .failure(let error) = result, error.isFileDialogCancellation {
+                    onCancellation()
+                } else {
+                    onCompletion(result)
+                }
+            }
+        }, fail: { onCompletion(.failure($0)) })
     }
 
     func fileExporter<D: FileDocument>(
@@ -244,16 +272,9 @@ public extension View {
         contentType: UTType,
         defaultFilename: String? = nil,
         onCompletion: @escaping @MainActor (Result<URL, any Error>) -> Void
-    ) -> FileExporterModifierView<Self, D> {
-        FileExporterModifierView(
-            content: self,
-            isPresented: isPresented,
-            document: document,
-            contentTypes: [contentType],
-            defaultFilename: defaultFilename,
-            onCompletion: onCompletion,
-            onCancellation: nil
-        )
+    ) -> some View {
+        fileExporter(isPresented: isPresented, document: document, contentTypes: [contentType],
+                     defaultFilename: defaultFilename, onCompletion: onCompletion)
     }
 
     func fileExporter<D: FileDocument>(
@@ -263,15 +284,66 @@ public extension View {
         defaultFilename: String? = nil,
         onCompletion: @escaping @MainActor (Result<URL, any Error>) -> Void,
         onCancellation: @escaping @MainActor () -> Void = {}
-    ) -> FileExporterModifierView<Self, D> {
-        FileExporterModifierView(
-            content: self,
-            isPresented: isPresented,
-            document: document,
-            contentTypes: contentTypes.isEmpty ? D.writableContentTypes : contentTypes,
+    ) -> some View {
+        _fileExporter(
+            isPresented: isPresented, contentTypes: contentTypes.isEmpty ? D.writableContentTypes : contentTypes,
             defaultFilename: defaultFilename,
-            onCompletion: onCompletion,
-            onCancellation: onCancellation
-        )
+            write: document.map { document in { try document.fileWrapper(configuration: .init(contentType: $0)) } },
+            onCompletion: onCompletion, onCancellation: onCancellation)
+    }
+
+    func fileExporter<D: ReferenceFileDocument>(
+        isPresented: Binding<Bool>,
+        document: D?,
+        contentType: UTType,
+        defaultFilename: String? = nil,
+        onCompletion: @escaping @MainActor (Result<URL, any Error>) -> Void
+    ) -> some View {
+        fileExporter(isPresented: isPresented, document: document, contentTypes: [contentType],
+                     defaultFilename: defaultFilename, onCompletion: onCompletion)
+    }
+
+    func fileExporter<D: ReferenceFileDocument>(
+        isPresented: Binding<Bool>,
+        document: D?,
+        contentTypes: [UTType] = [],
+        defaultFilename: String? = nil,
+        onCompletion: @escaping @MainActor (Result<URL, any Error>) -> Void,
+        onCancellation: @escaping @MainActor () -> Void = {}
+    ) -> some View {
+        _fileExporter(
+            isPresented: isPresented, contentTypes: contentTypes.isEmpty ? D.writableContentTypes : contentTypes,
+            defaultFilename: defaultFilename,
+            write: document.map { document in
+                { try document.fileWrapper(snapshot: document.snapshot(contentType: $0), configuration: .init(contentType: $0)) }
+            },
+            onCompletion: onCompletion, onCancellation: onCancellation)
+    }
+
+    private func _fileExporter(
+        isPresented: Binding<Bool>, contentTypes: [UTType], defaultFilename: String?,
+        write: (@MainActor (UTType) throws -> FileWrapper)?,
+        onCompletion: @escaping @MainActor (Result<URL, any Error>) -> Void,
+        onCancellation: @escaping @MainActor () -> Void
+    ) -> some View {
+        FileDialogModifierView(content: self, isPresented: isPresented, isReady: write != nil, present: { handler, finish in
+            let request = FileDialogRequest(
+                mode: .save, allowedContentTypes: contentTypes,
+                defaultFilename: _suggestedFilename(defaultFilename, for: contentTypes.first))
+            do {
+                guard let data = try write?(contentTypes.first ?? .data).regularFileContents else { throw CocoaError(.fileWriteUnknown) }
+                handler.save(data, request) { result in
+                    finish()
+                    if case .failure(let error) = result, error.isFileDialogCancellation {
+                        onCancellation()
+                    } else {
+                        onCompletion(result)
+                    }
+                }
+            } catch {
+                finish()
+                onCompletion(.failure(error))
+            }
+        }, fail: { onCompletion(.failure($0)) })
     }
 }

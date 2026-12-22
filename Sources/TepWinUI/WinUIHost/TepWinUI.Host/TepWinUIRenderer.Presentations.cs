@@ -79,6 +79,7 @@ public sealed partial class TepWinUIRenderer
             {
                 Close(_presentations[handle]);
                 _presentations.Remove(handle);
+                _menuPresenters.Remove(handle);
             }
         }
 
@@ -100,6 +101,7 @@ public sealed partial class TepWinUIRenderer
     private void Present(TepWinUIWidgetNode node, PresentationState state)
     {
         if (!_elements.TryGetValue(node.Handle, out var hostEl) || hostEl is not FrameworkElement host) return;
+        if (host.XamlRoot is null && _menuPresenters.TryGetValue(node.Handle, out var menuOwner)) host = menuOwner;
         if (host.XamlRoot is null)
         {
             // Not in the window yet (e.g. presented on first render): retry once it is.

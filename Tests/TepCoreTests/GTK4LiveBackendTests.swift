@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CGTK4Adwaita)
+import CGTK4Adwaita
+#endif
 @testable import TepGTK
 import Testing
 @testable import TepCore
@@ -2832,6 +2835,47 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a scroll view starts at its anchor and stays there until scrolled away")
+    func scrollAnchor() async throws {
+        struct Chat: View {
+            @State private var count = 50
+            var body: some View {
+                VStack {
+                    Button("Add") { count += 5 }
+                    ScrollView { VStack { ForEach(0..<count, id: \.self) { Text("Message \($0)") } } }
+                }
+                .defaultScrollAnchor(.bottom)
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Chat())
+        let root = try #require(backend.currentRoot)
+        let scroll = try #require(findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .scrollView })
+        let add = try #require(findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .button })
+        func settled() async -> Double {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            return backend.liveScrollOffset(for: scroll)
+        }
+        await backend.withLiveTestWindow(width: 320, height: 300) {
+            let start = await settled()
+            #expect(start > 300, "starts at the bottom")
+            backend.emitNativeClick(for: add)
+            reconciler.flushIfNeeded()
+            let grown = await settled()
+            #expect(grown > start + 50, "follows what is added")
+            backend.scrollLive(scroll, to: 100)
+            backend.emitNativeClick(for: add)
+            reconciler.flushIfNeeded()
+            #expect(await settled() == 100, "stays where it was scrolled to")
+        }
+    }
+
     @Test("GTK4: a text field keeps the focus and its cursor when views around it come and go", arguments: 0..<10)
     func focusSurvivesSiblings(container: Int) async throws {
         final class Model: ObservableObject { @Published var step = 0; @Published var text = "abcdef" }
@@ -3081,6 +3125,61 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a page is still scrolled when coming back to it", arguments: [false, true])
+    func pageKeepsItsPlace(isList: Bool) async throws {
+        final class Model: ObservableObject { @Published var path: [Int] = [] }
+        struct Screen: View {
+            @ObservedObject var model: Model
+            let isList: Bool
+            var body: some View {
+                NavigationStack(path: $model.path) {
+                    Group {
+                        if isList {
+                            List(0..<60, id: \.self) { row($0) }
+                        } else {
+                            ScrollView { VStack { ForEach(0..<60, id: \.self) { row($0) } } }
+                        }
+                    }
+                    .navigationDestination(for: Int.self) { Text(verbatim: "Page \($0)") }
+                }
+            }
+            func row(_ index: Int) -> some View { Text(verbatim: "row \(index)").frame(height: 40) }
+        }
+        let model = Model()
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Screen(model: model, isList: isList))
+        func find(_ node: ViewNode?, _ isWanted: @escaping (WidgetDescriptor) -> Bool) -> WidgetHandle? {
+            guard let node else { return nil }
+            if let own = node.lastDescriptor, isWanted(own) { return node.widgetHandle }
+            return node.children.lazy.compactMap { find($0, isWanted) }.first
+        }
+        let scroller = try #require(find(reconciler.rootNode) { $0.kind == (isList ? .list : .scrollView) })
+        let row = try #require(find(reconciler.rootNode) { $0.properties.text == "row 30" })
+        @MainActor func settle() async {
+            for _ in 0..<20 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        await backend.withLiveTestWindow(width: 400, height: 400) {
+            await settle()
+            let start = backend.livePick(centerOf: row, in: scroller).point.y
+            backend.scrollLive(scroller, to: 900)
+            await settle()
+            let scrolled = backend.livePick(centerOf: row, in: scroller).point.y
+            #expect(scrolled < start - 800)
+            model.path = [1]
+            await settle()
+            model.path = []
+            await settle()
+            #expect(abs(backend.livePick(centerOf: row, in: scroller).point.y - scrolled) < 2)
+        }
+    }
+
     @Test("GTK4: a long table loads its rows as it scrolls, and the arrow keys take it along")
     func longTable() async throws {
         struct Item: Identifiable { let id: Int; var name: String { "Row \(id)" } }
@@ -3240,6 +3339,14 @@ struct GTK4LiveBackendTests {
         #expect(geometry.neededRows(in: 6520..<7020, span) == 115..<155)
         #expect(geometry.neededRows(in: 20..<520, span) == 0..<25)
         #expect(geometry.neededRows(in: 49520..<50020, span) == 975..<1000)
+        // Far too many, built when their heights were still guessed, are let go.
+        for (count, expected) in [(200, 0..<25), (80, nil), (25, nil)] as [(Int, Range<Int>?)] {
+            var many = span
+            many.builtFirst = 0
+            many.builtCount = count
+            let top = LazyRowsGeometry(hiddenTop: 20, builtTop: 20, builtBottom: 20 + Double(count) * 50, heights: geometry.heights)
+            #expect(top.neededRows(in: 20..<520, many) == expected)
+        }
     }
 
     @Test("GTK4: clicks pass through a view without hit testing, and position puts a view's center")
@@ -3469,6 +3576,55 @@ struct GTK4LiveBackendTests {
             #expect(sizes[4].width == 100 && sizes[4].height == sizes[0].height, "\(sizes)")
             #expect(backend.liveTextFit(of: labels[4]).isCut)
         }
+    }
+
+    @Test("GTK4: a file dialog offers the allowed types, gives the file chosen, and can be cancelled")
+    func fileDialogs() throws {
+        guard GTK4AdwaitaBackend(enableLiveDisplay: true).isLiveDisplayActive else { return }
+        func pump(_ rounds: Int) { for _ in 0..<rounds { tepui_harness_pump(1); usleep(5_000) } }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-\(UUID().uuidString).txt")
+        try Data("Hello".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let handler = GTK4FileDialogHandler()
+
+        func answer(_ accepts: Bool, _ prepare: (UnsafeMutablePointer<GtkWidget>) -> Void = { _ in }) throws {
+            var chooser: UnsafeMutablePointer<GtkWidget>?
+            for _ in 0..<200 where chooser == nil {
+                pump(1)
+                chooser = tepui_gtk_open_file_chooser()
+            }
+            let dialog = try #require(chooser, "no dialog opened")
+            prepare(dialog)
+            pump(60)
+            tepui_gtk_file_chooser_answer(dialog, accepts ? 1 : 0)
+            pump(20)
+        }
+
+        var results: [Result<[URL], any Error>] = []
+        handler.present(FileDialogRequest(mode: .open, allowedContentTypes: [.plainText])) { results.append($0) }
+        try answer(true) { tepui_gtk_file_chooser_select($0, url.path) }
+        #expect(try results.last?.get().map(\.path) == [url.path])
+
+        handler.present(FileDialogRequest(mode: .open, allowedContentTypes: [.plainText])) { results.append($0) }
+        try answer(false)
+        #expect(results.count == 2)
+        #expect(throws: FileDialogError.cancelled) { try results.last?.get() }
+
+        let copy = url.deletingPathExtension().lastPathComponent + "-copy.txt"
+        var saved: Result<URL, any Error>?
+        handler.save(Data("Saved".utf8), FileDialogRequest(mode: .save, allowedContentTypes: [.plainText], defaultFilename: copy)) { saved = $0 }
+        try answer(true) { dialog in
+            let name = tepui_gtk_file_chooser_name(dialog)
+            #expect(name.map { String(cString: $0) } == copy)
+            g_free(name)
+            tepui_gtk_file_chooser_select(dialog, url.path)
+        }
+        for _ in 0..<200 where saved == nil { pump(1) }
+        #expect(tepui_gtk_open_file_chooser() == nil, "the dialog is still open")
+        let place = try #require(try saved?.get())
+        defer { try? FileManager.default.removeItem(at: place) }
+        #expect(place.path == url.deletingLastPathComponent().appendingPathComponent(copy).path)
+        #expect(try Data(contentsOf: place) == Data("Saved".utf8))
     }
 
     @Test("GTK4: a link goes through the environment's openURL")
@@ -3868,6 +4024,7 @@ struct GTK4LiveBackendTests {
         TepPlatformWindowBridge.shared.isTitleBarHidden = false
         #expect(observed == [true, false])
 
+        #if os(Linux)
         // 4. Live GTK4 harness verifies bounded GtkPicture VStack spacing (no Spacer starvation),
         // single-line tracked labels, and menu popover click dismissal.
         let tinyPNG = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
@@ -3982,6 +4139,7 @@ struct GTK4LiveBackendTests {
         #expect(settingsBtn != nil)
         session.backend.emitNativeClick(for: settingsBtn!)
         #expect(clicked == true)
+        #endif
     }
 
     @Test("GTK4: bundled icon search path registration discovers hicolor symbolic SVGs")

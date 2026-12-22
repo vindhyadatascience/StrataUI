@@ -772,9 +772,11 @@ public struct ModifierContext {
     public var navigationBarHidden: Bool?
     public var sensoryFeedback: SensoryFeedbackRequest?
     var customButtonStyle: _CustomButtonStyle?
+    var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
     var customToggleStyle: _CustomToggleStyle?
     public var menuIndicatorHidden: Bool?
     public var scrollIndicatorsHidden: Bool?
+    var scrollAnchor: UnitPoint??
     public var toggleStyleName: String?
     public var textFieldStyleName: String?
     public var pickerStyleName: String?

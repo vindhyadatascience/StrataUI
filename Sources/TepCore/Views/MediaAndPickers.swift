@@ -218,6 +218,10 @@ public struct TepPhotosPickerItem: Equatable, Hashable, Sendable {
             if let fileURL { return try Data(contentsOf: fileURL) as? T }
             return nil
         }
+        if type == Image.self {
+            let data = try inlineData ?? fileURL.map { try Data(contentsOf: $0) }
+            return data.map { Image(data: $0) } as? T
+        }
         if type == URL.self {
             return fileURL as? T
         }

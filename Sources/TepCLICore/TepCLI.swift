@@ -283,6 +283,7 @@ public struct TepCLI {
             writeErr("error: --build-number takes a whole number from 1 to 2100000000, not '\(givenBuildNumber)'")
             return 2
         }
+        guard let urlScheme = urlScheme(in: arguments) else { return 2 }
         let options = TepPackageOptions(
             targetOS: targetOS,
             arch: arch,
@@ -311,6 +312,7 @@ public struct TepCLI {
             },
             buildNumber: buildNumber,
             isVersionGiven: value(forFlag: "--version", in: arguments) != nil,
+            urlScheme: urlScheme,
             dryRun: arguments.contains("--dry-run")
         )
 
@@ -346,9 +348,10 @@ public struct TepCLI {
     private func runAdd(arguments: [String]) -> Int32 {
         let flags = Array(arguments.dropFirst())
         guard arguments.first == "android" else {
-            writeErr("usage: tepui add android [--product <library>] [--app-name <Name>] [--bundle-id <id>] [--icon <png>] [--package-path <dir>] [--force]")
+            writeErr("usage: tepui add android [--product <library>] [--app-name <Name>] [--bundle-id <id>] [--icon <png>] [--url-scheme <name>] [--package-path <dir>] [--force]")
             return 2
         }
+        guard let urlScheme = urlScheme(in: flags) else { return 2 }
         do {
             let files = try TepAndroidProject.add(
                 toPackageAt: value(forFlag: "--package-path", in: flags) ?? ".",
@@ -356,6 +359,7 @@ public struct TepCLI {
                 name: value(forFlag: "--app-name", in: flags),
                 bundleID: value(forFlag: "--bundle-id", in: flags),
                 icon: value(forFlag: "--icon", in: flags),
+                urlScheme: urlScheme,
                 force: flags.contains("--force"),
                 runner: runner
             )
@@ -368,6 +372,18 @@ public struct TepCLI {
         }
     }
 
+    /// The scheme asked for, or `.some(nil)` without one. `nil` after saying what is wrong with it.
+    private func urlScheme(in arguments: [String]) -> String?? {
+        guard arguments.contains("--url-scheme") else { return .some(nil) }
+        let scheme = value(forFlag: "--url-scheme", in: arguments) ?? ""
+        // Lowercase, as Android tells capitals apart in schemes.
+        guard scheme.wholeMatch(of: /[a-z][a-z0-9+.\-]*/) != nil else {
+            writeErr("error: --url-scheme takes the part of a link before '://', in lowercase, such as myapp, not '\(scheme)'")
+            return nil
+        }
+        return scheme
+    }
+
     private func swiftToolchain(for target: TepTargetOS, in arguments: [String]) -> String? {
         value(forFlag: "--swift-toolchain", in: arguments)
             ?? (target == .android ? TepAndroidProject.matchingToolchain(host: host, runner: runner) : nil)
@@ -375,21 +391,23 @@ public struct TepCLI {
 
     private func runInit(arguments: [String]) -> Int32 {
         guard let appName = arguments.first, !appName.hasPrefix("-") else {
-            writeErr("usage: tepui init <AppName> [--dir <path>] [--tepui-path <local-path>] [--bundle-id <id>] [--force]")
+            writeErr("usage: tepui init <AppName> [--dir <path>] [--tepui-path <local-path>] [--bundle-id <id>] [--url-scheme <name>] [--force]")
             return 2
         }
         let flags = Array(arguments.dropFirst())
-        let known: Set = ["--dir", "--bundle-id", "--tepui-path", "--force"]
+        let known: Set = ["--dir", "--bundle-id", "--tepui-path", "--url-scheme", "--force"]
         if let unknown = flags.first(where: { $0.hasPrefix("-") && !known.contains($0) }) {
             writeErr("error: unknown option '\(unknown)' for tepui init (expected \(known.sorted().joined(separator: ", ")))")
             return 2
         }
+        guard let urlScheme = urlScheme(in: flags) else { return 2 }
         let options = TepInitOptions(
             appName: appName,
             outputDirectory: value(forFlag: "--dir", in: flags),
             bundleID: value(forFlag: "--bundle-id", in: flags),
             tepuiLocalPath: value(forFlag: "--tepui-path", in: flags),
-            force: flags.contains("--force")
+            force: flags.contains("--force"),
+            urlScheme: urlScheme
         )
         do {
             let result = try TepScaffolder.scaffold(options: options)
@@ -511,10 +529,11 @@ public struct TepCLI {
     SUBCOMMANDS:
       init <AppName>           Scaffold a ready-to-build cross-platform SwiftUI app
                                Flags: --dir <path> --tepui-path <local-path>
-                                      --bundle-id <id> --force
+                                      --bundle-id <id> --url-scheme <name> --force
       add android              Add an Android app to an existing Swift package
                                Flags: --product <library> --app-name <Name> --bundle-id <id>
-                                      --icon <png> --package-path <dir> --force
+                                      --icon <png> --url-scheme <name>
+                                      --package-path <dir> --force
       run --target <os>        Build/package and launch on this Mac or Linux desktop, or an attached Android device
                                Flags: --arch <arm64|x86_64> -c <debug|release>
                                       --product <name> --project <android-gradle-dir>
@@ -539,6 +558,7 @@ public struct TepCLI {
                                       --format <app|dmg|ipa|apk|aab|deb|appimage|flatpak|nsis|zip>
                                       --product <name> --app-name <Name> --bundle-id <id>
                                       --version <1.2.0> --build-number <n>
+                                      --url-scheme <name> (links that open the app; macOS, Linux)
                                       --project <android-gradle-dir> --out <dir>
                                       --keystore <file> --key-alias <name> (Android; passwords in
                                       TEPUI_KEYSTORE_PASSWORD and TEPUI_KEY_PASSWORD)

@@ -35,6 +35,7 @@ This app uses **TepUI** to compile one shared SwiftUI UI codebase natively acros
 - **Keep `Sources/<AppName>UI/` unbranched vanilla `import SwiftUI`.** Do not scatter `#if os(...)` or `#if SKIP` forks through SwiftUI views. Use `TepAdaptive` (`AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `PlatformCapabilities`) or `@Environment(\.horizontalSizeClass)` when mobile and desktop chrome should differ.
 - **Never guard Apple-only code with `#if canImport(SwiftUI)`.** With TepUI, `canImport(SwiftUI)` is `true` on Android, Windows, and Linux. Always guard Apple-only APIs with `#if canImport(UIKit)`, `#if canImport(AppKit)`, or `#if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)`.
 - **Isolate non-UI Apple frameworks behind `@Environment` protocols.** Keep Keychain (`Security`), `CryptoKit`, `AuthenticationServices`, `LocalAuthentication`, `CoreData`, `CloudKit`, in-app purchase billing (`StoreKit` products/transactions; note that `requestReview` is already shimmed via TepUI's `StoreKit` drop-in product), and platform host glue behind `Sendable` protocol interfaces exposed via `@Entry` on `EnvironmentValues`, with thin platform adapters injected at the host entry point.
+- **Give every Apple-only framework a deliberate path.** Follow TepUI's `docs/AppleFrameworks.md`: a stand-in, a cross-platform package, plain SwiftUI, an optional service with one adapter per platform, or leaving the feature out and hiding it. Never add an empty stand-in just to make the build pass, and tell the team what each platform will lack.
 - **Do not hack around missing standard SwiftUI APIs with app-side `#if` forks.** Check TepUI's `docs/PlatformMappings.md` first; if a standard SwiftUI API is genuinely missing, use an equivalent supported SwiftUI API and file an upstream TepUI issue.
 
 ### Build, Test & Packaging Commands
@@ -50,9 +51,9 @@ This app uses **TepUI** to compile one shared SwiftUI UI codebase natively acros
 
 ## 3. Architectural Playbook: Adopting TepUI in an Existing SwiftUI App
 
-Real-world SwiftUI apps rarely fail to compile on TepUI because of missing SwiftUI views—TepUI achieves **100% L4 conformance across all 165 canonical SwiftUI symbols** ([COMPATIBILITY_MATRIX.md](conformance/COMPATIBILITY_MATRIX.md)), including `@Observable`, `@Entry`, `#Preview`, stateful `ViewModifier`s (`@State`/`@Environment`), `onGeometryChange`, `NavigationStack`, `NavigationSplitView`, `TabView`/`Tab`/`TabSection`, `Table`, `List`, `Grid`, `PhaseAnimator`, `KeyframeAnimator`, `MeshGradient`, `Charts`, `Group(subviews:/sections:)`, `.searchable` with `\.isSearching`/`\.dismissSearch`, `TepCombine`, and more.
+Most SwiftUI views and modifiers compile on TepUI. How well each one works differs by platform: check the ones your app relies on in [COMPATIBILITY_MATRIX.md](conformance/COMPATIBILITY_MATRIX.md), which also lists known gaps. The API that compiles includes `@Observable`, `@Entry`, `#Preview`, stateful `ViewModifier`s (`@State`/`@Environment`), `onGeometryChange`, `NavigationStack`, `NavigationSplitView`, `TabView`/`Tab`/`TabSection`, `Table`, `List`, `Grid`, `PhaseAnimator`, `KeyframeAnimator`, `MeshGradient`, `Charts`, `Group(subviews:/sections:)`, `.searchable` with `\.isSearching`/`\.dismissSearch`, `TepCombine`, and more.
 
-Instead, **95%+ of migration work is cleanly separating non-UI Apple frameworks from SwiftUI views**.
+Much of the migration work is separating non-UI Apple frameworks from SwiftUI views.
 
 ### Step-by-Step Playbook for Agents
 
@@ -63,7 +64,7 @@ Instead, **95%+ of migration work is cleanly separating non-UI Apple frameworks 
    grep -rn "^import " Sources/MyAppUI/ | grep -vE "SwiftUI|Foundation|Observation|Combine" | sort -u
    ```
 
-2. **Categorize each platform seam.**
+2. **Categorize each platform seam.** The table covers the most common ones. [AppleFrameworks.md](AppleFrameworks.md) goes through the rest (MapKit, CoreLocation, StoreKit purchases, notifications, widgets, TipKit, media, machine learning) with sample code and what to use on each platform.
 
    | Apple Framework / Seam | Recommended Cross-Platform Strategy |
    | :--- | :--- |
@@ -112,7 +113,7 @@ If you already maintain an Android app built with Skip (or handwritten Jetpack C
 When an existing Apple app relies on UIKit or AppKit types beyond TepUI's built-in high-value shims (`UIImage`/`NSImage`, `UIColor`/`NSColor`, `UIFont`/`NSFont`, `UIBezierPath`/`NSBezierPath`, `UIPasteboard`/`NSPasteboard`, haptics, `UIApplication.open`/`NSWorkspace.open`, `UIAccessibility`), follow this 4-tier decision path:
 
 1. **App-local extensible shim target (for niche helper APIs):** Create a tiny target inside your own app package (e.g., `MyAppUIKitShims` or `MyAppAppKitShims`) that `@_exported import TepUIKit` (or `TepAppKit`) and adds only the extra extensions or helper classes your app calls inside `#if !canImport(UIKit)` / `#if !canImport(AppKit)`. Legacy single-platform targets can alias `-module-alias UIKit=MyAppUIKitShims` locally without polluting `#if canImport(UIKit)` across the rest of your package graph.
-2. **1-line declarative SwiftUI replacement (preferred for system pickers/actions):** Replace `NSOpenPanel`/`NSSavePanel`/`UIDocumentPickerViewController` with `.fileImporter`/`.fileExporter`, `UIActivityViewController`/`NSSharingServicePicker` with `ShareLink`, `UIApplication.open`/`NSWorkspace.open` with `@Environment(\.openURL)`, and haptics with `.sensoryFeedback(_:trigger:)`.
+2. **1-line declarative SwiftUI replacement (preferred for system pickers/actions):** Replace `NSOpenPanel`/`NSSavePanel`/`UIDocumentPickerViewController` with `.fileImporter`/`.fileExporter` (no dialogs on Windows yet), `UIActivityViewController`/`NSSharingServicePicker` with `ShareLink`, `UIApplication.open`/`NSWorkspace.open` with `@Environment(\.openURL)`, and haptics with `.sensoryFeedback(_:trigger:)`.
 3. **`@Entry` service protocol (for non-UI OS frameworks):** Keep `Security`, `CloudKit`, `GameKit`, `CoreBluetooth`, `AVFoundation`, `TipKit`, `AppIntents`, and `StoreKit` behind small Swift protocols injected via `@Entry`, with Apple implementations under `#if os(macOS) || os(iOS)` and no-op/platform-native implementations elsewhere.
 4. **Custom native widgets (`TepNativeViewRepresentable`):** Keep `UIViewRepresentable`/`NSViewRepresentable` on Apple and pair them with `TepNativeViewRepresentable` for Android `AndroidView`/`@Composable`, WinUI 3 `UIElement`, and GTK4 `GtkWidget` escape hatches.
 
@@ -120,9 +121,10 @@ When an existing Apple app relies on UIKit or AppKit types beyond TepUI's built-
 
 ## 6. Related Documentation
 
+- [`docs/AppleFrameworks.md`](AppleFrameworks.md) — What to use in place of each Apple-only framework, with sample code
 - [`.agents/skills/tepui-adopt/SKILL.md`](../.agents/skills/tepui-adopt/SKILL.md) — Portable Agent Skill (concise reference for AI coding agents)
 - [`docs/GettingStarted.md`](GettingStarted.md) — Prerequisites, `Package.swift` import strategies, and platform launch setup
 - [`docs/Packaging.md`](Packaging.md) — Cross-platform packaging recipes (`tepui package`, APK/AAB, DMG, AppImage/DEB/Flatpak, Windows NSIS/ZIP)
 - [`docs/PlatformMappings.md`](PlatformMappings.md) — Control, layout, and modifier mapping matrix across Apple, Android, Windows, and Linux
 - [`docs/conformance/README.md`](conformance/README.md) — Cross-platform SwiftUI conformance suite (25 live scenarios)
-- [`docs/conformance/COMPATIBILITY_MATRIX.md`](conformance/COMPATIBILITY_MATRIX.md) — Auto-generated Theoretical × Empirical L0–L4 compatibility scorecard
+- [`docs/conformance/COMPATIBILITY_MATRIX.md`](conformance/COMPATIBILITY_MATRIX.md) — What works on each platform, from checks that run in CI, with known gaps

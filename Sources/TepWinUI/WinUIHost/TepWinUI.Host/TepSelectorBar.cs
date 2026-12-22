@@ -47,6 +47,11 @@ public sealed partial class TepSelectorBar : UserControl
     private sealed partial class Row : Panel
     {
         private const double FallbackItemPadding = 24;
+        /// <summary>
+        /// The room SelectorBar keeps on each side of a label. It is left out of the row's size, so
+        /// the first label, not the room before it, lines up with the views above and below.
+        /// </summary>
+        private const double Edge = FallbackItemPadding / 2;
         private readonly TepSelectorBar _owner;
         private readonly TextBlock _ruler = new();
         private readonly MenuFlyout _menu = new();
@@ -144,12 +149,13 @@ public sealed partial class TepSelectorBar : UserControl
             _measuredIdeal = ideal;
             if (!ideal || _shown.Count == 0)
             {
-                Show(SelectorOverflow.Shown(_widths, available.Width, moreWidth, _owner.SelectedIndex));
+                Show(SelectorOverflow.Shown(_widths, available.Width + 2 * Edge, moreWidth, _owner.SelectedIndex));
             }
             var overflowing = _shown.Count < _widths.Length;
-            Bar.Measure(new Size(ideal ? double.PositiveInfinity : Math.Max(0, available.Width - (overflowing ? moreWidth : 0)), available.Height));
+            Bar.Measure(new Size(ideal ? double.PositiveInfinity : Math.Max(0, available.Width + 2 * Edge - (overflowing ? moreWidth : 0)), available.Height));
             var height = Math.Max(Bar.DesiredSize.Height, overflowing ? More.DesiredSize.Height : 0);
             var width = ideal ? Math.Max(_widths.Sum(), Bar.DesiredSize.Width) : Bar.DesiredSize.Width + (overflowing ? moreWidth : 0);
+            width = Math.Max(0, width - 2 * Edge);
             return new Size(ideal ? width : Math.Min(width, available.Width), height);
         }
 
@@ -158,15 +164,16 @@ public sealed partial class TepSelectorBar : UserControl
             if (_measuredIdeal)
             {
                 // After this pass: new items inside it start layout again, in a cycle WinUI ends the app for.
-                var fitting = SelectorOverflow.Shown(_widths, final.Width, More.DesiredSize.Width, _owner.SelectedIndex);
+                var fitting = SelectorOverflow.Shown(_widths, final.Width + 2 * Edge, More.DesiredSize.Width, _owner.SelectedIndex);
                 if (!fitting.SequenceEqual(_shown)) DispatcherQueue.TryEnqueue(() => ShowAfterLayout(fitting));
             }
             var overflowing = _shown.Count < _widths.Length;
             var more = overflowing ? More.DesiredSize.Width : 0;
-            var bar = overflowing ? Math.Min(Bar.DesiredSize.Width, Math.Max(0, final.Width - more)) : final.Width;
-            Bar.Arrange(new Rect(0, 0, bar, final.Height));
+            var room = final.Width + 2 * Edge;
+            var bar = overflowing ? Math.Min(Bar.DesiredSize.Width, Math.Max(0, room - more)) : room;
+            Bar.Arrange(new Rect(-Edge, 0, bar, final.Height));
             // Out of the way rather than collapsed: a visibility change here would start layout again.
-            More.Arrange(overflowing ? new Rect(bar, 0, more, final.Height) : new Rect(-10_000, 0, More.DesiredSize.Width, final.Height));
+            More.Arrange(overflowing ? new Rect(bar - Edge, 0, more, final.Height) : new Rect(-10_000, 0, More.DesiredSize.Width, final.Height));
             More.IsTabStop = overflowing;
             AutomationProperties.SetAccessibilityView(More, overflowing ? Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content
                                                                         : Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);

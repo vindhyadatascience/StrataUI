@@ -225,10 +225,8 @@ public enum ImageSource: Equatable, Hashable, Sendable, Codable {
 
 // MARK: - Image
 
-public struct Image: _BuiltinView, _LabelDescriptorProvider {
-    public typealias Body = Never
-    public var body: Never { fatalError() }
-
+// Conforms to View in an extension, as in SwiftUI, so that apps can extend it outside the main actor.
+public struct Image: Sendable {
     nonisolated public let source: ImageSource
     /// The encoded image. For a large `CGImage` this encodes it if nothing has yet; showing the
     /// image does that off the main thread where the host allows (`_reconcile`).
@@ -539,6 +537,11 @@ public struct Image: _BuiltinView, _LabelDescriptorProvider {
             imageInterpolation: imageInterpolation
         )
     }
+}
+
+extension Image: _BuiltinView, _LabelDescriptorProvider {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
 
     nonisolated func _extractLabel() -> _ExtractedLabel {
         _ExtractedLabel(title: "", systemImage: systemName.isEmpty ? nil : systemName)

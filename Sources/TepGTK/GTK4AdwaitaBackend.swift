@@ -3447,9 +3447,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private func handleNativeClick(_ handle: WidgetHandle) {
         guard !isApplyingProperties else { return }
+        #if os(Linux) && canImport(CGTK4Adwaita)
         if let ptr = nativePointers[handle] {
             tepui_popdown_enclosing_popover(ptr)
         }
+        #endif
         actions[handle]?()
     }
 
@@ -5855,6 +5857,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 tepui_scrolled_window_set_axes(ptr, 0, 1)
             }
+            tepui_scrolled_window_hold(ptr, props.scrollAnchor.map { Double($0.x) } ?? -1, props.scrollAnchor.map { Double($0.y) } ?? -1)
         case .menu:
             let hasCustomLabel = (props.title ?? "").isEmpty && (childMap[handle]?.count ?? 0) >= 2
             if !hasCustomLabel {

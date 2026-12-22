@@ -1,5 +1,6 @@
 package dev.tepui.android
 
+import android.content.ClipboardManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -32,6 +33,8 @@ interface TepEventBridge {
     fun onMagnification(handle: Long, phase: String, scale: Double) {}
     fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {}
     fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
+    /** The answer to a [TepFileRequest]; without files or an error, the person cancelled. */
+    fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String? = null) {}
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
 
@@ -76,6 +79,21 @@ class TepJniBridge(
          */
         fun restoreScene(sceneState: String) = nativeRestoreScene(sceneState)
 
+        private var appContext: Context? = null
+
+        /**
+         * Called by `tepui_jni.c`. With [onlyCheck] it answers "" if there is text, without reading
+         * it: Android tells people when an app reads what they copied.
+         */
+        @JvmStatic
+        fun readClipboard(onlyCheck: Boolean): String? {
+            val context = appContext ?: return null
+            val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return null
+            if (clipboard.primaryClipDescription?.hasMimeType("text/*") != true) return null
+            if (onlyCheck) return ""
+            return clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+        }
+
         @JvmStatic
         private external fun nativeInvokeVoid(symbolName: String): Boolean
 
@@ -87,6 +105,7 @@ class TepJniBridge(
          */
         fun configureEnvironment(context: Context): File {
             val appCtx = context.applicationContext
+            appContext = appCtx
             val filesDir = appCtx.filesDir
             val cacheDir = appCtx.cacheDir
             val dataDir = File(filesDir, "data").apply { mkdirs() }
@@ -300,6 +319,7 @@ class TepJniBridge(
     /**
      * Delivers an incoming Android Intent URI (deep link or OAuth callback) into SwiftUI
      * `.onOpenURL` handlers and applies any resulting widget mutations to [store].
+     * [TepActivity] does this by itself.
      */
     fun deliverOpenUrl(url: String) {
         if (isDestroyed || url.isBlank()) return
@@ -309,7 +329,7 @@ class TepJniBridge(
     /**
      * Registers (or clears when null) a host callback invoked on the Android Main Looper
      * whenever SwiftUI `Link`, `@Environment(\.openURL)`, or `TepPlatformURLOpener.open`
-     * requests opening an external URL.
+     * requests opening an external URL. Without one, the system opens it.
      */
     fun setOpenUrlHandler(handler: ((String) -> Unit)?) {
         if (isDestroyed || handler == null) {
@@ -410,6 +430,15 @@ class TepJniBridge(
 
     override fun onLongPress(handle: Long) {
         sendEvent(JSONObject().put("type", "longPress").put("handle", handle))
+    }
+
+    override fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String?) {
+        val event = JSONObject().put("type", "filesChosen").put("handle", id)
+        if (error != null) event.put("textValue", error)
+        if (files.isNotEmpty()) {
+            event.put("files", JSONArray(files.map { JSONObject().put("path", it.path).put("uri", it.uri) }))
+        }
+        sendEvent(event)
     }
 
     override fun onKeyPress(handle: Long, key: String, modifiers: Int) {

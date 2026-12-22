@@ -86,6 +86,9 @@ struct _SelectionEntry {
     var tag: AnyHashable?
     var hasTabItem: Bool
     var buildView: @MainActor () -> AnyView
+    var traits = _TabTraits()
+    /// Among all tabs, also those that aren't shown.
+    var position = 0
 }
 
 @MainActor
@@ -348,6 +351,37 @@ extension ForEach: _SelectionEntryProvider {
 
 // MARK: - Interactive TabView
 
+/// A `ViewBuilder` in which a `Tab`'s value has the type of the selection, so that it can be written
+/// `.home`. Views with a `.tag` are taken too.
+@resultBuilder
+public enum TabContentBuilder<TabValue: Hashable> {
+    public static func buildExpression<Content: View, LabelView: View>(
+        _ tab: Tab<TabValue, Content, LabelView>
+    ) -> Tab<TabValue, Content, LabelView> { tab }
+
+    @_disfavoredOverload
+    public static func buildExpression<Content: View>(_ content: Content) -> Content { content }
+
+    public static func buildBlock() -> EmptyView { EmptyView() }
+    public static func buildBlock<Content: View>(_ content: Content) -> Content { content }
+
+    public static func buildBlock<each Content: View>(_ content: repeat each Content) -> TupleView<repeat each Content> {
+        TupleView(repeat each content)
+    }
+
+    public static func buildOptional<Content: View>(_ content: Content?) -> OptionalView<Content> { OptionalView(content) }
+
+    public static func buildEither<TrueContent: View, FalseContent: View>(
+        first content: TrueContent
+    ) -> ConditionalView<TrueContent, FalseContent> { .first(content) }
+
+    public static func buildEither<TrueContent: View, FalseContent: View>(
+        second content: FalseContent
+    ) -> ConditionalView<TrueContent, FalseContent> { .second(content) }
+
+    public static func buildLimitedAvailability<Content: View>(_ content: Content) -> Content { content }
+}
+
 public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -357,7 +391,7 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
 
     nonisolated public init(
         selection: Binding<SelectionValue>?,
-        @ViewBuilder content: () -> Content
+        @TabContentBuilder<SelectionValue> content: () -> Content
     ) {
         self.selection = selection
         self.content = content()
@@ -374,7 +408,8 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let entries = _extractEntries(from: content)
+        var entries = _extractEntries(from: content)
+        for index in entries.indices { entries[index].position = index }
         let usesTabbedSelection = selection != nil || entries.contains(where: \.hasTabItem)
 
         guard usesTabbedSelection, !entries.isEmpty else {
@@ -403,6 +438,19 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             return
         }
 
+        var props = WidgetProperties()
+        modifiers.applying(to: &props, environment: environment)
+        if props.tabViewStyleName == nil || props.tabViewStyleName == "automatic" {
+            if let envDefault = environment.defaultTabViewStyle, envDefault != "automatic" {
+                props.tabViewStyleName = envDefault
+            }
+        }
+        // Only where there surely is no sidebar do tabs that belong in one go away.
+        let isTabBar = props.tabViewStyleName == "tabBarOnly" || environment.horizontalSizeClass == .compact
+        let customization = environment.tabViewCustomization?.wrappedValue
+        let shown = entries.filter { $0.traits.isVisible(in: isTabBar ? .tabBar : .sidebar, customization: customization) }
+        if !shown.isEmpty { entries = shown }
+
         // Unmanaged tab index storage when `selection:` is nil
         let internalIndexBacking: StateBacking<Int>
         if let existing = node.stateBackings[0] as? StateBacking<Int> {
@@ -424,7 +472,6 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             activeIndex = min(max(internalIndexBacking.value, 0), entries.count - 1)
         }
 
-        var props = WidgetProperties()
         props.options = entries.enumerated().map { idx, entry in
             entry.title.isEmpty ? "Tab \(idx + 1)" : entry.title
         }
@@ -434,12 +481,6 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             props.tabBadges = extractedBadges
         }
         props.selectedIndex = activeIndex
-        modifiers.applying(to: &props, environment: environment)
-        if props.tabViewStyleName == nil || props.tabViewStyleName == "automatic" {
-            if let envDefault = environment.defaultTabViewStyle, envDefault != "automatic" {
-                props.tabViewStyleName = envDefault
-            }
-        }
 
         let selectionBinding = selection
         _ = reconciler.upsertWidget(
@@ -459,8 +500,8 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
 
         // Tabs are built when first shown and then stay mounted, so each keeps its state (its
         // navigation path, what was typed) while another one shows.
-        let tabIDs = entries.enumerated().map { index, entry in
-            let key = entry.tag.map { "tab-\($0.hashValue)-\(index)" } ?? "tab-\(index)"
+        let tabIDs = entries.map { entry in
+            let key = entry.tag.map { "tab-\($0.hashValue)-\(entry.position)" } ?? "tab-\(entry.position)"
             return node.identity.appending(.explicit(AnyHashableSendable(key)))
         }
         let selectedEntry = entries[activeIndex]
@@ -602,6 +643,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
     nonisolated(unsafe) public let content: Content
     nonisolated(unsafe) public let customLabel: LabelView?
     public let badgeText: String?
+    nonisolated var traits = _TabTraits()
 
     @_disfavoredOverload
     nonisolated public init(
@@ -757,7 +799,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
 
     @_disfavoredOverload
     nonisolated public func badge(_ label: String?) -> Tab<Value, Content, LabelView> {
-        Tab(
+        var tab = Tab(
             title: title,
             systemImage: systemImage,
             role: role,
@@ -766,15 +808,12 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
             customLabel: customLabel,
             badgeText: label
         )
+        tab.traits = traits
+        return tab
     }
 
     nonisolated public func badge(_ count: Int) -> Tab<Value, Content, LabelView> {
         badge(count > 0 ? "\(count)" : nil)
-    }
-
-    nonisolated public func customizationID(_ id: String) -> Tab<Value, Content, LabelView> {
-        _ = id
-        return self
     }
 
     func _collectSelectionEntries() -> [_SelectionEntry] {
@@ -787,7 +826,8 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
                 badgeText: badgeText,
                 tag: boxedTag,
                 hasTabItem: true,
-                buildView: { AnyView(builtContent) }
+                buildView: { AnyView(builtContent) },
+                traits: traits
             )
         ]
     }
@@ -817,6 +857,7 @@ public struct TabSection<Header: View, Content: View, Footer: View>: _BuiltinVie
 
     public let title: String?
     nonisolated(unsafe) public let content: Content
+    nonisolated var traits = _TabTraits()
 
     @_disfavoredOverload
     nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where Header == EmptyView, Footer == EmptyView {
@@ -831,7 +872,11 @@ public struct TabSection<Header: View, Content: View, Footer: View>: _BuiltinVie
     }
 
     func _collectSelectionEntries() -> [_SelectionEntry] {
-        _extractEntries(from: content)
+        _extractEntries(from: content).map { entry in
+            var entry = entry
+            entry.traits = traits.applied(to: entry.traits)
+            return entry
+        }
     }
 
     func _reconcile(

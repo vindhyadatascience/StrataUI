@@ -11,17 +11,25 @@ concurrency:
 
 jobs:
   macos:
-    name: macOS (Swift 6.4)
-    runs-on: macos-26
+    name: macOS (Swift ${{ matrix.swift }}, ${{ matrix.runner }})
+    # GitHub has few Macs, so branches use one. main and pull requests also check the older compiler.
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && '[{"runner":"xcode-27","swift":"6.4"},{"runner":"macos-26","swift":"6.3"}]' || '[{"runner":"xcode-27","swift":"6.4"}]') }}
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
-      - name: Select latest installed Xcode
+      - name: Select the newest finished Xcode
         run: |
-          LATEST_XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
-          if [ -n "$LATEST_XCODE" ]; then
-            sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
-          fi
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|candidate' | while read -r app; do
+            [ -L "$app" ] || echo "$(defaults read "$app/Contents/Info" CFBundleShortVersionString) $app"
+          done | sort -V | tail -n 1 | cut -d' ' -f2-)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
           swift --version
+          # The job's name says which compiler this is.
+          swift --version 2>&1 | grep -q "Swift version ${{ matrix.swift }}"
       - name: Build
         run: swift build
       - name: Test
@@ -67,7 +75,7 @@ jobs:
       - name: Install GTK4, libadwaita headers, and Xvfb
         run: |
           apt-get update
-          apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev xvfb
+          apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev xvfb python3
       - name: Show Swift version
         run: swift --version
       - name: Build (with live CGTK4Adwaita C interop)
@@ -78,10 +86,15 @@ jobs:
           GSK_RENDERER: cairo
           GDK_DEBUG: gl-disable
           GDK_DISABLE: gl,vulkan
-        run: G_DEBUG=fatal-criticals xvfb-run -a swift test
+        shell: bash
+        run: G_DEBUG=fatal-criticals xvfb-run -a swift test 2>&1 | tee "$RUNNER_TEMP/swift-test.log"
       - name: Live GTK4 + libadwaita conformance harness (25 scenarios under Xvfb)
         run: |
           SWIFT_BACKTRACE=enable=no G_DEBUG=fatal-criticals xvfb-run -a swift run GTK4Harness --scenario all --out "$RUNNER_TEMP/gtk4-harness"
+      - name: The scorecard is up to date, and the checks it names for Linux passed
+        run: |
+          python3 Tools/compatibility/scorecard.py render --check
+          python3 Tools/compatibility/scorecard.py verify --swift "$RUNNER_TEMP/swift-test.log" --gtk "$RUNNER_TEMP/gtk4-harness"
       - name: Upload GTK4 harness screenshots and visual trees
         if: always()
         uses: actions/upload-artifact@v4
@@ -203,13 +216,16 @@ jobs:
           $exe = Get-ChildItem "$harness/bin" -Recurse -Filter TepWinUI.Harness.exe | Select-Object -First 1
           $out = Join-Path $env:RUNNER_TEMP "winui-harness"
           $failed = @()
-          foreach ($scenario in "demo", "layout", "showcase", "spacer", "presentation", "grid", "search", "split", "navigation", "theme", "unavailable", "decor", "symbols", "toolbar", "a11y", "commands", "styles", "motion", "table", "controls", "drawing", "gestures", "stateflow", "containers", "scenes") {
+          foreach ($scenario in "demo", "layout", "showcase", "spacer", "presentation", "grid", "search", "split", "navigation", "theme", "unavailable", "decor", "symbols", "toolbar", "a11y", "commands", "styles", "motion", "table", "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
+              "sidebar", "vector", "scrollto", "form", "layoutlabels", "changes", "longtitle", "longlists") {
             $p = Start-Process $exe.FullName -ArgumentList "--scenario", $scenario, "--out", $out -PassThru -NoNewWindow
             if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; $failed += "$scenario (timeout)" }
             elseif ($p.ExitCode -ne 0) { $failed += "$scenario (exit $($p.ExitCode))" }
             Get-Content (Join-Path $out "$scenario.log") -ErrorAction SilentlyContinue
           }
           if ($failed) { throw "WinUI harness failed: $($failed -join ', ')" }
+      - name: The checks that the scorecard names for Windows passed
+        run: python Tools/compatibility/scorecard.py verify --winui (Join-Path $env:RUNNER_TEMP "winui-harness")
       - name: Build WinUI 3 showcase app (Examples/WinUIDemo) with staged Swift libraries
         run: |
           ./Examples/WinUIDemo/stage-swift-libs.ps1 -ScratchPath C:\tepui\build
@@ -256,6 +272,8 @@ jobs:
           key: robolectric-${{ hashFiles('Sources/TepAndroid/Android/build.gradle.kts') }}
       - name: Run Kotlin TepStore JUnit tests
         run: gradle -p Sources/TepAndroid/Android testDebugUnitTest --stacktrace
+      - name: The checks that the scorecard names for Android passed
+        run: python3 Tools/compatibility/scorecard.py verify --android Sources/TepAndroid/Android/build/test-results
       - name: Assemble Android library (Kotlin Compose Material 3 + NDK tepui_jni.c)
         run: gradle -p Sources/TepAndroid/Android assembleDebug --stacktrace
       - name: Assemble Android Demo APK (Examples/AndroidDemo)
@@ -355,14 +373,18 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Drive it on the newest Android it targets
+        shell: bash
         run: |
           Tests/AndroidDevice/emulator.sh "system-images;android-36;google_apis;x86_64" \
-            python3 Tests/AndroidDevice/device_test.py "$RUNNER_TEMP"/DeviceTest/dist/*.apk --out "$RUNNER_TEMP/device-test/api36"
+            python3 Tests/AndroidDevice/device_test.py "$RUNNER_TEMP"/DeviceTest/dist/*.apk --out "$RUNNER_TEMP/device-test/api36" | tee "$RUNNER_TEMP/api36.log"
+          python3 Tools/compatibility/scorecard.py verify --device "$RUNNER_TEMP/api36.log"
       - name: Drive it on the oldest Android it supports
         if: success() || failure()
+        shell: bash
         run: |
           Tests/AndroidDevice/emulator.sh "system-images;android-28;google_apis;x86_64" \
-            python3 Tests/AndroidDevice/device_test.py "$RUNNER_TEMP"/DeviceTest/dist/*.apk --out "$RUNNER_TEMP/device-test/api28"
+            python3 Tests/AndroidDevice/device_test.py "$RUNNER_TEMP"/DeviceTest/dist/*.apk --out "$RUNNER_TEMP/device-test/api28" | tee "$RUNNER_TEMP/api28.log"
+          python3 Tools/compatibility/scorecard.py verify --device "$RUNNER_TEMP/api28.log"
       - name: Upload screenshots of failures and the log
         if: always()
         uses: actions/upload-artifact@v4

@@ -26,6 +26,25 @@ public extension PreviewTrait where T == Preview.ViewTraits {
     static var landscapeRight: Self { Self("landscapeRight") }
 }
 
+/// Sets up what several previews share. Type-checked only, like the previews themselves.
+@MainActor @preconcurrency
+public protocol PreviewModifier {
+    associatedtype Context = Void
+    associatedtype Body: View
+    typealias Content = AnyView
+
+    static func makeSharedContext() async throws -> Context
+    @ViewBuilder func body(content: Content, context: Context) -> Body
+}
+
+public extension PreviewModifier where Context == Void {
+    static func makeSharedContext() async throws {}
+}
+
+public extension PreviewTrait where T == Preview.ViewTraits {
+    static func modifier(_ modifier: some PreviewModifier) -> Self { Self("modifier(\(type(of: modifier)))") }
+}
+
 @freestanding(declaration)
 public macro Preview<Content: View>(
     _ name: String? = nil,

@@ -87,7 +87,9 @@ public sealed partial class TepWinUIRenderer
         else
         {
             box.ClearValue(Control.BorderThicknessProperty);
-            box.ClearValue(Control.PaddingProperty);
+            // Fluent's own (10, 5, 6, 6) makes a box of text 33 high, beside buttons of 32.
+            if (box.AcceptsReturn) box.ClearValue(Control.PaddingProperty);
+            else box.Padding = new Thickness(10, 5, 6, 5);
         }
     }
 

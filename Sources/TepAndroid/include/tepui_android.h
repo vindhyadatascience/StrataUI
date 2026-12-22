@@ -62,6 +62,12 @@ void tepui_android_load_defaults(void);
 /// Gives the next session the `@SceneStorage` values of a `sceneState`.
 void tepui_android_restore_scene(const char *values);
 
+/// Answers what is on the system's clipboard, in memory that the caller frees with `free`, or NULL.
+/// With `only_check != 0` it answers "" if there is text, without reading it, as Android tells
+/// people when an app reads. Called on the Android Main Looper thread.
+typedef char *(*tepui_android_clipboard_reader_t)(int32_t only_check);
+void tepui_android_set_clipboard_reader(tepui_android_clipboard_reader_t reader);
+
 /// Tears down the Swift reconciler session and frees associated native resources.
 void tepui_android_destroy_session(uint64_t session_id);
 
