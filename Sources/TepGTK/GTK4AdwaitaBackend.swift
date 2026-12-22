@@ -622,6 +622,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-table-row { padding: 6px 12px; border-radius: 6px; }
     .tepui-table-row.accent { background-color: alpha(@accent_bg_color, 0.14); }
     .tepui-text-editor { border-radius: 8px; }
+    button.tepui-size-mini { padding: 0 6px; min-height: 20px; font-size: 85%; }
+    button.tepui-size-small { padding: 2px 8px; min-height: 22px; }
+    button.tepui-size-large { padding: 8px 20px; min-height: 28px; }
+    button.tepui-size-extraLarge { padding: 12px 28px; min-height: 32px; }
     button.tepui-btn-plain { padding: 0; min-width: 0; min-height: 0; }
     """
 
@@ -2111,6 +2115,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func liveAccessibility(of handle: WidgetHandle) -> (isHeading: Bool, isHidden: Bool) {
         (tepui_accessible_is_heading(nativePointers[handle]) != 0, tepui_accessible_get_hidden(nativePointers[handle]) != 0)
+    }
+
+    public func liveNaturalHeight(of handle: WidgetHandle) -> Int {
+        var minimum: Int32 = 0, natural: Int32 = 0
+        guard let widget = nativePointers[handle] else { return 0 }
+        gtk_widget_measure(widget, GTK_ORIENTATION_VERTICAL, -1, &minimum, &natural, nil, nil)
+        return Int(natural)
     }
 
     /// 0 when the start is cut, 1 the middle, 2 the end, -1 when nothing is.
@@ -4602,6 +4613,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_button_apply_style(ptr, isProminent ? 1 : 0, isDestructive ? 1 : 0)
             if descriptor.kind == .navigationLink || props.buttonStyleName == "plain" || props.buttonStyleName == "borderless" {
                 tepui_widget_add_css_class(ptr, "flat")
+            }
+            for size in ControlSize.allCases where size != .regular {
+                if props.controlSize == size {
+                    tepui_widget_add_css_class(ptr, "tepui-size-\(size.rawValue)")
+                } else {
+                    tepui_widget_remove_css_class(ptr, "tepui-size-\(size.rawValue)")
+                }
             }
             if props.buttonStyleName == "plain" {
                 tepui_widget_add_css_class(ptr, "tepui-btn-plain")

@@ -38,4 +38,10 @@ struct RowAndAccessibilityModifierTests {
         let detents = try #require(try properties(of: boxed, .group).presentationDetents)
         #expect(Set(detents.compactMap(\.screenFraction)) == [0.5] && detents.compactMap(\.fixedHeight) == [200])
     }
+
+    @Test("controlSize reaches the buttons inside, and the nearest one wins")
+    func controlSize() throws {
+        #expect(try properties(of: VStack { Button("A") {} }.controlSize(.large), .button).controlSize == .large)
+        #expect(try properties(of: VStack { Button("A") {}.controlSize(.mini) }.controlSize(.large), .button).controlSize == .mini)
+    }
 }

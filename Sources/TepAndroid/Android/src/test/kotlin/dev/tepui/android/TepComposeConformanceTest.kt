@@ -1690,4 +1690,24 @@ class TepComposeConformanceTest {
         composeRule.waitForIdle()
         return composeRule.onNodeWithTag("tepui.sheet").getUnclippedBoundsInRoot()
     }
+
+    @Test
+    fun controlSizeChangesButtonHeights() {
+        val sizes = listOf("mini", "small", "regular", "large", "extraLarge")
+        val creates = sizes.mapIndexed { i, size ->
+            """{ "op": "create", "handle": ${i + 2}, "widget": { "kind": "button", "title": "$size", "buttonStyle": "bordered", "controlSize": "$size", "accessibilityIdentifier": "$size" } }"""
+        }.joinToString()
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ { "op": "create", "handle": 1, "widget": { "kind": "vStack" } }, $creates,
+              { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5, 6] }, { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent { TepComposeHost(store = store, bridge = RecordingBridge()) }
+        val heights = sizes.map { size ->
+            composeRule.onNodeWithTag(size).getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
+        }
+        assertEquals("$heights", listOf(28f, 32f), heights.take(2))
+        // Robolectric's font is taller than a real one, so only the order of the rest is certain.
+        assertTrue("$heights", heights[2] >= 40f && heights[3] >= heights[2] + 8f && heights[4] >= heights[3] + 8f)
+    }
 }

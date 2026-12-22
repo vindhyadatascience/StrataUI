@@ -235,6 +235,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var labelsHidden: Bool?
         public var textAlignment: TextAlignment?
         public var buttonStyleName: String?
+        public var controlSize: ControlSize?
         /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).
         public var menuIndicatorHidden: Bool?
         /// `ScrollView(showsIndicators: false)` / `.scrollIndicators(.hidden)`: scrolls without visible scroll bars.

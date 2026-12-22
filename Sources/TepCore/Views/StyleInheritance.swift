@@ -6,6 +6,7 @@
 struct _InheritedStyles {
     var buttonStyleName: String?
     var customButtonStyle: _CustomButtonStyle?
+    var controlSize: ControlSize?
     var toggleStyleName: String?
     var customToggleStyle: _CustomToggleStyle?
     var textFieldStyleName: String?
@@ -35,6 +36,7 @@ struct _InheritedStyles {
         switch descriptor.kind {
         case .button:
             fill(buttonStyleName, \.buttonStyleName)
+            fill(controlSize, \.controlSize)
         case .toggle:
             fill(toggleStyleName, \.toggleStyleName)
             fill(labelsHidden, \.labelsHidden)
@@ -74,6 +76,7 @@ extension EnvironmentValues {
             inheritedStyles.toggleStyleName = own.toggleStyleName
             inheritedStyles.customToggleStyle = own.customToggleStyle
         }
+        if let value = own.controlSize { inheritedStyles.controlSize = value }
         if let value = own.textFieldStyleName { inheritedStyles.textFieldStyleName = value }
         if let value = own.pickerStyleName { inheritedStyles.pickerStyleName = value }
         if let value = own.isBold { inheritedStyles.isBold = value }

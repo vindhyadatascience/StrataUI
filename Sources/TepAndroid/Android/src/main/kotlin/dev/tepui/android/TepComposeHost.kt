@@ -2614,8 +2614,11 @@ private fun TepRenderNode(
                 if (node.isPresented && sheetChild != null) {
                     val detents = tepSheetDetents(sheetChild, store)
                     val screenHeight = LocalConfiguration.current.screenHeightDp
-                    // Material keeps a full sheet below the status bar by itself.
+                    // A full sheet, with the 48 dp its drag handle takes, stays below the status bar.
+                    val bars = WindowInsets.systemBars.asPaddingValues()
+                    val tallest = screenHeight - bars.calculateTopPadding().value - bars.calculateBottomPadding().value - 56.0
                     val heights = detents?.let { d -> d.detentHeights + d.detentFractions.map { it * screenHeight } }.orEmpty()
+                        .map { it.coerceIn(1.0, maxOf(1.0, tallest)) }
                     if (isWideWindow) {
                         Dialog(
                             onDismissRequest = { bridge.onClick(handle) },
@@ -2645,7 +2648,13 @@ private fun TepRenderNode(
                         ) {
                             val escMod = Modifier.tepImmediateEsc(handle, bridge)
                             val heightMod = heights.maxOrNull()?.let { Modifier.fillMaxWidth().height(it.dp) } ?: Modifier
-                            Box(modifier = escMod.testTag("tepui.sheet").then(heightMod)) {
+                            // The lower part of a half open sheet is off the screen.
+                            val alignment = when (heights.size) {
+                                0 -> Alignment.TopStart
+                                1 -> Alignment.Center
+                                else -> Alignment.TopCenter
+                            }
+                            Box(modifier = escMod.testTag("tepui.sheet").then(heightMod), contentAlignment = alignment) {
                                 CompositionLocalProvider(LocalTepInModal provides true) {
                                     TepRenderNode(sheetChild, store, bridge)
                                 }
@@ -3155,10 +3164,21 @@ private fun TepButtonOrNavLinkNode(
         node.buttonStyle == null
     val isCompactButton = (node.fontSizeSp != null && node.fontSizeSp <= 13f) ||
         node.fontTextStyle in setOf("caption", "caption2", "footnote")
-    val compactButtonPadding = if (isCompactButton) {
-        PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-    } else {
-        ButtonDefaults.ContentPadding
+    val compactButtonPadding = when {
+        node.controlSize == "mini" -> PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+        isCompactButton || node.controlSize == "small" -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        node.controlSize == "large" -> PaddingValues(horizontal = 28.dp, vertical = 12.dp)
+        node.controlSize == "extraLarge" -> PaddingValues(horizontal = 32.dp, vertical = 16.dp)
+        else -> ButtonDefaults.ContentPadding
+    }
+    // Material's own minimum is 40 dp. A title keeps its room when the user enlarges text.
+    val titleHeight = 20f * LocalDensity.current.fontScale
+    val sizedModifier = when {
+        node.controlSize == "mini" && node.children.isEmpty() -> modifier.heightIn(max = (titleHeight + 8f).dp)
+        node.controlSize == "small" && node.children.isEmpty() -> modifier.heightIn(max = (titleHeight + 12f).dp)
+        node.controlSize == "large" -> modifier.heightIn(min = 48.dp)
+        node.controlSize == "extraLarge" -> modifier.heightIn(min = 56.dp)
+        else -> modifier
     }
     when {
         isIconOnlyToolbarAction -> IconButton(
@@ -3177,7 +3197,7 @@ private fun TepButtonOrNavLinkNode(
             enabled = !node.isDisabled,
             colors = filledColors,
             contentPadding = compactButtonPadding,
-            modifier = modifier,
+            modifier = sizedModifier,
             content = content,
         )
         node.buttonStyle == "bordered" || node.buttonStyle == "glass" -> OutlinedButton(
@@ -3186,27 +3206,30 @@ private fun TepButtonOrNavLinkNode(
             colors = outlinedColors,
             border = if (isDestructive) BorderStroke(1.dp, colorScheme.error) else ButtonDefaults.outlinedButtonBorder(enabled = !node.isDisabled),
             contentPadding = compactButtonPadding,
-            modifier = modifier,
+            modifier = sizedModifier,
             content = content,
         )
         node.buttonRole == "close" -> FilledTonalButton(
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
-            modifier = modifier,
+            contentPadding = compactButtonPadding,
+            modifier = sizedModifier,
             content = content,
         )
         node.buttonRole == "cancel" -> OutlinedButton(
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
             colors = outlinedColors,
-            modifier = modifier,
+            contentPadding = compactButtonPadding,
+            modifier = sizedModifier,
             content = content,
         )
         else -> TextButton(
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
             colors = textColors,
-            modifier = modifier,
+            contentPadding = if (node.controlSize == null) ButtonDefaults.TextButtonContentPadding else compactButtonPadding,
+            modifier = sizedModifier,
             content = content,
         )
     }

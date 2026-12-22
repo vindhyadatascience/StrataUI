@@ -2773,6 +2773,26 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: controlSize changes the height of buttons")
+    func controlSizes() throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack {
+            ForEach(ControlSize.allCases, id: \.self) { size in Button(size.rawValue) {}.controlSize(size) }
+        })
+        var heights: [Int] = []
+        func visit(_ node: ViewNode) {
+            if node.lastDescriptor?.kind == .button, let handle = node.widgetHandle {
+                heights.append(backend.liveNaturalHeight(of: handle))
+            }
+            node.children.forEach(visit)
+        }
+        visit(try #require(reconciler.rootNode))
+        #expect(heights.count == 5 && heights == heights.sorted() && Set(heights).count == 5, "\(heights)")
+    }
+
     @Test("GTK4: truncation modes, and a sheet as tall as its detent")
     func truncationAndDetents() throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

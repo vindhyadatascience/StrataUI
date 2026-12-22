@@ -719,6 +719,7 @@ public struct ModifierContext {
     public var textAlignment: TextAlignment?
     public var cornerRadius: Double?
     public var buttonStyleName: String?
+    public var controlSize: ControlSize?
     var customButtonStyle: _CustomButtonStyle?
     var customToggleStyle: _CustomToggleStyle?
     public var menuIndicatorHidden: Bool?
@@ -821,6 +822,7 @@ public struct ModifierContext {
         if let labelsHidden { properties.labelsHidden = labelsHidden }
         if let textAlignment { properties.textAlignment = textAlignment }
         if let cornerRadius { properties.cornerRadius = cornerRadius }
+        if let controlSize { properties.controlSize = controlSize }
         if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
         if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
         if let scrollIndicatorsHidden { properties.scrollIndicatorsHidden = scrollIndicatorsHidden }

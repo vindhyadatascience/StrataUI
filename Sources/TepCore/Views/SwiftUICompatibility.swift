@@ -1424,10 +1424,9 @@ public extension View {
         return self
     }
 
-    func controlSize(_ controlSize: ControlSize) -> Self {
-        _ = controlSize
-        _hasNoEffectYet()
-        return self
+    /// How large the buttons inside are. Other controls keep their size.
+    func controlSize(_ controlSize: ControlSize) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.controlSize = controlSize }
     }
 
     /// Extra space after each character of the text inside, in points.
