@@ -173,7 +173,7 @@ tepui package --target android --arch universal --format aab \
 - **Size:** an app bundle gives a device only the libraries for its processor. Most of the size is Foundation, and most of that is the data for languages and regions (ICU).
 - **Crash reports:** the bundle has the names of native functions, which Google Play uses in its reports.
 
-A project made by an older TepUI needs `com.android.application` 8.13.2, `compileSdk` and `targetSdk` 36, and Gradle 8.13.
+A project made by an older TepUI needs `com.android.application` 8.13.2, `compileSdk` and `targetSdk` 36, and Gradle 8.14.9 (8.13+).
 
 ### In an existing Kotlin app
 
