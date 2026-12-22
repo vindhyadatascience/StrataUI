@@ -102,6 +102,16 @@ public sealed partial class TepWinUIRenderer
         "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed", "ButtonBorderBrushDisabled",
     };
 
+    /// The room around a button's label for `.controlSize`; null leaves Fluent's own (11, 5, 11, 6).
+    private static Thickness? ButtonPadding(string? controlSize) => controlSize switch
+    {
+        "mini" => new Thickness(6, 0, 6, 1),
+        "small" => new Thickness(8, 2, 8, 3),
+        "large" => new Thickness(18, 9, 18, 10),
+        "extraLarge" => new Thickness(24, 13, 24, 14),
+        _ => null,
+    };
+
     /// <summary>
     /// The height a bordered button has with one line of text. A button with only an icon or
     /// smaller text would be a little lower, and sit unevenly beside a text box or another button.

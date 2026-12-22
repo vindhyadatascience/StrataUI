@@ -485,11 +485,13 @@ extension CommandGroup: Commands {
 public extension Scene {
     func defaultSize(width: CGFloat, height: CGFloat) -> Self {
         _ = (width, height)
+        _hasNoEffectYet()
         return self
     }
 
     func defaultSize(_ size: CGSize) -> Self {
         _ = size
+        _hasNoEffectYet()
         return self
     }
 }
@@ -607,6 +609,8 @@ struct _CollectedScenes {
     var primaryView: AnyView?
     var primaryCommandMenus: [CommandMenuDescriptor] = []
     var primaryIsWindowGroup: Bool = false
+    var primaryWidth: Double?
+    var primaryHeight: Double?
     var auxiliaryByID: [String: _AuxiliarySceneRegistration] = [:]
     var settingsScene: _AuxiliarySceneRegistration?
 }
@@ -659,6 +663,8 @@ extension WindowGroup: _SceneContentProvider {
         if collected.primaryView == nil || !collected.primaryIsWindowGroup {
             collected.primaryView = AnyView(content())
             collected.primaryCommandMenus = commandMenus
+            collected.primaryWidth = defaultWindowWidth
+            collected.primaryHeight = defaultWindowHeight
             collected.primaryIsWindowGroup = true
         }
         if let id, !id.isEmpty {
@@ -791,6 +797,8 @@ extension Window: _SceneContentProvider {
         if collected.primaryView == nil {
             collected.primaryView = AnyView(content())
             collected.primaryCommandMenus = commandMenus
+            collected.primaryWidth = defaultWindowWidth
+            collected.primaryHeight = defaultWindowHeight
         }
         let menus = commandMenus
         let contentBuilder = content
@@ -904,6 +912,8 @@ extension _EnvironmentScene: _SceneContentProvider, _SceneTitleProvider {
             collected.primaryView = apply(to: view)
             collected.primaryCommandMenus = inner.primaryCommandMenus
             collected.primaryIsWindowGroup = inner.primaryIsWindowGroup
+            collected.primaryWidth = inner.primaryWidth
+            collected.primaryHeight = inner.primaryHeight
         }
         collected.auxiliaryByID.merge(inner.auxiliaryByID.mapValues(wrap)) { _, new in new }
         if let settings = inner.settingsScene { collected.settingsScene = wrap(settings) }
@@ -1264,6 +1274,7 @@ public extension App {
         let appInstance = Self()
         let sceneTitle = appInstance.body._resolvePrimarySceneTitle()
         TepAppLauncher.register(Self.self, title: sceneTitle)
+        TepAppLauncher.primaryWindowSize = TepAppLauncher.primaryWindowSize(of: appInstance)
         let title = sceneTitle ?? TepAppLauncher.registeredAppTitle ?? String(describing: Self.self)
         let factory: @MainActor () -> AnyView = {
             AnyView(AppSceneView(Self()))
@@ -1287,6 +1298,15 @@ public enum TepAppLauncher {
     public static var runner: (@MainActor (_ rootFactory: @escaping @MainActor () -> AnyView, _ title: String) -> Void)?
     public private(set) static var registeredAppFactory: (@MainActor () -> AnyView)?
     public private(set) static var registeredAppTitle: String?
+    /// The `.defaultSize` of the app's main window, for the runner.
+    public internal(set) static var primaryWindowSize: CGSize?
+
+    public static func primaryWindowSize<A: App>(of app: A) -> CGSize? {
+        var scenes = _CollectedScenes()
+        app.body._collectAllScenes(into: &scenes)
+        guard let width = scenes.primaryWidth, let height = scenes.primaryHeight else { return nil }
+        return CGSize(width: width, height: height)
+    }
 
     /// Returns `true` when `App.main()` should auto-bootstrap the linked desktop runner
     /// (for example `GTK4AppHost` on Linux). Disabled under `TEPUI_HEADLESS=1` or test runners.

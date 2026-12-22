@@ -15,16 +15,28 @@ interface TepEventBridge {
     fun onDoubleChanged(handle: Long, value: Double)
     fun onSelectionChanged(handle: Long, index: Int)
     fun onFocusChanged(handle: Long, isFocused: Boolean)
+    /** A click at a place in the widget, in dp. */
+    fun onClickAt(handle: Long, xDp: Double, yDp: Double) = onClick(handle)
     fun onDrop(handle: Long, items: List<String>) {}
+    fun onDropAt(handle: Long, items: List<String>, xDp: Double, yDp: Double) = onDrop(handle, items)
     fun onHoverChanged(handle: Long, isHovering: Boolean) {}
+    fun onHoverAt(handle: Long, xDp: Double, yDp: Double) {}
+    fun onAccessibilityAction(handle: Long, index: Int, increments: Boolean = false) {}
     fun onLongPress(handle: Long) {}
     fun onKeyPress(handle: Long, key: String, modifiers: Int = 0) {}
     fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {}
     fun onMagnification(handle: Long, phase: String, scale: Double) {}
     fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {}
+    fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
+
+    /** Whether the window is in front, for `scenePhase`. */
+    fun setScenePhase(phase: TepScenePhase) {}
 }
+
+/** In the order of the numbers that Swift takes. */
+enum class TepScenePhase { BACKGROUND, INACTIVE, ACTIVE }
 
 /**
  * JNI bridge linking Kotlin Jetpack Compose to Swift's compiled `TepAndroid` runtime.
@@ -42,12 +54,23 @@ class TepJniBridge(
         const val EXPECTED_ABI_VERSION = 1
 
         private val loadedLibraries = mutableSetOf<String>()
+        private val wakeups = TepWakeups()
 
         @JvmStatic
         private external fun nativeBindAppLibrary(libraryName: String): Boolean
 
         @JvmStatic
         private external fun nativeCreateSession(factorySymbol: String): Long
+
+        @JvmStatic
+        private external fun nativeRestoreScene(values: String)
+
+        /**
+         * Gives the session created next the `@SceneStorage` values that [TepStore.sceneState] had
+         * before Android ended the app. [TepActivity] does this; other activities can keep the
+         * value in `onSaveInstanceState`.
+         */
+        fun restoreScene(sceneState: String) = nativeRestoreScene(sceneState)
 
         @JvmStatic
         private external fun nativeInvokeVoid(symbolName: String): Boolean
@@ -155,6 +178,7 @@ class TepJniBridge(
                 "Failed to bind tepui_android_* exports from lib$appLibraryName.so"
             }
             loadedLibraries.add(appLibraryName)
+            nativeInvokeVoid("tepui_android_load_defaults")
         }
 
         /**
@@ -174,8 +198,10 @@ class TepJniBridge(
     @Volatile
     private var isDestroyed: Boolean = false
     private var wakeupHandler: Handler? = null
+    private var wakeup: Runnable? = null
     private val mainLooperHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
     private val pendingSizeEvents = LinkedHashMap<Long, Pair<Double, Double>>()
+    private val pendingPositionEvents = LinkedHashMap<Long, Pair<Double, Double>>()
     private var sizeFlushScheduled = false
     private val pendingDrainRunnable = Runnable {
         if (!isDestroyed) {
@@ -193,6 +219,7 @@ class TepJniBridge(
     external fun nativeSetColorScheme(sessionId: Long, isDark: Boolean): String?
     external fun nativeSetSizeClass(sessionId: Long, horizontalRegular: Boolean, verticalRegular: Boolean): String?
     external fun nativeSetViewportSize(sessionId: Long, width: Double, height: Double): String?
+    external fun nativeSetScenePhase(sessionId: Long, phase: Int): String?
     external fun nativeDestroySession(sessionId: Long)
     external fun nativeSetWakeupCallback(callback: Runnable?)
 
@@ -238,26 +265,34 @@ class TepJniBridge(
         nativeSetViewportSize(sessionId, widthDp, heightDp)?.let(store::applyMutationBatchJson)
     }
 
+    override fun setScenePhase(phase: TepScenePhase) {
+        if (isDestroyed) return
+        nativeSetScenePhase(sessionId, phase.ordinal)?.let(store::applyMutationBatchJson)
+    }
+
     /**
      * Registers an event-driven wake-up callback so async Swift `@MainActor` tasks automatically
      * marshal a [drainPending] call onto [mainHandler] with zero user input.
      */
     fun startAsyncWakeups(mainHandler: Handler = Handler(Looper.getMainLooper())) {
         if (isDestroyed) return
-        wakeupHandler?.removeCallbacks(pendingDrainRunnable)
+        stopAsyncWakeups()
         wakeupHandler = mainHandler
-        nativeSetWakeupCallback(Runnable {
+        val wakeup = Runnable {
             if (!isDestroyed) {
                 mainHandler.removeCallbacks(pendingDrainRunnable)
                 mainHandler.post(pendingDrainRunnable)
             }
-        })
+        }
+        this.wakeup = wakeup
+        wakeups.add(wakeup, ::nativeSetWakeupCallback)
     }
 
     fun stopAsyncWakeups() {
         wakeupHandler?.removeCallbacks(pendingDrainRunnable)
         wakeupHandler = null
-        nativeSetWakeupCallback(null)
+        wakeup?.let { wakeups.remove(it, ::nativeSetWakeupCallback) }
+        wakeup = null
     }
 
     override fun onClick(handle: Long) {
@@ -284,10 +319,32 @@ class TepJniBridge(
         sendEvent(JSONObject().put("type", "focusChanged").put("handle", handle).put("boolValue", isFocused))
     }
 
+    override fun onClickAt(handle: Long, xDp: Double, yDp: Double) {
+        sendEvent(JSONObject().put("type", "click").put("handle", handle).put("x", xDp).put("y", yDp))
+    }
+
+    override fun onDropAt(handle: Long, items: List<String>, xDp: Double, yDp: Double) {
+        val event = JSONObject().put("type", "drop").put("handle", handle).put("textValues", JSONArray(items))
+        sendEvent(event.put("x", xDp).put("y", yDp))
+    }
+
     override fun onDrop(handle: Long, items: List<String>) {
         val arr = JSONArray()
         items.forEach { arr.put(it) }
         sendEvent(JSONObject().put("type", "drop").put("handle", handle).put("textValues", arr))
+    }
+
+    override fun onAccessibilityAction(handle: Long, index: Int, increments: Boolean) {
+        sendEvent(
+            JSONObject().put("type", "accessibilityAction").put("handle", handle)
+                .put("intValue", index).put("boolValue", increments),
+        )
+    }
+
+    override fun onHoverAt(handle: Long, xDp: Double, yDp: Double) {
+        sendEvent(
+            JSONObject().put("type", "hoverChanged").put("handle", handle).put("boolValue", true).put("x", xDp).put("y", yDp),
+        )
     }
 
     override fun onHoverChanged(handle: Long, isHovering: Boolean) {
@@ -334,6 +391,16 @@ class TepJniBridge(
     override fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {
         if (isDestroyed) return
         pendingSizeEvents[handle] = widthDp to heightDp
+        scheduleSizeFlush()
+    }
+
+    override fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {
+        if (isDestroyed) return
+        pendingPositionEvents[handle] = xDp to yDp
+        scheduleSizeFlush()
+    }
+
+    private fun scheduleSizeFlush() {
         if (!sizeFlushScheduled) {
             sizeFlushScheduled = true
             (wakeupHandler ?: mainLooperHandler).post(flushSizeEventsRunnable)
@@ -341,8 +408,9 @@ class TepJniBridge(
     }
 
     private fun flushPendingSizeEvents() {
-        if (isDestroyed || pendingSizeEvents.isEmpty()) {
+        if (isDestroyed || (pendingSizeEvents.isEmpty() && pendingPositionEvents.isEmpty())) {
             pendingSizeEvents.clear()
+            pendingPositionEvents.clear()
             return
         }
         val batch = JSONArray()
@@ -355,7 +423,17 @@ class TepJniBridge(
                     .put("heightValue", size.second),
             )
         }
+        for ((handle, origin) in pendingPositionEvents) {
+            batch.put(
+                JSONObject()
+                    .put("type", "positionChanged")
+                    .put("handle", handle)
+                    .put("x", origin.first)
+                    .put("y", origin.second),
+            )
+        }
         pendingSizeEvents.clear()
+        pendingPositionEvents.clear()
         val diffJson = nativeDispatchEvent(sessionId, batch.toString()) ?: return
         store.applyMutationBatchJson(diffJson)
     }
@@ -364,6 +442,7 @@ class TepJniBridge(
         if (isDestroyed) return
         isDestroyed = true
         pendingSizeEvents.clear()
+        pendingPositionEvents.clear()
         sizeFlushScheduled = false
         wakeupHandler?.removeCallbacks(flushSizeEventsRunnable)
         mainLooperHandler.removeCallbacks(flushSizeEventsRunnable)

@@ -72,6 +72,20 @@ data class TepWidgetNode(
     val isExpanded: Boolean = true,
     val buttonRole: String? = null,
     val buttonStyle: String? = null,
+    val controlSize: String? = null,
+    val reportsPosition: Boolean = false,
+    val sectionHasHeaderView: Boolean = false,
+    val sectionHasFooterView: Boolean = false,
+    val submitLabel: String? = null,
+    val isTextSelectable: Boolean = false,
+    val interactiveDismissDisabled: Boolean = false,
+    val scrollDismissesKeyboard: String? = null,
+    val textContentType: String? = null,
+    val listRowBackground: TepColor? = null,
+    val navigationBarHidden: Boolean? = null,
+    /** What to vibrate as, and a number that changes for each time: "success#3". */
+    val sensoryFeedback: String? = null,
+    val minimumScaleFactor: Float = 1f,
     val toggleStyle: String? = null,
     val pickerStyle: String? = null,
     val textFieldStyle: String? = null,
@@ -181,6 +195,16 @@ data class TepWidgetNode(
     val acceleratorModifiers: List<String> = emptyList(),
     val keyboardType: String? = null,
     val autocapitalization: String? = null,
+    val autocorrectionDisabled: Boolean = false,
+    val detentFractions: List<Double> = emptyList(),
+    val detentHeights: List<Double> = emptyList(),
+    val hidesSeparatorAbove: Boolean = false,
+    val hidesSeparatorBelow: Boolean = false,
+    val accessibilityTraits: Set<String> = emptySet(),
+    val accessibilityChildren: String? = null,
+    val accessibilityActions: List<String> = emptyList(),
+    val allowsHitTesting: Boolean = true,
+    val isClipped: Boolean = false,
     val isMultiline: Boolean = false,
     val rotationDegrees: Float? = null,
     val scaleX: Float? = null,
@@ -227,12 +251,32 @@ class TepStore {
     private var scrollCount = 0L
     private val openScrolls = mutableSetOf<Long>()
 
+    /** The window's `@SceneStorage` values as of when it last went to the background. */
+    var sceneState: String? = null
+        private set
+
     /** Whether the caller is the one to carry out this request: false once it has been. */
     fun takeScroll(request: TepScrollRequest): Boolean = openScrolls.remove(request.id)
 
     /** Whether `handle` is `ancestor` or somewhere below it. */
     fun contains(ancestor: Long, handle: Long): Boolean =
         ancestor == handle || nodes[ancestor]?.children?.any { contains(it, handle) } == true
+
+    /** Carries out what the app asks of the system. Until there is someone to, it waits. */
+    var onHostCommand: ((TepHostCommand) -> Unit)? = null
+        set(value) {
+            field = value
+            if (value != null) {
+                val waiting = waitingCommands.toList()
+                waitingCommands.clear()
+                waiting.forEach(value)
+            }
+        }
+    private val waitingCommands = mutableListOf<TepHostCommand>()
+
+    private fun send(command: TepHostCommand) {
+        onHostCommand?.invoke(command) ?: waitingCommands.add(command)
+    }
 
     fun applyMutationBatchJson(json: String) {
         if (json.isBlank()) return
@@ -284,6 +328,9 @@ class TepStore {
                         scrollTarget = handle to request
                     }
                 }
+                "openURL" -> send(TepHostCommand.OpenUrl(item.getString("text")))
+                "sceneState" -> sceneState = item.getString("text").ifEmpty { null }
+                "copyText" -> send(TepHostCommand.CopyText(item.getString("text")))
                 "setRoot" -> {
                     rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
                 }
@@ -393,6 +440,19 @@ class TepStore {
             urlString = obj.optStringOrNull("urlString"),
             isExpanded = obj.optBoolean("isExpanded", true),
             buttonRole = obj.optStringOrNull("buttonRole"),
+            minimumScaleFactor = obj.optDouble("minimumScaleFactor", 1.0).toFloat(),
+            submitLabel = obj.optStringOrNull("submitLabel"),
+            isTextSelectable = obj.optBoolean("isTextSelectable", false),
+            interactiveDismissDisabled = obj.optBoolean("interactiveDismissDisabled", false),
+            scrollDismissesKeyboard = obj.optStringOrNull("scrollDismissesKeyboard"),
+            textContentType = obj.optStringOrNull("textContentType"),
+            listRowBackground = parseColor(obj.optJSONObject("listRowBackground")),
+            navigationBarHidden = if (obj.has("navigationBarHidden")) obj.optBoolean("navigationBarHidden") else null,
+            sensoryFeedback = obj.optStringOrNull("sensoryFeedback"),
+            sectionHasHeaderView = obj.optBoolean("sectionHasHeaderView", false),
+            sectionHasFooterView = obj.optBoolean("sectionHasFooterView", false),
+            reportsPosition = obj.optBoolean("reportsPosition", false),
+            controlSize = obj.optStringOrNull("controlSize"),
             buttonStyle = obj.optStringOrNull("buttonStyle"),
             toggleStyle = obj.optStringOrNull("toggleStyle"),
             pickerStyle = obj.optStringOrNull("pickerStyle"),
@@ -503,6 +563,20 @@ class TepStore {
             acceleratorModifiers = acceleratorModifiers,
             keyboardType = obj.optStringOrNull("keyboardType"),
             autocapitalization = obj.optStringOrNull("autocapitalization"),
+            autocorrectionDisabled = obj.optBoolean("autocorrectionDisabled", false),
+            detentFractions = obj.optJSONArray("detentFractions")
+                ?.let { a -> (0 until a.length()).map(a::getDouble) } ?: emptyList(),
+            detentHeights = obj.optJSONArray("detentHeights")
+                ?.let { a -> (0 until a.length()).map(a::getDouble) } ?: emptyList(),
+            hidesSeparatorAbove = obj.optBoolean("hidesSeparatorAbove", false),
+            hidesSeparatorBelow = obj.optBoolean("hidesSeparatorBelow", false),
+            accessibilityTraits = obj.optJSONArray("accessibilityTraits")
+                ?.let { a -> (0 until a.length()).map(a::getString).toSet() } ?: emptySet(),
+            accessibilityActions = obj.optJSONArray("accessibilityActions")
+                ?.let { names -> List(names.length()) { names.getString(it) } } ?: emptyList(),
+            accessibilityChildren = obj.optStringOrNull("accessibilityChildren"),
+            allowsHitTesting = obj.optBoolean("allowsHitTesting", true),
+            isClipped = obj.optBoolean("isClipped", false),
             isMultiline = obj.optBoolean("isMultiline", false),
             rotationDegrees = if (obj.has("rotationDegrees")) obj.optDouble("rotationDegrees").toFloat() else null,
             scaleX = if (obj.has("scaleX")) obj.optDouble("scaleX").toFloat() else null,

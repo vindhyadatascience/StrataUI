@@ -39,7 +39,8 @@ struct CombineShimTests {
         model.query = "s"
         model.query = "sw"
         model.query = "swift"
-        for _ in 0..<100 {
+        // The main thread is shared with all the other tests, so this can take seconds.
+        for _ in 0..<1500 {
             if model.debouncedUpper == "SWIFT" { break }
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -49,7 +50,7 @@ struct CombineShimTests {
         let timer = Timer.publish(every: 0.015, on: .main, in: .common).autoconnect()
         nonisolated(unsafe) var ticks = 0
         let timerSub = timer.sink { _ in ticks += 1 }
-        for _ in 0..<100 {
+        for _ in 0..<1500 {
             if ticks >= 1 { break }
             try await Task.sleep(for: .milliseconds(20))
         }

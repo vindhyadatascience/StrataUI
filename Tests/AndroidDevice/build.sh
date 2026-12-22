@@ -1,0 +1,16 @@
+#!/bin/bash
+# Makes the release APK that device_test.py drives: build.sh <arm64|x86_64> <folder>
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+ARCH=$1 APP=$2/DeviceTest
+swift build --package-path "$ROOT" --product tepui
+TEPUI="$(swift build --package-path "$ROOT" --show-bin-path)/tepui"
+[ -d "$APP" ] || "$TEPUI" init "Device Test" --dir "$APP" --bundle-id com.example.device-test --tepui-path "$ROOT"
+cp "$ROOT/Tests/AndroidDevice/ContentView.swift" "$(find "$APP/Sources" -name ContentView.swift)"
+cd "$APP"
+export TEPUI_KEYSTORE_PASSWORD=test-only-password
+[ -f test.jks ] || keytool -genkeypair -keystore test.jks -storepass "$TEPUI_KEYSTORE_PASSWORD" -alias upload \
+    -keyalg RSA -validity 30 -dname CN=Test
+rm -rf dist
+"$TEPUI" package --target android --arch "$ARCH" --keystore test.jks
+ls "$PWD"/dist/*.apk

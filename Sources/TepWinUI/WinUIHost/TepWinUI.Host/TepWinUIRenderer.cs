@@ -1333,7 +1333,7 @@ public sealed partial class TepWinUIRenderer
             PrepareAnimatedChange(node, element);
             element.Opacity = node.Opacity;
             // A view at opacity 0 takes no clicks either, as in SwiftUI: they reach what is behind it.
-            SetOptional(element, UIElement.IsHitTestVisibleProperty, node.AllowsHitTesting && node.Opacity > 0 ? null : false);
+            SetOptional(element, UIElement.IsHitTestVisibleProperty, node.LazyRows is null && node.AllowsHitTesting && node.Opacity > 0 ? null : false);
             if (node.LazyRows is { } lazyRows) SyncLazyRowsPlaceholder(node.Handle, lazyRows, (FrameworkElement)element);
             if (node.Kind == "groupBox" && element is Grid groupBoxHost) SyncGroupBoxTitle(groupBoxHost, node);
             if (node.Kind == "section" && element is StackPanel sectionPanel) SyncSectionHeader(sectionPanel, node);
@@ -1413,6 +1413,8 @@ public sealed partial class TepWinUIRenderer
                 else fe.ClearValue(AutomationProperties.ItemStatusProperty);
                 ApplyTint(fe, node.TintHex);
                 SyncDragAndDrop(node, fe);
+                SyncClip(node.IsClipped, fe);
+                SetOptional(fe, AutomationProperties.HeadingLevelProperty, node.IsHeading ? Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2 : null);
             }
 
             if (element is Control control)
@@ -1433,6 +1435,7 @@ public sealed partial class TepWinUIRenderer
             {
                 case TextBlock tb:
                     tb.Text = node.Text ?? string.Empty;
+                    tb.IsTextSelectionEnabled = node.IsTextSelectable;
                     SetOptional(tb, TextBlock.FontSizeProperty, node.FontSize);
                     SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? new FontFamily(fam) : null);
                     SetOptional(tb, TextBlock.FontWeightProperty, node.FluentFontWeight is string fw ? ParseFontWeight(fw) : null);
@@ -1519,6 +1522,7 @@ public sealed partial class TepWinUIRenderer
                     if (!string.IsNullOrEmpty(node.FluentButtonStyle)) Application.Current?.Resources.TryGetValue(node.FluentButtonStyle, out buttonStyle);
                     SetOptional(btn, FrameworkElement.StyleProperty, buttonStyle as Style);
                     ApplyPlainButtonStyle(btn, node.FluentButtonStyle == PlainButtonStyleKey);
+                    if (node.FluentButtonStyle != PlainButtonStyleKey && ButtonPadding(node.ControlSize) is { } sizePadding) btn.Padding = sizePadding;
                     ApplyKeyboardAccelerator(btn, node.AcceleratorKey, node.AcceleratorModifiers);
                     break;
 

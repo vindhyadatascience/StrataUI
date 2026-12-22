@@ -66,6 +66,69 @@ public enum TepPlatformURLOpener {
     }
 }
 
+/// Process-wide incoming URL dispatcher backing SwiftUI's `.onOpenURL(perform:)` modifier.
+///
+/// Native platform hosts (such as GTK4 `GApplication::open`, Android intents, or WinUI protocol
+/// activations) call `deliver(_:)` whenever the OS routes an external URI into the running app.
+/// URLs arriving before the view tree mounts are buffered and drained as soon as the first
+/// `.onOpenURL` handler registers.
+@MainActor
+public final class TepPlatformIncomingURLCenter {
+    public static let shared = TepPlatformIncomingURLCenter()
+
+    private var handlers: [UInt64: @MainActor (URL) -> Void] = [:]
+    private var orderedKeys: [UInt64] = []
+    private var pendingURLs: [URL] = []
+
+    private init() {}
+
+    /// Delivers an incoming external URL to all mounted `.onOpenURL` handlers, or queues it
+    /// until the first handler registers.
+    public func deliver(_ url: URL) {
+        if orderedKeys.isEmpty {
+            pendingURLs.append(url)
+            return
+        }
+        let snapshot = orderedKeys.compactMap { handlers[$0] }
+        for handler in snapshot {
+            handler(url)
+        }
+    }
+
+    /// Registers or updates an `.onOpenURL` handler for a reconciled view node key, immediately
+    /// draining any URLs queued prior to mount.
+    public func setHandler(forKey key: UInt64, _ handler: @escaping @MainActor (URL) -> Void) {
+        let isNew = handlers[key] == nil
+        handlers[key] = handler
+        if isNew {
+            orderedKeys.append(key)
+        }
+        if !pendingURLs.isEmpty {
+            let queued = pendingURLs
+            pendingURLs.removeAll()
+            let snapshot = orderedKeys.compactMap { handlers[$0] }
+            for url in queued {
+                for registered in snapshot {
+                    registered(url)
+                }
+            }
+        }
+    }
+
+    /// Unregisters an `.onOpenURL` handler when its view node unmounts.
+    public func removeHandler(forKey key: UInt64) {
+        handlers.removeValue(forKey: key)
+        orderedKeys.removeAll { $0 == key }
+    }
+
+    /// Clears all handlers and pending URLs (useful for test isolation and host teardown).
+    public func reset() {
+        handlers.removeAll()
+        orderedKeys.removeAll()
+        pendingURLs.removeAll()
+    }
+}
+
 /// Parses pixel dimensions from PNG (IHDR) or JPEG (SOF0/SOF1/SOF2) headers with zero
 /// external dependencies so `UIImage(data:).size` and `NSImage(data:).size` report real sizes.
 nonisolated internal func _tepParseImagePixelSize(from data: Data) -> (width: Int, height: Int)? {

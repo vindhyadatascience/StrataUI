@@ -87,13 +87,19 @@ public struct OnPreferenceChangeModifierView<Content: View, Key: PreferenceKey>:
         )
         reconciler.replaceChildren(of: node, with: [childNode])
 
-        var reduced = Key.defaultValue
-        _reducePreferences(for: Key.self, in: childNode, into: &reduced)
-        let previous = node.previousObservedValue as? Key.Value
-        if previous != reduced {
-            node.previousObservedValue = reduced
-            action(reduced)
+        let action = action
+        let check: @MainActor () -> Void = { [weak node] in
+            guard let node, let content = node.children.first else { return }
+            var reduced = Key.defaultValue
+            _reducePreferences(for: Key.self, in: content, into: &reduced)
+            let previous = node.previousObservedValue as? Key.Value
+            if previous != reduced {
+                node.previousObservedValue = reduced
+                action(reduced)
+            }
         }
+        node.preferencesMayHaveChanged = check
+        check()
     }
 }
 
@@ -129,19 +135,27 @@ public struct BackgroundPreferenceValueModifierView<Content: View, Key: Preferen
             modifiers: ModifierContext(),
             parent: node
         )
-        var reduced = Key.defaultValue
-        _reducePreferences(for: Key.self, in: contentNode, into: &reduced)
-
-        let bgID = node.identity.appending(.slot(0))
-        let bgNode = reconciler.reconcile(
-            view: transform(reduced),
-            existing: node.childrenByIdentity[bgID],
-            identity: bgID,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-        reconciler.attachChildren([bgNode, contentNode], to: node)
+        let transform = transform
+        let show: @MainActor (ViewNode, ViewNode) -> Void = { [weak reconciler] node, contentNode in
+            guard let reconciler else { return }
+            var reduced = Key.defaultValue
+            _reducePreferences(for: Key.self, in: contentNode, into: &reduced)
+            let bgID = node.identity.appending(.slot(0))
+            let bgNode = reconciler.reconcile(
+                view: transform(reduced),
+                existing: node.childrenByIdentity[bgID],
+                identity: bgID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([bgNode, contentNode], to: node)
+        }
+        show(node, contentNode)
+        node.preferencesMayHaveChanged = { [weak node] in
+            guard let node, let content = node.childrenByIdentity[contentID] else { return }
+            show(node, content)
+        }
     }
 }
 
@@ -177,19 +191,27 @@ public struct OverlayPreferenceValueModifierView<Content: View, Key: PreferenceK
             modifiers: ModifierContext(),
             parent: node
         )
-        var reduced = Key.defaultValue
-        _reducePreferences(for: Key.self, in: contentNode, into: &reduced)
-
-        let overlayID = node.identity.appending(.slot(1))
-        let overlayNode = reconciler.reconcile(
-            view: transform(reduced),
-            existing: node.childrenByIdentity[overlayID],
-            identity: overlayID,
-            environment: environment,
-            modifiers: ModifierContext(),
-            parent: node
-        )
-        reconciler.attachChildren([contentNode, overlayNode], to: node)
+        let transform = transform
+        let show: @MainActor (ViewNode, ViewNode) -> Void = { [weak reconciler] node, contentNode in
+            guard let reconciler else { return }
+            var reduced = Key.defaultValue
+            _reducePreferences(for: Key.self, in: contentNode, into: &reduced)
+            let overlayID = node.identity.appending(.slot(1))
+            let overlayNode = reconciler.reconcile(
+                view: transform(reduced),
+                existing: node.childrenByIdentity[overlayID],
+                identity: overlayID,
+                environment: environment,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([contentNode, overlayNode], to: node)
+        }
+        show(node, contentNode)
+        node.preferencesMayHaveChanged = { [weak node] in
+            guard let node, let content = node.childrenByIdentity[contentID] else { return }
+            show(node, content)
+        }
     }
 }
 

@@ -51,6 +51,17 @@ char *tepui_android_set_size_class(uint64_t session_id, int32_t horizontal_regul
 /// Must be called on the Android Main Looper thread.
 char *tepui_android_set_viewport_size(uint64_t session_id, double width, double height);
 
+/// Updates `@Environment(\.scenePhase)` (0 background, 1 inactive, 2 active) and returns the
+/// resulting diff batch JSON, which for the background has the `sceneState` to keep.
+/// Caller must free non-NULL return values with `tepui_android_string_free`.
+char *tepui_android_set_scene_phase(uint64_t session_id, int32_t phase);
+
+/// Reads the saved `UserDefaults`. Call once, before any other Swift code.
+void tepui_android_load_defaults(void);
+
+/// Gives the next session the `@SceneStorage` values of a `sceneState`.
+void tepui_android_restore_scene(const char *values);
+
 /// Tears down the Swift reconciler session and frees associated native resources.
 void tepui_android_destroy_session(uint64_t session_id);
 

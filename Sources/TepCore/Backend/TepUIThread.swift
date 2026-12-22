@@ -67,13 +67,43 @@ public enum TepUIThread {
     }
 
     /// Registers (or clears when `callback == nil`) the C-ABI wake-up callback fired from a
-    /// background watcher thread whenever async work lands on Swift's main queue.
+    /// background watcher thread whenever async work lands on Swift's main queue. A host has one,
+    /// for all its windows; `addWakeup` is for hosts written in Swift.
     public static func setWakeupCallback(
         _ callback: (@convention(c) (UnsafeMutableRawPointer?) -> Void)?,
         userdata: UnsafeMutableRawPointer?
     ) {
+        nonisolated(unsafe) let userdata = userdata
+        if let callback {
+            wakeups.setHost { callback(userdata) }
+        } else {
+            wakeups.setHost(nil)
+        }
+    }
+
+    /// Calls `wake`, from any thread, whenever async work lands on Swift's main queue, until
+    /// `removeWakeup`. It should arrange for `drainMainQueue` to run on the UI thread, and nothing else.
+    public static func addWakeup(_ wake: @escaping @Sendable () -> Void) -> Int {
+        wakeups.add(wake)
+    }
+
+    /// `wake` is not called any more once this returns.
+    public static func removeWakeup(_ id: Int) {
+        wakeups.remove(id)
+    }
+
+    /// Has every window's host collect what is waiting for it.
+    public static func wakeHosts() {
+        wakeups.wakeAll()
+    }
+
+    private static let wakeups = WakeupRegistry { isWanted in
         _ = DispatchQueue.main
-        tepui_runtime_set_wakeup_callback(callback, userdata)
+        if isWanted {
+            tepui_runtime_set_wakeup_callback({ _ in TepUIThread.wakeHosts() }, nil)
+        } else {
+            tepui_runtime_set_wakeup_callback(nil, nil)
+        }
     }
 
     private static let diagnosticLock = NSLock()

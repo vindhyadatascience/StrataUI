@@ -170,6 +170,8 @@ typedef char *(*tepui_dispatch_event_fn)(uint64_t, const char *);
 typedef char *(*tepui_set_color_scheme_fn)(uint64_t, int32_t);
 typedef char *(*tepui_set_size_class_fn)(uint64_t, int32_t, int32_t);
 typedef char *(*tepui_set_viewport_size_fn)(uint64_t, double, double);
+typedef char *(*tepui_set_scene_phase_fn)(uint64_t, int32_t);
+typedef void (*tepui_restore_scene_fn)(const char *);
 typedef void (*tepui_destroy_session_fn)(uint64_t);
 typedef void (*tepui_set_wakeup_callback_fn)(tepui_android_wakeup_callback_t, void *);
 typedef void (*tepui_string_free_fn)(char *);
@@ -184,6 +186,8 @@ static tepui_dispatch_event_fn g_fn_dispatch_event = NULL;
 static tepui_set_color_scheme_fn g_fn_set_color_scheme = NULL;
 static tepui_set_size_class_fn g_fn_set_size_class = NULL;
 static tepui_set_viewport_size_fn g_fn_set_viewport_size = NULL;
+static tepui_set_scene_phase_fn g_fn_set_scene_phase = NULL;
+static tepui_restore_scene_fn g_fn_restore_scene = NULL;
 static tepui_destroy_session_fn g_fn_destroy_session = NULL;
 static tepui_set_wakeup_callback_fn g_fn_set_wakeup_callback = NULL;
 static tepui_string_free_fn g_fn_string_free = NULL;
@@ -261,6 +265,8 @@ static int tepui_bind_library_name(const char *lib_name) {
     g_fn_set_color_scheme = color_scheme_fn;
     g_fn_set_size_class = size_class_fn;
     g_fn_set_viewport_size = viewport_size_fn;
+    g_fn_set_scene_phase = (tepui_set_scene_phase_fn)dlsym(handle, "tepui_android_set_scene_phase");
+    g_fn_restore_scene = (tepui_restore_scene_fn)dlsym(handle, "tepui_android_restore_scene");
     g_fn_destroy_session = destroy_fn;
     g_fn_set_wakeup_callback = wakeup_fn;
     g_fn_string_free = free_fn;
@@ -289,6 +295,14 @@ static char *call_set_size_class(uint64_t session_id, int32_t horizontal_regular
 
 static char *call_set_viewport_size(uint64_t session_id, double width, double height) {
     return g_fn_set_viewport_size ? g_fn_set_viewport_size(session_id, width, height) : NULL;
+}
+
+static char *call_set_scene_phase(uint64_t session_id, int32_t phase) {
+    return g_fn_set_scene_phase ? g_fn_set_scene_phase(session_id, phase) : NULL;
+}
+
+static void call_restore_scene(const char *values) {
+    if (g_fn_restore_scene) g_fn_restore_scene(values);
 }
 
 static void call_destroy_session(uint64_t session_id) {
@@ -482,6 +496,14 @@ static char *call_set_viewport_size(uint64_t session_id, double width, double he
     return tepui_android_set_viewport_size(session_id, width, height);
 }
 
+static char *call_set_scene_phase(uint64_t session_id, int32_t phase) {
+    return tepui_android_set_scene_phase(session_id, phase);
+}
+
+static void call_restore_scene(const char *values) {
+    tepui_android_restore_scene(values);
+}
+
 static void call_destroy_session(uint64_t session_id) {
     tepui_android_destroy_session(session_id);
 }
@@ -599,6 +621,37 @@ Java_dev_tepui_android_TepJniBridge_nativeSetViewportSize(
     jstring result = tepui_utf8_to_jstring(env, diff_json);
     call_string_free(diff_json);
     return result;
+}
+
+JNIEXPORT jstring JNICALL
+Java_dev_tepui_android_TepJniBridge_nativeSetScenePhase(
+    JNIEnv *env,
+    jobject thiz,
+    jlong session_id,
+    jint phase
+) {
+    (void)thiz;
+    char *diff_json = call_set_scene_phase((uint64_t)session_id, (int32_t)phase);
+    if (!diff_json) {
+        return NULL;
+    }
+    jstring result = tepui_utf8_to_jstring(env, diff_json);
+    call_string_free(diff_json);
+    return result;
+}
+
+JNIEXPORT void JNICALL
+Java_dev_tepui_android_TepJniBridge_nativeRestoreScene(
+    JNIEnv *env,
+    jclass clazz,
+    jstring values
+) {
+    (void)clazz;
+    char *utf8 = values ? tepui_jstring_to_utf8(env, values) : NULL;
+    if (utf8) {
+        call_restore_scene(utf8);
+        free(utf8);
+    }
 }
 
 JNIEXPORT void JNICALL

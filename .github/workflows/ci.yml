@@ -73,6 +73,11 @@ jobs:
       - name: Build (with live CGTK4Adwaita C interop)
         run: swift build
       - name: Test (including live GTK4 + libadwaita widgets under Xvfb)
+        env:
+          # OpenGL contexts belong to one thread, and Swift Testing moves the main actor between threads.
+          GSK_RENDERER: cairo
+          GDK_DEBUG: gl-disable
+          GDK_DISABLE: gl,vulkan
         run: G_DEBUG=fatal-criticals xvfb-run -a swift test
       - name: Live GTK4 + libadwaita conformance harness (25 scenarios under Xvfb)
         run: |
@@ -243,7 +248,12 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10.2"
+          gradle-version: "8.13"
+      # Robolectric downloads the Android versions it tests against while the tests run.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('Sources/TepAndroid/Android/build.gradle.kts') }}
       - name: Run Kotlin TepStore JUnit tests
         run: gradle -p Sources/TepAndroid/Android testDebugUnitTest --stacktrace
       - name: Assemble Android library (Kotlin Compose Material 3 + NDK tepui_jni.c)
@@ -288,11 +298,75 @@ jobs:
             echo "$SYMS" | grep -q " $sym$" || { echo "Missing exported Android symbol: $sym"; exit 1; }
           done
           echo "PASS: Verified ARM64 Android libTepApp.so exports all tepui_android_* C-ABI symbols."
+      # Keeps the packages Gradle downloads: Maven Central refuses runners that ask too often.
+      - uses: gradle/actions/setup-gradle@v4
       - name: A new `tepui init` app packages into an APK
         run: |
           swift build --product tepui
           TEPUI="$(swift build --show-bin-path)/tepui"
           "$TEPUI" init "Starter App" --dir "$RUNNER_TEMP/StarterApp" --tepui-path "$PWD"
           cd "$RUNNER_TEMP/StarterApp"
-          "$TEPUI" package --target android
-          unzip -l dist/*.apk | grep -q 'lib/arm64-v8a/libStarterAppBridge.so'
+          # As for a package that had no Android app, signed with a key of its own.
+          rm -r Android
+          "$TEPUI" add android --app-name "Starter & App"
+          export TEPUI_KEYSTORE_PASSWORD=ci-only-password
+          keytool -genkeypair -keystore ci.jks -storepass "$TEPUI_KEYSTORE_PASSWORD" -alias upload \
+            -keyalg RSA -validity 2 -dname CN=CI
+          "$TEPUI" package --target android --keystore ci.jks
+          unzip -l dist/*.apk > apk.txt
+          grep -q 'lib/arm64-v8a/libStarterAppBridge.so' apk.txt
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)" verify --print-certs dist/*.apk | tee certs.txt
+          grep -q 'CN=CI' certs.txt
+
+  android-device:
+    name: Android emulator, real Swift library (x86_64, release, API 28 and 36)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Swift 6.4.4 Linux toolchain
+        run: |
+          curl -fSL -o swift.tar.gz https://download.swift.org/swift-6.4.4-release/ubuntu2404/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-ubuntu24.04.tar.gz
+          mkdir -p "$HOME/swift-6.4.4"
+          tar -xzf swift.tar.gz -C "$HOME/swift-6.4.4" --strip-components=1
+          echo "$HOME/swift-6.4.4/usr/bin" >> "$GITHUB_PATH"
+      - name: Install official Swift 6.4.4 Android SDK
+        run: |
+          swift --version
+          swift sdk install https://download.swift.org/swift-6.4.4-release/android-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_android.artifactbundle.tar.gz \
+            --checksum 02cbb6152920de71709c135d21e4b6797ee136825f834ed68396246f4a20f770
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          echo "Using ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
+          SETUP_SCRIPT=$(find "$HOME/.swiftpm/swift-sdks" -name "setup-android-sdk.sh" | head -n 1)
+          if [ -n "$SETUP_SCRIPT" ]; then
+            bash "$SETUP_SCRIPT"
+          fi
+          swift sdk list
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the test app as for release
+        run: Tests/AndroidDevice/build.sh x86_64 "$RUNNER_TEMP"
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Drive it on the newest Android it targets
+        run: |
+          Tests/AndroidDevice/emulator.sh "system-images;android-36;google_apis;x86_64" \
+            python3 Tests/AndroidDevice/device_test.py "$RUNNER_TEMP"/DeviceTest/dist/*.apk --out "$RUNNER_TEMP/device-test/api36"
+      - name: Drive it on the oldest Android it supports
+        if: success() || failure()
+        run: |
+          Tests/AndroidDevice/emulator.sh "system-images;android-28;google_apis;x86_64" \
+            python3 Tests/AndroidDevice/device_test.py "$RUNNER_TEMP"/DeviceTest/dist/*.apk --out "$RUNNER_TEMP/device-test/api28"
+      - name: Upload screenshots of failures and the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-device-test
+          path: ${{ runner.temp }}/device-test
+          if-no-files-found: ignore

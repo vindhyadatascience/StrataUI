@@ -100,6 +100,8 @@ public final class WinUI3Backend: TepBackend {
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
     private var rootHandle: WidgetHandle?
     private var pendingMutations: [WinUIMutation] = []
+    /// Whether there are changes the host has not collected.
+    var hasPendingMutations: Bool { !pendingMutations.isEmpty }
 
     private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
     private var boolHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
@@ -266,7 +268,7 @@ public final class WinUI3Backend: TepBackend {
             mutations: drainMutationBatch().map(WinUIMutationOp.init),
             animationName: AnimationContext.shared.takePendingBatchAnimation()?.name
         )
-        return try JSONEncoder().encode(batch)
+        return try WireJSON.encode(batch)
     }
 
     /// Applies one inbound event, or a JSON array of them in order. Hosts send an array for
@@ -333,7 +335,7 @@ public final class WinUI3Backend: TepBackend {
                 _ = keyPressHandlers[handle]?(pressEvent)
             }
         case .drag:
-            let phase: GestureEvent.Phase = event.textValue == "ended" ? .ended : .changed
+            let phase: GestureEvent.Phase = event.textValue.flatMap(GestureEvent.Phase.init(rawValue:)) ?? .changed
             gestureHandlers[handle]?(
                 GestureEvent(
                     kind: .drag,
@@ -345,7 +347,7 @@ public final class WinUI3Backend: TepBackend {
                 )
             )
         case .magnification:
-            let phase: GestureEvent.Phase = event.textValue == "ended" ? .ended : .changed
+            let phase: GestureEvent.Phase = event.textValue.flatMap(GestureEvent.Phase.init(rawValue:)) ?? .changed
             gestureHandlers[handle]?(
                 GestureEvent(
                     kind: .magnification,

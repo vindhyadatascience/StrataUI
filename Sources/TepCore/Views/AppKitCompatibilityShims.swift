@@ -692,7 +692,11 @@ public final class NSPasteboard {
     public func setString(_ string: String, forType dataType: PasteboardType) -> Bool {
         storage[dataType] = string
         if dataType == .string {
+            #if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
+            InMemoryClipboard.shared.setString(string)
+            #else
             UIPasteboard.general.string = string // the one a host connects to the system's clipboard
+            #endif
         }
         changeCountValue += 1
         return true
@@ -700,7 +704,12 @@ public final class NSPasteboard {
 
     public func string(forType dataType: PasteboardType) -> String? {
         if dataType == .string {
-            if let live = InMemoryClipboard.shared.getString(), !live.isEmpty {
+            #if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
+            let current = InMemoryClipboard.shared.getString()
+            #else
+            let current = UIPasteboard.general.string
+            #endif
+            if let live = current, !live.isEmpty {
                 return live
             }
         }

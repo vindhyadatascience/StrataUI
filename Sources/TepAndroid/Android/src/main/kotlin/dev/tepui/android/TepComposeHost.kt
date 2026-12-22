@@ -1,10 +1,34 @@
 package dev.tepui.android
 
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.autofill.AutofillNode
+import androidx.compose.ui.autofill.AutofillType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalAutofill
+import androidx.compose.ui.platform.LocalAutofillTree
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import android.annotation.SuppressLint
 import android.content.ClipDescription
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -19,8 +43,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
@@ -102,15 +124,30 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
@@ -152,6 +189,7 @@ private val LocalTepInToolbar = compositionLocalOf { false }
 private val LocalTepHoistedToolbarHandles = compositionLocalOf<Set<Long>> { emptySet() }
 private val LocalTepInHorizontalRow = compositionLocalOf { false }
 private val LocalTepInList = compositionLocalOf { false }
+private val LocalTepInInsetList = compositionLocalOf { false }
 private val LocalTepInVerticalScroll = compositionLocalOf { false }
 private val LocalTepInModal = compositionLocalOf { false }
 
@@ -195,6 +233,23 @@ fun TepComposeHost(
         onDispose {
             jniBridge?.stopAsyncWakeups()
         }
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(bridge, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> bridge.setScenePhase(TepScenePhase.ACTIVE)
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_PAUSE -> bridge.setScenePhase(TepScenePhase.INACTIVE)
+                Lifecycle.Event.ON_STOP -> bridge.setScenePhase(TepScenePhase.BACKGROUND)
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    DisposableEffect(store, hostContext) {
+        store.onHostCommand = { it.run(hostContext) }
+        onDispose { store.onHostCommand = null }
     }
     val root = store.rootHandle
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -371,8 +426,20 @@ private fun TepRenderNode(
         transitionProgress = transitionProgress.value,
         skipBoxShadow = usesTextGlyphShadow,
         skipOffset = skipOffset,
+        onAccessibilityAction = { action, increments -> bridge.onAccessibilityAction(handle, action, increments) },
     )
     baseModifier = baseModifier.tepScrollTarget(node, store)
+    if (node.reportsPosition) {
+        val density = LocalDensity.current.density
+        baseModifier = baseModifier.onGloballyPositioned { coordinates ->
+            val origin = coordinates.positionInWindow()
+            bridge.onPositionChanged(handle, (origin.x / density).toDouble(), (origin.y / density).toDouble())
+        }
+    }
+    TepSensoryFeedback(handle, node.sensoryFeedback)
+    if (node.scrollDismissesKeyboard == "immediately" || node.scrollDismissesKeyboard == "interactively") {
+        baseModifier = baseModifier.tepDismissesKeyboardOnScroll()
+    }
     val context = LocalContext.current
     val hoverSource = remember(handle) { MutableInteractionSource() }
     val isHovered by hoverSource.collectIsHoveredAsState()
@@ -380,13 +447,16 @@ private fun TepRenderNode(
     LaunchedEffect(handle, isHovered) {
         if (isHovered) {
             hasDispatchedHover = true
-            bridge.onHoverChanged(handle, true)
+            // Continuous hover reports entering itself, with the place.
+            val isTracked = node.gestureKind == "hover" && node.doubleValue == 1.0
+            if (!isTracked) bridge.onHoverChanged(handle, true)
         } else if (hasDispatchedHover) {
             bridge.onHoverChanged(handle, false)
         }
     }
-    baseModifier = baseModifier.hoverable(hoverSource)
-    if (!node.isDisabled) {
+    // Either of these alone would keep touches from what is behind.
+    if (node.allowsHitTesting) baseModifier = baseModifier.hoverable(hoverSource)
+    if (!node.isDisabled && node.allowsHitTesting) {
         val hoverCursor = when (node.kind) {
             "button", "link", "toggle", "picker", "menu", "navigationLink", "disclosureGroup", "datePicker" -> PointerIcon.Hand
             "textField", "secureField", "textEditor", "searchBar" -> PointerIcon.Text
@@ -404,6 +474,9 @@ private fun TepRenderNode(
         baseModifier = baseModifier.tepDraggableSource(payload)
     }
     if (node.acceptsDrop) {
+        val dropOrigin = remember(handle) { mutableStateOf(Offset.Zero) }
+        val dropDensity = LocalDensity.current.density
+        baseModifier = baseModifier.onGloballyPositioned { dropOrigin.value = it.positionInRoot() }
         val dropTarget = remember(handle, context) {
             object : DragAndDropTarget {
                 override fun onEntered(event: DragAndDropEvent) {
@@ -422,7 +495,12 @@ private fun TepRenderNode(
                     val items = extractDroppedItems(context, event)
                     bridge.onHoverChanged(handle, false)
                     if (items.isEmpty()) return false
-                    bridge.onDrop(handle, items)
+                    val drop = event.toAndroidDragEvent()
+                    val origin = dropOrigin.value
+                    bridge.onDropAt(
+                        handle, items,
+                        ((drop.x - origin.x) / dropDensity).toDouble(), ((drop.y - origin.y) / dropDensity).toDouble(),
+                    )
                     return true
                 }
             }
@@ -474,13 +552,16 @@ private fun TepRenderNode(
                     fontFeatureSettings = if (node.isMonospacedDigit) "tnum" else null,
                 ),
             )
+            // How much smaller the text is so that it fits (.minimumScaleFactor).
+            var textScale by remember(handle) { mutableStateOf(1f) }
+            val measurer = if (node.minimumScaleFactor < 1f) rememberTextMeasurer() else null
             val textBody: @Composable (Modifier) -> Unit = { mod ->
-                Text(
+                val label: @Composable () -> Unit = { Text(
                     text = node.text.orEmpty(),
                     modifier = mod,
                     color = node.foregroundColor?.resolve(colorScheme) ?: Color.Unspecified,
-                    fontSize = resolvedFontSize,
-                    lineHeight = resolvedLineHeight,
+                    fontSize = resolvedFontSize.scaledBy(textScale),
+                    lineHeight = resolvedLineHeight.scaledBy(textScale),
                     softWrap = !node.fixedSizeHorizontal,
                     fontWeight = resolvedWeight,
                     fontStyle = if (node.isItalic) FontStyle.Italic else null,
@@ -494,7 +575,11 @@ private fun TepRenderNode(
                     },
                     maxLines = node.lineLimit ?: Int.MAX_VALUE,
                     overflow = if (node.lineLimit != null) TextOverflow.Ellipsis else TextOverflow.Clip,
-                )
+                    onTextLayout = { result ->
+                        textScale = measurer?.let { tepTextScale(result, textScale, node.minimumScaleFactor, it) } ?: 1f
+                    },
+                ) }
+                if (node.isTextSelectable) SelectionContainer { label() } else label()
             }
             if (hasFixedFrame) {
                 Box(
@@ -616,16 +701,19 @@ private fun TepRenderNode(
                 node.widthDp == null &&
                 node.maxWidthDp == null &&
                 !node.fillMaxWidth
+            val autofillMod = Modifier.tepAutofill(node.textContentType) { bridge.onTextChanged(handle, it) }
             val fieldMod = when {
                 node.widthDp != null -> baseModifier
                 isDesktopStandalone -> baseModifier.widthIn(max = 560.dp).fillMaxWidth()
                 else -> baseModifier.fillMaxWidth()
-            }.then(focusMod)
+            }.then(focusMod).then(autofillMod)
             val kbOptions = resolveTepKeyboardOptions(
                 keyboardType = node.keyboardType,
                 autocapitalization = node.autocapitalization,
+                autocorrectionDisabled = node.autocorrectionDisabled,
                 isMultiline = node.isMultiline,
-            )
+            ).let { options -> tepImeAction(node.submitLabel)?.let { options.copy(imeAction = it) } ?: options }
+            val submit = KeyboardActions { bridge.onClick(handle) }
             val singleLine = !node.isMultiline
             val maxLines = if (node.isMultiline) (node.lineLimit ?: Int.MAX_VALUE) else 1
             if (node.textFieldStyle == "plain") {
@@ -641,7 +729,7 @@ private fun TepRenderNode(
                     ),
                     cursorBrush = SolidColor(node.tintColor?.resolve(colorScheme) ?: colorScheme.primary),
                     keyboardOptions = kbOptions,
-                    keyboardActions = KeyboardActions(onDone = { bridge.onClick(handle) }),
+                    keyboardActions = submit,
                     modifier = fieldMod.heightIn(min = 48.dp),
                     decorationBox = { inner ->
                         Box(
@@ -670,7 +758,7 @@ private fun TepRenderNode(
                     singleLine = singleLine,
                     maxLines = maxLines,
                     keyboardOptions = kbOptions,
-                    keyboardActions = KeyboardActions(onDone = { bridge.onClick(handle) }),
+                    keyboardActions = submit,
                     modifier = fieldMod,
                 )
             }
@@ -743,7 +831,7 @@ private fun TepRenderNode(
                         }
                     }
                 }
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
             }
         }
 
@@ -850,11 +938,12 @@ private fun TepRenderNode(
                 node.widthDp == null &&
                 node.maxWidthDp == null &&
                 !node.fillMaxWidth
+            val autofillMod = Modifier.tepAutofill(node.textContentType ?: "password") { bridge.onTextChanged(handle, it) }
             val secureMod = when {
                 node.widthDp != null -> baseModifier
                 isDesktopStandalone -> baseModifier.widthIn(max = 560.dp).fillMaxWidth()
                 else -> baseModifier.fillMaxWidth()
-            }.then(focusMod)
+            }.then(focusMod).then(autofillMod)
             OutlinedTextField(
                 value = node.text.orEmpty(),
                 onValueChange = { bridge.onTextChanged(handle, it) },
@@ -870,9 +959,9 @@ private fun TepRenderNode(
                 },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done,
+                    imeAction = tepImeAction(node.submitLabel) ?: ImeAction.Done,
                 ),
-                keyboardActions = KeyboardActions(onDone = { bridge.onClick(handle) }),
+                keyboardActions = KeyboardActions { bridge.onClick(handle) },
                 enabled = !node.isDisabled,
                 singleLine = true,
                 modifier = secureMod,
@@ -1082,7 +1171,7 @@ private fun TepRenderNode(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
                     ) {
-                        rowChildren.forEach { child ->
+                        rowChildren.forEachKeyed { child ->
                             Box(modifier = Modifier.weight(1f)) {
                                 TepRenderNode(child, store, bridge)
                             }
@@ -1105,7 +1194,7 @@ private fun TepRenderNode(
                 modifier = baseModifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
-                node.children.forEach { childHandle ->
+                node.children.forEachKeyed { childHandle ->
                     val childNode = store.nodes[childHandle]
                     if (childNode?.kind == "gridRow") {
                         Row(
@@ -1113,7 +1202,7 @@ private fun TepRenderNode(
                             horizontalArrangement = Arrangement.spacedBy(hSpacing.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            childNode.children.forEach { cell ->
+                            childNode.children.forEachKeyed { cell ->
                                 Box(modifier = Modifier.weight(1f)) {
                                     TepRenderNode(cell, store, bridge)
                                 }
@@ -1244,7 +1333,7 @@ private fun TepRenderNode(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
             } else {
                 Text(node.title ?: node.urlString.orEmpty())
@@ -1282,7 +1371,7 @@ private fun TepRenderNode(
                         )
                     }
                 }
-                node.children.forEach { child ->
+                node.children.forEachKeyed { child ->
                     TepRenderNode(child, store, bridge)
                 }
             }
@@ -1296,7 +1385,7 @@ private fun TepRenderNode(
                         TepRenderNode(parts.content[0], store, bridge)
                     } else if (parts.content.isNotEmpty()) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            parts.content.forEach { TepRenderNode(it, store, bridge) }
+                            parts.content.forEachKeyed { TepRenderNode(it, store, bridge) }
                         }
                     }
                 }
@@ -1314,7 +1403,7 @@ private fun TepRenderNode(
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                parts.leading.forEach { TepRenderNode(it, store, bridge) }
+                                                parts.leading.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     }
@@ -1326,7 +1415,7 @@ private fun TepRenderNode(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                parts.principal.forEach { TepRenderNode(it, store, bridge) }
+                                                parts.principal.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     }
@@ -1338,7 +1427,7 @@ private fun TepRenderNode(
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                parts.trailing.forEach { TepRenderNode(it, store, bridge) }
+                                                parts.trailing.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     }
@@ -1357,7 +1446,7 @@ private fun TepRenderNode(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        parts.bottom.forEach { TepRenderNode(it, store, bridge) }
+                                        parts.bottom.forEachKeyed { TepRenderNode(it, store, bridge) }
                                     }
                                 }
                             }
@@ -1369,7 +1458,7 @@ private fun TepRenderNode(
                             TepRenderNode(parts.content[0], store, bridge)
                         } else if (parts.content.isNotEmpty()) {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                parts.content.forEach { TepRenderNode(it, store, bridge) }
+                                parts.content.forEachKeyed { TepRenderNode(it, store, bridge) }
                             }
                         }
                     }
@@ -1382,7 +1471,7 @@ private fun TepRenderNode(
             Box(
                 modifier = baseModifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
+                    .unboundedHeightToContent().verticalScroll(rememberScrollState()),
                 contentAlignment = if (isDesktop) Alignment.TopCenter else Alignment.TopStart,
             ) {
                 CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
@@ -1393,7 +1482,7 @@ private fun TepRenderNode(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                        node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                     }
                 }
             }
@@ -1420,7 +1509,7 @@ private fun TepRenderNode(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
+                                    .unboundedWidthToContent().horizontalScroll(rememberScrollState())
                                     .padding(horizontal = 4.dp, vertical = 2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1441,7 +1530,7 @@ private fun TepRenderNode(
                             TepRenderNode(parts.content[0], store, bridge)
                         } else if (parts.content.isNotEmpty()) {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                parts.content.forEach { TepRenderNode(it, store, bridge) }
+                                parts.content.forEachKeyed { TepRenderNode(it, store, bridge) }
                             }
                         }
                     }
@@ -1464,7 +1553,7 @@ private fun TepRenderNode(
                     verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
                 ) {
                     val inVerticalScroll = LocalTepInVerticalScroll.current
-                    node.children.forEach { child ->
+                    node.children.forEachKeyed { child ->
                         val childNode = store.nodes[child]
                         when {
                             childNode?.kind == "spacer" -> {
@@ -1500,13 +1589,13 @@ private fun TepRenderNode(
             val hScroll = rememberScrollState()
             Row(
                 modifier = baseModifier
-                    .horizontalScroll(hScroll),
+                    .unboundedWidthToContent().horizontalScroll(hScroll),
                 horizontalArrangement = Arrangement.spacedBy((node.gridHorizontalSpacingDp ?: node.spacingDp).dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 cols.forEach { colChildren ->
                     Column(verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
-                        colChildren.forEach { child ->
+                        colChildren.forEachKeyed { child ->
                             TepRenderNode(child, store, bridge)
                         }
                     }
@@ -1536,7 +1625,7 @@ private fun TepRenderNode(
                 horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
                 CompositionLocalProvider(LocalTepInHorizontalRow provides true) {
-                    node.children.forEachIndexed { idx, child ->
+                    node.children.forEachIndexedKeyed { idx, child ->
                         val childNode = store.nodes[child]
                         val hasFollowingSibling = idx < node.children.lastIndex
                         val isFlexibleBeforeSpacer = firstSpacerIdx > 0 &&
@@ -1757,7 +1846,7 @@ private fun TepRenderNode(
                         vv.stopPlayback()
                     },
                 )
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
             }
         }
 
@@ -1766,7 +1855,7 @@ private fun TepRenderNode(
             if (registeredFactory != null) {
                 registeredFactory(node, store, bridge)
             } else if (node.children.isNotEmpty()) {
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
             } else {
                 node.nativeViewType?.takeIf { it.isNotEmpty() }?.let { typeName ->
                     Text(
@@ -1788,10 +1877,10 @@ private fun TepRenderNode(
                 Box(modifier = baseModifier) {
                     Row(
                         modifier = Modifier
-                            .horizontalScroll(hScroll)
+                            .unboundedWidthToContent().horizontalScroll(hScroll)
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
-                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                        node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                     }
                     TepHorizontalScrollbar(
                         scrollState = hScroll,
@@ -1805,13 +1894,13 @@ private fun TepRenderNode(
                 Box(modifier = baseModifier) {
                     Box(
                         modifier = Modifier
-                            .verticalScroll(vScroll)
-                            .horizontalScroll(hScroll)
+                            .unboundedHeightToContent().verticalScroll(vScroll)
+                            .unboundedWidthToContent().horizontalScroll(hScroll)
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
                         CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
                             Column {
-                                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                             }
                         }
                     }
@@ -1829,8 +1918,8 @@ private fun TepRenderNode(
                 val vScroll = rememberScrollState()
                 Box(modifier = baseModifier) {
                     CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
-                        Column(modifier = Modifier.fillMaxWidth().verticalScroll(vScroll)) {
-                            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                        Column(modifier = Modifier.fillMaxWidth().unboundedHeightToContent().verticalScroll(vScroll)) {
+                            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
                     }
                     TepVerticalScrollbar(
@@ -1848,95 +1937,30 @@ private fun TepRenderNode(
             val listState = rememberLazyListState()
             val viewport = remember { mutableStateOf(IntSize.Zero) }
             TepRevealRow(listState, node, store)
+            val hasSections = node.children.any { store.nodes[it]?.kind == "section" }
             val listContent: @Composable (Modifier) -> Unit = { listMod ->
                 CompositionLocalProvider(
                     LocalTepScrollViewport provides viewport,
                     LocalTepInList provides true,
+                    LocalTepInInsetList provides isInsetCard,
                     LocalTepInVerticalScroll provides true,
                 ) {
                 Box(modifier = listMod.fillMaxWidth()) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxWidth().onSizeChanged { viewport.value = it },
-                        verticalArrangement = Arrangement.spacedBy(if (isInsetCard) 0.dp else 4.dp),
+                        modifier = Modifier.fillMaxWidth().unboundedHeightToWindow().onSizeChanged { viewport.value = it },
+                        verticalArrangement = Arrangement.spacedBy(if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp),
                     ) {
                         itemsIndexed(node.children, key = { _, id -> id }) { rowIdx, child ->
-                            val childNode = store.nodes[child]
-                            val badge = childNode?.badgeText?.takeIf { it.isNotEmpty() }
-                            if (childNode?.kind == "navigationLink") {
-                                val rowBg = if (childNode.isSelected) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    Color.Transparent
-                                }
-                                val rowContentColor = if (childNode.isSelected) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
-                                CompositionLocalProvider(LocalContentColor provides rowContentColor) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 48.dp)
-                                            .padding(horizontal = 8.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(rowBg)
-                                            .pointerHoverIcon(PointerIcon.Hand)
-                                            .clickable(enabled = !childNode.isDisabled) { bridge.onClick(child) }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        if (childNode.children.isNotEmpty()) {
-                                            childNode.children.forEach { grandChild -> TepRenderNode(grandChild, store, bridge) }
-                                        } else {
-                                            childNode.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
-                                                Icon(resolveMaterialIcon(iconName), contentDescription = childNode.title)
-                                            }
-                                            Text(childNode.title.orEmpty(), modifier = Modifier.weight(1f))
-                                        }
-                                        if (badge != null) {
-                                            Badge { Text(badge) }
-                                        }
-                                    }
-                                }
-                            } else if (childNode?.kind == "text" && childNode.backgroundColor == null) {
-                                ListItem(
-                                    headlineContent = { TepRenderNode(child, store, bridge) },
-                                    trailingContent = badge?.let { b -> { Badge { Text(b) } } },
-                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                )
-                            } else if (badge != null || isInsetCard) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        TepRenderNode(child, store, bridge)
-                                    }
-                                    if (badge != null) {
-                                        Badge { Text(badge) }
-                                    }
-                                }
+                            if (store.nodes[child]?.kind == "section") {
+                                TepRenderNode(child, store, bridge)
                             } else {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                                ) {
-                                    TepRenderNode(child, store, bridge)
+                                val next = node.children.getOrNull(rowIdx + 1)?.takeIf { store.nodes[it]?.kind != "section" }
+                                // Sections have cards of their own, so rows beside them do too.
+                                val cardColor = if (isInsetCard && hasSections) colorScheme.surfaceContainerLow else Color.Transparent
+                                Column(modifier = Modifier.clip(if (isInsetCard && hasSections) MaterialTheme.shapes.medium else RectangleShape).background(cardColor)) {
+                                    TepListRow(child, next, isInsetCard, store, bridge)
                                 }
-                            }
-                            if (isInsetCard && rowIdx < node.children.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = colorScheme.outlineVariant,
-                                )
                             }
                         }
                     }
@@ -1948,7 +1972,9 @@ private fun TepRenderNode(
                 }
                 }
             }
-            if (isInsetCard) {
+            if (isInsetCard && hasSections) {
+                listContent(baseModifier.padding(horizontal = 4.dp))
+            } else if (isInsetCard) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = colorScheme.surfaceContainerLow,
@@ -1963,26 +1989,45 @@ private fun TepRenderNode(
 
         "section" -> {
             val inList = LocalTepInList.current
+            val isInsetCard = LocalTepInInsetList.current
+            val header = node.children.firstOrNull()?.takeIf { node.sectionHasHeaderView }
+            val footer = node.children.lastOrNull()?.takeIf { node.sectionHasFooterView && it != header }
+            val rows = node.children.filter { it != header && it != footer }
+            val inset = if (inList) 16.dp else 4.dp
             Column(
                 modifier = baseModifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(if (inList) 4.dp else 8.dp),
             ) {
-                node.title?.takeIf { it.isNotEmpty() }?.let { header ->
+                node.title?.takeIf { it.isNotEmpty() }?.let { title ->
                     Text(
-                        text = header,
+                        text = title,
                         style = MaterialTheme.typography.titleSmall,
                         color = if (inList) colorScheme.onSurfaceVariant else colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = if (inList) 2.dp else 0.dp),
+                        modifier = Modifier.padding(horizontal = inset, vertical = if (inList) 4.dp else 0.dp),
                     )
                 }
-                if (inList) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                val secondary: @Composable (Long) -> Unit = { child ->
+                    CompositionLocalProvider(LocalContentColor provides colorScheme.onSurfaceVariant) {
+                        Box(modifier = Modifier.padding(horizontal = inset, vertical = 4.dp)) {
+                            TepRenderNode(child, store, bridge)
+                        }
                     }
-                } else {
+                }
+                header?.let { secondary(it) }
+                if (inList && rows.isNotEmpty()) {
+                    Surface(
+                        shape = if (isInsetCard) MaterialTheme.shapes.medium else RectangleShape,
+                        color = if (isInsetCard) colorScheme.surfaceContainerLow else Color.Transparent,
+                        contentColor = LocalContentColor.current,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column {
+                            rows.forEachIndexedKeyed { index, child ->
+                                TepListRow(child, rows.getOrNull(index + 1), isInsetCard, store, bridge)
+                            }
+                        }
+                    }
+                } else if (rows.isNotEmpty()) {
                     Surface(
                         shape = MaterialTheme.shapes.medium,
                         color = colorScheme.surfaceContainerLow,
@@ -1992,10 +2037,11 @@ private fun TepRenderNode(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                            rows.forEachKeyed { child -> TepSectionRow(child, store, bridge) }
                         }
                     }
                 }
+                footer?.let { secondary(it) }
             }
         }
 
@@ -2012,7 +2058,7 @@ private fun TepRenderNode(
                 node.title?.takeIf { it.isNotEmpty() }?.let {
                     Text(it, style = MaterialTheme.typography.titleSmall, color = colorScheme.onSurface)
                 }
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
             }
         }
 
@@ -2044,7 +2090,7 @@ private fun TepRenderNode(
                 }
                 if (node.isExpanded && bodyChildren.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    bodyChildren.forEach { child -> TepRenderNode(child, store, bridge) }
+                    bodyChildren.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
             }
         }
@@ -2106,7 +2152,7 @@ private fun TepRenderNode(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                    splitLeadingActions.forEach { TepRenderNode(it, store, bridge) }
+                                    splitLeadingActions.forEachKeyed { TepRenderNode(it, store, bridge) }
                                 }
                                 if (sidebarTitle != null) {
                                     Text(
@@ -2122,7 +2168,7 @@ private fun TepRenderNode(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        splitTrailingActions.forEach { TepRenderNode(it, store, bridge) }
+                                        splitTrailingActions.forEachKeyed { TepRenderNode(it, store, bridge) }
                                     }
                                 }
                             }
@@ -2201,6 +2247,10 @@ private fun TepRenderNode(
                         scope.launch { drawerState.close() }
                     }
                 }
+                // Added when the drawer opens, so that it comes before the handlers of the pages.
+                if (drawerState.isOpen) {
+                    BackHandler { scope.launch { drawerState.close() } }
+                }
                 ModalNavigationDrawer(
                     drawerState = drawerState,
                     drawerContent = {
@@ -2272,8 +2322,11 @@ private fun TepRenderNode(
                 null
             }
             val title = resolveNavigationTitle(node, store)
-            val hasTopBar = title != null || node.canGoBack ||
-                (hoistedParts != null && (hoistedParts.leading.isNotEmpty() || hoistedParts.principal.isNotEmpty() || hoistedParts.trailing.isNotEmpty()))
+            val isBarHidden = node.children.firstNotNullOfOrNull { child ->
+                tepFind(child, store, stopAt = "navigationStack") { it.navigationBarHidden != null }
+            }?.navigationBarHidden == true
+            val hasTopBar = !isBarHidden && (title != null || node.canGoBack ||
+                (hoistedParts != null && (hoistedParts.leading.isNotEmpty() || hoistedParts.principal.isNotEmpty() || hoistedParts.trailing.isNotEmpty())))
             val useDesktopPaneShell = LocalTepWindowWidthDp.current >= 840.dp && !LocalTepInModal.current
             val mergedHoisted = LocalTepHoistedToolbarHandles.current + hoistedToolbarHandles.toSet()
             if (useDesktopPaneShell) {
@@ -2306,7 +2359,7 @@ private fun TepRenderNode(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                hoistedParts.principal.forEach { TepRenderNode(it, store, bridge) }
+                                                hoistedParts.principal.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     } else if (!title.isNullOrEmpty()) {
@@ -2323,7 +2376,7 @@ private fun TepRenderNode(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                hoistedParts.leading.forEach { TepRenderNode(it, store, bridge) }
+                                                hoistedParts.leading.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     }
@@ -2334,7 +2387,7 @@ private fun TepRenderNode(
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                hoistedParts.trailing.forEach { TepRenderNode(it, store, bridge) }
+                                                hoistedParts.trailing.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     }
@@ -2349,7 +2402,7 @@ private fun TepRenderNode(
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
-                                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                                 }
                             }
                             if (hoistedParts != null && hoistedParts.bottom.isNotEmpty()) {
@@ -2361,7 +2414,7 @@ private fun TepRenderNode(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                        hoistedParts.bottom.forEach { TepRenderNode(it, store, bridge) }
+                                        hoistedParts.bottom.forEachKeyed { TepRenderNode(it, store, bridge) }
                                     }
                                 }
                             }
@@ -2383,7 +2436,7 @@ private fun TepRenderNode(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            hoistedParts.principal.forEach { TepRenderNode(it, store, bridge) }
+                                            hoistedParts.principal.forEachKeyed { TepRenderNode(it, store, bridge) }
                                         }
                                     }
                                 } else {
@@ -2409,7 +2462,7 @@ private fun TepRenderNode(
                                         }
                                         if (hoistedParts != null && hoistedParts.leading.isNotEmpty()) {
                                             CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                                hoistedParts.leading.forEach { TepRenderNode(it, store, bridge) }
+                                                hoistedParts.leading.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     }
@@ -2422,7 +2475,7 @@ private fun TepRenderNode(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            hoistedParts.trailing.forEach { TepRenderNode(it, store, bridge) }
+                                            hoistedParts.trailing.forEachKeyed { TepRenderNode(it, store, bridge) }
                                         }
                                     }
                                 }
@@ -2441,7 +2494,7 @@ private fun TepRenderNode(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    hoistedParts.bottom.forEach { TepRenderNode(it, store, bridge) }
+                                    hoistedParts.bottom.forEachKeyed { TepRenderNode(it, store, bridge) }
                                 }
                             }
                         }
@@ -2450,7 +2503,7 @@ private fun TepRenderNode(
             ) { innerPadding ->
                 CompositionLocalProvider(LocalTepHoistedToolbarHandles provides mergedHoisted) {
                     Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                        node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                     }
                 }
             }
@@ -2473,7 +2526,7 @@ private fun TepRenderNode(
                             }
                         }
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
                     }
                 } else {
@@ -2519,7 +2572,7 @@ private fun TepRenderNode(
                                                 .padding(top = 8.dp, end = 8.dp, bottom = 8.dp),
                                         ) {
                                             Box(modifier = Modifier.fillMaxSize()) {
-                                                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                                                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                                             }
                                         }
                                     }
@@ -2548,7 +2601,7 @@ private fun TepRenderNode(
                                         }
                                     }
                                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                                        node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                                     }
                                 }
                             }
@@ -2579,7 +2632,7 @@ private fun TepRenderNode(
                                     },
                                 ) { innerPadding ->
                                     Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-                                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                                        node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                                     }
                                 }
                             }
@@ -2588,7 +2641,7 @@ private fun TepRenderNode(
                 }
             } else {
                 Column(modifier = baseModifier) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
             }
         }
@@ -2602,21 +2655,34 @@ private fun TepRenderNode(
                     TepRenderNode(baseChild, store, bridge)
                 }
                 if (node.isPresented && sheetChild != null) {
+                    val detents = tepFind(sheetChild, store) { it.detentFractions.isNotEmpty() || it.detentHeights.isNotEmpty() }
+                    val isLocked = tepFind(sheetChild, store) { it.interactiveDismissDisabled } != null
+                    val screenHeight = LocalConfiguration.current.screenHeightDp
+                    // A full sheet, with the 48 dp its drag handle takes, stays below the status bar.
+                    val bars = WindowInsets.systemBars.asPaddingValues()
+                    val tallest = screenHeight - bars.calculateTopPadding().value - bars.calculateBottomPadding().value - 56.0
+                    val heights = detents?.let { d -> d.detentHeights + d.detentFractions.map { it * screenHeight } }.orEmpty()
+                        .map { it.coerceIn(1.0, maxOf(1.0, tallest)) }
                     if (isWideWindow) {
                         Dialog(
                             onDismissRequest = { bridge.onClick(handle) },
-                            properties = DialogProperties(usePlatformDefaultWidth = false),
+                            properties = DialogProperties(
+                                dismissOnBackPress = !isLocked,
+                                dismissOnClickOutside = !isLocked,
+                                usePlatformDefaultWidth = false,
+                            ),
                         ) {
-                            val escMod = Modifier.tepImmediateEsc(handle, bridge)
+                            val escMod = if (isLocked) Modifier else Modifier.tepImmediateEsc(handle, bridge)
                             Surface(
                                 shape = RoundedCornerShape(24.dp),
                                 tonalElevation = 6.dp,
                                 modifier = escMod
                                     .padding(24.dp)
                                     .widthIn(min = 360.dp, max = 560.dp)
-                                    .heightIn(max = 680.dp),
+                                    .heightIn(max = 680.dp)
+                                    .then(detents?.detentHeights?.maxOrNull()?.let { Modifier.height(it.dp) } ?: Modifier),
                             ) {
-                                Box(modifier = Modifier.padding(16.dp)) {
+                                Box(modifier = Modifier.testTag("tepui.sheet").padding(16.dp)) {
                                     CompositionLocalProvider(LocalTepInModal provides true) {
                                         TepRenderNode(sheetChild, store, bridge)
                                     }
@@ -2624,12 +2690,25 @@ private fun TepRenderNode(
                             }
                         }
                     } else {
+                        val locked by rememberUpdatedState(isLocked)
+                        val mayChange = remember { { value: SheetValue -> value != SheetValue.Hidden || !locked } }
                         ModalBottomSheet(
-                            onDismissRequest = { bridge.onClick(handle) },
-                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                            onDismissRequest = { if (!isLocked) bridge.onClick(handle) },
+                            sheetState = rememberModalBottomSheetState(
+                                skipPartiallyExpanded = heights.size < 2,
+                                confirmValueChange = mayChange,
+                            ),
+                            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !isLocked),
                         ) {
-                            val escMod = Modifier.tepImmediateEsc(handle, bridge)
-                            Box(modifier = escMod) {
+                            val escMod = if (isLocked) Modifier else Modifier.tepImmediateEsc(handle, bridge)
+                            val heightMod = heights.maxOrNull()?.let { Modifier.fillMaxWidth().height(it.dp) } ?: Modifier
+                            // The lower part of a half open sheet is off the screen.
+                            val alignment = when (heights.size) {
+                                0 -> Alignment.TopStart
+                                1 -> Alignment.Center
+                                else -> Alignment.TopCenter
+                            }
+                            Box(modifier = escMod.testTag("tepui.sheet").then(heightMod), contentAlignment = alignment) {
                                 CompositionLocalProvider(LocalTepInModal provides true) {
                                     TepRenderNode(sheetChild, store, bridge)
                                 }
@@ -2696,7 +2775,7 @@ private fun TepRenderNode(
                         confirmButton = {
                             if (primaryActions.isNotEmpty()) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    primaryActions.forEach { child -> TepDialogActionButton(child, store, bridge) }
+                                    primaryActions.forEachKeyed { child -> TepDialogActionButton(child, store, bridge) }
                                 }
                             } else if (cancelActions.isEmpty()) {
                                 TextButton(onClick = { bridge.onClick(handle) }) { Text("OK") }
@@ -2705,7 +2784,7 @@ private fun TepRenderNode(
                         dismissButton = if (cancelActions.isNotEmpty()) {
                             {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    cancelActions.forEach { child -> TepDialogActionButton(child, store, bridge) }
+                                    cancelActions.forEachKeyed { child -> TepDialogActionButton(child, store, bridge) }
                                 }
                             }
                         } else {
@@ -2841,7 +2920,7 @@ private fun TepRenderNode(
         )
 
         else -> Column(modifier = baseModifier) {
-            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
         }
     }
     }
@@ -2868,41 +2947,7 @@ private fun TepImageNode(
     modifier: Modifier,
 ) {
     val context = LocalContext.current
-    val bitmap = remember(node.imageDataBase64, node.imageName) {
-        node.imageDataBase64?.let { b64 ->
-            runCatching {
-                val bytes = Base64.decode(b64, Base64.DEFAULT)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-            }.getOrNull()
-        } ?: node.imageName?.takeIf { it.isNotEmpty() }?.let { assetName ->
-            val candidates = listOf(
-                "$assetName.png",
-                "$assetName.jpg",
-                "$assetName.webp",
-                "Assets/$assetName.png",
-                assetName,
-            )
-            var decoded: androidx.compose.ui.graphics.ImageBitmap? = null
-            for (path in candidates) {
-                decoded = runCatching {
-                    context.assets.open(path).use { stream ->
-                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                    }
-                }.getOrNull()
-                if (decoded != null) break
-            }
-            if (decoded == null) {
-                val resName = assetName.lowercase().replace('-', '_').replace('.', '_')
-                val resId = resolveDynamicDrawableId(context, resName)
-                if (resId != 0) {
-                    decoded = runCatching {
-                        BitmapFactory.decodeResource(context.resources, resId)?.asImageBitmap()
-                    }.getOrNull()
-                }
-            }
-            decoded
-        }
-    }
+    val bitmap = rememberTepBitmap(node.imageDataBase64, node.imageName)
     if (bitmap != null) {
         val filterQuality = when (node.imageInterpolation) {
             "none" -> FilterQuality.None
@@ -2948,6 +2993,11 @@ private fun TepImageNode(
                 modifier = intrinsicPointModifier,
             )
         }
+    } else if (node.imageDataBase64 != null) {
+        // Still decoding, or not an image: the room it takes, not a symbol.
+        val width = node.imagePointWidthDp ?: 0f
+        val height = node.imagePointHeightDp ?: 0f
+        Box(if (node.imageResizable || hasFixedFrame || width <= 0f || height <= 0f) modifier else modifier.size(width.dp, height.dp))
     } else {
         val iconSizeDp = when {
             node.fontSizeSp != null && node.fontSizeSp > 0f -> node.fontSizeSp
@@ -3032,12 +3082,12 @@ private fun TepButtonOrNavLinkNode(
                     .background(rowBg)
                     .pointerHoverIcon(PointerIcon.Hand)
                     .clickable(enabled = !node.isDisabled) { bridge.onClick(handle) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = if (node.kind == "button") 0.dp else 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (node.children.isNotEmpty()) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 } else {
                     node.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
                         Icon(resolveMaterialIcon(iconName), contentDescription = node.title)
@@ -3068,7 +3118,7 @@ private fun TepButtonOrNavLinkNode(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
                     }
                 }
@@ -3115,7 +3165,7 @@ private fun TepButtonOrNavLinkNode(
     }
     val content: @Composable RowScope.() -> Unit = {
         if (node.children.isNotEmpty()) {
-            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
         } else {
             node.materialIcon?.let { iconName ->
                 Icon(resolveMaterialIcon(iconName), contentDescription = node.title)
@@ -3139,10 +3189,21 @@ private fun TepButtonOrNavLinkNode(
         node.buttonStyle == null
     val isCompactButton = (node.fontSizeSp != null && node.fontSizeSp <= 13f) ||
         node.fontTextStyle in setOf("caption", "caption2", "footnote")
-    val compactButtonPadding = if (isCompactButton) {
-        PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-    } else {
-        ButtonDefaults.ContentPadding
+    val compactButtonPadding = when {
+        node.controlSize == "mini" -> PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+        isCompactButton || node.controlSize == "small" -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        node.controlSize == "large" -> PaddingValues(horizontal = 28.dp, vertical = 12.dp)
+        node.controlSize == "extraLarge" -> PaddingValues(horizontal = 32.dp, vertical = 16.dp)
+        else -> ButtonDefaults.ContentPadding
+    }
+    // Material's own minimum is 40 dp. A title keeps its room when the user enlarges text.
+    val titleHeight = 20f * LocalDensity.current.fontScale
+    val sizedModifier = when {
+        node.controlSize == "mini" && node.children.isEmpty() -> modifier.heightIn(max = (titleHeight + 8f).dp)
+        node.controlSize == "small" && node.children.isEmpty() -> modifier.heightIn(max = (titleHeight + 12f).dp)
+        node.controlSize == "large" -> modifier.heightIn(min = 48.dp)
+        node.controlSize == "extraLarge" -> modifier.heightIn(min = 56.dp)
+        else -> modifier
     }
     when {
         isIconOnlyToolbarAction -> IconButton(
@@ -3161,7 +3222,7 @@ private fun TepButtonOrNavLinkNode(
             enabled = !node.isDisabled,
             colors = filledColors,
             contentPadding = compactButtonPadding,
-            modifier = modifier,
+            modifier = sizedModifier,
             content = content,
         )
         node.buttonStyle == "bordered" || node.buttonStyle == "glass" -> OutlinedButton(
@@ -3170,27 +3231,30 @@ private fun TepButtonOrNavLinkNode(
             colors = outlinedColors,
             border = if (isDestructive) BorderStroke(1.dp, colorScheme.error) else ButtonDefaults.outlinedButtonBorder(enabled = !node.isDisabled),
             contentPadding = compactButtonPadding,
-            modifier = modifier,
+            modifier = sizedModifier,
             content = content,
         )
         node.buttonRole == "close" -> FilledTonalButton(
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
-            modifier = modifier,
+            contentPadding = compactButtonPadding,
+            modifier = sizedModifier,
             content = content,
         )
         node.buttonRole == "cancel" -> OutlinedButton(
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
             colors = outlinedColors,
-            modifier = modifier,
+            contentPadding = compactButtonPadding,
+            modifier = sizedModifier,
             content = content,
         )
         else -> TextButton(
             onClick = { bridge.onClick(handle) },
             enabled = !node.isDisabled,
             colors = textColors,
-            modifier = modifier,
+            contentPadding = if (node.controlSize == null) ButtonDefaults.TextButtonContentPadding else compactButtonPadding,
+            modifier = sizedModifier,
             content = content,
         )
     }
@@ -3233,7 +3297,7 @@ private fun TepZStackNode(
     if ((node.stackSizedBy == "first" || node.stackSizedBy == "last") && node.children.size >= 2) {
         Layout(
             content = {
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
             },
             modifier = zModifier,
         ) { measurables, constraints ->
@@ -3319,7 +3383,7 @@ private fun TepZStackNode(
         CompositionLocalProvider(LocalTepSuppressedOffsetHandles provides suppressedHandles) {
             Layout(
                 content = {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 },
                 modifier = zModifier,
             ) { measurables, constraints ->
@@ -3372,7 +3436,7 @@ private fun TepZStackNode(
             modifier = zModifier,
             contentAlignment = zAlignment,
         ) {
-            node.children.forEach { child ->
+            node.children.forEachKeyed { child ->
                 val childNode = store.nodes[child]
                 val shouldMatchParent = (hasGreedyContainerSize || hasNonGreedyChild) &&
                     childNode?.kind in greedyKinds &&
@@ -3656,7 +3720,7 @@ private fun TepTableNode(
         Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().unboundedHeightToWindow(),
             ) {
                 if (isVirtualized) {
                     items(count = totalRows, key = { it }) { globalRowIdx ->
@@ -3708,17 +3772,18 @@ private fun TepGroupNode(
         ) {
             if (node.children.size <= 1) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
             }
         }
     } else {
         val groupDensity = LocalDensity.current.density
         var lastGroupSize by remember(handle) { mutableStateOf<Pair<Double, Double>?>(null) }
+        val tapCount = node.doubleValue.toInt().coerceAtLeast(1)
         val gestureMod = when {
             node.gestureKind == "geometry" -> modifier.onSizeChanged { intSize ->
                 val w = kotlin.math.round(intSize.width / groupDensity).toDouble()
@@ -3730,37 +3795,12 @@ private fun TepGroupNode(
                 }
             }
             node.isDisabled -> modifier
-            node.gestureKind == "tap" -> modifier.clickable { bridge.onClick(handle) }
-            node.gestureKind == "drag" -> modifier.pointerInput(handle) {
-                var startX = 0.0
-                var startY = 0.0
-                var curX = 0.0
-                var curY = 0.0
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        startX = offset.x.toDouble()
-                        startY = offset.y.toDouble()
-                        curX = startX
-                        curY = startY
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        curX += dragAmount.x.toDouble()
-                        curY += dragAmount.y.toDouble()
-                        bridge.onDrag(handle, "changed", startX, startY, curX, curY)
-                    },
-                    onDragEnd = {
-                        bridge.onDrag(handle, "ended", startX, startY, curX, curY)
-                    },
-                )
-            }
-            node.gestureKind == "magnification" -> modifier.pointerInput(handle) {
-                var cumulativeScale = 1.0
-                detectTransformGestures { _, _, zoom, _ ->
-                    cumulativeScale *= zoom.toDouble()
-                    bridge.onMagnification(handle, "changed", cumulativeScale)
-                }
-            }
+            // Without a gesture, touches go to what is behind.
+            !node.allowsHitTesting && node.gestureKind != "keyPress" -> modifier
+            node.gestureKind == "tap" -> modifier.tepTap(handle, tapCount, bridge)
+            node.gestureKind == "hover" && node.doubleValue == 1.0 -> modifier.tepPointerTracking(handle, bridge)
+            node.gestureKind == "drag" -> modifier.tepDrag(handle, node.doubleValue.toFloat(), bridge)
+            node.gestureKind == "magnification" -> modifier.tepMagnification(handle, bridge)
             node.gestureKind == "longPress" -> modifier.combinedClickable(
                 onClick = {},
                 onLongClick = { bridge.onLongPress(handle) },
@@ -3783,26 +3823,34 @@ private fun TepGroupNode(
                 }
             else -> modifier
         }
-        if (node.children.size <= 1) {
-            Box(
-                modifier = gestureMod,
-                contentAlignment = resolveFrameAlignment(
-                    node.frameHorizontalAlignment,
-                    node.frameVerticalAlignment,
-                ),
-            ) {
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
-            }
+        // A double tap inside waits for the second tap, and hands a single one to the tap around it.
+        val outerTap: ((Offset) -> Unit)? = if (node.gestureKind == "tap" && tapCount == 1 && !node.isDisabled) {
+            { at -> bridge.onClickAt(handle, (at.x / groupDensity).toDouble(), (at.y / groupDensity).toDouble()) }
         } else {
-            Column(modifier = gestureMod, verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            LocalTepOuterTap.current
+        }
+        CompositionLocalProvider(LocalTepOuterTap provides outerTap) {
+            if (node.children.size <= 1) {
+                Box(
+                    modifier = gestureMod,
+                    contentAlignment = resolveFrameAlignment(
+                        node.frameHorizontalAlignment,
+                        node.frameVerticalAlignment,
+                    ),
+                ) {
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                }
+            } else {
+                Column(modifier = gestureMod, verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                }
             }
         }
     }
 }
 
 @SuppressLint("DiscouragedApi")
-private fun resolveDynamicDrawableId(context: android.content.Context, resName: String): Int =
+internal fun resolveDynamicDrawableId(context: android.content.Context, resName: String): Int =
     context.resources.getIdentifier(resName, "drawable", context.packageName)
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -3862,6 +3910,11 @@ private class AutoCloseDrawerBridge(
     private val delegate: TepEventBridge,
     private val onNavigate: () -> Unit,
 ) : TepEventBridge by delegate {
+    override fun onClickAt(handle: Long, xDp: Double, yDp: Double) {
+        delegate.onClickAt(handle, xDp, yDp)
+        onNavigate()
+    }
+
     override fun onClick(handle: Long) {
         delegate.onClick(handle)
         onNavigate()
@@ -3881,6 +3934,7 @@ private fun Modifier.applyTepWidgetModifiers(
     transitionProgress: Float = 1f,
     skipBoxShadow: Boolean = false,
     skipOffset: Boolean = false,
+    onAccessibilityAction: (Int, Boolean) -> Unit = { _, _ -> },
 ): Modifier = with(node) {
     var mod: Modifier = this@applyTepWidgetModifiers
     // Apply layout/view offset BEFORE size, clip, background, border, and clickable so the
@@ -3956,7 +4010,7 @@ private fun Modifier.applyTepWidgetModifiers(
                 spotColor = resolvedShadow,
             )
         }
-        if (shapeKind == "circle" || shapeKind == "capsule" || shapeKind == "ellipse" || cornerRadiusDp != null) {
+        if (shapeKind == "circle" || shapeKind == "capsule" || shapeKind == "ellipse" || cornerRadiusDp != null || isClipped) {
             decorated = decorated.clip(decorationShape)
         }
         backgroundColor?.let { bg ->
@@ -3981,13 +4035,41 @@ private fun Modifier.applyTepWidgetModifiers(
     }
     fun applySemantics(m: Modifier): Modifier = when {
         accessibilityHidden -> m.clearAndSetSemantics {}
-        accessibilityLabel != null || accessibilityHint != null || accessibilityValue != null || accessibilityIdentifier != null -> {
-            m.semantics {
+        accessibilityLabel != null || accessibilityHint != null || accessibilityValue != null || accessibilityIdentifier != null ||
+            accessibilityTraits.isNotEmpty() || accessibilityChildren == "combine" || accessibilityActions.isNotEmpty() -> {
+            val describe: SemanticsPropertyReceiver.() -> Unit = {
                 accessibilityLabel?.let { contentDescription = it }
-                accessibilityHint?.let { hint -> onClick(label = hint, action = null) }
+                val defaultAction = accessibilityActions.indexOf("default")
+                if (defaultAction >= 0) {
+                    onClick(label = accessibilityHint) { onAccessibilityAction(defaultAction, false); true }
+                } else {
+                    accessibilityHint?.let { hint -> onClick(label = hint, action = null) }
+                }
+                val escape = accessibilityActions.indexOf("escape")
+                if (escape >= 0) dismiss { onAccessibilityAction(escape, false); true }
+                val named = accessibilityActions.withIndex().filter { it.value.startsWith("named:") }
+                if (named.isNotEmpty()) {
+                    customActions = named.map { (index, name) ->
+                        CustomAccessibilityAction(name.removePrefix("named:")) { onAccessibilityAction(index, false); true }
+                    }
+                }
+                val adjustable = accessibilityActions.indexOf("adjustable")
+                if (adjustable >= 0) {
+                    // TalkBack offers a range as adjustable, and asks for a value above or below it.
+                    progressBarRangeInfo = ProgressBarRangeInfo(0.5f, 0f..1f, steps = 1)
+                    // Without a value it would read the made-up range as "50 percent".
+                    if (accessibilityValue == null) stateDescription = ""
+                    setProgress { target -> onAccessibilityAction(adjustable, target > 0.5f); true }
+                }
                 accessibilityValue?.let { stateDescription = it }
                 accessibilityIdentifier?.let { testTag = it }
+                if ("header" in accessibilityTraits) heading()
+                if ("selected" in accessibilityTraits) selected = true
+                if ("button" in accessibilityTraits) role = Role.Button
+                if ("image" in accessibilityTraits) role = Role.Image
             }
+            if (accessibilityChildren == "ignore" && accessibilityLabel != null) m.clearAndSetSemantics(describe)
+            else m.semantics(mergeDescendants = accessibilityChildren == "combine", properties = describe)
         }
         else -> m
     }
@@ -4132,7 +4214,7 @@ private fun TepDialogActionButton(
         modifier = mod,
     ) {
         if (childNode.children.isNotEmpty()) {
-            childNode.children.forEach { grand -> TepRenderNode(grand, store, bridge) }
+            childNode.children.forEachKeyed { grand -> TepRenderNode(grand, store, bridge) }
         } else {
             Text(childNode.title.orEmpty())
         }
@@ -4171,7 +4253,7 @@ private fun TepConfirmationChoiceRow(
         headlineContent = {
             if (childNode.children.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    childNode.children.forEach { grand -> TepRenderNode(grand, store, bridge) }
+                    childNode.children.forEachKeyed { grand -> TepRenderNode(grand, store, bridge) }
                 }
             } else {
                 Text(
@@ -5191,6 +5273,7 @@ internal fun resolveTepKeyboardOptions(
     keyboardType: String?,
     autocapitalization: String?,
     isMultiline: Boolean = false,
+    autocorrectionDisabled: Boolean = false,
 ): KeyboardOptions {
     val kbType = when (keyboardType) {
         "numberPad", "asciiCapableNumberPad" -> KeyboardType.Number
@@ -5210,6 +5293,7 @@ internal fun resolveTepKeyboardOptions(
     }
     return KeyboardOptions(
         capitalization = cap,
+        autoCorrectEnabled = if (autocorrectionDisabled) false else null,
         keyboardType = kbType,
         imeAction = if (isMultiline) ImeAction.Default else ImeAction.Done,
     )
@@ -5366,5 +5450,224 @@ private fun containsVerticalExpandingChild(handle: Long, store: TepStore, depth:
             node.children.any { containsVerticalExpandingChild(it, store, depth + 1) }
         }
         else -> false
+    }
+}
+
+/** The first node at or inside `handle` that matches. What a sheet shows is not inside what it is on. */
+private fun tepFind(
+    handle: Long,
+    store: TepStore,
+    stopAt: String? = null,
+    depth: Int = 0,
+    matches: (TepWidgetNode) -> Boolean,
+): TepWidgetNode? {
+    val node = store.nodes[handle] ?: return null
+    if (node.kind == stopAt || node.opacity <= 0.001f) return null
+    if (matches(node)) return node
+    if (depth > 8) return null
+    val inside = if (node.kind == "sheet" || node.kind == "popover") node.children.take(1) else node.children
+    return inside.firstNotNullOfOrNull { tepFind(it, store, stopAt, depth + 1, matches) }
+}
+
+private fun tepImeAction(submitLabel: String?): ImeAction? = when (submitLabel) {
+    "done" -> ImeAction.Done
+    "go", "join", "route" -> ImeAction.Go
+    "send" -> ImeAction.Send
+    "search" -> ImeAction.Search
+    "next", "continue" -> ImeAction.Next
+    "return" -> ImeAction.Default
+    else -> null
+}
+
+/** Vibrates when `request` ("confirm#2") changes, but not when a row that scrolled away comes back. */
+@Composable
+private fun TepSensoryFeedback(handle: Long, request: String?) {
+    if (request == null) return
+    val view = LocalView.current
+    var performed by rememberSaveable(handle) { mutableStateOf<String?>(null) }
+    LaunchedEffect(request) {
+        if (performed == request) return@LaunchedEffect
+        performed = request
+        val isRecent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        view.performHapticFeedback(
+            when (request.substringBefore('#')) {
+                "confirm" -> if (isRecent) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK
+                "reject" -> if (isRecent) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+                "tick" -> HapticFeedbackConstants.CLOCK_TICK
+                "heavy" -> HapticFeedbackConstants.LONG_PRESS
+                else -> HapticFeedbackConstants.CONTEXT_CLICK
+            },
+        )
+    }
+}
+
+@Composable
+private fun Modifier.tepDismissesKeyboardOnScroll(): Modifier {
+    val focusManager = LocalFocusManager.current
+    val connection = remember(focusManager) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y != 0f) focusManager.clearFocus()
+                return Offset.Zero
+            }
+        }
+    }
+    return nestedScroll(connection)
+}
+
+/** Lets password managers and Android's autofill fill a field in (.textContentType). */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun Modifier.tepAutofill(contentType: String?, onFill: (String) -> Unit): Modifier {
+    val type = when (contentType) {
+        "emailAddress" -> AutofillType.EmailAddress
+        "username" -> AutofillType.Username
+        "password" -> AutofillType.Password
+        "newPassword" -> AutofillType.NewPassword
+        "oneTimeCode" -> AutofillType.SmsOtpCode
+        "name" -> AutofillType.PersonFullName
+        "givenName" -> AutofillType.PersonFirstName
+        "familyName" -> AutofillType.PersonLastName
+        "telephoneNumber" -> AutofillType.PhoneNumber
+        "streetAddressLine1" -> AutofillType.AddressStreet
+        "postalCode" -> AutofillType.PostalCode
+        else -> return this
+    }
+    val fill by rememberUpdatedState(onFill)
+    val autofill = LocalAutofill.current
+    val tree = LocalAutofillTree.current
+    val field = remember(type) { AutofillNode(autofillTypes = listOf(type), onFill = { fill(it) }) }
+    DisposableEffect(field) {
+        tree += field
+        onDispose { tree.children.remove(field.id) }
+    }
+    return onGloballyPositioned { field.boundingBox = it.boundsInWindow() }
+        .onFocusChanged { state ->
+            if (field.boundingBox == null) return@onFocusChanged
+            if (state.isFocused) autofill?.requestAutofillForNode(field) else autofill?.cancelAutofillForNode(field)
+        }
+}
+
+private fun TextUnit.scaledBy(scale: Float): TextUnit = if (this == TextUnit.Unspecified || scale == 1f) this else this * scale
+
+/** The largest scale, down to `minimum`, at which text laid out at `current` fits its room. */
+private fun tepTextScale(result: TextLayoutResult, current: Float, minimum: Float, measurer: TextMeasurer): Float {
+    if (current == 1f && !result.hasVisualOverflow) return 1f
+    val input = result.layoutInput
+    fun fits(scale: Float): Boolean = !measurer.measure(
+        text = input.text,
+        style = input.style.copy(
+            fontSize = input.style.fontSize.scaledBy(scale / current),
+            lineHeight = input.style.lineHeight.scaledBy(scale / current),
+        ),
+        overflow = input.overflow,
+        softWrap = input.softWrap,
+        maxLines = input.maxLines,
+        constraints = input.constraints,
+    ).hasVisualOverflow
+    // Steps of a twentieth, so rounding cannot make the size alternate.
+    var step = 20
+    while (step / 20f > minimum) {
+        if (fits(step / 20f)) return step / 20f
+        step -= 1
+    }
+    return minimum
+}
+
+@Composable
+private fun TepSectionRow(handle: Long, store: TepStore, bridge: TepEventBridge) {
+    val color = store.nodes[handle]?.listRowBackground?.resolve(MaterialTheme.colorScheme)
+    if (color == null) {
+        TepRenderNode(handle, store, bridge)
+    } else {
+        Box(modifier = Modifier.fillMaxWidth().background(color)) { TepRenderNode(handle, store, bridge) }
+    }
+}
+
+/** A row of a List or of a Section in one, with the line between it and `next`. */
+@Composable
+private fun TepListRow(child: Long, next: Long?, isInsetCard: Boolean, store: TepStore, bridge: TepEventBridge) {
+    val childNode = store.nodes[child]
+    val badge = childNode?.badgeText?.takeIf { it.isNotEmpty() }
+    val rowColor = childNode?.listRowBackground?.resolve(MaterialTheme.colorScheme) ?: Color.Transparent
+    if (childNode?.kind == "navigationLink") {
+        val rowBg = if (childNode.isSelected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            rowColor
+        }
+        val rowContentColor = if (childNode.isSelected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+        CompositionLocalProvider(LocalContentColor provides rowContentColor) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(rowBg)
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .clickable(enabled = !childNode.isDisabled) { bridge.onClick(child) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (childNode.children.isNotEmpty()) {
+                    childNode.children.forEachKeyed { grandChild -> TepRenderNode(grandChild, store, bridge) }
+                } else {
+                    childNode.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
+                        Icon(resolveMaterialIcon(iconName), contentDescription = childNode.title)
+                    }
+                    Text(childNode.title.orEmpty(), modifier = Modifier.weight(1f))
+                }
+                if (badge != null) {
+                    Badge { Text(badge) }
+                }
+            }
+        }
+    } else if (childNode?.kind == "text" && childNode.backgroundColor == null) {
+        ListItem(
+            headlineContent = { TepRenderNode(child, store, bridge) },
+            trailingContent = badge?.let { b -> { Badge { Text(b) } } },
+            colors = ListItemDefaults.colors(containerColor = rowColor),
+        )
+    } else if (badge != null || isInsetCard) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(rowColor)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                TepRenderNode(child, store, bridge)
+            }
+            if (badge != null) {
+                Badge { Text(badge) }
+            }
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(rowColor)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            TepRenderNode(child, store, bridge)
+        }
+    }
+    val hidesSeparator = childNode?.hidesSeparatorBelow == true || next?.let { store.nodes[it] }?.hidesSeparatorAbove == true
+    if (isInsetCard && next != null && !hidesSeparator) {
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
     }
 }

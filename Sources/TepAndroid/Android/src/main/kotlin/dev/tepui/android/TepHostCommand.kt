@@ -1,0 +1,27 @@
+package dev.tepui.android
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.util.Log
+
+/** Something the app asks of the system rather than of a widget. */
+sealed interface TepHostCommand {
+    data class OpenUrl(val url: String) : TepHostCommand
+    data class CopyText(val text: String) : TepHostCommand
+}
+
+internal fun TepHostCommand.run(context: Context) {
+    when (this) {
+        is TepHostCommand.OpenUrl -> runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }.onFailure { Log.w("TepUI", "No app opens this kind of link", it) }
+        is TepHostCommand.CopyText -> context.getSystemService(ClipboardManager::class.java)
+            ?.setPrimaryClip(ClipData.newPlainText(null, text))
+    }
+}

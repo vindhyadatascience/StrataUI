@@ -12,6 +12,9 @@ public enum ComposeMutation: Equatable, Sendable {
     case setChildren(parent: WidgetHandle, children: [WidgetHandle])
     case setRoot(handle: WidgetHandle?)
     case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
+    case openURL(String)
+    case copyText(String)
+    case sceneState(String)
 }
 
 /// Native Android Jetpack Compose (Material 3) backend driven from compiled Swift 6
@@ -100,6 +103,8 @@ public final class ComposeBackend: TepBackend {
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
     private var rootHandle: WidgetHandle?
     private var pendingMutations: [ComposeMutation] = []
+    /// Whether there are changes the host has not collected.
+    var hasPendingMutations: Bool { !pendingMutations.isEmpty }
 
     private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
     private var boolHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
@@ -113,6 +118,8 @@ public final class ComposeBackend: TepBackend {
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
+    private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
     private var isApplyingEvents = false
     private var deferredFlushes: [@MainActor () -> Void] = []
 
@@ -147,6 +154,8 @@ public final class ComposeBackend: TepBackend {
         keyPressHandlers.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        positionHandlers.removeValue(forKey: handle)
+        accessibilityHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
     }
 
@@ -162,6 +171,21 @@ public final class ComposeBackend: TepBackend {
 
     public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {
         pendingMutations.append(.scrollIntoView(handle: handle, anchor: anchor))
+    }
+
+    /// Has the host open a link in whatever app shows it.
+    func openURL(_ url: URL) {
+        pendingMutations.append(.openURL(url.absoluteString))
+    }
+
+    /// Has the host put text on the system's clipboard.
+    func copyText(_ text: String) {
+        pendingMutations.append(.copyText(text))
+    }
+
+    /// Has the host keep the window's `@SceneStorage`, for when Android ends the app.
+    func keepSceneState(_ values: String) {
+        pendingMutations.append(.sceneState(values))
     }
 
     public func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
@@ -206,6 +230,13 @@ public final class ComposeBackend: TepBackend {
 
     public func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {
         gestureHandlers[handle] = handler
+    }
+
+    public var reportsPositions: Bool { true }
+    public internal(set) var eventLocation: CGPoint?
+
+    public func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {
+        positionHandlers[handle] = handler
     }
 
     public func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {
@@ -258,10 +289,17 @@ public final class ComposeBackend: TepBackend {
     // MARK: - Inbound JNI Event Entry Points (called from Kotlin on Android Main Looper)
 
     public func dispatchClick(handle: WidgetHandle) {
+        guard isTouchable(handle) else { return }
         actions[handle]?()
     }
 
+    /// Compose cannot pass touches through a control, so the control does nothing with them.
+    private func isTouchable(_ handle: WidgetHandle) -> Bool {
+        liveWidgets[handle]?.properties.allowsHitTesting != false
+    }
+
     public func dispatchBoolChange(handle: WidgetHandle, isOn: Bool) {
+        guard isTouchable(handle) else { return }
         boolHandlers[handle]?(isOn)
     }
 
@@ -270,6 +308,7 @@ public final class ComposeBackend: TepBackend {
     }
 
     public func dispatchDoubleChange(handle: WidgetHandle, value: Double) {
+        guard isTouchable(handle) else { return }
         doubleHandlers[handle]?(value)
     }
 
@@ -278,6 +317,7 @@ public final class ComposeBackend: TepBackend {
     }
 
     public func dispatchSelectionChange(handle: WidgetHandle, index: Int) {
+        guard isTouchable(handle) else { return }
         selectionHandlers[handle]?(index)
     }
 
@@ -304,6 +344,18 @@ public final class ComposeBackend: TepBackend {
 
     public func dispatchGestureEvent(handle: WidgetHandle, event: GestureEvent) {
         gestureHandlers[handle]?(event)
+    }
+
+    public func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {
+        accessibilityHandlers[handle] = handler
+    }
+
+    public func dispatchAccessibilityAction(handle: WidgetHandle, index: Int, increments: Bool) {
+        accessibilityHandlers[handle]?(index, increments)
+    }
+
+    public func dispatchPositionChange(handle: WidgetHandle, origin: CGPoint) {
+        positionHandlers[handle]?(origin)
     }
 
     public func dispatchGeometryChange(handle: WidgetHandle, size: CGSize) {

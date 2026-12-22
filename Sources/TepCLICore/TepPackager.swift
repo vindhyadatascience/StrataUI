@@ -30,6 +30,22 @@ public enum TepPackageFormat: String, CaseIterable, Equatable, Hashable, Sendabl
     }
 }
 
+/// How a release build for Android is signed. The passwords come from `TEPUI_KEYSTORE_PASSWORD` and
+/// `TEPUI_KEY_PASSWORD`, so that they are in no command line.
+public enum TepAndroidSigning: Equatable, Sendable {
+    /// With the key every Android SDK has, which devices accept but stores do not.
+    case debug
+    case keystore(path: String, alias: String)
+
+    var gradleArguments: [String] {
+        switch self {
+        case .debug: ["-Ptepui.debugSigned=true"]
+        case .keystore(let path, let alias):
+            ["-Ptepui.keystore=\(URL(fileURLWithPath: path).standardizedFileURL.path)", "-Ptepui.keyAlias=\(alias)"]
+        }
+    }
+}
+
 public struct TepPackageOptions: Equatable, Sendable {
     public var targetOS: TepTargetOS
     public var arch: TepArch
@@ -53,6 +69,11 @@ public struct TepPackageOptions: Equatable, Sendable {
     public var windowsSignPassword: String?
     public var windowsTimestampURL: String
     public var prebuiltSwiftDLL: String?
+    public var androidSigning: TepAndroidSigning?
+    /// What stores and installers tell releases apart by: Android's version code, and `CFBundleVersion`.
+    public var buildNumber: Int?
+    /// Whether `version` was asked for; else an Android project's own applies.
+    public var isVersionGiven: Bool
     public var dryRun: Bool
 
     public init(
@@ -78,6 +99,9 @@ public struct TepPackageOptions: Equatable, Sendable {
         windowsSignPassword: String? = nil,
         windowsTimestampURL: String = "http://timestamp.digicert.com",
         prebuiltSwiftDLL: String? = nil,
+        androidSigning: TepAndroidSigning? = nil,
+        buildNumber: Int? = nil,
+        isVersionGiven: Bool = false,
         dryRun: Bool = false
     ) {
         self.targetOS = targetOS
@@ -102,6 +126,9 @@ public struct TepPackageOptions: Equatable, Sendable {
         self.windowsSignPassword = windowsSignPassword
         self.windowsTimestampURL = windowsTimestampURL
         self.prebuiltSwiftDLL = prebuiltSwiftDLL
+        self.androidSigning = androidSigning
+        self.buildNumber = buildNumber
+        self.isVersionGiven = isVersionGiven
         self.dryRun = dryRun
     }
 }
@@ -149,6 +176,7 @@ public enum TepPackageError: Error, Equatable, CustomStringConvertible {
     case unsupportedCombination(os: TepTargetOS, arch: TepArch)
     case missingAndroidProjectDir
     case missingRequiredTool(String)
+    case flatpakRequiresLinux
     case commandFailed(description: String, exitCode: Int32, stderr: String)
 
     public var description: String {
@@ -161,6 +189,8 @@ public enum TepPackageError: Error, Equatable, CustomStringConvertible {
             return "Architecture '\(arch.rawValue)' is not supported for target '\(os.rawValue)'"
         case .missingAndroidProjectDir:
             return "There is no Android project here. `tepui init` makes one in the app's Android folder; use --project <folder> for one elsewhere."
+        case .flatpakRequiresLinux:
+            return "A Flatpak has to be built on a Linux machine of the same architecture, without --container. --format deb and --format appimage work from here."
         case .missingRequiredTool(let msg):
             return msg
         case .commandFailed(let desc, let exitCode, let stderr):
@@ -240,7 +270,7 @@ public enum TepPackagePlanner {
             <key>CFBundleShortVersionString</key>
             <string>\(options.version)</string>
             <key>CFBundleVersion</key>
-            <string>1</string>\(iconPlistEntry)
+            <string>\(options.buildNumber ?? 1)</string>\(iconPlistEntry)
             <key>LSMinimumSystemVersion</key>
             <string>14.0</string>
             <key>NSHighResolutionCapable</key>
@@ -434,7 +464,7 @@ public enum TepPackagePlanner {
             artifactRelPath = "app/build/outputs/bundle/debug/app-debug.aab"
         case (_, true):
             gradleTask = "assembleRelease"
-            artifactRelPath = "app/build/outputs/apk/release/app-release-unsigned.apk"
+            artifactRelPath = "app/build/outputs/apk/release/app-release\(options.androidSigning == nil ? "-unsigned" : "").apk"
         case (_, false):
             gradleTask = "assembleDebug"
             artifactRelPath = "app/build/outputs/apk/debug/app-debug.apk"
@@ -448,8 +478,10 @@ public enum TepPackagePlanner {
             executable: TepAndroidProject.gradleExecutable(for: projectDir),
             arguments: [
                 "--no-daemon", "--console=plain", "-p", projectDir, "-PtepuiAbis=\(abiList)",
-                "-PtepuiCheckout=\(checkout)", gradleTask,
-            ],
+                "-PtepuiCheckout=\(checkout)",
+            ] + (options.isVersionGiven ? ["-Ptepui.versionName=\(options.version)"] : [])
+                + (options.buildNumber.map { ["-Ptepui.versionCode=\($0)"] } ?? [])
+                + (isRelease ? options.androidSigning?.gradleArguments ?? [] : []) + [gradleTask],
             description: "Assemble Android \(options.format.rawValue.uppercased()) via Gradle (\(gradleTask))"
         ))
 
@@ -491,55 +523,52 @@ public enum TepPackagePlanner {
         var generatedFiles: [TepPackageFileWrite] = []
 
         let iconPath = options.windowsIconPath?.isEmpty == false ? options.windowsIconPath : nil
-        let absPackagePath = URL(fileURLWithPath: options.packagePath).standardizedFileURL.path
-        if let image = options.containerImage, !image.isEmpty {
-            let platform = spec.arch == .arm64 ? "linux/arm64" : "linux/amd64"
-            commands.append(TepPlannedCommand(
-                executable: "docker",
-                arguments: [
-                    "run", "--rm", "--platform", platform,
-                    "-v", "\(absPackagePath):/workspace",
-                    "-w", "/workspace",
-                    image,
-                    "swift", "build", "-c", options.configuration, "--product", options.product,
-                ],
-                description: "Build Linux \(spec.arch.rawValue) binary inside container '\(image)'"
+        let isNative = spec.isNative(on: host)
+        guard options.format != .flatpak || (isNative && options.containerImage == nil) else {
+            throw TepPackageError.flatpakRequiresLinux
+        }
+        let linux = TepLinuxEnvironment(options: options, spec: spec, isNative: isNative)
+        if let baseImage = linux.baseImage {
+            let directory = "\(options.outputDir)/.tepui-scratch/linux-container"
+            generatedFiles.append(TepPackageFileWrite(
+                path: "\(directory)/Dockerfile", contents: TepLinuxEnvironment.dockerfile(baseImage: baseImage)
             ))
-        } else if spec.isNative(on: host) {
-            commands.append(TepPlannedCommand(
-                executable: "swift",
-                arguments: [
-                    "build",
-                    "--package-path", options.packagePath,
-                    "--scratch-path", scratch,
-                    "-c", options.configuration,
-                    "--product", options.product,
-                ],
-                description: "Build native Linux \(spec.arch.rawValue) binary for \(options.product)"
-            ))
-        } else {
-            let sdkID = spec.swiftSDKID ?? spec.swiftTriple
-            commands.append(TepPlannedCommand(
-                executable: "swift",
-                arguments: [
-                    "build",
-                    "--package-path", options.packagePath,
-                    "--scratch-path", scratch,
-                    "-c", options.configuration,
-                    "--swift-sdk", sdkID,
-                    "--product", options.product,
-                ],
-                environment: ["TEPUI_SWIFTUI_SHIM": "1"],
-                description: "Cross-compile Linux \(spec.arch.rawValue) binary using Swift SDK '\(sdkID)'"
-            ))
+            if let prepare = linux.prepareCommand(dockerfileDirectory: directory) { commands.append(prepare) }
+        }
+        // In a container the paths are absolute; the working directory is the package's.
+        func path(_ path: String) -> String { linux.image == nil ? path : TepLinuxEnvironment.absolute(path) }
+        let buildArguments = [
+            "build",
+            "--package-path", path(options.packagePath),
+            "--scratch-path", path(scratch),
+            "-c", options.configuration,
+            "--product", options.product,
+        ]
+        commands.append(linux.command(
+            "swift", buildArguments, description: "Build Linux \(spec.arch.rawValue) binary for \(options.product)"
+        ))
+        func stage(app: String, libraries: String, control: String? = nil, gtkShare: String? = nil) {
+            let script = "\(scratch).stage.sh"
+            generatedFiles.append(TepPackageFileWrite(path: script, contents: TepLinuxStaging.script(
+                buildArguments: buildArguments, product: options.product, name: pkgName, appDirectory: path(app),
+                libraryDirectory: path(libraries), controlFile: control.map(path), bundlesGTKIn: gtkShare.map(path)
+            ), executable: true))
+            commands.append(linux.command("bash", [path(script)], description: "Collect the app, its resources and libraries"))
         }
 
-        let iconLine = iconPath != nil ? "\nIcon=\(pkgName)" : ""
+        // The desktop goes by this ID, so apps that did not choose one must not share the default.
+        let appID = options.bundleID == "dev.tepui.app"
+            ? "dev.tepui.app." + pkgName.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? String($0) : "_" }.joined()
+            : options.bundleID
+        let iconLine = "\nIcon=\(options.format == .flatpak ? appID : pkgName)"
+        let today = ISO8601DateFormatter.string(from: Date(), timeZone: TimeZone(identifier: "UTC") ?? .current, formatOptions: .withFullDate)
+        let metainfo = TepLinuxStaging.metainfo(id: appID, name: options.appName, version: options.version, date: today)
         let desktopEntry = """
         [Desktop Entry]
         Type=Application
         Name=\(options.appName)
         Exec=\(pkgName)\(iconLine)
+        StartupWMClass=\(appID)
         Categories=Utility;
         Terminal=false
         """
@@ -553,19 +582,25 @@ public enum TepPackagePlanner {
             Section: utils
             Priority: optional
             Architecture: \(debArch)
-            Depends: libgtk-4-1, libadwaita-1-0
-            Maintainer: TepUI Packager
+            Depends: libc6, libgtk-4-1 (>= 4.10), libadwaita-1-0 (>= 1.5), ca-certificates
+            Maintainer: TepUI Packager <packager@localhost>
             Description: \(options.appName) built with TepUI (GTK4 + libadwaita)
             """
             let launcherScript = """
             #!/bin/sh
-            export LD_LIBRARY_PATH="/usr/lib/\(pkgName):${LD_LIBRARY_PATH:-}"
+            export LD_LIBRARY_PATH="/usr/lib/\(pkgName)/lib:${LD_LIBRARY_PATH:-}"
+            export TEPUI_APP_ID="\(appID)"
             exec "/usr/lib/\(pkgName)/\(pkgName)" "$@"
             """
             generatedFiles.append(TepPackageFileWrite(path: "\(stageDir)/DEBIAN/control", contents: controlContent + "\n"))
             generatedFiles.append(TepPackageFileWrite(path: "\(stageDir)/usr/bin/\(pkgName)", contents: launcherScript + "\n", executable: true))
-            generatedFiles.append(TepPackageFileWrite(path: "\(stageDir)/usr/share/applications/\(pkgName).desktop", contents: desktopEntry + "\n"))
+            generatedFiles.append(TepPackageFileWrite(path: "\(stageDir)/usr/share/applications/\(appID).desktop", contents: desktopEntry + "\n"))
+            generatedFiles.append(TepPackageFileWrite(path: "\(stageDir)/usr/share/metainfo/\(appID).metainfo.xml", contents: metainfo))
             artifactPath = "\(options.outputDir)/\(pkgName)_\(options.version)_\(debArch).deb"
+            stage(
+                app: "\(stageDir)/usr/lib/\(pkgName)", libraries: "\(stageDir)/usr/lib/\(pkgName)/lib",
+                control: "\(stageDir)/DEBIAN/control"
+            )
 
             if let iconPath {
                 let iconDir = "\(stageDir)/usr/share/icons/hicolor/512x512/apps"
@@ -579,24 +614,22 @@ public enum TepPackagePlanner {
                     arguments: ["-f", iconPath, "\(iconDir)/\(pkgName).png"],
                     description: "Stage Linux application icon (\(pkgName).png)"
                 ))
+            } else {
+                generatedFiles.append(TepPackageFileWrite(
+                    path: "\(stageDir)/usr/share/icons/hicolor/scalable/apps/\(pkgName).svg", contents: TepLinuxStaging.placeholderIcon
+                ))
             }
 
-            commands.append(TepPlannedCommand(
-                executable: "dpkg-deb",
-                arguments: ["--root-owner-group", "--build", stageDir, artifactPath],
+            commands.append(linux.command(
+                "dpkg-deb", ["--root-owner-group", "--build", path(stageDir), path(artifactPath)],
                 description: "Assemble Debian package \(artifactPath)"
             ))
         } else if options.format == .appimage {
             let appDir = "\(options.outputDir)/\(options.appName).AppDir"
-            let appRun = """
-            #!/bin/sh
-            HERE="$(dirname "$(readlink -f "$0")")"
-            export LD_LIBRARY_PATH="$HERE/usr/lib:${LD_LIBRARY_PATH:-}"
-            exec "$HERE/usr/bin/\(pkgName)" "$@"
-            """
-            generatedFiles.append(TepPackageFileWrite(path: "\(appDir)/AppRun", contents: appRun + "\n", executable: true))
+            generatedFiles.append(TepPackageFileWrite(path: "\(appDir)/AppRun", contents: TepLinuxStaging.appRun(name: pkgName, id: appID), executable: true))
             generatedFiles.append(TepPackageFileWrite(path: "\(appDir)/\(pkgName).desktop", contents: desktopEntry + "\n"))
             artifactPath = "\(options.outputDir)/\(options.appName)-\(spec.arch.rawValue).AppImage"
+            stage(app: "\(appDir)/usr/bin", libraries: "\(appDir)/usr/lib", gtkShare: "\(appDir)/usr/share")
 
             if let iconPath {
                 commands.append(TepPlannedCommand(
@@ -604,46 +637,54 @@ public enum TepPackagePlanner {
                     arguments: ["-f", iconPath, "\(appDir)/\(pkgName).png"],
                     description: "Stage Linux AppImage icon (\(pkgName).png)"
                 ))
+            } else {
+                generatedFiles.append(TepPackageFileWrite(path: "\(appDir)/\(pkgName).svg", contents: TepLinuxStaging.placeholderIcon))
             }
 
-            commands.append(TepPlannedCommand(
-                executable: "appimagetool",
-                arguments: [appDir, artifactPath],
+            commands.append(linux.command(
+                "appimagetool", ["--no-appstream", path(appDir), path(artifactPath)],
+                environment: ["ARCH": spec.arch == .arm64 ? "aarch64" : "x86_64"],
                 description: "Assemble Linux AppImage \(artifactPath)"
             ))
         } else {
             let stageDir = "\(options.outputDir)/\(pkgName)-flatpak"
-            let appID = options.bundleID
             let manifestPath = "\(stageDir)/\(appID).flatpak.yml"
             let iconInstallLine = iconPath != nil
                 ? "\n      - install -Dm644 icon.png /app/share/icons/hicolor/512x512/apps/\(appID).png"
-                : ""
+                : "\n      - install -Dm644 icon.svg /app/share/icons/hicolor/scalable/apps/\(appID).svg"
             let flatpakManifest = """
             app-id: \(appID)
             runtime: org.gnome.Platform
-            runtime-version: '47'
+            runtime-version: '51'
             sdk: org.gnome.Sdk
             command: \(pkgName)
             finish-args:
               - --share=ipc
+              - --share=network
               - --socket=fallback-x11
               - --socket=wayland
               - --device=dri
+              - --env=TEPUI_APP_ID=\(appID)
             modules:
               - name: \(pkgName)
                 buildsystem: simple
+                build-options:
+                  no-debuginfo: true
                 build-commands:
-                  - install -Dm755 bin/\(pkgName) /app/bin/\(pkgName)
-                  - install -d /app/lib
+                  - install -d /app/bin /app/lib
+                  - cp -a bin/. /app/bin/
                   - cp -af lib/lib*.so* /app/lib/
-                  - install -Dm644 \(appID).desktop /app/share/applications/\(appID).desktop\(iconInstallLine)
+                  - install -Dm644 \(appID).desktop /app/share/applications/\(appID).desktop
+                  - install -Dm644 \(appID).metainfo.xml /app/share/metainfo/\(appID).metainfo.xml\(iconInstallLine)
                 sources:
                   - type: dir
                     path: .
             """
             generatedFiles.append(TepPackageFileWrite(path: "\(stageDir)/\(appID).desktop", contents: desktopEntry + "\n"))
             generatedFiles.append(TepPackageFileWrite(path: manifestPath, contents: flatpakManifest + "\n"))
-            artifactPath = "\(options.outputDir)/build-flatpak"
+            generatedFiles.append(TepPackageFileWrite(path: "\(stageDir)/\(appID).metainfo.xml", contents: metainfo))
+            artifactPath = "\(options.outputDir)/\(options.appName)-\(spec.arch.rawValue).flatpak"
+            stage(app: "\(stageDir)/bin", libraries: "\(stageDir)/lib")
 
             if let iconPath {
                 commands.append(TepPlannedCommand(
@@ -651,12 +692,25 @@ public enum TepPackagePlanner {
                     arguments: ["-f", iconPath, "\(stageDir)/icon.png"],
                     description: "Stage Linux Flatpak icon (\(appID).png)"
                 ))
+            } else {
+                generatedFiles.append(TepPackageFileWrite(path: "\(stageDir)/icon.svg", contents: TepLinuxStaging.placeholderIcon))
             }
 
             commands.append(TepPlannedCommand(
                 executable: "flatpak-builder",
-                arguments: ["--force-clean", artifactPath, manifestPath],
-                description: "Build Linux Flatpak bundle \(appID)"
+                arguments: [
+                    "--force-clean", "--user", "--install-deps-from=flathub", "--repo=\(scratch).repo",
+                    "--state-dir=\(scratch).flatpak-state", "\(scratch).flatpak-build", manifestPath,
+                ],
+                description: "Build Linux Flatpak \(appID)"
+            ))
+            commands.append(TepPlannedCommand(
+                executable: "flatpak",
+                arguments: [
+                    "build-bundle", "--runtime-repo=https://flathub.org/repo/flathub.flatpakrepo",
+                    "\(scratch).repo", artifactPath, appID,
+                ],
+                description: "Make the single file \(artifactPath)"
             ))
         }
 
@@ -924,9 +978,6 @@ public enum TepPackager {
             if options.targetOS == .windows && (rawCmd.executable == "makensis" || rawCmd.executable == "zip") && options.prebuiltSwiftDLL == nil {
                 try stageWindowsSwiftDLLs(options: options, specs: specs, log: log)
             }
-            if options.targetOS == .linux && (rawCmd.executable == "dpkg-deb" || rawCmd.executable == "appimagetool" || rawCmd.executable == "flatpak-builder") {
-                try stageLinuxArtifacts(options: options, specs: specs, runner: runner, log: log)
-            }
 
             // On Swift 6.4 SwiftBuild, executables can land under out/Products/<Config> instead of
             // <triple>/<config>, so resolve missing macOS slice binary paths dynamically before lipo/cp.
@@ -982,147 +1033,6 @@ public enum TepPackager {
             }
         }
         _ = androidBuiltCount
-    }
-
-    static func stageLinuxArtifacts(
-        options: TepPackageOptions,
-        specs: [TepTargetSpec],
-        runner: any TepCommandRunner,
-        log: (String) -> Void
-    ) throws {
-        guard let spec = specs.first else { return }
-        let fm = FileManager.default
-        let debArch = spec.arch == .arm64 ? "arm64" : "amd64"
-        let pkgName = options.appName.lowercased().replacingOccurrences(of: " ", with: "-")
-        let scratch = "\(options.outputDir)/.tepui-scratch/linux-\(spec.arch.rawValue)"
-
-        let searchRoots = [scratch, "\(options.packagePath)/.build"]
-        var builtBinary: String?
-        for root in searchRoots where fm.fileExists(atPath: root) {
-            if let found = findBuilt(options.product, configuration: options.configuration, under: root, executable: true) {
-                builtBinary = found
-                break
-            }
-        }
-        guard let binaryPath = builtBinary else {
-            throw TepPackageError.missingRequiredTool(
-                "Compiled Linux executable '\(options.product)' not found under \(scratch)"
-            )
-        }
-
-        let binDest: String
-        let libDir: String
-        switch options.format {
-        case .deb:
-            let stageDir = "\(options.outputDir)/\(pkgName)_\(options.version)_\(debArch)"
-            libDir = "\(stageDir)/usr/lib/\(pkgName)"
-            binDest = "\(libDir)/\(pkgName)"
-            #if !os(Windows)
-            // dpkg-deb rejects DEBIAN directories whose permissions allow group/other write.
-            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: "\(stageDir)/DEBIAN")
-            #endif
-        case .appimage:
-            let appDir = "\(options.outputDir)/\(options.appName).AppDir"
-            binDest = "\(appDir)/usr/bin/\(pkgName)"
-            libDir = "\(appDir)/usr/lib"
-        case .flatpak:
-            let stageDir = "\(options.outputDir)/\(pkgName)-flatpak"
-            binDest = "\(stageDir)/bin/\(pkgName)"
-            libDir = "\(stageDir)/lib"
-        default:
-            return
-        }
-
-        try fm.createDirectory(atPath: URL(fileURLWithPath: binDest).deletingLastPathComponent().path, withIntermediateDirectories: true)
-        try fm.createDirectory(atPath: libDir, withIntermediateDirectories: true)
-        try copyReplacing(from: binaryPath, to: binDest)
-        #if !os(Windows)
-        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binDest)
-        #endif
-        log("  staged Linux executable -> \(binDest)")
-
-        // Discover the Swift toolchain's Linux runtime library directory and bundle all
-        // toolchain-provided shared libraries (keeping system GTK4/libadwaita/libc dynamic).
-        let runtimeDirs = discoverLinuxSwiftRuntimeDirs(runner: runner)
-        var stagedCount = 0
-        if !runtimeDirs.isEmpty {
-            let lddResult = runner.run(executable: "ldd", arguments: [binaryPath], environment: [:], workingDirectory: nil)
-            var libsToStage: [(src: String, name: String)] = []
-            var seenNames: Set<String> = []
-
-            if lddResult.succeeded {
-                for line in lddResult.stdout.split(separator: "\n") {
-                    guard let arrowRange = line.range(of: "=>") else { continue }
-                    let soname = line[..<arrowRange.lowerBound].trimmingCharacters(in: .whitespaces)
-                    let rhs = line[arrowRange.upperBound...].trimmingCharacters(in: .whitespaces)
-                    guard let resolved = rhs.split(separator: " ").first.map(String.init),
-                          resolved.hasPrefix("/") else { continue }
-                    if runtimeDirs.contains(where: { resolved.hasPrefix($0) }),
-                       !seenNames.contains(soname) {
-                        seenNames.insert(soname)
-                        libsToStage.append((resolved, soname))
-                    }
-                }
-            }
-
-            // Fallback when ldd isn't available or binary was cross-compiled: copy all lib*.so* from runtimeDirs.
-            if libsToStage.isEmpty {
-                for dir in runtimeDirs {
-                    if let entries = try? fm.contentsOfDirectory(atPath: dir) {
-                        for entry in entries.sorted() where entry.hasPrefix("lib") && entry.contains(".so") {
-                            let full = "\(dir)/\(entry)"
-                            var isDir: ObjCBool = false
-                            if fm.fileExists(atPath: full, isDirectory: &isDir), !isDir.boolValue,
-                               !seenNames.contains(entry) {
-                                seenNames.insert(entry)
-                                libsToStage.append((full, entry))
-                            }
-                        }
-                    }
-                }
-            }
-
-            for item in libsToStage {
-                let realSrc = URL(fileURLWithPath: item.src).resolvingSymlinksInPath().path
-                let dst = "\(libDir)/\(item.name)"
-                try copyReplacing(from: realSrc, to: dst)
-                stagedCount += 1
-            }
-        }
-        log("  staged \(stagedCount) Swift runtime .so libraries -> \(libDir)")
-    }
-
-    static func discoverLinuxSwiftRuntimeDirs(runner: any TepCommandRunner) -> [String] {
-        let fm = FileManager.default
-        var dirs: [String] = []
-        let targetInfo = runner.run(
-            executable: "swiftc",
-            arguments: ["-print-target-info"],
-            environment: [:],
-            workingDirectory: nil
-        )
-        if targetInfo.succeeded,
-           let data = targetInfo.stdout.data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let paths = json["paths"] as? [String: Any],
-           let runtimePaths = paths["runtimeLibraryPaths"] as? [String] {
-            for p in runtimePaths where fm.fileExists(atPath: p) {
-                if !dirs.contains(p) { dirs.append(p) }
-            }
-        }
-        if dirs.isEmpty {
-            let whichSwift = runner.run(executable: "which", arguments: ["swift"], environment: [:], workingDirectory: nil)
-            let swiftPath = whichSwift.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            if whichSwift.succeeded && !swiftPath.isEmpty {
-                let resolved = URL(fileURLWithPath: swiftPath).resolvingSymlinksInPath()
-                let candidate = resolved.deletingLastPathComponent().deletingLastPathComponent()
-                    .appendingPathComponent("lib/swift/linux").path
-                if fm.fileExists(atPath: candidate) {
-                    dirs.append(candidate)
-                }
-            }
-        }
-        return dirs
     }
 
     static func stageAndroidLibraries(

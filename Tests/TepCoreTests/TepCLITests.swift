@@ -241,16 +241,20 @@ struct TepCLITests {
         )
         #expect(debPlan.outputArtifactPath == "/tmp/dist/tepdemo_1.0.0_arm64.deb")
         #expect(debPlan.generatedFiles.contains { $0.path.hasSuffix("DEBIAN/control") && $0.contents.contains("Architecture: arm64") })
-        #expect(debPlan.generatedFiles.contains { $0.path.hasSuffix("tepdemo.desktop") && $0.contents.contains("Icon=tepdemo") })
+        #expect(debPlan.generatedFiles.contains { $0.path.hasSuffix(".desktop") && $0.contents.contains("Icon=tepdemo") })
         #expect(debPlan.commands.contains { $0.executable == "cp" && $0.arguments.contains("/tmp/dist/tepdemo_1.0.0_arm64/usr/share/icons/hicolor/512x512/apps/tepdemo.png") })
         #expect(debPlan.commands.contains { cmd in
             cmd.executable == "docker"
                 && cmd.arguments.contains("linux/arm64")
-                && cmd.arguments.contains(where: { !$0.hasPrefix(".:") && $0.hasSuffix(":/workspace") })
+                && cmd.arguments.contains("/tmp/dist:/tmp/dist") && cmd.arguments.contains("swift")
         })
-        #expect(debPlan.commands.contains { $0.executable == "dpkg-deb" && $0.arguments.contains("--root-owner-group") })
+        // From a Mac everything runs in the container, and nothing is built with the static SDK.
+        #expect(debPlan.commands.contains { $0.executable == "docker" && $0.arguments.contains("dpkg-deb") && $0.arguments.contains("--root-owner-group") })
+        #expect(!debPlan.commands.contains { $0.arguments.contains("--swift-sdk") })
+        #expect(debPlan.generatedFiles.contains { $0.path.hasSuffix("DEBIAN/control") && $0.contents.contains("libgtk-4-1 (>= 4.10), libadwaita-1-0 (>= 1.5)") })
+        #expect(debPlan.generatedFiles.contains { $0.path.hasSuffix(".metainfo.xml") && $0.contents.contains("version=\"1.0.0\"") })
         #expect(debPlan.generatedFiles.contains {
-            $0.path.hasSuffix("/usr/bin/tepdemo") && $0.executable && $0.contents.contains("LD_LIBRARY_PATH=\"/usr/lib/tepdemo:")
+            $0.path.hasSuffix("/usr/bin/tepdemo") && $0.executable && $0.contents.contains("LD_LIBRARY_PATH=\"/usr/lib/tepdemo/lib:")
         })
 
         let appImagePlan = try TepPackagePlanner.plan(
@@ -280,10 +284,15 @@ struct TepCLITests {
                 bundleID: "org.tepui.Demo",
                 outputDir: "/tmp/dist"
             ),
-            host: linuxHost
+            host: TepHostPlatform(os: .linux, arch: .arm64)
         )
         #expect(flatpakPlan.generatedFiles.contains { $0.path.hasSuffix("/org.tepui.Demo.flatpak.yml") && $0.contents.contains("org.gnome.Platform") })
         #expect(flatpakPlan.commands.contains { $0.executable == "flatpak-builder" })
+        #expect(flatpakPlan.generatedFiles.contains { $0.path.hasSuffix(".flatpak.yml") && $0.contents.contains("--share=network") })
+
+        #expect(throws: TepPackageError.flatpakRequiresLinux) {
+            try TepPackagePlanner.plan(options: TepPackageOptions(targetOS: .linux, format: .flatpak), host: macHost)
+        }
 
         // 5. CLI dry-run smoke test for `tepui package`
         let runner = MockRunner(outputs: [:], files: [], env: [:])
@@ -297,6 +306,22 @@ struct TepCLITests {
         let joined = out.joined(separator: "\n")
         #expect(joined.contains("aarch64-unknown-linux-android28"))
         #expect(joined.contains("x86_64-unknown-linux-android28"))
+        #expect(!joined.contains("-Ptepui.version"), "the project's own version applies")
+
+        // 6. Google Play tells uploads apart by the build number.
+        func package(_ flags: String...) -> (code: Int32, out: String) {
+            var out: [String] = []
+            let cli = TepCLI(host: macHost, runner: runner, writeOut: { out.append($0) }, writeErr: { _ in })
+            let arguments = ["package", "--target", "android", "--project", "Examples/AndroidDemo", "--dry-run"]
+            return (cli.run(arguments: arguments + flags), out.joined(separator: "\n"))
+        }
+        let release = package("--version", "1.2.0", "--build-number", "12")
+        #expect(release.code == 0)
+        #expect(release.out.contains("-Ptepui.versionName=1.2.0") && release.out.contains("-Ptepui.versionCode=12"))
+        #expect(package("--build-number", "1.2").code == 2)
+        #expect(package("--build-number", "0").code == 2)
+        let project = TepAndroidProject.files(name: "App", product: "AppBridge", bundleID: "com.example.app", root: "/tmp", tepuiPath: nil)
+        #expect(project.contains { $0.path.hasSuffix("app/build.gradle.kts") && $0.contents.contains("targetSdk = 36") })
     }
 
     @Test("Windows Swift SE-0387 v4 SDK generator writes valid dual-arch artifactbundle (x86_64 + arm64)")
@@ -567,6 +592,67 @@ struct TepCLITests {
         }
         #expect(find("6.4.4")?.hasSuffix("/6.4.4/usr/lib/swift-aarch64/android") == true)
         #expect(find(nil)?.hasSuffix("/6.5/usr/lib/swift-aarch64/android") == true)
+    }
+
+    private static func dump(libraries: [String]) -> [String: TepCommandResult] {
+        let products = libraries.map { #"{"name":"\#($0)","type":{"library":["dynamic"]}}"# }.joined(separator: ",")
+        let json = #"{"name":"Notes","products":[{"name":"NotesUI","type":{"library":["automatic"]}},\#(products)],"dependencies":[]}"#
+            .replacingOccurrences(of: ",]", with: "]")
+        return ["dump": TepCommandResult(exitCode: 0, stdout: json, stderr: "")]
+    }
+
+    @Test("An Android app is added to an existing package, with the app's own icon")
+    func addAndroid() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("tepui-add-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let icons = root.appendingPathComponent("Sources/NotesUI/Assets.xcassets/AppIcon.appiconset")
+        try fm.createDirectory(at: icons, withIntermediateDirectories: true)
+        func png(_ width: UInt8) -> Data { Data([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, width]) + Data(count: 8) }
+        try png(200).write(to: icons.appendingPathComponent("a.png"))
+        try png(60).write(to: icons.appendingPathComponent("b.png"))
+        try Data("not an image, though long enough".utf8).write(to: icons.appendingPathComponent("c.png"))
+
+        func add(_ libraries: [String], product: String? = nil, force: Bool = false) throws {
+            let command = "swift package --package-path \(root.path) dump-package"
+            let runner = MockRunner(outputs: [command: Self.dump(libraries: libraries)["dump"]!], files: [], env: [:])
+            _ = try TepAndroidProject.add(
+                toPackageAt: root.path, product: product, name: "Notes & More", bundleID: "com.example.notes", icon: nil,
+                force: force, runner: runner
+            )
+        }
+        #expect(throws: TepAndroidProject.AddError.self) { try add([]) }
+        #expect(throws: TepAndroidProject.AddError.self) { try add([], product: "NotesUI") }
+        #expect(throws: TepAndroidProject.AddError.self) { try add(["One", "Two"]) }
+        #expect(!fm.fileExists(atPath: root.appendingPathComponent("Android").path))
+
+        try add(["One", "Two"], product: "Two")
+        let main = root.appendingPathComponent("Android/app/src/main")
+        let manifest = try String(contentsOf: main.appendingPathComponent("AndroidManifest.xml"), encoding: .utf8)
+        #expect(manifest.contains(#"android:label="Notes &amp; More""#))
+        #expect(manifest.contains(#"android:icon="@mipmap/ic_launcher""#))
+        #expect(try Data(contentsOf: main.appendingPathComponent("res/drawable-nodpi/app_icon.png")) == png(200))
+        let project = try TepAndroidProject.find(packagePath: root.path, given: nil)
+        #expect(project.product == "Two")
+        #expect(project.applicationID == "com.example.notes")
+
+        #expect(throws: TepAndroidProject.AddError.self) { try add(["Two"]) }
+        try add(["Two"], force: true)
+    }
+
+    @Test("A release build for Android is signed with the key given, whose password is in no command")
+    func androidSigning() throws {
+        func plan(_ signing: TepAndroidSigning?, _ configuration: String = "release") throws -> String {
+            try TepPackagePlanner.plan(options: TepPackageOptions(
+                targetOS: .android, arch: .arm64, format: .apk, configuration: configuration, product: "App", appName: "App",
+                outputDir: "dist", projectDir: "Android", packagePath: ".", androidSigning: signing, dryRun: true
+            ), host: TepHostPlatform(os: .macos, arch: .arm64)).commands.map { ([$0.executable] + $0.arguments).joined(separator: " ") }.joined(separator: "\n")
+        }
+        let signed = try plan(.keystore(path: "/keys/my.jks", alias: "upload"))
+        #expect(signed.contains("-Ptepui.keystore=/keys/my.jks -Ptepui.keyAlias=upload assembleRelease"))
+        #expect(signed.contains("app-release.apk"))
+        #expect(try plan(nil).contains("app-release-unsigned.apk"))
+        #expect(try !plan(.debug, "debug").contains("tepui.debugSigned"))
     }
 
     @Test("A debug build is never packaged as a release one")

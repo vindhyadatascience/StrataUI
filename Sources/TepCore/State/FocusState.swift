@@ -135,6 +135,7 @@ public extension View {
 
     nonisolated func focusEffectDisabled(_ disabled: Bool = true) -> Self {
         _ = disabled
+        _hasNoEffectYet()
         return self
     }
 

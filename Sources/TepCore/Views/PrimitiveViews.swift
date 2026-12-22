@@ -221,6 +221,22 @@ public struct Button<LabelView: View>: _BuiltinView {
         props.systemImage = systemImage
         props.buttonRole = role?.rawValue
         modifiers.applying(to: &props, environment: environment)
+        var customLabel = customLabel
+        if let style = environment.inheritedStyles.labelStyle, let title, let systemImage {
+            switch style.parts {
+            case .both: break
+            case .title: props.systemImage = nil
+            case .icon:
+                props.title = nil
+                props.accessibilityLabel = props.accessibilityLabel ?? title
+            case nil:
+                customLabel = Label(title, systemImage: systemImage) as? LabelView
+                if customLabel != nil {
+                    props.title = nil
+                    props.systemImage = nil
+                }
+            }
+        }
         let isDisabled = props.isDisabled ?? false
         let actionClosure = action
         let autoDismiss = environment.autoDismissOnButtonAction
@@ -518,17 +534,20 @@ public struct Label<Title: View, Icon: View>: View {
     }
 
     public var body: some View {
-        LabelLayout(title: titleView, icon: iconView)
+        LabelLayout(name: title, title: titleView, icon: iconView)
     }
 }
 
 /// A label's icon and title: in a row, or stacked in a ContentUnavailableView's label.
 private struct LabelLayout<Title: View, Icon: View>: View {
+    let name: String
     let title: Title
     let icon: Icon
     @Environment(\.stacksLabels) private var stacksLabels
+    @Environment(\.inheritedStyles.labelStyle) private var style
 
-    init(title: Title, icon: Icon) {
+    init(name: String, title: Title, icon: Icon) {
+        self.name = name
         self.title = title
         self.icon = icon
     }
@@ -542,6 +561,13 @@ private struct LabelLayout<Title: View, Icon: View>: View {
                 title
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
+            }
+        } else if let style, style.parts != .both {
+            let styled = style.body(LabelStyleConfiguration(title: .init(content: AnyView(title)), icon: .init(content: AnyView(icon))))
+            if style.parts == .icon, !name.isEmpty {
+                styled.accessibilityLabel(name)
+            } else {
+                styled
             }
         } else {
             HStack(spacing: 6) {

@@ -286,6 +286,29 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.content = ForEach(data, id: id, content: rowContent)
     }
 
+    nonisolated public init<RowContent: View>(
+        _ data: Range<Int>,
+        @ViewBuilder rowContent: @escaping @MainActor (Int) -> RowContent
+    ) where SelectionValue == Never, Content == ForEach<Range<Int>, Int, RowContent> {
+        self.init(data, id: \.self, rowContent: rowContent)
+    }
+
+    nonisolated public init<RowContent: View>(
+        _ data: Range<Int>,
+        selection: Binding<SelectionValue?>,
+        @ViewBuilder rowContent: @escaping @MainActor (Int) -> RowContent
+    ) where Content == ForEach<Range<Int>, Int, RowContent> {
+        self.init(data, id: \.self, selection: selection, rowContent: rowContent)
+    }
+
+    nonisolated public init<RowContent: View>(
+        _ data: Range<Int>,
+        selection: Binding<Set<SelectionValue>>,
+        @ViewBuilder rowContent: @escaping @MainActor (Int) -> RowContent
+    ) where Content == ForEach<Range<Int>, Int, RowContent> {
+        self.init(data, id: \.self, selection: selection, rowContent: rowContent)
+    }
+
     nonisolated public init<C: MutableCollection & RandomAccessCollection, RowContent: View>(
         _ data: Binding<C>,
         @ViewBuilder rowContent: @escaping (Binding<C.Element>) -> RowContent
@@ -499,6 +522,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         props.title = header
         props.isExpanded = isExpanded
         props.sectionHasHeaderView = headerView != nil ? true : nil
+        props.sectionHasFooterView = footerView != nil && Footer.self != EmptyView.self ? true : nil
         props.isCollapsible = isExpandedBinding != nil ? true : nil
         modifiers.applying(to: &props, environment: environment)
         let binding = isExpandedBinding

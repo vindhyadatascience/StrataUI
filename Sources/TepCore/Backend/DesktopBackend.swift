@@ -124,6 +124,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isExpanded: Bool?
         /// A Section whose first child is its header view (`Section { } header: { }`).
         public var sectionHasHeaderView: Bool?
+        /// The last child is a footer.
+        public var sectionHasFooterView: Bool?
         /// A Section the user can collapse (`Section(_:isExpanded:)`): hosts draw a disclosure control.
         public var isCollapsible: Bool?
         public var buttonRole: String?
@@ -225,6 +227,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isItalic: Bool?
         public var isMonospacedDigit: Bool?
         public var lineLimit: Int?
+        public var truncationMode: Text.TruncationMode?
+        public var minimumScaleFactor: Double?
+        /// On a sheet's content: the heights the sheet can have.
+        public var presentationDetents: Set<PresentationDetent>?
         public var lineSpacing: Double?
         /// `.tracking` / `.kerning`: extra space after each character, in points.
         public var tracking: Double?
@@ -232,6 +238,17 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var labelsHidden: Bool?
         public var textAlignment: TextAlignment?
         public var buttonStyleName: String?
+        public var controlSize: ControlSize?
+        /// Set when the host should report where in its window this widget is.
+        public var positionSources: [PositionSource]?
+        public var submitLabel: SubmitLabel?
+        public var isTextSelectable: Bool?
+        public var interactiveDismissDisabled: Bool?
+        public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
+        public var textContentType: String?
+        public var listRowBackground: ColorValue?
+        public var navigationBarHidden: Bool?
+        public var sensoryFeedback: SensoryFeedbackRequest?
         /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).
         public var menuIndicatorHidden: Bool?
         /// `ScrollView(showsIndicators: false)` / `.scrollIndicators(.hidden)`: scrolls without visible scroll bars.
@@ -250,7 +267,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var accessibilityHint: String?
         public var accessibilityValue: String?
         public var accessibilityHidden: Bool?
-        /// False when clicks and taps pass through the view (`.allowsHitTesting(false)`).
+        /// False when clicks and taps pass through the view (`.allowsHitTesting(false)`), and
+        /// for everything inside it.
         public var allowsHitTesting: Bool?
         public var accessibilityIdentifier: String?
         public var helpText: String?
@@ -263,6 +281,11 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var rotationDegrees: Double?
         public var scaleX: Double?
         public var scaleY: Double?
+        /// `.clipped()`: nothing is drawn outside the view's bounds.
+        public var isClipped: Bool?
+        /// The order of siblings in a `ZStack`; TepCore attaches them in that order.
+        public var zIndex: Double?
+        public var autocorrectionDisabled: Bool?
         public var offsetX: Double?
         public var offsetY: Double?
         public var aspectRatio: Double?
@@ -283,6 +306,12 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var glassEffect: Bool?
         /// Preferred sidebar width in points for `NavigationSplitView` (from `.navigationSplitViewColumnWidth` or SplitViewController shims).
         public var sidebarWidth: Double?
+        /// `.listRowSeparator(.hidden)`: no line between a List row and the one above or below it.
+        public var hidesSeparatorAbove: Bool?
+        public var hidesSeparatorBelow: Bool?
+        public var accessibilityTraits: AccessibilityTraits?
+        public var accessibilityChildren: AccessibilityChildBehavior?
+        public var accessibilityActions: [AccessibilityActionEntry]?
         /// `.listRowInsets`: the space around a List row's content, instead of the host's own.
         public var listRowInsets: EdgeInsets?
         /// The `NavigationSplitView` columns sent as children, in order, joined with "+":
@@ -357,6 +386,8 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
     public enum Phase: String, Equatable, Hashable, Sendable {
         case changed
         case ended
+        /// Something else took the touch, such as a scroll view: no `onEnded`.
+        case cancelled
     }
 
     public var kind: Kind
@@ -415,6 +446,16 @@ public struct LazyRowsSpan: Hashable, Sendable {
     public var builtCount: Int
     public var builtWidgets: Int
     public var total: Int
+
+    public init(group: UInt64, first: Int, count: Int, builtFirst: Int, builtCount: Int, builtWidgets: Int, total: Int) {
+        self.group = group
+        self.first = first
+        self.count = count
+        self.builtFirst = builtFirst
+        self.builtCount = builtCount
+        self.builtWidgets = builtWidgets
+        self.total = total
+    }
 }
 
 @MainActor
@@ -424,6 +465,10 @@ public protocol DesktopBackend: AnyObject {
     var largeImageData: LargeImageDataTiming { get }
     /// Whether the host calls the `setGeometryChanged` handler with laid-out sizes.
     var reportsLaidOutSizes: Bool { get }
+    /// Whether the host calls the `setPositionChanged` handler of widgets with `positionSources`.
+    var reportsPositions: Bool { get }
+    /// Where in the widget the click, drop or hover being handled is, if the host knows.
+    var eventLocation: CGPoint? { get }
     /// Whether the host shows `lazyRows` placeholders and calls the `setRowsNeeded` handler. If
     /// not, a `List` or `LazyVStack` builds all its rows.
     var buildsRowsLazily: Bool { get }
@@ -448,6 +493,11 @@ public protocol DesktopBackend: AnyObject {
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle)
     /// The host reports the laid-out size of a `.onGeometryChange` host (gestureKind "geometry").
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle)
+    /// The host reports where a widget with `positionSources` is in its window, when that changes.
+    func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle)
+    /// A screen reader ran the action at this place in `accessibilityActions`. The flag is for
+    /// `.adjustable`: whether to increment.
+    func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle)
     /// The host reports the rows a `lazyRows` placeholder's `ForEach` should have built.
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle)
 
@@ -464,6 +514,8 @@ public protocol DesktopBackend: AnyObject {
 public extension DesktopBackend {
     var largeImageData: LargeImageDataTiming { .immediately }
     var reportsLaidOutSizes: Bool { false }
+    var reportsPositions: Bool { false }
+    var eventLocation: CGPoint? { nil }
     var buildsRowsLazily: Bool { false }
     func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
@@ -478,6 +530,8 @@ public extension DesktopBackend {
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {}
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {}
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {}
+    func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {}
+    func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {}
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {}
 }
 
@@ -485,6 +539,13 @@ public extension DesktopBackend {
 /// and before native platform font metrics are attached.
 public enum DefaultMetricEstimator {
     public static func estimate(descriptor: WidgetDescriptor, proposal: ProposedViewSize) -> LayoutSize {
+        var size = estimateContent(descriptor: descriptor, proposal: proposal)
+        if let width = descriptor.properties.frame?.width, width.isFinite { size.width = width }
+        if let height = descriptor.properties.frame?.height, height.isFinite { size.height = height }
+        return size
+    }
+
+    private static func estimateContent(descriptor: WidgetDescriptor, proposal: ProposedViewSize) -> LayoutSize {
         let fontSize = descriptor.properties.font?.pointSize ?? Font.body.pointSize
         switch descriptor.kind {
         case .text:
@@ -522,5 +583,29 @@ public enum DefaultMetricEstimator {
         default:
             return proposal.replacingUnspecifiedDimensions(by: LayoutSize(width: 0, height: 0))
         }
+    }
+}
+
+/// `.accessibilityAction` or `.accessibilityAdjustableAction`. Equal if the host shows it the same
+/// way: the reconciler gives the host the newest handler at every update.
+public struct AccessibilityActionEntry: Hashable, @unchecked Sendable {
+    public enum Kind: String, Hashable, Sendable { case `default`, escape, magicTap, named, adjustable }
+
+    public let kind: Kind
+    public let name: String
+    let handler: @MainActor (Bool) -> Void
+
+    public static func == (a: Self, b: Self) -> Bool { a.kind == b.kind && a.name == b.name }
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(kind)
+        hasher.combine(name)
+    }
+}
+
+extension WidgetProperties {
+    /// Assistive technologies skip what is inside: `.accessibilityElement(children: .ignore)` with
+    /// a label. Without one there would be nothing to read.
+    public var readsOnlyItsLabel: Bool {
+        self.accessibilityChildren == .ignore && self.accessibilityLabel?.isEmpty == false
     }
 }

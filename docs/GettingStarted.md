@@ -252,11 +252,19 @@ Or, to bypass .NET entirely and build pure-Swift WinRT bindings, run [Tools/winu
 
 ### Android (Jetpack Compose Material 3)
 
-An app made with `tepui init` has a Gradle project in its `Android` folder:
+An app made with `tepui init` has a Gradle project in its `Android` folder. To add one to a Swift package you
+already have:
+
+```bash
+tepui add android --app-name "My App" --bundle-id com.example.myapp
+```
+
+The package needs a dynamic library that starts the interface; without one, the command prints the code to add.
+The app icon is the largest PNG in the package's `AppIcon` set, or the one given with `--icon`.
 
 ```bash
 tepui run --target android        # build, install and open on an attached device or emulator
-tepui package --target android    # a release APK in dist/ (--format aab for Google Play), to be signed
+tepui package --target android    # a release APK in dist/ (--format aab for Google Play)
 ```
 
 Both find the Android SDK, NDK and a JDK, pick the Swift toolchain that matches the installed Android SDK
@@ -264,7 +272,14 @@ Both find the Android SDK, NDK and a JDK, pick the Swift toolchain that matches 
 Gradle. The app's resource bundles are included. The interface starts in `MainActivity`, a subclass of
 `TepActivity`; `tepui.product` in `gradle.properties` names the Swift product to build.
 
-To add TepUI to an Android app of your own instead:
+The release APK is unsigned unless you name a key. The passwords are read from the environment:
+
+```bash
+export TEPUI_KEYSTORE_PASSWORD=...   # and TEPUI_KEY_PASSWORD, if the key has its own
+tepui package --target android --format aab --keystore upload.jks --key-alias upload
+```
+
+To show TepUI views inside an Android app of your own instead:
 
 1. Expose a session initializer from Swift calling `TepAndroidSessionRegistry.shared.createSession { MyRootView() }` inside `TepUIThread.withUIThread { ... } ?? 0`.
 2. Cross-compile with the official Swift 6.4 Android SDK (or run [Examples/AndroidDemo/stage-swift-libs.sh](../Examples/AndroidDemo/stage-swift-libs.sh) to build and stage `libTepApp.so` + Swift runtime `.so`s):

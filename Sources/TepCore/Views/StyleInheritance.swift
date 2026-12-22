@@ -6,6 +6,11 @@
 struct _InheritedStyles {
     var buttonStyleName: String?
     var customButtonStyle: _CustomButtonStyle?
+    var controlSize: ControlSize?
+    var submitLabel: SubmitLabel?
+    var isTextSelectable: Bool?
+    var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
+    var textContentType: String?
     var toggleStyleName: String?
     var customToggleStyle: _CustomToggleStyle?
     var textFieldStyleName: String?
@@ -14,11 +19,16 @@ struct _InheritedStyles {
     var isItalic: Bool?
     var isMonospacedDigit: Bool?
     var lineLimit: Int?
+    var truncationMode: Text.TruncationMode?
+    var minimumScaleFactor: Double?
     var lineSpacing: Double?
     var tracking: Double?
     var textCase: Text.Case??
     var labelsHidden: Bool?
     var textAlignment: TextAlignment?
+    var labelStyle: _LabelStyleBox?
+    var allowsHitTesting: Bool?
+    var autocorrectionDisabled: Bool?
 
     /// Fills in what the widget does not set itself.
     func apply(to descriptor: inout WidgetDescriptor) {
@@ -27,9 +37,11 @@ struct _InheritedStyles {
                 descriptor.properties[keyPath: property] = value
             }
         }
+        fill(allowsHitTesting, \.allowsHitTesting)
         switch descriptor.kind {
         case .button:
             fill(buttonStyleName, \.buttonStyleName)
+            fill(controlSize, \.controlSize)
         case .toggle:
             fill(toggleStyleName, \.toggleStyleName)
             fill(labelsHidden, \.labelsHidden)
@@ -37,6 +49,14 @@ struct _InheritedStyles {
             fill(labelsHidden, \.labelsHidden)
         case .textField:
             fill(textFieldStyleName, \.textFieldStyleName)
+            fill(autocorrectionDisabled, \.autocorrectionDisabled)
+            fill(submitLabel, \.submitLabel)
+            fill(textContentType, \.textContentType)
+        case .secureField:
+            fill(submitLabel, \.submitLabel)
+            fill(textContentType, \.textContentType)
+        case .scrollView, .list, .form:
+            fill(scrollDismissesKeyboard, \.scrollDismissesKeyboard)
         case .picker:
             fill(pickerStyleName, \.pickerStyleName)
             fill(labelsHidden, \.labelsHidden)
@@ -45,6 +65,9 @@ struct _InheritedStyles {
             fill(isItalic, \.isItalic)
             fill(isMonospacedDigit, \.isMonospacedDigit)
             fill(lineLimit, \.lineLimit)
+            fill(truncationMode, \.truncationMode)
+            fill(isTextSelectable, \.isTextSelectable)
+            fill(minimumScaleFactor, \.minimumScaleFactor)
             fill(lineSpacing, \.lineSpacing)
             fill(tracking, \.tracking)
             fill(textAlignment, \.textAlignment)
@@ -67,17 +90,26 @@ extension EnvironmentValues {
             inheritedStyles.toggleStyleName = own.toggleStyleName
             inheritedStyles.customToggleStyle = own.customToggleStyle
         }
+        if let value = own.submitLabel { inheritedStyles.submitLabel = value }
+        if let value = own.isTextSelectable { inheritedStyles.isTextSelectable = value }
+        if let value = own.scrollDismissesKeyboard { inheritedStyles.scrollDismissesKeyboard = value }
+        if let value = own.textContentType { inheritedStyles.textContentType = value }
+        if let value = own.controlSize { inheritedStyles.controlSize = value }
         if let value = own.textFieldStyleName { inheritedStyles.textFieldStyleName = value }
         if let value = own.pickerStyleName { inheritedStyles.pickerStyleName = value }
         if let value = own.isBold { inheritedStyles.isBold = value }
         if let value = own.isItalic { inheritedStyles.isItalic = value }
         if let value = own.isMonospacedDigit { inheritedStyles.isMonospacedDigit = value }
         if let value = own.lineLimit { inheritedStyles.lineLimit = value }
+        if let value = own.minimumScaleFactor { inheritedStyles.minimumScaleFactor = value }
+        if let value = own.truncationMode { inheritedStyles.truncationMode = value }
         if let value = own.lineSpacing { inheritedStyles.lineSpacing = value }
         if let value = own.tracking { inheritedStyles.tracking = value }
         if let value = own.labelsHidden { inheritedStyles.labelsHidden = value }
         if let value = own.textCase { inheritedStyles.textCase = .some(value) }
         if let value = own.textAlignment { inheritedStyles.textAlignment = value }
+        if let value = own.allowsHitTesting { inheritedStyles.allowsHitTesting = value }
+        if let value = own.autocorrectionDisabled { inheritedStyles.autocorrectionDisabled = value }
     }
 }
 
@@ -112,6 +144,10 @@ extension ModifierContext {
         if own.cornerRadius != nil, cornerRadius != nil || backgroundColor != nil { return true }
         if own.borderColor != nil, borderColor != nil || (backgroundColor != nil && padding != nil) { return true }
         if own.shadowColor != nil, shadowColor != nil { return true }
+        // A coordinate space around padding begins at the padding.
+        if own.padding != nil, positionSources != nil { return true }
+        // What is outside the clipping keeps its room and its color.
+        if own.isClipped == true, frame != nil || padding != nil || backgroundColor != nil { return true }
         return false
     }
 
@@ -140,6 +176,14 @@ extension ModifierContext {
         move(\.rotationDegrees)
         move(\.scaleX)
         move(\.scaleY)
+        move(\.presentationDetents)
+        move(\.listRowInsets)
+        move(\.positionSources)
+        move(\.listRowBackground)
+        move(\.hidesSeparatorAbove)
+        move(\.hidesSeparatorBelow)
+        move(\.isClipped)
+        move(\.zIndex)
         move(\.offsetX)
         move(\.offsetY)
         move(\.blurRadius)

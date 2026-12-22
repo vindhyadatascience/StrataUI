@@ -960,4 +960,20 @@ struct SwiftUICompatibilityTests {
         #expect(posted.last?.0 == .layoutChanged)
     }
     #endif
+
+    @Test("List takes a range, with and without selection")
+    @MainActor
+    func listOfRange() {
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack {
+            List(0..<3) { Text(verbatim: "plain \($0)") }
+            List(0..<3, selection: .constant(Int?.some(1))) { Text(verbatim: "one \($0)") }
+            List(0..<3, selection: .constant(Set([1]))) { Text(verbatim: "many \($0)") }
+        })
+        for name in ["plain", "one", "many"] {
+            #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "\(name) 2" }).count == 1)
+        }
+        withExtendedLifetime(reconciler) {}
+    }
 }

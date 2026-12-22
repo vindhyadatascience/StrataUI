@@ -47,6 +47,33 @@ public final class Reconciler {
         }
     }
 
+    /// Tells the views whether their window is in front, for `@Environment(\.scenePhase)`, and
+    /// ``TepAppLifecycle`` along with it.
+    public func setScenePhase(_ phase: ScenePhase) {
+        TepAppLifecycle.shared.windowChanged(ObjectIdentifier(self), to: phase)
+        // With what the views do about it.
+        defer { if phase != .active { TepDefaultsPersistence.save(.standard) } }
+        guard rootEnvironment.scenePhase != phase else { return }
+        rootEnvironment.scenePhase = phase
+        if let rootNode {
+            rootNode.environment = rootEnvironment
+            rootNode.markDirty()
+            flushIfNeeded()
+        }
+    }
+
+    /// Dynamically updates `@Environment(\.dynamicTypeSize)` when the host adjusts text zoom,
+    /// re-reconciling the live tree in place without losing `@State`.
+    public func setDynamicTypeSize(_ size: DynamicTypeSize) {
+        guard rootEnvironment.dynamicTypeSize != size else { return }
+        rootEnvironment.dynamicTypeSize = size
+        if let rootNode {
+            rootNode.environment = rootEnvironment
+            rootNode.markDirty()
+            flushIfNeeded()
+        }
+    }
+
     /// Dynamically updates `@Environment(\.horizontalSizeClass)` and
     /// `@Environment(\.verticalSizeClass)` when the host window resizes or rotates,
     /// re-reconciling the live tree in place without losing `@State`.
@@ -154,6 +181,7 @@ public final class Reconciler {
         }
         dirtyNodes.removeAll()
         nodesByID.removeAll()
+        TepAppLifecycle.shared.windowClosed(ObjectIdentifier(self))
     }
 
     /// Flushes any dirty nodes invalidated by `@State` mutations or `@Observable` property changes.
@@ -174,11 +202,21 @@ public final class Reconciler {
         // Drain in creation/top-down order so parent updates run before child updates.
         while !dirtyNodes.isEmpty {
             let sortedIDs = dirtyNodes.keys.sorted()
+            var readers: [UInt64: ViewNode] = [:]
             for id in sortedIDs {
                 guard let node = dirtyNodes.removeValue(forKey: id) else { continue }
                 guard nodesByID[id] != nil else { continue } // Already unmounted
                 node.isDirty = false
                 node.reevaluateSelf?()
+                var ancestor = node.parent
+                while let current = ancestor {
+                    if current.preferencesMayHaveChanged != nil { readers[current.nodeID] = current }
+                    ancestor = current.parent
+                }
+            }
+            // Innermost first: a reader may set a preference that one around it reads.
+            for (id, reader) in readers.sorted(by: { $0.key > $1.key }) where nodesByID[id] != nil {
+                reader.preferencesMayHaveChanged?()
             }
             drainObservationQueue()
         }
@@ -548,12 +586,16 @@ public final class Reconciler {
     ) -> WidgetHandle {
         var descriptor = descriptor
         node.environment.inheritedStyles.apply(to: &descriptor)
+        let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
+        let hadPosition = node.lastDescriptor?.properties.positionSources != nil
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
             handle = existingHandle
             if node.lastDescriptor != descriptor {
                 backend.updateWidget(handle, descriptor: descriptor)
+                let isMoved = node.lastDescriptor?.properties.zIndex != descriptor.properties.zIndex
                 node.lastDescriptor = descriptor
+                if isMoved { propagateChildAttachmentUpward(from: node) }
             }
         } else {
             handle = backend.createWidget(descriptor)
@@ -573,6 +615,19 @@ public final class Reconciler {
         backend.setDropReceived(batching(dropReceived), for: handle)
         backend.setGestureEvent(batching(gestureEvent), for: handle)
         backend.setGeometryChanged(geometryChanged, for: handle)
+        if let actions = descriptor.properties.accessibilityActions {
+            backend.setAccessibilityAction({ [weak self] index, increments in
+                guard actions.indices.contains(index) else { return }
+                self?.batched { actions[index].handler(increments) }
+            }, for: handle)
+        } else if hadActions {
+            backend.setAccessibilityAction(nil, for: handle)
+        }
+        if let sources = descriptor.properties.positionSources {
+            backend.setPositionChanged({ origin in sources.forEach { $0.update(origin) } }, for: handle)
+        } else if hadPosition {
+            backend.setPositionChanged(nil, for: handle)
+        }
         backend.setRowsNeeded(rowsNeeded, for: handle)
         return handle
     }
@@ -584,7 +639,16 @@ public final class Reconciler {
 
     func syncNativeChildren(of containerNode: ViewNode) {
         guard let handle = containerNode.widgetHandle else { return }
-        let childHandles = (containerNode.presentedChildren ?? containerNode.children).flatMap { $0.collectWidgetHandles() }
+        let childNodes = containerNode.presentedChildren ?? containerNode.children
+        var childHandles = childNodes.flatMap { $0.collectWidgetHandles() }
+        // An overlay or background stack is sized by a child's place in it.
+        if let stack = containerNode.lastDescriptor, stack.kind == .zStack, stack.properties.stackSizedBy == nil {
+            let order = childNodes.flatMap { $0.collectWidgetNodes() }.map { $0.lastDescriptor?.properties.zIndex ?? 0 }
+            if order.contains(where: { $0 != 0 }) {
+                childHandles = zip(order, childHandles).enumerated()
+                    .sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }.map(\.element.1)
+            }
+        }
         if containerNode.lastAttachedChildHandles != childHandles {
             backend.setChildren(childHandles, of: handle)
             containerNode.lastAttachedChildHandles = childHandles
@@ -686,6 +750,9 @@ public struct ModifierContext {
     public var isItalic: Bool?
     public var isMonospacedDigit: Bool?
     public var lineLimit: Int?
+    public var truncationMode: Text.TruncationMode?
+    public var minimumScaleFactor: Double?
+    public var presentationDetents: Set<PresentationDetent>?
     public var lineSpacing: Double?
     public var tracking: Double?
     public var labelsHidden: Bool?
@@ -694,6 +761,16 @@ public struct ModifierContext {
     public var textAlignment: TextAlignment?
     public var cornerRadius: Double?
     public var buttonStyleName: String?
+    public var controlSize: ControlSize?
+    public var positionSources: [PositionSource]?
+    public var submitLabel: SubmitLabel?
+    public var isTextSelectable: Bool?
+    public var interactiveDismissDisabled: Bool?
+    public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
+    public var textContentType: String?
+    public var listRowBackground: ColorValue?
+    public var navigationBarHidden: Bool?
+    public var sensoryFeedback: SensoryFeedbackRequest?
     var customButtonStyle: _CustomButtonStyle?
     var customToggleStyle: _CustomToggleStyle?
     public var menuIndicatorHidden: Bool?
@@ -721,6 +798,9 @@ public struct ModifierContext {
     public var rotationDegrees: Double?
     public var scaleX: Double?
     public var scaleY: Double?
+    public var isClipped: Bool?
+    public var zIndex: Double?
+    public var autocorrectionDisabled: Bool?
     public var offsetX: Double?
     public var offsetY: Double?
     public var aspectRatio: Double?
@@ -736,6 +816,11 @@ public struct ModifierContext {
     public var glassEffect: Bool?
     public var sidebarWidth: Double?
     public var listRowInsets: EdgeInsets?
+    public var hidesSeparatorAbove: Bool?
+    public var hidesSeparatorBelow: Bool?
+    public var accessibilityTraits: AccessibilityTraits?
+    public var accessibilityChildren: AccessibilityChildBehavior?
+    public var accessibilityActions: [AccessibilityActionEntry]?
     public var matchedGeometryID: String?
 
     public init() {}
@@ -784,11 +869,24 @@ public struct ModifierContext {
         if let isItalic { properties.isItalic = isItalic }
         if let isMonospacedDigit { properties.isMonospacedDigit = isMonospacedDigit }
         if let lineLimit { properties.lineLimit = lineLimit }
+        if let minimumScaleFactor { properties.minimumScaleFactor = minimumScaleFactor }
+        if let truncationMode { properties.truncationMode = truncationMode }
+        if let presentationDetents { properties.presentationDetents = presentationDetents }
         if let lineSpacing { properties.lineSpacing = lineSpacing }
         if let tracking { properties.tracking = tracking }
         if let labelsHidden { properties.labelsHidden = labelsHidden }
         if let textAlignment { properties.textAlignment = textAlignment }
         if let cornerRadius { properties.cornerRadius = cornerRadius }
+        if let submitLabel { properties.submitLabel = submitLabel }
+        if let isTextSelectable { properties.isTextSelectable = isTextSelectable }
+        if let interactiveDismissDisabled { properties.interactiveDismissDisabled = interactiveDismissDisabled }
+        if let scrollDismissesKeyboard { properties.scrollDismissesKeyboard = scrollDismissesKeyboard }
+        if let textContentType { properties.textContentType = textContentType }
+        if let listRowBackground { properties.listRowBackground = listRowBackground }
+        if let navigationBarHidden { properties.navigationBarHidden = navigationBarHidden }
+        if let sensoryFeedback { properties.sensoryFeedback = sensoryFeedback }
+        if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }
+        if let controlSize { properties.controlSize = controlSize }
         if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
         if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
         if let scrollIndicatorsHidden { properties.scrollIndicatorsHidden = scrollIndicatorsHidden }
@@ -815,6 +913,9 @@ public struct ModifierContext {
         if let rotationDegrees { properties.rotationDegrees = rotationDegrees }
         if let scaleX { properties.scaleX = scaleX }
         if let scaleY { properties.scaleY = scaleY }
+        if let isClipped { properties.isClipped = isClipped }
+        if let zIndex { properties.zIndex = zIndex }
+        if let autocorrectionDisabled { properties.autocorrectionDisabled = autocorrectionDisabled }
         if let offsetX { properties.offsetX = offsetX }
         if let offsetY { properties.offsetY = offsetY }
         if let aspectRatio { properties.aspectRatio = aspectRatio }
@@ -830,6 +931,11 @@ public struct ModifierContext {
         if let glassEffect { properties.glassEffect = glassEffect }
         if let sidebarWidth { properties.sidebarWidth = sidebarWidth }
         if let listRowInsets { properties.listRowInsets = listRowInsets }
+        if let hidesSeparatorAbove { properties.hidesSeparatorAbove = hidesSeparatorAbove }
+        if let hidesSeparatorBelow { properties.hidesSeparatorBelow = hidesSeparatorBelow }
+        if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
+        if let accessibilityActions { properties.accessibilityActions = accessibilityActions }
+        if let accessibilityChildren { properties.accessibilityChildren = accessibilityChildren }
         if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
     }
 }

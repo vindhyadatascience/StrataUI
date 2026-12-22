@@ -1,12 +1,44 @@
 import Foundation
 import TepCore
 
+/// The scene phase that the app's windows have together.
+struct GTK4ScenePhaseTracker {
+    /// Until a window has had the focus, the app is taken to be in front: some displays have no
+    /// window manager to give it.
+    private(set) var phase = ScenePhase.active
+    private var wasActive = false
+
+    mutating func update(_ windows: [(isActive: Bool, isSuspended: Bool)]) -> ScenePhase {
+        if windows.contains(where: \.isActive) {
+            wasActive = true
+            phase = .active
+        } else if !windows.isEmpty, windows.allSatisfy(\.isSuspended) {
+            phase = .background
+        } else if wasActive || phase == .background {
+            phase = .inactive
+        }
+        return phase
+    }
+}
+
 #if os(Linux) && canImport(CGTK4Adwaita)
 import CGTK4Adwaita
 
 private final class GTKActivationBox {
     let activate: @MainActor () -> Void
-    init(_ activate: @escaping @MainActor () -> Void) { self.activate = activate }
+    let openURI: @MainActor (String) -> Void
+    init(
+        activate: @escaping @MainActor () -> Void,
+        openURI: @escaping @MainActor (String) -> Void
+    ) {
+        self.activate = activate
+        self.openURI = openURI
+    }
+}
+
+private final class GTKWindowZoomBox {
+    weak var backend: GTK4AdwaitaBackend?
+    init(_ backend: GTK4AdwaitaBackend) { self.backend = backend }
 }
 
 @MainActor
@@ -16,6 +48,7 @@ private final class GTK4AuxiliaryWindowSession {
     let reconciler: Reconciler
     let themeObserver: GTK4ColorSchemeObserver
     let wakeupBridge: GTK4MainQueueBridge
+    let zoomBox: Unmanaged<GTKWindowZoomBox>
     let onDidClose: @MainActor () -> Void
 
     init(
@@ -24,6 +57,7 @@ private final class GTK4AuxiliaryWindowSession {
         reconciler: Reconciler,
         themeObserver: GTK4ColorSchemeObserver,
         wakeupBridge: GTK4MainQueueBridge,
+        zoomBox: Unmanaged<GTKWindowZoomBox>,
         onDidClose: @escaping @MainActor () -> Void
     ) {
         self.window = window
@@ -31,16 +65,60 @@ private final class GTK4AuxiliaryWindowSession {
         self.reconciler = reconciler
         self.themeObserver = themeObserver
         self.wakeupBridge = wakeupBridge
+        self.zoomBox = zoomBox
         self.onDidClose = onDidClose
     }
 
     func close() {
-        wakeupBridge.stop()
-        themeObserver.stop()
-        backend.onRootChanged = nil
-        reconciler.unmount()
+        tearDown()
         tepui_window_close(window)
         onDidClose()
+    }
+
+    /// For a window that is closing already.
+    func tearDown() {
+        tepui_detach_capture_key_controller(window)
+        zoomBox.release()
+        wakeupBridge.stop()
+        themeObserver.stop()
+        backend.onTextZoomChanged = nil
+        backend.onRootChanged = nil
+        reconciler.unmount()
+    }
+}
+
+/// What a window's host does when it closes and when it gets another size.
+@MainActor
+private final class GTK4WindowEvents {
+    var onClose: () -> Void = {}
+    var onResize: (CGSize) -> Void = { _ in }
+    var onPhase: () -> Void = {}
+
+    static func connect(to window: UnsafeMutablePointer<GtkWidget>?) -> GTK4WindowEvents {
+        let events = GTK4WindowEvents()
+        tepui_window_connect_events(
+            window, Unmanaged.passRetained(events).toOpaque(),
+            { raw in
+                guard let raw else { return }
+                let events = Unmanaged<GTK4WindowEvents>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { events.onClose() }
+            },
+            { raw, width, height in
+                guard let raw else { return }
+                let events = Unmanaged<GTK4WindowEvents>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { events.onResize(CGSize(width: Int(width), height: Int(height))) }
+            },
+            { raw in
+                guard let raw else { return }
+                let events = Unmanaged<GTK4WindowEvents>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { events.onPhase() }
+            },
+            { raw in
+                guard let raw else { return }
+                Unmanaged<GTK4WindowEvents>.fromOpaque(raw).release()
+            }
+        )
+        return events
     }
 }
 
@@ -121,34 +199,21 @@ public final class GTK4MainQueueBridge {
         init(_ reconciler: Reconciler) { self.reconciler = reconciler }
     }
 
-    private nonisolated(unsafe) var watcherBox: Unmanaged<Box>?
+    private let box: Box
+    private nonisolated(unsafe) var wakeup: Int?
 
     public init(reconciler: Reconciler) {
         let box = Box(reconciler)
-        let retained = Unmanaged.passRetained(box)
-        self.watcherBox = retained
-
-        TepUIThread.setWakeupCallback({ raw in
-            guard let raw else { return }
-            let box = Unmanaged<Box>.fromOpaque(raw).takeUnretainedValue()
-            let idleRef = Unmanaged.passRetained(box).toOpaque()
-            _ = tepui_schedule_idle({ idleRaw in
-                guard let idleRaw else { return }
-                let idleBox = Unmanaged<Box>.fromOpaque(idleRaw).takeRetainedValue()
-                MainActor.assumeIsolated {
-                    guard !idleBox.stopped else { return }
-                    TepUIThread.drainMainQueue()
-                    idleBox.reconciler?.flushIfNeeded()
-                }
-            }, idleRef)
-        }, userdata: retained.toOpaque())
+        self.box = box
+        wakeup = TepUIThread.addWakeup { Self.scheduleFlush(of: box) }
     }
 
     /// Schedules a single GLib idle drain/flush pass (useful for tests pumping `GMainContext`).
     public func scheduleIdleFlush() {
-        guard let watcherBox else { return }
-        let box = watcherBox.takeUnretainedValue()
-        let idleRef = Unmanaged.passRetained(box).toOpaque()
+        Self.scheduleFlush(of: box)
+    }
+
+    private nonisolated static func scheduleFlush(of box: Box) {
         _ = tepui_schedule_idle({ idleRaw in
             guard let idleRaw else { return }
             let idleBox = Unmanaged<Box>.fromOpaque(idleRaw).takeRetainedValue()
@@ -157,7 +222,7 @@ public final class GTK4MainQueueBridge {
                 TepUIThread.drainMainQueue()
                 idleBox.reconciler?.flushIfNeeded()
             }
-        }, idleRef)
+        }, Unmanaged.passRetained(box).toOpaque())
     }
 
     /// Pumps all currently queued GLib main-context idle/event sources without blocking.
@@ -166,21 +231,14 @@ public final class GTK4MainQueueBridge {
     }
 
     public func stop() {
-        guard let retained = watcherBox else { return }
-        retained.takeUnretainedValue().stopped = true
-        // Synchronously joins the watcher thread before releasing `watcherBox`.
-        TepUIThread.setWakeupCallback(nil, userdata: nil)
-        retained.release()
-        watcherBox = nil
+        box.stopped = true
+        if let wakeup { TepUIThread.removeWakeup(wakeup) }
+        wakeup = nil
     }
 
     deinit {
-        if let retained = watcherBox {
-            retained.takeUnretainedValue().stopped = true
-            TepUIThread.setWakeupCallback(nil, userdata: nil)
-            retained.release()
-            watcherBox = nil
-        }
+        box.stopped = true
+        if let wakeup { TepUIThread.removeWakeup(wakeup) }
     }
 }
 #endif
@@ -208,10 +266,57 @@ public final class GTK4AppHost {
         self.defaultHeight = defaultHeight
     }
 
+    /// What the desktop knows this app by. Starting an app whose ID is running brings that one
+    /// forward instead, so no two apps may share it: the ID its package gives it, or one from the
+    /// executable's name.
+    public static func defaultApplicationID(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        bundleID: String? = Bundle.main.bundleIdentifier,
+        executable: String = CommandLine.arguments.first ?? ""
+    ) -> String {
+        for id in [environment["TEPUI_APP_ID"], environment["FLATPAK_ID"], bundleID] {
+            if let id, !id.isEmpty { return id }
+        }
+        let name = executable.split(separator: "/").last.map(String.init) ?? ""
+        var element = String(name.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") ? $0 : "_" })
+        if element.first?.isNumber ?? true { element = "_" + element }
+        return "dev.tepui." + element
+    }
+
+    /// Extracts `argv[0]` plus any positional URI arguments (`scheme://...` or RFC 8252
+    /// `reverse.dns.scheme:/...`) suitable for forwarding into `GApplication`
+    /// (`G_APPLICATION_HANDLES_OPEN`) without confusing GLib with app-specific CLI flags.
+    public static func filterOpenURIArguments(_ arguments: [String]) -> [String] {
+        guard let program = arguments.first else { return [] }
+        var filtered: [String] = [program]
+        for arg in arguments.dropFirst() {
+            guard !arg.hasPrefix("-"), isURIWithScheme(arg) else { continue }
+            filtered.append(arg)
+        }
+        return filtered
+    }
+
+    private static func isURIWithScheme(_ candidate: String) -> Bool {
+        guard let range = candidate.range(of: ":/") else { return false }
+        let scheme = candidate[..<range.lowerBound]
+        guard scheme.utf8.count >= 2,
+              let first = scheme.utf8.first,
+              (first >= 65 && first <= 90) || (first >= 97 && first <= 122) else {
+            return false
+        }
+        return scheme.utf8.allSatisfy { b in
+            (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+                || (b >= 48 && b <= 57) || b == 43 || b == 45 || b == 46
+        }
+    }
+
     #if os(Linux) && canImport(CGTK4Adwaita)
     /// Runs the native `AdwApplication` loop and presents `rootView` inside an `AdwApplicationWindow`.
     @discardableResult
-    public func run<Root: View>(@ViewBuilder rootView: @escaping @MainActor () -> Root) -> Int32 {
+    public func run<Root: View>(
+        arguments: [String] = CommandLine.arguments,
+        @ViewBuilder rootView: @escaping @MainActor () -> Root
+    ) -> Int32 {
         guard let app = tepui_adw_app_new(applicationID) else {
             return 1
         }
@@ -220,10 +325,55 @@ public final class GTK4AppHost {
         var retainedBackend: GTK4AdwaitaBackend?
         var retainedThemeObserver: GTK4ColorSchemeObserver?
         var retainedWakeupBridge: GTK4MainQueueBridge?
+        var retainedWindow: UnsafeMutablePointer<GtkWidget>?
+        var retainedZoomBox: Unmanaged<GTKWindowZoomBox>?
 
         let auxiliaryWindows = GTK4AuxiliaryWindowStore()
+        // The window bridge's frame follows the main window; that is not a request to resize it.
+        var isReportingSize = false
 
-        let box = GTKActivationBox {
+        var phases = GTK4ScenePhaseTracker()
+        let setPhase: @MainActor (ScenePhase) -> Void = { phase in
+            for reconciler in [retainedReconciler].compactMap({ $0 }) + auxiliaryWindows.sessions.values.map(\.reconciler) {
+                reconciler.setScenePhase(phase)
+            }
+        }
+        let updatePhase: @MainActor () -> Void = {
+            guard let retainedWindow else { return }
+            setPhase(phases.update(([retainedWindow] + auxiliaryWindows.sessions.values.map(\.window)).map {
+                (tepui_window_is_active($0) != 0, tepui_window_is_suspended($0) != 0)
+            }))
+        }
+        let tearDownMainWindow: @MainActor () -> Void = {
+            guard let window = retainedWindow else { return }
+            setPhase(.background)
+            TepAppLifecycle.shared.willTerminate()
+            retainedWindow = nil
+            let sessions = auxiliaryWindows.sessions.values
+            auxiliaryWindows.sessions.removeAll()
+            for session in sessions { session.close() }
+            TepPlatformURLOpener.handler = nil
+            TepPlatformWindowManager.shared.reset()
+            TepPlatformWindowBridge.shared.reset()
+            tepui_detach_capture_key_controller(window)
+            retainedZoomBox?.release()
+            retainedZoomBox = nil
+            retainedBackend?.onTextZoomChanged = nil
+            retainedBackend?.onRootChanged = nil
+            retainedWakeupBridge?.stop()
+            retainedThemeObserver?.stop()
+            retainedReconciler?.unmount()
+            retainedReconciler = nil
+            retainedBackend = nil
+            retainedWakeupBridge = nil
+            retainedThemeObserver = nil
+        }
+
+        let ensureWindowPresented: @MainActor () -> Void = {
+            if let existing = retainedWindow {
+                tepui_window_present(existing)
+                return
+            }
             _ = tepui_gtk_init_headless_safe()
             if let schemeEnv = ProcessInfo.processInfo.environment["TEPUI_GTK_COLOR_SCHEME"]?.lowercased() {
                 if schemeEnv == "dark" {
@@ -238,14 +388,17 @@ public final class GTK4AppHost {
             var initialEnv = EnvironmentValues()
             initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
             initialEnv.viewportSize = CGSize(width: Double(self.defaultWidth), height: Double(self.defaultHeight))
-            initialEnv.horizontalSizeClass = self.defaultWidth >= 700 ? .regular : .compact
+            initialEnv.horizontalSizeClass = self.defaultWidth >= 600 ? .regular : .compact
             initialEnv.verticalSizeClass = self.defaultHeight >= 500 ? .regular : .compact
-            initialEnv.clipboard = GTK4Clipboard()
+            let clipboard = GTK4Clipboard()
+            clipboard.connectPasteboards()
+            initialEnv.clipboard = clipboard
             initialEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: window)
-            initialEnv.openURL = OpenURLAction { url in
+            TepPlatformURLOpener.handler = { url in
                 url.absoluteString.withCString { cURI in
                     tepui_gtk_open_uri(window, cURI)
                 }
+                return true
             }
 
             TepPlatformWindowBridge.shared.title = self.title
@@ -259,6 +412,7 @@ public final class GTK4AppHost {
                 newTitle.withCString { tepui_window_set_title(window, $0) }
             }
             TepPlatformWindowBridge.shared.onFrameChanged = { newFrame in
+                guard !isReportingSize else { return }
                 tepui_window_set_default_size(
                     window,
                     Int32(max(1, newFrame.size.width)),
@@ -286,7 +440,22 @@ public final class GTK4AppHost {
                 auxBackend.managesWindowChrome = true
                 var auxEnv = initialEnv
                 auxEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: auxWin)
+                auxEnv.viewportSize = CGSize(width: Double(auxWidth), height: Double(auxHeight))
+                auxEnv.horizontalSizeClass = auxWidth >= 600 ? .regular : .compact
+                auxEnv.verticalSizeClass = auxHeight >= 500 ? .regular : .compact
+                auxEnv.scenePhase = phases.phase
                 let auxReconciler = Reconciler(backend: auxBackend, environment: auxEnv)
+                auxBackend.onTextZoomChanged = { [weak auxReconciler] _, dtSize in
+                    auxReconciler?.setDynamicTypeSize(dtSize)
+                }
+                let auxZoomBox = Unmanaged.passRetained(GTKWindowZoomBox(auxBackend))
+                tepui_attach_capture_key_controller(auxWin, { raw, keyval, state in
+                    guard let raw else { return 0 }
+                    let box = Unmanaged<GTKWindowZoomBox>.fromOpaque(raw).takeUnretainedValue()
+                    return MainActor.assumeIsolated {
+                        box.backend?.handleWindowZoomKeyPress(keyval: keyval, state: state) == true ? 1 : 0
+                    }
+                }, auxZoomBox.toOpaque())
                 auxBackend.onRootChanged = { rootPtr in
                     let rootKind = auxBackend.currentRoot.flatMap { auxBackend.descriptor(for: $0)?.kind }
                     let hasOwnHeader = (rootKind == .navigationStack || rootKind == .navigationSplitView)
@@ -297,6 +466,21 @@ public final class GTK4AppHost {
                 let auxWakeup = GTK4MainQueueBridge(reconciler: auxReconciler)
                 auxReconciler.mount(request.makeRootView())
                 let auxTheme = GTK4ColorSchemeObserver(reconciler: auxReconciler)
+                let events = GTK4WindowEvents.connect(to: auxWin)
+                events.onClose = {
+                    guard let session = auxiliaryWindows.sessions[request.id], session.window == auxWin else { return }
+                    auxiliaryWindows.sessions[request.id] = nil
+                    session.tearDown()
+                    session.onDidClose()
+                }
+                events.onPhase = updatePhase
+                events.onResize = { [weak auxReconciler] size in
+                    let mainFrame = TepPlatformWindowBridge.shared.frame
+                    isReportingSize = true
+                    auxReconciler?.setViewportSize(size)
+                    TepPlatformWindowBridge.shared.frame = mainFrame
+                    isReportingSize = false
+                }
                 tepui_window_present(auxWin)
                 auxiliaryWindows.sessions[request.id] = GTK4AuxiliaryWindowSession(
                     window: auxWin,
@@ -304,6 +488,7 @@ public final class GTK4AppHost {
                     reconciler: auxReconciler,
                     themeObserver: auxTheme,
                     wakeupBridge: auxWakeup,
+                    zoomBox: auxZoomBox,
                     onDidClose: request.onDidClose
                 )
                 return true
@@ -316,6 +501,23 @@ public final class GTK4AppHost {
             }
 
             let reconciler = Reconciler(backend: backend, environment: initialEnv)
+            backend.onTextZoomChanged = { [weak reconciler] _, dtSize in
+                reconciler?.setDynamicTypeSize(dtSize)
+            }
+            if let zoomStr = ProcessInfo.processInfo.environment["TEPUI_GTK_TEXT_ZOOM"],
+               let initialZoom = Double(zoomStr) {
+                backend.setTextZoomScale(initialZoom)
+            }
+            let zoomBox = Unmanaged.passRetained(GTKWindowZoomBox(backend))
+            if let window {
+                tepui_attach_capture_key_controller(window, { raw, keyval, state in
+                    guard let raw else { return 0 }
+                    let box = Unmanaged<GTKWindowZoomBox>.fromOpaque(raw).takeUnretainedValue()
+                    return MainActor.assumeIsolated {
+                        box.backend?.handleWindowZoomKeyPress(keyval: keyval, state: state) == true ? 1 : 0
+                    }
+                }, zoomBox.toOpaque())
+            }
 
             backend.onRootChanged = { rootPtr in
                 let hasOwnHeader = backend.rootContainsNavigationChrome()
@@ -327,6 +529,15 @@ public final class GTK4AppHost {
             let wakeupBridge = GTK4MainQueueBridge(reconciler: reconciler)
             reconciler.mount(rootView())
             let themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
+            let events = GTK4WindowEvents.connect(to: window)
+            // The other windows are the app's, whose scenes this one keeps: they go with it.
+            events.onClose = tearDownMainWindow
+            events.onPhase = updatePhase
+            events.onResize = { [weak reconciler] size in
+                isReportingSize = true
+                reconciler?.setViewportSize(size)
+                isReportingSize = false
+            }
             tepui_window_present(window)
 
             if let exitStr = ProcessInfo.processInfo.environment["TEPUI_AUTO_EXIT_MS"],
@@ -341,8 +552,20 @@ public final class GTK4AppHost {
             retainedReconciler = reconciler
             retainedThemeObserver = themeObserver
             retainedWakeupBridge = wakeupBridge
-            _ = (retainedBackend, retainedReconciler, retainedThemeObserver, retainedWakeupBridge)
+            retainedWindow = window
+            retainedZoomBox = zoomBox
+            _ = (retainedBackend, retainedReconciler, retainedThemeObserver, retainedWakeupBridge, retainedWindow, retainedZoomBox)
         }
+
+        let box = GTKActivationBox(
+            activate: ensureWindowPresented,
+            openURI: { uri in
+                ensureWindowPresented()
+                if let url = URL(string: uri) {
+                    TepPlatformIncomingURLCenter.shared.deliver(url)
+                }
+            }
+        )
 
         let rawBox = Unmanaged.passRetained(box).toOpaque()
         _ = tepui_adw_app_connect_activate(app, { raw in
@@ -352,20 +575,33 @@ public final class GTK4AppHost {
                 box.activate()
             }
         }, rawBox)
+        _ = tepui_adw_app_connect_open(app, { raw, cURI in
+            guard let raw, let cURI else { return }
+            let uri = String(cString: cURI)
+            let box = Unmanaged<GTKActivationBox>.fromOpaque(raw).takeUnretainedValue()
+            MainActor.assumeIsolated {
+                box.openURI(uri)
+            }
+        }, rawBox)
 
-        let exitCode = tepui_adw_app_run(app)
-        TepPlatformWindowBridge.shared.onTitleChanged = nil
-        TepPlatformWindowBridge.shared.onFrameChanged = nil
-        TepPlatformWindowBridge.shared.onCloseRequested = nil
-        TepPlatformWindowBridge.shared.onToggleFullScreenRequested = nil
-        TepPlatformWindowManager.shared.reset()
-        TepPlatformWindowBridge.shared.reset()
-        for session in auxiliaryWindows.sessions.values {
-            session.close()
+        let filteredArgs = Self.filterOpenURIArguments(arguments)
+        let exitCode: Int32
+        if filteredArgs.count > 1 {
+            var cStrings = filteredArgs.map { strdup($0) }
+            defer {
+                for ptr in cStrings {
+                    free(ptr)
+                }
+            }
+            var argvPtrs: [UnsafeMutablePointer<CChar>?] = cStrings + [nil]
+            exitCode = argvPtrs.withUnsafeMutableBufferPointer { buf in
+                tepui_adw_app_run_args(app, Int32(filteredArgs.count), buf.baseAddress)
+            }
+        } else {
+            exitCode = tepui_adw_app_run(app)
         }
-        auxiliaryWindows.sessions.removeAll()
-        retainedWakeupBridge?.stop()
-        retainedThemeObserver?.stop()
+        tearDownMainWindow()
+        TepPlatformIncomingURLCenter.shared.reset()
         Unmanaged<GTKActivationBox>.fromOpaque(rawBox).release()
         return exitCode
     }
@@ -379,9 +615,18 @@ public final class GTK4AppHost {
     }
 
     /// Installs `GTK4AppHost` as the default `TepAppLauncher` runner for `App.main()`.
-    public static func installAsDefaultLauncher(applicationID: String = "dev.tepui.app") {
+    ///
+    /// - Parameter applicationID: By default `defaultApplicationID()`.
+    public static func installAsDefaultLauncher(applicationID: String? = nil) {
+        let applicationID = applicationID ?? {
+            let id = defaultApplicationID()
+            return tepui_app_id_is_valid(id) != 0 ? id : "dev.tepui.app"
+        }()
         TepAppLauncher.runner = { rootFactory, title in
-            let host = GTK4AppHost(applicationID: applicationID, title: title)
+            let size = TepAppLauncher.primaryWindowSize ?? CGSize(width: 960, height: 640)
+            let host = GTK4AppHost(
+                applicationID: applicationID, title: title, defaultWidth: Int(size.width), defaultHeight: Int(size.height)
+            )
             _ = host.run { rootFactory() }
         }
     }
@@ -399,21 +644,33 @@ public func tepui_gtk4_bootstrap_launcher() {
     }
 }
 
-/// Native GTK4 clipboard backed by `GdkClipboard` with an immediate local mirror for deterministic
-/// synchronous `getString()` reads (including under headless Xvfb).
+/// The system's clipboard. GTK reads it asynchronously, so its text is kept here, and up to date,
+/// for `getString()`.
 @MainActor
 public final class GTK4Clipboard: TepClipboard {
-    private var cached: String?
+    /// There is one clipboard, however many windows.
+    private static var text: String?
 
-    public init() {}
+    public init() {
+        tepui_clipboard_watch { raw in
+            let text = raw.map { String(cString: $0) }
+            MainActor.assumeIsolated { GTK4Clipboard.text = text }
+        }
+    }
+
+    /// Makes `UIPasteboard` and `NSPasteboard` use it too.
+    func connectPasteboards() {
+        UIPasteboard.general.onReadString = { self.getString() }
+        UIPasteboard.general.onWriteString = { self.setString($0 ?? "") }
+    }
 
     public func setString(_ value: String) {
-        cached = value
+        Self.text = value
         value.withCString { _ = tepui_gtk_clipboard_set_text($0) }
     }
 
     public func getString() -> String? {
-        cached
+        Self.text
     }
 }
 

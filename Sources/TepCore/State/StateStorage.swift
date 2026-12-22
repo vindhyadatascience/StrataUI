@@ -49,15 +49,42 @@ public struct OpenWindowAction: @unchecked Sendable {
 }
 
 public struct OpenURLAction: @unchecked Sendable {
-    private let handler: @MainActor (URL) -> Void
+    public struct Result: Sendable {
+        fileprivate enum Outcome { case handled, discarded, system(URL?) }
+        fileprivate let outcome: Outcome
 
-    public init(_ handler: @escaping @MainActor (URL) -> Void = { _ in }) {
+        public static let handled = Result(outcome: .handled)
+        public static let discarded = Result(outcome: .discarded)
+        /// Leaves the URL to the system.
+        public static let systemAction = Result(outcome: .system(nil))
+        /// Leaves another URL to the system.
+        public static func systemAction(_ url: URL) -> Result { Result(outcome: .system(url)) }
+    }
+
+    private let handler: @MainActor (URL) -> Result
+
+    /// Opens the URL in the app the system has for it.
+    init() {
+        handler = { _ in .systemAction }
+    }
+
+    public init(handler: @escaping @MainActor (URL) -> Result) {
         self.handler = handler
     }
 
     @MainActor
     public func callAsFunction(_ url: URL) {
-        handler(url)
+        callAsFunction(url) { _ in }
+    }
+
+    /// `completion` gets whether the URL was opened.
+    @MainActor
+    public func callAsFunction(_ url: URL, completion: @escaping (Bool) -> Void) {
+        switch handler(url).outcome {
+        case .handled: completion(true)
+        case .discarded: completion(false)
+        case .system(let other): completion(TepPlatformURLOpener.open(other ?? url))
+        }
     }
 }
 
@@ -138,11 +165,11 @@ private struct FontEnvironmentKey: EnvironmentKey {
 }
 
 private struct HorizontalSizeClassKey: EnvironmentKey {
-    static let defaultValue: UserInterfaceSizeClass = .regular
+    static let defaultValue: UserInterfaceSizeClass? = .regular
 }
 
 private struct VerticalSizeClassKey: EnvironmentKey {
-    static let defaultValue: UserInterfaceSizeClass = .regular
+    static let defaultValue: UserInterfaceSizeClass? = .regular
 }
 
 private struct ForegroundStyleKey: EnvironmentKey {
@@ -173,6 +200,8 @@ public struct EnvironmentValues {
     var listIsSelected: (@MainActor (AnyHashable) -> Bool)? = nil
     /// Styles a container passes to the controls and text inside it.
     var inheritedStyles = _InheritedStyles()
+    /// The `.coordinateSpace`s this is in.
+    var coordinateSpaces: [String: PositionSource] = [:]
     /// A Label in a ContentUnavailableView's label slot shows a large icon above its title.
     var stacksLabels = false
     var autoDismissOnButtonAction: (@MainActor () -> Void)? = nil
@@ -214,7 +243,9 @@ public struct EnvironmentValues {
 
     public subscript<K: EnvironmentKey>(key: K.Type) -> K.Value {
         get {
-            (storage[ObjectIdentifier(key)] as? K.Value) ?? K.defaultValue
+            // Unwrapped first: "nothing there" cast to an optional Value would be nil, not the default.
+            guard let stored = storage[ObjectIdentifier(key)] else { return K.defaultValue }
+            return (stored as? K.Value) ?? K.defaultValue
         }
         set {
             storage[ObjectIdentifier(key)] = newValue
@@ -250,12 +281,12 @@ public struct EnvironmentValues {
         set { self[FontEnvironmentKey.self] = newValue }
     }
 
-    public var horizontalSizeClass: UserInterfaceSizeClass {
+    public var horizontalSizeClass: UserInterfaceSizeClass? {
         get { self[HorizontalSizeClassKey.self] }
         set { self[HorizontalSizeClassKey.self] = newValue }
     }
 
-    public var verticalSizeClass: UserInterfaceSizeClass {
+    public var verticalSizeClass: UserInterfaceSizeClass? {
         get { self[VerticalSizeClassKey.self] }
         set { self[VerticalSizeClassKey.self] = newValue }
     }

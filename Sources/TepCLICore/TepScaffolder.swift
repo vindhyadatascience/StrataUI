@@ -305,7 +305,9 @@ public enum TepScaffolder {
             TepPackageFileWrite(path: "\(root)/README.md", contents: readme),
             TepPackageFileWrite(path: "\(root)/AGENTS.md", contents: agentsMD),
             TepPackageFileWrite(path: "\(root)/.gitignore", contents: ".DS_Store\n.build/\ndist/\n"),
-        ] + TepAndroidProject.files(name: name, bundleID: options.bundleID, root: root, tepuiPath: options.tepuiLocalPath)
+        ] + TepAndroidProject.files(
+            name: name, product: "\(name)Bridge", bundleID: options.bundleID, root: root, tepuiPath: options.tepuiLocalPath
+        )
     }
 
     public static func scaffold(options: TepInitOptions) throws -> TepInitResult {
@@ -436,6 +438,7 @@ public enum TepRunPlanner {
                 projectDir: project.directory,
                 packagePath: options.packagePath,
                 swiftToolchain: options.swiftToolchain,
+                androidSigning: .debug,
                 dryRun: options.dryRun
             )
             let pkgPlan = try TepPackagePlanner.plan(options: pkgOptions, host: host)

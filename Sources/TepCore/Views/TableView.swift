@@ -245,8 +245,9 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
     public var materializedRange: Range<Int> { materializedRange(windowStart: 0) }
 
     /// The slice to materialize: `visibleRange` if given, else `defaultWindowSize` rows from
-    /// `windowStart`, which the backend moves as the table scrolls ("window:<start>").
-    func materializedRange(windowStart: Int) -> Range<Int> {
+    /// `windowStart`, which the backend moves as the table scrolls ("window:<start>"), or more if it
+    /// needs them to fill the view ("window:<start>+<count>").
+    func materializedRange(windowStart: Int, windowSize: Int = 0) -> Range<Int> {
         let total = rows.count
         guard total > 0 else { return 0..<0 }
         if let visibleRange {
@@ -254,7 +255,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
             let hi = min(max(lo, visibleRange.upperBound), total)
             return lo..<hi
         }
-        let size = min(total, defaultWindowSize)
+        let size = min(total, max(defaultWindowSize, windowSize))
         let start = min(max(0, windowStart), total - size)
         return start..<(start + size)
     }
@@ -271,7 +272,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
             node.stateBackings[tableWindowSlot] = state
             return state
         }()
-        let range = materializedRange(windowStart: window.start)
+        let range = materializedRange(windowStart: window.start, windowSize: window.size)
         window.start = range.lowerBound
         let customization = columnCustomization?.wrappedValue
         let shownColumns = columns.filter { $0.isVisible(in: customization) }
@@ -329,7 +330,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
             }
         }
 
-        // Backend commands (textChanged): "window:<first row>" as the table scrolls,
+        // Backend commands (textChanged): "window:<first row>[+<rows>]" as the table scrolls,
         // "select:<row>" to select exactly that row (arrow keys), "column:<customizationID>"
         // to show or hide a column from the column menu.
         let selection = selectionMode
@@ -340,8 +341,12 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
             guard parts.count == 2 else { return }
             switch parts[0] {
             case "window":
-                guard let start = Int(parts[1]), let node, start != window.start else { return }
+                let numbers = parts[1].split(separator: "+").map { Int($0) }
+                guard let start = numbers.first ?? nil, let node else { return }
+                let size = numbers.count > 1 ? numbers[1] ?? 0 : window.size
+                guard start != window.start || size != window.size else { return }
                 window.start = start
+                window.size = size
                 node.markDirty()
             case "select":
                 guard let index = Int(parts[1]), orderedRows.indices.contains(index) else { return }
@@ -440,6 +445,8 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
 @MainActor
 private final class TableWindowState {
     var start = 0
+    /// How many rows the backend asked for; 0 if it has not.
+    var size = 0
 }
 
 /// `ViewNode.stateBackings` key for a Table's window (outside the `@State` slot range).

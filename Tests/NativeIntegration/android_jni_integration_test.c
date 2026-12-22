@@ -39,6 +39,12 @@ extern JNIEXPORT jstring JNICALL Java_dev_tepui_android_TepJniBridge_nativeSetCo
     jlong session_id,
     jboolean is_dark
 );
+extern JNIEXPORT jstring JNICALL Java_dev_tepui_android_TepJniBridge_nativeSetScenePhase(
+    JNIEnv *env, jobject thiz, jlong session_id, jint phase
+);
+extern JNIEXPORT void JNICALL Java_dev_tepui_android_TepJniBridge_nativeRestoreScene(
+    JNIEnv *env, jclass clazz, jstring values
+);
 extern JNIEXPORT void JNICALL Java_dev_tepui_android_TepJniBridge_nativeDestroySession(
     JNIEnv *env,
     jobject thiz,
@@ -539,6 +545,23 @@ int main(void) {
     assert(after_worker != NULL);
     assert(strstr(mock_jstring_utf8(after_worker), "Count: 2") != NULL);
     mock_free_jstring(after_worker);
+
+    /* 6c. The activity goes to the background, whose batch has the scene's state, and returns.
+     * Restoring takes that state for the next session. */
+    jstring background = Java_dev_tepui_android_TepJniBridge_nativeSetScenePhase(
+        &env, NULL, (jlong)session_id, 0
+    );
+    assert(background != NULL);
+    assert(strstr(mock_jstring_utf8(background), "\"sceneState\"") != NULL);
+    mock_free_jstring(background);
+    jstring active = Java_dev_tepui_android_TepJniBridge_nativeSetScenePhase(
+        &env, NULL, (jlong)session_id, 2
+    );
+    assert(active != NULL);
+    mock_free_jstring(active);
+    jstring scene = mock_NewStringUTF(&env, "{}");
+    Java_dev_tepui_android_TepJniBridge_nativeRestoreScene(&env, NULL, scene);
+    mock_free_jstring(scene);
 
     /* 7. Destroy session and confirm subsequent drain returns NULL and zero JNI string borrows leaked. */
     Java_dev_tepui_android_TepJniBridge_nativeDestroySession(&env, NULL, (jlong)session_id);

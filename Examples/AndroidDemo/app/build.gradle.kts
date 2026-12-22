@@ -1,19 +1,19 @@
 plugins {
-    id("com.android.application") version "8.7.3"
+    id("com.android.application") version "8.13.2"
     id("org.jetbrains.kotlin.android") version "2.1.0"
     id("org.jetbrains.kotlin.plugin.compose") version "2.1.0"
 }
 
 android {
     namespace = "dev.tepui.demo"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "dev.tepui.demo"
         minSdk = 28
-        targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        targetSdk = 36
+        versionCode = providers.gradleProperty("tepui.versionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("tepui.versionName").orNull ?: "0.1.0"
 
         ndk {
             val abisProp = providers.gradleProperty("tepuiAbis").orNull
@@ -23,8 +23,22 @@ android {
         }
     }
 
+    // Given by `tepui package --keystore`.
+    val keystore = providers.gradleProperty("tepui.keystore").orNull
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("TEPUI_KEYSTORE_PASSWORD")
+            keyAlias = providers.gradleProperty("tepui.keyAlias").orNull
+            keyPassword = System.getenv("TEPUI_KEY_PASSWORD") ?: storePassword
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
+                // `tepui run -c release`, for a device of your own.
+                ?: signingConfigs.getByName("debug").takeIf { providers.gradleProperty("tepui.debugSigned").isPresent }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
