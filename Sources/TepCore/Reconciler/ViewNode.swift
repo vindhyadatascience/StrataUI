@@ -108,9 +108,26 @@ public final class ViewNode {
         collectWidgetNodes().compactMap(\.widgetHandle)
     }
 
+    /// Whether this widget is a presentation or menu attached to a view: its first child is that
+    /// view, and the rest is what it presents.
+    var isAttachedPresentation: Bool {
+        guard widgetHandle != nil, let kind = lastDescriptor?.kind else { return false }
+        switch kind {
+        case .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .swipeActions: return true
+        default: return false
+        }
+    }
+
+    /// `Group { A; B; C }.alert(…)`: the alert's widget holds A, and B and C stay beside it as
+    /// ordinary views of whatever contains the group (a form's sections, a stack's rows).
+    private var viewsBesideAttached: [ViewNode] {
+        guard isAttachedPresentation, let attached = children.first else { return [] }
+        return Array(attached.collectWidgetNodes().dropFirst())
+    }
+
     /// The outermost nodes here that have a widget.
     func collectWidgetNodes() -> [ViewNode] {
-        if widgetHandle != nil { return [self] }
+        if widgetHandle != nil { return [self] + viewsBesideAttached }
         return (presentedChildren ?? children).flatMap { $0.collectWidgetNodes() }
     }
 }
