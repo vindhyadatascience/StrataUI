@@ -1,5 +1,8 @@
 import Foundation
 import Observation
+#if !canImport(Darwin)
+import class TepCore.UndoManager // Foundation has it on Apple platforms only
+#endif
 
 public struct FetchDescriptor<T: PersistentModel>: @unchecked Sendable {
     public var predicate: Predicate<T>?
