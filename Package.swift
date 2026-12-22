@@ -64,6 +64,7 @@ var testDependencies: [Target.Dependency] = [
     "TepAVKit",
     "TepPhotosUI",
     "TepSwiftData",
+    "TepPreviewMacros", // Xcode 27.2 doesn't find the plugin through TepSwiftData.
     "DropInSwiftUISample",
 ]
 #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
