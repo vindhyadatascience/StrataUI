@@ -17,6 +17,7 @@ struct _InheritedStyles {
     var lineSpacing: Double?
     var tracking: Double?
     var textCase: Text.Case??
+    var labelsHidden: Bool?
     var textAlignment: TextAlignment?
 
     /// Fills in what the widget does not set itself.
@@ -31,10 +32,14 @@ struct _InheritedStyles {
             fill(buttonStyleName, \.buttonStyleName)
         case .toggle:
             fill(toggleStyleName, \.toggleStyleName)
+            fill(labelsHidden, \.labelsHidden)
+        case .stepper, .datePicker, .slider:
+            fill(labelsHidden, \.labelsHidden)
         case .textField:
             fill(textFieldStyleName, \.textFieldStyleName)
         case .picker:
             fill(pickerStyleName, \.pickerStyleName)
+            fill(labelsHidden, \.labelsHidden)
         case .text:
             fill(isBold, \.isBold)
             fill(isItalic, \.isItalic)
@@ -70,6 +75,7 @@ extension EnvironmentValues {
         if let value = own.lineLimit { inheritedStyles.lineLimit = value }
         if let value = own.lineSpacing { inheritedStyles.lineSpacing = value }
         if let value = own.tracking { inheritedStyles.tracking = value }
+        if let value = own.labelsHidden { inheritedStyles.labelsHidden = value }
         if let value = own.textCase { inheritedStyles.textCase = .some(value) }
         if let value = own.textAlignment { inheritedStyles.textAlignment = value }
     }

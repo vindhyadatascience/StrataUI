@@ -536,6 +536,17 @@ public sealed partial class TepWinUIRenderer
         _ => HorizontalAlignment.Center, // SwiftUI's default stack alignment is center
     };
 
+    /// <summary>The label a control shows: none when empty or under .labelsHidden().</summary>
+    private static string? VisibleLabel(TepWinUIWidgetNode node) =>
+        node.LabelsHidden || string.IsNullOrEmpty(node.Title) ? null : node.Title;
+
+    /// <summary>A hidden label still names its control for assistive technologies.</summary>
+    private static void NameHiddenLabel(FrameworkElement control, TepWinUIWidgetNode node)
+    {
+        if (node.LabelsHidden && string.IsNullOrEmpty(node.AutomationName) && !string.IsNullOrEmpty(node.Title))
+            AutomationProperties.SetName(control, node.Title);
+    }
+
     // Whether a .frame can make the node larger than its content along an axis.
     private static bool FramesWidth(TepWinUIWidgetNode node) => node.FillMaxWidth || node.Width is not null || node.MinWidth is not null;
     private static bool FramesHeight(TepWinUIWidgetNode node) => node.FillMaxHeight || node.Height is not null || node.MinHeight is not null;
@@ -1510,7 +1521,7 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case CheckBox cb:
-                    cb.Content = node.Title ?? string.Empty;
+                    cb.Content = VisibleLabel(node) ?? string.Empty;
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cb, node.Title ?? string.Empty);
                     cb.IsChecked = node.IsOn;
                     break;
@@ -1523,13 +1534,14 @@ public sealed partial class TepWinUIRenderer
 
                 case Grid { Children: [TextBlock toggleLabel, ToggleSwitch toggle] } when node.Kind == "toggle":
                     toggleLabel.Text = node.Title ?? string.Empty;
-                    toggleLabel.Visibility = string.IsNullOrEmpty(node.Title) ? Visibility.Collapsed : Visibility.Visible;
+                    toggleLabel.Visibility = VisibleLabel(node) is null ? Visibility.Collapsed : Visibility.Visible;
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, node.Title ?? string.Empty);
                     toggle.IsOn = node.IsOn;
                     break;
 
                 case ToggleSwitch toggle:
-                    toggle.Header = node.Title ?? string.Empty;
+                    toggle.Header = VisibleLabel(node);
+                    NameHiddenLabel(toggle, node);
                     toggle.IsOn = node.IsOn;
                     break;
 
@@ -1574,7 +1586,8 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case NumberBox numBox:
-                    numBox.Header = node.Title ?? string.Empty;
+                    numBox.Header = VisibleLabel(node);
+                    NameHiddenLabel(numBox, node);
                     numBox.Minimum = node.RangeLower;
                     numBox.Maximum = node.RangeUpper;
                     numBox.SmallChange = node.StepValue > 0 ? node.StepValue : 1.0;
@@ -1594,6 +1607,8 @@ public sealed partial class TepWinUIRenderer
                     // Image(systemName:).font(...) sizes the symbol like text, as in SwiftUI.
                     if (node.FontSize is double symbolSize) icon.FontSize = symbolSize;
                     else icon.ClearValue(FontIcon.FontSizeProperty);
+                    if (BrushFrom(node.ForegroundHex) is { } tint) icon.Foreground = tint;
+                    else icon.ClearValue(IconElement.ForegroundProperty); // a button's or row's own
                     break;
 
                 case Microsoft.UI.Xaml.Controls.Image img:
@@ -1713,8 +1728,10 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case ComboBox combo:
-                    combo.Header = node.Title ?? string.Empty;
-                    if (node.Options is not null)
+                    combo.Header = VisibleLabel(node);
+                    NameHiddenLabel(combo, node);
+                    // A new list clears the selection, and with it the text the box is sized for.
+                    if (node.Options is not null && !(combo.ItemsSource is IReadOnlyList<string> shown && shown.SequenceEqual(node.Options)))
                     {
                         combo.ItemsSource = node.Options;
                     }
@@ -1739,7 +1756,8 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case CalendarDatePicker dp:
-                    dp.Header = node.Title ?? string.Empty;
+                    dp.Header = VisibleLabel(node);
+                    NameHiddenLabel(dp, node);
                     if (node.DoubleValue > 0)
                     {
                         dp.Date = DateTimeOffset.FromUnixTimeSeconds((long)node.DoubleValue);

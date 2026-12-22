@@ -607,6 +607,12 @@ public static class Scenarios
         // unavailable.custom: label, description and actions views; the action runs.
         ctx.ExpectText("Offline");
         ctx.ExpectText("Retries: 0");
+        var offline = ctx.BoundsOfText("Offline");
+        var offlineIcon = ctx.TepElements().OfType<FontIcon>().FirstOrDefault(i => i.FontSize >= 40 && offline is { } o
+            && ctx.BoundsOf(i).Bottom <= o.Top + 1 && o.Top - ctx.BoundsOf(i).Bottom < 40);
+        ctx.Expect(offlineIcon is not null, "unavailable.custom: the label's symbol should be large and above its title");
+        ctx.Expect(offlineIcon?.Foreground is SolidColorBrush { Color.A: < 255 },
+            "unavailable.custom: the symbol should use the secondary text color");
         await ctx.InvokeButtonAsync("Retry");
         await Task.Delay(400);
         ctx.ExpectText("Retries: 1");
@@ -1415,6 +1421,9 @@ public static class Scenarios
         ctx.Expect(ctx.Find<ProgressRing>(_ => true) is not null, "controls.progress-circular: expected ProgressRing");
         ctx.Expect(ctx.Find<HyperlinkButton>(_ => true) is not null, "controls.link: expected HyperlinkButton");
         ctx.Expect(ctx.Find<Expander>(_ => true) is not null, "controls.disclosure: expected Expander");
+        // controls.labels-hidden: no label is drawn, and assistive technologies still get it.
+        var unlabeled = ctx.Find<ComboBox>(c => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(c) == "Hidden label");
+        ctx.Expect(unlabeled is { Header: null }, "controls.labels-hidden: expected a ComboBox named, not headed, 'Hidden label'");
         ctx.ExpectText("Grouped metrics");
         // controls.groupbox: a card hugs its content, or fills the width when its content does.
         double CardWidth(string text)

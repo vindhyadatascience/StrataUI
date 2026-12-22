@@ -776,6 +776,10 @@ private extension ViewNode {
         if let properties = lastDescriptor?.properties {
             if let text = properties.text { found.append(text) }
             if let title = properties.title { found.append(title) }
+            // A picker is as wide as its choice.
+            if let options = properties.options, let selected = properties.selectedIndex, options.indices.contains(selected) {
+                found.append(options[selected])
+            }
         }
         for child in children { found.append(contentsOf: child.layoutTexts()) }
         return found
@@ -1067,8 +1071,9 @@ public extension View {
         return self
     }
 
-    func labelsHidden() -> Self {
-        self
+    /// Hides the labels of the controls inside; assistive technologies still read them.
+    func labelsHidden() -> ModifierView<Self> {
+        ModifierView(content: self) { $0.labelsHidden = true }
     }
 
     func offset(x: CGFloat = 0, y: CGFloat = 0) -> ModifierView<Self> {
