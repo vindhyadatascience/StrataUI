@@ -32,6 +32,13 @@ enum _LazyRows {
         return clamped(window.rows, to: total)
     }
 
+    /// Moves the rows to build so that `index` is in the middle.
+    static func reveal(_ index: Int, in node: ViewNode) {
+        guard let window = node.stateBackings[stateSlot] as? Window else { return }
+        let count = max(window.rows.count, initialCount)
+        window.rows = max(0, index - count / 2)..<(max(0, index - count / 2) + count)
+    }
+
     /// `rows` moved, and if need be shortened, to lie within `total` rows.
     static func clamped(_ rows: Range<Int>, to total: Int) -> Range<Int> {
         let count = min(rows.count, total)

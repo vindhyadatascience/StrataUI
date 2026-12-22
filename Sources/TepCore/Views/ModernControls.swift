@@ -370,7 +370,10 @@ public struct ScrollViewReader<Content: View>: _BuiltinView {
             record = created
         }
 
-        let proxy = ScrollViewProxy(record: record)
+        let proxy = ScrollViewProxy(record: record) { [weak reconciler, weak node] id, anchor in
+            guard let node else { return }
+            reconciler?.scroll(to: .id(AnyHashableSendable(id)), anchor: anchor, in: node)
+        }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: reconciler.tracked(node) { content(proxy) },

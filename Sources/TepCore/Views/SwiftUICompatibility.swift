@@ -2320,6 +2320,16 @@ public struct ScrollPosition: Equatable, Sendable {
     public var edge: Edge?
     public var point: CGPoint?
     public var isPositionedByUser: Bool
+    private(set) var id: AnyHashableSendable?
+    private(set) var anchor: UnitPoint?
+    /// Tells a repeated request from no request.
+    private(set) var requests = 0
+
+    nonisolated public init<ID: Hashable>(id: ID, anchor: UnitPoint? = nil) {
+        self.init()
+        self.id = AnyHashableSendable(id)
+        self.anchor = anchor
+    }
 
     nonisolated public init(idType: Any.Type = AnyHashable.self, x: CGFloat? = nil, y: CGFloat? = nil) {
         _ = idType
@@ -2347,6 +2357,8 @@ public struct ScrollPosition: Equatable, Sendable {
     public mutating func scrollTo(edge: Edge) {
         self.edge = edge
         self.point = nil
+        id = nil
+        requests += 1
     }
 
     public mutating func scrollTo(x: CGFloat? = nil, y: CGFloat? = nil) {
@@ -2358,7 +2370,11 @@ public struct ScrollPosition: Equatable, Sendable {
     }
 
     public mutating func scrollTo<ID: Hashable>(id: ID, anchor: UnitPoint? = nil) {
-        _ = (id, anchor)
+        self.id = AnyHashableSendable(id)
+        self.anchor = anchor
+        edge = nil
+        point = nil
+        requests += 1
     }
 }
 
@@ -2852,9 +2868,20 @@ public extension View {
         }
     }
 
-    func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> Self {
-        _ = (position, anchor)
-        return self
+    /// Scrolls when the app changes the position. The binding does not follow the user's scrolling,
+    /// and positions given as a point are ignored.
+    func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> some View {
+        _ScrollPositionView(content: self, position: position) { position in
+            let target: ScrollTarget? = position.id.map { .id($0) } ?? position.edge.map { .edge($0) }
+            return target.map { ($0, position.anchor ?? anchor) }
+        }
+    }
+
+    /// Scrolls when the app changes the id. The binding does not follow the user's scrolling.
+    func scrollPosition<ID: Hashable>(id: Binding<ID?>, anchor: UnitPoint? = nil) -> some View {
+        _ScrollPositionView(content: self, position: id) { id in
+            id.map { (.id(AnyHashableSendable($0)), anchor) }
+        }
     }
 
     func onScrollGeometryChange<T: Equatable>(

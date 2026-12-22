@@ -358,6 +358,11 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
 
         let total = data.count
         let built = _LazyRows.builtRows(of: total, in: node, reconciler: reconciler)
+        node.revealRow = built.count == total ? nil : { [weak node, data, idProvider] id in
+            guard let node, let row = data.firstIndex(where: { AnyHashableSendable(idProvider($0)) == id }) else { return false }
+            _LazyRows.reveal(data.distance(from: data.startIndex, to: row), in: node)
+            return true
+        }
         var newChildren: [ViewNode] = []
         newChildren.reserveCapacity(built.count)
         let rows = reconciler.tracked(node) {

@@ -17,6 +17,7 @@ public final class Reconciler {
     private var dirtyNodes: [UInt64: ViewNode] = [:]
     private var flushScheduled: Bool = false
     private var batchDepth = 0
+    private var scrollRequests: [ScrollRequest] = []
     private var flushAfterBatch = false
     private var isFlushing: Bool = false
     private var lastRootHandle: WidgetHandle?
@@ -158,6 +159,11 @@ public final class Reconciler {
     /// Flushes any dirty nodes invalidated by `@State` mutations or `@Observable` property changes.
     public func flushIfNeeded() {
         guard !isFlushing else { return }
+        updateDirtyNodes()
+        performScrollRequests()
+    }
+
+    private func updateDirtyNodes() {
         drainObservationQueue()
         guard !dirtyNodes.isEmpty else { return }
 
@@ -177,6 +183,49 @@ public final class Reconciler {
             drainObservationQueue()
         }
         syncRootWidget()
+    }
+
+    // MARK: - Scrolling
+
+    private struct ScrollRequest {
+        weak var node: ViewNode?
+        let target: ScrollTarget
+        let anchor: UnitPoint?
+    }
+
+    /// Scrolls to something inside `node` after the next update, so a handler can add a row and
+    /// scroll to it. Does nothing if the target is not there then.
+    func scroll(to target: ScrollTarget, anchor: UnitPoint?, in node: ViewNode) {
+        scrollRequests.append(ScrollRequest(node: node, target: target, anchor: anchor))
+        scheduleFlushIfNeeded()
+    }
+
+    private func performScrollRequests() {
+        let requests = scrollRequests
+        scrollRequests = []
+        for request in requests {
+            guard let node = request.node, nodesByID[node.nodeID] != nil else { continue }
+            switch request.target {
+            case .id(let id):
+                var target = node.descendant(withID: id)
+                if target == nil, let rows = node.revealRow(withID: id) {
+                    dirtyNodes[rows.nodeID] = rows
+                    updateDirtyNodes()
+                    target = node.descendant(withID: id)
+                }
+                guard let handle = target?.collectWidgetHandles().first else { continue }
+                backend.scrollIntoView(handle, anchor: request.anchor)
+            case .edge(let edge):
+                guard let content = node.scrollContentHandle else { continue }
+                let anchor: UnitPoint = switch edge {
+                case .top: .top
+                case .bottom: .bottom
+                case .leading: .leading
+                case .trailing: .trailing
+                }
+                backend.scrollIntoView(content, anchor: anchor)
+            }
+        }
     }
 
     // MARK: - Internal Scheduling

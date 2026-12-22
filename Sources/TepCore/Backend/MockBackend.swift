@@ -45,6 +45,10 @@ public final class MockBackend: DesktopBackend {
     /// Set to `true` in tests that play a host's size reports with `layOut(_:size:)`.
     public var reportsLaidOutSizes = false
     public var buildsRowsLazily = false
+    /// Every `scrollIntoView` so far.
+    public private(set) var scrolls: [(handle: WidgetHandle, anchor: UnitPoint?)] = []
+
+    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) { scrolls.append((handle, anchor)) }
 
     public init(autoFlush: Bool = true) {
         self.autoFlush = autoFlush
