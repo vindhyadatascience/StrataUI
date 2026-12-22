@@ -109,11 +109,44 @@ public struct TepAndroidProject: Equatable, Sendable {
         guard host.os == .macos, runner.run(executable: "swiftly", arguments: ["--version"], environment: [:]).succeeded else {
             return nil
         }
-        let list = runner.run(executable: "swift", arguments: ["sdk", "list"], environment: [:]).stdout
-        let sdks = list.split(whereSeparator: \.isWhitespace).map(String.init)
+        return swiftSDKs(runner: runner).first?.split(separator: "-").dropFirst().first.map(String.init)
+    }
+
+    /// The installed Swift SDKs for Android, newest first.
+    private static func swiftSDKs(runner: any TepCommandRunner) -> [String] {
+        runner.run(executable: "swift", arguments: ["sdk", "list"], environment: [:]).stdout
+            .split(whereSeparator: \.isWhitespace).map(String.init)
             .filter { $0.hasSuffix("_android") && $0.hasPrefix("swift-") }
-        return sdks.max { $0.compare($1, options: .numeric) == .orderedAscending }?
-            .split(separator: "-").dropFirst().first.map(String.init)
+            .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+    }
+
+    /// The Swift runtime libraries for one architecture (`name` is `swift-aarch64` or `swift-x86_64`)
+    /// in the SDK for `toolchain`, else the newest. Swift knows where SwiftPM keeps its SDKs, which
+    /// depends on the system and on `XDG_CONFIG_HOME`.
+    static func swiftRuntimeDirectory(named name: String, toolchain: String?, runner: any TepCommandRunner) -> String? {
+        let sdks = swiftSDKs(runner: runner)
+        let matching = sdks.filter { sdk in toolchain.map { sdk.hasPrefix("swift-\($0)-") } ?? true }
+        for sdk in matching + sdks {
+            let configuration = runner.run(
+                executable: "swift", arguments: ["sdk", "configure", "--show-configuration", sdk], environment: [:]
+            ).stdout
+            for line in configuration.split(whereSeparator: \.isNewline) where line.hasPrefix("swiftResourcesPath: ") {
+                // Of one of the SDK's architectures; the others are next to it.
+                let path = line.dropFirst("swiftResourcesPath: ".count).trimmingCharacters(in: .whitespaces)
+                let folder = URL(fileURLWithPath: path).deletingLastPathComponent().path + "/\(name)/android"
+                if FileManager.default.fileExists(atPath: folder) { return folder }
+            }
+        }
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let config = runner.environmentValue(for: "XDG_CONFIG_HOME").flatMap { $0.isEmpty ? nil : $0 } ?? "\(home)/.config"
+        for root in ["\(home)/Library/org.swift.swiftpm", "\(home)/.swiftpm", "\(config)/swiftpm"].map({ "\($0)/swift-sdks" }) {
+            let bundles = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
+            for bundle in bundles.sorted(by: >) {
+                let folder = "\(root)/\(bundle)/swift-android/swift-resources/usr/lib/\(name)/android"
+                if FileManager.default.fileExists(atPath: folder) { return folder }
+            }
+        }
+        return nil
     }
 
     // MARK: Scaffolding

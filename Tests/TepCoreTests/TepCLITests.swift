@@ -545,6 +545,30 @@ struct TepCLITests {
         #expect(TepAndroidProject.matchingToolchain(host: mac, runner: MockRunner(outputs: [:], files: [], env: [:])) == nil)
     }
 
+    @Test("The Swift runtime for Android is found where Swift says the SDK is, for the toolchain in use")
+    func androidRuntimeDirectory() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-sdks-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        var outputs = ["swift sdk list": TepCommandResult(
+            exitCode: 0, stdout: "swift-6.4.4-RELEASE_android\nswift-6.5-RELEASE_android\n", stderr: ""
+        )]
+        for version in ["6.4.4", "6.5"] {
+            let lib = root.appendingPathComponent("\(version)/usr/lib")
+            try FileManager.default.createDirectory(
+                at: lib.appendingPathComponent("swift-aarch64/android"), withIntermediateDirectories: true
+            )
+            outputs["swift sdk configure --show-configuration swift-\(version)-RELEASE_android"] = TepCommandResult(
+                exitCode: 0, stdout: "sdkRootPath: /x\nswiftResourcesPath: \(lib.path)/swift-armv7\n", stderr: ""
+            )
+        }
+        let runner = MockRunner(outputs: outputs, files: [], env: [:])
+        func find(_ toolchain: String?) -> String? {
+            TepAndroidProject.swiftRuntimeDirectory(named: "swift-aarch64", toolchain: toolchain, runner: runner)
+        }
+        #expect(find("6.4.4")?.hasSuffix("/6.4.4/usr/lib/swift-aarch64/android") == true)
+        #expect(find(nil)?.hasSuffix("/6.5/usr/lib/swift-aarch64/android") == true)
+    }
+
     @Test("A debug build is never packaged as a release one")
     func builtProductConfiguration() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-built-\(UUID().uuidString)")

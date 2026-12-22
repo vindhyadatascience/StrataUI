@@ -1139,12 +1139,6 @@ public enum TepPackager {
         }
 
         let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser.path
-        let sdkSearchRoots = [
-            "\(home)/Library/org.swift.swiftpm/swift-sdks",
-            "\(home)/.swiftpm/swift-sdks",
-        ]
-
         for spec in specs {
             let abi = spec.abiName
             let swiftLibDirName = spec.arch == .arm64 ? "swift-aarch64" : "swift-x86_64"
@@ -1156,14 +1150,9 @@ public enum TepPackager {
                 throw TepPackageError.missingRequiredTool("Compiled \(libName) not found under \(scratch)")
             }
 
-            var swiftRuntimeDir: String?
-            for root in sdkSearchRoots where fm.fileExists(atPath: root) {
-                if let found = findDirectory(endingWith: "swift-android/swift-resources/usr/lib/\(swiftLibDirName)/android", under: root) {
-                    swiftRuntimeDir = found
-                    break
-                }
-            }
-            guard let runtimeDir = swiftRuntimeDir else {
+            guard let runtimeDir = TepAndroidProject.swiftRuntimeDirectory(
+                named: swiftLibDirName, toolchain: options.swiftToolchain, runner: runner
+            ) else {
                 throw TepPackageError.missingRequiredTool("Swift Android runtime directory (\(swiftLibDirName)/android) not found under SwiftPM swift-sdks.")
             }
 
@@ -1372,16 +1361,6 @@ public enum TepPackager {
     }
 
     private static func findFile(endingWith suffix: String, under root: String) -> String? {
-        guard let enumerator = FileManager.default.enumerator(atPath: root) else { return nil }
-        for case let relative as String in enumerator {
-            if relative.hasSuffix(suffix) {
-                return "\(root)/\(relative)"
-            }
-        }
-        return nil
-    }
-
-    private static func findDirectory(endingWith suffix: String, under root: String) -> String? {
         guard let enumerator = FileManager.default.enumerator(atPath: root) else { return nil }
         for case let relative as String in enumerator {
             if relative.hasSuffix(suffix) {
