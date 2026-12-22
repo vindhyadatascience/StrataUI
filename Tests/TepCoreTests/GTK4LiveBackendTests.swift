@@ -2862,12 +2862,14 @@ struct GTK4LiveBackendTests {
             "/usr/bin/demo-app",
             "--skip-intro",
             "myapp://auth/callback?code=123",
+            "com.example.oauth.client:/oauth2redirect?code=456",
             "plain-positional",
             "https://example.com/item"
         ])
         #expect(filtered == [
             "/usr/bin/demo-app",
             "myapp://auth/callback?code=123",
+            "com.example.oauth.client:/oauth2redirect?code=456",
             "https://example.com/item"
         ])
 
