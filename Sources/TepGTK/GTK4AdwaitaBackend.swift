@@ -79,7 +79,8 @@ public enum GTK4StyleRenderer {
     public static func cssRules(
         for properties: WidgetProperties,
         handle: WidgetHandle,
-        kind: WidgetKind? = nil
+        kind: WidgetKind? = nil,
+        textZoomScale: Double = 1.0
     ) -> String {
         var declarations: [String] = []
 
@@ -92,7 +93,11 @@ public enum GTK4StyleRenderer {
                     declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
                 }
             } else {
-                declarations.append("font-size: \(Int(font.pointSize))pt;")
+                if abs(textZoomScale - 1.0) > 0.001 {
+                    declarations.append(String(format: "font-size: %.1fpt;", font.pointSize * textZoomScale))
+                } else {
+                    declarations.append("font-size: \(Int(font.pointSize))pt;")
+                }
                 declarations.append("font-weight: \(cssFontWeight(font.fontWeight));")
             }
             if font.design == .serif {
@@ -619,6 +624,30 @@ public final class GTK4AdwaitaBackend: TepBackend {
     button.tepui-btn-plain { padding: 0; min-width: 0; min-height: 0; }
     """
 
+    /// Generates window-level GTK4 CSS scaling relative typography for text zoom (`Ctrl +`/`-`/`0`).
+    public static func textZoomCSS(scale: Double) -> String {
+        guard abs(scale - 1.0) > 0.001 else { return "" }
+        let percent = Int((scale * 100.0).rounded())
+        return "window, dialog, popover { font-size: \(percent)%; }"
+    }
+
+    /// Maps a continuous desktop text zoom multiplier (`0.7...2.0`) onto SwiftUI's `DynamicTypeSize`.
+    public static func dynamicTypeSize(forZoomScale scale: Double) -> DynamicTypeSize {
+        switch scale {
+        case ..<0.75: return .xSmall
+        case ..<0.85: return .small
+        case ..<0.95: return .medium
+        case ..<1.05: return .large
+        case ..<1.15: return .xLarge
+        case ..<1.25: return .xxLarge
+        case ..<1.35: return .xxxLarge
+        case ..<1.55: return .accessibility1
+        case ..<1.75: return .accessibility2
+        case ..<1.95: return .accessibility3
+        default: return .accessibility4
+        }
+    }
+
     /// Generates GTK4 / libadwaita accent CSS overrides from an Xcode `AccentColor.colorset`.
     public static func accentColorCSS(for accent: TepAssetCatalog.AdaptiveColorSet, isDark: Bool) -> String {
         func linearize(_ c: Double) -> Double {
@@ -647,6 +676,72 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return accentColorCSS(for: accent, isDark: isDark) + "\n" + baseAdwaitaHarmonyCSS
         }
         return baseAdwaitaHarmonyCSS
+    }
+
+    public static let minTextZoomScale: Double = 0.7
+    public static let maxTextZoomScale: Double = 2.0
+    public static let textZoomStep: Double = 0.1
+
+    public private(set) var textZoomScale: Double = 1.0
+    public var onTextZoomChanged: (@MainActor (Double, DynamicTypeSize) -> Void)?
+
+    public func setTextZoomScale(_ scale: Double) {
+        let clamped = min(Self.maxTextZoomScale, max(Self.minTextZoomScale, scale))
+        let quantized = (clamped * 10.0).rounded() / 10.0
+        guard abs(quantized - textZoomScale) > 0.001 else { return }
+        textZoomScale = quantized
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        if isLiveDisplayActive {
+            for (handle, desc) in liveWidgets {
+                if let font = desc.properties.font, font.style == nil,
+                   let ptr = nativePointers[handle] {
+                    let cssClass = GTK4StyleRenderer.cssClass(for: handle)
+                    let cssRules = GTK4StyleRenderer.cssRules(
+                        for: desc.properties,
+                        handle: handle,
+                        kind: desc.kind,
+                        textZoomScale: textZoomScale
+                    )
+                    updateWidgetSharedCSS(ptr: ptr, handle: handle, cssClass: cssClass, cssRules: cssRules)
+                }
+            }
+            markSharedCSSDirty()
+        }
+        #endif
+        onTextZoomChanged?(textZoomScale, Self.dynamicTypeSize(forZoomScale: textZoomScale))
+    }
+
+    public func zoomIn() {
+        setTextZoomScale(textZoomScale + Self.textZoomStep)
+    }
+
+    public func zoomOut() {
+        setTextZoomScale(textZoomScale - Self.textZoomStep)
+    }
+
+    public func resetZoom() {
+        setTextZoomScale(1.0)
+    }
+
+    /// Handles standard desktop text-zoom shortcuts (`Ctrl +`/`=`, `Ctrl -`, `Ctrl 0`, plus keypad variants).
+    @discardableResult
+    public func handleWindowZoomKeyPress(keyval: UInt32, state: UInt32) -> Bool {
+        let ctrlPressed = (state & 0x4) != 0
+        let altPressed = (state & 0x8) != 0
+        guard ctrlPressed && !altPressed else { return false }
+        switch keyval {
+        case 0x002b, 0x003d, 0xffab: // +, =, KP_Add
+            zoomIn()
+            return true
+        case 0x002d, 0x005f, 0xffad: // -, _, KP_Subtract
+            zoomOut()
+            return true
+        case 0x0030, 0xffb0: // 0, KP_0
+            resetZoom()
+            return true
+        default:
+            return false
+        }
     }
 
     private var nextID: UInt64 = 1
@@ -5084,7 +5179,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
 
         let cssClass = GTK4StyleRenderer.cssClass(for: handle)
-        let cssRules = GTK4StyleRenderer.cssRules(for: effectiveProps, handle: handle, kind: descriptor.kind)
+        let cssRules = GTK4StyleRenderer.cssRules(
+            for: effectiveProps,
+            handle: handle,
+            kind: descriptor.kind,
+            textZoomScale: textZoomScale
+        )
         updateWidgetSharedCSS(ptr: ptr, handle: handle, cssClass: cssClass, cssRules: cssRules)
         let shouldClipOverflow = (
             (props.cornerRadius ?? 0) > 0 || props.shapeKind == "circle" || props.shapeKind == "capsule"
@@ -5241,7 +5341,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
         sharedCSSDirty = false
         guard let provider = sharedCSSProvider else { return }
         let isDark = tepui_is_dark_mode() != 0
-        let baseCSS = Self.effectiveBaseCSS(isDark: isDark)
+        var baseCSS = Self.effectiveBaseCSS(isDark: isDark)
+        let zoomCSS = Self.textZoomCSS(scale: textZoomScale)
+        if !zoomCSS.isEmpty {
+            baseCSS += "\n" + zoomCSS
+        }
         if widgetCSSRules.isEmpty {
             baseCSS.withCString { tepui_shared_css_provider_update(provider, $0) }
             return

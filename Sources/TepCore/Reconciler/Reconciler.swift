@@ -47,6 +47,18 @@ public final class Reconciler {
         }
     }
 
+    /// Dynamically updates `@Environment(\.dynamicTypeSize)` when the host adjusts text zoom,
+    /// re-reconciling the live tree in place without losing `@State`.
+    public func setDynamicTypeSize(_ size: DynamicTypeSize) {
+        guard rootEnvironment.dynamicTypeSize != size else { return }
+        rootEnvironment.dynamicTypeSize = size
+        if let rootNode {
+            rootNode.environment = rootEnvironment
+            rootNode.markDirty()
+            flushIfNeeded()
+        }
+    }
+
     /// Dynamically updates `@Environment(\.horizontalSizeClass)` and
     /// `@Environment(\.verticalSizeClass)` when the host window resizes or rotates,
     /// re-reconciling the live tree in place without losing `@State`.
