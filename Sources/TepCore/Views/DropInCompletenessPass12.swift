@@ -378,10 +378,8 @@ public enum AccessibilityAdjustmentDirection: Equatable, Hashable, Sendable {
 }
 
 public extension View {
-    func accessibilityAdjustableAction(_ handler: @escaping @MainActor (AccessibilityAdjustmentDirection) -> Void) -> Self {
-        _ = handler
-        _hasNoEffectYet()
-        return self
+    func accessibilityAdjustableAction(_ handler: @escaping @MainActor (AccessibilityAdjustmentDirection) -> Void) -> ModifierView<Self> {
+        _accessibilityAction(.adjustable, name: "") { handler($0 ? .increment : .decrement) }
     }
 }
 

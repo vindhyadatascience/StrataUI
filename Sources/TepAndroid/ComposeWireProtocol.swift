@@ -207,6 +207,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let hidesSeparatorBelow: Bool?
     public let accessibilityTraits: [String]?
     public let accessibilityChildren: String?
+    /// The kind of each action, or its name after "named:".
+    public let accessibilityActions: [String]?
     public let allowsHitTesting: Bool?
     public let isClipped: Bool?
     public let autocorrectionDisabled: Bool?
@@ -409,6 +411,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
             [("header", .isHeader), ("button", .isButton), ("image", .isImage), ("selected", .isSelected)]
                 .filter { (_, trait: AccessibilityTraits) in traits.contains(trait) }.map(\.0)
         }
+        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named ? "named:\($0.name)" : $0.kind.rawValue }
         self.accessibilityChildren = p.accessibilityChildren?.rawValue
         self.allowsHitTesting = p.allowsHitTesting
         self.isClipped = p.isClipped
@@ -542,6 +545,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case magnification
         case sizeChanged
         case positionChanged
+        case accessibilityAction
     }
 
     public let type: EventType
@@ -685,6 +689,10 @@ public extension ComposeBackend {
                     scale: event.scale ?? event.doubleValue ?? 1.0
                 )
             )
+        case .accessibilityAction:
+            if let index = event.intValue {
+                dispatchAccessibilityAction(handle: handle, index: index, increments: event.boolValue ?? false)
+            }
         case .positionChanged:
             if let x = event.x, let y = event.y { dispatchPositionChange(handle: handle, origin: CGPoint(x: x, y: y)) }
         case .sizeChanged:

@@ -137,6 +137,17 @@ public final class MockBackend: DesktopBackend {
 
     public var reportsPositions = false
 
+    private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
+
+    public func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {
+        accessibilityHandlers[handle] = handler
+    }
+
+    /// Runs one of the widget's `accessibilityActions`, as a screen reader would.
+    public func performAccessibilityAction(_ handle: WidgetHandle, at index: Int, increments: Bool = false) {
+        accessibilityHandlers[handle]?(index, increments)
+    }
+
     public func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {
         positionHandlers[handle] = handler
     }

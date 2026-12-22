@@ -1,4 +1,5 @@
 import Testing
+@testable import TepAndroid
 @testable import TepCore
 
 @Suite("Row separators, accessibility elements, truncation and detents") @MainActor
@@ -83,5 +84,51 @@ struct RowAndAccessibilityModifierTests {
         #expect(try latest() == SensoryFeedbackRequest(kind: .success, number: 1))
         model.count = 4
         #expect(try latest()?.number == 2)
+    }
+}
+
+private struct ActionRow: View {
+    @State private var count = 1
+    var body: some View {
+        Text("count \(count)")
+            .accessibilityAction(named: "Double") { count *= 2 }
+            .accessibilityAdjustableAction { count += $0 == .increment ? 1 : -1 }
+            .accessibilityAction(.escape) { count = 0 }
+    }
+}
+
+@Suite("Screen reader actions") @MainActor
+struct AccessibilityActionTests {
+    @Test("Actions run with the view's current state")
+    func actions() throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ActionRow())
+        let text = try #require(backend.findFirst(kind: .text)).handle
+        let kinds = backend.widgets[text]?.descriptor.properties.accessibilityActions?.map(\.kind)
+        #expect(kinds == [.named, .adjustable, .escape])
+        func perform(_ index: Int, _ increments: Bool = false) -> String? {
+            backend.performAccessibilityAction(text, at: index, increments: increments)
+            reconciler.flushIfNeeded()
+            return backend.widgets[text]?.descriptor.properties.text
+        }
+        #expect(perform(0) == "count 2")
+        #expect(perform(0) == "count 4")
+        #expect(perform(1, true) == "count 5")
+        #expect(perform(1) == "count 4")
+        #expect(perform(2) == "count 0")
+    }
+
+    @Test("Android hears them by place")
+    func android() throws {
+        let backend = ComposeBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ActionRow())
+        let batch = try #require(String(data: backend.drainEncodedBatchJSON(), encoding: .utf8))
+        #expect(batch.contains(#""accessibilityActions":["named:Double","adjustable","escape"]"#))
+        let root = try #require(backend.currentRoot)
+        try backend.applyInboundEventJSON(Data(#"{"type":"accessibilityAction","handle":\#(root.rawValue),"intValue":1,"boolValue":true}"#.utf8))
+        reconciler.flushIfNeeded()
+        #expect(try #require(String(data: backend.drainEncodedBatchJSON(), encoding: .utf8)).contains("count 2"))
     }
 }

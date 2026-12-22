@@ -121,6 +121,12 @@ class TepComposeConformanceTest {
         val positions = mutableMapOf<Long, Pair<Double, Double>>()
         val clickPlaces = mutableListOf<Triple<Long, Double, Double>>()
         val drags = mutableListOf<Pair<String, List<Double>>>()
+        val accessibilityActions = mutableListOf<Pair<Int, Boolean>>()
+
+        override fun onAccessibilityAction(handle: Long, index: Int, increments: Boolean) {
+            accessibilityActions += index to increments
+        }
+
         val hoverPlaces = mutableListOf<Pair<Double, Double>>()
 
         override fun onHoverAt(handle: Long, xDp: Double, yDp: Double) {
@@ -1967,5 +1973,22 @@ class TepComposeConformanceTest {
         val (first, last) = bridge.hoverPlaces.first() to bridge.hoverPlaces.last()
         assertEquals(first.first + 5, last.first, 0.01)
         assertEquals(first.second, last.second, 0.01)
+    }
+
+    @Test
+    fun screenReadersGetTheActions() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Row", "accessibilityActions": ["named:Delete", "default", "adjustable", "escape"] } }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val row = composeRule.onNodeWithText("Row")
+        val actions = row.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+        assertEquals(listOf("Delete"), actions.map { it.label })
+        composeRule.runOnIdle { actions.single().action() }
+        row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(1f) }
+        row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(0f) }
+        row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss)
+        assertEquals(listOf(0 to false, 1 to false, 2 to true, 2 to false, 3 to false), bridge.accessibilityActions)
     }
 }

@@ -3438,10 +3438,9 @@ public extension View {
     nonisolated func accessibilityAction(
         _ actionKind: AccessibilityActionKind = .default,
         _ handler: @escaping @MainActor @Sendable () -> Void
-    ) -> Self {
-        _ = (actionKind, handler)
-        _hasNoEffectYet()
-        return self
+    ) -> ModifierView<Self> {
+        let kind = AccessibilityActionEntry.Kind(rawValue: actionKind.name)
+        return _accessibilityAction(kind ?? .named, name: kind == nil ? actionKind.name : "") { _ in handler() }
     }
 
     nonisolated func symbolEffect<U: Equatable>(

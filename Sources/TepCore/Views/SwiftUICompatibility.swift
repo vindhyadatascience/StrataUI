@@ -1423,22 +1423,30 @@ public extension View {
         return ModifierView(content: self) { $0.listRowBackground = color }
     }
 
-    func accessibilityAction(named name: String, _ handler: @escaping @MainActor () -> Void) -> Self {
-        _ = (name, handler)
-        _hasNoEffectYet()
-        return self
+    /// A screen reader offers the action by name. On Android; GTK has no such actions.
+    func accessibilityAction(named name: String, _ handler: @escaping @MainActor () -> Void) -> ModifierView<Self> {
+        _accessibilityAction(.named, name: name) { _ in handler() }
     }
 
-    func accessibilityAction(named name: Text, _ handler: @escaping @MainActor () -> Void) -> Self {
-        _ = (name, handler)
-        _hasNoEffectYet()
-        return self
+    func accessibilityAction(named name: Text, _ handler: @escaping @MainActor () -> Void) -> ModifierView<Self> {
+        _accessibilityAction(.named, name: name.content) { _ in handler() }
     }
 
-    func accessibilityAction(_ handler: @escaping @MainActor () -> Void) -> Self {
-        _ = handler
+    func accessibilityAction(_ handler: @escaping @MainActor () -> Void) -> ModifierView<Self> {
+        _accessibilityAction(.default, name: "") { _ in handler() }
+    }
+
+    nonisolated internal func _accessibilityAction(
+        _ kind: AccessibilityActionEntry.Kind, name: String, _ handler: @escaping @MainActor (Bool) -> Void
+    ) -> ModifierView<Self> {
+        #if !os(Android)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) {
+            // Modifiers apply outermost first; the innermost action comes first in the list.
+            $0.accessibilityActions = [AccessibilityActionEntry(kind: kind, name: name, handler: handler)]
+                + ($0.accessibilityActions ?? [])
+        }
     }
 
     /// How large the buttons inside are. Other controls keep their size.

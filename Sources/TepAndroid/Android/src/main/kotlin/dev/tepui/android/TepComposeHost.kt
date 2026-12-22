@@ -126,6 +126,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -400,6 +406,7 @@ private fun TepRenderNode(
         transitionProgress = transitionProgress.value,
         skipBoxShadow = usesTextGlyphShadow,
         skipOffset = skipOffset,
+        onAccessibilityAction = { action, increments -> bridge.onAccessibilityAction(handle, action, increments) },
     )
     baseModifier = baseModifier.tepScrollTarget(node, store)
     if (node.reportsPosition) {
@@ -3932,6 +3939,7 @@ private fun Modifier.applyTepWidgetModifiers(
     transitionProgress: Float = 1f,
     skipBoxShadow: Boolean = false,
     skipOffset: Boolean = false,
+    onAccessibilityAction: (Int, Boolean) -> Unit = { _, _ -> },
 ): Modifier = with(node) {
     var mod: Modifier = this@applyTepWidgetModifiers
     // Apply layout/view offset BEFORE size, clip, background, border, and clickable so the
@@ -4033,10 +4041,31 @@ private fun Modifier.applyTepWidgetModifiers(
     fun applySemantics(m: Modifier): Modifier = when {
         accessibilityHidden -> m.clearAndSetSemantics {}
         accessibilityLabel != null || accessibilityHint != null || accessibilityValue != null || accessibilityIdentifier != null ||
-            accessibilityTraits.isNotEmpty() || accessibilityChildren == "combine" -> {
+            accessibilityTraits.isNotEmpty() || accessibilityChildren == "combine" || accessibilityActions.isNotEmpty() -> {
             val describe: SemanticsPropertyReceiver.() -> Unit = {
                 accessibilityLabel?.let { contentDescription = it }
-                accessibilityHint?.let { hint -> onClick(label = hint, action = null) }
+                val defaultAction = accessibilityActions.indexOf("default")
+                if (defaultAction >= 0) {
+                    onClick(label = accessibilityHint) { onAccessibilityAction(defaultAction, false); true }
+                } else {
+                    accessibilityHint?.let { hint -> onClick(label = hint, action = null) }
+                }
+                val escape = accessibilityActions.indexOf("escape")
+                if (escape >= 0) dismiss { onAccessibilityAction(escape, false); true }
+                val named = accessibilityActions.withIndex().filter { it.value.startsWith("named:") }
+                if (named.isNotEmpty()) {
+                    customActions = named.map { (index, name) ->
+                        CustomAccessibilityAction(name.removePrefix("named:")) { onAccessibilityAction(index, false); true }
+                    }
+                }
+                val adjustable = accessibilityActions.indexOf("adjustable")
+                if (adjustable >= 0) {
+                    // TalkBack offers a range as adjustable, and asks for a value above or below it.
+                    progressBarRangeInfo = ProgressBarRangeInfo(0.5f, 0f..1f, steps = 1)
+                    // Without a value it would read the made-up range as "50 percent".
+                    if (accessibilityValue == null) stateDescription = ""
+                    setProgress { target -> onAccessibilityAction(adjustable, target > 0.5f); true }
+                }
                 accessibilityValue?.let { stateDescription = it }
                 accessibilityIdentifier?.let { testTag = it }
                 if ("header" in accessibilityTraits) heading()

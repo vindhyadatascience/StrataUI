@@ -202,6 +202,7 @@ data class TepWidgetNode(
     val hidesSeparatorBelow: Boolean = false,
     val accessibilityTraits: Set<String> = emptySet(),
     val accessibilityChildren: String? = null,
+    val accessibilityActions: List<String> = emptyList(),
     val allowsHitTesting: Boolean = true,
     val isClipped: Boolean = false,
     val isMultiline: Boolean = false,
@@ -548,6 +549,8 @@ class TepStore {
             hidesSeparatorBelow = obj.optBoolean("hidesSeparatorBelow", false),
             accessibilityTraits = obj.optJSONArray("accessibilityTraits")
                 ?.let { a -> (0 until a.length()).map(a::getString).toSet() } ?: emptySet(),
+            accessibilityActions = obj.optJSONArray("accessibilityActions")
+                ?.let { names -> List(names.length()) { names.getString(it) } } ?: emptyList(),
             accessibilityChildren = obj.optStringOrNull("accessibilityChildren"),
             allowsHitTesting = obj.optBoolean("allowsHitTesting", true),
             isClipped = obj.optBoolean("isClipped", false),

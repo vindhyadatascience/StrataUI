@@ -570,6 +570,7 @@ public final class Reconciler {
     ) -> WidgetHandle {
         var descriptor = descriptor
         node.environment.inheritedStyles.apply(to: &descriptor)
+        let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
@@ -598,6 +599,14 @@ public final class Reconciler {
         backend.setDropReceived(batching(dropReceived), for: handle)
         backend.setGestureEvent(batching(gestureEvent), for: handle)
         backend.setGeometryChanged(geometryChanged, for: handle)
+        if let actions = descriptor.properties.accessibilityActions {
+            backend.setAccessibilityAction({ [weak self] index, increments in
+                guard actions.indices.contains(index) else { return }
+                self?.batched { actions[index].handler(increments) }
+            }, for: handle)
+        } else if hadActions {
+            backend.setAccessibilityAction(nil, for: handle)
+        }
         if let sources = descriptor.properties.positionSources {
             backend.setPositionChanged({ origin in sources.forEach { $0.update(origin) } }, for: handle)
         } else if hadPosition {
@@ -793,6 +802,7 @@ public struct ModifierContext {
     public var hidesSeparatorBelow: Bool?
     public var accessibilityTraits: AccessibilityTraits?
     public var accessibilityChildren: AccessibilityChildBehavior?
+    public var accessibilityActions: [AccessibilityActionEntry]?
     public var matchedGeometryID: String?
 
     public init() {}
@@ -904,6 +914,7 @@ public struct ModifierContext {
         if let hidesSeparatorAbove { properties.hidesSeparatorAbove = hidesSeparatorAbove }
         if let hidesSeparatorBelow { properties.hidesSeparatorBelow = hidesSeparatorBelow }
         if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
+        if let accessibilityActions { properties.accessibilityActions = accessibilityActions }
         if let accessibilityChildren { properties.accessibilityChildren = accessibilityChildren }
         if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
     }

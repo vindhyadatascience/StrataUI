@@ -114,6 +114,7 @@ public final class ComposeBackend: TepBackend {
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
+    private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
     private var isApplyingEvents = false
     private var deferredFlushes: [@MainActor () -> Void] = []
 
@@ -149,6 +150,7 @@ public final class ComposeBackend: TepBackend {
         gestureHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
+        accessibilityHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
     }
 
@@ -322,6 +324,14 @@ public final class ComposeBackend: TepBackend {
 
     public func dispatchGestureEvent(handle: WidgetHandle, event: GestureEvent) {
         gestureHandlers[handle]?(event)
+    }
+
+    public func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {
+        accessibilityHandlers[handle] = handler
+    }
+
+    public func dispatchAccessibilityAction(handle: WidgetHandle, index: Int, increments: Bool) {
+        accessibilityHandlers[handle]?(index, increments)
     }
 
     public func dispatchPositionChange(handle: WidgetHandle, origin: CGPoint) {

@@ -21,6 +21,7 @@ interface TepEventBridge {
     fun onDropAt(handle: Long, items: List<String>, xDp: Double, yDp: Double) = onDrop(handle, items)
     fun onHoverChanged(handle: Long, isHovering: Boolean) {}
     fun onHoverAt(handle: Long, xDp: Double, yDp: Double) {}
+    fun onAccessibilityAction(handle: Long, index: Int, increments: Boolean = false) {}
     fun onLongPress(handle: Long) {}
     fun onKeyPress(handle: Long, key: String, modifiers: Int = 0) {}
     fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {}
@@ -303,6 +304,13 @@ class TepJniBridge(
         val arr = JSONArray()
         items.forEach { arr.put(it) }
         sendEvent(JSONObject().put("type", "drop").put("handle", handle).put("textValues", arr))
+    }
+
+    override fun onAccessibilityAction(handle: Long, index: Int, increments: Boolean) {
+        sendEvent(
+            JSONObject().put("type", "accessibilityAction").put("handle", handle)
+                .put("intValue", index).put("boolValue", increments),
+        )
     }
 
     override fun onHoverAt(handle: Long, xDp: Double, yDp: Double) {

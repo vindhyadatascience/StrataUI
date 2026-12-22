@@ -307,6 +307,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var hidesSeparatorBelow: Bool?
         public var accessibilityTraits: AccessibilityTraits?
         public var accessibilityChildren: AccessibilityChildBehavior?
+        public var accessibilityActions: [AccessibilityActionEntry]?
         /// `.listRowInsets`: the space around a List row's content, instead of the host's own.
         public var listRowInsets: EdgeInsets?
         /// The `NavigationSplitView` columns sent as children, in order, joined with "+":
@@ -480,6 +481,9 @@ public protocol DesktopBackend: AnyObject {
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle)
     /// The host reports where a widget with `positionSources` is in its window, when that changes.
     func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle)
+    /// A screen reader ran the action at this place in `accessibilityActions`. The flag is for
+    /// `.adjustable`: whether to increment.
+    func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle)
     /// The host reports the rows a `lazyRows` placeholder's `ForEach` should have built.
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle)
 
@@ -513,6 +517,7 @@ public extension DesktopBackend {
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {}
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {}
     func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {}
+    func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {}
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {}
 }
 
@@ -564,6 +569,22 @@ public enum DefaultMetricEstimator {
         default:
             return proposal.replacingUnspecifiedDimensions(by: LayoutSize(width: 0, height: 0))
         }
+    }
+}
+
+/// `.accessibilityAction` or `.accessibilityAdjustableAction`. Equal if the host shows it the same
+/// way: the reconciler gives the host the newest handler at every update.
+public struct AccessibilityActionEntry: Hashable, @unchecked Sendable {
+    public enum Kind: String, Hashable, Sendable { case `default`, escape, magicTap, named, adjustable }
+
+    public let kind: Kind
+    public let name: String
+    let handler: @MainActor (Bool) -> Void
+
+    public static func == (a: Self, b: Self) -> Bool { a.kind == b.kind && a.name == b.name }
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(kind)
+        hasher.combine(name)
     }
 }
 
