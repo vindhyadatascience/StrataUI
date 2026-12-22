@@ -284,6 +284,8 @@ struct WindowAndSplitViewShimTests {
 
         // Verify WinUI multi-window session registry queues open & dismiss commands
         TepWinUISessionRegistry.shared.installMultiWindowHooks()
+        // Other tests, such as those that copy text, leave commands in the same queue.
+        while TepWinUISessionRegistry.shared.popWindowCommandJSON() != nil {}
         let okOpen = TepPlatformWindowManager.shared.openWindow(
             TepWindowOpenRequest(id: "aux-1", title: "Aux", kind: "window", defaultWidth: 500, defaultHeight: 400) {
                 AnyView(Text("Secondary WinUI Window"))
