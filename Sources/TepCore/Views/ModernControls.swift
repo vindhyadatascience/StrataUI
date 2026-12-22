@@ -240,12 +240,21 @@ public struct LazyVGrid<Content: View>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .lazyVGrid, properties: props)
         )
+        var childEnv = environment
+        if columns.count > 1 {
+            let colSpacing = spacing ?? 8
+            let availW = Double(modifiers.frame?.width ?? modifiers.frame?.maxWidth ?? environment.viewportSize.width)
+            if availW.isFinite && availW > 0 {
+                let perCol = max(1, (availW - colSpacing * Double(columns.count - 1)) / Double(columns.count))
+                childEnv.viewportSize.width = CGFloat(perCol)
+            }
+        }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,
             existing: node.childrenByIdentity[childID],
             identity: childID,
-            environment: environment,
+            environment: childEnv,
             modifiers: ModifierContext(),
             parent: node
         )

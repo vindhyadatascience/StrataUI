@@ -1228,12 +1228,19 @@ public struct GeometryReader<Content: View>: _BuiltinView {
                 node.markDirty()
             }
         )
+        var childEnv = environment
+        if width > 1 && (laidOut != nil || modifiers.frame?.width != nil) {
+            childEnv.viewportSize.width = CGFloat(width)
+        }
+        if height > 1 && (laidOut != nil || modifiers.frame?.height != nil) {
+            childEnv.viewportSize.height = CGFloat(height)
+        }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: reconciler.tracked(node) { content(proxy) },
             existing: node.childrenByIdentity[childID],
             identity: childID,
-            environment: environment,
+            environment: childEnv,
             modifiers: ModifierContext(),
             parent: node
         )
