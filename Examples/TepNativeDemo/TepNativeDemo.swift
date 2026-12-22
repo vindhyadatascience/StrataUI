@@ -2629,7 +2629,7 @@ public struct TepScrollToDemoView: View {
                 }
             }
             .padding(12)
-            .onAppear { proxy.scrollTo("line-60", anchor: .top) }
+            .onAppear { proxy.scrollTo("line-45", anchor: .top) }
         }
     }
 }

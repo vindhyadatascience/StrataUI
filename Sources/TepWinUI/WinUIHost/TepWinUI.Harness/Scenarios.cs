@@ -1850,9 +1850,9 @@ public static class Scenarios
             ctx.Expect(PlaceOf(label) is { } place && right(place), $"{id}: '{label}' is in the wrong place ({PlaceOf(label)?.ToString() ?? "not built"})");
         static bool Visible((double Top, double Bottom, double Height) p) => p.Top >= -1 && p.Bottom <= p.Height + 1;
 
-        // scroll.appear: a scroll asked for before the first layout.
+        // scroll.appear: a scroll asked for before the first layout. Enough lines follow for it to reach the top.
         await Task.Delay(300);
-        ExpectPlace("scroll.appear", "Line 60", p => Math.Abs(p.Top) < 6);
+        ExpectPlace("scroll.appear", "Line 45", p => Math.Abs(p.Top) < 6);
         // scroll.lazy: a row not built yet goes to its anchor, and stays as rows around it are built.
         await ctx.InvokeButtonAsync("Row 600 to the top");
         await Task.Delay(500);
