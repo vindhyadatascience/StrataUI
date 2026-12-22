@@ -55,6 +55,10 @@ final class NavigationCoordinator {
     var externalAppend: (@MainActor (ObjectIdentifier, AnyHashable) -> Bool)?
     var externalPop: (@MainActor () -> Void)?
 
+    /// The pushed pages that are mounted, and the pages (by node) that others cover.
+    var pageDepths: [ViewIdentity: Int] = [:]
+    var coveredPages: Set<UInt64> = []
+
     /// Invalidates the owning `NavigationStack` node when internal stack state changes.
     var onStackChanged: (@MainActor () -> Void)?
 
@@ -282,52 +286,146 @@ public struct NavigationStack<Root: View>: _BuiltinView {
             action: backAction
         )
 
-        if currentDepth == 0 {
-            let rootID = node.identity.appending(.slot(0))
-            let rootNode = reconciler.reconcile(
-                view: root,
-                existing: node.childrenByIdentity[rootID],
-                identity: rootID,
-                environment: navEnv,
-                modifiers: ModifierContext(),
-                parent: node
-            )
-            reconciler.attachChildren([rootNode], to: node)
-        } else {
-            // If mounted initially with a non-empty path before root reconciled,
-            // reconcile root once to register `.navigationDestination(for:)` factories.
-            if !coordinator.canResolveTop() {
-                let rootID = node.identity.appending(.slot(0))
-                let tempRoot = reconciler.reconcile(
-                    view: root,
-                    existing: node.childrenByIdentity[rootID],
-                    identity: rootID,
-                    environment: navEnv,
-                    modifiers: ModifierContext(),
-                    parent: node
-                )
-                reconciler.replaceChildren(of: node, with: [tempRoot])
-            }
+        _NavigationPages.reconcile(
+            root: root, coordinator: coordinator, into: node, reconciler: reconciler, environment: navEnv
+        ) { $0 }
+        reconciler.syncNativeChildren(of: node)
+    }
+}
 
-            if let resolved = coordinator.resolveTopDestination() {
-                var destEnv = navEnv
-                destEnv.dismiss = DismissAction {
-                    coordinator.pop()
-                }
-                let destID = node.identity.appending(.explicit(resolved.identityKey))
-                let destNode = reconciler.reconcile(
-                    view: resolved.view,
-                    existing: node.childrenByIdentity[destID],
-                    identity: destID,
-                    environment: destEnv,
-                    modifiers: ModifierContext(),
-                    parent: node
-                )
-                reconciler.attachChildren([destNode], to: node)
-            } else {
-                reconciler.attachChildren([], to: node)
-            }
+/// The pages of a navigation stack: its root and what was pushed. Only the top one is shown and
+/// updated; the ones under it stay mounted, so their state is there when they show again. As in
+/// SwiftUI they disappear and appear: `.onDisappear` runs and `.task` is cancelled when a page is
+/// covered, and `.onAppear` and `.task` run again when it is not.
+@MainActor
+enum _NavigationPages {
+    static func reconcile<Root: View>(
+        root: Root,
+        coordinator: NavigationCoordinator,
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        wrapPushed: (AnyView) -> AnyView
+    ) {
+        let depth = coordinator.depth
+        let rootID = node.identity.appending(.slot(0))
+
+        func page<V: View>(_ view: V, _ identity: ViewIdentity, _ environment: EnvironmentValues) -> ViewNode {
+            let existing = node.childrenByIdentity[identity]
+            if let existing, coordinator.coveredPages.remove(existing.nodeID) != nil { uncover(existing) }
+            return reconciler.reconcile(
+                view: view, existing: existing, identity: identity,
+                environment: environment, modifiers: ModifierContext(), parent: node
+            )
         }
+
+        guard depth > 0 else {
+            let rootNode = page(root, rootID, environment)
+            coordinator.pageDepths = [:]
+            node.presentedChildren = nil
+            reconciler.replaceChildren(of: node, with: [rootNode])
+            return
+        }
+
+        // The root registers its `.navigationDestination(for:)` factories, also when the path
+        // starts with pages on it.
+        if node.childrenByIdentity[rootID] == nil || !coordinator.canResolveTop() {
+            let rootNode = page(root, rootID, environment)
+            if node.childrenByIdentity[rootID] == nil { reconciler.replaceChildren(of: node, with: node.children + [rootNode]) }
+        }
+        var pages = node.children.filter { $0.identity == rootID || coordinator.pageDepths[$0.identity].map { $0 < depth } == true }
+        for covered in pages where coordinator.coveredPages.insert(covered.nodeID).inserted { cover(covered) }
+
+        if let resolved = coordinator.resolveTopDestination() {
+            var pageEnvironment = environment
+            pageEnvironment.dismiss = DismissAction { coordinator.pop() }
+            let identity = node.identity.appending(.explicit(resolved.identityKey))
+            let top = page(wrapPushed(resolved.view), identity, pageEnvironment)
+            coordinator.pageDepths = coordinator.pageDepths.filter { $0.value < depth }
+            coordinator.pageDepths[identity] = depth
+            pages.append(top)
+            node.presentedChildren = [top]
+        } else {
+            node.presentedChildren = []
+        }
+        reconciler.replaceChildren(of: node, with: pages)
+    }
+
+    private static func cover(_ node: ViewNode) {
+        for child in node.children { cover(child) }
+        if node.lastTaskIDEquals != nil {
+            node.activeTask?.cancel()
+            node.activeTask = nil
+        }
+        if let onDisappear = node.onDisappear {
+            node.onDisappear = nil // set again when the page is next updated
+            onDisappear()
+        }
+    }
+
+    private static func uncover(_ node: ViewNode) {
+        for child in node.children { uncover(child) }
+        node.hasAppeared = false
+        if node.lastTaskIDEquals != nil {
+            node.lastTaskID = nil
+            node.lastTaskIDEquals = nil
+        }
+    }
+}
+
+/// The detail column of a `NavigationSplitView`: links in it push onto the column, as if it were
+/// in a `NavigationStack`. A pushed page has a stack's title row and Back button; the column's
+/// own content is shown as it is.
+struct _ColumnNavigation<Content: View>: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    let content: Content
+    let coordinator: NavigationCoordinator
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        coordinator.onStackChanged = { [weak node] in node?.markDirty() }
+        var columnEnvironment = environment
+        columnEnvironment.navigationCoordinator = coordinator
+        columnEnvironment.columnSelectionChanged = nil
+        _NavigationPages.reconcile(
+            root: content, coordinator: coordinator, into: node, reconciler: reconciler, environment: columnEnvironment
+        ) { [coordinator] page in
+            AnyView(_PushedPage(content: page, depth: coordinator.depth) { coordinator.pop() })
+        }
+    }
+}
+
+private struct _PushedPage: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    let content: AnyView
+    let depth: Int
+    let pop: @MainActor () -> Void
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.canGoBack = true
+        props.navigationDepth = depth
+        modifiers.applying(to: &props, environment: environment)
+        _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .navigationStack, properties: props), action: pop)
+        let childID = node.identity.appending(.slot(0))
+        let child = reconciler.reconcile(
+            view: content, existing: node.childrenByIdentity[childID], identity: childID,
+            environment: environment, modifiers: ModifierContext(), parent: node
+        )
+        reconciler.attachChildren([child], to: node)
     }
 }
 
