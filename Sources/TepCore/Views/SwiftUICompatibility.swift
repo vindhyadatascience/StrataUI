@@ -1377,8 +1377,11 @@ public extension View {
     }
 
     func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> ModifierView<Self> {
-        _ = (regions, edges)
-        return ModifierView(content: self) { $0.ignoresSafeArea = true }
+        let reachesTop = edges.contains(.top) && regions.contains(.container)
+        return ModifierView(content: self) {
+            $0.ignoresSafeArea = true
+            if reachesTop { $0.ignoresTopSafeArea = true }
+        }
     }
 
     func navigationSplitViewColumnWidth(_ width: CGFloat) -> ModifierView<Self> {
@@ -3267,12 +3270,15 @@ public extension View {
         _toolbarVisibility(visibility, for: bars)
     }
 
-    /// Hides or shows the bar of the navigation stack this is in. Desktop windows keep theirs, which
-    /// has the window's buttons; other bars cannot be hidden yet.
+    /// Hides or shows the bar of the navigation stack this is in. `.hidden` for `.windowToolbar` hides
+    /// the window's title bar (WinUI). Other desktop windows keep theirs, which has the window's
+    /// buttons; other bars cannot be hidden yet.
     nonisolated internal func _toolbarVisibility(_ visibility: Visibility, for bars: [ToolbarPlacement]) -> ModifierView<Self> {
         let isNavigationBar = bars.isEmpty || bars.contains(.automatic) || bars.contains(.navigationBar)
-        if !isNavigationBar { _hasNoEffectYet("toolbarVisibility") }
+        let hidesWindowToolbar = visibility == .hidden && bars.contains(.windowToolbar)
+        if !isNavigationBar && !hidesWindowToolbar { _hasNoEffectYet("toolbarVisibility") }
         return ModifierView(content: self) {
+            if hidesWindowToolbar { $0.hidesWindowToolbar = true }
             if isNavigationBar, visibility != .automatic { $0.navigationBarHidden = visibility == .hidden }
         }
     }

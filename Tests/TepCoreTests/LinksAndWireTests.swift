@@ -76,6 +76,13 @@ struct LinksAndWireTests {
         #expect(batch.mutations.map(\.op) == ["openURL", "copyText", "copyText"])
         #expect(batch.mutations.map(\.text) == ["https://a.example", "one", "two"])
         #expect(registry.session(id: second)?.backend.hasPendingMutations == false)
+
+        // An app that opens links itself gets them instead of the system.
+        tepui_android_set_open_url_callback({ _, _ in }, nil)
+        defer { tepui_android_set_open_url_callback(nil, nil) }
+        let own = try #require(registry.dispatchEventJSON(
+            sessionID: first, eventJSON: #"{"type":"click","handle":\#(button.rawValue)}"#))
+        #expect(try JSONDecoder().decode(WireMutationBatch.self, from: Data(own.utf8)).mutations.map(\.op) == ["copyText", "copyText"])
     }
 
     @Test("Android: text copied in other apps can be pasted")

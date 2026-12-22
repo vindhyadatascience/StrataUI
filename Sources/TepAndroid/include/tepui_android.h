@@ -84,6 +84,19 @@ typedef void (*tepui_android_wakeup_callback_t)(void *userdata);
 /// May be called from any thread; passing `NULL` stops the watcher before returning.
 void tepui_android_set_wakeup_callback(tepui_android_wakeup_callback_t callback, void *userdata);
 
+/// Delivers an incoming external URI (for example from an Android Intent) into SwiftUI
+/// `.onOpenURL` handlers for `session_id` and returns any resulting diff batch JSON.
+/// Caller must free non-NULL return values with `tepui_android_string_free`.
+/// Must be called on the Android Main Looper thread.
+char *tepui_android_deliver_open_url(uint64_t session_id, const char *url_utf8);
+
+/// Host callback fired whenever SwiftUI `Link`, `@Environment(\.openURL)`, or
+/// `TepPlatformURLOpener.open(_:)` requests opening an external URL on the host platform.
+typedef void (*tepui_android_open_url_callback_t)(const char *url_utf8, void *userdata);
+
+/// Registers (or clears when `callback == NULL`) the host outgoing URL opener callback.
+void tepui_android_set_open_url_callback(tepui_android_open_url_callback_t callback, void *userdata);
+
 #ifdef __cplusplus
 }
 #endif

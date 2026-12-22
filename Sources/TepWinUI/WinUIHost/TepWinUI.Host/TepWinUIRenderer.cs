@@ -275,6 +275,7 @@ public sealed partial class TepWinUIRenderer
             if (node.Children is { Count: > 0 } children) ApplyChildAlignment(node, children);
         }
         ApplyRootAlignment();
+        SyncWindowToolbar();
         SyncListRows();
         SyncNavigationTitles();
         SyncNativeSidebars();

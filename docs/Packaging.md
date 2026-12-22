@@ -205,7 +205,7 @@ In an Android project that you already have, add this to the activity:
 </intent-filter>
 ```
 
-`TepActivity` passes the link on. An activity of your own calls `bridge.openURL(link)`. An AppImage has to be integrated
+`TepActivity` passes the link on. An activity of your own calls `bridge.deliverOpenUrl(link)`. An AppImage has to be integrated
 into the desktop, with a tool such as Gear Lever, before links reach it. Windows doesn't pass links on yet.
 
 ## 5. Release Verification Checklist

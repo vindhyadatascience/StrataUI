@@ -123,6 +123,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let isItalic: Bool?
     public let lineLimit: Int?
     public let lineSpacing: Double?
+    public let tracking: Double?
     public let foreground: WireRGBA?
     public let background: WireRGBA?
     public let fillColor: WireRGBA?
@@ -321,6 +322,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isItalic = (p.isItalic == true || p.font?.isItalic == true) ? true : nil
         self.lineLimit = p.lineLimit
         self.lineSpacing = p.lineSpacing
+        self.tracking = p.tracking
         self.foreground = p.foregroundColor.flatMap {
             ($0.semantic == .primary && $0.opacity >= 0.999) ? nil : WireRGBA($0)
         }
@@ -569,8 +571,6 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         /// The answer to the `requestFiles` whose id is in `handle`: `files`, an error in
         /// `textValue`, or neither when the person cancelled.
         case filesChosen
-        /// A link that opened the app, in `textValue`, for `.onOpenURL`.
-        case openURL
     }
 
     public let type: EventType
@@ -654,10 +654,6 @@ public extension ComposeBackend {
         switch event.type {
         case .filesChosen:
             fileDialogs?.answer(event.handle, files: event.files, error: event.textValue)
-        case .openURL:
-            if let url = event.textValue.flatMap({ URL(string: $0) }) {
-                TepPlatformIncomingURLCenter.shared.deliver(url)
-            }
         case .click:
             dispatchClick(handle: handle)
         case .boolChanged:

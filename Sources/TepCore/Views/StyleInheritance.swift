@@ -192,6 +192,8 @@ extension ModifierContext {
         move(\.fixedSizeHorizontal)
         move(\.fixedSizeVertical)
         move(\.ignoresSafeArea)
+        move(\.ignoresTopSafeArea)
+        move(\.hidesWindowToolbar)
         move(\.transitionName)
         move(\.matchedGeometryID)
         move(\.sidebarWidth)

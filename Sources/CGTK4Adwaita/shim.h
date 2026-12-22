@@ -203,6 +203,19 @@ static inline void tepui_label_set_text(GtkWidget *w, const char *text) {
     gtk_label_set_text(GTK_LABEL(w), text ? text : "");
 }
 
+static inline void tepui_label_set_letter_spacing(GtkWidget *w, double tracking_pt) {
+    if (!w || !GTK_IS_LABEL(w)) return;
+    if (tracking_pt > 0.001 || tracking_pt < -0.001) {
+        PangoAttrList *attrs = pango_attr_list_new();
+        PangoAttribute *attr = pango_attr_letter_spacing_new((int)(tracking_pt * PANGO_SCALE));
+        pango_attr_list_insert(attrs, attr);
+        gtk_label_set_attributes(GTK_LABEL(w), attrs);
+        pango_attr_list_unref(attrs);
+    } else {
+        gtk_label_set_attributes(GTK_LABEL(w), NULL);
+    }
+}
+
 static inline const char *tepui_label_get_text(GtkWidget *w) {
     const char *txt = gtk_label_get_text(GTK_LABEL(w));
     return txt ? txt : "";
@@ -367,11 +380,22 @@ static inline GtkWidget *tepui_menu_button_new(const char *label) {
     GtkWidget *btn = gtk_menu_button_new();
     gtk_menu_button_set_label(GTK_MENU_BUTTON(btn), (label && label[0] != '\0') ? label : "Menu");
     GtkWidget *popover = gtk_popover_new();
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+    gtk_popover_set_has_arrow(GTK_POPOVER(popover), FALSE);
+    gtk_widget_add_css_class(popover, "menu");
+    gtk_widget_add_css_class(popover, "tepui-menu-popover");
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
     gtk_popover_set_child(GTK_POPOVER(popover), box);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(btn), popover);
     g_object_set_data(G_OBJECT(btn), "tepui-menu-box", box);
     return btn;
+}
+
+static inline void tepui_popdown_enclosing_popover(GtkWidget *w) {
+    if (!w) return;
+    GtkWidget *pop = gtk_widget_get_ancestor(w, GTK_TYPE_POPOVER);
+    if (pop && GTK_IS_POPOVER(pop)) {
+        gtk_popover_popdown(GTK_POPOVER(pop));
+    }
 }
 
 static inline void tepui_menu_button_set_label(GtkWidget *w, const char *label) {
@@ -1559,6 +1583,9 @@ static inline void tepui_adw_window_set_managed_content(
     if (!win) return;
     if (!content) {
         adw_application_window_set_content(ADW_APPLICATION_WINDOW(win), NULL);
+        return;
+    }
+    if (hasOwnHeaderBar && adw_application_window_get_content(ADW_APPLICATION_WINDOW(win)) == content) {
         return;
     }
     tepui_detach_from_parent(content);

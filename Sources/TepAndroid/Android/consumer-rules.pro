@@ -11,3 +11,7 @@
 -keepclassmembers class * implements java.lang.Runnable {
     public void run();
 }
+# Found by name from C.
+-keepclassmembers class * implements dev.tepui.android.TepUrlOpenListener {
+    public void onOpenUrl(java.lang.String);
+}

@@ -8,6 +8,24 @@ import TepAndroid
 @Suite("L1 -> L3 Cross-Platform Promotions (Layout, Gradients, TimelineView, Effects)")
 struct L1ToL3PromotionTests {
 
+    @Test("hiding the window toolbar and ignoring the top safe area reach the WinUI host")
+    @MainActor
+    func windowToolbarPropagation() {
+        func payload<V: View>(_ view: V) -> WinUIWidgetPayload {
+            let backend = MockBackend()
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(VStack { view })
+            return WinUIWidgetPayload(descriptor: backend.findFirst(kind: .progress)!.descriptor)
+        }
+        #expect(payload(ProgressView().toolbar(.hidden, for: .windowToolbar)).hidesWindowToolbar == true)
+        #expect(payload(ProgressView().toolbarVisibility(.hidden, for: .windowToolbar)).hidesWindowToolbar == true)
+        #expect(payload(ProgressView().toolbar(.visible, for: .windowToolbar)).hidesWindowToolbar == nil)
+        #expect(payload(ProgressView().toolbar(.hidden, for: .tabBar)).hidesWindowToolbar == nil)
+        #expect(payload(ProgressView().ignoresSafeArea()).ignoresTopSafeArea == true)
+        #expect(payload(ProgressView().ignoresSafeArea(edges: .bottom)).ignoresTopSafeArea == nil)
+        #expect(payload(ProgressView().ignoresSafeArea(.keyboard)).ignoresTopSafeArea == nil)
+    }
+
     @Test("layoutPriority, ignoresSafeArea, progressViewStyle, blur, and glassEffect propagate across wire protocols & GTK CSS")
     @MainActor
     func modifierWireAndGTKPropagation() {

@@ -98,7 +98,7 @@ abstract class TepActivity : ComponentActivity() {
             Log.w("TepUI", "Opening files from other apps isn't supported yet: $link")
             return
         }
-        session.bridge?.openURL(link.toString())
+        session.bridge?.deliverOpenUrl(link.toString())
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

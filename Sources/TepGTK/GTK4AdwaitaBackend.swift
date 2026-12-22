@@ -120,6 +120,9 @@ public enum GTK4StyleRenderer {
             let ratio = (basePt + lineSpacing) / basePt
             declarations.append(String(format: "line-height: %.2f;", ratio))
         }
+        if let tracking = properties.tracking, abs(tracking) > 0.001, kind != .text {
+            declarations.append(String(format: "letter-spacing: %.2fpx;", tracking))
+        }
 
         if let fg = properties.foregroundColor {
             let handledByDimmedClass = isDefaultSecondaryForeground(fg, kind: kind)
@@ -167,6 +170,7 @@ public enum GTK4StyleRenderer {
             declarations.append("border-radius: \(Int(min(radius, 999).rounded()))px;")
         }
 
+        var filterParts: [String] = []
         if let shadowRadius = properties.shadowRadius, shadowRadius > 0 {
             let sx = Int((properties.shadowX ?? 0).rounded())
             let sy = Int((properties.shadowY ?? 0).rounded())
@@ -174,6 +178,8 @@ public enum GTK4StyleRenderer {
             let sc = cssColor(properties.shadowColor ?? .black)
             if kind == .text {
                 declarations.append("text-shadow: \(sx)px \(sy)px \(sr)px \(sc);")
+            } else if kind == .image {
+                filterParts.append("drop-shadow(\(sx)px \(sy)px \(sr)px \(sc))")
             } else {
                 declarations.append("box-shadow: \(sx)px \(sy)px \(sr)px \(sc);")
             }
@@ -205,7 +211,10 @@ public enum GTK4StyleRenderer {
             declarations.append("transform: \(transformParts.joined(separator: " "));")
         }
         if let blur = properties.blurRadius, blur > 0.01 {
-            declarations.append("filter: blur(\(blur)px);")
+            filterParts.append("blur(\(blur)px)")
+        }
+        if !filterParts.isEmpty {
+            declarations.append("filter: \(filterParts.joined(separator: " "));")
         }
         if properties.glassEffect == true {
             if properties.backgroundColor == nil {
@@ -631,6 +640,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
     button.tepui-size-large { padding: 8px 20px; min-height: 28px; }
     button.tepui-size-extraLarge { padding: 12px 28px; min-height: 32px; }
     button.tepui-btn-plain { padding: 0; min-width: 0; min-height: 0; }
+    popover.background > contents, popover.tepui-menu-popover > contents { box-shadow: none; margin: 0; border: 1px solid alpha(currentColor, 0.18); border-radius: 10px; }
+    popover.background > arrow { box-shadow: none; }
+    popover.tepui-menu-popover > contents { padding: 6px; }
+    popover.tepui-menu-popover button { background: transparent; border: none; box-shadow: none; padding: 6px 10px; min-height: 30px; border-radius: 6px; font-weight: normal; }
+    popover.tepui-menu-popover button:hover { background-color: alpha(currentColor, 0.08); }
+    popover.tepui-menu-popover button:active { background-color: alpha(currentColor, 0.14); }
     """
 
     /// Generates window-level GTK4 CSS scaling relative typography for text zoom (`Ctrl +`/`-`/`0`).
@@ -905,6 +920,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
         let oldNavTitle = liveWidgets[handle]?.properties.navigationTitle
         let oldOpacityHidden = (liveWidgets[handle]?.properties.opacity ?? 1.0) <= 0.001
+        let oldHidesToolbar = liveWidgets[handle]?.properties.hidesWindowToolbar == true
         liveWidgets[handle] = descriptor
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive, let ptr = nativePointers[handle] {
@@ -919,6 +935,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let nowOpacityHidden = (descriptor.properties.opacity ?? 1.0) <= 0.001
             if descriptor.properties.navigationTitle != oldNavTitle || oldOpacityHidden != nowOpacityHidden {
                 refreshAncestorNavigationChrome(from: handle)
+            }
+            let nowHidesToolbar = descriptor.properties.hidesWindowToolbar == true
+            if oldHidesToolbar != nowHidesToolbar, managesWindowChrome, let root = rootHandle {
+                let nowHasChrome = rootContainsNavigationChrome() || rootHidesWindowToolbar()
+                if lastRootHadNavigationChrome != nowHasChrome {
+                    lastRootHadNavigationChrome = nowHasChrome
+                    onRootChanged?(nativePointers[root])
+                }
             }
         }
         #endif
@@ -1172,7 +1196,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let childFrame = childDesc?.properties.frame
                 let isBackdropKind: Bool = if let kind = childDesc?.kind {
                     switch kind {
-                    case .color, .shape, .linearGradient, .radialGradient: true
+                    case .color, .shape, .linearGradient, .radialGradient, .canvas: true
                     default: false
                     }
                 } else {
@@ -1211,6 +1235,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let childExpandsH = !isCustomLayoutZStack && expandsHorizontally(childHandle)
                 if childExpandsH, let childPtr = nativePointers[childHandle] {
                     gtk_widget_set_hexpand(childPtr, 1)
+                }
+                if !isCustomLayoutZStack, childDesc?.kind == .canvas,
+                   childFrame?.width == nil, childFrame?.height == nil,
+                   let childPtr = nativePointers[childHandle] {
+                    tepui_drawing_area_set_content_size(childPtr, 1, 1)
+                    tepui_widget_set_expand(childPtr, 1, 1)
+                    tepui_widget_set_align(childPtr, 0, 0)
                 }
                 hCodes.append((childFrame?.maxWidth == .infinity || fillContainerH || childExpandsH) ? 0 : defaultH)
                 vCodes.append((childFrame?.maxHeight == .infinity || fillContainerV) ? 0 : defaultV)
@@ -1649,13 +1680,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
         // If attaching children introduced or removed a top-level NavigationSplitView / NavigationStack
         // beneath transparent root wrappers (.sheet / .zStack / .group), refresh window chrome.
         if managesWindowChrome, let root = rootHandle {
-            let nowHasChrome = rootContainsNavigationChrome()
+            let nowHasChrome = rootContainsNavigationChrome() || rootHidesWindowToolbar()
             if lastRootHadNavigationChrome != nowHasChrome {
                 lastRootHadNavigationChrome = nowHasChrome
                 onRootChanged?(nativePointers[root])
             }
         }
         #endif
+    }
+
+    /// Returns `true` when any mounted view requests `.toolbar(.hidden, for: .windowToolbar)`.
+    public func rootHidesWindowToolbar() -> Bool {
+        liveWidgets.values.contains { $0.properties.hidesWindowToolbar == true }
     }
 
     /// Returns `true` when the root widget or a direct transparent wrapper chain (.sheet, .alert,
@@ -1702,7 +1738,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                let hb = navStackHeaderBars[handle] {
                 tepui_header_bar_set_show_title_buttons(hb, 1, 1)
             }
-            lastRootHadNavigationChrome = rootContainsNavigationChrome()
+            lastRootHadNavigationChrome = rootContainsNavigationChrome() || rootHidesWindowToolbar()
             onRootChanged?(handle.flatMap { nativePointers[$0] })
         }
         #endif
@@ -3194,6 +3230,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private func handleNativeClick(_ handle: WidgetHandle) {
         guard !isApplyingProperties else { return }
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        if let ptr = nativePointers[handle] {
+            tepui_popdown_enclosing_popover(ptr)
+        }
+        #endif
         actions[handle]?()
     }
 
@@ -5067,7 +5108,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 baseText
             }
             tepui_label_set_text(ptr, displayText)
-            if props.lineLimit == 1 && isInsideHorizontalScroll(handle) {
+            tepui_label_set_letter_spacing(ptr, props.tracking ?? 0)
+            let isShortTrackedLabel = (props.tracking.map { abs($0) > 0.001 } ?? false)
+                && props.lineLimit == nil
+                && !displayText.contains("\n")
+                && displayText.count <= 48
+            if (props.lineLimit == 1 && isInsideHorizontalScroll(handle)) || isShortTrackedLabel {
                 tepui_label_set_single_line_no_ellipsize(ptr)
             } else {
                 tepui_label_set_line_limit(ptr, Int32(props.lineLimit ?? 0))
@@ -5317,11 +5363,20 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let val = props.doubleValue ?? lo
             tepui_level_bar_configure(ptr, lo, hi, val)
         case .canvas:
-            let contentW = (props.frame?.width ?? props.frame?.idealWidth ?? props.frame?.minWidth)
-                .flatMap { $0.isFinite && $0 > 0 ? Int32($0.rounded()) : nil } ?? 300
-            let contentH = (props.frame?.height ?? props.frame?.idealHeight ?? props.frame?.minHeight)
-                .flatMap { $0.isFinite && $0 > 0 ? Int32($0.rounded()) : nil } ?? 200
-            tepui_drawing_area_set_content_size(ptr, contentW, contentH)
+            let parentIsZStack = parentMap[handle].flatMap { liveWidgets[$0]?.kind } == .zStack
+            let hasExplicitSize = props.frame?.width != nil || props.frame?.height != nil
+                || props.frame?.idealWidth != nil || props.frame?.idealHeight != nil
+                || props.frame?.minWidth != nil || props.frame?.minHeight != nil
+            if parentIsZStack && !hasExplicitSize {
+                tepui_drawing_area_set_content_size(ptr, 1, 1)
+                tepui_widget_set_expand(ptr, 1, 1)
+            } else {
+                let contentW = (props.frame?.width ?? props.frame?.idealWidth ?? props.frame?.minWidth)
+                    .flatMap { $0.isFinite && $0 > 0 ? Int32($0.rounded()) : nil } ?? 300
+                let contentH = (props.frame?.height ?? props.frame?.idealHeight ?? props.frame?.minHeight)
+                    .flatMap { $0.isFinite && $0 > 0 ? Int32($0.rounded()) : nil } ?? 200
+                tepui_drawing_area_set_content_size(ptr, contentW, contentH)
+            }
             if let ctx = callbackContexts[handle] {
                 let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
                 tepui_drawing_area_set_draw_fn(ptr, { raw, cr, _, _ in

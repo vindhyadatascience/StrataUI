@@ -809,6 +809,8 @@ public struct ModifierContext {
     public var fixedSizeVertical: Bool?
     public var layoutPriority: Double?
     public var ignoresSafeArea: Bool?
+    public var ignoresTopSafeArea: Bool?
+    public var hidesWindowToolbar: Bool?
     public var progressViewStyleName: String?
     public var blurRadius: Double?
     public var glassEffect: Bool?
@@ -922,6 +924,8 @@ public struct ModifierContext {
         if let fixedSizeVertical { properties.fixedSizeVertical = fixedSizeVertical }
         if let layoutPriority { properties.layoutPriority = layoutPriority }
         if let ignoresSafeArea { properties.ignoresSafeArea = ignoresSafeArea }
+        if let ignoresTopSafeArea { properties.ignoresTopSafeArea = ignoresTopSafeArea }
+        if let hidesWindowToolbar { properties.hidesWindowToolbar = hidesWindowToolbar }
         if let progressViewStyleName { properties.progressViewStyleName = progressViewStyleName }
         if let blurRadius { properties.blurRadius = blurRadius }
         if let glassEffect { properties.glassEffect = glassEffect }

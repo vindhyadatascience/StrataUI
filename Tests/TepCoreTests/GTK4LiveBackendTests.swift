@@ -3851,4 +3851,202 @@ struct GTK4LiveBackendTests {
         TepPlatformIncomingURLCenter.shared.deliver(URL(string: "myapp://after/unmount")!)
         #expect(collector.received == ["myapp://launch/first", "myapp://auth/done#token=ok"])
     }
+
+    @Test("Path.fill emits vector Canvas, Shape.fill preserves LinearGradient, textCase/tracking apply, image shadow uses drop-shadow, and window bridge toggles titlebar")
+    @MainActor
+    func splashAndMenuParityPrimitives() {
+        // 1. Path.fill emits .canvas with vector commands, RoundedRectangle.fill(LinearGradient) keeps gradientStops.
+        let mock = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: mock)
+
+        struct VectorAndTypographyView: View {
+            var body: some View {
+                ZStack {
+                    Path { p in
+                        p.move(to: CGPoint(x: 0, y: 100))
+                        p.addLine(to: CGPoint(x: 50, y: 20))
+                        p.addLine(to: CGPoint(x: 100, y: 100))
+                        p.closeSubpath()
+                    }
+                    .fill(Color(red: 0.1, green: 0.2, blue: 0.4).opacity(0.8))
+
+                    RoundedRectangle(cornerRadius: 24)
+                        .fill(LinearGradient(
+                            colors: [Color.blue, Color.purple],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ))
+                        .frame(width: 140, height: 140)
+
+                    Text("Native Analysis")
+                        .tracking(1.5)
+                        .textCase(.uppercase)
+                }
+            }
+        }
+
+        reconciler.mount(VectorAndTypographyView())
+        let allWidgets = mock.widgets.values.map(\.descriptor)
+        let canvasWidget = allWidgets.first { $0.kind == .canvas }
+        #expect(canvasWidget != nil)
+        #expect((canvasWidget?.properties.canvasCommands?.count ?? 0) == 1)
+
+        let shapeWidget = allWidgets.first { $0.kind == .shape }
+        #expect(shapeWidget != nil)
+        #expect(shapeWidget?.properties.gradientStops?.count == 2)
+        #expect(shapeWidget?.properties.gradientStart == UnitPoint.top)
+        #expect(shapeWidget?.properties.gradientEnd == UnitPoint.bottom)
+
+        let textWidget = allWidgets.first { $0.kind == .text }
+        #expect(textWidget?.properties.text == "NATIVE ANALYSIS")
+        #expect(textWidget?.properties.tracking == 1.5)
+
+        // 2. GTK4StyleRenderer emits filter: drop-shadow for image shadows; text tracking uses Pango attributes.
+        let textCSS = GTK4StyleRenderer.cssRules(
+            for: textWidget!.properties,
+            handle: WidgetHandle(rawValue: 901),
+            kind: .text
+        )
+        #expect(!textCSS.contains("letter-spacing:"))
+
+        var imgProps = WidgetProperties()
+        imgProps.shadowColor = Color(red: 0.8, green: 0.4, blue: 0.7).opacity(0.25).value
+        imgProps.shadowRadius = 12
+        imgProps.shadowX = 0
+        imgProps.shadowY = 0
+        let imgCSS = GTK4StyleRenderer.cssRules(
+            for: imgProps,
+            handle: WidgetHandle(rawValue: 902),
+            kind: .image
+        )
+        #expect(imgCSS.contains("filter: drop-shadow("))
+        #expect(!imgCSS.contains("box-shadow:"))
+
+        // 3. TepPlatformWindowBridge.isTitleBarHidden notifies observers on change.
+        TepPlatformWindowBridge.shared.reset()
+        defer { TepPlatformWindowBridge.shared.reset() }
+        var observed: [Bool] = []
+        TepPlatformWindowBridge.shared.onTitleBarHiddenChanged = { observed.append($0) }
+        TepPlatformWindowBridge.shared.isTitleBarHidden = true
+        TepPlatformWindowBridge.shared.isTitleBarHidden = true
+        TepPlatformWindowBridge.shared.isTitleBarHidden = false
+        #expect(observed == [true, false])
+
+        #if os(Linux)
+        // 4. Live GTK4 harness verifies bounded GtkPicture VStack spacing (no Spacer starvation),
+        // single-line tracked labels, and menu popover click dismissal.
+        let tinyPNG = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+        let session = GTK4HarnessSession(title: "SplashLayoutProbe", width: 1280, height: 800)
+        guard session.backend.isLiveDisplayActive else { return }
+        defer { session.close() }
+        var clicked = false
+        let mounted = session.mountAndPresent(
+            ZStack {
+                LinearGradient(colors: [.blue, .purple], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+                VStack(spacing: 0) {
+                    Spacer()
+                    VStack(spacing: 22) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 31)
+                                .fill(LinearGradient(colors: [.blue, .purple], startPoint: .top, endPoint: .bottom))
+                            Image(data: tinyPNG)
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: 140, height: 140)
+                                .scaleEffect(0.62)
+                        }
+                        .frame(width: 140, height: 140)
+                        .clipShape(RoundedRectangle(cornerRadius: 31))
+                        .shadow(color: .purple.opacity(0.4), radius: 28, y: 4)
+
+                        VStack(spacing: 8) {
+                            Text("BrandName")
+                                .font(.system(size: 44, weight: .bold))
+                                .foregroundStyle(.white)
+                            Text("Native desktop analysis")
+                                .font(.system(size: 14, weight: .medium))
+                                .tracking(1.5)
+                                .textCase(.uppercase)
+                                .foregroundStyle(.white.opacity(0.55))
+                        }
+                    }
+                    Spacer()
+                    VStack(spacing: 12) {
+                        Image(data: tinyPNG)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(height: 56)
+                            .shadow(color: .pink.opacity(0.25), radius: 12, y: 0)
+
+                        VStack(spacing: 4) {
+                            HStack(spacing: 6) {
+                                RoundedRectangle(cornerRadius: 2).fill(.white).frame(width: 20, height: 1)
+                                Text("DEVELOPED BY")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .tracking(2.0)
+                                RoundedRectangle(cornerRadius: 2).fill(.white).frame(width: 20, height: 1)
+                            }
+                            Text("Studio Name")
+                            Menu("More") {
+                                Button("Settings") { clicked = true }
+                            }
+                        }
+                    }
+                    .padding(.bottom, 48)
+                }
+                .ignoresSafeArea(edges: .vertical)
+            }
+        )
+        #expect(mounted == true)
+        session.pump(ticks: 10)
+        let root = session.backend.currentRoot!
+
+        // Bounded GtkPictures inside VStacks keep exact spacing instead of expanding to starve Spacers.
+        let brandHandle = findFirstWidget(in: session.backend, root: root) {
+            session.backend.descriptor(for: $0)?.kind == .text &&
+                session.backend.descriptor(for: $0)?.properties.text == "BrandName"
+        }
+        let iconTileHandle = findFirstWidget(in: session.backend, root: root) {
+            session.backend.descriptor(for: $0)?.kind == .zStack &&
+                session.backend.descriptor(for: $0)?.properties.frame?.width == 140
+        }
+        let footerLogoHandle = findFirstWidget(in: session.backend, root: root) {
+            session.backend.descriptor(for: $0)?.kind == .image &&
+                session.backend.descriptor(for: $0)?.properties.frame?.height == 56
+        }
+        let devByHandle = findFirstWidget(in: session.backend, root: root) {
+            session.backend.descriptor(for: $0)?.kind == .text &&
+                session.backend.descriptor(for: $0)?.properties.text == "DEVELOPED BY"
+        }
+        let taglineHandle = findFirstWidget(in: session.backend, root: root) {
+            session.backend.descriptor(for: $0)?.kind == .text &&
+                session.backend.descriptor(for: $0)?.properties.text == "NATIVE DESKTOP ANALYSIS"
+        }
+        #expect(brandHandle != nil && iconTileHandle != nil && footerLogoHandle != nil && devByHandle != nil && taglineHandle != nil)
+
+        if let iconB = session.bounds(of: iconTileHandle!),
+           let brandB = session.bounds(of: brandHandle!) {
+            let gap = brandB.origin.y - (iconB.origin.y + iconB.size.height)
+            #expect(abs(gap - 22.0) < 4.0)
+        }
+        if let logoB = session.bounds(of: footerLogoHandle!),
+           let devB = session.bounds(of: devByHandle!) {
+            let gap = devB.origin.y - (logoB.origin.y + logoB.size.height)
+            #expect(abs(gap - 12.0) < 4.0)
+            #expect(devB.size.height < 22.0)
+        }
+        if let tagB = session.bounds(of: taglineHandle!) {
+            #expect(tagB.size.height < 28.0)
+        }
+
+        let settingsBtn = findFirstWidget(in: session.backend, root: root) {
+            session.backend.descriptor(for: $0)?.kind == .button &&
+                session.backend.descriptor(for: $0)?.properties.title == "Settings"
+        }
+        #expect(settingsBtn != nil)
+        session.backend.emitNativeClick(for: settingsBtn!)
+        #expect(clicked == true)
+        #endif
+    }
 }

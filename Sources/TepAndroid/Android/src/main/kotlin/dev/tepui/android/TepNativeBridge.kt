@@ -9,6 +9,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+fun interface TepUrlOpenListener {
+    fun onOpenUrl(url: String)
+}
+
 interface TepEventBridge {
     fun onClick(handle: Long)
     fun onBoolChanged(handle: Long, value: Boolean)
@@ -150,6 +154,27 @@ class TepJniBridge(
             return targetDir
         }
 
+        /**
+         * Extracts a single optional file from APK `assets/<assetPath>` into [destFile] once
+         * per APK install/update (returns `false` cleanly if the asset is not packaged).
+         */
+        fun extractAssetFileIfNeeded(context: Context, assetPath: String, destFile: File): Boolean {
+            val appCtx = context.applicationContext
+            return runCatching {
+                destFile.parentFile?.mkdirs()
+                appCtx.assets.open(assetPath).use { input ->
+                    destFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                destFile.setReadable(false, false)
+                destFile.setReadable(true, true)
+                destFile.setWritable(false, false)
+                destFile.setWritable(true, true)
+                true
+            }.getOrDefault(false)
+        }
+
         private fun copyAssetTree(assets: android.content.res.AssetManager, assetPath: String, destDir: File) {
             val children = assets.list(assetPath) ?: return
             if (children.isEmpty()) {
@@ -238,9 +263,11 @@ class TepJniBridge(
     external fun nativeSetColorScheme(sessionId: Long, isDark: Boolean): String?
     external fun nativeSetSizeClass(sessionId: Long, horizontalRegular: Boolean, verticalRegular: Boolean): String?
     external fun nativeSetViewportSize(sessionId: Long, width: Double, height: Double): String?
+    external fun nativeDeliverOpenUrl(sessionId: Long, url: String): String?
     external fun nativeSetScenePhase(sessionId: Long, phase: Int): String?
     external fun nativeDestroySession(sessionId: Long)
     external fun nativeSetWakeupCallback(callback: Runnable?)
+    external fun nativeSetOpenUrlCallback(listener: TepUrlOpenListener?)
 
     fun syncInitialTree() {
         if (isDestroyed) return
@@ -287,6 +314,37 @@ class TepJniBridge(
     override fun setScenePhase(phase: TepScenePhase) {
         if (isDestroyed) return
         nativeSetScenePhase(sessionId, phase.ordinal)?.let(store::applyMutationBatchJson)
+    }
+
+    /**
+     * Delivers an incoming Android Intent URI (deep link or OAuth callback) into SwiftUI
+     * `.onOpenURL` handlers and applies any resulting widget mutations to [store].
+     * [TepActivity] does this by itself.
+     */
+    fun deliverOpenUrl(url: String) {
+        if (isDestroyed || url.isBlank()) return
+        nativeDeliverOpenUrl(sessionId, url)?.let(store::applyMutationBatchJson)
+    }
+
+    /**
+     * Registers (or clears when null) a host callback invoked on the Android Main Looper
+     * whenever SwiftUI `Link`, `@Environment(\.openURL)`, or `TepPlatformURLOpener.open`
+     * requests opening an external URL. Without one, the system opens it.
+     */
+    fun setOpenUrlHandler(handler: ((String) -> Unit)?) {
+        if (isDestroyed || handler == null) {
+            nativeSetOpenUrlCallback(null)
+            return
+        }
+        nativeSetOpenUrlCallback(TepUrlOpenListener { url ->
+            if (!isDestroyed) {
+                mainLooperHandler.post {
+                    if (!isDestroyed) {
+                        handler(url)
+                    }
+                }
+            }
+        })
     }
 
     /**
@@ -466,11 +524,6 @@ class TepJniBridge(
         store.applyMutationBatchJson(diffJson)
     }
 
-    /** Hands a link that opened the app to `.onOpenURL`. [TepActivity] does this by itself. */
-    fun openURL(url: String) {
-        sendEvent(JSONObject().put("type", "openURL").put("handle", 0).put("textValue", url))
-    }
-
     fun destroy() {
         if (isDestroyed) return
         isDestroyed = true
@@ -480,6 +533,7 @@ class TepJniBridge(
         wakeupHandler?.removeCallbacks(flushSizeEventsRunnable)
         mainLooperHandler.removeCallbacks(flushSizeEventsRunnable)
         stopAsyncWakeups()
+        nativeSetOpenUrlCallback(null)
         nativeDestroySession(sessionId)
     }
 
