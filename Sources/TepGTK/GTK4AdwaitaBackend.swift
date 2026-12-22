@@ -1662,11 +1662,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
             break
         }
         for child in children where liveWidgets[child]?.properties.lazyRows != nil { settleLazyRows(around: child) }
-        // Also ensure native `GtkPicture` assets respect fixed-size ancestor frames once attached.
+        // Also ensure native `GtkPicture` assets and constrained single-line text respect fixed-size ancestor frames once attached.
         if descriptor.properties.frame?.width != nil || descriptor.properties.frame?.height != nil {
             for child in children {
                 refreshScaledPicturesRecursively(under: child)
             }
+            refreshConstrainedTextFit(in: parent)
         }
         // Children arriving under a container marked accessibilityHidden(true) inherit hidden state.
         if isAccessibilityHidden(parent) || descriptor.properties.readsOnlyItsLabel {
@@ -4650,6 +4651,73 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// Computes the horizontal width cap for a `.text` widget, inheriting the remaining space
+    /// of a fixed-width parent `.hStack` when the label uses single-line `.minimumScaleFactor`.
+    private func resolvedTextWidthLimit(for handle: WidgetHandle, props: WidgetProperties) -> Double {
+        guard props.fixedSizeHorizontal != true else { return 0 }
+        if let limit = props.frame?.width ?? props.frame?.maxWidth, limit.isFinite {
+            let padding = props.paddingInsideFrame == true ? (props.padding?.leading ?? 0) + (props.padding?.trailing ?? 0) : 0
+            return max(1, limit - Double(padding))
+        }
+        guard props.lineLimit == 1,
+              let minScale = props.minimumScaleFactor, minScale > 0, minScale < 1,
+              let parentHandle = parentMap[handle],
+              let parentDesc = liveWidgets[parentHandle],
+              parentDesc.kind == .hStack,
+              let parentLimit = parentDesc.properties.frame?.width ?? parentDesc.properties.frame?.maxWidth,
+              parentLimit.isFinite, parentLimit > 0 else {
+            return 0
+        }
+        let parentPad: Double = if (parentDesc.properties.paddingInsideFrame == true || parentDesc.properties.paddingInsideBackground == true),
+                                   let pad = parentDesc.properties.padding {
+            Double(pad.leading + pad.trailing)
+        } else {
+            0
+        }
+        let siblings = childMap[parentHandle] ?? []
+        let spacing = Double(parentDesc.properties.spacing ?? 8) * Double(max(0, siblings.count - 1))
+        var siblingReserved = 0.0
+        for sibling in siblings where sibling != handle {
+            guard let sibDesc = liveWidgets[sibling] else { continue }
+            if let sw = sibDesc.properties.frame?.width ?? sibDesc.properties.frame?.minWidth, sw.isFinite, sw > 0 {
+                siblingReserved += Double(sw).rounded(.up)
+            }
+            if sibDesc.properties.paddingInsideFrame != true,
+               sibDesc.properties.paddingInsideBackground != true,
+               let sibPad = sibDesc.properties.padding {
+                siblingReserved += Double(sibPad.leading + sibPad.trailing)
+            }
+        }
+        let ownPad: Double = if let pad = props.padding {
+            Double(pad.leading + pad.trailing)
+        } else {
+            0
+        }
+        return max(1, (parentLimit - parentPad - spacing - siblingReserved - ownPad).rounded(.down))
+    }
+
+    private func refreshConstrainedTextFit(in parent: WidgetHandle) {
+        guard let parentDesc = liveWidgets[parent],
+              parentDesc.kind == .hStack,
+              let limit = parentDesc.properties.frame?.width ?? parentDesc.properties.frame?.maxWidth,
+              limit.isFinite, limit > 0 else {
+            return
+        }
+        for child in childMap[parent] ?? [] {
+            guard let childDesc = liveWidgets[child],
+                  childDesc.kind == .text,
+                  childDesc.properties.lineLimit == 1,
+                  let minScale = childDesc.properties.minimumScaleFactor, minScale > 0, minScale < 1,
+                  let childPtr = nativePointers[child] else {
+                continue
+            }
+            let widest = resolvedTextWidthLimit(for: child, props: childDesc.properties)
+            if widest > 0 {
+                tepui_label_set_fit(childPtr, minScale, Int32(widest.rounded(.down)))
+            }
+        }
+    }
+
     private func collectButtonHandles(from handles: [WidgetHandle]) -> [WidgetHandle] {
         var result: [WidgetHandle] = []
         for h in handles {
@@ -5120,12 +5188,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_label_set_truncation(ptr, mode == .head ? 0 : mode == .middle ? 1 : 2)
                 }
             }
-            var widest = 0.0
-            if props.fixedSizeHorizontal != true, let limit = props.frame?.width ?? props.frame?.maxWidth, limit.isFinite {
-                let padding = props.paddingInsideFrame == true ? (props.padding?.leading ?? 0) + (props.padding?.trailing ?? 0) : 0
-                widest = max(1, limit - Double(padding))
-            }
-            tepui_label_set_fit(ptr, props.lineLimit == 1 ? props.minimumScaleFactor ?? 1 : 1, Int32(widest.rounded()))
+            let widest = resolvedTextWidthLimit(for: handle, props: props)
+            tepui_label_set_fit(ptr, props.lineLimit == 1 ? props.minimumScaleFactor ?? 1 : 1, Int32(widest.rounded(.down)))
             if props.fixedSizeHorizontal == true || props.fixedSizeVertical == true {
                 tepui_label_set_fixed_size(
                     ptr,
@@ -5538,6 +5602,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .vStack, .hStack:
             if let spacing = props.spacing {
                 tepui_box_set_spacing(ptr, Int32(spacing))
+            }
+            if descriptor.kind == .hStack, props.frame?.width != nil || props.frame?.maxWidth != nil {
+                refreshConstrainedTextFit(in: handle)
             }
         case .tabView:
             let useTopBar = props.tabViewStyleName == "tabBarOnly" || props.tabViewStyleName == "page"

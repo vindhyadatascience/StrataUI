@@ -1577,6 +1577,49 @@ struct GTK4LiveBackendTests {
         withExtendedLifetime(reconciler) {}
     }
 
+    @Test("GTK4: single-line text with minimumScaleFactor shrinks to fit inside a fixed-width HStack")
+    func hStackConstrainedMinimumScaleFactorText() async throws {
+        struct FixedWidthRow: View {
+            var body: some View {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Rectangle()
+                            .fill(Color.blue)
+                            .frame(width: 22, height: 22)
+                        Text("Sign in with a Service")
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(width: 198, height: 44)
+                    .background(Color.white)
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(FixedWidthRow())
+        let row = backend.children(of: backend.currentRoot!)[0]
+        let label = backend.children(of: row)[1]
+        await backend.withLiveTestWindow(width: 400, height: 200) {
+            for _ in 0..<100 where backend.liveSize(of: row).width == 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            // gtk_widget_get_width returns the content box (excluding 10px left + 10px right CSS padding),
+            // so a 198px fixed-width HStack with 10px horizontal padding has a 178px content box.
+            let size = backend.liveSize(of: row)
+            #expect(size.width == 178)
+            #expect(size.height == 44)
+            let fit = backend.liveTextFit(of: label)
+            #expect(fit.scale < 1.0 && fit.scale >= 0.7)
+            #expect(fit.isCut == false)
+        }
+        withExtendedLifetime(reconciler) {}
+    }
+
     @Test("Live GTK4 shortcuts, drag/drop controllers, long-press, keyPress, and withAnimation batch CSS")
     func liveGTK4ShortcutsGesturesDragDropAndBatchAnimation() {
         struct MotionAndInputView: View {
