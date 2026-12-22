@@ -261,6 +261,11 @@ static inline void tepui_image_set_icon(GtkWidget *w, const char *icon_name) {
     gtk_image_set_from_icon_name(GTK_IMAGE(w), icon_name ? icon_name : "image-missing-symbolic");
 }
 
+static inline void tepui_image_set_pixel_size(GtkWidget *w, int pixel_size) {
+    if (!w || !GTK_IS_IMAGE(w)) return;
+    gtk_image_set_pixel_size(GTK_IMAGE(w), pixel_size);
+}
+
 static inline gboolean tepui_image_set_from_bytes(GtkWidget *w, const unsigned char *data, gsize length) {
     if (!w || !data || length == 0) return FALSE;
     GBytes *bytes = g_bytes_new(data, length);
@@ -778,14 +783,22 @@ static inline void tepui_split_view_set_panes(
     if (sidebarWidget) {
         GtkWidget *sidebarHB = NULL;
         GtkWidget *wrappedSidebar = tepui_split_view_wrap_pane(sidebarWidget, TRUE, FALSE, &sidebarHB);
-        AdwNavigationPage *sidebarPage = adw_navigation_page_new(wrappedSidebar, sidebarTitle ? sidebarTitle : "Sidebar");
+        gboolean hasSidebarTitle = (sidebarTitle && sidebarTitle[0] != '\0');
+        if (sidebarHB) {
+            adw_header_bar_set_show_title(ADW_HEADER_BAR(sidebarHB), hasSidebarTitle);
+        }
+        AdwNavigationPage *sidebarPage = adw_navigation_page_new(wrappedSidebar, hasSidebarTitle ? sidebarTitle : "Sidebar");
         adw_navigation_split_view_set_sidebar(ADW_NAVIGATION_SPLIT_VIEW(splitView), sidebarPage);
         g_object_set_data(G_OBJECT(splitView), "tepui-split-sidebar-hb", sidebarHB);
     }
     if (contentWidget) {
         GtkWidget *contentHB = NULL;
         GtkWidget *wrappedContent = tepui_split_view_wrap_pane(contentWidget, FALSE, TRUE, &contentHB);
-        AdwNavigationPage *contentPage = adw_navigation_page_new(wrappedContent, contentTitle ? contentTitle : "Detail");
+        gboolean hasContentTitle = (contentTitle && contentTitle[0] != '\0');
+        if (contentHB) {
+            adw_header_bar_set_show_title(ADW_HEADER_BAR(contentHB), hasContentTitle);
+        }
+        AdwNavigationPage *contentPage = adw_navigation_page_new(wrappedContent, hasContentTitle ? contentTitle : "Detail");
         adw_navigation_split_view_set_content(ADW_NAVIGATION_SPLIT_VIEW(splitView), contentPage);
         g_object_set_data(G_OBJECT(splitView), "tepui-split-content-hb", contentHB);
     }
@@ -1721,17 +1734,25 @@ static inline void tepui_split_view_update_titles(
 ) {
     if (!splitView) return;
     AdwNavigationPage *sidebarPage = adw_navigation_split_view_get_sidebar(ADW_NAVIGATION_SPLIT_VIEW(splitView));
+    GtkWidget *sidebarHB = (GtkWidget *)g_object_get_data(G_OBJECT(splitView), "tepui-split-sidebar-hb");
     if (sidebarPage && sidebarTitle) {
-        adw_navigation_page_set_title(sidebarPage, sidebarTitle);
+        gboolean hasTitle = sidebarTitle[0] != '\0';
+        if (sidebarHB) adw_header_bar_set_show_title(ADW_HEADER_BAR(sidebarHB), hasTitle);
+        adw_navigation_page_set_title(sidebarPage, hasTitle ? sidebarTitle : "Sidebar");
     }
     AdwNavigationPage *contentPage = adw_navigation_split_view_get_content(ADW_NAVIGATION_SPLIT_VIEW(splitView));
+    GtkWidget *contentHB = (GtkWidget *)g_object_get_data(G_OBJECT(splitView), "tepui-split-content-hb");
     if (contentPage && contentTitle) {
-        adw_navigation_page_set_title(contentPage, contentTitle);
+        gboolean hasTitle = contentTitle[0] != '\0';
+        if (contentHB) adw_header_bar_set_show_title(ADW_HEADER_BAR(contentHB), hasTitle);
+        adw_navigation_page_set_title(contentPage, hasTitle ? contentTitle : "Detail");
     }
 }
 
 static inline const char *tepui_split_view_get_sidebar_title(GtkWidget *splitView) {
     if (!splitView) return "";
+    GtkWidget *sidebarHB = (GtkWidget *)g_object_get_data(G_OBJECT(splitView), "tepui-split-sidebar-hb");
+    if (sidebarHB && !adw_header_bar_get_show_title(ADW_HEADER_BAR(sidebarHB))) return "";
     AdwNavigationPage *page = adw_navigation_split_view_get_sidebar(ADW_NAVIGATION_SPLIT_VIEW(splitView));
     const char *t = page ? adw_navigation_page_get_title(page) : NULL;
     return t ? t : "";

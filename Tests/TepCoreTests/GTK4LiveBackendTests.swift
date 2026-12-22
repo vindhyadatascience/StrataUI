@@ -2504,6 +2504,45 @@ struct GTK4LiveBackendTests {
         let listHandle = backend.createWidget(WidgetDescriptor(kind: .list))
         #expect(backend.liveWidgetTypeName(for: listHandle) == "GtkScrolledWindow")
         backend.destroyWidget(listHandle)
+
+        // Non-expanding HStack inside centered VStack stays centered (not stretched full width),
+        // while an HStack containing a Spacer expands horizontally; untitled split sidebar hides its title.
+        struct AlignmentAndSidebarView: View {
+            var body: some View {
+                NavigationSplitView {
+                    List {
+                        Text("Item")
+                    }
+                } detail: {
+                    VStack(spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text("Dot 1")
+                            Text("Dot 2")
+                        }
+                        HStack {
+                            Text("Left")
+                            Spacer()
+                            Text("Right")
+                        }
+                    }
+                }
+            }
+        }
+        let alignReconciler = Reconciler(backend: backend)
+        alignReconciler.mount(AlignmentAndSidebarView())
+        let alignRoot = backend.currentRoot!
+        let splitHandle = findFirstWidget(in: backend, root: alignRoot) { backend.descriptor(for: $0)?.kind == .navigationSplitView }
+        #expect(splitHandle != nil)
+        #expect(backend.liveSplitViewSidebarTitle(for: splitHandle!) == "")
+        var hStacks: [WidgetHandle] = []
+        func collectHStacks(_ h: WidgetHandle) {
+            if backend.descriptor(for: h)?.kind == .hStack { hStacks.append(h) }
+            for c in backend.children(of: h) { collectHStacks(c) }
+        }
+        collectHStacks(alignRoot)
+        #expect(hStacks.count == 2)
+        #expect(backend.liveWidgetHExpand(for: hStacks[0]) == false)
+        #expect(backend.liveWidgetHExpand(for: hStacks[1]) == true)
     }
 
     private func findFirstWidget(
