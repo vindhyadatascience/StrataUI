@@ -1539,6 +1539,25 @@ public static class Scenarios
         }
         else ctx.Expect(false, "sheet.form: the field and both buttons should show");
 
+        // present.sheet.fit: a sheet that asks for no size is as tall as its content, up to the window.
+        await ctx.InvokeButtonAsync("Show Options");
+        await Task.Delay(500);
+        var lastLine = ctx.AllIncludingPopups().OfType<TextBlock>().FirstOrDefault(t => t.Text == "Last line");
+        if (lastLine is not null && PopupButton("Close Options") is { } close)
+        {
+            var below = ctx.BoundsOf(close).Top - ctx.BoundsOf(lastLine).Bottom;
+            ctx.Expect(below is > 16 and < 60, $"sheet.fit: the buttons should follow the content (they are {below:F0} below it)");
+            await ctx.CaptureAsync("sheet-fit");
+            await ctx.InvokePopupButtonAsync("More lines");
+            await Task.Delay(400);
+            var bottom = close.TransformToVisual(null).TransformPoint(new(0, close.ActualHeight)).Y;
+            var windowHeight = ctx.Root.XamlRoot.Size.Height;
+            ctx.Expect(Math.Abs(bottom - (windowHeight - 32 - 16)) < 4, $"sheet.fit: with more than fits it should stop at the window (buttons end at {bottom:F0} of {windowHeight:F0})");
+            await ctx.InvokePopupButtonAsync("Close Options");
+            await Task.Delay(500);
+        }
+        else ctx.Expect(false, "sheet.fit: the content and its button should show");
+
         // present.popover.anchor: a flyout next to its button; light dismiss resets the binding.
         await ctx.InvokeButtonAsync("Show Popover");
         await Task.Delay(500);
@@ -2093,6 +2112,19 @@ public static class Scenarios
             ctx.Expect(second.Right <= window, $"split.long-title: the toolbar should stay in the window ({second.Right:F0} of {window:F0})");
         }
         else ctx.Expect(false, "split.long-title: the title and both buttons should show");
+
+        // toolbar.page: the page's item is in the same row, before those of every page, and goes with it.
+        for (var round = 0; round < 2; round++)
+        {
+            if (ctx.BoundsOfText("Own") is { } own && ctx.BoundsOfText("First") is { } shared)
+                ctx.Expect(Math.Abs(own.Top - shared.Top) < 1 && own.Right < shared.Left, $"toolbar.page: 'Own' should be in the row, before 'First' ({own} vs {shared})");
+            else ctx.Expect(false, "toolbar.page: the page's item should show");
+            await ctx.InvokeButtonAsync("First");
+            await Task.Delay(300);
+            ctx.Expect(ctx.HasText("Other page") && !ctx.HasText("Own") && ctx.HasText("First"), "toolbar.page: the page's item should go with its page");
+            await ctx.InvokeButtonAsync("First");
+            await Task.Delay(300);
+        }
     }
 
     private static async Task CheckLongListsAsync(HarnessContext ctx)

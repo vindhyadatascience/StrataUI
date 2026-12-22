@@ -492,6 +492,7 @@ public struct TepPresentationDemoView: View {
     @State private var showSheet = false
     @State private var showPopover = false
     @State private var showForm = false
+    @State private var showOptions = false
     @State private var showRename = false
     @State private var newName = ""
     @State private var sheetDismissals = 0
@@ -533,6 +534,10 @@ public struct TepPresentationDemoView: View {
                 .sheet(isPresented: $showForm) {
                     TepPresentationForm { status = "Status: saved \($0)" }
                 }
+
+            // present.sheet.fit
+            Button("Show Options") { showOptions = true }
+                .sheet(isPresented: $showOptions) { TepPresentationOptions() }
 
             // present.popover.anchor
             Button("Show Popover") { showPopover = true }
@@ -581,6 +586,31 @@ private struct TepPresentationForm: View {
             }
         }
         .frame(minWidth: 320, idealWidth: 440, minHeight: 160, idealHeight: 240)
+    }
+}
+
+private struct TepPresentationOptions: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var showsMore = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    Button("More lines") { showsMore = true }
+                    Text("Last line")
+                    if showsMore {
+                        ForEach(0..<60, id: \.self) { Text("Line \($0)") }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+            }
+            .navigationTitle("Fitted")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Close Options") { dismiss() } }
+            }
+        }
     }
 }
 
@@ -2590,6 +2620,8 @@ public struct TepLongListsDemoView: View {
 
 /// Three columns whose detail has a title too long for the row it shares with its toolbar.
 public struct TepLongTitleDemoView: View {
+    @State private var showsPage = true
+
     public init() {}
 
     public var body: some View {
@@ -2598,11 +2630,20 @@ public struct TepLongTitleDemoView: View {
         } content: {
             List { Text("Content") }.navigationSplitViewColumnWidth(110)
         } detail: {
-            Text("Detail")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // toolbar.page: the page's own item, beside the ones every page has.
+            Group {
+                if showsPage {
+                    Text("Detail")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .toolbar { ToolbarItem(placement: .primaryAction) { Button("Own") {} } }
+                } else {
+                    Text("Other page")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
                 .navigationTitle("A page title much too long for the row it shares with a toolbar in a window")
                 .toolbar {
-                    ToolbarItem(placement: .primaryAction) { Button("First") {} }
+                    ToolbarItem(placement: .primaryAction) { Button("First") { showsPage.toggle() } }
                     ToolbarItem(placement: .primaryAction) { Button("Second") {} }
                 }
         }

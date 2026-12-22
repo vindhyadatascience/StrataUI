@@ -255,6 +255,7 @@ public sealed partial class TepWinUIRenderer
         ApplyRootAlignment();
         SyncWindowToolbar();
         SyncListRows();
+        SyncPageToolbars();
         SyncNavigationTitles();
         SyncNativeSidebars();
         SyncGridsAndTables();

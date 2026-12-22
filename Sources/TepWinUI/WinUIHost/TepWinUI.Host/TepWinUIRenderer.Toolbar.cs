@@ -105,6 +105,7 @@ public sealed partial class TepWinUIRenderer
         foreach (var handle in childHandles)
         {
             if (!_elements.TryGetValue(handle, out var element)) continue;
+            TakeBack(element);
             DetachFromParent(element); // a sheet shows some of these in its footer
             var placement = _store.Nodes.TryGetValue(handle, out var node) ? node.ToolbarPlacement : null;
             if (placement is null)
