@@ -2278,6 +2278,133 @@ static inline void tepui_label_set_line_limit(GtkWidget *w, int limit) {
     }
 }
 
+// A label no wider than its frame, or whose single line shrinks to fit (.minimumScaleFactor).
+// GtkLabel can do neither, so the label measures and draws itself as always, and a layout manager
+// around that limits the width it asks for and scales the text in the label's PangoLayout to the
+// width it got. The label asks for its full-size width, so it can grow back.
+typedef struct {
+    double minimum;
+    int widest;
+    double scale;
+    PangoAttrList *original;
+    PangoAttrList *scaled;
+} tepui_label_scaling;
+
+static inline void tepui_label_scaling_clear(tepui_label_scaling *s) {
+    g_clear_pointer(&s->original, pango_attr_list_unref);
+    g_clear_pointer(&s->scaled, pango_attr_list_unref);
+    s->scale = 1;
+}
+
+static inline void tepui_label_scaling_free(gpointer data) {
+    tepui_label_scaling_clear((tepui_label_scaling *)data);
+    g_free(data);
+}
+
+static inline tepui_label_scaling *tepui_label_get_scaling(GtkWidget *w) {
+    return w ? (tepui_label_scaling *)g_object_get_data(G_OBJECT(w), "tepui-label-scaling") : NULL;
+}
+
+static inline void tepui_label_scaling_measure(
+    GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline
+) {
+    tepui_label_scaling *s = tepui_label_get_scaling(w);
+    PangoLayout *layout = gtk_label_get_layout(GTK_LABEL(w));
+    gboolean is_scaled = s && s->scaled && pango_layout_get_attributes(layout) == s->scaled;
+    if (is_scaled) pango_layout_set_attributes(layout, s->original);
+    int widest = s ? s->widest : 0;
+    // Its height at the width it will have, not on one endless line.
+    if (widest > 0 && orientation == GTK_ORIENTATION_VERTICAL && (for_size < 0 || for_size > widest)) {
+        int least = 0, wanted = 0, above = -1, below = -1;
+        GTK_WIDGET_GET_CLASS(w)->measure(w, GTK_ORIENTATION_HORIZONTAL, -1, &least, &wanted, &above, &below);
+        for_size = least > widest ? least : widest;
+    }
+    GTK_WIDGET_GET_CLASS(w)->measure(w, orientation, for_size, minimum, natural, minimum_baseline, natural_baseline);
+    if (widest > 0 && orientation == GTK_ORIENTATION_HORIZONTAL && *natural > widest) {
+        *natural = *minimum > widest ? *minimum : widest;
+    }
+    if (is_scaled) pango_layout_set_attributes(gtk_label_get_layout(GTK_LABEL(w)), s->scaled);
+}
+
+static inline GtkSizeRequestMode tepui_label_scaling_mode(GtkWidget *w) {
+    return GTK_WIDGET_GET_CLASS(w)->get_request_mode(w);
+}
+
+static inline void tepui_label_scaling_allocate(GtkWidget *w, int width, int height, int baseline) {
+    GTK_WIDGET_GET_CLASS(w)->size_allocate(w, width, height, baseline);
+    tepui_label_scaling *s = tepui_label_get_scaling(w);
+    if (!s || s->minimum >= 1) return;
+    PangoLayout *layout = gtk_label_get_layout(GTK_LABEL(w));
+    PangoAttrList *current = pango_layout_get_attributes(layout);
+    if (!s->scaled || current != s->scaled) {
+        // The label made a new layout.
+        tepui_label_scaling_clear(s);
+        s->original = current ? pango_attr_list_ref(current) : pango_attr_list_new();
+    }
+    PangoLayout *line = pango_layout_copy(layout);
+    pango_layout_set_width(line, -1);
+    pango_layout_set_ellipsize(line, PANGO_ELLIPSIZE_NONE);
+    pango_layout_set_attributes(line, s->original);
+    int full = 0;
+    pango_layout_get_pixel_size(line, &full, NULL);
+    double scale = full > width && full > 0 ? (double)width / full : 1;
+    PangoAttrList *scaled = NULL;
+    while (scale < 1) {
+        if (scale < s->minimum) scale = s->minimum;
+        if (scaled) pango_attr_list_unref(scaled);
+        scaled = pango_attr_list_copy(s->original);
+        pango_attr_list_insert(scaled, pango_attr_scale_new(scale));
+        pango_layout_set_attributes(line, scaled);
+        int now = 0;
+        pango_layout_get_pixel_size(line, &now, NULL);
+        // Glyph widths are rounded, so the first guess can be a little too wide.
+        if (now <= width || scale <= s->minimum) break;
+        scale -= 0.01;
+    }
+    g_object_unref(line);
+    pango_layout_set_attributes(layout, scaled ? scaled : s->original);
+    g_clear_pointer(&s->scaled, pango_attr_list_unref);
+    s->scaled = scaled;
+    s->scale = scaled ? scale : 1;
+}
+
+/// `minimum` 1 does not scale, `widest` 0 does not limit the width.
+static inline void tepui_label_set_fit(GtkWidget *w, double minimum, int widest) {
+    if (!w || !GTK_IS_LABEL(w)) return;
+    tepui_label_scaling *s = tepui_label_get_scaling(w);
+    if (minimum <= 0 || minimum > 1) minimum = 1;
+    if (s && s->minimum < 1 && minimum == 1 && s->scaled) {
+        pango_layout_set_attributes(gtk_label_get_layout(GTK_LABEL(w)), s->original);
+        tepui_label_scaling_clear(s);
+    }
+    if (minimum == 1 && widest <= 0) {
+        if (!s) return;
+        gtk_widget_set_layout_manager(w, NULL);
+        g_object_set_data(G_OBJECT(w), "tepui-label-scaling", NULL);
+    } else if (!s) {
+        s = g_new0(tepui_label_scaling, 1);
+        s->minimum = minimum;
+        s->widest = widest;
+        s->scale = 1;
+        g_object_set_data_full(G_OBJECT(w), "tepui-label-scaling", s, tepui_label_scaling_free);
+        gtk_widget_set_layout_manager(w, gtk_custom_layout_new(tepui_label_scaling_mode, tepui_label_scaling_measure, tepui_label_scaling_allocate));
+    } else if (s->minimum != minimum || s->widest != widest) {
+        s->minimum = minimum;
+        s->widest = widest;
+        gtk_widget_queue_resize(w);
+    }
+}
+
+/// How large the text is drawn, and whether some of it is still cut.
+static inline double tepui_label_get_scale(GtkWidget *w) {
+    tepui_label_scaling *s = tepui_label_get_scaling(w);
+    return s ? s->scale : 1;
+}
+
+static inline gboolean tepui_label_is_cut(GtkWidget *w) {
+    return w && GTK_IS_LABEL(w) && pango_layout_is_ellipsized(gtk_label_get_layout(GTK_LABEL(w)));
+}
+
 /// 0 cuts the start, 1 the middle, 2 the end. Labels that are never cut stay so.
 static inline void tepui_label_set_truncation(GtkWidget *w, int mode) {
     if (!w || !GTK_IS_LABEL(w) || gtk_label_get_ellipsize(GTK_LABEL(w)) == PANGO_ELLIPSIZE_NONE) return;

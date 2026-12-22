@@ -2125,6 +2125,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_scrolled_window_get_offset(nativePointers[handle])
     }
 
+    /// The size a widget has in its window.
+    public func liveSize(of handle: WidgetHandle) -> CGSize {
+        guard let widget = nativePointers[handle] else { return .zero }
+        return CGSize(width: Int(gtk_widget_get_width(widget)), height: Int(gtk_widget_get_height(widget)))
+    }
+
+    public func liveTextFit(of handle: WidgetHandle) -> (scale: Double, isCut: Bool) {
+        (tepui_label_get_scale(nativePointers[handle]), tepui_label_is_cut(nativePointers[handle]) != 0)
+    }
+
     public func liveAccessibility(of handle: WidgetHandle) -> (isHeading: Bool, isHidden: Bool) {
         (tepui_accessible_is_heading(nativePointers[handle]) != 0, tepui_accessible_get_hidden(nativePointers[handle]) != 0)
     }
@@ -4673,6 +4683,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_label_set_truncation(ptr, mode == .head ? 0 : mode == .middle ? 1 : 2)
                 }
             }
+            var widest = 0.0
+            if props.fixedSizeHorizontal != true, let limit = props.frame?.width ?? props.frame?.maxWidth, limit.isFinite {
+                let padding = props.paddingInsideFrame == true ? (props.padding?.leading ?? 0) + (props.padding?.trailing ?? 0) : 0
+                widest = max(1, limit - Double(padding))
+            }
+            tepui_label_set_fit(ptr, props.lineLimit == 1 ? props.minimumScaleFactor ?? 1 : 1, Int32(widest.rounded()))
             if props.fixedSizeHorizontal == true || props.fixedSizeVertical == true {
                 tepui_label_set_fixed_size(
                     ptr,

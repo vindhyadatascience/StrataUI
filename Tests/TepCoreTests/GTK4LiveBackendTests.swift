@@ -2878,6 +2878,87 @@ struct GTK4LiveBackendTests {
         #expect(log.hovers == 0)
     }
 
+    @Test("GTK4: a single line of text shrinks to fit, no further than allowed, and grows back")
+    func shrinkingText() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        struct Page: View {
+            @State private var isWide = false
+            var body: some View {
+                VStack {
+                    Text("Twelve letters").lineLimit(1).minimumScaleFactor(0.3).frame(width: isWide ? 300 : 60)
+                    Text("Twelve letters and quite a few more").lineLimit(1).minimumScaleFactor(0.8).frame(width: 60)
+                    Text("Short").lineLimit(1).minimumScaleFactor(0.5)
+                    Button("Widen") { isWide = true }
+                }
+            }
+        }
+        reconciler.mount(Page())
+        func handles(of kind: WidgetKind, in node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            let own = node.lastDescriptor?.kind == kind ? [node.widgetHandle].compactMap { $0 } : []
+            return own + node.children.flatMap { handles(of: kind, in: $0) }
+        }
+        let texts = handles(of: .text, in: reconciler.rootNode)
+        let button = try #require(handles(of: .button, in: reconciler.rootNode).first)
+        try #require(texts.count == 3)
+        func settle(until done: () -> Bool) async {
+            for _ in 0..<100 where !done() {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        await backend.withLiveTestWindow(width: 400, height: 300) {
+            await settle { backend.liveTextFit(of: texts[0]).scale < 1 }
+            let first = backend.liveTextFit(of: texts[0]), second = backend.liveTextFit(of: texts[1])
+            #expect(first.scale < 0.95 && first.scale > 0.3 && !first.isCut, "\(first)")
+            #expect(second.scale == 0.8 && second.isCut, "\(second)")
+            #expect(backend.liveTextFit(of: texts[2]).scale == 1)
+            backend.emitNativeClick(for: button)
+            reconciler.flushIfNeeded()
+            await settle { backend.liveTextFit(of: texts[0]).scale == 1 }
+            #expect(backend.liveTextFit(of: texts[0]).scale == 1)
+        }
+    }
+
+    @Test("GTK4: text is no wider than its frame, and wraps in it")
+    func textInFrame() async throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        let long = "A sentence that is a good deal longer than the frame around it"
+        reconciler.mount(VStack {
+            Text(long)
+            Text(long).frame(width: 100)
+            Text(long).frame(maxWidth: 150)
+            Text("Hi").frame(maxWidth: 150)
+            Text(long).lineLimit(1).frame(width: 100)
+        })
+        func texts(in node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            let own = node.lastDescriptor?.kind == .text ? [node.widgetHandle].compactMap { $0 } : []
+            return own + node.children.flatMap { texts(in: $0) }
+        }
+        let labels = texts(in: reconciler.rootNode)
+        try #require(labels.count == 5)
+        await backend.withLiveTestWindow(width: 700, height: 500) {
+            for _ in 0..<100 where backend.liveSize(of: labels[4]).width == 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            let sizes = labels.map { backend.liveSize(of: $0) }
+            #expect(sizes[0].width > 200)
+            #expect(sizes[1].width == 100 && sizes[1].height > sizes[0].height * 2, "\(sizes)")
+            #expect(sizes[2].width <= 150 && sizes[2].height > sizes[0].height, "\(sizes)")
+            #expect(sizes[3].width < 60, "\(sizes)")
+            #expect(sizes[4].width == 100 && sizes[4].height == sizes[0].height, "\(sizes)")
+            #expect(backend.liveTextFit(of: labels[4]).isCut)
+        }
+    }
+
     @Test("GTK4: controlSize changes the height of buttons")
     func controlSizes() throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
