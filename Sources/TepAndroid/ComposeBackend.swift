@@ -12,6 +12,8 @@ public enum ComposeMutation: Equatable, Sendable {
     case setChildren(parent: WidgetHandle, children: [WidgetHandle])
     case setRoot(handle: WidgetHandle?)
     case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
+    case openURL(String)
+    case copyText(String)
 }
 
 /// Native Android Jetpack Compose (Material 3) backend driven from compiled Swift 6
@@ -168,6 +170,16 @@ public final class ComposeBackend: TepBackend {
 
     public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {
         pendingMutations.append(.scrollIntoView(handle: handle, anchor: anchor))
+    }
+
+    /// Has the host open a link in whatever app shows it.
+    func openURL(_ url: URL) {
+        pendingMutations.append(.openURL(url.absoluteString))
+    }
+
+    /// Has the host put text on the system's clipboard.
+    func copyText(_ text: String) {
+        pendingMutations.append(.copyText(text))
     }
 
     public func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {

@@ -258,6 +258,22 @@ class TepStore {
     fun contains(ancestor: Long, handle: Long): Boolean =
         ancestor == handle || nodes[ancestor]?.children?.any { contains(it, handle) } == true
 
+    /** Carries out what the app asks of the system. Until there is someone to, it waits. */
+    var onHostCommand: ((TepHostCommand) -> Unit)? = null
+        set(value) {
+            field = value
+            if (value != null) {
+                val waiting = waitingCommands.toList()
+                waitingCommands.clear()
+                waiting.forEach(value)
+            }
+        }
+    private val waitingCommands = mutableListOf<TepHostCommand>()
+
+    private fun send(command: TepHostCommand) {
+        onHostCommand?.invoke(command) ?: waitingCommands.add(command)
+    }
+
     fun applyMutationBatchJson(json: String) {
         if (json.isBlank()) return
         val batch = JSONObject(json)
@@ -308,6 +324,8 @@ class TepStore {
                         scrollTarget = handle to request
                     }
                 }
+                "openURL" -> send(TepHostCommand.OpenUrl(item.getString("text")))
+                "copyText" -> send(TepHostCommand.CopyText(item.getString("text")))
                 "setRoot" -> {
                     rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
                 }

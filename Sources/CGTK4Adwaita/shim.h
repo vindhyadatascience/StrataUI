@@ -986,6 +986,22 @@ static inline void tepui_on_button_clicked(GtkButton *button, gpointer user_data
     }
 }
 
+static inline gboolean tepui_on_activate_link(GtkWidget *w, gpointer data) {
+    (void)w;
+    tepui_void_closure *c = (tepui_void_closure *)data;
+    if (c && c->fn) c->fn(c->ctx);
+    return TRUE; // instead of GTK opening it
+}
+
+static inline gulong tepui_connect_activate_link(GtkWidget *button, tepui_void_fn fn, void *ctx) {
+    tepui_void_closure *c = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(button), "activate-link", G_CALLBACK(tepui_on_activate_link), c, tepui_free_closure, (GConnectFlags)0);
+}
+
 static inline gulong tepui_connect_clicked(GtkWidget *button, tepui_void_fn fn, void *ctx) {
     tepui_void_closure *c = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
     if (!c) return 0;

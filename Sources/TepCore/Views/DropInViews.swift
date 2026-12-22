@@ -322,7 +322,8 @@ public struct Link<LabelView: View>: _BuiltinView {
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .link, properties: props)
+            descriptor: WidgetDescriptor(kind: .link, properties: props),
+            action: { [destination] in environment.openURL(destination) }
         )
         if let customLabel {
             let childID = node.identity.appending(.slot(0))

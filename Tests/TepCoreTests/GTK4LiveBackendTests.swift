@@ -2959,6 +2959,24 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a link goes through the environment's openURL")
+    func link() throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        var opened: [String] = []
+        reconciler.mount(
+            Link("Item", destination: URL(string: "app://item/1")!)
+                .environment(\.openURL, OpenURLAction { url in
+                    opened.append(url.absoluteString)
+                    return .handled
+                })
+        )
+        backend.emitNativeClick(for: try #require(backend.currentRoot))
+        #expect(opened == ["app://item/1"])
+    }
+
     @Test("GTK4: controlSize changes the height of buttons")
     func controlSizes() throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

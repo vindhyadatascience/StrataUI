@@ -268,7 +268,7 @@ public final class WinUI3Backend: TepBackend {
             mutations: drainMutationBatch().map(WinUIMutationOp.init),
             animationName: AnimationContext.shared.takePendingBatchAnimation()?.name
         )
-        return try JSONEncoder().encode(batch)
+        return try WireJSON.encode(batch)
     }
 
     /// Applies one inbound event, or a JSON array of them in order. Hosts send an array for

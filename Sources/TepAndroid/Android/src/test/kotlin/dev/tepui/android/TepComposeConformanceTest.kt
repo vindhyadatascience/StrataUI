@@ -33,6 +33,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -1990,5 +1991,114 @@ class TepComposeConformanceTest {
         row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(0f) }
         row.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss)
         assertEquals(listOf(0 to false, 1 to false, 2 to true, 2 to false, 3 to false), bridge.accessibilityActions)
+    }
+
+    private fun rows(first: Long, count: Int) = (first until first + count).map {
+        """{ "op": "create", "handle": $it, "widget": { "kind": "text", "text": "row $it", "height": 40.0 } }"""
+    }
+
+    private fun children(handle: Long, children: Iterable<Long>) =
+        """{ "op": "setChildren", "handle": $handle, "children": [${children.joinToString()}] }"""
+
+    @Test
+    fun scrollingViewsInsideAScrollViewDoNotCrash() {
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "scrollView", "scrollAxes": "vertical" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "vStack", "spacing": 0.0 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "list" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "scrollView", "scrollAxes": "vertical" } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Last" } }""",
+            *rows(100, 5).toTypedArray(), *rows(200, 60).toTypedArray(),
+            children(3, 100L until 105L), children(4, 200L until 260L),
+            children(2, listOf(3L, 4L, 5L)), children(1, listOf(2L)),
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("row 104").assertExists()
+        // The inner scroll view is as tall as its content, as in SwiftUI.
+        assertEquals(60 * 40f, rowBounds(259).bottom.value - rowBounds(200).top.value, 130f * 8)
+        composeRule.runOnIdle {
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [ ${rows(300, 900).joinToString()}, ${children(3, 300L until 1200L)} ] }""",
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("row 300").assertExists()
+        composeRule.onNodeWithText("row 1100").assertDoesNotExist()
+    }
+
+    @Test
+    fun aHorizontalScrollViewInsideAnotherDoesNotCrash() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "scrollView", "scrollAxes": "horizontal" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "scrollView", "scrollAxes": "horizontal" } }""",
+            *rows(100, 1).toTypedArray(), children(2, listOf(100L)), children(1, listOf(2L)),
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("row 100").assertExists()
+    }
+
+    @Test
+    fun aViewKeepsItsStateWhenAnotherIsPutBeforeIt() {
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 0.0 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "scrollView", "scrollAxes": "vertical", "height": 100.0 } }""",
+            *rows(100, 30).toTypedArray(), children(2, 100L until 130L), children(1, listOf(2L)),
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        store.scrollTo(120, 0.0)
+        val top = rowBounds(120).top.value
+        composeRule.runOnIdle {
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [ ${rows(50, 1).single()}, ${children(1, listOf(50L, 2L))} ] }""",
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("still scrolled, 40 lower", 40f, rowBounds(120).top.value - top, 3f)
+    }
+
+    @Test
+    fun linksAndCopiesReachTheSystem() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val (store, bridge) = show(
+            """{ "op": "copyText", "text": "before anything is shown" }""",
+            """{ "op": "create", "handle": 1, "widget": { "kind": "link", "title": "Site", "urlString": "https://example.com/a" } }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+        assertEquals("before anything is shown", clipboard.primaryClip!!.getItemAt(0).text)
+        composeRule.onNodeWithText("Site").performClick()
+        assertEquals(listOf(1L), bridge.clicks)
+        composeRule.runOnIdle {
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [ { "op": "openURL", "text": "https://example.com/a" }, { "op": "copyText", "text": "x" } ] }""",
+            )
+        }
+        val started = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        assertEquals(android.content.Intent.ACTION_VIEW, started.action)
+        assertEquals("https://example.com/a", started.dataString)
+        assertEquals("x", clipboard.primaryClip!!.getItemAt(0).text)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aLargeImageIsDecodedOffTheMainThreadAndKeepsItsPlace() {
+        val noise = java.util.Random(1)
+        val pixels = IntArray(300 * 300) { noise.nextInt() or (0xFF shl 24) }
+        val bytes = java.io.ByteArrayOutputStream()
+        android.graphics.Bitmap.createBitmap(pixels, 300, 300, android.graphics.Bitmap.Config.ARGB_8888)
+            .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes)
+        val data = android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+        assertTrue(data.length > 100_000)
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 0.0 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "image", "imageDataBase64": "$data",
+                 "imagePointWidth": 150.0, "imagePointHeight": 150.0, "accessibilityLabel": "Noise" } }""",
+            *rows(100, 1).toTypedArray(), children(1, listOf(2L, 100L)),
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val top = rowBounds(100).top.value
+        composeRule.waitUntil(5000) { composeRule.onAllNodesWithContentDescription("Noise").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("nothing moves when it arrives", top, rowBounds(100).top.value, 0.5f)
+        assertTrue(top >= 150f)
     }
 }

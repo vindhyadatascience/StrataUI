@@ -276,11 +276,6 @@ public final class GTK4AppHost {
             initialEnv.verticalSizeClass = self.defaultHeight >= 500 ? .regular : .compact
             initialEnv.clipboard = GTK4Clipboard()
             initialEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: window)
-            initialEnv.openURL = OpenURLAction { url in
-                url.absoluteString.withCString { cURI in
-                    tepui_gtk_open_uri(window, cURI)
-                }
-            }
             TepPlatformURLOpener.handler = { url in
                 url.absoluteString.withCString { cURI in
                     tepui_gtk_open_uri(window, cURI)

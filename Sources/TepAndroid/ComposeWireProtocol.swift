@@ -476,6 +476,8 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     /// For `scrollIntoView`; absent to scroll as little as it takes.
     public var anchorX: Double?
     public var anchorY: Double?
+    /// For `openURL` and `copyText`.
+    public var text: String?
 
     public init(mutation: ComposeMutation) {
         switch mutation {
@@ -511,6 +513,12 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.anchorX = anchor.map { Double($0.x) }
             self.anchorY = anchor.map { Double($0.y) }
+        case .openURL(let text), .copyText(let text):
+            if case .openURL = mutation { self.op = "openURL" } else { self.op = "copyText" }
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = text
         }
     }
 }
@@ -604,8 +612,7 @@ public extension ComposeBackend {
             mutations: drainMutationBatch().map(WireMutationOp.init),
             animationName: AnimationContext.shared.takePendingBatchAnimation()?.name
         )
-        let encoder = JSONEncoder()
-        return try encoder.encode(batch)
+        return try WireJSON.encode(batch)
     }
 
     /// Decodes one inbound JSON UI event or a JSON array of events from Kotlin Compose and

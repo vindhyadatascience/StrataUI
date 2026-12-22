@@ -231,6 +231,10 @@ fun TepComposeHost(
             jniBridge?.stopAsyncWakeups()
         }
     }
+    DisposableEffect(store, hostContext) {
+        store.onHostCommand = { it.run(hostContext) }
+        onDispose { store.onHostCommand = null }
+    }
     val root = store.rootHandle
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val (horizontalRegular, verticalRegular) = resolveWindowSizeClasses(maxWidth.value, maxHeight.value)
@@ -811,7 +815,7 @@ private fun TepRenderNode(
                         }
                     }
                 }
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
             }
         }
 
@@ -1151,7 +1155,7 @@ private fun TepRenderNode(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
                     ) {
-                        rowChildren.forEach { child ->
+                        rowChildren.forEachKeyed { child ->
                             Box(modifier = Modifier.weight(1f)) {
                                 TepRenderNode(child, store, bridge)
                             }
@@ -1174,7 +1178,7 @@ private fun TepRenderNode(
                 modifier = baseModifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
-                node.children.forEach { childHandle ->
+                node.children.forEachKeyed { childHandle ->
                     val childNode = store.nodes[childHandle]
                     if (childNode?.kind == "gridRow") {
                         Row(
@@ -1182,7 +1186,7 @@ private fun TepRenderNode(
                             horizontalArrangement = Arrangement.spacedBy(hSpacing.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            childNode.children.forEach { cell ->
+                            childNode.children.forEachKeyed { cell ->
                                 Box(modifier = Modifier.weight(1f)) {
                                     TepRenderNode(cell, store, bridge)
                                 }
@@ -1313,7 +1317,7 @@ private fun TepRenderNode(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
             } else {
                 Text(node.title ?: node.urlString.orEmpty())
@@ -1351,7 +1355,7 @@ private fun TepRenderNode(
                         )
                     }
                 }
-                node.children.forEach { child ->
+                node.children.forEachKeyed { child ->
                     TepRenderNode(child, store, bridge)
                 }
             }
@@ -1365,7 +1369,7 @@ private fun TepRenderNode(
                         TepRenderNode(parts.content[0], store, bridge)
                     } else if (parts.content.isNotEmpty()) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            parts.content.forEach { TepRenderNode(it, store, bridge) }
+                            parts.content.forEachKeyed { TepRenderNode(it, store, bridge) }
                         }
                     }
                 }
@@ -1383,7 +1387,7 @@ private fun TepRenderNode(
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                parts.leading.forEach { TepRenderNode(it, store, bridge) }
+                                                parts.leading.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     }
@@ -1395,7 +1399,7 @@ private fun TepRenderNode(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                parts.principal.forEach { TepRenderNode(it, store, bridge) }
+                                                parts.principal.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     }
@@ -1407,7 +1411,7 @@ private fun TepRenderNode(
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                parts.trailing.forEach { TepRenderNode(it, store, bridge) }
+                                                parts.trailing.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     }
@@ -1426,7 +1430,7 @@ private fun TepRenderNode(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        parts.bottom.forEach { TepRenderNode(it, store, bridge) }
+                                        parts.bottom.forEachKeyed { TepRenderNode(it, store, bridge) }
                                     }
                                 }
                             }
@@ -1438,7 +1442,7 @@ private fun TepRenderNode(
                             TepRenderNode(parts.content[0], store, bridge)
                         } else if (parts.content.isNotEmpty()) {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                parts.content.forEach { TepRenderNode(it, store, bridge) }
+                                parts.content.forEachKeyed { TepRenderNode(it, store, bridge) }
                             }
                         }
                     }
@@ -1451,7 +1455,7 @@ private fun TepRenderNode(
             Box(
                 modifier = baseModifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
+                    .unboundedHeightToContent().verticalScroll(rememberScrollState()),
                 contentAlignment = if (isDesktop) Alignment.TopCenter else Alignment.TopStart,
             ) {
                 CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
@@ -1462,7 +1466,7 @@ private fun TepRenderNode(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                        node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                     }
                 }
             }
@@ -1489,7 +1493,7 @@ private fun TepRenderNode(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
+                                    .unboundedWidthToContent().horizontalScroll(rememberScrollState())
                                     .padding(horizontal = 4.dp, vertical = 2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1510,7 +1514,7 @@ private fun TepRenderNode(
                             TepRenderNode(parts.content[0], store, bridge)
                         } else if (parts.content.isNotEmpty()) {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                parts.content.forEach { TepRenderNode(it, store, bridge) }
+                                parts.content.forEachKeyed { TepRenderNode(it, store, bridge) }
                             }
                         }
                     }
@@ -1533,7 +1537,7 @@ private fun TepRenderNode(
                     verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
                 ) {
                     val inVerticalScroll = LocalTepInVerticalScroll.current
-                    node.children.forEach { child ->
+                    node.children.forEachKeyed { child ->
                         val childNode = store.nodes[child]
                         when {
                             childNode?.kind == "spacer" -> {
@@ -1569,13 +1573,13 @@ private fun TepRenderNode(
             val hScroll = rememberScrollState()
             Row(
                 modifier = baseModifier
-                    .horizontalScroll(hScroll),
+                    .unboundedWidthToContent().horizontalScroll(hScroll),
                 horizontalArrangement = Arrangement.spacedBy((node.gridHorizontalSpacingDp ?: node.spacingDp).dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 cols.forEach { colChildren ->
                     Column(verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
-                        colChildren.forEach { child ->
+                        colChildren.forEachKeyed { child ->
                             TepRenderNode(child, store, bridge)
                         }
                     }
@@ -1605,7 +1609,7 @@ private fun TepRenderNode(
                 horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
                 CompositionLocalProvider(LocalTepInHorizontalRow provides true) {
-                    node.children.forEachIndexed { idx, child ->
+                    node.children.forEachIndexedKeyed { idx, child ->
                         val childNode = store.nodes[child]
                         val hasFollowingSibling = idx < node.children.lastIndex
                         val isFlexibleBeforeSpacer = firstSpacerIdx > 0 &&
@@ -1826,7 +1830,7 @@ private fun TepRenderNode(
                         vv.stopPlayback()
                     },
                 )
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
             }
         }
 
@@ -1835,7 +1839,7 @@ private fun TepRenderNode(
             if (registeredFactory != null) {
                 registeredFactory(node, store, bridge)
             } else if (node.children.isNotEmpty()) {
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
             } else {
                 node.nativeViewType?.takeIf { it.isNotEmpty() }?.let { typeName ->
                     Text(
@@ -1857,10 +1861,10 @@ private fun TepRenderNode(
                 Box(modifier = baseModifier) {
                     Row(
                         modifier = Modifier
-                            .horizontalScroll(hScroll)
+                            .unboundedWidthToContent().horizontalScroll(hScroll)
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
-                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                        node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                     }
                     TepHorizontalScrollbar(
                         scrollState = hScroll,
@@ -1874,13 +1878,13 @@ private fun TepRenderNode(
                 Box(modifier = baseModifier) {
                     Box(
                         modifier = Modifier
-                            .verticalScroll(vScroll)
-                            .horizontalScroll(hScroll)
+                            .unboundedHeightToContent().verticalScroll(vScroll)
+                            .unboundedWidthToContent().horizontalScroll(hScroll)
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
                         CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
                             Column {
-                                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                             }
                         }
                     }
@@ -1898,8 +1902,8 @@ private fun TepRenderNode(
                 val vScroll = rememberScrollState()
                 Box(modifier = baseModifier) {
                     CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
-                        Column(modifier = Modifier.fillMaxWidth().verticalScroll(vScroll)) {
-                            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                        Column(modifier = Modifier.fillMaxWidth().unboundedHeightToContent().verticalScroll(vScroll)) {
+                            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
                     }
                     TepVerticalScrollbar(
@@ -1928,7 +1932,7 @@ private fun TepRenderNode(
                 Box(modifier = listMod.fillMaxWidth()) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxWidth().onSizeChanged { viewport.value = it },
+                        modifier = Modifier.fillMaxWidth().unboundedHeightToWindow().onSizeChanged { viewport.value = it },
                         verticalArrangement = Arrangement.spacedBy(if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp),
                     ) {
                         itemsIndexed(node.children, key = { _, id -> id }) { rowIdx, child ->
@@ -2002,7 +2006,7 @@ private fun TepRenderNode(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column {
-                            rows.forEachIndexed { index, child ->
+                            rows.forEachIndexedKeyed { index, child ->
                                 TepListRow(child, rows.getOrNull(index + 1), isInsetCard, store, bridge)
                             }
                         }
@@ -2017,7 +2021,7 @@ private fun TepRenderNode(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            rows.forEach { child -> TepSectionRow(child, store, bridge) }
+                            rows.forEachKeyed { child -> TepSectionRow(child, store, bridge) }
                         }
                     }
                 }
@@ -2038,7 +2042,7 @@ private fun TepRenderNode(
                 node.title?.takeIf { it.isNotEmpty() }?.let {
                     Text(it, style = MaterialTheme.typography.titleSmall, color = colorScheme.onSurface)
                 }
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
             }
         }
 
@@ -2070,7 +2074,7 @@ private fun TepRenderNode(
                 }
                 if (node.isExpanded && bodyChildren.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    bodyChildren.forEach { child -> TepRenderNode(child, store, bridge) }
+                    bodyChildren.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
             }
         }
@@ -2132,7 +2136,7 @@ private fun TepRenderNode(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                    splitLeadingActions.forEach { TepRenderNode(it, store, bridge) }
+                                    splitLeadingActions.forEachKeyed { TepRenderNode(it, store, bridge) }
                                 }
                                 if (sidebarTitle != null) {
                                     Text(
@@ -2148,7 +2152,7 @@ private fun TepRenderNode(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        splitTrailingActions.forEach { TepRenderNode(it, store, bridge) }
+                                        splitTrailingActions.forEachKeyed { TepRenderNode(it, store, bridge) }
                                     }
                                 }
                             }
@@ -2335,7 +2339,7 @@ private fun TepRenderNode(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                hoistedParts.principal.forEach { TepRenderNode(it, store, bridge) }
+                                                hoistedParts.principal.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     } else if (!title.isNullOrEmpty()) {
@@ -2352,7 +2356,7 @@ private fun TepRenderNode(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                hoistedParts.leading.forEach { TepRenderNode(it, store, bridge) }
+                                                hoistedParts.leading.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     }
@@ -2363,7 +2367,7 @@ private fun TepRenderNode(
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                hoistedParts.trailing.forEach { TepRenderNode(it, store, bridge) }
+                                                hoistedParts.trailing.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     }
@@ -2378,7 +2382,7 @@ private fun TepRenderNode(
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
-                                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                                 }
                             }
                             if (hoistedParts != null && hoistedParts.bottom.isNotEmpty()) {
@@ -2390,7 +2394,7 @@ private fun TepRenderNode(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                        hoistedParts.bottom.forEach { TepRenderNode(it, store, bridge) }
+                                        hoistedParts.bottom.forEachKeyed { TepRenderNode(it, store, bridge) }
                                     }
                                 }
                             }
@@ -2412,7 +2416,7 @@ private fun TepRenderNode(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            hoistedParts.principal.forEach { TepRenderNode(it, store, bridge) }
+                                            hoistedParts.principal.forEachKeyed { TepRenderNode(it, store, bridge) }
                                         }
                                     }
                                 } else {
@@ -2438,7 +2442,7 @@ private fun TepRenderNode(
                                         }
                                         if (hoistedParts != null && hoistedParts.leading.isNotEmpty()) {
                                             CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                                hoistedParts.leading.forEach { TepRenderNode(it, store, bridge) }
+                                                hoistedParts.leading.forEachKeyed { TepRenderNode(it, store, bridge) }
                                             }
                                         }
                                     }
@@ -2451,7 +2455,7 @@ private fun TepRenderNode(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            hoistedParts.trailing.forEach { TepRenderNode(it, store, bridge) }
+                                            hoistedParts.trailing.forEachKeyed { TepRenderNode(it, store, bridge) }
                                         }
                                     }
                                 }
@@ -2470,7 +2474,7 @@ private fun TepRenderNode(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    hoistedParts.bottom.forEach { TepRenderNode(it, store, bridge) }
+                                    hoistedParts.bottom.forEachKeyed { TepRenderNode(it, store, bridge) }
                                 }
                             }
                         }
@@ -2479,7 +2483,7 @@ private fun TepRenderNode(
             ) { innerPadding ->
                 CompositionLocalProvider(LocalTepHoistedToolbarHandles provides mergedHoisted) {
                     Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                        node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                     }
                 }
             }
@@ -2502,7 +2506,7 @@ private fun TepRenderNode(
                             }
                         }
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
                     }
                 } else {
@@ -2548,7 +2552,7 @@ private fun TepRenderNode(
                                                 .padding(top = 8.dp, end = 8.dp, bottom = 8.dp),
                                         ) {
                                             Box(modifier = Modifier.fillMaxSize()) {
-                                                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                                                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                                             }
                                         }
                                     }
@@ -2577,7 +2581,7 @@ private fun TepRenderNode(
                                         }
                                     }
                                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                                        node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                                     }
                                 }
                             }
@@ -2608,7 +2612,7 @@ private fun TepRenderNode(
                                     },
                                 ) { innerPadding ->
                                     Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-                                        node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                                        node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                                     }
                                 }
                             }
@@ -2617,7 +2621,7 @@ private fun TepRenderNode(
                 }
             } else {
                 Column(modifier = baseModifier) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
             }
         }
@@ -2751,7 +2755,7 @@ private fun TepRenderNode(
                         confirmButton = {
                             if (primaryActions.isNotEmpty()) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    primaryActions.forEach { child -> TepDialogActionButton(child, store, bridge) }
+                                    primaryActions.forEachKeyed { child -> TepDialogActionButton(child, store, bridge) }
                                 }
                             } else if (cancelActions.isEmpty()) {
                                 TextButton(onClick = { bridge.onClick(handle) }) { Text("OK") }
@@ -2760,7 +2764,7 @@ private fun TepRenderNode(
                         dismissButton = if (cancelActions.isNotEmpty()) {
                             {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    cancelActions.forEach { child -> TepDialogActionButton(child, store, bridge) }
+                                    cancelActions.forEachKeyed { child -> TepDialogActionButton(child, store, bridge) }
                                 }
                             }
                         } else {
@@ -2896,7 +2900,7 @@ private fun TepRenderNode(
         )
 
         else -> Column(modifier = baseModifier) {
-            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
         }
     }
     }
@@ -2923,41 +2927,7 @@ private fun TepImageNode(
     modifier: Modifier,
 ) {
     val context = LocalContext.current
-    val bitmap = remember(node.imageDataBase64, node.imageName) {
-        node.imageDataBase64?.let { b64 ->
-            runCatching {
-                val bytes = Base64.decode(b64, Base64.DEFAULT)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-            }.getOrNull()
-        } ?: node.imageName?.takeIf { it.isNotEmpty() }?.let { assetName ->
-            val candidates = listOf(
-                "$assetName.png",
-                "$assetName.jpg",
-                "$assetName.webp",
-                "Assets/$assetName.png",
-                assetName,
-            )
-            var decoded: androidx.compose.ui.graphics.ImageBitmap? = null
-            for (path in candidates) {
-                decoded = runCatching {
-                    context.assets.open(path).use { stream ->
-                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                    }
-                }.getOrNull()
-                if (decoded != null) break
-            }
-            if (decoded == null) {
-                val resName = assetName.lowercase().replace('-', '_').replace('.', '_')
-                val resId = resolveDynamicDrawableId(context, resName)
-                if (resId != 0) {
-                    decoded = runCatching {
-                        BitmapFactory.decodeResource(context.resources, resId)?.asImageBitmap()
-                    }.getOrNull()
-                }
-            }
-            decoded
-        }
-    }
+    val bitmap = rememberTepBitmap(node.imageDataBase64, node.imageName)
     if (bitmap != null) {
         val filterQuality = when (node.imageInterpolation) {
             "none" -> FilterQuality.None
@@ -3003,6 +2973,11 @@ private fun TepImageNode(
                 modifier = intrinsicPointModifier,
             )
         }
+    } else if (node.imageDataBase64 != null) {
+        // Still decoding, or not an image: the room it takes, not a symbol.
+        val width = node.imagePointWidthDp ?: 0f
+        val height = node.imagePointHeightDp ?: 0f
+        Box(if (node.imageResizable || hasFixedFrame || width <= 0f || height <= 0f) modifier else modifier.size(width.dp, height.dp))
     } else {
         val iconSizeDp = when {
             node.fontSizeSp != null && node.fontSizeSp > 0f -> node.fontSizeSp
@@ -3092,7 +3067,7 @@ private fun TepButtonOrNavLinkNode(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (node.children.isNotEmpty()) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 } else {
                     node.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
                         Icon(resolveMaterialIcon(iconName), contentDescription = node.title)
@@ -3123,7 +3098,7 @@ private fun TepButtonOrNavLinkNode(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
                     }
                 }
@@ -3170,7 +3145,7 @@ private fun TepButtonOrNavLinkNode(
     }
     val content: @Composable RowScope.() -> Unit = {
         if (node.children.isNotEmpty()) {
-            node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
         } else {
             node.materialIcon?.let { iconName ->
                 Icon(resolveMaterialIcon(iconName), contentDescription = node.title)
@@ -3302,7 +3277,7 @@ private fun TepZStackNode(
     if ((node.stackSizedBy == "first" || node.stackSizedBy == "last") && node.children.size >= 2) {
         Layout(
             content = {
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
             },
             modifier = zModifier,
         ) { measurables, constraints ->
@@ -3388,7 +3363,7 @@ private fun TepZStackNode(
         CompositionLocalProvider(LocalTepSuppressedOffsetHandles provides suppressedHandles) {
             Layout(
                 content = {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 },
                 modifier = zModifier,
             ) { measurables, constraints ->
@@ -3441,7 +3416,7 @@ private fun TepZStackNode(
             modifier = zModifier,
             contentAlignment = zAlignment,
         ) {
-            node.children.forEach { child ->
+            node.children.forEachKeyed { child ->
                 val childNode = store.nodes[child]
                 val shouldMatchParent = (hasGreedyContainerSize || hasNonGreedyChild) &&
                     childNode?.kind in greedyKinds &&
@@ -3725,7 +3700,7 @@ private fun TepTableNode(
         Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().unboundedHeightToWindow(),
             ) {
                 if (isVirtualized) {
                     items(count = totalRows, key = { it }) { globalRowIdx ->
@@ -3777,11 +3752,11 @@ private fun TepGroupNode(
         ) {
             if (node.children.size <= 1) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
             }
         }
@@ -3843,11 +3818,11 @@ private fun TepGroupNode(
                         node.frameVerticalAlignment,
                     ),
                 ) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
             } else {
                 Column(modifier = gestureMod, verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
-                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
             }
         }
@@ -3855,7 +3830,7 @@ private fun TepGroupNode(
 }
 
 @SuppressLint("DiscouragedApi")
-private fun resolveDynamicDrawableId(context: android.content.Context, resName: String): Int =
+internal fun resolveDynamicDrawableId(context: android.content.Context, resName: String): Int =
     context.resources.getIdentifier(resName, "drawable", context.packageName)
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -4219,7 +4194,7 @@ private fun TepDialogActionButton(
         modifier = mod,
     ) {
         if (childNode.children.isNotEmpty()) {
-            childNode.children.forEach { grand -> TepRenderNode(grand, store, bridge) }
+            childNode.children.forEachKeyed { grand -> TepRenderNode(grand, store, bridge) }
         } else {
             Text(childNode.title.orEmpty())
         }
@@ -4258,7 +4233,7 @@ private fun TepConfirmationChoiceRow(
         headlineContent = {
             if (childNode.children.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    childNode.children.forEach { grand -> TepRenderNode(grand, store, bridge) }
+                    childNode.children.forEachKeyed { grand -> TepRenderNode(grand, store, bridge) }
                 }
             } else {
                 Text(
@@ -5621,7 +5596,7 @@ private fun TepListRow(child: Long, next: Long?, isInsetCard: Boolean, store: Te
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (childNode.children.isNotEmpty()) {
-                    childNode.children.forEach { grandChild -> TepRenderNode(grandChild, store, bridge) }
+                    childNode.children.forEachKeyed { grandChild -> TepRenderNode(grandChild, store, bridge) }
                 } else {
                     childNode.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
                         Icon(resolveMaterialIcon(iconName), contentDescription = childNode.title)

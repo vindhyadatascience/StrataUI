@@ -1700,6 +1700,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 }, rawCtx)
                 clickSignalIDs[handle] = signalID
+            } else if kind == .link {
+                clickSignalIDs[handle] = tepui_connect_activate_link(ptr, { raw in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated { box.backend?.handleNativeClick(box.handle) }
+                }, rawCtx)
             } else if kind == .textField || kind == .secureField {
                 let signalID = tepui_connect_entry_activate(ptr, { raw in
                     guard let raw else { return }

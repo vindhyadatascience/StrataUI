@@ -169,6 +169,7 @@ public final class TepWinUISessionRegistry {
         if hostCommandsEnabled {
             env.openURL = OpenURLAction { [weak self] url in
                 self?.enqueueOpenURL(url)
+                return .handled
             }
             env.clipboard = WinUIBridgedClipboard(registry: self)
         }

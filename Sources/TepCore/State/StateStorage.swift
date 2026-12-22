@@ -49,15 +49,42 @@ public struct OpenWindowAction: @unchecked Sendable {
 }
 
 public struct OpenURLAction: @unchecked Sendable {
-    private let handler: @MainActor (URL) -> Void
+    public struct Result: Sendable {
+        fileprivate enum Outcome { case handled, discarded, system(URL?) }
+        fileprivate let outcome: Outcome
 
-    public init(_ handler: @escaping @MainActor (URL) -> Void = { _ in }) {
+        public static let handled = Result(outcome: .handled)
+        public static let discarded = Result(outcome: .discarded)
+        /// Leaves the URL to the system.
+        public static let systemAction = Result(outcome: .system(nil))
+        /// Leaves another URL to the system.
+        public static func systemAction(_ url: URL) -> Result { Result(outcome: .system(url)) }
+    }
+
+    private let handler: @MainActor (URL) -> Result
+
+    /// Opens the URL in the app the system has for it.
+    init() {
+        handler = { _ in .systemAction }
+    }
+
+    public init(handler: @escaping @MainActor (URL) -> Result) {
         self.handler = handler
     }
 
     @MainActor
     public func callAsFunction(_ url: URL) {
-        handler(url)
+        callAsFunction(url) { _ in }
+    }
+
+    /// `completion` gets whether the URL was opened.
+    @MainActor
+    public func callAsFunction(_ url: URL, completion: @escaping (Bool) -> Void) {
+        switch handler(url).outcome {
+        case .handled: completion(true)
+        case .discarded: completion(false)
+        case .system(let other): completion(TepPlatformURLOpener.open(other ?? url))
+        }
     }
 }
 

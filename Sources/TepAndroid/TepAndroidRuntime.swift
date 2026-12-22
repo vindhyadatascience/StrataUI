@@ -19,6 +19,9 @@ public final class TepAndroidSessionRegistry {
 
     private var nextID: UInt64 = 1
     private var sessions: [UInt64: Session] = [:]
+    /// The window whose event or update is being handled.
+    private var activeID: UInt64?
+    var connectsToSystem = false
     var wakeHosts: @MainActor () -> Void = { TepUIThread.wakeHosts() }
 
     private init() {}
@@ -30,7 +33,12 @@ public final class TepAndroidSessionRegistry {
     ) -> UInt64 {
         let id = nextID
         nextID += 1
+        #if os(Android)
+        installHostCommands()
+        #endif
         let backend = ComposeBackend()
+        var environment = environment
+        if connectsToSystem { environment.clipboard = PasteboardClipboard() }
         let reconciler = Reconciler(backend: backend, environment: environment)
         reconciler.mount(rootView())
         sessions[id] = Session(id: id, backend: backend, reconciler: reconciler)
@@ -57,14 +65,54 @@ public final class TepAndroidSessionRegistry {
         }
     }
 
+    /// Connects links, `openURL` and copying to the system, through the window they happen in.
+    func installHostCommands() {
+        connectsToSystem = true
+        TepPlatformURLOpener.handler = { [weak self] url in
+            guard url.scheme != nil else { return false }
+            return self?.send { $0.openURL(url) } ?? false
+        }
+        UIPasteboard.general.onWriteString = { [weak self] text in
+            _ = self?.send { $0.copyText(text ?? "") }
+        }
+    }
+
+    private func send(_ command: (ComposeBackend) -> Void) -> Bool {
+        if let session = activeID.flatMap({ sessions[$0] }) {
+            command(session.backend)
+        } else if let session = sessions.values.max(by: { $0.id < $1.id }) {
+            command(session.backend)
+            wakeHosts()
+        } else {
+            return false
+        }
+        return true
+    }
+
+    /// Runs `body` as something that happens in one window.
+    private func within<Result>(_ id: UInt64, _ body: () throws -> Result) rethrows -> Result {
+        let outer = activeID
+        activeID = id
+        defer { activeID = outer }
+        return try body()
+    }
+
+    @MainActor
+    private final class PasteboardClipboard: TepClipboard {
+        func setString(_ value: String) { UIPasteboard.general.string = value }
+        func getString() -> String? { UIPasteboard.general.string }
+    }
+
     public func session(id: UInt64) -> Session? {
         sessions[id]
     }
 
     public func drainBatchJSON(sessionID: UInt64) -> String? {
         guard let session = sessions[sessionID] else { return nil }
-        TepUIThread.drainMainQueue()
-        session.reconciler.flushIfNeeded()
+        within(sessionID) {
+            TepUIThread.drainMainQueue()
+            session.reconciler.flushIfNeeded()
+        }
         guard let data = try? session.backend.drainEncodedBatchJSON(),
               let json = String(data: data, encoding: .utf8) else {
             return nil
@@ -80,10 +128,12 @@ public final class TepAndroidSessionRegistry {
             return nil
         }
         do {
-            TepUIThread.drainMainQueue()
-            try session.backend.applyInboundEventJSON(data)
-            TepUIThread.drainMainQueue()
-            session.reconciler.flushIfNeeded()
+            try within(sessionID) {
+                TepUIThread.drainMainQueue()
+                try session.backend.applyInboundEventJSON(data)
+                TepUIThread.drainMainQueue()
+                session.reconciler.flushIfNeeded()
+            }
             let diffData = try session.backend.drainEncodedBatchJSON()
             // The handler may have changed what another window shows, and only this one is returning.
             if sessions.values.contains(where: { $0.id != sessionID && $0.backend.hasPendingMutations }) { wakeHosts() }
