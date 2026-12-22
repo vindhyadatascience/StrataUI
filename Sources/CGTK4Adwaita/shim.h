@@ -2416,6 +2416,34 @@ static inline const char *tepui_accessible_get_value_text(GtkWidget *w) {
     return s ? s : "";
 }
 
+static inline void tepui_accessible_set_selected(GtkWidget *w, gboolean selected) {
+    if (w) gtk_accessible_update_state(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_STATE_SELECTED, selected ? 1 : 0, -1);
+}
+
+/// A widget's role is fixed once it is in a window.
+static inline void tepui_accessible_set_role(GtkWidget *w, gboolean header, gboolean button, gboolean image) {
+    if (!w || gtk_widget_get_root(w)) return;
+    GtkAccessibleRole role = header ? GTK_ACCESSIBLE_ROLE_HEADING : button ? GTK_ACCESSIBLE_ROLE_BUTTON : GTK_ACCESSIBLE_ROLE_IMG;
+    if (header || button || image) g_object_set(w, "accessible-role", role, NULL);
+}
+
+static inline int tepui_accessible_is_heading(GtkWidget *w) {
+    return w && gtk_accessible_get_accessible_role(GTK_ACCESSIBLE(w)) == GTK_ACCESSIBLE_ROLE_HEADING;
+}
+
+/// Hides the line below the list row that `child` is in.
+static inline void tepui_list_row_set_separator_hidden(GtkWidget *child, gboolean hidden) {
+    GtkWidget *row = child ? gtk_widget_get_parent(child) : NULL;
+    if (!row || !GTK_IS_LIST_BOX_ROW(row)) return;
+    if (hidden) gtk_widget_add_css_class(row, "tepui-no-separator");
+    else gtk_widget_remove_css_class(row, "tepui-no-separator");
+}
+
+static inline int tepui_list_row_is_separator_hidden(GtkWidget *child) {
+    GtkWidget *row = child ? gtk_widget_get_parent(child) : NULL;
+    return row && gtk_widget_has_css_class(row, "tepui-no-separator");
+}
+
 static inline void tepui_accessible_set_hidden(GtkWidget *w, gboolean hidden) {
     if (!w) return;
     gtk_accessible_update_state(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_STATE_HIDDEN, hidden ? 1 : 0, -1);

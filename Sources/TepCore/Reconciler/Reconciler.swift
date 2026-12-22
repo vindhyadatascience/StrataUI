@@ -760,6 +760,10 @@ public struct ModifierContext {
     public var glassEffect: Bool?
     public var sidebarWidth: Double?
     public var listRowInsets: EdgeInsets?
+    public var hidesSeparatorAbove: Bool?
+    public var hidesSeparatorBelow: Bool?
+    public var accessibilityTraits: AccessibilityTraits?
+    public var accessibilityChildren: AccessibilityChildBehavior?
     public var matchedGeometryID: String?
 
     public init() {}
@@ -855,6 +859,10 @@ public struct ModifierContext {
         if let glassEffect { properties.glassEffect = glassEffect }
         if let sidebarWidth { properties.sidebarWidth = sidebarWidth }
         if let listRowInsets { properties.listRowInsets = listRowInsets }
+        if let hidesSeparatorAbove { properties.hidesSeparatorAbove = hidesSeparatorAbove }
+        if let hidesSeparatorBelow { properties.hidesSeparatorBelow = hidesSeparatorBelow }
+        if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
+        if let accessibilityChildren { properties.accessibilityChildren = accessibilityChildren }
         if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
     }
 }

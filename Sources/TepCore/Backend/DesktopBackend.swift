@@ -285,6 +285,11 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var glassEffect: Bool?
         /// Preferred sidebar width in points for `NavigationSplitView` (from `.navigationSplitViewColumnWidth` or SplitViewController shims).
         public var sidebarWidth: Double?
+        /// `.listRowSeparator(.hidden)`: no line between a List row and the one above or below it.
+        public var hidesSeparatorAbove: Bool?
+        public var hidesSeparatorBelow: Bool?
+        public var accessibilityTraits: AccessibilityTraits?
+        public var accessibilityChildren: AccessibilityChildBehavior?
         /// `.listRowInsets`: the space around a List row's content, instead of the host's own.
         public var listRowInsets: EdgeInsets?
         /// The `NavigationSplitView` columns sent as children, in order, joined with "+":
@@ -531,5 +536,13 @@ public enum DefaultMetricEstimator {
         default:
             return proposal.replacingUnspecifiedDimensions(by: LayoutSize(width: 0, height: 0))
         }
+    }
+}
+
+extension WidgetProperties {
+    /// Assistive technologies skip what is inside: `.accessibilityElement(children: .ignore)` with
+    /// a label. Without one there would be nothing to read.
+    public var readsOnlyItsLabel: Bool {
+        self.accessibilityChildren == .ignore && self.accessibilityLabel?.isEmpty == false
     }
 }

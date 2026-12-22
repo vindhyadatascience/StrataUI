@@ -73,6 +73,6 @@ public sealed partial class TepWinUIRenderer
             var content = ContentElementOf(handle, element);
             if (!ReferenceEquals(content, element)) hidden.Add(content);
         }
-        foreach (var child in node.SafeChildren) CollectHidden(child, isHidden, hidden, depth + 1);
+        foreach (var child in node.SafeChildren) CollectHidden(child, isHidden || node.ReadsOnlyItsLabel, hidden, depth + 1);
     }
 }

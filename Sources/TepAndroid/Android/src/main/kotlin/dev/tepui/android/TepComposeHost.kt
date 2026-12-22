@@ -105,9 +105,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
@@ -1934,7 +1938,9 @@ private fun TepRenderNode(
                                     TepRenderNode(child, store, bridge)
                                 }
                             }
-                            if (isInsetCard && rowIdx < node.children.lastIndex) {
+                            val nextNode = node.children.getOrNull(rowIdx + 1)?.let { store.nodes[it] }
+                            val hidesSeparator = childNode?.hidesSeparatorBelow == true || nextNode?.hidesSeparatorAbove == true
+                            if (isInsetCard && rowIdx < node.children.lastIndex && !hidesSeparator) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                     color = colorScheme.outlineVariant,
@@ -3985,13 +3991,20 @@ private fun Modifier.applyTepWidgetModifiers(
     }
     fun applySemantics(m: Modifier): Modifier = when {
         accessibilityHidden -> m.clearAndSetSemantics {}
-        accessibilityLabel != null || accessibilityHint != null || accessibilityValue != null || accessibilityIdentifier != null -> {
-            m.semantics {
+        accessibilityLabel != null || accessibilityHint != null || accessibilityValue != null || accessibilityIdentifier != null ||
+            accessibilityTraits.isNotEmpty() || accessibilityChildren == "combine" -> {
+            val describe: SemanticsPropertyReceiver.() -> Unit = {
                 accessibilityLabel?.let { contentDescription = it }
                 accessibilityHint?.let { hint -> onClick(label = hint, action = null) }
                 accessibilityValue?.let { stateDescription = it }
                 accessibilityIdentifier?.let { testTag = it }
+                if ("header" in accessibilityTraits) heading()
+                if ("selected" in accessibilityTraits) selected = true
+                if ("button" in accessibilityTraits) role = Role.Button
+                if ("image" in accessibilityTraits) role = Role.Image
             }
+            if (accessibilityChildren == "ignore" && accessibilityLabel != null) m.clearAndSetSemantics(describe)
+            else m.semantics(mergeDescendants = accessibilityChildren == "combine", properties = describe)
         }
         else -> m
     }

@@ -1402,6 +1402,7 @@ public sealed partial class TepWinUIRenderer
                 ApplyTint(fe, node.TintHex);
                 SyncDragAndDrop(node, fe);
                 SyncClip(node.IsClipped, fe);
+                SetOptional(fe, AutomationProperties.HeadingLevelProperty, node.IsHeading ? Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2 : null);
             }
 
             if (element is Control control)

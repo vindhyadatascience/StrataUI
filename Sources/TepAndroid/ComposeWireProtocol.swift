@@ -188,6 +188,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let rotationDegrees: Double?
     public let scaleX: Double?
     public let scaleY: Double?
+    public let hidesSeparatorAbove: Bool?
+    public let hidesSeparatorBelow: Bool?
+    public let accessibilityTraits: [String]?
+    public let accessibilityChildren: String?
     public let allowsHitTesting: Bool?
     public let isClipped: Bool?
     public let autocorrectionDisabled: Bool?
@@ -358,6 +362,13 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.rotationDegrees = p.rotationDegrees
         self.scaleX = p.scaleX
         self.scaleY = p.scaleY
+        self.hidesSeparatorAbove = p.hidesSeparatorAbove
+        self.hidesSeparatorBelow = p.hidesSeparatorBelow
+        self.accessibilityTraits = p.accessibilityTraits.map { traits in
+            [("header", .isHeader), ("button", .isButton), ("image", .isImage), ("selected", .isSelected)]
+                .filter { (_, trait: AccessibilityTraits) in traits.contains(trait) }.map(\.0)
+        }
+        self.accessibilityChildren = p.accessibilityChildren?.rawValue
         self.allowsHitTesting = p.allowsHitTesting
         self.isClipped = p.isClipped
         self.autocorrectionDisabled = p.autocorrectionDisabled

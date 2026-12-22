@@ -616,6 +616,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private static let baseAdwaitaHarmonyCSS = """
     list.tepui-list > row.tepui-list-row { padding: 8px 12px; }
+    list > row.tepui-list-row.tepui-no-separator { border-bottom-color: transparent; }
     .tepui-group-box { padding: 12px; }
     .tepui-tab-badge { border-radius: 9999px; padding: 1px 7px; background-color: alpha(@window_fg_color, 0.14); }
     .tepui-table-row { padding: 6px 12px; border-radius: 6px; }
@@ -1490,6 +1491,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             childPtrs.withUnsafeBufferPointer { buf in
                 tepui_list_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
+            syncRowSeparators(in: parent)
         case .scrollView:
             tepui_scrolled_window_set_child(parentPtr, childPtrs.first ?? nil)
             let allowH = descriptor.properties.scrollAxes?.contains(.horizontal) ?? false
@@ -1595,7 +1597,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
         }
         // Children arriving under a container marked accessibilityHidden(true) inherit hidden state.
-        if isAccessibilityHidden(parent) {
+        if isAccessibilityHidden(parent) || descriptor.properties.readsOnlyItsLabel {
             for child in children {
                 applyAccessibilityHiddenRecursively(handle: child, hidden: true)
             }
@@ -2105,6 +2107,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
     /// How far a scroll view or list is scrolled down.
     public func liveScrollOffset(for handle: WidgetHandle) -> Double {
         tepui_scrolled_window_get_offset(nativePointers[handle])
+    }
+
+    public func liveAccessibility(of handle: WidgetHandle) -> (isHeading: Bool, isHidden: Bool) {
+        (tepui_accessible_is_heading(nativePointers[handle]) != 0, tepui_accessible_get_hidden(nativePointers[handle]) != 0)
+    }
+
+    public func liveRowHidesSeparator(_ handle: WidgetHandle) -> Bool {
+        tepui_list_row_is_separator_hidden(nativePointers[handle]) != 0
     }
 
     /// Where the center of `handle` is in `ancestor`, and the widgets a click there goes to, from
@@ -3148,13 +3158,22 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    private func syncRowSeparators(in list: WidgetHandle) {
+        let rows = childMap[list] ?? []
+        for (index, row) in rows.enumerated() {
+            let next = index + 1 < rows.count ? liveWidgets[rows[index + 1]]?.properties : nil
+            let isHidden = liveWidgets[row]?.properties.hidesSeparatorBelow == true || next?.hidesSeparatorAbove == true
+            tepui_list_row_set_separator_hidden(nativePointers[row], isHidden ? 1 : 0)
+        }
+    }
+
     private func isAccessibilityHidden(_ handle: WidgetHandle) -> Bool {
         var cur: WidgetHandle? = handle
         var hops = 0
         while let h = cur, hops < 32 {
             hops += 1
-            if liveWidgets[h]?.properties.accessibilityHidden == true {
-                return true
+            if let properties = liveWidgets[h]?.properties {
+                if properties.accessibilityHidden == true || (h != handle && properties.readsOnlyItsLabel) { return true }
             }
             cur = parentMap[h]
         }
@@ -3167,7 +3186,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         for child in childMap[handle] ?? [] {
             let childOwnHidden = liveWidgets[child]?.properties.accessibilityHidden == true
-            applyAccessibilityHiddenRecursively(handle: child, hidden: hidden || childOwnHidden)
+            let isIgnored = liveWidgets[handle]?.properties.readsOnlyItsLabel == true
+            applyAccessibilityHiddenRecursively(handle: child, hidden: hidden || childOwnHidden || isIgnored)
         }
     }
 
@@ -5153,7 +5173,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_widget_set_name_str(ptr, ident)
         }
         let hidden = (props.accessibilityHidden == true) || isAccessibilityHidden(handle)
-        if hidden || props.accessibilityHidden != nil {
+        if let traits = props.accessibilityTraits {
+            tepui_accessible_set_role(
+                ptr, traits.contains(.isHeader) ? 1 : 0, traits.contains(.isButton) ? 1 : 0, traits.contains(.isImage) ? 1 : 0
+            )
+            tepui_accessible_set_selected(ptr, traits.contains(.isSelected) ? 1 : 0)
+        }
+        if props.hidesSeparatorAbove != nil || props.hidesSeparatorBelow != nil, let list = parentMap[handle],
+           liveWidgets[list]?.kind == .list {
+            syncRowSeparators(in: list)
+        }
+        if hidden || props.accessibilityHidden != nil || props.readsOnlyItsLabel {
             applyAccessibilityHiddenRecursively(handle: handle, hidden: hidden)
         }
 

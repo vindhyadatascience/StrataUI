@@ -9,6 +9,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -1623,4 +1627,29 @@ class TepComposeConformanceTest {
 
     @Test
     fun touchesPassThroughWithoutHitTesting() = assertEquals(listOf(2L), clicksOnOverlap(frontAllowsHits = false))
+
+    @Test
+    fun accessibilityTraitsAndCombinedElements() {
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+              { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Title", "accessibilityTraits": ["header", "selected"] } },
+              { "op": "create", "handle": 3, "widget": { "kind": "vStack", "accessibilityChildren": "combine" } },
+              { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "One" } },
+              { "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Two" } },
+              { "op": "create", "handle": 6, "widget": { "kind": "vStack", "accessibilityChildren": "ignore", "accessibilityLabel": "Summary" } },
+              { "op": "create", "handle": 7, "widget": { "kind": "text", "text": "Detail" } },
+              { "op": "setChildren", "handle": 3, "children": [4, 5] },
+              { "op": "setChildren", "handle": 6, "children": [7] },
+              { "op": "setChildren", "handle": 1, "children": [2, 3, 6] },
+              { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent { TepComposeHost(store = store, bridge = RecordingBridge()) }
+        composeRule.onNodeWithText("Title").assert(isHeading()).assertIsSelected()
+        val combined = composeRule.onNodeWithText("One").fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        assertEquals(listOf("One", "Two"), combined)
+        composeRule.onNodeWithContentDescription("Summary").assertExists()
+        composeRule.onNodeWithText("Detail").assertDoesNotExist()
+    }
 }

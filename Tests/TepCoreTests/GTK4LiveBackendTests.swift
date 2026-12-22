@@ -2773,6 +2773,36 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: headings, labels that stand for what is inside, and rows without separators")
+    func accessibilityElementsAndSeparators() throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack {
+            Text("Title").accessibilityAddTraits(.isHeader)
+            HStack { Text("Detail") }.accessibilityElement(children: .ignore).accessibilityLabel("Summary")
+            List {
+                Text("A")
+                Text("B").listRowSeparator(.hidden, edges: .bottom)
+                Text("C")
+                Text("D").listRowSeparator(.hidden, edges: .top)
+            }
+        })
+        func find(_ text: String, in node: ViewNode?) throws -> WidgetHandle {
+            func search(_ node: ViewNode) -> WidgetHandle? {
+                if node.lastDescriptor?.properties.text == text { return node.widgetHandle }
+                return node.children.lazy.compactMap(search).first
+            }
+            return try #require(node.flatMap(search))
+        }
+        let root = reconciler.rootNode
+        #expect(backend.liveAccessibility(of: try find("Title", in: root)) == (true, false))
+        #expect(backend.liveAccessibility(of: try find("Detail", in: root)) == (false, true))
+        let hidden = try ["A", "B", "C"].map { backend.liveRowHidesSeparator(try find($0, in: root)) }
+        #expect(hidden == [false, true, true])
+    }
+
     @Test("GTK4 vertical ScrollView top-aligns short full-width content")
     func verticalScrollViewTopAlignsShortChild() {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

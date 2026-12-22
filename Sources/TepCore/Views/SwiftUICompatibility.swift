@@ -1155,10 +1155,10 @@ public extension View {
         return self
     }
 
-    func accessibilityAddTraits(_ traits: AccessibilityTraits) -> Self {
-        _ = traits
-        _hasNoEffectYet()
-        return self
+    /// Hosts announce headers, buttons, images and what is selected; other traits have no
+    /// counterpart there.
+    func accessibilityAddTraits(_ traits: AccessibilityTraits) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.accessibilityTraits = ($0.accessibilityTraits ?? []).union(traits) }
     }
 
     func accessibilityRemoveTraits(_ traits: AccessibilityTraits) -> Self {
@@ -1167,10 +1167,9 @@ public extension View {
         return self
     }
 
-    func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> Self {
-        _ = children
-        _hasNoEffectYet()
-        return self
+    /// `.combine` reads the views inside as one; `.ignore` reads only the label given to this one.
+    func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.accessibilityChildren = children }
     }
 
     func accessibilitySortPriority(_ priority: Double) -> Self {
@@ -1391,10 +1390,11 @@ public extension View {
         return ModifierView(content: self) { $0.sidebarWidth = clamped }
     }
 
-    func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
-        _ = (visibility, edges)
-        _hasNoEffectYet()
-        return self
+    func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            if edges.contains(.top) { $0.hidesSeparatorAbove = visibility == .hidden }
+            if edges.contains(.bottom) { $0.hidesSeparatorBelow = visibility == .hidden }
+        }
     }
 
     func listRowInsets(_ insets: EdgeInsets?) -> ModifierView<Self> {
