@@ -1,0 +1,194 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using TepWinUI.Core;
+
+namespace TepWinUI.Host;
+
+/// <summary>
+/// The body of a <c>.sheet</c>'s dialog: the presented views, and below them a footer with the
+/// buttons of their toolbars that confirm or cancel, trailing and with Cancel last, as Windows
+/// dialogs have them. The sheet has the ideal size its content asks for, within the window.
+/// </summary>
+public sealed partial class TepWinUIRenderer
+{
+    /// <summary>Space kept between a sheet and each edge of the window.</summary>
+    private const double SheetWindowMargin = 32;
+    /// <summary>The widest a sheet gets when its content asks for no width.</summary>
+    private const double SheetNaturalMaxWidth = 640;
+
+    private sealed class SheetParts
+    {
+        public readonly Grid Body = new();
+        public readonly Grid Content = new();
+        public readonly Border FooterBand;
+        public readonly StackPanel Footer = new()
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+
+        public SheetParts()
+        {
+            Body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            Body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            FooterBand = new Border
+            {
+                Child = Footer,
+                Padding = new Thickness(24, 16, 24, 16),
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush"),
+                Background = ThemeBrush("SolidBackgroundFillColorBaseBrush"),
+                Visibility = Visibility.Collapsed,
+            };
+            Grid.SetRow(FooterBand, 1);
+            Body.Children.Add(Content);
+            Body.Children.Add(FooterBand);
+        }
+
+        /// <summary>Lets go of the Tep elements, for their next parent.</summary>
+        public void Clear()
+        {
+            Content.Children.Clear();
+            Footer.Children.Clear();
+        }
+    }
+
+    /// <summary>Before the dialog's template applies: no limits or padding but the sheet's own.</summary>
+    private static void PrepareSheetDialog(ContentDialog dialog)
+    {
+        dialog.Resources["ContentDialogMaxWidth"] = 10_000.0;
+        dialog.Resources["ContentDialogMaxHeight"] = 10_000.0;
+        dialog.Resources["ContentDialogMinHeight"] = 0.0;
+        dialog.Resources["ContentDialogPadding"] = new Thickness(0);
+    }
+
+    /// <summary>
+    /// Runs after every batch while the sheet is open, so it changes only what differs: a view
+    /// taken out and put back would lose the keyboard focus in the middle of a word.
+    /// </summary>
+    private void FillSheet(TepWinUIWidgetNode node, PresentationState state, ContentDialog dialog)
+    {
+        if (state.Sheet is not { } sheet)
+        {
+            state.Sheet = sheet = new SheetParts();
+            // Its buttons have their full height only once their template applies.
+            sheet.FooterBand.SizeChanged += (_, e) =>
+            {
+                if (e.NewSize.Height != e.PreviousSize.Height) SyncPresentations();
+            };
+        }
+        SyncPanelChildren(sheet.Content, state.Content);
+
+        var roots = node.SafeChildren.Skip(1).ToList();
+        var actions = new List<(TepWinUIWidgetNode Item, UIElement Element)>();
+        foreach (var root in roots) CollectSheetActions(root, actions, 0);
+        var ordered = actions.OrderBy(a => a.Item.ToolbarPlacement == "cancellationAction" ? 1 : 0).ToList();
+        SyncPanelChildren(sheet.Footer, ordered.Select(a => a.Element).ToList());
+        foreach (var (item, element) in ordered) StyleSheetAction(item, element);
+        sheet.FooterBand.Visibility = ordered.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        SizeSheet(sheet, roots, dialog.XamlRoot);
+        if (!ReferenceEquals(dialog.Content, sheet.Body)) dialog.Content = sheet.Body;
+    }
+
+    /// <summary>The toolbar items that end the sheet, from the toolbars of the page it shows.</summary>
+    private void CollectSheetActions(ulong handle, List<(TepWinUIWidgetNode, UIElement)> found, int depth)
+    {
+        if (depth > 256 || !_store.Nodes.TryGetValue(handle, out var node)) return;
+        if (node.Kind is "list" or "table" or "menu" or "tabView") return;
+        var children = IsPresentationKind(node.Kind) ? node.SafeChildren.Take(1) : node.SafeChildren;
+        foreach (var child in children)
+        {
+            if (node.Kind == "toolbar" && _store.Nodes.TryGetValue(child, out var item) && item.ToolbarPlacement is { } placement)
+            {
+                if (placement is "confirmationAction" or "cancellationAction" or "destructiveAction" &&
+                    _elements.TryGetValue(child, out var element))
+                {
+                    found.Add((item, element));
+                }
+                continue;
+            }
+            CollectSheetActions(child, found, depth + 1);
+        }
+        if (node.Kind == "toolbar" && _elements.TryGetValue(handle, out var host) &&
+            ContentElementOf(handle, host) is Grid toolbar)
+        {
+            // Not DetachFromParent: a toolbar not yet on screen is not reported as their parent.
+            foreach (var slot in ((Grid)toolbar.Children[0]).Children.Cast<StackPanel>())
+            {
+                foreach (var (_, element) in found) slot.Children.Remove(element);
+            }
+            HideEmptyToolbarBar(toolbar);
+        }
+    }
+
+    /// <summary>A button as wide as a dialog's own; the one that confirms is the accent one.</summary>
+    private void StyleSheetAction(TepWinUIWidgetNode item, UIElement element)
+    {
+        var node = item;
+        while (node.Kind != "button" && node.SafeChildren.Count == 1 && _store.Nodes.TryGetValue(node.SafeChildren[0], out var only))
+        {
+            node = only;
+        }
+        if (node.Kind != "button" || !_elements.TryGetValue(node.Handle, out var outer) ||
+            ContentElementOf(node.Handle, outer) is not Button button) return;
+        button.MinWidth = 120;
+        if (item.ToolbarPlacement == "confirmationAction" && node.ButtonRole != "destructive" &&
+            Application.Current.Resources.TryGetValue("AccentButtonStyle", out var accent) && !ReferenceEquals(button.Style, accent))
+        {
+            button.Style = accent as Style;
+        }
+    }
+
+    private void SizeSheet(SheetParts sheet, IReadOnlyList<ulong> roots, XamlRoot root)
+    {
+        var maxWidth = Math.Max(200, root.Size.Width - 2 * SheetWindowMargin);
+        var maxHeight = Math.Max(160, root.Size.Height - 2 * SheetWindowMargin);
+        var (width, height, minWidth) = roots.Count == 1 ? SheetFrame(roots[0]) : default;
+
+        sheet.Body.MaxWidth = width is null ? Math.Min(maxWidth, Math.Max(SheetNaturalMaxWidth, minWidth ?? 0)) : maxWidth;
+        sheet.Body.MaxHeight = maxHeight;
+        sheet.Body.Width = width is double w ? Math.Min(w, maxWidth) : double.NaN;
+        // The height asked for is the content's: its footer comes on top.
+        var footer = 0.0;
+        if (sheet.FooterBand.Visibility == Visibility.Visible)
+        {
+            if (sheet.FooterBand.ActualHeight == 0)
+            {
+                sheet.FooterBand.Measure(new Windows.Foundation.Size(maxWidth, double.PositiveInfinity));
+            }
+            footer = Math.Max(sheet.FooterBand.ActualHeight, sheet.FooterBand.DesiredSize.Height);
+        }
+        sheet.Body.Height = height is double h ? Math.Min(h + footer, maxHeight) : double.NaN;
+    }
+
+    /// <summary>
+    /// The size the sheet's content asks for: its outermost ideal or fixed frame. On the way, a
+    /// navigation title gets room above it.
+    /// </summary>
+    private (double? Width, double? Height, double? MinWidth) SheetFrame(ulong handle)
+    {
+        double? width = null, height = null, minWidth = null;
+        for (var depth = 0; depth < 64 && _store.Nodes.TryGetValue(handle, out var node); depth++)
+        {
+            if (node.Kind == "navigationStack" && _navigationHeaders.TryGetValue(handle, out var header))
+            {
+                header.Row.Margin = new Thickness(16, 16, 16, 8); // the dialog's title: no bar above it
+            }
+            width ??= node.IdealWidth ?? node.Width;
+            height ??= node.IdealHeight ?? node.Height;
+            minWidth ??= node.MinWidth;
+            var inner = node.Kind switch
+            {
+                "group" or "navigationStack" or "toolbar" => node.SafeChildren
+                    .Where(c => _store.Nodes.TryGetValue(c, out var n) && n.ToolbarPlacement is null).ToList(),
+                _ when IsPresentationKind(node.Kind) => node.SafeChildren.Take(1).ToList(),
+                _ => new List<ulong>(),
+            };
+            if (inner.Count != 1) break;
+            handle = inner[0];
+        }
+        return (width, height, minWidth);
+    }
+}

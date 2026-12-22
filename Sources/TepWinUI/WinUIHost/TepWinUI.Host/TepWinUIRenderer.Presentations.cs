@@ -30,6 +30,7 @@ public sealed partial class TepWinUIRenderer
     {
         public ContentDialog? Dialog;
         public Flyout? Flyout;
+        public SheetParts? Sheet;
         /// <summary>Content elements (children after the first) last moved into the presentation.</summary>
         public List<UIElement> Content = new();
         /// <summary>Set while the renderer itself closes the dialog, so Closed doesn't report a dismissal.</summary>
@@ -171,7 +172,12 @@ public sealed partial class TepWinUIRenderer
             RequestedTheme = host.ActualTheme,
             Style = Application.Current.Resources.TryGetValue("DefaultContentDialogStyle", out var style) ? style as Style : null,
         };
+        if (node.Kind == "sheet") PrepareSheetDialog(dialog);
         FillDialog(node, state, dialog);
+        // An open sheet follows the window's size.
+        var root = host.XamlRoot;
+        void OnWindowChanged(XamlRoot sender, XamlRootChangedEventArgs args) => SyncPresentations();
+        if (node.Kind == "sheet") root.Changed += OnWindowChanged;
 
         dialog.PrimaryButtonClick += (_, _) => ClickDialogButton(state, state.PrimaryButton);
         dialog.SecondaryButtonClick += (_, _) => ClickDialogButton(state, state.SecondaryButton);
@@ -183,6 +189,9 @@ public sealed partial class TepWinUIRenderer
             state.ClosingFromSwift = false;
             state.ClosedByButton = false;
             if (_openDialog == dialog) _openDialog = null;
+            root.Changed -= OnWindowChanged;
+            state.Sheet?.Clear();
+            state.Sheet = null;
             dialog.Content = null; // release the Tep elements for their next parent
             if (reportDismissal)
             {
@@ -206,6 +215,12 @@ public sealed partial class TepWinUIRenderer
 
     private void FillDialog(TepWinUIWidgetNode node, PresentationState state, ContentDialog dialog)
     {
+        if (node.Kind == "sheet")
+        {
+            FillSheet(node, state, dialog);
+            return;
+        }
+
         // A refill reuses the previous body's views. Until the dialog is shown they report no
         // Parent, so Detach cannot free them; empty the previous body first.
         if (dialog.Content is Panel previousBody)
@@ -215,19 +230,6 @@ public sealed partial class TepWinUIRenderer
         var body = new StackPanel { Spacing = 12 };
         state.PrimaryButton = state.SecondaryButton = state.CloseButton = null;
         dialog.PrimaryButtonText = dialog.SecondaryButtonText = dialog.CloseButtonText = "";
-
-        if (node.Kind == "sheet")
-        {
-            // A sheet is just its content; it dismisses with Escape or its own buttons.
-            dialog.Title = null;
-            foreach (var child in state.Content)
-            {
-                Detach(child);
-                body.Children.Add(child);
-            }
-            dialog.Content = body;
-            return;
-        }
 
         dialog.Title = node.AlertTitle;
         if (!string.IsNullOrEmpty(node.AlertMessage))

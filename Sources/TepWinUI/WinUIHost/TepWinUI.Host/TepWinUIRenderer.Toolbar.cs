@@ -65,6 +65,14 @@ public sealed partial class TepWinUIRenderer
         _ => ToolbarSlot.Trailing, // automatic, primary/secondary/confirmation/destructive, navigationBarTrailing
     };
 
+    /// <summary>Shows a toolbar's command row only while it has items.</summary>
+    private static void HideEmptyToolbarBar(Grid host)
+    {
+        var bar = (Grid)host.Children[0];
+        bar.Visibility = bar.Children.Cast<StackPanel>().Any(s => s.Children.Count > 0)
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     /// <summary>Splits a toolbar's children into its content and its items, by placement.</summary>
     private void SetToolbarChildren(Grid host, IReadOnlyList<ulong> childHandles)
     {
@@ -81,6 +89,7 @@ public sealed partial class TepWinUIRenderer
         foreach (var handle in childHandles)
         {
             if (!_elements.TryGetValue(handle, out var element)) continue;
+            DetachFromParent(element); // a sheet shows some of these in its footer
             var placement = _store.Nodes.TryGetValue(handle, out var node) ? node.ToolbarPlacement : null;
             if (placement is null)
             {
@@ -105,7 +114,7 @@ public sealed partial class TepWinUIRenderer
             foreach (var element in contentElements) stack.Children.Add(element);
             content.Children.Add(stack);
         }
-        bar.Visibility = slots.Any(s => s.Children.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
+        HideEmptyToolbarBar(host);
         bottom.Visibility = bottom.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }
