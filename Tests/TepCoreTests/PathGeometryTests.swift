@@ -57,6 +57,27 @@ struct PathGeometryTests {
         #expect(half.currentPoint == CGPoint(x: 10, y: 10) && Path().currentPoint == nil)
     }
 
+    @Test("What is outside of a turned or moved view stays as it is")
+    func order() {
+        let backend = MockBackend()
+        Reconciler(backend: backend).mount(VStack {
+            Text("a").rotationEffect(.degrees(90), anchor: .topLeading).frame(width: 60, height: 40)
+            Text("b").offset(x: 5).background(Color.red)
+            Text("c").rotationEffect(.degrees(90)).scaleEffect(x: 2, y: 1)
+            Text("d").frame(width: 60, height: 40).rotationEffect(.degrees(90))
+        })
+        let all = backend.findWidgets(where: { _ in true })
+        func inner(_ text: String) -> MockBackend.WidgetRecord? { all.first { $0.descriptor.properties.text == text } }
+        func outer(_ text: String) -> WidgetProperties? {
+            all.first { record in inner(text).map { record.children.contains($0.handle) } == true }?.descriptor.properties
+        }
+        #expect(inner("a")?.descriptor.properties.rotationDegrees == 90 && outer("a")?.rotationDegrees == nil && outer("a")?.frame?.width == 60)
+        #expect(inner("a")?.descriptor.properties.transformAnchor == .topLeading)
+        #expect(inner("b")?.descriptor.properties.offsetX == 5 && outer("b")?.backgroundColor != nil && outer("b")?.offsetX == nil)
+        #expect(inner("c")?.descriptor.properties.rotationDegrees == 90 && outer("c")?.scaleX == 2)
+        #expect(inner("d")?.descriptor.properties.rotationDegrees == 90 && inner("d")?.descriptor.properties.frame?.width == 60, "one widget will do")
+    }
+
     @Test("Rotation, scale and transforms keep their anchor")
     func anchors() {
         let backend = MockBackend()

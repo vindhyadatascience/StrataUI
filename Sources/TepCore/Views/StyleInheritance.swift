@@ -150,6 +150,15 @@ extension ModifierContext {
         if own.shadowColor != nil, shadowColor != nil { return true }
         // A coordinate space around padding begins at the padding.
         if own.padding != nil, positionSources != nil { return true }
+        // What is outside of a moved, turned or scaled view stays where it is, and as it is.
+        let isTransformed = own.rotationDegrees != nil || own.scaleX != nil || own.scaleY != nil
+        if isTransformed || own.offsetX != nil || own.offsetY != nil {
+            if frame != nil || backgroundColor != nil || borderColor != nil { return true }
+        }
+        // One widget scales, then turns, both around one point.
+        let scales = scaleX != nil || scaleY != nil
+        if own.rotationDegrees != nil, rotationDegrees != nil || scales { return true }
+        if own.scaleX != nil || own.scaleY != nil, scales || (rotationDegrees != nil && transformAnchor != own.transformAnchor) { return true }
         // What is outside the clipping keeps its room and its color.
         if own.isClipped == true, frame != nil || padding != nil || backgroundColor != nil { return true }
         return false
@@ -180,6 +189,8 @@ extension ModifierContext {
         move(\.rotationDegrees)
         move(\.scaleX)
         move(\.scaleY)
+        move(\.transformAnchor)
+        move(\.clipShapeKind)
         move(\.presentationDetents)
         move(\.listRowInsets)
         move(\.positionSources)
