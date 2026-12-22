@@ -94,8 +94,14 @@ def run():
     expect("a toggle changes its binding", "switch true")
 
     tap("Name")
-    shell("input text Ada")
-    expect("text is typed", "hello Ada")
+    # Keys go nowhere before the field has the focus, which takes a slow emulator a while.
+    end = time.time() + 15
+    while not any(node.get("focused") == "true" and "EditText" in node.get("class", "") for node in nodes()):
+        if time.time() > end:
+            raise RuntimeError("the text field didn't get the focus")
+    typed = "Abcdefghijklmnopqrstuvwxyz0123456789"
+    shell(f"input text {typed}")
+    expect("every letter typed arrives", f"hello {typed}")
     if "mInputShown=true" in shell("dumpsys input_method"):
         back()
 
