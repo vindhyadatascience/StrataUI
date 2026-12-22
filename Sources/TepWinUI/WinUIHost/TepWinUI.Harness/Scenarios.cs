@@ -94,6 +94,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_sidebar_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_vector_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_windowtoolbar_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -105,6 +107,7 @@ public static class Scenarios
         ["search"] = new Scenario("search", tepui_demo_create_winui_search_session, CheckSearchAsync),
         ["sidebar"] = new Scenario("sidebar", tepui_demo_create_winui_sidebar_session, CheckSidebarAsync),
         ["vector"] = new Scenario("vector", () => { WriteStyledVector(); return tepui_demo_create_winui_vector_session(); }, CheckVectorAsync),
+        ["windowtoolbar"] = new Scenario("windowtoolbar", tepui_demo_create_winui_windowtoolbar_session, CheckWindowToolbarAsync),
         ["split"] = new Scenario("split", tepui_demo_create_winui_split_session, CheckSplitAsync),
         ["navigation"] = new Scenario("navigation", tepui_demo_create_winui_navigation_session, CheckNavigationAsync),
         ["theme"] = new Scenario("theme", tepui_demo_create_winui_theme_session, CheckThemeAsync),
@@ -136,6 +139,37 @@ public static class Scenarios
         All.TryGetValue(name, out var s)
             ? s
             : throw new ArgumentException($"Unknown scenario '{name}'. Known: {string.Join(", ", All.Keys)}");
+
+    /// <summary>TepWindowToolbarDemoView: a cover that hides the title bar, over ordinary content.</summary>
+    private static async Task CheckWindowToolbarAsync(HarnessContext ctx)
+    {
+        var frame = (FrameworkElement)ctx.Root.XamlRoot.Content;
+        double TopOf(string text)
+        {
+            var block = ctx.TextBlockWith(text)!;
+            return block.TransformToVisual(frame).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+        }
+        double CoverTop() => ctx.TepElements().OfType<FrameworkElement>()
+            .Where(e => e.ActualWidth >= frame.ActualWidth - 1 && e.ActualHeight >= frame.ActualHeight - 1)
+            .Select(e => e.TransformToVisual(frame).TransformPoint(new Windows.Foundation.Point(0, 0)).Y).DefaultIfEmpty(double.NaN).Min();
+        var title = VisualTreeDump.Walk(frame).OfType<TextBlock>().FirstOrDefault(t => t.Text.StartsWith("Tep harness", StringComparison.Ordinal));
+        var bar = title is null ? null : VisualTreeHelper.GetParent(title) as FrameworkElement;
+        ctx.Expect(bar is not null, "toolbar.window: the title bar is missing");
+        if (bar is null) return;
+
+        // Hidden: no title, and the view that ignores the safe area covers the whole window.
+        ctx.Expect(bar.Opacity == 0, "toolbar.window: the title bar should be hidden");
+        ctx.Expect(Math.Abs(CoverTop()) <= 1, $"toolbar.window: the cover should reach the window's top edge (top {CoverTop():F0})");
+        var before = TopOf("Content");
+        ctx.Expect(before >= bar.ActualHeight - 1, $"toolbar.window: other content should stay below the title bar ({before:F0})");
+        await ctx.CaptureAsync("hidden");
+
+        // Shown again: the title is back and the content has not moved.
+        await ctx.InvokeButtonAsync("Uncover");
+        await Task.Delay(600);
+        ctx.Expect(bar.Opacity == 1, "toolbar.window: the title bar should come back");
+        ctx.Expect(Math.Abs(TopOf("Content") - before) <= 1, $"toolbar.window: the content should not move ({before:F0} to {TopOf("Content"):F0})");
+    }
 
     /// <summary>Assets/tepui-styled.svg: a green picture whose color is in a style sheet.</summary>
     private static void WriteStyledVector()

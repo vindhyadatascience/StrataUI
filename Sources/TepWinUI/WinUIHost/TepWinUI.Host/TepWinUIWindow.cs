@@ -40,6 +40,7 @@ public sealed class TepWinUIWindow : Window
     {
         Title = title;
         SystemBackdrop = new MicaBackdrop();
+        CoverUntilDrawn();
         _titleText.Text = title;
         _titleText.Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"];
         _titleBar.Children.Add(_titleText);
@@ -49,6 +50,7 @@ public sealed class TepWinUIWindow : Window
         Store = store;
         Renderer = new TepWinUIRenderer(store, eventSink);
         Renderer.RootElementChanged += OnRootElementChanged;
+        Renderer.WindowToolbarHiddenChanged += SetTitleBarHidden;
         Renderer.AttachThemeProbeHost(_themeProbes);
 
         if (eventSink is TepWinUINativeBridge nativeBridge)
@@ -87,6 +89,69 @@ public sealed class TepWinUIWindow : Window
         AttachRootElement(Renderer.CurrentRootElement);
     }
 
+    /// <summary>
+    /// Keeps the window off the screen until its content has been drawn. Windows shows a new
+    /// window at once, so it would open blank (white, or black in the dark theme) for the tenth
+    /// of a second or so that the first frame takes.
+    /// </summary>
+    private void CoverUntilDrawn()
+    {
+        SetCloaked(true);
+        var frames = 0;
+        var timer = DispatcherQueue.CreateTimer();
+        void Uncover()
+        {
+            timer.Stop();
+            CompositionTarget.Rendering -= OnRendering;
+            SetCloaked(false);
+        }
+        // Rendering (not Rendered) is raised for every frame while it has a handler, also when
+        // nothing changes. The first draws the content and the second has it on the window's surface; waiting longer can wait for a later, slow layout.
+        void OnRendering(object? sender, object e)
+        {
+            if (!RootHost.IsLoaded || ++frames < FramesBeforeShown) return;
+            _ = DwmFlush();
+            Uncover();
+        }
+        // Never leave a window hidden, should no frame be reported.
+        timer.Interval = TimeSpan.FromSeconds(2);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) => Uncover();
+        void OnActivated(object sender, WindowActivatedEventArgs e)
+        {
+            Activated -= OnActivated;
+            CompositionTarget.Rendering += OnRendering;
+            timer.Start();
+        }
+        Activated += OnActivated;
+        Closed += (_, _) =>
+        {
+            timer.Stop();
+            CompositionTarget.Rendering -= OnRendering;
+        };
+    }
+
+    private const int FramesBeforeShown = 3;
+
+    private void SetCloaked(bool cloaked)
+    {
+        var value = cloaked ? 1 : 0;
+        const int DWMWA_CLOAK = 13;
+        _ = DwmSetWindowAttribute(WinRT.Interop.WindowNative.GetWindowHandle(this), DWMWA_CLOAK, ref value, sizeof(int));
+    }
+
+    /// <summary>
+    /// <c>.toolbar(.hidden, for: .windowToolbar)</c>: no title and no caption buttons. The row
+    /// keeps its height and still drags the window; it fades back in when it returns.
+    /// </summary>
+    private void SetTitleBarHidden(bool hidden)
+    {
+        _titleBar.OpacityTransition = hidden ? null : new ScalarTransition { Duration = TimeSpan.FromMilliseconds(350) };
+        _titleBar.Opacity = hidden ? 0 : 1;
+        AppWindow.TitleBar.PreferredHeightOption = hidden
+            ? Microsoft.UI.Windowing.TitleBarHeightOption.Collapsed : Microsoft.UI.Windowing.TitleBarHeightOption.Standard;
+    }
+
     private void OnRootElementChanged(UIElement? element)
     {
         if (DispatcherQueue.HasThreadAccess)
@@ -121,6 +186,7 @@ public sealed class TepWinUIWindow : Window
     /// Sizes the window so its client area is <paramref name="width"/> x <paramref name="height"/>
     /// effective pixels (SwiftUI points) below the title bar, whatever the display scale. <c>AppWindow.Resize</c>
     /// takes physical pixels, so at 150% a 1280 x 820 request would give an 853 x 547 window.
+    /// The window stays inside its display's work area, smaller than asked if it has to be.
     /// </summary>
     public void ResizeClient(double width, double height)
     {
@@ -128,7 +194,39 @@ public sealed class TepWinUIWindow : Window
         if (scale <= 0) scale = 1;
         AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(
             (int)Math.Round(width * scale), (int)Math.Round((height + TitleBarHeight) * scale)));
+        // Windows places a new window before it has this size, which can put its end off the display.
+        var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+        var frame = (AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+        var fitted = WindowPlacement.Fit(frame, (work.X, work.Y, work.Width, work.Height));
+        if (fitted != frame) AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(fitted.X, fitted.Y, fitted.Width, fitted.Height));
     }
+
+    /// <summary>
+    /// The smallest size the person can give the window, in effective pixels (SwiftUI points) with
+    /// the title bar, on whichever display it is.
+    /// </summary>
+    public void SetMinimumSize(double width, double height)
+    {
+        void Apply()
+        {
+            if (AppWindow.Presenter is not Microsoft.UI.Windowing.OverlappedPresenter presenter) return;
+            var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
+            if (scale <= 0) scale = 1;
+            presenter.PreferredMinimumWidth = (int)Math.Round(width * scale);
+            presenter.PreferredMinimumHeight = (int)Math.Round(height * scale);
+        }
+        Apply();
+        if (_applyMinimumSize is null) RootHost.Loaded += (_, _) => RootHost.XamlRoot.Changed += (_, _) => _applyMinimumSize?.Invoke();
+        _applyMinimumSize = Apply; // again when the window moves to a display with another scale
+    }
+
+    private Action? _applyMinimumSize;
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmFlush();
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint hwnd);

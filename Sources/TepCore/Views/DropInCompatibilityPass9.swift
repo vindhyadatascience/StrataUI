@@ -2093,9 +2093,9 @@ public extension View {
     nonisolated func toolbarVisibility(
         _ visibility: Visibility,
         for bars: ToolbarPlacement...
-    ) -> Self {
-        _ = (visibility, bars)
-        return self
+    ) -> ModifierView<Self> {
+        let hidesWindowToolbar = visibility == .hidden && bars.contains(.windowToolbar)
+        return ModifierView(content: self) { if hidesWindowToolbar { $0.hidesWindowToolbar = true } }
     }
 
     nonisolated func pickerStyle<S: _ConcretePickerStyle>(_ style: S) -> ModifierView<Self> {

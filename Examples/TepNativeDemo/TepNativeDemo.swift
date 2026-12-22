@@ -809,6 +809,35 @@ private struct TepSplitDetailDemoView: View {
     }
 }
 
+/// A cover over the whole window, title bar included, that a button takes away.
+public struct TepWindowToolbarDemoView: View {
+    @State private var covered = true
+
+    public init() {}
+
+    public var body: some View {
+        ZStack {
+            VStack {
+                Text("Content")
+                Spacer()
+                Button("Uncover") { covered = false }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if covered {
+                Color.indigo.opacity(0.5).ignoresSafeArea()
+            }
+        }
+        .toolbar(covered ? .hidden : .automatic, for: .windowToolbar)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_windowtoolbar_session")
+public func tepui_demo_create_winui_windowtoolbar_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepWindowToolbarDemoView() }
+    } ?? 0
+}
+
 /// Vector artwork whose colors are in a style sheet, as Illustrator exports it.
 @_cdecl("tepui_demo_create_winui_vector_session")
 public func tepui_demo_create_winui_vector_session() -> UInt64 {

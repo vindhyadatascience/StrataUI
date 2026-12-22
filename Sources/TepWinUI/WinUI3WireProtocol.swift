@@ -119,6 +119,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let webJavaScriptEnabled: Bool?
     public let layoutPriority: Double?
     public let ignoresSafeArea: Bool?
+    public let ignoresTopSafeArea: Bool?
+    public let hidesWindowToolbar: Bool?
     public let progressViewStyle: String?
     public let blurRadius: Double?
     public let glassEffect: Bool?
@@ -390,6 +392,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.webJavaScriptEnabled = p.webJavaScriptEnabled
         self.layoutPriority = p.layoutPriority
         self.ignoresSafeArea = p.ignoresSafeArea
+        self.ignoresTopSafeArea = p.ignoresTopSafeArea
+        self.hidesWindowToolbar = p.hidesWindowToolbar
         self.progressViewStyle = p.progressViewStyleName
         self.blurRadius = p.blurRadius
         self.glassEffect = p.glassEffect

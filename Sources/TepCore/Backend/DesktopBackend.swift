@@ -274,6 +274,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var webJavaScriptEnabled: Bool?
         public var layoutPriority: Double?
         public var ignoresSafeArea: Bool?
+        /// `ignoresSafeArea` with `.top` among its edges: the view may run up behind a hidden title bar.
+        public var ignoresTopSafeArea: Bool?
+        /// `.toolbar(.hidden, for: .windowToolbar)`: the window shows no title bar while this view is in it.
+        public var hidesWindowToolbar: Bool?
         public var progressViewStyleName: String?
         public var blurRadius: Double?
         public var glassEffect: Bool?

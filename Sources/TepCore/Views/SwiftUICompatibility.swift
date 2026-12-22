@@ -1353,8 +1353,11 @@ public extension View {
     }
 
     func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> ModifierView<Self> {
-        _ = (regions, edges)
-        return ModifierView(content: self) { $0.ignoresSafeArea = true }
+        let reachesTop = edges.contains(.top) && regions.contains(.container)
+        return ModifierView(content: self) {
+            $0.ignoresSafeArea = true
+            if reachesTop { $0.ignoresTopSafeArea = true }
+        }
     }
 
     func navigationSplitViewColumnWidth(_ width: CGFloat) -> ModifierView<Self> {
@@ -3195,9 +3198,11 @@ public extension View {
         return self
     }
 
-    nonisolated func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> Self {
-        _ = (visibility, bars)
-        return self
+    /// Hides the window's title bar with `.hidden` for `.windowToolbar` (WinUI); other bars are
+    /// accepted and left as they are.
+    nonisolated func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> ModifierView<Self> {
+        let hidesWindowToolbar = visibility == .hidden && bars.contains(.windowToolbar)
+        return ModifierView(content: self) { if hidesWindowToolbar { $0.hidesWindowToolbar = true } }
     }
 
     func scenePadding(_ edges: Edge.Set = .all) -> ModifierView<Self> {
