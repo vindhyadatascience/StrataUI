@@ -687,6 +687,9 @@ public struct ModifierContext {
     public var isMonospacedDigit: Bool?
     public var lineLimit: Int?
     public var lineSpacing: Double?
+    public var tracking: Double?
+    /// `.textCase`: `.some(nil)` shows text as written whatever a container sets.
+    public var textCase: Text.Case??
     public var textAlignment: TextAlignment?
     public var cornerRadius: Double?
     public var buttonStyleName: String?
@@ -778,6 +781,7 @@ public struct ModifierContext {
         if let isMonospacedDigit { properties.isMonospacedDigit = isMonospacedDigit }
         if let lineLimit { properties.lineLimit = lineLimit }
         if let lineSpacing { properties.lineSpacing = lineSpacing }
+        if let tracking { properties.tracking = tracking }
         if let textAlignment { properties.textAlignment = textAlignment }
         if let cornerRadius { properties.cornerRadius = cornerRadius }
         if let buttonStyleName { properties.buttonStyleName = buttonStyleName }

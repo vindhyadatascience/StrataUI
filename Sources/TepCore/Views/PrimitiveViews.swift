@@ -68,8 +68,13 @@ public struct Text: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.text = content
-        if let localized, environment.locale != Localization.locale { props.text = localized.string(for: environment.locale) }
+        var content = content
+        if let localized, environment.locale != Localization.locale { content = localized.string(for: environment.locale) }
+        switch modifiers.textCase ?? environment.inheritedStyles.textCase ?? nil {
+        case .uppercase: props.text = content.uppercased()
+        case .lowercase: props.text = content.lowercased()
+        case nil: props.text = content
+        }
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -513,9 +518,36 @@ public struct Label<Title: View, Icon: View>: View {
     }
 
     public var body: some View {
-        HStack(spacing: 6) {
-            iconView
-            titleView
+        LabelLayout(title: titleView, icon: iconView)
+    }
+}
+
+/// A label's icon and title: in a row, or stacked in a ContentUnavailableView's label.
+private struct LabelLayout<Title: View, Icon: View>: View {
+    let title: Title
+    let icon: Icon
+    @Environment(\.stacksLabels) private var stacksLabels
+
+    init(title: Title, icon: Icon) {
+        self.title = title
+        self.icon = icon
+    }
+
+    var body: some View {
+        if stacksLabels {
+            VStack(spacing: 12) {
+                icon
+                    .font(.system(size: 48))
+                    .foregroundStyle(.secondary)
+                title
+                    .font(.title2.bold())
+                    .multilineTextAlignment(.center)
+            }
+        } else {
+            HStack(spacing: 6) {
+                icon
+                title
+            }
         }
     }
 }

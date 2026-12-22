@@ -1140,22 +1140,27 @@ public struct ContentUnavailableView: _BuiltinView {
         var attached: [ViewNode] = []
         if let customLabel {
             let id = node.identity.appending(.slot(0))
+            var labelEnvironment = environment
+            labelEnvironment.stacksLabels = true
             attached.append(reconciler.reconcile(
                 view: customLabel,
                 existing: node.childrenByIdentity[id],
                 identity: id,
-                environment: environment,
+                environment: labelEnvironment,
                 modifiers: ModifierContext(),
                 parent: node
             ))
         }
         if let customDescription {
             let id = node.identity.appending(.slot(1))
+            var descriptionEnvironment = environment
+            descriptionEnvironment.foregroundColor = .secondary
+            descriptionEnvironment.inheritedStyles.textAlignment = .center
             attached.append(reconciler.reconcile(
                 view: customDescription,
                 existing: node.childrenByIdentity[id],
                 identity: id,
-                environment: environment,
+                environment: descriptionEnvironment,
                 modifiers: ModifierContext(),
                 parent: node
             ))

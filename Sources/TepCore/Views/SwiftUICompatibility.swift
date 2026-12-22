@@ -1232,9 +1232,10 @@ public extension View {
         return self
     }
 
-    func textCase(_ textCase: Text.Case?) -> Self {
-        _ = textCase
-        return self
+    /// Shows the text inside in upper or lower case. `nil` shows it as written, whatever a
+    /// container sets.
+    func textCase(_ textCase: Text.Case?) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.textCase = .some(textCase) }
     }
 
     func labelStyle(_ style: LabelStyleDescriptor) -> Self {
@@ -1355,14 +1356,13 @@ public extension View {
         return self
     }
 
-    func tracking(_ tracking: CGFloat) -> Self {
-        _ = tracking
-        return self
+    /// Extra space after each character of the text inside, in points.
+    func tracking(_ tracking: CGFloat) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.tracking = Double(tracking) }
     }
 
-    func kerning(_ kerning: CGFloat) -> Self {
-        _ = kerning
-        return self
+    func kerning(_ kerning: CGFloat) -> ModifierView<Self> {
+        tracking(kerning)
     }
 
     func position(x: CGFloat = 0, y: CGFloat = 0) -> Self {
