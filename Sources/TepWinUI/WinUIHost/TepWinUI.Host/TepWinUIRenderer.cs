@@ -50,6 +50,7 @@ public sealed partial class TepWinUIRenderer
         _store.NodeDestroyed += OnNodeDestroyed;
         _store.ChildrenChanged += OnChildrenChanged;
         _store.RootChanged += OnRootChanged;
+        _store.ScrollRequested += (handle, x, y) => _pendingScrolls.Add((handle, x, y));
         _store.BatchApplied += OnBatchApplied;
         _store.BatchStarting += OnBatchStarting;
     }
@@ -283,6 +284,7 @@ public sealed partial class TepWinUIRenderer
         SyncCommandMenus();
         SyncBadges();
         SyncLazyRowsAfterLayout();
+        PerformScrolls();
         FinishAnimatedBatch();
     }
 

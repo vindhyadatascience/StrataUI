@@ -2381,6 +2381,66 @@ public struct TepModifierChangesDemoView: View {
     }
 }
 
+/// scrollTo and scrollPosition: near and far rows of a long list, a new row, and an edge.
+public struct TepScrollToDemoView: View {
+    @State private var count = 1000
+    @State private var position = ScrollPosition()
+
+    public init() {}
+
+    public var body: some View {
+        ScrollViewReader { proxy in
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Button("Row 600 to the top") { proxy.scrollTo(600, anchor: .top) }
+                    Button("Show row 603") { proxy.scrollTo(603) }
+                    Button("Show row 300") { proxy.scrollTo(300) }
+                }
+                HStack {
+                    Button("Add a row") {
+                        count += 1
+                        proxy.scrollTo(count - 1, anchor: .bottom)
+                    }
+                    Button("Center a line") { withAnimation { proxy.scrollTo("line-40", anchor: .center) } }
+                    Button("Other end") { position.scrollTo(edge: .bottom) }
+                }
+                HStack {
+                    List {
+                        ForEach(0..<count, id: \.self) { row in
+                            VStack(alignment: .leading) {
+                                Text("Row \(row)")
+                                if row % 4 == 0 { Text("A taller row") }
+                            }
+                        }
+                    }
+                    ScrollView {
+                        VStack(alignment: .leading) {
+                            ForEach(0..<80, id: \.self) { Text("Line \($0)").id("line-\($0)") }
+                        }
+                    }
+                    ScrollView {
+                        VStack(alignment: .leading) {
+                            ForEach(0..<60, id: \.self) { Text("Item \($0)").id("item-\($0)") }
+                        }
+                    }
+                    .scrollPosition($position)
+                }
+            }
+            .padding(12)
+            .onAppear { proxy.scrollTo("line-60", anchor: .top) }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_scrollto_session")
+public func tepui_demo_create_winui_scrollto_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepScrollToDemoView()
+        }
+    } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_changes_session")
 public func tepui_demo_create_winui_changes_session() -> UInt64 {
     TepUIThread.withUIThread {

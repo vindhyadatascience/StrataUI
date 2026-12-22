@@ -186,6 +186,12 @@ public sealed class TepWinUIStore
     public event Action<ulong, IReadOnlyList<ulong>>? ChildrenChanged;
     public event Action<ulong?>? RootChanged;
 
+    /// <summary>
+    /// Scroll to show a widget: its anchor point (0–1 on each axis) goes to the same point of the
+    /// visible area; without one, scroll as little as it takes.
+    /// </summary>
+    public event Action<ulong, double?, double?>? ScrollRequested;
+
     /// <summary>Raised once after every mutation in a batch has been applied.</summary>
     public event Action? BatchApplied;
 
@@ -278,6 +284,9 @@ public sealed class TepWinUIStore
                     RootChanged?.Invoke(nextRoot);
                     break;
                 }
+                case "scrollIntoView":
+                    ScrollRequested?.Invoke(item.GetProperty("handle").GetUInt64(), GetDouble(item, "anchorX"), GetDouble(item, "anchorY"));
+                    break;
             }
         }
 
