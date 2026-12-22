@@ -14,8 +14,8 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
-| Shared logic | 110 | 7 | 48 |
-| Linux | 84 | 48 | 33 |
+| Shared logic | 111 | 6 | 48 |
+| Linux | 85 | 48 | 32 |
 | Windows | 91 | 32 | 42 |
 | Android | 68 | 13 | 84 |
 
@@ -25,6 +25,9 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 
 | | Where | What |
 | --- | --- | --- |
+| `DocumentGroup` | all | shows one document at a time; closing the window doesn't ask to save (strata-s4u) |
+| `DocumentGroup` | Windows | can't open or save, for lack of file dialogs (strata-33m) |
+| `DocumentGroup` | Android | can't open or save, for lack of file dialogs (strata-ujg) |
 | `ScenePhase` | Windows | always .active (strata-czz) |
 | `@AppStorage` | all | doesn't notice values written to UserDefaults directly (strata-977) |
 | `@SceneStorage` | Linux | lost when the app quits (strata-0dt) |
@@ -36,6 +39,8 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.navigationTitle` | Android | .large isn't a large title (strata-roi.9) |
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
 | `Menu` | all | .menuStyle changes nothing (strata-roi.9) |
+| `.fileImporter / .fileExporter` | Windows | always fails, for lack of file dialogs (strata-33m) |
+| `.fileImporter / .fileExporter` | Android | always fails, for lack of file dialogs (strata-ujg) |
 | `Text` | Windows | .minimumScaleFactor changes nothing (strata-roi.9) |
 | `PasteButton` | Android | reads only what this app copied (strata-akh.22) |
 | `Image` | Linux | images over 256 points shrink when they don't fit |
@@ -74,7 +79,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `App` | ✅ works | ✅ works | untested | ✅ works |
 | `WindowGroup` | ✅ works | ✅ works | untested | ✅ works |
 | `Settings` | untested | untested | untested | untested |
-| `DocumentGroup` | 🟡 shown | 🟡 shown | 🟡 shown | untested |
+| `DocumentGroup` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | untested (gap) |
 | `Window` | ✅ works | 🟡 shown | 🟡 shown | untested |
 | `MenuBarExtra` | 🟡 shown | untested | untested | untested |
 | `Commands` | ✅ works | ✅ works | ✅ works | untested |
@@ -189,7 +194,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.contextMenu` | ✅ works | ✅ works | untested | untested |
 | `Menu` | untested (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
-| `.fileImporter / .fileExporter` | ✅ works | untested | untested | untested |
+| `.fileImporter / .fileExporter` | ✅ works | ✅ works | untested (gap) | untested (gap) |
 | `ShareLink` | 🟡 shown | untested | untested | untested |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | untested |
 

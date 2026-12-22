@@ -276,7 +276,7 @@ Rebuilding all of `UIKit` or `AppKit` cross-platform is neither practical nor de
 | `UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` / `UISelectionFeedbackGenerator` / `NSHapticFeedbackManager` | **Works out-of-the-box via `TepCore`** (dispatches to `TepPlatformHaptics.handler`). Prefer `.sensoryFeedback(_:trigger:)` in SwiftUI views. |
 | `UIApplication.shared.open(_:)` / `NSWorkspace.shared.open(_:)` | **Works out-of-the-box via `TepCore`** (dispatches to `TepPlatformURLOpener.handler`). Prefer `@Environment(\.openURL)` in views. |
 | `UIAccessibility` flags & `.post(notification:argument:)` | **Works out-of-the-box via `TepCore`** (hookable via `UIAccessibility.onPost`). Prefer `@Environment(\.accessibilityVoiceOverEnabled)` / `\.accessibilityReduceMotion`. |
-| `NSOpenPanel` / `NSSavePanel` / `UIDocumentPickerViewController` | Replace with SwiftUI `.fileImporter(...)` and `.fileExporter(...)` (1-line declarative replacement, supported natively across all 4 platforms). |
+| `NSOpenPanel` / `NSSavePanel` / `UIDocumentPickerViewController` | Replace with SwiftUI `.fileImporter(...)` and `.fileExporter(...)` (works on Apple platforms and Linux; on Android and Windows, set your own `\.fileDialogHandler` until TepUI has one). |
 | `UIActivityViewController` / `NSSharingServicePicker` | Replace with SwiftUI `ShareLink(item:)`. |
 | `UIViewRepresentable` / `NSViewRepresentable` / `UIWindowScene` / `NSWindow` | Keep behind `#if canImport(UIKit)` / `#if canImport(AppKit)` or extract an `@Environment` service seam (or `TepNativeViewRepresentable` for custom native widgets). |
 

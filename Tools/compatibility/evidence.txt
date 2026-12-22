@@ -23,7 +23,11 @@ gtk works test: Live GTK4 drop-in runtime: App.main()
 shared works A WindowGroup with commands mounts
 android works device: the app starts
 [DocumentGroup]
-shared shown OutlineGroup, MultiDatePicker, RenameButton, DocumentGroup
+shared works Opening a document reads the file, and saving writes it back
+shared works Unsaved changes are not lost by opening another file
+gap all shows one document at a time; closing the window doesn't ask to save (strata-s4u)
+gap winui can't open or save, for lack of file dialogs (strata-33m)
+gap android can't open or save, for lack of file dialogs (strata-ujg)
 gtk shown scenes.descriptors-and-media
 winui shown scenes: conformance-aux
 [Window]
@@ -389,6 +393,10 @@ android works test: menuExtractsLabelChildrenAndCustomLabelSubmenu
 gap all .menuStyle changes nothing (strata-roi.9)
 [.fileImporter / .fileExporter]
 shared works .fileImporter and .fileExporter invoke
+shared works An importer can take several files
+gtk works test: GTK4: a file dialog offers the allowed types
+gap winui always fails, for lack of file dialogs (strata-33m)
+gap android always fails, for lack of file dialogs (strata-ujg)
 [ShareLink]
 shared shown PasteButton, TepClipboard, Gauge, ShareLink
 [@Environment(\.dismiss)]

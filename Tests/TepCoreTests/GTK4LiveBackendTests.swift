@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CGTK4Adwaita)
+import CGTK4Adwaita
+#endif
 @testable import TepGTK
 import Testing
 @testable import TepCore
@@ -3426,6 +3429,57 @@ struct GTK4LiveBackendTests {
             #expect(sizes[4].width == 100 && sizes[4].height == sizes[0].height, "\(sizes)")
             #expect(backend.liveTextFit(of: labels[4]).isCut)
         }
+    }
+
+    @Test("GTK4: a file dialog offers the allowed types, gives the file chosen, and can be cancelled")
+    func fileDialogs() throws {
+        guard GTK4AdwaitaBackend(enableLiveDisplay: true).isLiveDisplayActive else { return }
+        func pump(_ rounds: Int) { for _ in 0..<rounds { tepui_harness_pump(1); usleep(5_000) } }
+        #expect(GTK4FileDialogHandler.filter(for: [.png, .image]) == (["png"], ["image/png", "image/*"]))
+        #expect(GTK4FileDialogHandler.filter(for: [.png, .data]) == ([], []))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-\(UUID().uuidString).txt")
+        try Data("Hello".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let handler = GTK4FileDialogHandler()
+
+        func answer(_ accepts: Bool, _ prepare: (UnsafeMutablePointer<GtkWidget>) -> Void = { _ in }) throws {
+            var chooser: UnsafeMutablePointer<GtkWidget>?
+            for _ in 0..<200 where chooser == nil {
+                pump(1)
+                chooser = tepui_gtk_open_file_chooser()
+            }
+            let dialog = try #require(chooser, "no dialog opened")
+            prepare(dialog)
+            pump(60)
+            tepui_gtk_file_chooser_answer(dialog, accepts ? 1 : 0)
+            pump(20)
+        }
+
+        var results: [Result<[URL], any Error>] = []
+        handler.present(FileDialogRequest(mode: .open, allowedContentTypes: [.plainText])) { results.append($0) }
+        try answer(true) { tepui_gtk_file_chooser_select($0, url.path) }
+        #expect(try results.last?.get().map(\.path) == [url.path])
+
+        handler.present(FileDialogRequest(mode: .open, allowedContentTypes: [.plainText])) { results.append($0) }
+        try answer(false)
+        #expect(results.count == 2)
+        #expect(throws: FileDialogError.cancelled) { try results.last?.get() }
+
+        let copy = url.deletingPathExtension().lastPathComponent + "-copy.txt"
+        var saved: Result<URL, any Error>?
+        handler.save(Data("Saved".utf8), FileDialogRequest(mode: .save, allowedContentTypes: [.plainText], defaultFilename: copy)) { saved = $0 }
+        try answer(true) { dialog in
+            let name = tepui_gtk_file_chooser_name(dialog)
+            #expect(name.map { String(cString: $0) } == copy)
+            g_free(name)
+            tepui_gtk_file_chooser_select(dialog, url.path)
+        }
+        for _ in 0..<200 where saved == nil { pump(1) }
+        #expect(tepui_gtk_open_file_chooser() == nil, "the dialog is still open")
+        let place = try #require(try saved?.get())
+        defer { try? FileManager.default.removeItem(at: place) }
+        #expect(place.path == url.deletingLastPathComponent().appendingPathComponent(copy).path)
+        #expect(try Data(contentsOf: place) == Data("Saved".utf8))
     }
 
     @Test("GTK4: a link goes through the environment's openURL")

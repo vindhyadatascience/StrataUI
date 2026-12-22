@@ -58,7 +58,8 @@ This page says which native control each view maps to. [docs/conformance/COMPATI
 | `.inspector` | Side tonal sheet (`>= 600dp`) or `ModalBottomSheet` (compact) | Trailing split pane | `AdwOverlaySplitView` (`GTK_PACK_END`) |
 | `.swipeActions` | M3 `SwipeToDismissBox` with leading/trailing action buttons | Trailing/leading hover action row | Hover-revealed flat `GtkRevealer` action buttons |
 | `.searchable` | M3 `SearchBar` / `DockedSearchBar` (`\.isSearching` / `\.dismissSearch`) | `AutoSuggestBox` above content | `GtkSearchEntry` bar above content |
-| `.fileImporter` / `.fileExporter` / `ShareLink` | Android Storage Access Framework / `Intent.ACTION_SEND` hooks | `FileOpenPicker` / `FileSavePicker` / share hook | `GtkFileDialog` (portal-ready in Flatpak) / share hook |
+| `.fileImporter` / `.fileExporter` / `DocumentGroup` | Not yet: they fail with `FileDialogError.noHandlerConfigured` | Not yet: they fail with `FileDialogError.noHandlerConfigured` | `GtkFileDialog` (portal-ready in Flatpak) |
+| `ShareLink` | `Intent.ACTION_SEND` hook | Share hook | Share hook |
 
 ## Modifiers, Effects & Events
 
