@@ -236,7 +236,7 @@ Colors, images, fonts, paths, the clipboard and haptics have stand-ins that come
 | `UIImagePickerController` | `PhotosPicker` |
 | `SFSafariViewController` | `Link` or `@Environment(\.openURL)` |
 | `MFMailComposeViewController` | a `mailto:` link |
-| `UIApplicationDelegate`, `NSApplicationDelegate` | keep it with its adaptor, see below; links go to `.onOpenURL` (not on Windows yet) |
+| `UIApplicationDelegate`, `NSApplicationDelegate` | keep it with its adaptor, see below; links go to `.onOpenURL` |
 | `UIHostingController` | works inside a representable, which then shows its SwiftUI view |
 | `sendAction(#selector(UIResponder.resignFirstResponder), …)` to hide the keyboard | `@FocusState`, set to `false` or `nil`. `#selector` needs Objective-C |
 | `UIViewRepresentable`, `NSViewRepresentable` | rebuild it in SwiftUI if you can, with `Canvas` for custom drawing |
@@ -324,7 +324,7 @@ Tell each system which links are yours. For `myapp://…`:
 | --- | --- |
 | Android | `tepui init` or `tepui add android` with `--url-scheme myapp`, or add the [intent filter](Packaging.md#links-that-open-the-app) yourself |
 | macOS, Linux | `tepui package --url-scheme myapp`; in an Xcode project, add it under URL Types |
-| Windows | **not yet** (`strata-8ke`): have the page show a short code to type in |
+| Windows | `linkSchemes` in `tepui-app.json`, and a scheme that your installer or manifest [registers](Packaging.md#links-that-open-the-app) |
 
 ### Tips
 

@@ -4210,6 +4210,7 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    #if canImport(CGTK4Adwaita)
     @Test("GTK4: fixed-width card buttons wrap descendant Text instead of overflowing their frame")
     func fixedWidthCardButtonsWrapDescendantText() async throws {
         final class Model: ObservableObject {
@@ -4299,4 +4300,5 @@ struct GTK4LiveBackendTests {
             }
         }
     }
+    #endif
 }
