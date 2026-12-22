@@ -2680,6 +2680,56 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveWidgetTypeName(for: titled) == "GtkBox")
     }
 
+    @Test("scrollTo scrolls a real ScrollView to a row added by the same handler, and back")
+    func scrollToNewRow() async {
+        struct Log: View {
+            @State private var count = 50
+            var body: some View {
+                ScrollViewReader { proxy in
+                    VStack {
+                        Button("Add") {
+                            count += 1
+                            proxy.scrollTo(count - 1, anchor: .bottom)
+                        }
+                        Button("Top") { proxy.scrollTo(0) }
+                        ScrollView { VStack { ForEach(0..<count, id: \.self) { Text(verbatim: "row \($0)") } } }
+                    }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Log())
+        func handles(of kind: WidgetKind, in node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            let own = node.lastDescriptor?.kind == kind ? [node.widgetHandle].compactMap { $0 } : []
+            return own + node.children.flatMap { handles(of: kind, in: $0) }
+        }
+        let buttons = handles(of: .button, in: reconciler.rootNode)
+        guard let scroll = handles(of: .scrollView, in: reconciler.rootNode).first, buttons.count == 2 else {
+            Issue.record("missing widgets")
+            return
+        }
+
+        func wait(until done: (Double) -> Bool) async -> Double {
+            for _ in 0..<100 where !done(backend.liveScrollOffset(for: scroll)) {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            return backend.liveScrollOffset(for: scroll)
+        }
+        await backend.withLiveTestWindow(width: 320, height: 300) {
+            backend.emitNativeClick(for: buttons[0])
+            reconciler.flushIfNeeded()
+            #expect(await wait { $0 > 500 } > 500)
+            backend.emitNativeClick(for: buttons[1])
+            reconciler.flushIfNeeded()
+            #expect(await wait { $0 == 0 } == 0)
+        }
+    }
+
     @Test("GTK4 vertical ScrollView top-aligns short full-width content")
     func verticalScrollViewTopAlignsShortChild() {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

@@ -1995,6 +1995,28 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
     }
 
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    /// Shows the root widget in a window while `body` runs, for tests that need layout.
+    public func withLiveTestWindow(width: Int32, height: Int32, _ body: () async -> Void) async {
+        guard isLiveDisplayActive, let root = currentRoot, let ptr = nativePointers[root],
+              let window = tepui_test_window_present(ptr, width, height) else { return }
+        await body()
+        tepui_test_window_close(window)
+    }
+
+    /// How far a scroll view or list is scrolled down.
+    public func liveScrollOffset(for handle: WidgetHandle) -> Double {
+        tepui_scrolled_window_get_offset(nativePointers[handle])
+    }
+    #endif
+
+    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive, let ptr = nativePointers[handle] else { return }
+        tepui_scroll_into_view(ptr, anchor == nil ? 0 : 1, Double(anchor?.x ?? 0), Double(anchor?.y ?? 0))
+        #endif
+    }
+
     public func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {
         geometryHandlers[handle] = handler
         #if os(Linux) && canImport(CGTK4Adwaita)
