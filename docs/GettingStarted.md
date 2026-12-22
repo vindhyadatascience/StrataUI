@@ -81,20 +81,20 @@ needs no swift-syntax dependency, so it adds only a few seconds to a clean build
 #### Files that import only `Foundation`
 
 On Apple platforms, `import Foundation` also gives a file `@Observable`, `ObservableObject`, `@Published` and
-`URLSession`. Elsewhere it doesn't, so such a file fails with "unknown attribute 'Observable'" or "'URLSession' is
-unavailable". Add the imports to the file (`import Observation`, `import Combine`, and `FoundationNetworking` inside
+`URLSession`, and types such as `LocalizedStringResource` and `NSItemProvider`. Elsewhere it doesn't, so such a file
+fails with "unknown attribute 'Observable'", "'URLSession' is unavailable" or "cannot find 'LocalizedStringResource'". Add the imports to the file (`import Observation`, `import Combine`, `import SwiftUI`, and `FoundationNetworking` inside
 `#if canImport(FoundationNetworking)`), or have the compiler add them to every file of the target:
 
 ```swift
 swiftSettings: [
     .unsafeFlags(
-        ["Observation", "FoundationNetworking", "Combine"].flatMap { ["-Xfrontend", "-import-module", "-Xfrontend", $0] },
+        ["Observation", "FoundationNetworking", "Combine", "SwiftUI"].flatMap { ["-Xfrontend", "-import-module", "-Xfrontend", $0] },
         .when(platforms: [.linux, .windows, .android])
     ),
 ]
 ```
 
-With `-module-alias Combine=TepCombine`, name `TepCombine` here instead. `tepui init` sets this up for new apps.
+With `-module-alias Combine=TepCombine`, name `TepCombine` here instead, and `TepUI` with `SwiftUI=TepUI`. `tepui init` sets this up for new apps.
 
 ---
 

@@ -564,44 +564,79 @@ public extension Scene {
 // MARK: - Legacy Drag & Drop (`NSItemProvider` shim on non-Apple, `DropDelegate`, `.onDrag`, `.onDrop`)
 
 #if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
+public enum NSItemProviderRepresentationVisibility: Int, Sendable {
+    case all = 0, team = 1, group = 2, ownProcess = 3
+}
+
 public final class NSItemProvider: @unchecked Sendable {
-    public var registeredTypeIdentifiers: [String]
-    public var suggestedName: String?
-    private let stringPayload: String?
-    private let urlPayload: URL?
-    private let dataPayload: Data?
+    public typealias DataLoader = @Sendable (@escaping @Sendable (Data?, (any Error)?) -> Void) -> Progress?
 
-    nonisolated public init() {
-        self.registeredTypeIdentifiers = []
-        self.stringPayload = nil
-        self.urlPayload = nil
-        self.dataPayload = nil
+    private let lock = NSLock()
+    private var representations: [(type: String, load: DataLoader)] = []
+    private var name: String?
+    /// What `loadItem` hands over, for providers made of an object.
+    private let item: Any?
+
+    public var registeredTypeIdentifiers: [String] { lock.withLock { representations.map(\.type) } }
+
+    public var suggestedName: String? {
+        get { lock.withLock { name } }
+        set { lock.withLock { name = newValue } }
     }
 
-    nonisolated public init(object: String) {
-        self.registeredTypeIdentifiers = [UTType.plainText.identifier, UTType.utf8PlainText.identifier]
-        self.stringPayload = object
-        self.urlPayload = URL(string: object)
-        self.dataPayload = object.data(using: .utf8)
+    nonisolated public init() { item = nil }
+
+    nonisolated private init(item: Any?, data: Data?, types: [String]) {
+        self.item = item
+        self.representations = types.map { type in (type, { $0(data, data == nil ? Self.noData(type) : nil); return nil }) }
     }
 
-    nonisolated public init?(contentsOf fileURL: URL?) {
+    nonisolated public convenience init(object: String) {
+        self.init(item: object, data: Data(object.utf8), types: [UTType.utf8PlainText.identifier, UTType.plainText.identifier])
+    }
+
+    nonisolated public convenience init?(contentsOf fileURL: URL?) {
         guard let fileURL else { return nil }
-        self.registeredTypeIdentifiers = [UTType.fileURL.identifier, UTType.url.identifier]
-        self.stringPayload = fileURL.absoluteString
-        self.urlPayload = fileURL
-        self.dataPayload = try? Data(contentsOf: fileURL)
+        self.init(item: fileURL, data: try? Data(contentsOf: fileURL), types: [UTType.fileURL.identifier, UTType.url.identifier])
     }
 
-    nonisolated public init(item: (any Sendable)?, typeIdentifier: String?) {
-        self.registeredTypeIdentifiers = typeIdentifier.map { [$0] } ?? []
-        self.stringPayload = item as? String
-        self.urlPayload = item as? URL
-        self.dataPayload = item as? Data
+    nonisolated public convenience init(item: (any Sendable)?, typeIdentifier: String?) {
+        let data = item as? Data ?? (item as? String).map { Data($0.utf8) } ?? (item as? URL)?.absoluteString.data(using: .utf8)
+        self.init(item: item, data: data, types: typeIdentifier.map { [$0] } ?? [])
+    }
+
+    nonisolated private static func noData(_ type: String) -> any Error {
+        NSError(domain: "NSItemProviderErrorDomain", code: -1000, userInfo: [
+            NSLocalizedDescriptionKey: "Cannot load representation of type \(type)",
+        ])
+    }
+
+    nonisolated private func loader(for identifier: String) -> DataLoader? {
+        lock.withLock { representations }.first { Self.type($0.type, conformsTo: identifier) }?.load
+    }
+
+    nonisolated private static func type(_ identifier: String, conformsTo other: String) -> Bool {
+        guard identifier != other else { return true }
+        guard let type = UTType(identifier), let wanted = UTType(other) else { return false }
+        return type.conforms(to: wanted)
     }
 
     nonisolated public func hasItemConformingToTypeIdentifier(_ typeIdentifier: String) -> Bool {
-        registeredTypeIdentifiers.contains(typeIdentifier)
+        loader(for: typeIdentifier) != nil
+    }
+
+    /// Data that is made when someone asks for it.
+    nonisolated public func registerDataRepresentation(
+        forTypeIdentifier typeIdentifier: String, visibility: NSItemProviderRepresentationVisibility, loadHandler: @escaping DataLoader
+    ) {
+        _ = visibility
+        lock.withLock { representations.append((typeIdentifier, loadHandler)) }
+    }
+
+    nonisolated public func registerDataRepresentation(
+        for contentType: UTType, visibility: NSItemProviderRepresentationVisibility = .all, loadHandler: @escaping DataLoader
+    ) {
+        registerDataRepresentation(forTypeIdentifier: contentType.identifier, visibility: visibility, loadHandler: loadHandler)
     }
 
     nonisolated public func loadItem(
@@ -609,17 +644,29 @@ public final class NSItemProvider: @unchecked Sendable {
         options: [AnyHashable: Any]? = nil,
         completionHandler: (@Sendable (Any?, (any Error)?) -> Void)?
     ) {
-        _ = (typeIdentifier, options)
-        let payload: Any? = urlPayload ?? stringPayload ?? dataPayload
-        completionHandler?(payload, nil)
+        _ = options
+        if let item, hasItemConformingToTypeIdentifier(typeIdentifier) {
+            completionHandler?(item, nil)
+        } else {
+            loadDataRepresentation(forTypeIdentifier: typeIdentifier) { completionHandler?($0, $1) }
+        }
     }
 
+    @discardableResult
     nonisolated public func loadDataRepresentation(
         forTypeIdentifier typeIdentifier: String,
         completionHandler: @escaping @Sendable (Data?, (any Error)?) -> Void
-    ) {
-        _ = typeIdentifier
-        completionHandler(dataPayload, nil)
+    ) -> Progress {
+        if let load = loader(for: typeIdentifier) { return load(completionHandler) ?? Progress(totalUnitCount: 1) }
+        completionHandler(nil, Self.noData(typeIdentifier))
+        return Progress(totalUnitCount: 1)
+    }
+
+    @discardableResult
+    nonisolated public func loadDataRepresentation(
+        for contentType: UTType, completionHandler: @escaping @Sendable (Data?, (any Error)?) -> Void
+    ) -> Progress {
+        loadDataRepresentation(forTypeIdentifier: contentType.identifier, completionHandler: completionHandler)
     }
 }
 #endif

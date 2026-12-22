@@ -112,6 +112,7 @@ public enum TepScaffolder {
                                 "-Xfrontend", "-import-module", "-Xfrontend", "Observation",
                                 "-Xfrontend", "-import-module", "-Xfrontend", "FoundationNetworking",
                                 "-Xfrontend", "-import-module", "-Xfrontend", "TepCombine",
+                                "-Xfrontend", "-import-module", "-Xfrontend", "TepUI",
                             ],
                             .when(platforms: [.android, .windows, .linux])
                         ),
