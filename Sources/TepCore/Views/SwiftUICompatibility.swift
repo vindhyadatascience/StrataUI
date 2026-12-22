@@ -1375,9 +1375,8 @@ public extension View {
         return self
     }
 
-    func onOpenURL(perform action: @escaping @MainActor (URL) -> Void) -> Self {
-        _ = action
-        return self
+    func onOpenURL(perform action: @escaping @MainActor (URL) -> Void) -> OnOpenURLView<Self> {
+        OnOpenURLView(content: self, action: action)
     }
 
     func onSubmit(of triggers: SubmitTriggers, _ action: @escaping @MainActor () -> Void) -> ModifierView<Self> {

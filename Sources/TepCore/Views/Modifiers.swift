@@ -226,6 +226,42 @@ public struct OnDisappearView<Content: View>: _BuiltinView {
     }
 }
 
+public struct OnOpenURLView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) let content: Content
+    let action: @MainActor (URL) -> Void
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let childIdentity = node.identity.appending(.slot(0))
+        let existing = node.childrenByIdentity[childIdentity]
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: existing,
+            identity: childIdentity,
+            environment: environment,
+            modifiers: modifiers,
+            parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+        if !reconciler.isMeasurementProbe {
+            let key = node.nodeID
+            TepPlatformIncomingURLCenter.shared.setHandler(forKey: key, action)
+            node.onDisappear = {
+                TepPlatformIncomingURLCenter.shared.removeHandler(forKey: key)
+            }
+        } else {
+            node.onDisappear = nil
+        }
+    }
+}
+
 public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }

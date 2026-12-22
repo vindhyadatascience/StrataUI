@@ -1323,6 +1323,13 @@ static inline void tepui_adw_style_manager_disconnect(gulong handler_id) {
     }
 }
 
+typedef void (*tepui_open_uri_fn)(void *ctx, const char *uri);
+
+typedef struct {
+    tepui_open_uri_fn fn;
+    void *ctx;
+} tepui_open_uri_closure;
+
 static inline void tepui_on_app_activate(GApplication *app, gpointer user_data) {
     (void)app;
     tepui_void_closure *c = (tepui_void_closure *)user_data;
@@ -1331,8 +1338,44 @@ static inline void tepui_on_app_activate(GApplication *app, gpointer user_data) 
     }
 }
 
+static inline void tepui_on_app_open(
+    GApplication *app,
+    GFile **files,
+    gint n_files,
+    const gchar *hint,
+    gpointer user_data
+) {
+    (void)app;
+    (void)hint;
+    tepui_open_uri_closure *c = (tepui_open_uri_closure *)user_data;
+    if (!c || !c->fn) return;
+    for (gint i = 0; i < n_files; i++) {
+        if (!files[i]) continue;
+        char *uri = g_file_get_uri(files[i]);
+        if (uri) {
+            c->fn(c->ctx, uri);
+            g_free(uri);
+        }
+    }
+}
+
 static inline AdwApplication *tepui_adw_app_new(const char *app_id) {
-    return adw_application_new(app_id ? app_id : "dev.tepui.app", G_APPLICATION_DEFAULT_FLAGS);
+    return adw_application_new(app_id ? app_id : "dev.tepui.app", G_APPLICATION_HANDLES_OPEN);
+}
+
+static inline gulong tepui_adw_app_connect_open(AdwApplication *app, tepui_open_uri_fn fn, void *ctx) {
+    tepui_open_uri_closure *c = (tepui_open_uri_closure *)malloc(sizeof(tepui_open_uri_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(app),
+        "open",
+        G_CALLBACK(tepui_on_app_open),
+        c,
+        tepui_free_closure,
+        (GConnectFlags)0
+    );
 }
 
 static inline gulong tepui_adw_app_connect_activate(AdwApplication *app, tepui_void_fn fn, void *ctx) {
@@ -1423,6 +1466,10 @@ static inline void tepui_window_toggle_fullscreen(GtkWidget *win) {
 
 static inline int tepui_adw_app_run(AdwApplication *app) {
     return g_application_run(G_APPLICATION(app), 0, NULL);
+}
+
+static inline int tepui_adw_app_run_args(AdwApplication *app, int argc, char *const *argv) {
+    return g_application_run(G_APPLICATION(app), argc, (char **)argv);
 }
 
 // MARK: - Overlay (ZStack), SearchEntry, CenterBox (Toolbar), Inline HeaderBar & StatusPage

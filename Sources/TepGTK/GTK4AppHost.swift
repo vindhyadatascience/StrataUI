@@ -6,7 +6,14 @@ import CGTK4Adwaita
 
 private final class GTKActivationBox {
     let activate: @MainActor () -> Void
-    init(_ activate: @escaping @MainActor () -> Void) { self.activate = activate }
+    let openURI: @MainActor (String) -> Void
+    init(
+        activate: @escaping @MainActor () -> Void,
+        openURI: @escaping @MainActor (String) -> Void
+    ) {
+        self.activate = activate
+        self.openURI = openURI
+    }
 }
 
 private final class GTKWindowZoomBox {
@@ -220,9 +227,38 @@ public final class GTK4AppHost {
     }
 
     #if os(Linux) && canImport(CGTK4Adwaita)
+    /// Extracts `argv[0]` plus any positional URI arguments (`scheme://...`) suitable for
+    /// forwarding into `GApplication` (`G_APPLICATION_HANDLES_OPEN`) without confusing GLib
+    /// with application-specific CLI flags.
+    public static func filterOpenURIArguments(_ arguments: [String]) -> [String] {
+        guard let program = arguments.first else { return [] }
+        var filtered: [String] = [program]
+        for arg in arguments.dropFirst() {
+            guard !arg.hasPrefix("-"), isURIWithScheme(arg) else { continue }
+            filtered.append(arg)
+        }
+        return filtered
+    }
+
+    private static func isURIWithScheme(_ candidate: String) -> Bool {
+        guard let range = candidate.range(of: "://") else { return false }
+        let scheme = candidate[..<range.lowerBound]
+        guard let first = scheme.utf8.first,
+              (first >= 65 && first <= 90) || (first >= 97 && first <= 122) else {
+            return false
+        }
+        return scheme.utf8.allSatisfy { b in
+            (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+                || (b >= 48 && b <= 57) || b == 43 || b == 45 || b == 46
+        }
+    }
+
     /// Runs the native `AdwApplication` loop and presents `rootView` inside an `AdwApplicationWindow`.
     @discardableResult
-    public func run<Root: View>(@ViewBuilder rootView: @escaping @MainActor () -> Root) -> Int32 {
+    public func run<Root: View>(
+        arguments: [String] = CommandLine.arguments,
+        @ViewBuilder rootView: @escaping @MainActor () -> Root
+    ) -> Int32 {
         guard let app = tepui_adw_app_new(applicationID) else {
             return 1
         }
@@ -236,7 +272,11 @@ public final class GTK4AppHost {
 
         let auxiliaryWindows = GTK4AuxiliaryWindowStore()
 
-        let box = GTKActivationBox {
+        let ensureWindowPresented: @MainActor () -> Void = {
+            if let existing = retainedWindow {
+                tepui_window_present(existing)
+                return
+            }
             _ = tepui_gtk_init_headless_safe()
             if let schemeEnv = ProcessInfo.processInfo.environment["TEPUI_GTK_COLOR_SCHEME"]?.lowercased() {
                 if schemeEnv == "dark" {
@@ -259,6 +299,12 @@ public final class GTK4AppHost {
                 url.absoluteString.withCString { cURI in
                     tepui_gtk_open_uri(window, cURI)
                 }
+            }
+            TepPlatformURLOpener.handler = { url in
+                url.absoluteString.withCString { cURI in
+                    tepui_gtk_open_uri(window, cURI)
+                }
+                return true
             }
 
             TepPlatformWindowBridge.shared.title = self.title
@@ -388,6 +434,16 @@ public final class GTK4AppHost {
             _ = (retainedBackend, retainedReconciler, retainedThemeObserver, retainedWakeupBridge, retainedWindow, retainedZoomBox)
         }
 
+        let box = GTKActivationBox(
+            activate: ensureWindowPresented,
+            openURI: { uri in
+                ensureWindowPresented()
+                if let url = URL(string: uri) {
+                    TepPlatformIncomingURLCenter.shared.deliver(url)
+                }
+            }
+        )
+
         let rawBox = Unmanaged.passRetained(box).toOpaque()
         _ = tepui_adw_app_connect_activate(app, { raw in
             guard let raw else { return }
@@ -396,8 +452,33 @@ public final class GTK4AppHost {
                 box.activate()
             }
         }, rawBox)
+        _ = tepui_adw_app_connect_open(app, { raw, cURI in
+            guard let raw, let cURI else { return }
+            let uri = String(cString: cURI)
+            let box = Unmanaged<GTKActivationBox>.fromOpaque(raw).takeUnretainedValue()
+            MainActor.assumeIsolated {
+                box.openURI(uri)
+            }
+        }, rawBox)
 
-        let exitCode = tepui_adw_app_run(app)
+        let filteredArgs = Self.filterOpenURIArguments(arguments)
+        let exitCode: Int32
+        if filteredArgs.count > 1 {
+            var cStrings = filteredArgs.map { strdup($0) }
+            defer {
+                for ptr in cStrings {
+                    free(ptr)
+                }
+            }
+            var argvPtrs: [UnsafeMutablePointer<CChar>?] = cStrings + [nil]
+            exitCode = argvPtrs.withUnsafeMutableBufferPointer { buf in
+                tepui_adw_app_run_args(app, Int32(filteredArgs.count), buf.baseAddress)
+            }
+        } else {
+            exitCode = tepui_adw_app_run(app)
+        }
+        TepPlatformURLOpener.handler = nil
+        TepPlatformIncomingURLCenter.shared.reset()
         TepPlatformWindowBridge.shared.onTitleChanged = nil
         TepPlatformWindowBridge.shared.onFrameChanged = nil
         TepPlatformWindowBridge.shared.onCloseRequested = nil
