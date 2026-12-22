@@ -155,6 +155,27 @@ final class CoreSemanticsTests {
         #expect(backend.widgets.count == handles.count)
     }
 
+    @Test("A handler that writes several states renders once, with all of them")
+    func batching() throws {
+        struct Pair: View {
+            @TepCore.State private var first = 0
+            @TepCore.State private var second = 0
+            let log: Log
+            var body: some View {
+                let _ = log.entries.append("\(first)\(second)")
+                TepCore.Button("both") {
+                    first += 1
+                    second += 1
+                    second += 1
+                }
+            }
+        }
+        let log = Log()
+        let (backend, _) = mount(Pair(log: log))
+        try tap(backend, "both")
+        #expect(log.entries == ["00", "12"])
+    }
+
     // MARK: onChange
 
     @Test("onChange(initial: true) runs on mount; without it a non-nil optional does not")

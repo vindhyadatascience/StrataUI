@@ -16,6 +16,8 @@ public final class Reconciler {
     private var nodesByID: [UInt64: ViewNode] = [:]
     private var dirtyNodes: [UInt64: ViewNode] = [:]
     private var flushScheduled: Bool = false
+    private var batchDepth = 0
+    private var flushAfterBatch = false
     private var isFlushing: Bool = false
     private var lastRootHandle: WidgetHandle?
     private let observationQueue = ObservationDirtyQueue()
@@ -196,7 +198,43 @@ public final class Reconciler {
         }
     }
 
+    /// Runs an event handler and renders once after it, so no view is evaluated while the handler
+    /// has written only some of the state it changes.
+    func batched<T>(_ handler: @MainActor () -> T) -> T {
+        batchDepth += 1
+        defer {
+            batchDepth -= 1
+            if batchDepth == 0, flushAfterBatch {
+                flushAfterBatch = false
+                scheduleFlushIfNeeded()
+            }
+        }
+        return handler()
+    }
+
+    private func batching<Input, Output>(
+        _ handler: (@MainActor (Input) -> Output)?
+    ) -> (@MainActor (Input) -> Output)? {
+        guard let handler else { return nil }
+        return { [weak self] (input: Input) -> Output in
+            guard let self else { return handler(input) }
+            return self.batched { handler(input) }
+        }
+    }
+
+    private func batching(_ handler: (@MainActor () -> Void)?) -> (@MainActor () -> Void)? {
+        guard let handler else { return nil }
+        return { [weak self] () -> Void in
+            guard let self else { return handler() }
+            self.batched { handler() }
+        }
+    }
+
     private func scheduleFlushIfNeeded() {
+        guard batchDepth == 0 else {
+            flushAfterBatch = true
+            return
+        }
         guard !flushScheduled else { return }
         flushScheduled = true
         backend.scheduleFlush { [weak self] in
@@ -474,17 +512,17 @@ public final class Reconciler {
             node.lastDescriptor = descriptor
         }
 
-        backend.setAction(action, for: handle)
-        backend.setBoolChanged(boolChanged, for: handle)
-        backend.setTextChanged(textChanged, for: handle)
-        backend.setDoubleChanged(doubleChanged, for: handle)
-        backend.setFocusChanged(focusChanged, for: handle)
-        backend.setSelectionChanged(selectionChanged, for: handle)
-        backend.setHoverChanged(hoverChanged, for: handle)
-        backend.setLongPress(longPress, for: handle)
-        backend.setKeyPress(keyPress, for: handle)
-        backend.setDropReceived(dropReceived, for: handle)
-        backend.setGestureEvent(gestureEvent, for: handle)
+        backend.setAction(batching(action), for: handle)
+        backend.setBoolChanged(batching(boolChanged), for: handle)
+        backend.setTextChanged(batching(textChanged), for: handle)
+        backend.setDoubleChanged(batching(doubleChanged), for: handle)
+        backend.setFocusChanged(batching(focusChanged), for: handle)
+        backend.setSelectionChanged(batching(selectionChanged), for: handle)
+        backend.setHoverChanged(batching(hoverChanged), for: handle)
+        backend.setLongPress(batching(longPress), for: handle)
+        backend.setKeyPress(batching(keyPress), for: handle)
+        backend.setDropReceived(batching(dropReceived), for: handle)
+        backend.setGestureEvent(batching(gestureEvent), for: handle)
         backend.setGeometryChanged(geometryChanged, for: handle)
         backend.setRowsNeeded(rowsNeeded, for: handle)
         return handle
