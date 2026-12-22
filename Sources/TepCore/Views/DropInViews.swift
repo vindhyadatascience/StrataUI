@@ -638,7 +638,9 @@ public struct LazyVStack<Content: View>: View {
     }
 
     public var body: some View {
-        VStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
+        var stack = VStack(alignment: alignment, spacing: spacing.map { CGFloat($0) }) { content }
+        stack.isLazy = true
+        return stack
     }
 }
 

@@ -60,6 +60,11 @@ public sealed partial class TepWinUIRenderer
         chrome.Children.Add(content);
     }
 
+    // A List scrolls its rows itself, as in SwiftUI. Inside a ScrollView it is as tall as its rows.
+    private static ScrollViewer CreateList() => new() { Content = new StackPanel { Orientation = Orientation.Vertical } };
+
+    private static StackPanel ListRowsOf(ScrollViewer list) => (StackPanel)list.Content;
+
     // ---- Sections ------------------------------------------------------------------------
 
     /// <summary>
@@ -132,17 +137,8 @@ public sealed partial class TepWinUIRenderer
             header.Children.Add(headerView);
             rows = childElements.Skip(1).ToList();
         }
-        // Keep the header row first; the rows follow it.
-        var current = section.Children.Skip(1).ToList();
-        if (!current.SequenceEqual(rows))
-        {
-            while (section.Children.Count > 1) section.Children.RemoveAt(1);
-            foreach (var row in rows)
-            {
-                DetachFromParent(row);
-                section.Children.Add(row);
-            }
-        }
+        // The header row stays first; rows that stay keep their focus and scroll position.
+        SyncPanelChildren(section, rows.Prepend(header).ToList());
         SyncSectionHeader(section, node);
     }
 
@@ -159,7 +155,7 @@ public sealed partial class TepWinUIRenderer
         foreach (var node in _store.Nodes.Values)
         {
             if (node.Kind != "list") continue;
-            if (TryGetContentElement(node.Handle, out var list) && list is Panel panel) ApplyListStyle(node, panel);
+            if (TryGetContentElement(node.Handle, out var list) && list is ScrollViewer scroller) ApplyListStyle(node, ListRowsOf(scroller));
             StyleListRows(node, depth: 0);
         }
     }

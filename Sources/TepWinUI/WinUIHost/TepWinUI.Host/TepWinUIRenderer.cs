@@ -82,6 +82,7 @@ public sealed partial class TepWinUIRenderer
     {
         if (_elements.TryGetValue(handle, out var destroyed) && destroyed is NavigationView tabs) _adaptiveTabViews.Remove(tabs);
         _elements.Remove(handle);
+        _lazyPlaceholders.Remove(handle);
         _decorations.Remove(handle);
         _tables.Remove(handle);
     }
@@ -170,6 +171,10 @@ public sealed partial class TepWinUIRenderer
                 SyncPanelChildren(panel, desired);
                 break;
             }
+
+            case ScrollViewer list when parentNode.Kind == "list":
+                SyncPanelChildren(ListRowsOf(list), childElements);
+                break;
 
             case ScrollViewer scroller:
                 scroller.Content = childElements.FirstOrDefault();
@@ -277,6 +282,7 @@ public sealed partial class TepWinUIRenderer
         SyncAccessibilityHidden();
         SyncCommandMenus();
         SyncBadges();
+        SyncLazyRowsAfterLayout();
         FinishAnimatedBatch();
     }
 
@@ -999,9 +1005,11 @@ public sealed partial class TepWinUIRenderer
             case "section":
                 return CreateSection(handle);
 
+            case "list":
+                return CreateList();
+
             case "vSplitView":
             case "form":
-            case "list":
                 return new StackPanel { Orientation = Orientation.Vertical };
 
             case "gridRow":
@@ -1081,6 +1089,7 @@ public sealed partial class TepWinUIRenderer
 
             case "group":
             {
+                if (node.LazyRows is not null) return CreateLazyRowsPlaceholder(handle);
                 // Transparent wrapper: onTapGesture / onLongPressGesture / refreshable / onKeyPress.
                 if (node.GestureKind == "tap")
                 {
@@ -1265,6 +1274,7 @@ public sealed partial class TepWinUIRenderer
         {
             PrepareAnimatedChange(node, element);
             element.Opacity = node.Opacity;
+            if (node.LazyRows is { } lazyRows) SyncLazyRowsPlaceholder(node.Handle, lazyRows, (FrameworkElement)element);
             if (node.Kind == "groupBox" && element is Grid groupBoxHost) SyncGroupBoxTitle(groupBoxHost, node);
             if (node.Kind == "section" && element is StackPanel sectionPanel) SyncSectionHeader(sectionPanel, node);
 
@@ -1597,6 +1607,7 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case ScrollViewer scroller:
+                    if (node.Kind == "list") ListRowsOf(scroller).Spacing = node.Spacing;
                     switch (node.ScrollAxes)
                     {
                         case "horizontal":

@@ -149,6 +149,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// A custom `Layout`'s subview slot: the host lays its content out at its ideal height
         /// (unbounded, as when a layout proposes only a width) and reports that size.
         public var measuresIdealHeight: Bool?
+        /// A `.group` that stands in for rows a lazy container has not built (`LazyRowsSpan`).
+        public var lazyRows: LazyRowsSpan?
         public var dragPayload: String?
         public var acceptsDrop: Bool?
         public var selectedIndex: Int?
@@ -384,6 +386,22 @@ public enum LargeImageDataTiming: Sendable {
     case never
 }
 
+/// Rows of a lazily built `ForEach` that have no widgets: the ones before or after the rows that
+/// do. The host gives the placeholder the height those rows would take and asks for the rows
+/// that scroll into view (`setRowsNeeded`).
+public struct LazyRowsSpan: Hashable, Sendable {
+    /// Identifies the `ForEach`: its placeholders before and after the built rows share it.
+    public var group: UInt64
+    /// The rows this placeholder stands for.
+    public var first: Int
+    public var count: Int
+    /// The rows that are built, how many widgets they are, and how many rows there are in all.
+    public var builtFirst: Int
+    public var builtCount: Int
+    public var builtWidgets: Int
+    public var total: Int
+}
+
 @MainActor
 public protocol DesktopBackend: AnyObject {
     var backendName: String { get }
@@ -391,6 +409,9 @@ public protocol DesktopBackend: AnyObject {
     var largeImageData: LargeImageDataTiming { get }
     /// Whether the host calls the `setGeometryChanged` handler with laid-out sizes.
     var reportsLaidOutSizes: Bool { get }
+    /// Whether the host shows `lazyRows` placeholders and calls the `setRowsNeeded` handler. If
+    /// not, a `List` or `LazyVStack` builds all its rows.
+    var buildsRowsLazily: Bool { get }
 
     func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle
     func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor)
@@ -412,6 +433,8 @@ public protocol DesktopBackend: AnyObject {
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle)
     /// The host reports the laid-out size of a `.onGeometryChange` host (gestureKind "geometry").
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle)
+    /// The host reports the rows a `lazyRows` placeholder's `ForEach` should have built.
+    func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle)
 
     func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize
     func scheduleFlush(_ callback: @escaping @MainActor () -> Void)
@@ -420,6 +443,7 @@ public protocol DesktopBackend: AnyObject {
 public extension DesktopBackend {
     var largeImageData: LargeImageDataTiming { .immediately }
     var reportsLaidOutSizes: Bool { false }
+    var buildsRowsLazily: Bool { false }
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {}
@@ -432,6 +456,7 @@ public extension DesktopBackend {
     func setDropReceived(_ handler: (@MainActor ([String]) -> Bool)?, for handle: WidgetHandle) {}
     func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {}
     func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {}
+    func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {}
 }
 
 /// Baseline deterministic widget measurement estimator used by headless backends

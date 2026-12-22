@@ -31,6 +31,7 @@ public interface ITepWinUIEventSink
     void SendDrag(ulong handle, string phase, double startX, double startY, double x, double y) { }
     void SendMagnification(ulong handle, string phase, double scale) { }
     void SendSizeChanged(ulong handle, double width, double height) { }
+    void SendRowsNeeded(ulong handle, int first, int end) { }
 
     /// <summary>Several laid-out sizes at once, applied before the app renders again.</summary>
     void SendSizesChanged(IReadOnlyList<(ulong Handle, double Width, double Height)> sizes)
@@ -345,6 +346,10 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     /// <summary>A .onGeometryChange host was laid out at a new size.</summary>
     public void SendSizeChanged(ulong handle, double width, double height) =>
         Dispatch(new { type = "sizeChanged", handle, doubleValue = width, heightValue = height });
+
+    /// <summary>Rows of a lazily built list that should exist now, asked for through one of its placeholders.</summary>
+    public void SendRowsNeeded(ulong handle, int first, int end) =>
+        Dispatch(new { type = "rowsNeeded", handle, intValue = first, endValue = end });
 
     /// <summary>
     /// The sizes one layout pass settled on, as one event array: the app applies them all and

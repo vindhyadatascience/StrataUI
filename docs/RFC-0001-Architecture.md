@@ -167,7 +167,7 @@ Additionally, `TepCore` can always be imported directly on macOS for fast headle
 - [x] Unpackaged self-contained Windows build + sample apps running natively on Windows 11, checked by the live-window harness (status: [Sources/TepWinUI/README.md](../Sources/TepWinUI/README.md#status-december-2026))
 
 ### Phase 3 — Production Desktop Surface & Packaging
-- [ ] Virtualized `List` and multi-column sortable `Table` (`ItemsRepeater` / `GtkListView` / `GtkColumnView`)
+- [ ] Virtualized `List` (WinUI builds long lists as they scroll; GTK and Android build every row) and multi-column sortable `Table` (`ItemsRepeater` / `GtkListView` / `GtkColumnView`)
 - [ ] `Canvas` / bitmap image rendering (high-DPI aware)
 - [ ] Native file open/save dialogs (`.fileImporter`, `.fileExporter`), clipboard, drag-and-drop, `@AppStorage`, `@FocusState`
 - [ ] `SwiftBundler` / MSIX / Flatpak packaging recipes and `-module-alias SwiftUI=TepUI` guide

@@ -22,6 +22,10 @@ public final class ViewNode {
     /// Last `WidgetDescriptor` sent to the backend (used for minimal diff patching).
     var lastDescriptor: WidgetDescriptor?
 
+    /// Whether a `ForEach` directly in this node's container (a `List`, a `LazyVStack`) builds
+    /// only the rows near the viewport.
+    var laysOutRowsLazily = false
+
     /// Last child widget handles attached to `widgetHandle`.
     var lastAttachedChildHandles: [WidgetHandle] = []
 

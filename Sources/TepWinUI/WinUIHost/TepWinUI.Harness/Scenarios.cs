@@ -78,6 +78,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_containers_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scenes_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_longlists_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -105,6 +107,7 @@ public static class Scenarios
         ["gestures"] = new Scenario("gestures", tepui_demo_create_winui_gestures_session, CheckGesturesAsync),
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
+        ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
     };
 
@@ -1490,6 +1493,111 @@ public static class Scenarios
             "containers.fullScreenCover: expected ContentDialog showing Full Screen Cover Body");
         ctx.OpenDialog()?.Hide();
         await Task.Delay(200);
+    }
+
+    /// <summary>TepLongListsDemoView: a List scrolls, and long lists build only the rows near the viewport.</summary>
+    private static async Task CheckLongListsAsync(HarnessContext ctx)
+    {
+        ScrollViewer? ScrollerOf(string row) =>
+            ctx.TextBlockWith(row) is { } text ? FindAncestor<ScrollViewer>(text, _ => true) : null;
+        List<(int Row, double Top)> Visible(string prefix, ScrollViewer scroller)
+        {
+            var frame = ctx.BoundsOf(scroller);
+            return ctx.All().OfType<TextBlock>()
+                .Where(t => t.Text.StartsWith(prefix, StringComparison.Ordinal))
+                .Select(t => (Row: int.Parse(t.Text[prefix.Length..]), Bounds: ctx.BoundsOf(t)))
+                .Where(t => t.Bounds.Bottom > frame.Top && t.Bounds.Top < frame.Bottom)
+                .Select(t => (t.Row, t.Bounds.Top))
+                .OrderBy(t => t.Top)
+                .ToList();
+        }
+        int Built(string prefix) => ctx.All().OfType<TextBlock>().Count(t => t.Text.StartsWith(prefix, StringComparison.Ordinal));
+        async Task ScrollAsync(ScrollViewer scroller, double y)
+        {
+            scroller.ChangeView(null, y, null, disableAnimation: true);
+            await Task.Delay(350);
+        }
+        // No gaps: consecutive rows from the top of the viewport to its bottom.
+        void ExpectFilled(string prefix, ScrollViewer scroller, string where)
+        {
+            var rows = Visible(prefix, scroller);
+            ctx.Expect(rows.Count > 4 && rows[^1].Row - rows[0].Row == rows.Count - 1 && rows[0].Top - ctx.BoundsOf(scroller).Top < 90 &&
+                ctx.BoundsOf(scroller).Bottom - rows[^1].Top < 90,
+                $"longlists.filled: {prefix.Trim()}s {where} should fill the viewport, got {string.Join(",", rows.Select(r => r.Row))}");
+            ctx.Expect(Built(prefix) < 200, $"longlists.lazy: {where}, {Built(prefix)} {prefix.Trim()}s are built");
+        }
+
+        async Task ExpectSteadyAsync(string prefix, ScrollViewer scroller, int step)
+        {
+            var worst = 0.0;
+            for (var i = 0; i < 14; i++)
+            {
+                if (scroller.VerticalOffset + step < 0) break;
+                var before = Visible(prefix, scroller).ToDictionary(r => r.Row, r => r.Top);
+                scroller.ChangeView(null, scroller.VerticalOffset + step, null, disableAnimation: true);
+                await Task.Delay(130);
+                foreach (var (row, top) in Visible(prefix, scroller))
+                    if (before.TryGetValue(row, out var was)) worst = Math.Max(worst, Math.Abs(was - top - step));
+            }
+            ctx.Expect(worst < 3, $"longlists.steady: {prefix.Trim()}s jumped by {worst:0} while scrolling by {step}");
+            ExpectFilled(prefix, scroller, $"after steps of {step}");
+        }
+
+        await Task.Delay(300);
+        var shortList = ScrollerOf("Short row 0");
+        ctx.Expect(shortList is { ScrollableHeight: > 100 }, "longlists.scrolls: a List taller than its space should scroll");
+
+        foreach (var prefix in new[] { "List row ", "Stack row " })
+        {
+            if (ScrollerOf(prefix + "0") is not { } scroller)
+            {
+                ctx.Expect(false, $"longlists: no scroller around {prefix}0");
+                continue;
+            }
+            ExpectFilled(prefix, scroller, "at the top");
+            var extent = scroller.ExtentHeight;
+            await ScrollAsync(scroller, scroller.ScrollableHeight / 2);
+            ExpectFilled(prefix, scroller, "after a jump to the middle");
+            var middle = Visible(prefix, scroller).FirstOrDefault().Row;
+            ctx.Expect(middle is > 450 and < 550, $"longlists.jump: halfway should be near row 500, got {middle}");
+
+            // Small steps either way move every row by the step: nothing jumps as rows are replaced,
+            // whether they were built before (down, then back) or not (on up from the middle).
+            foreach (var step in new[] { 120, -120, -121 }) await ExpectSteadyAsync(prefix, scroller, step);
+            await ScrollAsync(scroller, scroller.ScrollableHeight);
+            await ScrollAsync(scroller, scroller.ScrollableHeight);
+            ExpectFilled(prefix, scroller, "at the end");
+            ctx.Expect(Visible(prefix, scroller).LastOrDefault().Row == 999, $"longlists.end: the last {prefix.Trim()} should be 999");
+            ctx.Expect(Math.Abs(scroller.ExtentHeight - extent) < extent * 0.05, $"longlists.extent: {extent:0} became {scroller.ExtentHeight:0}");
+            await ScrollAsync(scroller, 0);
+            ExpectFilled(prefix, scroller, "back at the top");
+            ctx.Expect(Visible(prefix, scroller).FirstOrDefault().Row == 0, $"longlists.top: the first {prefix.Trim()} should be 0");
+        }
+
+        // A focused row that scrolls out of view does not pull the list back to it.
+        if (ScrollerOf("List row 0") is { } list)
+        {
+            if (FindAncestor<Button>(ctx.TextBlockWith("List row 2")!, _ => true) is { } row) row.Focus(FocusState.Pointer);
+            for (var i = 0; i < 12; i++)
+            {
+                list.ChangeView(null, list.VerticalOffset + 300, null, disableAnimation: true);
+                await Task.Delay(100);
+            }
+            ctx.Expect(Math.Abs(list.VerticalOffset - 3600) < 200, $"longlists.focus: the list should stay at 3600, it is at {list.VerticalOffset:0}");
+            await ctx.CaptureAsync("scrolled");
+            // A row built by scrolling works; a shorter list still fills the viewport.
+            var shown = Visible("List row ", list)[3].Row;
+            await ctx.InvokeAsync(FindAncestor<Button>(ctx.TextBlockWith($"List row {shown}")!, _ => true)!, $"List row {shown}");
+            ctx.ExpectText($"Opened: {shown}");
+            await ctx.InvokeButtonAsync("Filter");
+            await Task.Delay(400);
+            ExpectFilled("List row ", list, "after the list became shorter");
+            // Up to the top through rows not built since: the list scrolls by what they differ from the estimate.
+            await ScrollAsync(list, list.ScrollableHeight);
+            await ExpectSteadyAsync("List row ", list, -170);
+            await ScrollAsync(list, 0);
+            ctx.Expect(Visible("List row ", list).FirstOrDefault().Row == 0, "longlists.top: the first row should show at the top");
+        }
     }
 
     /// <summary>TepScenesAndMediaDemoView: Settings, DocumentGroup, Window, MenuBarExtra, SidebarCommands, ScenePhase, MultiDatePicker, PasteButton, RenameButton, AsyncImage, PhaseAnimator/KeyframeAnimator, visualEffect/scrollTransition, ImageRenderer, Material, AssetCatalog, NativeRepresentable.</summary>

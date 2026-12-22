@@ -9,6 +9,8 @@ public struct VStack<Content: View>: _BuiltinView {
     nonisolated public let alignment: HorizontalAlignment
     nonisolated public let spacing: Double?
     nonisolated(unsafe) public let content: Content
+    /// A `LazyVStack`.
+    nonisolated(unsafe) var isLazy = false
 
     nonisolated public init(
         alignment: HorizontalAlignment = .center,
@@ -34,6 +36,7 @@ public struct VStack<Content: View>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .vStack, properties: props)
         )
+        node.laysOutRowsLazily = isLazy
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -363,6 +366,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .list, properties: props),
             selectionChanged: selectionHandler
         )
+        node.laysOutRowsLazily = true
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -487,6 +491,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .section, properties: props),
             boolChanged: boolHandler
         )
+        node.laysOutRowsLazily = node.parent?.nearestWidgetNode?.laysOutRowsLazily == true
         var attached: [ViewNode] = []
         if let headerView {
             let headerID = node.identity.appending(.slot(1))

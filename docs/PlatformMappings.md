@@ -33,7 +33,7 @@ against is in [docs/conformance](conformance/README.md), and remaining WinUI gap
 | `HStack` | `TepStackLayoutPanel` (horizontal) | `GtkBox(GTK_ORIENTATION_HORIZONTAL)` / custom `GtkLayoutManager` |
 | `ZStack` | `Grid` (overlapping children) | `GtkOverlay` |
 | `ScrollView` | `ScrollViewer` | `GtkScrolledWindow` |
-| `List` | Vertical `StackPanel` of styled rows (selection highlight, stretched row buttons) | `GtkListBox` (`.boxed-list`) / `GtkListView` |
+| `List` | `ScrollViewer` with a vertical `StackPanel` of styled rows, long lists built as they scroll (selection highlight, stretched row buttons) | `GtkListBox` (`.boxed-list`) / `GtkListView` |
 | `Section` | `ItemsRepeater` header/footer / `Expander` | `AdwPreferencesGroup` |
 | `Form` | `ScrollViewer` + Fluent Settings cards | `AdwPreferencesPage` + `AdwPreferencesGroup` |
 | `DisclosureGroup` | Full-width `Expander` | `GtkExpander` / `AdwExpanderRow` |

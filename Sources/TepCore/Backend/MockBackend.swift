@@ -31,6 +31,7 @@ public final class MockBackend: DesktopBackend {
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
@@ -43,6 +44,7 @@ public final class MockBackend: DesktopBackend {
     public var largeImageData = LargeImageDataTiming.immediately
     /// Set to `true` in tests that play a host's size reports with `layOut(_:size:)`.
     public var reportsLaidOutSizes = false
+    public var buildsRowsLazily = false
 
     public init(autoFlush: Bool = true) {
         self.autoFlush = autoFlush
@@ -75,6 +77,7 @@ public final class MockBackend: DesktopBackend {
         selectionHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        rowsNeededHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
         dropHandlers.removeValue(forKey: handle)
@@ -124,6 +127,10 @@ public final class MockBackend: DesktopBackend {
 
     public func setGeometryChanged(_ handler: (@MainActor (CGSize) -> Void)?, for handle: WidgetHandle) {
         geometryHandlers[handle] = handler
+    }
+
+    public func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
+        rowsNeededHandlers[handle] = handler
     }
 
     public func setLongPress(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
@@ -199,6 +206,11 @@ public final class MockBackend: DesktopBackend {
     /// Reports a laid-out size for a `.onGeometryChange` host, as a native host would.
     public func layOut(_ handle: WidgetHandle, size: CGSize) {
         geometryHandlers[handle]?(size)
+    }
+
+    /// Asks for rows through a `lazyRows` placeholder, as a native host does when it scrolls.
+    public func needRows(_ handle: WidgetHandle, _ rows: Range<Int>) {
+        rowsNeededHandlers[handle]?(rows)
     }
 
     public func longPress(_ handle: WidgetHandle) {

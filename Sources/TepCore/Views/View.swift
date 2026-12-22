@@ -357,9 +357,11 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         childEnv.listOnMove = nil
 
         let total = data.count
+        let built = _LazyRows.builtRows(of: total, in: node, reconciler: reconciler)
         var newChildren: [ViewNode] = []
-        newChildren.reserveCapacity(total)
-        for (idx, element) in data.enumerated() {
+        newChildren.reserveCapacity(built.count)
+        for (offset, element) in data.dropFirst(built.lowerBound).prefix(built.count).enumerated() {
+            let idx = built.lowerBound + offset
             let key = AnyHashableSendable(idProvider(element))
             let childIdentity = node.identity.appending(.explicit(key))
             let existing = node.childrenByIdentity[childIdentity]
@@ -410,6 +412,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             }
             newChildren.append(childNode)
         }
+        newChildren = _LazyRows.addingPlaceholders(to: newChildren, built: built, total: total, in: node, reconciler: reconciler)
         reconciler.replaceChildren(of: node, with: newChildren)
     }
 }

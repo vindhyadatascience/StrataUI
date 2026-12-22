@@ -432,7 +432,8 @@ public final class Reconciler {
         keyPress: (@MainActor (KeyPressEvent) -> KeyPressResult)? = nil,
         dropReceived: (@MainActor ([String]) -> Bool)? = nil,
         gestureEvent: (@MainActor (GestureEvent) -> Void)? = nil,
-        geometryChanged: (@MainActor (CGSize) -> Void)? = nil
+        geometryChanged: (@MainActor (CGSize) -> Void)? = nil,
+        rowsNeeded: (@MainActor (Range<Int>) -> Void)? = nil
     ) -> WidgetHandle {
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
@@ -459,6 +460,7 @@ public final class Reconciler {
         backend.setDropReceived(dropReceived, for: handle)
         backend.setGestureEvent(gestureEvent, for: handle)
         backend.setGeometryChanged(geometryChanged, for: handle)
+        backend.setRowsNeeded(rowsNeeded, for: handle)
         return handle
     }
 

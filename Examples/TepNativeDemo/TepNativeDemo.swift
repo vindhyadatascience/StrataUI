@@ -2136,6 +2136,61 @@ public struct TepContainersDemoView: View {
     }
 }
 
+/// Long lists: rows are built as they scroll into view.
+public struct TepLongListsDemoView: View {
+    @State private var opened = "none"
+    @State private var filtered = false
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Opened: \(opened)")
+                Button("Filter") { filtered.toggle() }
+            }
+            HStack(spacing: 16) {
+                List {
+                    Text("Before the section")
+                    Section("Long section") {
+                        ForEach(0..<(filtered ? 70 : 1000)) { row in
+                            Button {
+                                opened = "\(row)"
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("List row \(row)")
+                                    if row % 3 == 0 || row % 50 < 10 { Text("Some rows are taller") }
+                                }
+                            }
+                        }
+                    }
+                }
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(0..<1000) { row in
+                            Text("Stack row \(row)")
+                            Divider()
+                        }
+                    }
+                }
+                List {
+                    ForEach(0..<50) { row in Text("Short row \(row)") }
+                }
+            }
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_longlists_session")
+public func tepui_demo_create_winui_longlists_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepLongListsDemoView()
+        }
+    } ?? 0
+}
+
 @_cdecl("tepui_demo_create_winui_containers_session")
 public func tepui_demo_create_winui_containers_session() -> UInt64 {
     TepUIThread.withUIThread {
