@@ -1876,11 +1876,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
             break
         }
         for child in children where liveWidgets[child]?.properties.lazyRows != nil { settleLazyRows(around: child) }
-        // Also ensure native `GtkPicture` assets and constrained single-line text respect fixed-size ancestor frames once attached.
+        // Also ensure native `GtkPicture` assets and descendant text respect fixed-size ancestor frames once attached.
         if descriptor.properties.frame?.width != nil || descriptor.properties.frame?.height != nil {
             for child in children {
                 refreshScaledPicturesRecursively(under: child)
             }
+        }
+        if hasFiniteWidthConstraint(atOrAbove: parent) {
             refreshConstrainedTextFit(in: parent)
         }
         // Children arriving under a container marked accessibilityHidden(true) inherit hidden state.
@@ -4865,69 +4867,136 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
-    /// Computes the horizontal width cap for a `.text` widget, inheriting the remaining space
-    /// of a fixed-width parent `.hStack` when the label uses single-line `.minimumScaleFactor`.
+    /// Computes the horizontal width cap for a `.text` widget, either from its own finite
+    /// `.frame(width:/maxWidth:)` or by walking up enclosing layout containers (such as fixed-width
+    /// cards, buttons, stacks, or custom layout columns) and subtracting intermediate padding,
+    /// borders, and horizontal-stack sibling reservations.
     private func resolvedTextWidthLimit(for handle: WidgetHandle, props: WidgetProperties) -> Double {
         guard props.fixedSizeHorizontal != true else { return 0 }
-        if let limit = props.frame?.width ?? props.frame?.maxWidth, limit.isFinite {
+        if let limit = props.frame?.width ?? props.frame?.maxWidth, limit.isFinite, limit > 0 {
             let padding = props.paddingInsideFrame == true ? (props.padding?.leading ?? 0) + (props.padding?.trailing ?? 0) : 0
-            return max(1, limit - Double(padding))
+            return max(1, (limit - Double(padding)).rounded(.down))
         }
-        guard props.lineLimit == 1,
-              let minScale = props.minimumScaleFactor, minScale > 0, minScale < 1,
-              let parentHandle = parentMap[handle],
-              let parentDesc = liveWidgets[parentHandle],
-              parentDesc.kind == .hStack,
-              let parentLimit = parentDesc.properties.frame?.width ?? parentDesc.properties.frame?.maxWidth,
-              parentLimit.isFinite, parentLimit > 0 else {
-            return 0
+
+        let isShrinkableSingleLine = props.lineLimit == 1
+            && (props.minimumScaleFactor.map { $0 > 0 && $0 < 1 } ?? false)
+        var inset = Double((props.padding?.leading ?? 0) + (props.padding?.trailing ?? 0))
+        if let bw = props.borderWidth, bw > 0 {
+            inset += 2.0 * bw
         }
-        let parentPad: Double = if (parentDesc.properties.paddingInsideFrame == true || parentDesc.properties.paddingInsideBackground == true),
-                                   let pad = parentDesc.properties.padding {
-            Double(pad.leading + pad.trailing)
-        } else {
-            0
-        }
-        let siblings = childMap[parentHandle] ?? []
-        let spacing = Double(parentDesc.properties.spacing ?? 8) * Double(max(0, siblings.count - 1))
-        var siblingReserved = 0.0
-        for sibling in siblings where sibling != handle {
-            guard let sibDesc = liveWidgets[sibling] else { continue }
-            if let sw = sibDesc.properties.frame?.width ?? sibDesc.properties.frame?.minWidth, sw.isFinite, sw > 0 {
-                siblingReserved += Double(sw).rounded(.up)
+
+        var child = handle
+        var current = parentMap[handle]
+        while let ancestor = current, let ancDesc = liveWidgets[ancestor] {
+            let ancProps = ancDesc.properties
+            switch ancDesc.kind {
+            case .scrollView:
+                // Never clamp text inside a horizontal ScrollView, and do not climb above a ScrollView.
+                return 0
+            case .hStack:
+                let siblings = childMap[ancestor] ?? []
+                let spacing = Double(ancProps.spacing ?? 8) * Double(max(0, siblings.count - 1))
+                var siblingReserved = 0.0
+                var hasFlexibleSibling = false
+                for sibling in siblings where sibling != child {
+                    guard let sibDesc = liveWidgets[sibling] else { continue }
+                    let sibProps = sibDesc.properties
+                    if sibDesc.kind == .spacer {
+                        if let minW = sibProps.frame?.minWidth, minW.isFinite, minW > 0 {
+                            siblingReserved += Double(minW).rounded(.up)
+                        }
+                        continue
+                    }
+                    if let sw = sibProps.frame?.width ?? sibProps.frame?.minWidth, sw.isFinite, sw > 0 {
+                        siblingReserved += Double(sw).rounded(.up)
+                        if sibProps.paddingInsideFrame != true,
+                           sibProps.paddingInsideBackground != true,
+                           let sibPad = sibProps.padding {
+                            siblingReserved += Double(sibPad.leading + sibPad.trailing)
+                        }
+                        continue
+                    }
+                    if sibDesc.kind == .image {
+                        siblingReserved += 16.0
+                        if let sibPad = sibProps.padding {
+                            siblingReserved += Double(sibPad.leading + sibPad.trailing)
+                        }
+                        continue
+                    }
+                    if !isShrinkableSingleLine {
+                        hasFlexibleSibling = true
+                        break
+                    }
+                    if sibProps.paddingInsideFrame != true,
+                       sibProps.paddingInsideBackground != true,
+                       let sibPad = sibProps.padding {
+                        siblingReserved += Double(sibPad.leading + sibPad.trailing)
+                    }
+                }
+                if hasFlexibleSibling {
+                    return 0
+                }
+                inset += spacing + siblingReserved
+            case .vStack, .zStack, .button, .navigationLink, .link, .group, .groupBox:
+                break
+            default:
+                return 0
             }
-            if sibDesc.properties.paddingInsideFrame != true,
-               sibDesc.properties.paddingInsideBackground != true,
-               let sibPad = sibDesc.properties.padding {
-                siblingReserved += Double(sibPad.leading + sibPad.trailing)
+
+            if let limit = ancProps.frame?.width ?? ancProps.frame?.maxWidth, limit.isFinite, limit > 0 {
+                if ancProps.paddingInsideFrame == true || ancProps.paddingInsideBackground == true,
+                   let pad = ancProps.padding {
+                    inset += Double(pad.leading + pad.trailing)
+                }
+                if let bw = ancProps.borderWidth, bw > 0 {
+                    inset += 2.0 * bw
+                }
+                return max(1, (limit - inset).rounded(.down))
+            }
+
+            if let pad = ancProps.padding {
+                inset += Double(pad.leading + pad.trailing)
+            }
+            if let bw = ancProps.borderWidth, bw > 0 {
+                inset += 2.0 * bw
+            }
+            child = ancestor
+            current = parentMap[ancestor]
+        }
+        return 0
+    }
+
+    private func hasFiniteWidthConstraint(atOrAbove handle: WidgetHandle) -> Bool {
+        var current: WidgetHandle? = handle
+        while let node = current, let desc = liveWidgets[node] {
+            if desc.kind == .scrollView { return false }
+            if let limit = desc.properties.frame?.width ?? desc.properties.frame?.maxWidth,
+               limit.isFinite, limit > 0 {
+                return true
+            }
+            switch desc.kind {
+            case .vStack, .hStack, .zStack, .button, .navigationLink, .link, .group, .groupBox:
+                current = parentMap[node]
+            default:
+                return false
             }
         }
-        let ownPad: Double = if let pad = props.padding {
-            Double(pad.leading + pad.trailing)
-        } else {
-            0
-        }
-        return max(1, (parentLimit - parentPad - spacing - siblingReserved - ownPad).rounded(.down))
+        return false
     }
 
     private func refreshConstrainedTextFit(in parent: WidgetHandle) {
-        guard let parentDesc = liveWidgets[parent],
-              parentDesc.kind == .hStack,
-              let limit = parentDesc.properties.frame?.width ?? parentDesc.properties.frame?.maxWidth,
-              limit.isFinite, limit > 0 else {
-            return
-        }
         for child in childMap[parent] ?? [] {
-            guard let childDesc = liveWidgets[child],
-                  childDesc.kind == .text,
-                  childDesc.properties.lineLimit == 1,
-                  let minScale = childDesc.properties.minimumScaleFactor, minScale > 0, minScale < 1,
-                  let childPtr = nativePointers[child] else {
-                continue
-            }
-            let widest = resolvedTextWidthLimit(for: child, props: childDesc.properties)
-            if widest > 0 {
+            guard let childDesc = liveWidgets[child] else { continue }
+            switch childDesc.kind {
+            case .text:
+                guard let childPtr = nativePointers[child] else { continue }
+                let widest = resolvedTextWidthLimit(for: child, props: childDesc.properties)
+                let minScale = childDesc.properties.lineLimit == 1 ? (childDesc.properties.minimumScaleFactor ?? 1) : 1
                 tepui_label_set_fit(childPtr, minScale, Int32(widest.rounded(.down)))
+            case .vStack, .hStack, .zStack, .button, .navigationLink, .link, .group, .groupBox:
+                refreshConstrainedTextFit(in: child)
+            default:
+                break
             }
         }
     }
@@ -5817,9 +5886,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if let spacing = props.spacing {
                 tepui_box_set_spacing(ptr, Int32(spacing))
             }
-            if descriptor.kind == .hStack, props.frame?.width != nil || props.frame?.maxWidth != nil {
-                refreshConstrainedTextFit(in: handle)
-            }
         case .tabView:
             let useTopBar = props.tabViewStyleName == "tabBarOnly" || props.tabViewStyleName == "page"
             tepui_box_set_orientation(ptr, useTopBar ? 0 : 1)
@@ -6002,6 +6068,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             tepui_widget_set_align(ptr, hCode, vCode)
+        }
+        if descriptor.kind != .text,
+           let frame = props.frame,
+           (frame.width?.isFinite == true && (frame.width ?? 0) > 0)
+            || (frame.maxWidth?.isFinite == true && (frame.maxWidth ?? 0) > 0) {
+            refreshConstrainedTextFit(in: handle)
         }
         if props.fixedSizeHorizontal == true {
             gtk_widget_set_hexpand(ptr, 0)

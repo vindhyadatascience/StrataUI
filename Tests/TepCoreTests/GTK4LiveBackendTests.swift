@@ -4051,4 +4051,94 @@ struct GTK4LiveBackendTests {
             }
         }
     }
+
+    @Test("GTK4: fixed-width card buttons wrap descendant Text instead of overflowing their frame")
+    func fixedWidthCardButtonsWrapDescendantText() async throws {
+        final class Model: ObservableObject {
+            @Published var cardWidth: CGFloat = 150
+        }
+        struct CardRow: View {
+            @ObservedObject var model: Model
+            let titles = [
+                ("Primary Summary", "Long descriptive subtitle that must wrap inside the card"),
+                ("Comparison View", "Another multi-word caption for horizontal fit"),
+                ("Reference Index", "Catalog browse, search, and compare tools"),
+            ]
+            var body: some View {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(Array(titles.enumerated()), id: \.offset) { item in
+                        Button {} label: {
+                            VStack(spacing: 6) {
+                                Image(systemName: "star")
+                                    .font(.title2)
+                                ZStack(alignment: .top) {
+                                    Text("\n").font(.headline).lineLimit(2, reservesSpace: true).hidden()
+                                    Text(item.element.0).font(.headline)
+                                }
+                                ZStack(alignment: .top) {
+                                    Text("\n").font(.caption).lineLimit(2, reservesSpace: true).hidden()
+                                    Text(item.element.1).font(.caption)
+                                }
+                            }
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, alignment: .top)
+                            .padding(.vertical, 12)
+                            .padding(.horizontal, 10)
+                            .background(Color.accentColor.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.accentColor.opacity(0.3), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .frame(width: model.cardWidth)
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let model = Model()
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(CardRow(model: model))
+
+        func findButtons(_ node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            var out: [WidgetHandle] = []
+            if node.lastDescriptor?.kind == .button, let handle = node.widgetHandle { out.append(handle) }
+            for c in node.children { out.append(contentsOf: findButtons(c)) }
+            return out
+        }
+
+        @MainActor func settle() async {
+            for _ in 0..<8 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+
+        await backend.withLiveTestWindow(width: 900, height: 400) {
+            await settle()
+            let buttons = findButtons(reconciler.rootNode)
+            #expect(buttons.count == 3)
+            for btn in buttons {
+                let w = backend.liveSize(of: btn).width
+                #expect(abs(w - 150) <= 2, "expected card width ~150, got \(w)")
+            }
+            // Dynamically narrow and widen the card frame and confirm wrapping tracks it.
+            model.cardWidth = 130
+            await settle()
+            for btn in findButtons(reconciler.rootNode) {
+                let w = backend.liveSize(of: btn).width
+                #expect(abs(w - 130) <= 2, "expected resized card width ~130, got \(w)")
+            }
+            model.cardWidth = 220
+            await settle()
+            for btn in findButtons(reconciler.rootNode) {
+                let w = backend.liveSize(of: btn).width
+                #expect(abs(w - 220) <= 2, "expected widened card width ~220, got \(w)")
+            }
+        }
+    }
 }
