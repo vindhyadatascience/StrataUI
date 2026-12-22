@@ -103,8 +103,17 @@ def run():
     typed = "Abcdefghijklmnopqrstuvwxyz0123456789"
     shell(f"input text {typed}")
     expect("every letter typed arrives", f"hello {typed}")
+    # The field copies without Swift, as another app would. Older Androids can't press two keys.
+    copies = int(shell("getprop ro.build.version.sdk")) >= 31
+    if copies:
+        shell("input keycombination CTRL_LEFT A")
+        shell("input keycombination CTRL_LEFT C")
     if "mInputShown=true" in shell("dumpsys input_method"):
         back()
+
+    if copies:
+        tap("Paste")
+        expect("text copied outside of Swift can be pasted", f"pasted {typed}")
 
     shell("cmd uimode night yes")
     expect("dark mode reaches the views", "scheme dark")
@@ -135,7 +144,7 @@ def run():
     tap("Sheet")
     expect("a sheet opens", "in the sheet")
     back()
-    expect("Back closes the sheet", "taps 2")
+    expect("Back closes the sheet", "file from the app")
 
     tap("Next")
     expect("a link opens a list", "row 0")
@@ -143,7 +152,7 @@ def run():
         shell("input swipe 300 1100 300 200 150")
     expect("the list scrolls", "row [2-9][0-9]|row 1[0-9][0-9]")
     back()
-    expect("Back leaves the list", "taps 2")
+    expect("Back leaves the list", "file from the app")
 
     before = pid()
     shell("input keyevent HOME")

@@ -22,6 +22,7 @@ public final class TepAndroidSessionRegistry {
     /// The window whose event or update is being handled.
     private var activeID: UInt64?
     var connectsToSystem = false
+    var clipboardReader: (@convention(c) (Int32) -> UnsafeMutablePointer<CChar>?)?
     private var restoredScene: String?
     var wakeHosts: @MainActor () -> Void = { TepUIThread.wakeHosts() }
 
@@ -87,6 +88,19 @@ public final class TepAndroidSessionRegistry {
         UIPasteboard.general.onWriteString = { [weak self] text in
             _ = self?.send { $0.copyText(text ?? "") }
         }
+        if clipboardReader != nil {
+            UIPasteboard.general.onReadString = { [weak self] in self?.readClipboard(onlyCheck: false) }
+            UIPasteboard.general.onCheckString = { [weak self] in self?.readClipboard(onlyCheck: true) != nil }
+        }
+    }
+
+    private func readClipboard(onlyCheck: Bool) -> String? {
+        if let copied = sessions.values.lazy.compactMap(\.backend.pendingCopy).first {
+            return copied.isEmpty ? nil : copied
+        }
+        guard let text = clipboardReader?(onlyCheck ? 1 : 0) else { return nil }
+        defer { free(text) }
+        return String(cString: text)
     }
 
     private func send(_ command: (ComposeBackend) -> Void) -> Bool {
@@ -337,6 +351,11 @@ public func tepui_android_set_scene_phase(_ sessionID: UInt64, _ phase: Int32) -
 public func tepui_android_restore_scene(_ values: UnsafePointer<CChar>?) {
     guard let values = values.map({ String(cString: $0) }) else { return }
     _ = TepUIThread.withUIThread { TepAndroidSessionRegistry.shared.restoreScene(values) }
+}
+
+@_cdecl("tepui_android_set_clipboard_reader")
+public func tepui_android_set_clipboard_reader(_ reader: (@convention(c) (Int32) -> UnsafeMutablePointer<CChar>?)?) {
+    _ = TepUIThread.withUIThread { TepAndroidSessionRegistry.shared.clipboardReader = reader }
 }
 
 @_cdecl("tepui_android_destroy_session")

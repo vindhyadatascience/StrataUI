@@ -1171,6 +1171,8 @@ public final class UIPasteboard {
     public var onWriteString: (@MainActor (String?) -> Void)?
     /// Optional native clipboard bridge hook invoked when `string` is read.
     public var onReadString: (@MainActor () -> String?)?
+    /// Tells whether there is text without reading it, where the system tells people of each read.
+    public var onCheckString: (@MainActor () -> Bool)?
 
     private var storedURL: URL?
     private var typedValues: [String: Any] = [:]
@@ -1178,7 +1180,10 @@ public final class UIPasteboard {
     private init() {}
 
     public var string: String? {
-        get { onReadString?() ?? InMemoryClipboard.shared.getString() }
+        get {
+            if let onReadString { return onReadString() }
+            return InMemoryClipboard.shared.getString()
+        }
         set {
             InMemoryClipboard.shared.setString(newValue ?? "")
             onWriteString?(newValue)
@@ -1194,7 +1199,12 @@ public final class UIPasteboard {
     }
 
     public var url: URL? {
-        get { storedURL ?? string.flatMap(URL.init(string:)) }
+        get {
+            let text = string
+            // Another app may have copied something since.
+            if let storedURL, storedURL.absoluteString == text { return storedURL }
+            return text.flatMap(URL.init(string:))
+        }
         set {
             storedURL = newValue
             string = newValue?.absoluteString
@@ -1202,6 +1212,7 @@ public final class UIPasteboard {
     }
 
     public var hasStrings: Bool {
+        if let onCheckString { return onCheckString() }
         guard let s = string else { return false }
         return !s.isEmpty
     }

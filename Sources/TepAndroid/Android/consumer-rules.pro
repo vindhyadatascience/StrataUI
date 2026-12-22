@@ -3,6 +3,7 @@
 # (`Java_dev_tepui_android_TepJniBridge_*`).
 -keep class dev.tepui.android.TepJniBridge {
     native <methods>;
+    public static java.lang.String readClipboard(boolean);
 }
 -keep class dev.tepui.android.TepJniBridge$Companion {
     native <methods>;

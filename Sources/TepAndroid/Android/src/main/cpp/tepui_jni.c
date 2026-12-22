@@ -172,6 +172,7 @@ typedef char *(*tepui_set_size_class_fn)(uint64_t, int32_t, int32_t);
 typedef char *(*tepui_set_viewport_size_fn)(uint64_t, double, double);
 typedef char *(*tepui_set_scene_phase_fn)(uint64_t, int32_t);
 typedef void (*tepui_restore_scene_fn)(const char *);
+typedef void (*tepui_set_clipboard_reader_fn)(tepui_android_clipboard_reader_t);
 typedef void (*tepui_destroy_session_fn)(uint64_t);
 typedef void (*tepui_set_wakeup_callback_fn)(tepui_android_wakeup_callback_t, void *);
 typedef void (*tepui_string_free_fn)(char *);
@@ -196,6 +197,8 @@ static JavaVM *g_tepui_jvm = NULL;
 static pthread_mutex_t g_tepui_jni_wakeup_mutex = PTHREAD_MUTEX_INITIALIZER;
 static jobject g_tepui_wakeup_runnable = NULL;
 static jmethodID g_tepui_runnable_run = NULL;
+static jclass g_tepui_bridge_class = NULL;
+static jmethodID g_tepui_read_clipboard = NULL;
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     (void)reserved;
@@ -323,13 +326,47 @@ static void call_string_free(char *ptr) {
     }
 }
 
+static char *tepui_read_clipboard(int32_t only_check) {
+    JNIEnv *env = NULL;
+    if (!g_tepui_jvm || (*g_tepui_jvm)->GetEnv(g_tepui_jvm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) {
+        return NULL;
+    }
+    jstring text = (jstring)(*env)->CallStaticObjectMethod(
+        env, g_tepui_bridge_class, g_tepui_read_clipboard, only_check ? JNI_TRUE : JNI_FALSE);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        return NULL;
+    }
+    char *utf8 = tepui_jstring_to_utf8(env, text);
+    if (text) {
+        (*env)->DeleteLocalRef(env, text);
+    }
+    return utf8;
+}
+
+static void tepui_connect_clipboard(JNIEnv *env, jclass bridge) {
+    tepui_set_clipboard_reader_fn set_reader =
+        (tepui_set_clipboard_reader_fn)dlsym(g_app_lib_handle, "tepui_android_set_clipboard_reader");
+    if (!set_reader) {
+        return;
+    }
+    if (!g_tepui_bridge_class) {
+        g_tepui_read_clipboard = (*env)->GetStaticMethodID(env, bridge, "readClipboard", "(Z)Ljava/lang/String;");
+        if (!g_tepui_read_clipboard) {
+            (*env)->ExceptionClear(env);
+            return;
+        }
+        g_tepui_bridge_class = (jclass)(*env)->NewGlobalRef(env, bridge);
+    }
+    set_reader(tepui_read_clipboard);
+}
+
 JNIEXPORT jboolean JNICALL
 Java_dev_tepui_android_TepJniBridge_nativeBindAppLibrary(
     JNIEnv *env,
     jclass clazz,
     jstring library_name
 ) {
-    (void)clazz;
     if (!library_name) {
         return JNI_FALSE;
     }
@@ -339,6 +376,9 @@ Java_dev_tepui_android_TepJniBridge_nativeBindAppLibrary(
     }
     int ok = tepui_bind_library_name(utf8);
     (*env)->ReleaseStringUTFChars(env, library_name, utf8);
+    if (ok) {
+        tepui_connect_clipboard(env, clazz);
+    }
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 

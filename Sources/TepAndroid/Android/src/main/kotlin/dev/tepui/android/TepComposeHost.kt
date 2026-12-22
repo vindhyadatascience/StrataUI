@@ -56,9 +56,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -1587,7 +1587,7 @@ private fun TepRenderNode(
         "lazyHGrid" -> {
             val rows = (node.gridColumnSpecs.size.takeIf { it > 0 } ?: node.gridColumnCount ?: 2).coerceAtLeast(1)
             val cols = node.children.chunked(rows)
-            val hScroll = rememberScrollState()
+            val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
             Row(
                 modifier = baseModifier
                     .unboundedWidthToContent().horizontalScroll(hScroll),
@@ -1874,7 +1874,7 @@ private fun TepRenderNode(
             CompositionLocalProvider(LocalTepScrollViewport provides viewport) {
             when (node.scrollAxes) {
             "horizontal" -> {
-                val hScroll = rememberScrollState()
+                val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
                 Box(modifier = baseModifier) {
                     Row(
                         modifier = Modifier
@@ -1890,8 +1890,8 @@ private fun TepRenderNode(
                 }
             }
             "both" -> {
-                val vScroll = rememberScrollState()
-                val hScroll = rememberScrollState()
+                val vScroll = store.kept(handle, "vertical") { ScrollState(0) }
+                val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
                 Box(modifier = baseModifier) {
                     Box(
                         modifier = Modifier
@@ -1916,7 +1916,7 @@ private fun TepRenderNode(
                 }
             }
             else -> {
-                val vScroll = rememberScrollState()
+                val vScroll = store.kept(handle, "vertical") { ScrollState(0) }
                 Box(modifier = baseModifier) {
                     CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
                         Column(modifier = Modifier.fillMaxWidth().unboundedHeightToContent().verticalScroll(vScroll)) {
@@ -1935,7 +1935,7 @@ private fun TepRenderNode(
 
         "list" -> {
             val isInsetCard = node.listStyle in setOf("inset", "insetGrouped", "grouped")
-            val listState = rememberLazyListState()
+            val listState = store.kept(handle, "list") { LazyListState() }
             val viewport = remember { mutableStateOf(IntSize.Zero) }
             TepRevealRow(listState, node, store)
             val hasSections = node.children.any { store.nodes[it]?.kind == "section" }
@@ -3471,7 +3471,7 @@ private fun TepTableNode(
     val isCompactTable = windowWidthDp < 600.dp && node.columnTitles.size > 2
     val totalRows = node.totalRowCount ?: node.children.size
     val isVirtualized = node.totalRowCount != null && node.totalRowCount > node.children.size
-    val listState = rememberLazyListState()
+    val listState = store.kept(handle, "list") { LazyListState() }
     val tableScope = rememberCoroutineScope()
     val tableFocusRequester = remember(handle) { FocusRequester() }
     var focusedRowIndex by remember(handle) { mutableIntStateOf(-1) }

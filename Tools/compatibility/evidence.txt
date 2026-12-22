@@ -303,6 +303,7 @@ shared works NavigationStack(path:) supports value NavigationLink
 gtk works nav.push
 winui works navigation: nav.push: the title should change
 android works device: Back leaves the list
+android works test: aPageIsStillScrolledWhenComingBackToIt
 [NavigationSplitView]
 shared works 3-column NavigationSplitView mounts
 gtk works split.select
@@ -469,6 +470,8 @@ shared works OutlineGroup, MultiDatePicker, RenameButton
 gtk shown scenes.rename-and-multidate
 winui shown scenes: 0 selected
 [PasteButton]
+shared works Android: text copied in other apps can be pasted
+android works test: textFromOtherAppsCanBeRead
 shared works PasteButton, TepClipboard, Gauge
 gap android reads only what this app copied (strata-akh.22)
 [RenameButton]

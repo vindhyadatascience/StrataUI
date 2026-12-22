@@ -17,7 +17,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | Shared logic | 111 | 6 | 48 |
 | Linux | 85 | 48 | 32 |
 | Windows | 91 | 32 | 42 |
-| Android | 69 | 13 | 83 |
+| Android | 70 | 13 | 82 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -217,7 +217,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `Gauge` | ✅ works | ✅ works | untested | untested |
 | `Link` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `MultiDatePicker` | ✅ works | 🟡 shown | 🟡 shown | untested |
-| `PasteButton` | ✅ works | untested | untested | untested (gap) |
+| `PasteButton` | ✅ works | untested | untested | ✅ works (gap) |
 | `RenameButton` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Drawing, Media & Animation

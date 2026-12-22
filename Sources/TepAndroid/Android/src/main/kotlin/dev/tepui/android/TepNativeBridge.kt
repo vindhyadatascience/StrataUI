@@ -1,5 +1,6 @@
 package dev.tepui.android
 
+import android.content.ClipboardManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -74,6 +75,21 @@ class TepJniBridge(
          */
         fun restoreScene(sceneState: String) = nativeRestoreScene(sceneState)
 
+        private var appContext: Context? = null
+
+        /**
+         * Called by `tepui_jni.c`. With [onlyCheck] it answers "" if there is text, without reading
+         * it: Android tells people when an app reads what they copied.
+         */
+        @JvmStatic
+        fun readClipboard(onlyCheck: Boolean): String? {
+            val context = appContext ?: return null
+            val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return null
+            if (clipboard.primaryClipDescription?.hasMimeType("text/*") != true) return null
+            if (onlyCheck) return ""
+            return clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+        }
+
         @JvmStatic
         private external fun nativeInvokeVoid(symbolName: String): Boolean
 
@@ -85,6 +101,7 @@ class TepJniBridge(
          */
         fun configureEnvironment(context: Context): File {
             val appCtx = context.applicationContext
+            appContext = appCtx
             val filesDir = appCtx.filesDir
             val cacheDir = appCtx.cacheDir
             val dataDir = File(filesDir, "data").apply { mkdirs() }

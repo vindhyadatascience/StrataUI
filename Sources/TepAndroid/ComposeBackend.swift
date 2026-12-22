@@ -185,6 +185,12 @@ public final class ComposeBackend: TepBackend {
         pendingMutations.append(.copyText(text))
     }
 
+    /// What `copyText` was given and the host doesn't have yet.
+    var pendingCopy: String? {
+        for case .copyText(let text) in pendingMutations.reversed() { return text }
+        return nil
+    }
+
     /// Has the host show a file dialog, or copy a file to where it belongs.
     func requestFiles(_ request: WireFileRequest) {
         pendingMutations.append(.requestFiles(request))

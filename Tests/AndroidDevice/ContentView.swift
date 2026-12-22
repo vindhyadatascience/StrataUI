@@ -11,6 +11,7 @@ public struct ContentView: View {
     @State private var exports = false
     @State private var imports = false
     @State private var file = "none"
+    @State private var pasted = "nothing"
     @SceneStorage("scene") private var scene = 0
     @AppStorage("setting") private var setting = 0
     @AppStorage("group", store: UserDefaults(suiteName: "group.device.test")) private var group = 0
@@ -41,6 +42,8 @@ public struct ContentView: View {
                     Toggle("Switch", isOn: $isOn)
                     Text(verbatim: "hello \(name)")
                     TextField("Name", text: $name)
+                    Text(verbatim: "pasted \(pasted)")
+                    PasteButton(payloadType: String.self) { pasted = $0.joined() }
                     Text(verbatim: "file \(file)")
                     Button("Export") { exports = true }
                     Button("Import") { imports = true }

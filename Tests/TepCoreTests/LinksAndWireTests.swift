@@ -78,6 +78,37 @@ struct LinksAndWireTests {
         #expect(registry.session(id: second)?.backend.hasPendingMutations == false)
     }
 
+    @Test("Android: text copied in other apps can be pasted")
+    func androidPaste() throws {
+        let registry = TepAndroidSessionRegistry.shared
+        let previous = TepPlatformURLOpener.handler
+        registry.clipboardReader = { onlyCheck in strdup(onlyCheck != 0 ? "" : "from elsewhere") }
+        registry.installHostCommands()
+        final class Pasted { var texts: [String] = [] }
+        let pasted = Pasted()
+        let id = registry.createSession { PasteButton(payloadType: String.self) { pasted.texts += $0 } }
+        defer {
+            TepPlatformURLOpener.handler = previous
+            UIPasteboard.general.onWriteString = nil
+            UIPasteboard.general.onReadString = nil
+            UIPasteboard.general.onCheckString = nil
+            registry.clipboardReader = nil
+            registry.connectsToSystem = false
+            registry.destroySession(id: id)
+        }
+        let button = try #require(registry.session(id: id)?.backend.currentRoot)
+        _ = registry.dispatchEventJSON(sessionID: id, eventJSON: #"{"type":"click","handle":\#(button.rawValue)}"#)
+        #expect(pasted.texts == ["from elsewhere"])
+        #expect(UIPasteboard.general.hasStrings)
+        UIPasteboard.general.string = "ours"
+        #expect(UIPasteboard.general.string == "ours", "before Android has it")
+        _ = registry.drainBatchJSON(sessionID: id)
+        #expect(UIPasteboard.general.string == "from elsewhere")
+        registry.clipboardReader = { _ in nil }
+        #expect(UIPasteboard.general.string == nil)
+        #expect(!UIPasteboard.general.hasStrings)
+    }
+
     @Test("Android: files are asked for, and saving again goes back to where they came from")
     func androidFiles() throws {
         let backend = ComposeBackend()

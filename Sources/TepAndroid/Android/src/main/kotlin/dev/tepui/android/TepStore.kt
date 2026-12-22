@@ -276,6 +276,16 @@ class TepStore {
     /** The file dialog that is open. Here, as the activity may be made anew behind it. */
     internal var openFileDialog: TepFileRequest? = null
 
+    private val keptStates = mutableMapOf<Long, MutableMap<String, Any>>()
+
+    /**
+     * Where a view is scrolled to, for as long as it exists. Compose forgets what isn't shown, such
+     * as a page that another was pushed over.
+     */
+    @Suppress("UNCHECKED_CAST")
+    internal fun <State : Any> kept(handle: Long, name: String, make: () -> State): State =
+        keptStates.getOrPut(handle) { mutableMapOf() }.getOrPut(name, make) as State
+
     private val waitingCommands = mutableListOf<TepHostCommand>()
 
     private fun send(command: TepHostCommand) {
@@ -305,6 +315,7 @@ class TepStore {
                 "destroy" -> {
                     val handle = item.getLong("handle")
                     nodes.remove(handle)
+                    keptStates.remove(handle)
                 }
                 "setChildren" -> {
                     val parent = item.getLong("handle")

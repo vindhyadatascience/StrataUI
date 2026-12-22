@@ -2065,6 +2065,49 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aPageIsStillScrolledWhenComingBackToIt() {
+        for (kind in listOf("scrollView", "list")) {
+            val store = pages
+            fun apply(vararg mutations: String) = composeRule.runOnIdle {
+                store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${mutations.joinToString()} ] }""")
+            }
+            apply(
+                """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""",
+                """{ "op": "create", "handle": 2, "widget": { "kind": "$kind", "scrollAxes": "vertical" } }""",
+                """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Pushed" } }""",
+                *rows(100, 60).toTypedArray(), children(2, 100L until 160L), children(1, listOf(2L)),
+                """{ "op": "setRoot", "handle": 1 }""",
+            )
+            if (kind == "scrollView") composeRule.setContent { MaterialTheme { TepComposeHost(store = store, bridge = RecordingBridge()) } }
+            composeRule.waitForIdle()
+            store.scrollTo(140, 0.0)
+            val top = rowBounds(140).top.value
+            apply(children(1, listOf(3L)))
+            composeRule.onNodeWithText("Pushed").assertIsDisplayed()
+            apply(children(1, listOf(2L)))
+            composeRule.waitForIdle()
+            assertEquals("$kind keeps its place", top, rowBounds(140).top.value, 1f)
+            apply(*(listOf(1L, 2L, 3L) + (100L until 160L)).map { """{ "op": "destroy", "handle": $it }""" }.toTypedArray())
+        }
+    }
+
+    private val pages = TepStore()
+
+    @Test
+    fun textFromOtherAppsCanBeRead() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        TepJniBridge.configureEnvironment(app)
+        val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, "héllo 👋"))
+        assertEquals("", TepJniBridge.readClipboard(onlyCheck = true))
+        assertEquals("héllo 👋", TepJniBridge.readClipboard(onlyCheck = false))
+        clipboard.setPrimaryClip(android.content.ClipData("", arrayOf("image/png"), android.content.ClipData.Item(android.net.Uri.EMPTY)))
+        assertNull(TepJniBridge.readClipboard(onlyCheck = true))
+        clipboard.clearPrimaryClip()
+        assertNull(TepJniBridge.readClipboard(onlyCheck = false))
+    }
+
+    @Test
     fun filesAreOpenedSavedAndWrittenBack() {
         val (store, bridge) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "Files" } }""",
