@@ -771,6 +771,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     #if os(Linux) && canImport(CGTK4Adwaita)
     var nativePointers: [WidgetHandle: UnsafeMutablePointer<GtkWidget>] = [:]
+    /// Children of custom layouts placed past the left or top edge.
+    private var slotsOutsideLayout: Set<WidgetHandle> = []
     private var callbackContexts: [WidgetHandle: GTKCallbackContext] = [:]
     private var clickSignalIDs: [WidgetHandle: gulong] = [:]
     private var boolSignalIDs: [WidgetHandle: gulong] = [:]
@@ -982,6 +984,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             markSharedCSSDirty()
         }
 
+        slotsOutsideLayout.remove(handle)
         if let ptr = nativePointers.removeValue(forKey: handle) {
             if kind == .contextMenu {
                 tepui_detach_context_menu_gesture(ptr)
@@ -5176,6 +5179,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
             syncCustomLayoutSlotPosition(slotHandle: slotHandle, refreshChildCSS: false)
         }
 
+        if isCustomLayoutSlot(handle), let (_, x, y) = firstPlacedOffsetDescendant(under: handle), x < 0 || y < 0 {
+            // Margins, which place the slot, cannot be negative.
+            effectiveProps.offsetX = min(0, x.rounded())
+            effectiveProps.offsetY = min(0, y.rounded())
+        }
+
         // Sync native libadwaita typography & semantic CSS classes cleanly (removing stale classes on update).
         let targetAdwaitaClasses = Set(GTK4StyleRenderer.adwaitaCSSClasses(for: effectiveProps, kind: descriptor.kind))
         let previousAdwaitaClasses = appliedAdwaitaClasses[handle] ?? []
@@ -5279,6 +5288,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         if let (placedHandle, ox, oy) = firstPlacedOffsetDescendant(under: slotHandle) {
             tepui_widget_set_layout_position(slotPtr, Int32(ox.rounded()), Int32(oy.rounded()))
+            let isOutside = ox < 0 || oy < 0
+            if isOutside || slotsOutsideLayout.contains(slotHandle), let slotDesc = liveWidgets[slotHandle] {
+                if isOutside { slotsOutsideLayout.insert(slotHandle) } else { slotsOutsideLayout.remove(slotHandle) }
+                applyNativeProperties(slotDesc, handle: slotHandle, to: slotPtr)
+            }
             if refreshChildCSS,
                let placedDesc = liveWidgets[placedHandle],
                let placedPtr = nativePointers[placedHandle] {

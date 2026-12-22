@@ -73,6 +73,11 @@ jobs:
       - name: Build (with live CGTK4Adwaita C interop)
         run: swift build
       - name: Test (including live GTK4 + libadwaita widgets under Xvfb)
+        env:
+          # OpenGL contexts belong to one thread, and Swift Testing moves the main actor between threads.
+          GSK_RENDERER: cairo
+          GDK_DEBUG: gl-disable
+          GDK_DISABLE: gl,vulkan
         run: G_DEBUG=fatal-criticals xvfb-run -a swift test
       - name: Live GTK4 + libadwaita conformance harness (25 scenarios under Xvfb)
         run: |

@@ -2740,6 +2740,7 @@ struct GTK4LiveBackendTests {
             Button("Behind") {}.frame(width: 200, height: 100)
             Text("Front").frame(width: 200, height: 100).allowsHitTesting(false)
             Text("P").frame(width: 40, height: 20).position(x: 60, y: 30).allowsHitTesting(false)
+            Text("Q").frame(width: 40, height: 20).position(x: 5, y: 150).allowsHitTesting(false)
         }.frame(width: 300, height: 200))
         func find(_ text: String, in node: ViewNode?) -> WidgetHandle? {
             guard let node else { return nil }
@@ -2751,10 +2752,12 @@ struct GTK4LiveBackendTests {
         let behind = try #require(find("Behind", in: reconciler.rootNode))
         let front = try #require(find("Front", in: reconciler.rootNode))
         let placed = try #require(find("P", in: reconciler.rootNode))
+        let overEdge = try #require(find("Q", in: reconciler.rootNode))
         func isPassedThrough() -> Bool { backend.livePick(centerOf: front, in: root).hit.contains(behind) }
         func isPlaced() -> Bool {
             let point = backend.livePick(centerOf: placed, in: root).point
-            return abs(point.x - 60) < 1.5 && abs(point.y - 30) < 1.5
+            let edge = backend.livePick(centerOf: overEdge, in: root).point
+            return abs(point.x - 60) < 1.5 && abs(point.y - 30) < 1.5 && abs(edge.x - 5) < 1.5 && abs(edge.y - 150) < 1.5
         }
         func settle() async {
             for _ in 0..<100 where !(isPassedThrough() && isPlaced()) {
@@ -2766,7 +2769,7 @@ struct GTK4LiveBackendTests {
         await backend.withLiveTestWindow(width: 300, height: 200) {
             await settle()
             #expect(isPassedThrough())
-            #expect(isPlaced(), "\(backend.livePick(centerOf: placed, in: root).point)")
+            #expect(isPlaced(), "\([placed, overEdge].map { backend.livePick(centerOf: $0, in: root).point })")
         }
     }
 
