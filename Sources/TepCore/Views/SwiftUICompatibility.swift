@@ -1124,8 +1124,7 @@ public extension View {
         initial: Bool = false,
         _ action: @escaping @MainActor () -> Void
     ) -> OnChangeView<Self, V> {
-        _ = initial
-        return OnChangeView(content: self, value: value) { _, _ in action() }
+        OnChangeView(content: self, value: value, initial: initial) { _, _ in action() }
     }
 
     /// SwiftUI 2-argument `.onChange(of:initial:_:)` overload with `initial` parameter.
@@ -1134,8 +1133,7 @@ public extension View {
         initial: Bool,
         _ action: @escaping @MainActor (_ oldValue: V, _ newValue: V) -> Void
     ) -> OnChangeView<Self, V> {
-        _ = initial
-        return OnChangeView(content: self, value: value, action: action)
+        OnChangeView(content: self, value: value, initial: initial, action: action)
     }
 
     /// Legacy SwiftUI 1-argument `.onChange(of:perform:)` overload.
@@ -2196,7 +2194,11 @@ public extension View {
         case is SwitchToggleStyle: "switch"
         default: "automatic"
         }
-        return ModifierView(content: self) { $0.toggleStyleName = styleName }
+        let custom: _CustomToggleStyle? = style is any _BuiltinControlStyle ? nil : _CustomToggleStyle(style)
+        return ModifierView(content: self) {
+            $0.toggleStyleName = styleName
+            $0.customToggleStyle = custom
+        }
     }
 
     func gridColumnAlignment(_ guide: HorizontalAlignment) -> Self {
@@ -2663,7 +2665,7 @@ public protocol AXChartDescriptorRepresentable {
 public extension View {
     @_disfavoredOverload
     func buttonStyle<S: ButtonStyle>(_ style: S) -> ModifierView<Self> {
-        _ = style
+        let custom: _CustomButtonStyle? = style is any _BuiltinControlStyle ? nil : _CustomButtonStyle(style)
         let styleName: String = switch S.self {
         case is PlainButtonStyle.Type: "plain"
         case is BorderlessButtonStyle.Type: "borderless"
@@ -2672,7 +2674,10 @@ public extension View {
         case is DefaultButtonStyle.Type: "automatic"
         default: String(describing: S.self)
         }
-        return ModifierView(content: self) { $0.buttonStyleName = styleName }
+        return ModifierView(content: self) {
+            $0.buttonStyleName = styleName
+            $0.customButtonStyle = custom
+        }
     }
 
     func buttonBorderShape(_ shape: ButtonBorderShape) -> Self {
@@ -3596,7 +3601,7 @@ public struct TimelineView<Schedule: TimelineSchedule, Content: View>: _BuiltinV
         let ctx = TimelineViewDefaultContext(date: Date(), cadence: cadence)
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
-            view: content(ctx),
+            view: reconciler.tracked(node) { content(ctx) },
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: environment,

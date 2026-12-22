@@ -8,16 +8,13 @@ public struct ModifierView<Content: View>: _BuiltinView {
     public var body: Never { fatalError() }
 
     nonisolated(unsafe) let content: Content
-    let splitsOnExistingFrame: Bool
     let transform: @MainActor (inout ModifierContext) -> Void
 
     nonisolated init(
         content: Content,
-        splitsOnExistingFrame: Bool = false,
         transform: @escaping @MainActor (inout ModifierContext) -> Void
     ) {
         self.content = content
-        self.splitsOnExistingFrame = splitsOnExistingFrame
         self.transform = transform
     }
 
@@ -27,44 +24,53 @@ public struct ModifierView<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        if splitsOnExistingFrame, modifiers.frame != nil {
-            // Preserve chained `.frame(...)` modifiers (e.g. `.frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)`)
-            // by materializing the outer frame onto a transparent `.group` container and reconciling
-            // the inner frame on a fresh ModifierContext.
-            var outerProps = WidgetProperties()
-            modifiers.applying(to: &outerProps, environment: environment)
-            _ = reconciler.upsertWidget(
-                on: node,
-                descriptor: WidgetDescriptor(kind: .group, properties: outerProps)
-            )
-            var innerModifiers = ModifierContext()
-            transform(&innerModifiers)
-            let childIdentity = node.identity.appending(.slot(0))
-            let existing = node.childrenByIdentity[childIdentity]
-            let childNode = reconciler.reconcile(
-                view: content,
-                existing: existing,
-                identity: childIdentity,
-                environment: environment,
-                modifiers: innerModifiers,
-                parent: node
-            )
-            reconciler.attachChildren([childNode], to: node)
-            return
-        }
-        var nextModifiers = modifiers
-        transform(&nextModifiers)
+        var own = ModifierContext()
+        transform(&own)
         let childIdentity = node.identity.appending(.slot(0))
-        let existing = node.childrenByIdentity[childIdentity]
+
+        var inner = modifiers
+        let needsBox = modifiers.needsOwnBox(around: own, hugging: (content as? any _HuggingContent)?._hugsContent == true)
+        if needsBox {
+            // The modifiers outside this one draw or size a box of their own, which one widget
+            // cannot also do for this one: `.background(.red).padding(4).background(.blue)`.
+            let (box, rest) = modifiers.splitForBox()
+            inner = rest
+            var props = WidgetProperties()
+            box.applying(to: &props, environment: environment)
+            props.font = nil
+            props.foregroundColor = nil
+            _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+        } else {
+            reconciler.releaseWidget(of: node)
+        }
+        let outer = inner
+        transform(&inner)
+        inner.accumulate(own, over: outer)
+
+        var childEnvironment = environment
+        childEnvironment.inheritStyles(set: own, resolved: inner)
         let childNode = reconciler.reconcile(
             view: content,
-            existing: existing,
+            existing: node.childrenByIdentity[childIdentity],
             identity: childIdentity,
-            environment: environment,
-            modifiers: nextModifiers,
+            environment: childEnvironment,
+            modifiers: inner,
             parent: node
         )
-        reconciler.replaceChildren(of: node, with: [childNode])
+        if needsBox {
+            reconciler.attachChildren([childNode], to: node)
+        } else {
+            reconciler.replaceChildren(of: node, with: [childNode])
+        }
+    }
+}
+
+extension ModifierView: _HuggingContent {
+    var _hugsContent: Bool {
+        guard let content = content as? any _HuggingContent, content._hugsContent else { return false }
+        var own = ModifierContext()
+        transform(&own)
+        return own.frame == nil
     }
 }
 
@@ -85,7 +91,8 @@ public struct ValueAnimationModifierView<Content: View, Value: Equatable>: _Buil
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let previous = node.previousObservedValue as? Value
+        let previous = node.hasObservedValue ? node.previousObservedValue as? Value : nil
+        node.hasObservedValue = true
         node.previousObservedValue = value
         var nextModifiers = modifiers
         if let previous, previous != value {
@@ -225,6 +232,7 @@ public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     let value: Value
+    var initial = false
     let action: @MainActor (_ oldValue: Value, _ newValue: Value) -> Void
 
     func _reconcile(
@@ -246,13 +254,15 @@ public struct OnChangeView<Content: View, Value: Equatable>: _BuiltinView {
         reconciler.replaceChildren(of: node, with: [childNode])
 
         guard !reconciler.isMeasurementProbe else { return }
-        if let previous = node.previousObservedValue as? Value {
+        if node.hasObservedValue, let previous = node.previousObservedValue as? Value {
             if previous != value {
                 node.previousObservedValue = value
                 action(previous, value)
             }
         } else {
+            node.hasObservedValue = true
             node.previousObservedValue = value
+            if initial { action(value, value) }
         }
     }
 }
@@ -298,7 +308,7 @@ public extension View {
         height: CGFloat? = nil,
         alignment: Alignment = .center
     ) -> ModifierView<Self> {
-        ModifierView(content: self, splitsOnExistingFrame: true) {
+        ModifierView(content: self) {
             $0.frame = FrameConstraints(
                 width: width.map(Double.init),
                 height: height.map(Double.init),
@@ -316,7 +326,7 @@ public extension View {
         maxHeight: CGFloat? = nil,
         alignment: Alignment = .center
     ) -> ModifierView<Self> {
-        ModifierView(content: self, splitsOnExistingFrame: true) {
+        ModifierView(content: self) {
             $0.frame = FrameConstraints(
                 minWidth: minWidth.map(Double.init),
                 idealWidth: idealWidth.map(Double.init),

@@ -216,11 +216,40 @@ public struct Button<LabelView: View>: _BuiltinView {
                 autoDismiss?()
             }
         }
+        let styled = environment.inheritedStyles.customButtonStyle.map { style in
+            let label: AnyView = if let customLabel {
+                AnyView(customLabel)
+            } else if let systemImage {
+                AnyView(Label(title ?? "", systemImage: systemImage))
+            } else {
+                AnyView(Text(title ?? ""))
+            }
+            return style.body(ButtonStyleConfiguration(role: role, label: .init(content: label)))
+        }
+        if styled != nil {
+            // The style draws the button; the native one only takes the clicks, keys and focus.
+            props.accessibilityLabel = props.accessibilityLabel ?? title
+            props.title = nil
+            props.systemImage = nil
+            props.buttonStyleName = "plain"
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .button, properties: props),
             action: combinedAction
         )
+        if let styled {
+            var labelEnvironment = environment
+            labelEnvironment.inheritedStyles.customButtonStyle = nil
+            labelEnvironment.inheritedStyles.buttonStyleName = nil
+            let styledID = node.identity.appending(.slot(1))
+            let styledNode = reconciler.reconcile(
+                view: styled, existing: node.childrenByIdentity[styledID], identity: styledID,
+                environment: labelEnvironment, modifiers: ModifierContext(), parent: node
+            )
+            reconciler.attachChildren([styledNode], to: node)
+            return
+        }
         if let customLabel {
             let childID = node.identity.appending(.slot(0))
             let childNode = reconciler.reconcile(
@@ -264,6 +293,23 @@ public struct Toggle<LabelView: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if let style = environment.inheritedStyles.customToggleStyle {
+            let label: AnyView = if let customLabel { AnyView(customLabel) } else { AnyView(Text(title)) }
+            var bodyEnvironment = environment
+            bodyEnvironment.inheritedStyles.customToggleStyle = nil
+            bodyEnvironment.inheritedStyles.toggleStyleName = nil
+            var bodyModifiers = modifiers
+            bodyModifiers.toggleStyleName = nil
+            reconciler.releaseWidget(of: node)
+            let styledID = node.identity.appending(.slot(1))
+            let styledNode = reconciler.reconcile(
+                view: style.body(ToggleStyleConfiguration(label: .init(content: label), isOn: isOn)),
+                existing: node.childrenByIdentity[styledID], identity: styledID,
+                environment: bodyEnvironment, modifiers: bodyModifiers, parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [styledNode])
+            return
+        }
         var props = WidgetProperties()
         props.title = title
         props.isOn = isOn.wrappedValue

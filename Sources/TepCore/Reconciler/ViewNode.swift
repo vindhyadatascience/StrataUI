@@ -43,6 +43,8 @@ public final class ViewNode {
 
     /// Stored previous value for `.onChange(of:)` and `.onPreferenceChange(_:)` modifiers.
     var previousObservedValue: Any?
+    /// Tells "no value yet" from an observed `nil`.
+    var hasObservedValue = false
 
     /// Upward preference values emitted by `.preference(key:value:)` on this node.
     var preferences: [ObjectIdentifier: Any] = [:]

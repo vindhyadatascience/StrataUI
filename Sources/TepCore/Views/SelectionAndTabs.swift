@@ -378,6 +378,7 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         let usesTabbedSelection = selection != nil || entries.contains(where: \.hasTabItem)
 
         guard usesTabbedSelection, !entries.isEmpty else {
+            node.presentedChildren = nil
             var props = WidgetProperties()
             modifiers.applying(to: &props, environment: environment)
             if props.tabViewStyleName == nil || props.tabViewStyleName == "automatic" {
@@ -456,22 +457,29 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             }
         )
 
-        let selectedEntry = entries[activeIndex]
-        let tabIdentityKey: AnyHashableSendable = if let tag = selectedEntry.tag {
-            AnyHashableSendable("tab-\(tag.hashValue)-\(activeIndex)")
-        } else {
-            AnyHashableSendable("tab-\(activeIndex)")
+        // Tabs are built when first shown and then stay mounted, so each keeps its state (its
+        // navigation path, what was typed) while another one shows.
+        let tabIDs = entries.enumerated().map { index, entry in
+            let key = entry.tag.map { "tab-\($0.hashValue)-\(index)" } ?? "tab-\(index)"
+            return node.identity.appending(.explicit(AnyHashableSendable(key)))
         }
-        let activeID = node.identity.appending(.explicit(tabIdentityKey))
+        let selectedEntry = entries[activeIndex]
+        let activeID = tabIDs[activeIndex]
+        if let shown = node.presentedChildren?.first, shown.identity != activeID {
+            _NavigationPages.cover(shown)
+            if let returning = node.childrenByIdentity[activeID] { _NavigationPages.uncover(returning) }
+        }
         let activeNode = reconciler.reconcile(
-            view: selectedEntry.buildView(),
+            view: reconciler.tracked(node) { selectedEntry.buildView() },
             existing: node.childrenByIdentity[activeID],
             identity: activeID,
             environment: environment,
             modifiers: ModifierContext(),
             parent: node
         )
-        reconciler.attachChildren([activeNode], to: node)
+        let others = node.children.filter { $0.identity != activeID && tabIDs.contains($0.identity) }
+        node.presentedChildren = [activeNode]
+        reconciler.attachChildren(others + [activeNode], to: node)
     }
 }
 

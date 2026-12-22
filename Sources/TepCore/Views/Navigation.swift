@@ -351,7 +351,7 @@ enum _NavigationPages {
         reconciler.replaceChildren(of: node, with: pages)
     }
 
-    private static func cover(_ node: ViewNode) {
+    static func cover(_ node: ViewNode) {
         for child in node.children { cover(child) }
         if node.lastTaskIDEquals != nil {
             node.activeTask?.cancel()
@@ -363,7 +363,7 @@ enum _NavigationPages {
         }
     }
 
-    private static func uncover(_ node: ViewNode) {
+    static func uncover(_ node: ViewNode) {
         for child in node.children { uncover(child) }
         node.hasAppeared = false
         if node.lastTaskIDEquals != nil {
@@ -633,7 +633,7 @@ public struct NavigationDestinationPresentedView<Content: View, Destination: Vie
             }
             let destID = node.identity.appending(.slot(1))
             let destNode = reconciler.reconcile(
-                view: destination(),
+                view: reconciler.tracked(node) { destination() },
                 existing: node.childrenByIdentity[destID],
                 identity: destID,
                 environment: destEnv,

@@ -471,7 +471,7 @@ private struct _TableRowView<RowValue>: _BuiltinView {
         for (idx, col) in columns.enumerated() {
             let cellID = node.identity.appending(.slot(idx))
             let cellNode = reconciler.reconcile(
-                view: col.cellView(row),
+                view: reconciler.tracked(node) { col.cellView(row) },
                 existing: node.childrenByIdentity[cellID],
                 identity: cellID,
                 environment: environment,

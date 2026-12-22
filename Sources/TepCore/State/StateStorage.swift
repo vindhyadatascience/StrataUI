@@ -171,6 +171,8 @@ public struct EnvironmentValues {
     var listSelectValue: (@MainActor (AnyHashable) -> Bool)? = nil
     /// Whether a value is the current selection of the enclosing `List(selection:)`.
     var listIsSelected: (@MainActor (AnyHashable) -> Bool)? = nil
+    /// Styles a container passes to the controls and text inside it.
+    var inheritedStyles = _InheritedStyles()
     var autoDismissOnButtonAction: (@MainActor () -> Void)? = nil
     var listOnDelete: (@MainActor (IndexSet) -> Void)? = nil
     var listOnMove: (@MainActor (IndexSet, Int) -> Void)? = nil
@@ -377,7 +379,10 @@ public struct Binding<Value> {
     }
 
     public var wrappedValue: Value {
-        get { getter() }
+        get {
+            guard let node = Reconciler.bindingReader, let reconciler = node.reconciler else { return getter() }
+            return reconciler.tracked(node, getter)
+        }
         nonmutating set { setter(newValue) }
     }
 

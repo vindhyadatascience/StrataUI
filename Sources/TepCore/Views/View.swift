@@ -360,12 +360,22 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         let built = _LazyRows.builtRows(of: total, in: node, reconciler: reconciler)
         var newChildren: [ViewNode] = []
         newChildren.reserveCapacity(built.count)
-        for (offset, element) in data.dropFirst(built.lowerBound).prefix(built.count).enumerated() {
+        let rows = reconciler.tracked(node) {
+            data.dropFirst(built.lowerBound).prefix(built.count).map { ($0, idProvider($0), content($0)) }
+        }
+        var timesSeen: [ID: Int] = [:]
+        timesSeen.reserveCapacity(rows.count)
+        for (offset, (_, id, rowContent)) in rows.enumerated() {
             let idx = built.lowerBound + offset
-            let key = AnyHashableSendable(idProvider(element))
-            let childIdentity = node.identity.appending(.explicit(key))
+            var childIdentity = node.identity.appending(.explicit(AnyHashableSendable(id)))
+            // Rows with the same id are an app bug, but each still needs a node of its own.
+            if let repeats = timesSeen[id] {
+                childIdentity = childIdentity.appending(.slot(repeats))
+                timesSeen[id] = repeats + 1
+            } else {
+                timesSeen[id] = 1
+            }
             let existing = node.childrenByIdentity[childIdentity]
-            let rowContent = content(element)
             let childNode: ViewNode
             if isEditing && hasEditActions {
                 let rowIdx = idx

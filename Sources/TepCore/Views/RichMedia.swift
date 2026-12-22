@@ -940,7 +940,7 @@ public struct AsyncImage<Content: View>: _BuiltinView {
 
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
-            view: content(state.phase),
+            view: reconciler.tracked(node) { content(state.phase) },
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: environment,

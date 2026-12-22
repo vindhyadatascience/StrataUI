@@ -224,6 +224,47 @@ public final class Reconciler {
         }
     }
 
+    // MARK: - Observation outside `body`
+
+    /// The builtin view node being reconciled, which `Binding` reads are tracked for.
+    static weak var bindingReader: ViewNode?
+
+    /// Runs `read` (a row builder, a sheet's content, a binding's getter) so that a change to any
+    /// `@Observable` property it reads updates `node`. Such closures run after the `body` that
+    /// made them, so tracking `body` alone misses their reads.
+    func tracked<T>(_ node: ViewNode, _ read: @MainActor () -> T) -> T {
+        let outer = Self.bindingReader
+        Self.bindingReader = nil
+        defer { Self.bindingReader = outer }
+        let nodeID = node.nodeID
+        let queue = observationQueue
+        return ObservationBridge.track(read, onChange: { [weak self] in
+            queue.markDirty(nodeID)
+            Task { @MainActor [weak self] in
+                self?.scheduleFlushIfNeeded()
+            }
+        })
+    }
+
+    private func reconcileBuiltin(
+        _ view: any _BuiltinView, into node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext
+    ) {
+        let outer = Self.bindingReader
+        Self.bindingReader = node
+        defer { Self.bindingReader = outer }
+        view._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
+    }
+
+    /// Removes a transparent node's own widget (its children are adopted by the parent's).
+    func releaseWidget(of node: ViewNode) {
+        guard let handle = node.widgetHandle else { return }
+        backend.setChildren([], of: handle)
+        backend.destroyWidget(handle)
+        node.widgetHandle = nil
+        node.lastDescriptor = nil
+        node.lastAttachedChildHandles.removeAll()
+    }
+
     // MARK: - Core Reconciliation
 
     func reconcile<V: View>(
@@ -250,21 +291,11 @@ public final class Reconciler {
         node.environment = environment
 
         if let builtin = view as? any _BuiltinView {
-            builtin._reconcile(
-                into: node,
-                reconciler: self,
-                environment: environment,
-                modifiers: modifiers
-            )
+            reconcileBuiltin(builtin, into: node, environment: environment, modifiers: modifiers)
             // Keep reevaluation closure up to date in case a modifier/parent triggers refresh.
             node.reevaluateSelf = { [weak self, weak node] in
                 guard let self, let node else { return }
-                builtin._reconcile(
-                    into: node,
-                    reconciler: self,
-                    environment: node.environment,
-                    modifiers: modifiers
-                )
+                self.reconcileBuiltin(builtin, into: node, environment: node.environment, modifiers: modifiers)
                 self.propagateChildAttachmentUpward(from: node)
             }
         } else if reconcilePlatformRepresentableIfApplicable(
@@ -304,19 +335,9 @@ public final class Reconciler {
         // Install @State and @Environment properties before evaluating body.
         installDynamicProperties(of: view, into: node, environment: environment)
 
-        let nodeID = node.nodeID
-        let queue = observationQueue
-
         // Evaluate `view.body` inside `Observation.withObservationTracking` so any
         // `@Observable` property read automatically invalidates only this node.
-        let bodyView: V.Body = ObservationBridge.track {
-            view.body
-        } onChange: { [weak self] in
-            queue.markDirty(nodeID)
-            Task { @MainActor [weak self] in
-                self?.scheduleFlushIfNeeded()
-            }
-        }
+        let bodyView: V.Body = tracked(node) { view.body }
 
         node.reevaluateSelf = { [weak self, weak node] in
             guard let self, let node else { return }
@@ -368,16 +389,7 @@ public final class Reconciler {
             )
         }
 
-        let nodeID = node.nodeID
-        let queue = observationQueue
-        let bodyView = ObservationBridge.track {
-            modifier.body(content: placeholder)
-        } onChange: { [weak self] in
-            queue.markDirty(nodeID)
-            Task { @MainActor [weak self] in
-                self?.scheduleFlushIfNeeded()
-            }
-        }
+        let bodyView = tracked(node) { modifier.body(content: placeholder) }
 
         let bodyID = node.identity.appending(.slot(0))
         let childNode = reconcile(
@@ -438,6 +450,8 @@ public final class Reconciler {
         geometryChanged: (@MainActor (CGSize) -> Void)? = nil,
         rowsNeeded: (@MainActor (Range<Int>) -> Void)? = nil
     ) -> WidgetHandle {
+        var descriptor = descriptor
+        node.environment.inheritedStyles.apply(to: &descriptor)
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
             handle = existingHandle
@@ -580,6 +594,8 @@ public struct ModifierContext {
     public var textAlignment: TextAlignment?
     public var cornerRadius: Double?
     public var buttonStyleName: String?
+    var customButtonStyle: _CustomButtonStyle?
+    var customToggleStyle: _CustomToggleStyle?
     public var menuIndicatorHidden: Bool?
     public var scrollIndicatorsHidden: Bool?
     public var toggleStyleName: String?

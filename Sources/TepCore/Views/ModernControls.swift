@@ -364,7 +364,7 @@ public struct ScrollViewReader<Content: View>: _BuiltinView {
         let proxy = ScrollViewProxy(record: record)
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
-            view: content(proxy),
+            view: reconciler.tracked(node) { content(proxy) },
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: environment,
