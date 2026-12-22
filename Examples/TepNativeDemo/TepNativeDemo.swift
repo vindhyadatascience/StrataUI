@@ -471,6 +471,8 @@ public struct TepPresentationDemoView: View {
     @State private var showSheet = false
     @State private var showPopover = false
     @State private var showForm = false
+    @State private var showRename = false
+    @State private var newName = ""
     @State private var sheetDismissals = 0
 
     public init() {}
@@ -514,8 +516,17 @@ public struct TepPresentationDemoView: View {
             // present.popover.anchor
             Button("Show Popover") { showPopover = true }
                 .popover(isPresented: $showPopover) {
-                    Text("Popover body")
-                        .padding(12)
+                    TepPresentationPopover()
+                }
+
+            // present.alert.field
+            Button("Rename") { showRename = true }
+                .alert("New name", isPresented: $showRename) {
+                    TextField("Name", text: $newName)
+                    Button("Apply") { status = "Status: named \(newName)" }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Length: \(newName.count)")
                 }
         }
         .padding(16)
@@ -552,12 +563,34 @@ private struct TepPresentationForm: View {
     }
 }
 
+private struct TepPresentationPopover: View {
+    @State private var note = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Popover body")
+            TextField("Note", text: $note)
+            Text("Note length: \(note.count)")
+        }
+        .padding(12)
+    }
+}
+
 private struct TepPresentationSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var asking = false
+    @State private var answer = "Answer: none"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Sheet body")
+            Text(answer)
+            // present.nested: a dialog raised from a dialog.
+            Button("Ask") { asking = true }
+                .alert("Really?", isPresented: $asking) {
+                    Button("Yes") { answer = "Answer: yes" }
+                    Button("No", role: .cancel) { answer = "Answer: no" }
+                }
             Button("Done") { dismiss() }
         }
         .padding(16)

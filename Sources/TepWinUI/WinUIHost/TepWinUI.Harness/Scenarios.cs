@@ -1257,6 +1257,27 @@ public static class Scenarios
         await Task.Delay(500);
         ctx.Expect(ctx.OpenDialog() is not null && ctx.PopupHasText("Sheet body"), "sheet: should open showing 'Sheet body'");
         await ctx.CaptureAsync("sheet");
+
+        // present.nested: an alert from a sheet shows above it, and answers without closing it.
+        ContentDialog? Alert() => ctx.AllIncludingPopups().OfType<ContentDialog>().FirstOrDefault(d => d.Title as string == "Really?");
+        foreach (var answer in new[] { "Yes", "No" })
+        {
+            await ctx.InvokePopupButtonAsync("Ask");
+            await Task.Delay(500);
+            if (Alert() is { } nested)
+            {
+                var area = ctx.BoundsOf(nested);
+                ctx.Expect(area.Width >= ctx.Root.XamlRoot.Size.Width - 1, $"present.nested: the alert should cover the window (was {area.Width:F0} wide)");
+                ctx.Expect(VisualTreeDump.Walk(nested).OfType<Control>().Any(c => c.FocusState != FocusState.Unfocused), "present.nested: the alert should have the focus");
+                await ctx.CaptureAsync("nested");
+            }
+            else ctx.Expect(false, "present.nested: an alert should open above the sheet");
+            ctx.Expect(ctx.PopupHasText("Sheet body"), "present.nested: the sheet should stay open under the alert");
+            await ctx.InvokePopupButtonAsync(answer);
+            await Task.Delay(500);
+            ctx.Expect(Alert() is null, "present.nested: the alert should close after its action");
+            ctx.Expect(ctx.PopupHasText($"Answer: {answer.ToLowerInvariant()}"), $"present.nested: '{answer}' should reach the open sheet");
+        }
         await ctx.InvokePopupButtonAsync("Done");
         await Task.Delay(500);
         ctx.Expect(ctx.OpenDialog() is null, "sheet: dismiss() should close it");
@@ -1300,8 +1321,33 @@ public static class Scenarios
         ctx.ExpectText("Popover: open");
         ctx.Expect(ctx.PopupHasText("Popover body") && !ctx.HasText("Popover body"), "popover: body should show in a flyout");
         await ctx.CaptureAsync("popover");
+        await CheckFieldStaysAsync("present.popover.field", "Note length: 3");
         await ctx.LightDismissAsync();
         ctx.ExpectText("Popover: closed");
+
+        // present.alert.field: typing in an alert updates it around the field.
+        await ctx.InvokeButtonAsync("Rename");
+        await Task.Delay(500);
+        await CheckFieldStaysAsync("present.alert.field", "Length: 3");
+        await ctx.CaptureAsync("alert-field");
+        await ctx.InvokePopupButtonAsync("Apply");
+        await Task.Delay(500);
+        ctx.ExpectText("Status: named abc");
+
+        async Task CheckFieldStaysAsync(string id, string expected)
+        {
+            if (ctx.AllIncludingPopups().OfType<TextBox>().FirstOrDefault() is not { } box)
+            {
+                ctx.Expect(false, $"{id}: a field should show");
+                return;
+            }
+            var left = 0;
+            box.Unloaded += (_, _) => left++;
+            box.Text = "abc";
+            await Task.Delay(400);
+            ctx.Expect(ctx.PopupHasText(expected), $"{id}: typing should show '{expected}'");
+            ctx.Expect(left == 0, $"{id}: the field should stay in place while its text changes");
+        }
     }
 
     /// <summary>
