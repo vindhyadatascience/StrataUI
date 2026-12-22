@@ -1,6 +1,6 @@
 {
  "date": "2026-12-22",
- "commit": "14acaf4",
+ "commit": "fb1c877",
  "apps": [
   {
    "name": "ComposingCustomLayouts (Apple)",
@@ -27,8 +27,8 @@
    "found": true,
    "files": 21,
    "tried": 21,
-   "clean": 18,
-   "errors": 7,
+   "clean": 19,
+   "errors": 6,
    "absent": [],
    "messages": [
     [
@@ -54,10 +54,6 @@
     [
      "generic parameter 'SelectionValue' could not be inferred",
      1
-    ],
-    [
-     "cannot convert value of type 'CGSize' to expected argument type 'CGFloat'",
-     1
     ]
    ]
   },
@@ -66,23 +62,19 @@
    "found": true,
    "files": 22,
    "tried": 21,
-   "clean": 18,
-   "errors": 14,
+   "clean": 19,
+   "errors": 6,
    "absent": [
     "AppKit"
    ],
    "messages": [
     [
-     "cannot find '$garden' in scope",
-     2
-    ],
-    [
      "cannot find type 'NSItemProvider' in scope",
      2
     ],
     [
-     "cannot find '$selection' in scope",
-     1
+     "from a file left out",
+     2
     ],
     [
      "cannot find 'NSItemProvider' in scope",
@@ -90,34 +82,6 @@
     ],
     [
      "'nil' requires a contextual type",
-     1
-    ],
-    [
-     "cannot find 'TableRow' in scope",
-     1
-    ],
-    [
-     "incorrect argument labels in call (have 'selection:sortOrder:_:rows:', expected '_:selection:sortOrder:columnCustomization:visibleRange:defaultWindowSize:columns:')",
-     1
-    ],
-    [
-     "cannot convert value of type 'Binding<[KeyPathComparator<Plant>]>' to expected argument type 'Binding<[TableSortDescriptor<RowValue>]>'",
-     1
-    ],
-    [
-     "trailing closure passed to parameter of type '[RowValue]' that does not accept a closure",
-     1
-    ],
-    [
-     "extra arguments at positions #3, #4 in call",
-     1
-    ],
-    [
-     "value of type 'ModifierView<ToolbarModifierView<SearchableModifierView<FocusedValueModifierView<FocusedValueModifierView<Group<ConditionalView<some View, PlantGallery>>, Binding<Garden>>, Binding<Set<Plant.ID>>>>, TupleView<DisplayModePicker, Button<Label<Text, Image>>>>>' (aka 'ModifierView<ToolbarModifierView<SearchableModifierView<FocusedValueModifierView<FocusedValueModifierView<Group<ConditionalView<some View, PlantGallery>>, Binding<Garden>>, Binding<Set<UUID>>>>, TupleView<DisplayModePicker, Button<Label<Text, Image>>>>>') has no member 'navigationSubtitle'",
-     1
-    ],
-    [
-     "from a file left out",
      1
     ]
    ]
@@ -199,15 +163,15 @@
    "found": true,
    "files": 45,
    "tried": 36,
-   "clean": 9,
-   "errors": 244,
+   "clean": 11,
+   "errors": 223,
    "absent": [
     "RealityKit",
     "GroupActivities",
     "AVFoundation",
     "Studio",
-    "UIKit",
     "AppKit",
+    "UIKit",
     "CoreMedia"
    ],
    "messages": [
@@ -232,10 +196,6 @@
      9
     ],
     [
-     "cannot find type 'PrimitiveButtonStyle' in scope",
-     6
-    ],
-    [
      "cannot infer contextual base in reference to member 'fault'",
      5
     ],
@@ -248,16 +208,20 @@
      3
     ],
     [
-     "cannot find type 'Content' in scope",
-     3
-    ],
-    [
      "cannot find type 'AVPlayerViewController' in scope",
      3
     ],
     [
-     "cannot find type 'Configuration' in scope",
+     "cannot find type 'Content' in scope",
      2
+    ],
+    [
+     "cannot convert value of type 'FadeEffect' to expected argument type 'HoverEffect'",
+     2
+    ],
+    [
+     "cannot convert value of type 'KeyPath<Genre, Value>' to expected argument type 'ReferenceWritableKeyPath<Genre, _$PersistedValue<Target>>'",
+     1
     ]
    ]
   },
@@ -540,11 +504,11 @@
      1
     ],
     [
-     "generic parameter 'Value' could not be inferred",
+     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type 'Value.Type'",
      1
     ],
     [
-     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type 'Value.Type'",
+     "generic parameter 'Value' could not be inferred",
      1
     ]
    ]
