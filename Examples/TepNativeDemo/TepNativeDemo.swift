@@ -2237,6 +2237,7 @@ public struct TepStateFlowDemoView: View {
     @State private var showTransient = true
     @State private var disappeared = false
     @State private var receivedCount = 0
+    @State private var incomingLink = "none"
     @State private var submitText = ""
     @State private var submittedText = "none"
     @State private var longPressed = 0
@@ -2283,6 +2284,8 @@ public struct TepStateFlowDemoView: View {
                 Text("Scene: \(sceneLabel) | Pref: \(prefTitle)")
                     .preference(key: TepConformanceTitlePrefKey.self, value: "ready")
                 Text("Disappeared: \(disappeared ? "yes" : "no") | Received: \(receivedCount)")
+                Text("Link: \(incomingLink)")
+                    .onOpenURL { incomingLink = $0.absoluteString }
                 Text("Dir: \(layoutDirection == .leftToRight ? "LTR" : "RTL") | Submitted: \(submittedText)")
 
                 TextField("Submit Input", text: $submitText)

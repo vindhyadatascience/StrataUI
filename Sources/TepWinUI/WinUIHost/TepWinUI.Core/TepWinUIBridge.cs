@@ -160,6 +160,25 @@ public sealed class TepWinUINativeBridge : ITepWinUIEventSink, IDisposable
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern nint tepui_winui_accent_colors();
 
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void tepui_winui_deliver_open_url([MarshalAs(UnmanagedType.LPUTF8Str)] string url);
+
+    /// <summary>
+    /// Gives a link another program opened to the app's <c>.onOpenURL</c> views. One that arrives
+    /// before any of them exists waits for the first. Call it on the UI thread, after <see cref="Preload"/>.
+    /// </summary>
+    public static void DeliverOpenUrl(string url)
+    {
+        try
+        {
+            tepui_winui_deliver_open_url(url);
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // An older Swift library cannot take links.
+        }
+    }
+
     /// <summary>
     /// The app's accent (its AccentColor color set) as #AARRGGBB for the light and dark themes,
     /// or null when the app has none or the Swift library predates the export.

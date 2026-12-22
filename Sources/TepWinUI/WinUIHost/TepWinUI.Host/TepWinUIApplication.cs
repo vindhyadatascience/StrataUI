@@ -21,11 +21,11 @@ namespace TepWinUI.Host;
 /// <item>The documented load order: the Swift native library is loaded on the UI thread before any
 /// session is created (see <see cref="TepWinUINativeBridge.Preload"/>).</item>
 /// </list>
-/// Start it from <c>Main</c> with <see cref="Run"/> (or <see cref="Application.Start"/>), and build the app with
+/// Start it from <c>Main</c> with <see cref="Run"/>, or <see cref="RunSingleInstance"/> for one copy that receives links (or <see cref="Application.Start"/>), and build the app with
 /// <c>DISABLE_XAML_GENERATED_MAIN</c>, an app.manifest declaring Windows 10/11 and PerMonitorV2,
 /// and Windows App SDK 1.8 or later. Examples/WinUIDemo is a complete example.
 /// </summary>
-public abstract class TepWinUIApplication : Application, IXamlMetadataProvider
+public abstract partial class TepWinUIApplication : Application, IXamlMetadataProvider
 {
     private static readonly Dictionary<string, TepWinUIWindow> AuxiliaryWindows = new();
 
@@ -93,6 +93,7 @@ public abstract class TepWinUIApplication : Application, IXamlMetadataProvider
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         TepWinUINativeBridge.Preload(NativeLibraryName);
         ApplyAppAccent(Resources);
+        ConnectLinks();
         OnTepLaunched(args);
     }
 
@@ -160,7 +161,12 @@ public abstract class TepWinUIApplication : Application, IXamlMetadataProvider
         bridge.EnableMultiWindow();
         bridge.HostCommandReceived += HandleHostCommand;
         var window = new TepWinUIWindow(title, store, bridge);
-        window.Closed += (_, _) => bridge.Dispose();
+        _mainWindow ??= window;
+        window.Closed += (_, _) =>
+        {
+            bridge.Dispose();
+            if (_mainWindow == window) _mainWindow = null;
+        };
         beforeInitialSync?.Invoke(window);
         bridge.SyncInitialTree(); // after the window: the renderer subscribes to store events
         return window;

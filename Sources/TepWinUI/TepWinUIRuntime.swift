@@ -233,6 +233,13 @@ public final class TepWinUISessionRegistry {
         }
     }
 
+    /// A link from another program, for every `.onOpenURL`. No window asked for this, so each is
+    /// told to collect what the handlers changed.
+    public func deliverOpenURL(_ url: URL) {
+        TepPlatformIncomingURLCenter.shared.deliver(url)
+        wakeHosts()
+    }
+
     public func setColorSchemeJSON(sessionID: UInt64, isDark: Bool) -> String? {
         guard let session = sessions[sessionID] else { return nil }
         TepUIThread.drainMainQueue()
@@ -375,6 +382,14 @@ public func tepui_winui_create_registered_app_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createRegisteredAppSession()
     } ?? 0
+}
+
+@_cdecl("tepui_winui_deliver_open_url")
+public func tepui_winui_deliver_open_url(_ url: UnsafePointer<CChar>?) {
+    guard let url = url.flatMap({ URL(string: String(cString: $0)) }) else { return }
+    _ = TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.deliverOpenURL(url)
+    }
 }
 
 @_cdecl("tepui_winui_enable_multi_window")
