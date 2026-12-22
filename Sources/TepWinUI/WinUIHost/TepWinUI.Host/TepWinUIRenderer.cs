@@ -1102,8 +1102,9 @@ public sealed partial class TepWinUIRenderer
                 // A native sidebar's item (see ApplyNativeSidebar) clicks the row it stands for.
                 splitNav.ItemInvoked += (_, args) =>
                 {
-                    if (!_isApplyingProperties && args.InvokedItemContainer is NavigationViewItem { Tag: ulong row })
-                        _events.SendClick(row);
+                    if (_isApplyingProperties || args.InvokedItemContainer is not NavigationViewItem { Tag: ulong row } item) return;
+                    if (item.SelectsOnInvoked) _events.SendClick(row);
+                    else ClickSidebarFooter(item, row);
                 };
                 splitNav.SizeChanged += (_, _) => ApplySplitPaneMode(splitNav);
                 return splitNav;

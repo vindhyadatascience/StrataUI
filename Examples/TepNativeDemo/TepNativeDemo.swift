@@ -809,6 +809,50 @@ private struct TepSplitDetailDemoView: View {
     }
 }
 
+/// A desktop sidebar: a plain list of places, and buttons kept below it.
+public struct TepSidebarFooterDemoView: View {
+    @State private var selection: String? = "Inbox"
+    @State private var settingsOpened = 0
+    @State private var showsPreview = false
+
+    public init() {}
+
+    public var body: some View {
+        NavigationSplitView {
+            List(selection: $selection) {
+                ForEach(["Inbox", "Archive"], id: \.self) { place in
+                    HStack {
+                        Label(place, systemImage: place == "Inbox" ? "tray" : "archivebox")
+                        if showsPreview { Button("Preview") {} }
+                    }
+                    .tag(place)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                VStack {
+                    Button { settingsOpened += 1 } label: { Label("Settings", systemImage: "gearshape") }
+                    Button("Sync") {}.disabled(true)
+                }
+            }
+        } detail: {
+            VStack {
+                Text("Place: \(selection ?? "none")")
+                Text("Settings opened: \(settingsOpened)")
+                Button("Toggle previews") { showsPreview.toggle() }
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_sidebar_session")
+public func tepui_demo_create_winui_sidebar_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepSidebarFooterDemoView()
+        }
+    } ?? 0
+}
+
 /// Creates a live WinUI 3 session hosting `TepSplitViewDemoView`.
 @_cdecl("tepui_demo_create_winui_split_session")
 public func tepui_demo_create_winui_split_session() -> UInt64 {
