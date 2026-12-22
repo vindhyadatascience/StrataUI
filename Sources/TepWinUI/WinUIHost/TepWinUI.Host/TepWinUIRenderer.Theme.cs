@@ -58,6 +58,11 @@ public sealed partial class TepWinUIRenderer
         OnBatchApplied();
     }
 
+    /// <summary>Whether the window (or, before it has content, the app) is in Dark Mode.</summary>
+    private static bool IsDarkTheme => _themeProbeHost is { } host
+        ? host.ActualTheme == ElementTheme.Dark
+        : Application.Current.RequestedTheme == ApplicationTheme.Dark;
+
     /// <summary>A Fluent theme brush for the window's current theme.</summary>
     internal static Brush? ThemeBrush(string key)
     {

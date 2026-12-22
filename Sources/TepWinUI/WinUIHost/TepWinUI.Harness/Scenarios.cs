@@ -562,6 +562,17 @@ public static class Scenarios
                     $"theme.backgrounds: .background should be {(dark ? "dark" : "light")} (luma {Luma(bg):F2})");
             }
         }
+        // theme.named-colors: .blue and the like are the brighter system colors in Dark Mode.
+        void NamedColors(bool isDark)
+        {
+            var text = ColorOf(ctx.TextBlockWith("Blue text")?.Foreground);
+            var swatch = ColorOf(ctx.TepElements().OfType<Border>().FirstOrDefault(b => b.Width == 150)?.Background);
+            var blue = isDark ? Windows.UI.Color.FromArgb(255, 10, 132, 255) : Windows.UI.Color.FromArgb(255, 26, 115, 242);
+            var purple = isDark ? Windows.UI.Color.FromArgb(128, 191, 90, 242) : Windows.UI.Color.FromArgb(128, 153, 77, 217);
+            ctx.Expect(text == blue, $"theme.named-colors: .blue text should be {blue} in {(isDark ? "dark" : "light")} (was {text})");
+            ctx.Expect(swatch == purple, $"theme.named-colors: a .purple.opacity(0.5) fill should be {purple} in {(isDark ? "dark" : "light")} (was {swatch})");
+        }
+        NamedColors(dark);
         await ctx.CaptureAsync("theme");
 
         // theme.switch (strata-637.18): flipping the window between light and dark re-resolves
@@ -575,6 +586,7 @@ public static class Scenarios
         await Task.Delay(500);
         var nowDark = !dark;
         ctx.Expect(ctx.Root.ActualTheme == (nowDark ? ElementTheme.Dark : ElementTheme.Light), "theme.switch: the content should switch theme");
+        NamedColors(nowDark);
         var flipped = ctx.TepElements().OfType<Border>().Where(b => b.Width == 160).ToList();
         var after = (text: LumaOf(ctx.TextBlockWith("Secondary text")?.Foreground),
             bg: flipped.Count >= 4 ? LumaOf(flipped[0].Background) : null,

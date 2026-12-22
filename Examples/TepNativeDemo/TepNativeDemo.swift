@@ -884,6 +884,8 @@ public struct TepThemeDemoView: View {
             Text("Primary text")
             Text("Secondary text").foregroundStyle(.secondary)
             Text("Tertiary text").foregroundStyle(.tertiary)
+            Text("Blue text").foregroundStyle(.blue)
+            Rectangle().fill(Color.purple.opacity(0.5)).frame(width: 150, height: 12)
             RoundedRectangle(cornerRadius: 8).fill(.background).frame(width: 160, height: 24)
             RoundedRectangle(cornerRadius: 8).fill(.background.secondary).frame(width: 160, height: 24)
             RoundedRectangle(cornerRadius: 8).fill(.thinMaterial).frame(width: 160, height: 24)
