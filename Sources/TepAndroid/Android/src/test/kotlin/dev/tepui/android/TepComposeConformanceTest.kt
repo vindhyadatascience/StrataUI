@@ -1801,4 +1801,27 @@ class TepComposeConformanceTest {
         )
         composeRule.onNodeWithText("Title").assertExists()
     }
+
+    @Test
+    fun rowsInASectionAreAsTallAsOtherRows() {
+        fun text(handle: Int, text: String) =
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "text", "text": "$text" } }"""
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "list", "listStyle": "insetGrouped" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "section", "title": "Head", "sectionHasFooterView": true } }""",
+            text(3, "One"), text(4, "Two"),
+            """{ "op": "create", "handle": 5, "widget": { "kind": "button", "title": "Three" } }""",
+            text(6, "Foot"), text(7, "Loose"),
+            """{ "op": "setChildren", "handle": 2, "children": [3, 4, 5, 6] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 7] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun top(text: String) = composeRule.onNodeWithText(text).getUnclippedBoundsInRoot().top.value
+        val one = top("One")
+        val two = top("Two")
+        assertTrue("$one $two", two - one >= 48f)
+        assertTrue(top("Head") < one && top("Three") - two >= 48f && top("Foot") > top("Three") && top("Loose") > top("Foot"))
+        composeRule.onNodeWithText("Three").performClick()
+        assertTrue(bridge.clicks.contains(5L))
+    }
 }

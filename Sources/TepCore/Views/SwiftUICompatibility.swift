@@ -1238,7 +1238,10 @@ public extension View {
     }
 
     func interactiveDismissDisabled(_ isDisabled: Bool = true) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.interactiveDismissDisabled = isDisabled }
+        #if os(Windows)
+        _hasNoEffectYet()
+        #endif
+        return ModifierView(content: self) { $0.interactiveDismissDisabled = isDisabled }
     }
 
     func searchSuggestions<S: View>(@ViewBuilder _ suggestions: () -> S) -> Self {

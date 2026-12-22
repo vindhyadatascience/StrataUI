@@ -74,6 +74,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let buttonRole: String?
     public let buttonStyle: String?
     public let controlSize: String?
+    public let sectionHasHeaderView: Bool?
+    public let sectionHasFooterView: Bool?
     public let submitLabel: String?
     public let isTextSelectable: Bool?
     public let interactiveDismissDisabled: Bool?
@@ -265,6 +267,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.listRowBackground = p.listRowBackground.map(WireRGBA.init)
         self.navigationBarHidden = p.navigationBarHidden
         self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
+        self.sectionHasHeaderView = p.sectionHasHeaderView
+        self.sectionHasFooterView = p.sectionHasFooterView
         self.controlSize = p.controlSize?.rawValue
         self.toggleStyle = p.toggleStyleName
         self.pickerStyle = p.pickerStyleName

@@ -124,6 +124,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isExpanded: Bool?
         /// A Section whose first child is its header view (`Section { } header: { }`).
         public var sectionHasHeaderView: Bool?
+        /// The last child is a footer.
+        public var sectionHasFooterView: Bool?
         /// A Section the user can collapse (`Section(_:isExpanded:)`): hosts draw a disclosure control.
         public var isCollapsible: Bool?
         public var buttonRole: String?

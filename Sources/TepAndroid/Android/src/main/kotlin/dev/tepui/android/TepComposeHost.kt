@@ -179,6 +179,7 @@ private val LocalTepInToolbar = compositionLocalOf { false }
 private val LocalTepHoistedToolbarHandles = compositionLocalOf<Set<Long>> { emptySet() }
 private val LocalTepInHorizontalRow = compositionLocalOf { false }
 private val LocalTepInList = compositionLocalOf { false }
+private val LocalTepInInsetList = compositionLocalOf { false }
 private val LocalTepInVerticalScroll = compositionLocalOf { false }
 private val LocalTepInModal = compositionLocalOf { false }
 
@@ -1891,99 +1892,30 @@ private fun TepRenderNode(
             val listState = rememberLazyListState()
             val viewport = remember { mutableStateOf(IntSize.Zero) }
             TepRevealRow(listState, node, store)
+            val hasSections = node.children.any { store.nodes[it]?.kind == "section" }
             val listContent: @Composable (Modifier) -> Unit = { listMod ->
                 CompositionLocalProvider(
                     LocalTepScrollViewport provides viewport,
                     LocalTepInList provides true,
+                    LocalTepInInsetList provides isInsetCard,
                     LocalTepInVerticalScroll provides true,
                 ) {
                 Box(modifier = listMod.fillMaxWidth()) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxWidth().onSizeChanged { viewport.value = it },
-                        verticalArrangement = Arrangement.spacedBy(if (isInsetCard) 0.dp else 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp),
                     ) {
                         itemsIndexed(node.children, key = { _, id -> id }) { rowIdx, child ->
-                            val childNode = store.nodes[child]
-                            val badge = childNode?.badgeText?.takeIf { it.isNotEmpty() }
-                            val rowColor = childNode?.listRowBackground?.resolve(MaterialTheme.colorScheme) ?: Color.Transparent
-                            if (childNode?.kind == "navigationLink") {
-                                val rowBg = if (childNode.isSelected) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    rowColor
-                                }
-                                val rowContentColor = if (childNode.isSelected) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
-                                CompositionLocalProvider(LocalContentColor provides rowContentColor) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 48.dp)
-                                            .padding(horizontal = 8.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(rowBg)
-                                            .pointerHoverIcon(PointerIcon.Hand)
-                                            .clickable(enabled = !childNode.isDisabled) { bridge.onClick(child) }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        if (childNode.children.isNotEmpty()) {
-                                            childNode.children.forEach { grandChild -> TepRenderNode(grandChild, store, bridge) }
-                                        } else {
-                                            childNode.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
-                                                Icon(resolveMaterialIcon(iconName), contentDescription = childNode.title)
-                                            }
-                                            Text(childNode.title.orEmpty(), modifier = Modifier.weight(1f))
-                                        }
-                                        if (badge != null) {
-                                            Badge { Text(badge) }
-                                        }
-                                    }
-                                }
-                            } else if (childNode?.kind == "text" && childNode.backgroundColor == null) {
-                                ListItem(
-                                    headlineContent = { TepRenderNode(child, store, bridge) },
-                                    trailingContent = badge?.let { b -> { Badge { Text(b) } } },
-                                    colors = ListItemDefaults.colors(containerColor = rowColor),
-                                )
-                            } else if (badge != null || isInsetCard) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        TepRenderNode(child, store, bridge)
-                                    }
-                                    if (badge != null) {
-                                        Badge { Text(badge) }
-                                    }
-                                }
+                            if (store.nodes[child]?.kind == "section") {
+                                TepRenderNode(child, store, bridge)
                             } else {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(rowColor)
-                                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                                ) {
-                                    TepRenderNode(child, store, bridge)
+                                val next = node.children.getOrNull(rowIdx + 1)?.takeIf { store.nodes[it]?.kind != "section" }
+                                // Sections have cards of their own, so rows beside them do too.
+                                val cardColor = if (isInsetCard && hasSections) colorScheme.surfaceContainerLow else Color.Transparent
+                                Column(modifier = Modifier.clip(if (isInsetCard && hasSections) MaterialTheme.shapes.medium else RectangleShape).background(cardColor)) {
+                                    TepListRow(child, next, isInsetCard, store, bridge)
                                 }
-                            }
-                            val nextNode = node.children.getOrNull(rowIdx + 1)?.let { store.nodes[it] }
-                            val hidesSeparator = childNode?.hidesSeparatorBelow == true || nextNode?.hidesSeparatorAbove == true
-                            if (isInsetCard && rowIdx < node.children.lastIndex && !hidesSeparator) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = colorScheme.outlineVariant,
-                                )
                             }
                         }
                     }
@@ -1995,7 +1927,9 @@ private fun TepRenderNode(
                 }
                 }
             }
-            if (isInsetCard) {
+            if (isInsetCard && hasSections) {
+                listContent(baseModifier.padding(horizontal = 4.dp))
+            } else if (isInsetCard) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = colorScheme.surfaceContainerLow,
@@ -2010,26 +1944,45 @@ private fun TepRenderNode(
 
         "section" -> {
             val inList = LocalTepInList.current
+            val isInsetCard = LocalTepInInsetList.current
+            val header = node.children.firstOrNull()?.takeIf { node.sectionHasHeaderView }
+            val footer = node.children.lastOrNull()?.takeIf { node.sectionHasFooterView && it != header }
+            val rows = node.children.filter { it != header && it != footer }
+            val inset = if (inList) 16.dp else 4.dp
             Column(
                 modifier = baseModifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(if (inList) 4.dp else 8.dp),
             ) {
-                node.title?.takeIf { it.isNotEmpty() }?.let { header ->
+                node.title?.takeIf { it.isNotEmpty() }?.let { title ->
                     Text(
-                        text = header,
+                        text = title,
                         style = MaterialTheme.typography.titleSmall,
                         color = if (inList) colorScheme.onSurfaceVariant else colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = if (inList) 2.dp else 0.dp),
+                        modifier = Modifier.padding(horizontal = inset, vertical = if (inList) 4.dp else 0.dp),
                     )
                 }
-                if (inList) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        node.children.forEach { child -> TepSectionRow(child, store, bridge) }
+                val secondary: @Composable (Long) -> Unit = { child ->
+                    CompositionLocalProvider(LocalContentColor provides colorScheme.onSurfaceVariant) {
+                        Box(modifier = Modifier.padding(horizontal = inset, vertical = 4.dp)) {
+                            TepRenderNode(child, store, bridge)
+                        }
                     }
-                } else {
+                }
+                header?.let { secondary(it) }
+                if (inList && rows.isNotEmpty()) {
+                    Surface(
+                        shape = if (isInsetCard) MaterialTheme.shapes.medium else RectangleShape,
+                        color = if (isInsetCard) colorScheme.surfaceContainerLow else Color.Transparent,
+                        contentColor = LocalContentColor.current,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column {
+                            rows.forEachIndexed { index, child ->
+                                TepListRow(child, rows.getOrNull(index + 1), isInsetCard, store, bridge)
+                            }
+                        }
+                    }
+                } else if (rows.isNotEmpty()) {
                     Surface(
                         shape = MaterialTheme.shapes.medium,
                         color = colorScheme.surfaceContainerLow,
@@ -2039,10 +1992,11 @@ private fun TepRenderNode(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            node.children.forEach { child -> TepSectionRow(child, store, bridge) }
+                            rows.forEach { child -> TepSectionRow(child, store, bridge) }
                         }
                     }
                 }
+                footer?.let { secondary(it) }
             }
         }
 
@@ -3108,7 +3062,7 @@ private fun TepButtonOrNavLinkNode(
                     .background(rowBg)
                     .pointerHoverIcon(PointerIcon.Hand)
                     .clickable(enabled = !node.isDisabled) { bridge.onClick(handle) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = if (node.kind == "button") 0.dp else 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -5598,5 +5552,93 @@ private fun TepSectionRow(handle: Long, store: TepStore, bridge: TepEventBridge)
         TepRenderNode(handle, store, bridge)
     } else {
         Box(modifier = Modifier.fillMaxWidth().background(color)) { TepRenderNode(handle, store, bridge) }
+    }
+}
+
+/** A row of a List or of a Section in one, with the line between it and `next`. */
+@Composable
+private fun TepListRow(child: Long, next: Long?, isInsetCard: Boolean, store: TepStore, bridge: TepEventBridge) {
+    val childNode = store.nodes[child]
+    val badge = childNode?.badgeText?.takeIf { it.isNotEmpty() }
+    val rowColor = childNode?.listRowBackground?.resolve(MaterialTheme.colorScheme) ?: Color.Transparent
+    if (childNode?.kind == "navigationLink") {
+        val rowBg = if (childNode.isSelected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            rowColor
+        }
+        val rowContentColor = if (childNode.isSelected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+        CompositionLocalProvider(LocalContentColor provides rowContentColor) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(rowBg)
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .clickable(enabled = !childNode.isDisabled) { bridge.onClick(child) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (childNode.children.isNotEmpty()) {
+                    childNode.children.forEach { grandChild -> TepRenderNode(grandChild, store, bridge) }
+                } else {
+                    childNode.materialIcon?.takeIf { it.isNotEmpty() }?.let { iconName ->
+                        Icon(resolveMaterialIcon(iconName), contentDescription = childNode.title)
+                    }
+                    Text(childNode.title.orEmpty(), modifier = Modifier.weight(1f))
+                }
+                if (badge != null) {
+                    Badge { Text(badge) }
+                }
+            }
+        }
+    } else if (childNode?.kind == "text" && childNode.backgroundColor == null) {
+        ListItem(
+            headlineContent = { TepRenderNode(child, store, bridge) },
+            trailingContent = badge?.let { b -> { Badge { Text(b) } } },
+            colors = ListItemDefaults.colors(containerColor = rowColor),
+        )
+    } else if (badge != null || isInsetCard) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(rowColor)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                TepRenderNode(child, store, bridge)
+            }
+            if (badge != null) {
+                Badge { Text(badge) }
+            }
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(rowColor)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            TepRenderNode(child, store, bridge)
+        }
+    }
+    val hidesSeparator = childNode?.hidesSeparatorBelow == true || next?.let { store.nodes[it] }?.hidesSeparatorAbove == true
+    if (isInsetCard && next != null && !hidesSeparator) {
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
     }
 }

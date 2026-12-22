@@ -499,6 +499,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         props.title = header
         props.isExpanded = isExpanded
         props.sectionHasHeaderView = headerView != nil ? true : nil
+        props.sectionHasFooterView = footerView != nil && Footer.self != EmptyView.self ? true : nil
         props.isCollapsible = isExpandedBinding != nil ? true : nil
         modifiers.applying(to: &props, environment: environment)
         let binding = isExpandedBinding
