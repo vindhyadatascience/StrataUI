@@ -147,11 +147,13 @@ def run():
 
     before = pid()
     shell("input keyevent HOME")
-    time.sleep(2)
-    shell(f"am kill {PACKAGE}")
-    time.sleep(1)
-    if pid():
-        raise RuntimeError("Android didn't end the app")
+    # Does nothing until Android counts the app as in the background, which takes a slow emulator a while.
+    end = time.time() + 30
+    while pid():
+        if time.time() > end:
+            raise RuntimeError("Android didn't end the app")
+        time.sleep(2)
+        shell(f"am kill {PACKAGE}")
     start()
     expect("@SceneStorage and settings outlive the end of the process", "saved 2 2 2 2")
     expect("@State doesn't", "taps 0")
