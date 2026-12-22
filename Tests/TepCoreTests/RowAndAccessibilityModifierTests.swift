@@ -1,7 +1,7 @@
 import Testing
 @testable import TepCore
 
-@Suite("Row separators and accessibility elements") @MainActor
+@Suite("Row separators, accessibility elements, truncation and detents") @MainActor
 struct RowAndAccessibilityModifierTests {
     private func properties<V: View>(of view: V, _ kind: WidgetKind) throws -> WidgetProperties {
         let backend = MockBackend(autoFlush: true)
@@ -28,5 +28,14 @@ struct RowAndAccessibilityModifierTests {
         let boxed = Text("A").background(.red).padding(4).background(.blue).listRowSeparator(.hidden)
         #expect(try properties(of: boxed, .group).hidesSeparatorBelow == true)
         #expect(try properties(of: boxed, .text).hidesSeparatorBelow == nil)
+    }
+
+    @Test("Truncation is inherited, and detents stay on the content's outermost widget")
+    func truncationAndDetents() throws {
+        let text = try properties(of: VStack { Text("A") }.truncationMode(.middle), .text)
+        #expect(text.truncationMode == .middle)
+        let boxed = Text("A").background(.red).padding(4).background(.blue).presentationDetents([.medium, .height(200)])
+        let detents = try #require(try properties(of: boxed, .group).presentationDetents)
+        #expect(Set(detents.compactMap(\.screenFraction)) == [0.5] && detents.compactMap(\.fixedHeight) == [200])
     }
 }

@@ -2773,6 +2773,30 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: truncation modes, and a sheet as tall as its detent")
+    func truncationAndDetents() throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack {
+            Text("A").lineLimit(1)
+            Text("B").lineLimit(1).truncationMode(.middle)
+            Text("C").truncationMode(.head)
+        }.sheet(isPresented: .constant(true)) { VStack { Text("D").presentationDetents([.medium, .height(240)]) } })
+        func find(_ node: ViewNode?, _ matches: @escaping (WidgetDescriptor) -> Bool) throws -> WidgetHandle {
+            func search(_ node: ViewNode) -> WidgetHandle? {
+                if let descriptor = node.lastDescriptor, matches(descriptor) { return node.widgetHandle }
+                return node.children.lazy.compactMap(search).first
+            }
+            return try #require(node.flatMap(search))
+        }
+        let root = reconciler.rootNode
+        let modes = try ["A", "B", "C"].map { text in backend.liveTruncation(of: try find(root) { $0.properties.text == text }) }
+        #expect(modes == [2, 1, -1])
+        #expect(backend.livePresentedDialogHeight(of: try find(root) { $0.kind == .sheet }) == 240)
+    }
+
     @Test("GTK4: headings, labels that stand for what is inside, and rows without separators")
     func accessibilityElementsAndSeparators() throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

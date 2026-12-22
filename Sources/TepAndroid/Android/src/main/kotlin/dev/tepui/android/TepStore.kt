@@ -182,6 +182,8 @@ data class TepWidgetNode(
     val keyboardType: String? = null,
     val autocapitalization: String? = null,
     val autocorrectionDisabled: Boolean = false,
+    val detentFractions: List<Double> = emptyList(),
+    val detentHeights: List<Double> = emptyList(),
     val hidesSeparatorAbove: Boolean = false,
     val hidesSeparatorBelow: Boolean = false,
     val accessibilityTraits: Set<String> = emptySet(),
@@ -511,6 +513,10 @@ class TepStore {
             keyboardType = obj.optStringOrNull("keyboardType"),
             autocapitalization = obj.optStringOrNull("autocapitalization"),
             autocorrectionDisabled = obj.optBoolean("autocorrectionDisabled", false),
+            detentFractions = obj.optJSONArray("detentFractions")
+                ?.let { a -> (0 until a.length()).map(a::getDouble) } ?: emptyList(),
+            detentHeights = obj.optJSONArray("detentHeights")
+                ?.let { a -> (0 until a.length()).map(a::getDouble) } ?: emptyList(),
             hidesSeparatorAbove = obj.optBoolean("hidesSeparatorAbove", false),
             hidesSeparatorBelow = obj.optBoolean("hidesSeparatorBelow", false),
             accessibilityTraits = obj.optJSONArray("accessibilityTraits")

@@ -2248,6 +2248,22 @@ static inline void tepui_label_set_line_limit(GtkWidget *w, int limit) {
     }
 }
 
+/// 0 cuts the start, 1 the middle, 2 the end. Labels that are never cut stay so.
+static inline void tepui_label_set_truncation(GtkWidget *w, int mode) {
+    if (!w || !GTK_IS_LABEL(w) || gtk_label_get_ellipsize(GTK_LABEL(w)) == PANGO_ELLIPSIZE_NONE) return;
+    gtk_label_set_ellipsize(GTK_LABEL(w), mode == 0 ? PANGO_ELLIPSIZE_START : mode == 1 ? PANGO_ELLIPSIZE_MIDDLE : PANGO_ELLIPSIZE_END);
+}
+
+static inline int tepui_label_get_truncation(GtkWidget *w) {
+    if (!w || !GTK_IS_LABEL(w)) return -1;
+    PangoEllipsizeMode mode = gtk_label_get_ellipsize(GTK_LABEL(w));
+    return mode == PANGO_ELLIPSIZE_START ? 0 : mode == PANGO_ELLIPSIZE_MIDDLE ? 1 : mode == PANGO_ELLIPSIZE_END ? 2 : -1;
+}
+
+static inline int tepui_adw_dialog_get_height(GtkWidget *dialog) {
+    return dialog ? adw_dialog_get_content_height(ADW_DIALOG(dialog)) : 0;
+}
+
 static inline void tepui_label_set_single_line_no_ellipsize(GtkWidget *w) {
     if (!w || !GTK_IS_LABEL(w)) return;
     gtk_label_set_natural_wrap_mode(GTK_LABEL(w), GTK_NATURAL_WRAP_NONE);

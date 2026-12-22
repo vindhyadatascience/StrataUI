@@ -1299,10 +1299,9 @@ public extension View {
         return self
     }
 
-    func truncationMode(_ mode: Text.TruncationMode) -> Self {
-        _ = mode
-        _hasNoEffectYet()
-        return self
+    /// Where text that does not fit is cut. Android and Windows always cut the end.
+    func truncationMode(_ mode: Text.TruncationMode) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.truncationMode = mode }
     }
 
     /// Shows the text inside in upper or lower case. `nil` shows it as written, whatever a
@@ -2291,13 +2290,16 @@ public struct MenuStyleDescriptor: Equatable, Hashable, Sendable {
 
 public struct PresentationDetent: Equatable, Hashable, Sendable {
     public let description: String
-    public static let medium = PresentationDetent(description: "medium")
-    public static let large = PresentationDetent(description: "large")
+    /// The part of the screen's height it takes, or else `fixedHeight` points.
+    public private(set) var screenFraction: Double?
+    public private(set) var fixedHeight: Double?
+    public static let medium = PresentationDetent(description: "medium", screenFraction: 0.5)
+    public static let large = PresentationDetent(description: "large", screenFraction: 1)
     public static func fraction(_ fraction: CGFloat) -> PresentationDetent {
-        PresentationDetent(description: "fraction(\(fraction))")
+        PresentationDetent(description: "fraction(\(fraction))", screenFraction: Double(fraction))
     }
     public static func height(_ height: CGFloat) -> PresentationDetent {
-        PresentationDetent(description: "height(\(height))")
+        PresentationDetent(description: "height(\(height))", fixedHeight: Double(height))
     }
 }
 
@@ -2806,19 +2808,19 @@ public extension View {
         ModifierView(content: self) { $0.menuIndicatorHidden = visibility == .hidden ? true : nil }
     }
 
-    func presentationDetents(_ detents: Set<PresentationDetent>) -> Self {
-        _ = detents
-        _hasNoEffectYet()
-        return self
+    /// The heights a sheet with this content can have. Android sheets with several start half
+    /// open and can be dragged up to the largest. Dialogs in large windows only follow `.height`.
+    func presentationDetents(_ detents: Set<PresentationDetent>) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.presentationDetents = detents }
     }
 
     func presentationDetents(
         _ detents: Set<PresentationDetent>,
         selection: Binding<PresentationDetent>
-    ) -> Self {
-        _ = (detents, selection)
-        _hasNoEffectYet()
-        return self
+    ) -> ModifierView<Self> {
+        // Hosts do not report or set which one is showing.
+        _ = selection
+        return presentationDetents(detents)
     }
 
     func presentationDragIndicator(_ visibility: Visibility) -> Self {

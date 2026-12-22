@@ -188,6 +188,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let rotationDegrees: Double?
     public let scaleX: Double?
     public let scaleY: Double?
+    public let detentFractions: [Double]?
+    public let detentHeights: [Double]?
     public let hidesSeparatorAbove: Bool?
     public let hidesSeparatorBelow: Bool?
     public let accessibilityTraits: [String]?
@@ -362,6 +364,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.rotationDegrees = p.rotationDegrees
         self.scaleX = p.scaleX
         self.scaleY = p.scaleY
+        self.detentFractions = p.presentationDetents.map { $0.compactMap(\.screenFraction).sorted() }
+        self.detentHeights = p.presentationDetents.map { $0.compactMap(\.fixedHeight).sorted() }
         self.hidesSeparatorAbove = p.hidesSeparatorAbove
         self.hidesSeparatorBelow = p.hidesSeparatorBelow
         self.accessibilityTraits = p.accessibilityTraits.map { traits in

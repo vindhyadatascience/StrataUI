@@ -225,6 +225,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isItalic: Bool?
         public var isMonospacedDigit: Bool?
         public var lineLimit: Int?
+        public var truncationMode: Text.TruncationMode?
+        /// On a sheet's content: the heights the sheet can have.
+        public var presentationDetents: Set<PresentationDetent>?
         public var lineSpacing: Double?
         /// `.tracking` / `.kerning`: extra space after each character, in points.
         public var tracking: Double?

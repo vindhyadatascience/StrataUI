@@ -102,6 +102,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -2610,6 +2612,10 @@ private fun TepRenderNode(
                     TepRenderNode(baseChild, store, bridge)
                 }
                 if (node.isPresented && sheetChild != null) {
+                    val detents = tepSheetDetents(sheetChild, store)
+                    val screenHeight = LocalConfiguration.current.screenHeightDp
+                    // Material keeps a full sheet below the status bar by itself.
+                    val heights = detents?.let { d -> d.detentHeights + d.detentFractions.map { it * screenHeight } }.orEmpty()
                     if (isWideWindow) {
                         Dialog(
                             onDismissRequest = { bridge.onClick(handle) },
@@ -2622,9 +2628,10 @@ private fun TepRenderNode(
                                 modifier = escMod
                                     .padding(24.dp)
                                     .widthIn(min = 360.dp, max = 560.dp)
-                                    .heightIn(max = 680.dp),
+                                    .heightIn(max = 680.dp)
+                                    .then(detents?.detentHeights?.maxOrNull()?.let { Modifier.height(it.dp) } ?: Modifier),
                             ) {
-                                Box(modifier = Modifier.padding(16.dp)) {
+                                Box(modifier = Modifier.testTag("tepui.sheet").padding(16.dp)) {
                                     CompositionLocalProvider(LocalTepInModal provides true) {
                                         TepRenderNode(sheetChild, store, bridge)
                                     }
@@ -2634,10 +2641,11 @@ private fun TepRenderNode(
                     } else {
                         ModalBottomSheet(
                             onDismissRequest = { bridge.onClick(handle) },
-                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = heights.size < 2),
                         ) {
                             val escMod = Modifier.tepImmediateEsc(handle, bridge)
-                            Box(modifier = escMod) {
+                            val heightMod = heights.maxOrNull()?.let { Modifier.fillMaxWidth().height(it.dp) } ?: Modifier
+                            Box(modifier = escMod.testTag("tepui.sheet").then(heightMod)) {
                                 CompositionLocalProvider(LocalTepInModal provides true) {
                                     TepRenderNode(sheetChild, store, bridge)
                                 }
@@ -5386,4 +5394,14 @@ private fun containsVerticalExpandingChild(handle: Long, store: TepStore, depth:
         }
         else -> false
     }
+}
+
+/** The node inside a sheet's content that says which heights the sheet can have. */
+private fun tepSheetDetents(handle: Long, store: TepStore, depth: Int = 0): TepWidgetNode? {
+    val node = store.nodes[handle] ?: return null
+    if (node.detentFractions.isNotEmpty() || node.detentHeights.isNotEmpty()) return node
+    if (depth > 8) return null
+    // What a sheet inside this one shows has heights of its own.
+    val inside = if (node.kind == "sheet" || node.kind == "popover") node.children.take(1) else node.children
+    return inside.firstNotNullOfOrNull { tepSheetDetents(it, store, depth + 1) }
 }

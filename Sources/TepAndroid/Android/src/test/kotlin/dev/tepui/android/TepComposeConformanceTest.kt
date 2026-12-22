@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.assert
@@ -1651,5 +1652,42 @@ class TepComposeConformanceTest {
         assertEquals(listOf("One", "Two"), combined)
         composeRule.onNodeWithContentDescription("Summary").assertExists()
         composeRule.onNodeWithText("Detail").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun sheetIsAsTallAsItsDetent() {
+        val bounds = sheetBounds(""""detentHeights": [180]""")
+        assertEquals(180f, (bounds.bottom - bounds.top).value, 1f)
+    }
+
+    @Test
+    fun sheetInALargeWindowIsAsTallAsItsDetent() {
+        val bounds = sheetBounds(""""detentHeights": [180]""")
+        assertEquals(180f, (bounds.bottom - bounds.top).value, 1f)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun sheetWithSeveralDetentsStartsHalfOpen() {
+        // The drag handle is above the content.
+        assertEquals(420f, sheetBounds(""""detentFractions": [0.5, 1.0]""").top.value, 40f)
+    }
+
+    private fun sheetBounds(detents: String): DpRect {
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true } },
+              { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } },
+              { "op": "create", "handle": 3, "widget": { "kind": "vStack" } },
+              { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Inside", $detents } },
+              { "op": "setChildren", "handle": 3, "children": [4] },
+              { "op": "setChildren", "handle": 1, "children": [2, 3] },
+              { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent { TepComposeHost(store = store, bridge = RecordingBridge()) }
+        composeRule.waitForIdle()
+        return composeRule.onNodeWithTag("tepui.sheet").getUnclippedBoundsInRoot()
     }
 }

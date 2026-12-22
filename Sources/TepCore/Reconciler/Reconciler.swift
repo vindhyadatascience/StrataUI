@@ -709,6 +709,8 @@ public struct ModifierContext {
     public var isItalic: Bool?
     public var isMonospacedDigit: Bool?
     public var lineLimit: Int?
+    public var truncationMode: Text.TruncationMode?
+    public var presentationDetents: Set<PresentationDetent>?
     public var lineSpacing: Double?
     public var tracking: Double?
     public var labelsHidden: Bool?
@@ -812,6 +814,8 @@ public struct ModifierContext {
         if let isItalic { properties.isItalic = isItalic }
         if let isMonospacedDigit { properties.isMonospacedDigit = isMonospacedDigit }
         if let lineLimit { properties.lineLimit = lineLimit }
+        if let truncationMode { properties.truncationMode = truncationMode }
+        if let presentationDetents { properties.presentationDetents = presentationDetents }
         if let lineSpacing { properties.lineSpacing = lineSpacing }
         if let tracking { properties.tracking = tracking }
         if let labelsHidden { properties.labelsHidden = labelsHidden }

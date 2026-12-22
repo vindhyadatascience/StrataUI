@@ -2113,6 +2113,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
         (tepui_accessible_is_heading(nativePointers[handle]) != 0, tepui_accessible_get_hidden(nativePointers[handle]) != 0)
     }
 
+    /// 0 when the start is cut, 1 the middle, 2 the end, -1 when nothing is.
+    public func liveTruncation(of handle: WidgetHandle) -> Int { Int(tepui_label_get_truncation(nativePointers[handle])) }
+
+    public func livePresentedDialogHeight(of handle: WidgetHandle) -> Int { Int(tepui_adw_dialog_get_height(presentedDialogs[handle])) }
+
     public func liveRowHidesSeparator(_ handle: WidgetHandle) -> Bool {
         tepui_list_row_is_separator_hidden(nativePointers[handle]) != 0
     }
@@ -3158,6 +3163,20 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// The largest `.height` detent set in a sheet's content, or the usual height.
+    private func sheetHeight(for content: WidgetHandle) -> Int32 {
+        func detents(in handle: WidgetHandle, depth: Int) -> Set<PresentationDetent>? {
+            guard depth < 9, let descriptor = liveWidgets[handle] else { return nil }
+            if let detents = descriptor.properties.presentationDetents { return detents }
+            // What a sheet inside this one shows has heights of its own.
+            let isPresenter = descriptor.kind == .sheet || descriptor.kind == .popover
+            return (childMap[handle] ?? []).prefix(isPresenter ? 1 : .max).lazy
+                .compactMap { detents(in: $0, depth: depth + 1) }.first
+        }
+        let heights = (detents(in: content, depth: 0) ?? []).compactMap(\.fixedHeight)
+        return heights.max().map { Int32(max(1, min($0, 10_000))) } ?? 560
+    }
+
     private func syncRowSeparators(in list: WidgetHandle) {
         let rows = childMap[list] ?? []
         for (index, row) in rows.enumerated() {
@@ -4168,7 +4187,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 title.withCString { tepui_adw_dialog_set_chrome_child(existing, $0, sheetPtr, hasOwnHeader ? 1 : 0) }
                 return
             }
-            guard let dialog = title.withCString({ tepui_adw_dialog_new($0, 520, 560) }) else { return }
+            guard let dialog = title.withCString({ tepui_adw_dialog_new($0, 520, sheetHeight(for: children[1])) }) else { return }
             title.withCString { tepui_adw_dialog_set_chrome_child(dialog, $0, sheetPtr, hasOwnHeader ? 1 : 0) }
             if let ctx = callbackContexts[handle] {
                 let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
@@ -4555,6 +4574,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_label_set_single_line_no_ellipsize(ptr)
             } else {
                 tepui_label_set_line_limit(ptr, Int32(props.lineLimit ?? 0))
+                if let mode = props.truncationMode {
+                    tepui_label_set_truncation(ptr, mode == .head ? 0 : mode == .middle ? 1 : 2)
+                }
             }
             if props.fixedSizeHorizontal == true || props.fixedSizeVertical == true {
                 tepui_label_set_fixed_size(
