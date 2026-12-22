@@ -5,6 +5,7 @@ Platform-neutral conformance cases using `TepControlsDemoView` (`Examples/TepNat
 | Case | SwiftUI source | Expectation | WinUI 3 | GTK4 (Linux) | Android |
 | --- | --- | --- | --- | --- | --- |
 | `controls.slider` | `Slider(value: $level, in: 0...100)` | Native range slider renders with valid bounds and reflects the bound value. | harness `controls` (`Slider`) | harness `controls` (`GtkScale`) | harness `controls` (`Slider`) |
+| `controls.progress-frame` | `ProgressView().frame(height: 90)`, `.frame(minHeight: 90)` | The spinner keeps its size and shape in the middle of the frame. | harness `controls` | not checked | not checked |
 | `controls.stepper` | `Stepper("Step: \\(stepCount)", value: ...)` | Native stepper renders label and increment/decrement controls. | harness `controls` (`NumberBox` / buttons) | harness `controls` (`GtkSpinButton`) | harness `controls` (`Stepper` row) |
 | `controls.progress-styles` | `ProgressView(value: 0.65).progressViewStyle(.linear)` & `ProgressView().progressViewStyle(.circular)` | Linear style renders a horizontal bar; circular style renders an indeterminate spinner/ring. | harness `controls` (`ProgressBar` + `ProgressRing`) | harness `controls` (`GtkProgressBar` + `GtkSpinner`) | harness `controls` (`LinearProgressIndicator` + `CircularProgressIndicator`) |
 | `controls.gauge` | `Gauge(value: 0.72, in: 0...1) { Text("Load") }` | Native progress/gauge bar displays normalized value. | harness `controls` (`ProgressBar`) | harness `controls` (`GtkLevelBar`) | harness `controls` (`LinearProgressIndicator`) |

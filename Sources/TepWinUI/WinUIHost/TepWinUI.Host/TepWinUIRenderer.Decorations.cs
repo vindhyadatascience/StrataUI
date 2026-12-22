@@ -46,7 +46,11 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private static bool WantsFrameWrapper(TepWinUIWidgetNode node, UIElement content) =>
         (node.Width is not null || node.Height is not null) &&
-        content is TextBlock or RichTextBlock or Image or IconElement;
+        content is TextBlock or RichTextBlock or Image or IconElement ||
+        content is ProgressRing && (IsRoomy(node.Width) || IsRoomy(node.Height) || IsRoomy(node.MinWidth) || IsRoomy(node.MinHeight));
+
+    /// <summary>More than a spinner's own size: it sits in such a frame rather than stretching to it.</summary>
+    private static bool IsRoomy(double? size) => size > 32;
 
     private static bool WantsDecoration(TepWinUIWidgetNode node) =>
         node.BackgroundHex is not null || (node.BorderHex is not null && node.BorderWidth is > 0);

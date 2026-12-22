@@ -1718,6 +1718,12 @@ public struct TepControlsDemoView: View {
                     ProgressView(value: 0.65)
                         .progressViewStyle(.linear)
                     ProgressView()
+                    ProgressView()
+                        .frame(height: 90)
+                        .accessibilityLabel("Tall spinner")
+                    ProgressView()
+                        .frame(minHeight: 90)
+                        .accessibilityLabel("Roomy spinner")
                         .progressViewStyle(.circular)
                 }
 

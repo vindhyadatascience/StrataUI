@@ -1549,6 +1549,14 @@ public static class Scenarios
         ctx.Expect(ctx.Find<Slider>(_ => true) is not null, "controls.slider: expected native Slider");
         ctx.Expect(ctx.Find<ProgressBar>(_ => true) is not null, "controls.progress-linear: expected ProgressBar");
         ctx.Expect(ctx.Find<ProgressRing>(_ => true) is not null, "controls.progress-circular: expected ProgressRing");
+        // controls.progress-frame: spinners in a tall frame and in one with a minimum height stay round, in its middle.
+        foreach (var name in new[] { "Tall spinner", "Roomy spinner" })
+        {
+            var ring = ctx.Find<ProgressRing>(r => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(r) == name);
+            var frame = ring is null ? null : VisualTreeHelper.GetParent(ring) as FrameworkElement;
+            ctx.Expect(ring is { ActualWidth: > 0 } && Math.Abs(ring.ActualWidth - ring.ActualHeight) < 1 && frame is not null && Math.Abs(frame.ActualHeight - 90) < 1,
+                $"controls.progress-frame: '{name}' should be round in a frame 90 high (was {ring?.ActualWidth:F0}x{ring?.ActualHeight:F0} in {frame?.ActualHeight:F0})");
+        }
         var linkButton = ctx.Find<HyperlinkButton>(_ => true);
         ctx.Expect(linkButton is not null, "controls.link: expected HyperlinkButton");
         if (linkButton is not null && VisualTreeDump.Walk(linkButton).OfType<TextBlock>().FirstOrDefault() is { } linkText)
