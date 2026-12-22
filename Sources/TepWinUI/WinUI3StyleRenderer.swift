@@ -65,7 +65,8 @@ public enum WinUI3StyleRenderer {
     }
 
     /// A color for the wire: `theme:<ResourceKey>` for styles that follow the light/dark theme
-    /// (the host resolves the Fluent brush), otherwise `#AARRGGBB`.
+    /// (the host resolves the Fluent brush), `#AARRGGBB|#AARRGGBB` (light, dark) for the named
+    /// system colors, otherwise `#AARRGGBB`.
     public static func fluentColorSpec(_ color: ColorValue) -> String {
         if let key = fluentThemeBrushKey(color.semantic) {
             // `.secondary.opacity(0.1)` and the like: the theme brush carries the style's own
@@ -74,7 +75,35 @@ public enum WinUI3StyleRenderer {
             let keep = base > 0 ? min(1, max(0, color.opacity / base)) : 1
             return keep >= 0.9995 ? "theme:" + key : "theme:" + key + String(format: "@%.4f", keep)
         }
+        if let dark = darkSystemColor(color) {
+            return fluentColorHex(color) + "|" + fluentColorHex(dark)
+        }
         return fluentColorHex(color)
+    }
+
+    /// `.blue`, `.purple` and the other named colors are brighter in Dark Mode, as in SwiftUI,
+    /// where the light ones would sink into the background. Nil for any other color.
+    static func darkSystemColor(_ color: ColorValue) -> ColorValue? {
+        let light: ColorValue
+        let dark: (red: Double, green: Double, blue: Double)
+        switch color.semantic {
+        case .red: (light, dark) = (.red, (255, 69, 58))
+        case .green: (light, dark) = (.green, (48, 209, 88))
+        case .blue: (light, dark) = (.blue, (10, 132, 255))
+        case .orange: (light, dark) = (.orange, (255, 159, 10))
+        case .yellow: (light, dark) = (.yellow, (255, 214, 10))
+        case .purple: (light, dark) = (.purple, (191, 90, 242))
+        case .teal: (light, dark) = (.teal, (64, 200, 224))
+        case .indigo: (light, dark) = (.indigo, (94, 92, 230))
+        case .mint: (light, dark) = (.mint, (99, 230, 226))
+        case .cyan: (light, dark) = (.cyan, (100, 210, 255))
+        case .pink: (light, dark) = (.pink, (255, 55, 95))
+        case .brown: (light, dark) = (.brown, (172, 142, 104))
+        default: return nil
+        }
+        // A color that kept the name but was given other components stands for itself.
+        guard (color.red, color.green, color.blue) == (light.red, light.green, light.blue) else { return nil }
+        return .rgba(red: dark.red / 255, green: dark.green / 255, blue: dark.blue / 255, opacity: color.opacity)
     }
 
     /// The opacity a theme-dependent style has before any `.opacity(_:)`: the theme brush

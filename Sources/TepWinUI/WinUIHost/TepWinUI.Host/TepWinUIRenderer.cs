@@ -281,6 +281,7 @@ public sealed partial class TepWinUIRenderer
         SyncGridsAndTables();
         SyncPresentations();
         SyncAccessibilityHidden();
+        SyncButtonNames();
         SyncCommandMenus();
         SyncBadges();
         SyncLazyRowsAfterLayout();
@@ -1924,6 +1925,8 @@ public sealed partial class TepWinUIRenderer
             }
             return false;
         }
+        // "light|dark": a named color that is brighter in Dark Mode.
+        if (hex?.IndexOf('|') is int bar and > 0) hex = IsDarkTheme ? hex[(bar + 1)..] : hex[..bar];
         if (string.IsNullOrEmpty(hex) || hex.Length != 9 || hex[0] != '#')
         {
             return false;

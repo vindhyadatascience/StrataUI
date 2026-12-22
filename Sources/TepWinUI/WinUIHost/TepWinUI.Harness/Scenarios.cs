@@ -562,6 +562,17 @@ public static class Scenarios
                     $"theme.backgrounds: .background should be {(dark ? "dark" : "light")} (luma {Luma(bg):F2})");
             }
         }
+        // theme.named-colors: .blue and the like are the brighter system colors in Dark Mode.
+        void NamedColors(bool isDark)
+        {
+            var text = ColorOf(ctx.TextBlockWith("Blue text")?.Foreground);
+            var swatch = ColorOf(ctx.TepElements().OfType<Border>().FirstOrDefault(b => b.Width == 150)?.Background);
+            var blue = isDark ? Windows.UI.Color.FromArgb(255, 10, 132, 255) : Windows.UI.Color.FromArgb(255, 26, 115, 242);
+            var purple = isDark ? Windows.UI.Color.FromArgb(128, 191, 90, 242) : Windows.UI.Color.FromArgb(128, 153, 77, 217);
+            ctx.Expect(text == blue, $"theme.named-colors: .blue text should be {blue} in {(isDark ? "dark" : "light")} (was {text})");
+            ctx.Expect(swatch == purple, $"theme.named-colors: a .purple.opacity(0.5) fill should be {purple} in {(isDark ? "dark" : "light")} (was {swatch})");
+        }
+        NamedColors(dark);
         await ctx.CaptureAsync("theme");
 
         // theme.switch (strata-637.18): flipping the window between light and dark re-resolves
@@ -575,6 +586,7 @@ public static class Scenarios
         await Task.Delay(500);
         var nowDark = !dark;
         ctx.Expect(ctx.Root.ActualTheme == (nowDark ? ElementTheme.Dark : ElementTheme.Light), "theme.switch: the content should switch theme");
+        NamedColors(nowDark);
         var flipped = ctx.TepElements().OfType<Border>().Where(b => b.Width == 160).ToList();
         var after = (text: LumaOf(ctx.TextBlockWith("Secondary text")?.Foreground),
             bg: flipped.Count >= 4 ? LumaOf(flipped[0].Background) : null,
@@ -836,6 +848,16 @@ public static class Scenarios
         await Task.Delay(300);
         ctx.Expect(Peer(ctx.TextBlockWith("Volume"))?.GetItemStatus() == "60 percent",
             "a11y.value: the value should update with state (60 percent)");
+
+        // a11y.button-name: a button whose label is views is named by their text, and the name follows state.
+        string[] Names() => ctx.TepElements().OfType<Control>().Where(c => c is Button or DropDownButton).Select(c => Peer(c)?.GetName() ?? "").ToArray();
+        var names = Names();
+        ctx.Expect(names.Contains("Report, 60 pages"), $"a11y.button-name: an icon and two texts should read 'Report, 60 pages' (names: {string.Join(" | ", names)})");
+        ctx.Expect(names.Contains("Remove report") && !names.Contains("X mark"), "a11y.button-name: an .accessibilityLabel should win over the label's text");
+        ctx.Expect(names.Contains("Sort"), $"a11y.button-name: a menu should be named by its label, not its items (names: {string.Join(" | ", names)})");
+        await ctx.InvokeButtonAsync("Louder");
+        await Task.Delay(300);
+        ctx.Expect(Names().Contains("Report, 70 pages"), "a11y.button-name: the name should follow the label's text");
 
         // a11y.hidden: hidden views and everything inside them are not exposed; others are.
         var star = ctx.TepElements().OfType<FontIcon>().FirstOrDefault();
@@ -1549,6 +1571,14 @@ public static class Scenarios
         ctx.Expect(ctx.Find<Slider>(_ => true) is not null, "controls.slider: expected native Slider");
         ctx.Expect(ctx.Find<ProgressBar>(_ => true) is not null, "controls.progress-linear: expected ProgressBar");
         ctx.Expect(ctx.Find<ProgressRing>(_ => true) is not null, "controls.progress-circular: expected ProgressRing");
+        // controls.progress-frame: spinners in a tall frame and in one with a minimum height stay round, in its middle.
+        foreach (var name in new[] { "Tall spinner", "Roomy spinner" })
+        {
+            var ring = ctx.Find<ProgressRing>(r => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(r) == name);
+            var frame = ring is null ? null : VisualTreeHelper.GetParent(ring) as FrameworkElement;
+            ctx.Expect(ring is { ActualWidth: > 0 } && Math.Abs(ring.ActualWidth - ring.ActualHeight) < 1 && frame is not null && Math.Abs(frame.ActualHeight - 90) < 1,
+                $"controls.progress-frame: '{name}' should be round in a frame 90 high (was {ring?.ActualWidth:F0}x{ring?.ActualHeight:F0} in {frame?.ActualHeight:F0})");
+        }
         var linkButton = ctx.Find<HyperlinkButton>(_ => true);
         ctx.Expect(linkButton is not null, "controls.link: expected HyperlinkButton");
         if (linkButton is not null && VisualTreeDump.Walk(linkButton).OfType<TextBlock>().FirstOrDefault() is { } linkText)

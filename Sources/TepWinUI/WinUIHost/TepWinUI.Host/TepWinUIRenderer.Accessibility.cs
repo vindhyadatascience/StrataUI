@@ -63,6 +63,46 @@ public sealed partial class TepWinUIRenderer
         }
     }
 
+    // The names SyncButtonNames gave, to tell them from an app's own.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, string> _spokenNames = new();
+
+    /// <summary>
+    /// UI Automation names a button by its content only when that is a string. One whose label is
+    /// built from views (an icon and a text, a card, a row) is named by the texts in it, as
+    /// SwiftUI does, unless it has an .accessibilityLabel.
+    /// </summary>
+    private void SyncButtonNames()
+    {
+        foreach (var node in _store.Nodes.Values)
+        {
+            if (node.Kind is not ("button" or "navigationLink" or "menu") || node.SafeChildren.Count == 0) continue;
+            if (!TryGetContentElement(node.Handle, out var element) || element is not (Button or DropDownButton)) continue;
+            var current = AutomationProperties.GetName(element);
+            var isOurs = _spokenNames.TryGetValue(element, out var given) && given == current;
+            if (current.Length > 0 && !isOurs) continue;
+            var words = new List<string>();
+            if (node.Kind != "menu") foreach (var child in node.SafeChildren) CollectSpokenText(child, words, depth: 0);
+            else if (string.IsNullOrEmpty(node.Title) && node.SafeChildren.Count >= 2) CollectSpokenText(node.SafeChildren[^1], words, depth: 0); // its label; the rest are its items
+            var name = string.Join(", ", words);
+            if (name == current) continue;
+            if (name.Length == 0) element.ClearValue(AutomationProperties.NameProperty);
+            else AutomationProperties.SetName(element, name);
+            _spokenNames.AddOrUpdate(element, name);
+        }
+    }
+
+    private void CollectSpokenText(ulong handle, List<string> words, int depth)
+    {
+        if (depth > 64 || !_store.Nodes.TryGetValue(handle, out var node) || node.AccessibilityHidden || node.Opacity <= 0) return;
+        if (!string.IsNullOrEmpty(node.AutomationName))
+        {
+            words.Add(node.AutomationName); // an .accessibilityLabel stands for the view and what is in it
+            return;
+        }
+        if (node.Kind == "text" && !string.IsNullOrWhiteSpace(node.Text)) words.Add(node.Text);
+        foreach (var child in node.SafeChildren) CollectSpokenText(child, words, depth + 1);
+    }
+
     private void CollectHidden(ulong handle, bool inherited, HashSet<UIElement> hidden, int depth)
     {
         if (depth > 256 || !_store.Nodes.TryGetValue(handle, out var node)) return;

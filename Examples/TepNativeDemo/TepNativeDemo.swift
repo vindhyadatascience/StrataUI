@@ -884,6 +884,8 @@ public struct TepThemeDemoView: View {
             Text("Primary text")
             Text("Secondary text").foregroundStyle(.secondary)
             Text("Tertiary text").foregroundStyle(.tertiary)
+            Text("Blue text").foregroundStyle(.blue)
+            Rectangle().fill(Color.purple.opacity(0.5)).frame(width: 150, height: 12)
             RoundedRectangle(cornerRadius: 8).fill(.background).frame(width: 160, height: 24)
             RoundedRectangle(cornerRadius: 8).fill(.background.secondary).frame(width: 160, height: 24)
             RoundedRectangle(cornerRadius: 8).fill(.thinMaterial).frame(width: 160, height: 24)
@@ -1138,6 +1140,26 @@ public struct TepAccessibilityDemoView: View {
             Text("Volume")
                 .accessibilityValue("\(volume) percent")
             Button("Louder") { volume += 10 }
+            HStack(spacing: 8) {
+                Button {} label: {
+                    HStack {
+                        Image(systemName: "doc")
+                        VStack(alignment: .leading) {
+                            Text("Report")
+                            Text("\(volume) pages")
+                            Text("decorative").accessibilityHidden(true)
+                        }
+                    }
+                }
+                Button {} label: { HStack { Text("X mark") } }
+                    .accessibilityLabel("Remove report")
+                Menu {
+                    Button("Newest") {}
+                    Button("Oldest") {}
+                } label: {
+                    HStack { Text("Sort") }
+                }
+            }
             Image(systemName: "star")
                 .accessibilityHidden(true)
             VStack(alignment: .leading) {
@@ -1718,6 +1740,12 @@ public struct TepControlsDemoView: View {
                     ProgressView(value: 0.65)
                         .progressViewStyle(.linear)
                     ProgressView()
+                    ProgressView()
+                        .frame(height: 90)
+                        .accessibilityLabel("Tall spinner")
+                    ProgressView()
+                        .frame(minHeight: 90)
+                        .accessibilityLabel("Roomy spinner")
                         .progressViewStyle(.circular)
                 }
 

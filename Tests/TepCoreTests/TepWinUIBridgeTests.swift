@@ -29,7 +29,11 @@ struct TepWinUIBridgeTests {
         #expect(WinUI3StyleRenderer.fluentColorSpec(.secondary) == "theme:TextFillColorSecondaryBrush")
         #expect(WinUI3StyleRenderer.fluentColorSpec(BackgroundStyle().resolvedColorValue!) == "theme:SolidBackgroundFillColorTertiaryBrush")
         #expect(WinUI3StyleRenderer.fluentColorSpec(Material.thinMaterial.resolvedColorValue!) == "theme:AcrylicInAppFillColorDefaultBrush")
-        #expect(WinUI3StyleRenderer.fluentColorSpec(.red) == WinUI3StyleRenderer.fluentColorHex(.red))
+        // Named colors carry their Dark Mode form too, with the same opacity; others are fixed.
+        #expect(WinUI3StyleRenderer.fluentColorSpec(.red) == WinUI3StyleRenderer.fluentColorHex(.red) + "|#FFFF453A")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(Color.blue.opacity(0.5).value) == "#801A73F2|#800A84FF")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(ColorValue(semantic: .blue, red: 1)) == "#FFFF0000")
+        #expect(WinUI3StyleRenderer.fluentColorSpec(.white) == "#FFFFFFFF")
         // A theme style made translucent keeps that fraction of the theme brush.
         #expect(WinUI3StyleRenderer.fluentColorSpec(Color.secondary.opacity(0.1).value) == "theme:TextFillColorSecondaryBrush@0.1000")
     // Text styles take the Fluent desktop ramp on Windows; explicit sizes are kept.

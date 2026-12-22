@@ -9,6 +9,7 @@ right in both Light and Dark Mode; run it in each.
 | `theme.backgrounds` | `.background` and `.background.secondary` fills match the theme's window and grouped-content backgrounds (dark in Dark Mode). | harness `theme` (SolidBackgroundFillColorBase/Secondary) | harness `theme` (`@window_bg_color` / `@view_bg_color`) | verified on device (surface / surfaceVariant) |
 | `theme.material` | `.thinMaterial` (any material) is a translucent fill of the theme, not light grey in Dark Mode. | harness `theme` (AcrylicInAppFillColorDefault) | harness `theme` (`alpha(@headerbar_bg_color, …)`) | verified on device (surfaceContainer translucent) |
 | `theme.separator` | `.separator` is the theme's divider color. | harness `theme` (DividerStrokeColorDefault) | harness `theme` (`@borders` + `GtkSeparator`) | verified on device (outlineVariant) |
+| `theme.named-colors` | `.blue`, `.purple.opacity(0.5)` and the other named colors are the brighter system colors in Dark Mode. | harness `theme` | not checked | not checked |
 | `theme.switch` | Switching between light and dark while the app runs recolors secondary text, backgrounds, materials, separators and `Divider` to the new theme. | harness `theme` (flips the window's theme) | harness `theme` (`AdwStyleManager` light/dark) | verified on device (`cmd uimode night yes/no` live recolor) |
 
 Entry points: `tepui_demo_create_winui_theme_session`, `tepui_demo_create_android_theme_session`.
