@@ -1709,9 +1709,45 @@ public static class Scenarios
         {
             await ctx.InvokePopupButtonAsync("Add 10");
             ctx.ExpectText("Taps: 11");
-            ctx.Expect(!VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Any(p => p.IsOpen && p.Child is FlyoutPresenter),
+            ctx.Expect(!VisualTreeHelper.GetOpenPopupsForXamlRoot(ctx.Root.XamlRoot).Any(p => p.IsOpen && p.Child is FlyoutPresenter or MenuFlyoutPresenter),
                 "menu flyout should close after choosing an item");
         }
+
+        // menu.native: a Menu is the platform's own menu, not a box of buttons.
+        var actions = ctx.Find<DropDownButton>(b => VisualTreeDump.TextOf(b) == "Actions")!;
+        if (actions.Flyout is MenuFlyout menu)
+        {
+            string Describe(MenuFlyoutItemBase i) => i switch
+            {
+                RadioMenuFlyoutItem r => $"({(r.IsChecked ? "x" : " ")}) {r.Text}",
+                ToggleMenuFlyoutItem t => $"[{(t.IsChecked ? "x" : " ")}] {t.Text}",
+                MenuFlyoutSubItem s => $"{(s.Icon is null ? "" : "*")}{s.Text} > {string.Join(", ", s.Items.Select(Describe))}",
+                MenuFlyoutItem m => $"{(m.Icon is null ? "" : "*")}{m.Text}{(m.IsEnabled ? "" : " (off)")}",
+                _ => "-",
+            };
+            var items = string.Join(" | ", menu.Items.Select(Describe));
+            const string wanted = "Add 10 | Reset | - | Options (off) | *Starred | [ ] Flag | Size > ( ) Small, (x) Large | *More > Inner | - | Erase | Ask first";
+            ctx.Expect(items == wanted, $"menu.native: expected '{wanted}', got '{items}'");
+
+            // menu.items: choosing an item acts, and the menu follows the state.
+            if (await ctx.ExpandAsync("Actions")) await ctx.InvokePopupButtonAsync("Starred");
+            ctx.ExpectText("Taps: 12");
+            var flag = menu.Items.OfType<ToggleMenuFlyoutItem>().First();
+            if (await ctx.ExpandAsync("Actions") && Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(flag)?
+                    .GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Toggle) is Microsoft.UI.Xaml.Automation.Provider.IToggleProvider toggler) toggler.Toggle();
+            await Task.Delay(300);
+            ctx.Expect(menu.Items.OfType<ToggleMenuFlyoutItem>().FirstOrDefault()?.IsChecked == true, "menu.items: the toggle's item should be checked");
+            menu.Hide();
+
+            // menu.alert: an alert on a menu item shows after the menu has closed.
+            if (await ctx.ExpandAsync("Actions")) await ctx.InvokePopupButtonAsync("Ask first");
+            await Task.Delay(400);
+            await ctx.InvokePopupButtonAsync("Yes");
+            ctx.ExpectText("Taps: 17");
+        }
+        else ctx.Expect(false, $"menu.native: a Menu should open a MenuFlyout (was {actions.Flyout?.GetType().Name})");
+        var contextMenu = VisualTreeDump.Walk(ctx.Root).OfType<FrameworkElement>().Select(e => e.ContextFlyout).FirstOrDefault(f => f is not null and not TextCommandBarFlyout);
+        ctx.Expect(contextMenu is MenuFlyout { Items: [MenuFlyoutItem { Text: "From context" }] }, $"menu.context: a .contextMenu should be a MenuFlyout (was {contextMenu?.GetType().Name})");
     }
 
     /// <summary>TepControlsDemoView: Slider, Stepper, ProgressView styles, Gauge, DatePicker, ColorPicker, TextEditor, Link, GroupBox, DisclosureGroup, disabled, help.</summary>

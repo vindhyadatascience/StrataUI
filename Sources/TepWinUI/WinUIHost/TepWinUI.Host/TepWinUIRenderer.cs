@@ -157,7 +157,9 @@ public sealed partial class TepWinUIRenderer
                 break;
 
             case Grid contextHost when parentNode.Kind is "contextMenu" or "swipeActions":
-                SetContextMenuChildren(contextHost, childElements);
+                ReleaseMenuViews(contextHost);
+                SyncPanelChildren(contextHost, childElements.Take(1).ToList());
+                _changedMenus.Add(parentNode.Handle); // SyncMenus
                 break;
 
             case Panel panel:
@@ -223,33 +225,9 @@ public sealed partial class TepWinUIRenderer
             case DropDownButton menuBtn:
             {
                 var hasCustomLabel = string.IsNullOrEmpty(parentNode.Title) && childElements.Count >= 2;
-                var itemCount = hasCustomLabel ? childElements.Count - 1 : childElements.Count;
-                if (hasCustomLabel)
-                {
-                    menuBtn.Content = childElements[^1];
-                }
-                // The previous update's items stay owned by its flyout's panel even while the flyout
-                // is closed (their Parent reads null there), and WinUI refuses to add an owned
-                // element elsewhere: empty the old panel before reusing its items.
-                if (menuBtn.Flyout is Flyout { Content: Panel previousItems })
-                {
-                    previousItems.Children.Clear();
-                }
-                if (itemCount > 0)
-                {
-                    var itemsPanel = new StackPanel { Orientation = Orientation.Vertical, Spacing = 4 };
-                    for (var i = 0; i < itemCount; i++)
-                    {
-                        itemsPanel.Children.Add(childElements[i]);
-                        // Choosing a menu item closes the menu, as in SwiftUI.
-                        foreach (var button in EnumerateButtons(childElements[i]))
-                        {
-                            button.Click -= HideMenuOnClick;
-                            button.Click += HideMenuOnClick;
-                        }
-                    }
-                    menuBtn.Flyout = new Flyout { Content = itemsPanel };
-                }
+                ReleaseMenuViews(menuBtn);
+                if (hasCustomLabel) menuBtn.Content = childElements[^1];
+                _changedMenus.Add(parentNode.Handle); // SyncMenus
                 break;
             }
 
@@ -283,6 +261,7 @@ public sealed partial class TepWinUIRenderer
         SyncPresentations();
         SyncAccessibilityHidden();
         SyncButtonNames();
+        SyncMenus();
         SyncCommandMenus();
         SyncBadges();
         SyncLazyRowsAfterLayout();
@@ -371,36 +350,6 @@ public sealed partial class TepWinUIRenderer
         label.Visibility = label.Children.Count > 1 || label.Children[0].Visibility == Visibility.Visible
             ? Visibility.Visible
             : Visibility.Collapsed;
-
-    private void SetContextMenuChildren(Grid host, IReadOnlyList<UIElement> childElements)
-    {
-        // A closed flyout still owns the previous items; free them before reusing any.
-        if (host.ContextFlyout is Flyout { Content: Panel previousItems }) previousItems.Children.Clear();
-        SyncPanelChildren(host, childElements.Take(1).ToList());
-        if (childElements.Count < 2)
-        {
-            host.ContextFlyout = null;
-            return;
-        }
-        var items = new StackPanel { Orientation = Orientation.Vertical, Spacing = 2, MinWidth = 160 };
-        foreach (var item in childElements.Skip(1))
-        {
-            DetachFromParent(item);
-            if (item is FrameworkElement fe) fe.HorizontalAlignment = HorizontalAlignment.Stretch;
-            items.Children.Add(item);
-            foreach (var button in EnumerateButtons(item))
-            {
-                if (button is Button menuButton)
-                {
-                    menuButton.HorizontalContentAlignment = HorizontalAlignment.Left;
-                    menuButton.HorizontalAlignment = HorizontalAlignment.Stretch;
-                }
-                button.Click -= HideMenuOnClick;
-                button.Click += HideMenuOnClick;
-            }
-        }
-        host.ContextFlyout = new Flyout { Content = items };
-    }
 
     private static void HideMenuOnClick(object sender, RoutedEventArgs e)
     {

@@ -70,6 +70,9 @@ public func tepui_demo_create_android_session() -> UInt64 {
 public struct TepLayoutDemoView: View {
     @State private var taps = 0
     @State private var name = ""
+    @State private var menuFlag = false
+    @State private var menuSize = 1
+    @State private var asking = false
 
     public init() {}
 
@@ -93,7 +96,25 @@ public struct TepLayoutDemoView: View {
             Menu("Actions") {
                 Button("Add 10") { taps += 10 }
                 Button("Reset") { taps = 0 }
+                Section("Options") {
+                    Button { taps += 1 } label: { Label("Starred", systemImage: "star") }
+                    Toggle("Flag", isOn: $menuFlag)
+                    Picker("Size", selection: $menuSize) {
+                        Text("Small").tag(0)
+                        Text("Large").tag(1)
+                    }
+                    Menu {
+                        Button("Inner") { taps += 100 }
+                    } label: {
+                        Label("More", systemImage: "gearshape")
+                    }
+                }
+                Divider()
+                Button("Erase", role: .destructive) {}.disabled(taps == 0)
+                Button("Ask first") { asking = true }
+                    .alert("Sure?", isPresented: $asking) { Button("Yes") { taps += 5 } }
             }
+            .contextMenu { Button("From context") { taps += 1000 } }
             VStack(alignment: .leading, spacing: 0) {
                 // layout.frame.stack-position
                 Color.gray.frame(height: 1)

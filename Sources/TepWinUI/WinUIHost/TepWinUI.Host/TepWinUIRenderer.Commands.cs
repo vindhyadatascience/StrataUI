@@ -131,7 +131,9 @@ public sealed partial class TepWinUIRenderer
                 if (!_store.Nodes.TryGetValue(h, out var n)) continue;
                 sb.Append(h).Append(':').Append(n.Kind).Append(':').Append(MenuItemTitle(n)).Append(':')
                   .Append(n.IsOn).Append(':').Append(n.IsDisabled).Append(':').Append(n.AcceleratorKey)
-                  .Append(':').Append(string.Join('+', n.AcceleratorModifiers ?? Array.Empty<string>())).Append('[');
+                  .Append(':').Append(string.Join('+', n.AcceleratorModifiers ?? Array.Empty<string>()))
+                  .Append(':').Append(n.FluentIcon).Append(n.FluentGlyph).Append(':').Append(n.ButtonRole).Append(':').Append(n.AutomationName)
+                  .Append(':').Append(n.SelectedIndex).Append(':').AppendJoin('\u001f', n.Options ?? Array.Empty<string>()).Append('[');
                 Walk(n.SafeChildren, depth + 1);
                 sb.Append(']');
             }
@@ -156,6 +158,15 @@ public sealed partial class TepWinUIRenderer
         return string.Empty;
     }
 
+    /// <summary>A menu's own items, and its label when that is a view (the last child).</summary>
+    private static (IEnumerable<ulong> Items, ulong? Label) MenuParts(TepWinUIWidgetNode menu)
+    {
+        var children = menu.SafeChildren;
+        return menu.CommandMenuRole is null && string.IsNullOrEmpty(menu.Title) && children.Count >= 2
+            ? (children.Take(children.Count - 1), children[^1])
+            : (children, null);
+    }
+
     private void AddMenuItems(IList<MenuFlyoutItemBase> items, IEnumerable<ulong> handles, int depth)
     {
         if (depth > 16) return;
@@ -163,48 +174,215 @@ public sealed partial class TepWinUIRenderer
         {
             if (!_store.Nodes.TryGetValue(handle, out var node)) continue;
             var h = handle;
+            // A section is set apart by lines: one before it, and one before whatever follows it.
+            if (items.Count > 0 && items[^1] is not MenuFlyoutSeparator && (node.Kind == "section" || _endsSection.TryGetValue(items[^1], out _)) && node.Kind != "divider")
+            {
+                items.Add(new MenuFlyoutSeparator());
+            }
             switch (node.Kind)
             {
                 case "button":
                 case "navigationLink":
+                case "link":
                 {
-                    var item = new MenuFlyoutItem { Text = MenuItemTitle(node), IsEnabled = !node.IsDisabled };
-                    item.Click += (_, _) => _events.SendClick(h);
+                    var item = new MenuFlyoutItem { Text = MenuItemTitle(node), IsEnabled = !node.IsDisabled, Icon = MenuItemIcon(node, 0) };
+                    if (node.Kind == "link") item.Click += (_, _) => { if (Uri.TryCreate(node.UrlString, UriKind.Absolute, out var uri)) _ = Windows.System.Launcher.LaunchUriAsync(uri); };
+                    else item.Click += (_, _) => _events.SendClick(h);
                     ApplyKeyboardAccelerator(item, node.AcceleratorKey, node.AcceleratorModifiers);
-                    if (!string.IsNullOrEmpty(node.FluentGlyph) || !string.IsNullOrEmpty(node.FluentIcon))
-                    {
-                        var icon = new FontIcon();
-                        SetSymbol(icon, node.FluentIcon, node.FluentGlyph);
-                        item.Icon = icon;
-                    }
-                    items.Add(item);
+                    if (node.ButtonRole == "destructive" && item.IsEnabled) item.Foreground = ThemeBrush("SystemFillColorCriticalBrush");
+                    AddMenuItem(items, item, node);
                     break;
                 }
                 case "toggle":
                 {
-                    var item = new ToggleMenuFlyoutItem { Text = node.Title ?? string.Empty, IsChecked = node.IsOn, IsEnabled = !node.IsDisabled };
+                    var item = new ToggleMenuFlyoutItem { Text = MenuItemTitle(node), IsChecked = node.IsOn, IsEnabled = !node.IsDisabled, Icon = MenuItemIcon(node, 0) };
                     item.Click += (_, _) => _events.SendBoolChanged(h, item.IsChecked);
                     ApplyKeyboardAccelerator(item, node.AcceleratorKey, node.AcceleratorModifiers);
-                    items.Add(item);
+                    AddMenuItem(items, item, node);
+                    break;
+                }
+                case "picker":
+                {
+                    var target = items;
+                    if (node.PickerStyle != "inline" && !string.IsNullOrEmpty(node.Title))
+                    {
+                        var choices = new MenuFlyoutSubItem { Text = node.Title, IsEnabled = !node.IsDisabled };
+                        AddMenuItem(items, choices, node);
+                        target = choices.Items;
+                    }
+                    for (var i = 0; i < (node.Options?.Count ?? 0); i++)
+                    {
+                        var index = i;
+                        var choice = new RadioMenuFlyoutItem { Text = node.Options![i], GroupName = $"picker{h}", IsChecked = i == node.SelectedIndex, IsEnabled = !node.IsDisabled };
+                        choice.Click += (_, _) => _events.SendSelectionChanged(h, index);
+                        target.Add(choice);
+                    }
                     break;
                 }
                 case "divider":
-                    items.Add(new MenuFlyoutSeparator());
+                    if (items.Count > 0 && items[^1] is not MenuFlyoutSeparator) items.Add(new MenuFlyoutSeparator());
                     break;
                 case "menu":
                 {
-                    var sub = new MenuFlyoutSubItem { Text = MenuItemTitle(node) };
-                    AddMenuItems(sub.Items, node.SafeChildren, depth + 1);
-                    items.Add(sub);
+                    var (inside, label) = MenuParts(node);
+                    var labelNode = label is { } l && _store.Nodes.TryGetValue(l, out var found) ? found : null;
+                    var sub = new MenuFlyoutSubItem
+                    {
+                        Text = labelNode is null ? MenuItemTitle(node) : labelNode.Kind == "text" ? labelNode.Text ?? string.Empty : MenuItemTitle(labelNode),
+                        Icon = MenuItemIcon(labelNode ?? node, 0),
+                        IsEnabled = !node.IsDisabled,
+                    };
+                    AddMenuItems(sub.Items, inside, depth + 1);
+                    AddMenuItem(items, sub, node);
                     break;
                 }
                 case "text":
                     items.Add(new MenuFlyoutItem { Text = node.Text ?? string.Empty, IsEnabled = false });
                     break;
+                case "section":
+                {
+                    if (!string.IsNullOrEmpty(node.Title)) items.Add(new MenuFlyoutItem { Text = node.Title, IsEnabled = false });
+                    var before = items.Count;
+                    AddMenuItems(items, node.SafeChildren, depth + 1);
+                    if (items.Count > before) _endsSection.AddOrUpdate(items[^1], this);
+                    break;
+                }
+                case var kind when IsPresentationKind(kind):
+                    // The view it is attached to; what it presents shows over the menu's owner.
+                    if (_menuBeingFilled is { } owner) _menuPresenters[h] = owner;
+                    AddMenuItems(items, node.SafeChildren.Take(1), depth + 1);
+                    break;
                 default:
-                    AddMenuItems(items, node.SafeChildren, depth + 1); // stacks, groups, sections
+                    AddMenuItems(items, node.SafeChildren, depth + 1); // stacks, groups
                     break;
             }
         }
+    }
+
+    // Views on menu items aren't in the window: what they present shows from the menu's owner.
+    private readonly Dictionary<ulong, FrameworkElement> _menuPresenters = new();
+    private FrameworkElement? _menuBeingFilled;
+
+    // The last item of each section.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<MenuFlyoutItemBase, object> _endsSection = new();
+
+    private static void AddMenuItem(IList<MenuFlyoutItemBase> items, MenuFlyoutItemBase item, TepWinUIWidgetNode node)
+    {
+        if (!string.IsNullOrEmpty(node.AutomationName)) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, node.AutomationName);
+        items.Add(item);
+    }
+
+    /// <summary>The symbol of a menu item: its own, or the first in its label.</summary>
+    private FontIcon? MenuItemIcon(TepWinUIWidgetNode node, int depth)
+    {
+        if (!string.IsNullOrEmpty(node.FluentGlyph) || !string.IsNullOrEmpty(node.FluentIcon))
+        {
+            var icon = new FontIcon();
+            SetSymbol(icon, node.FluentIcon, node.FluentGlyph);
+            return icon;
+        }
+        if (depth > 8 || node.Kind == "menu") return null;
+        foreach (var child in node.SafeChildren)
+        {
+            if (_store.Nodes.TryGetValue(child, out var part) && MenuItemIcon(part, depth + 1) is { } found) return found;
+        }
+        return null;
+    }
+
+    // MARK: - Menu and .contextMenu
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<MenuFlyout, string> _menuSignatures = new();
+    // Menus whose children changed since the last pass.
+    private readonly HashSet<ulong> _changedMenus = new();
+
+    /// <summary>
+    /// Gives each Menu and .contextMenu its flyout: the platform's menu where every view in it has
+    /// an item to stand for it, or else a pop-up holding the views themselves.
+    /// </summary>
+    private void SyncMenus()
+    {
+        foreach (var node in _store.Nodes.Values)
+        {
+            var isMenu = node.Kind == "menu" && node.CommandMenuRole is null;
+            if (!isMenu && node.Kind is not ("contextMenu" or "swipeActions")) continue;
+            if (!TryGetContentElement(node.Handle, out var element) || element is not FrameworkElement owner) continue;
+            var changed = _changedMenus.Remove(node.Handle);
+            if (isMenu && node.Options is { Count: > 0 }) continue;
+            var handles = (isMenu ? MenuParts(node).Items : node.SafeChildren.Skip(1)).ToList();
+            var current = isMenu ? (owner as DropDownButton)?.Flyout : owner.ContextFlyout;
+
+            if (handles.Count > 0 && !handles.All(h => HasMenuItem(h, 0)))
+            {
+                if (changed || current is not Flyout) SetMenuFlyout(owner, isMenu, ViewsFlyout(handles));
+                continue;
+            }
+            if (handles.Count == 0)
+            {
+                if (current is not null) SetMenuFlyout(owner, isMenu, null);
+                continue;
+            }
+            var signature = MenuSignature(handles);
+            var menu = current as MenuFlyout;
+            if (menu is not null && _menuSignatures.TryGetValue(menu, out var last) && last == signature) continue;
+            if (menu is null)
+            {
+                menu = new MenuFlyout();
+                if (isMenu) menu.Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft;
+                SetMenuFlyout(owner, isMenu, menu);
+            }
+            _menuSignatures.AddOrUpdate(menu, signature);
+            menu.Items.Clear();
+            _menuBeingFilled = owner;
+            AddMenuItems(menu.Items, handles, depth: 0);
+            _menuBeingFilled = null;
+            while (menu.Items.Count > 0 && menu.Items[^1] is MenuFlyoutSeparator) menu.Items.RemoveAt(menu.Items.Count - 1);
+        }
+        _changedMenus.Clear();
+    }
+
+    private static void SetMenuFlyout(FrameworkElement owner, bool isMenu, Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase? flyout)
+    {
+        ReleaseMenuViews(owner);
+        if (!isMenu) owner.ContextFlyout = flyout;
+        else if (owner is DropDownButton button) button.Flyout = flyout;
+    }
+
+    /// <summary>A pop-up owns the views in it even while it is closed, and they can't go elsewhere until it lets go.</summary>
+    private static void ReleaseMenuViews(FrameworkElement owner)
+    {
+        if (((owner as DropDownButton)?.Flyout ?? owner.ContextFlyout) is Flyout { Content: Panel views }) views.Children.Clear();
+    }
+
+    private bool HasMenuItem(ulong handle, int depth)
+    {
+        if (depth > 16 || !_store.Nodes.TryGetValue(handle, out var node)) return true;
+        return node.Kind switch
+        {
+            "button" or "navigationLink" or "link" or "toggle" or "divider" or "text" or "image" or "spacer" => true,
+            "picker" => node.Options is { Count: > 0 },
+            "menu" => MenuParts(node).Items.All(h => HasMenuItem(h, depth + 1)),
+            "group" => node.GestureKind is null && node.SafeChildren.All(h => HasMenuItem(h, depth + 1)),
+            "section" or "vStack" or "hStack" => node.SafeChildren.All(h => HasMenuItem(h, depth + 1)),
+            var kind when IsPresentationKind(kind) => node.SafeChildren.Take(1).All(h => HasMenuItem(h, depth + 1)),
+            _ => false,
+        };
+    }
+
+    private Flyout ViewsFlyout(IEnumerable<ulong> handles)
+    {
+        var views = new StackPanel { Orientation = Orientation.Vertical, Spacing = 4, MinWidth = 160 };
+        foreach (var handle in handles)
+        {
+            if (!_elements.TryGetValue(handle, out var view)) continue;
+            DetachFromParent(view);
+            views.Children.Add(view);
+            // Choosing a menu item closes the menu, as in SwiftUI.
+            foreach (var button in EnumerateButtons(view))
+            {
+                button.Click -= HideMenuOnClick;
+                button.Click += HideMenuOnClick;
+            }
+        }
+        return new Flyout { Content = views };
     }
 }
