@@ -47,6 +47,21 @@ public final class Reconciler {
         }
     }
 
+    /// Tells the views whether their window is in front, for `@Environment(\.scenePhase)`, and
+    /// ``TepAppLifecycle`` along with it.
+    public func setScenePhase(_ phase: ScenePhase) {
+        TepAppLifecycle.shared.windowChanged(ObjectIdentifier(self), to: phase)
+        // With what the views do about it.
+        defer { if phase != .active { TepDefaultsPersistence.save(.standard) } }
+        guard rootEnvironment.scenePhase != phase else { return }
+        rootEnvironment.scenePhase = phase
+        if let rootNode {
+            rootNode.environment = rootEnvironment
+            rootNode.markDirty()
+            flushIfNeeded()
+        }
+    }
+
     /// Dynamically updates `@Environment(\.dynamicTypeSize)` when the host adjusts text zoom,
     /// re-reconciling the live tree in place without losing `@State`.
     public func setDynamicTypeSize(_ size: DynamicTypeSize) {
@@ -166,6 +181,7 @@ public final class Reconciler {
         }
         dirtyNodes.removeAll()
         nodesByID.removeAll()
+        TepAppLifecycle.shared.windowClosed(ObjectIdentifier(self))
     }
 
     /// Flushes any dirty nodes invalidated by `@State` mutations or `@Observable` property changes.

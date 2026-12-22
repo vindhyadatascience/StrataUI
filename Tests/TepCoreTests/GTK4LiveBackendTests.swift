@@ -7,6 +7,20 @@ import Testing
 @MainActor
 struct GTK4LiveBackendTests {
 
+    @Test("The scene phase is that of all windows together, and active until one has had the focus")
+    func scenePhaseOfWindows() {
+        let front = (isActive: true, isSuspended: false), behind = (isActive: false, isSuspended: false)
+        let hidden = (isActive: false, isSuspended: true)
+        var phases = GTK4ScenePhaseTracker()
+        #expect(phases.update([behind]) == .active)
+        #expect(phases.update([behind, front]) == .active)
+        #expect(phases.update([behind, behind]) == .inactive)
+        #expect(phases.update([hidden, behind]) == .inactive)
+        #expect(phases.update([hidden, hidden]) == .background)
+        #expect(phases.update([hidden, behind]) == .inactive)
+        #expect(phases.update([hidden, front]) == .active)
+    }
+
     @Test("GTK4StyleRenderer emits scoped CSS for font, foreground, and background modifiers")
     func cssRuleGeneration() {
         var props = WidgetProperties()

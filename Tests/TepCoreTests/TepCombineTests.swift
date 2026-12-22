@@ -227,4 +227,18 @@ struct TepCombineTests {
         reconciler.unmount()
         subject.send("after-unmount")
     }
+
+    @Test("onReceive acts at once on the main thread, and keeps the order of values sent while mounting")
+    @MainActor
+    func onReceiveIsImmediate() async {
+        final class Log { var values: [Int] = [] }
+        let subject = CurrentValueSubject<Int, Never>(1), log = Log()
+        let reconciler = Reconciler(backend: MockBackend())
+        reconciler.mount(Text("x").onReceive(subject) { log.values.append($0) }.onAppear { subject.send(2) })
+        for _ in 0..<200 where log.values.count < 2 { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(log.values == [1, 2])
+        subject.send(3)
+        #expect(log.values == [1, 2, 3])
+        withExtendedLifetime(reconciler) {}
+    }
 }

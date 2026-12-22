@@ -2136,4 +2136,42 @@ class TepComposeConformanceTest {
         back()
         assertEquals("then the page goes back", listOf(3L), bridge.clicks)
     }
+
+    @Test
+    fun theScenePhaseFollowsTheActivity() {
+        val phases = mutableListOf<TepScenePhase>()
+        val bridge = object : TepEventBridge by RecordingBridge() {
+            override fun setScenePhase(phase: TepScenePhase) { phases += phase }
+        }
+        val owner = object : androidx.lifecycle.LifecycleOwner {
+            override val lifecycle = androidx.lifecycle.LifecycleRegistry(this)
+        }
+        fun move(state: androidx.lifecycle.Lifecycle.State) = composeRule.runOnUiThread { owner.lifecycle.currentState = state }
+        move(androidx.lifecycle.Lifecycle.State.RESUMED)
+        composeRule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.lifecycle.compose.LocalLifecycleOwner provides owner,
+            ) { TepComposeHost(store = TepStore(), bridge = bridge) }
+        }
+        composeRule.waitForIdle()
+        assertEquals(TepScenePhase.ACTIVE, phases.last())
+        phases.clear()
+        move(androidx.lifecycle.Lifecycle.State.CREATED)
+        move(androidx.lifecycle.Lifecycle.State.RESUMED)
+        assertEquals(
+            listOf(TepScenePhase.INACTIVE, TepScenePhase.BACKGROUND, TepScenePhase.INACTIVE, TepScenePhase.ACTIVE), phases,
+        )
+    }
+
+    @Test
+    fun sceneStateIsKeptForTheActivity() {
+        val store = TepStore()
+        fun apply(text: String) = store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ { "op": "sceneState", "text": "$text" } ] }""",
+        )
+        apply("kept")
+        assertEquals("kept", store.sceneState)
+        apply("")
+        assertEquals(null, store.sceneState)
+    }
 }

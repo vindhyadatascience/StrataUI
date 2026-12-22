@@ -30,7 +30,13 @@ interface TepEventBridge {
     fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
+
+    /** Whether the window is in front, for `scenePhase`. */
+    fun setScenePhase(phase: TepScenePhase) {}
 }
+
+/** In the order of the numbers that Swift takes. */
+enum class TepScenePhase { BACKGROUND, INACTIVE, ACTIVE }
 
 /**
  * JNI bridge linking Kotlin Jetpack Compose to Swift's compiled `TepAndroid` runtime.
@@ -55,6 +61,16 @@ class TepJniBridge(
 
         @JvmStatic
         private external fun nativeCreateSession(factorySymbol: String): Long
+
+        @JvmStatic
+        private external fun nativeRestoreScene(values: String)
+
+        /**
+         * Gives the session created next the `@SceneStorage` values that [TepStore.sceneState] had
+         * before Android ended the app. [TepActivity] does this; other activities can keep the
+         * value in `onSaveInstanceState`.
+         */
+        fun restoreScene(sceneState: String) = nativeRestoreScene(sceneState)
 
         @JvmStatic
         private external fun nativeInvokeVoid(symbolName: String): Boolean
@@ -162,6 +178,7 @@ class TepJniBridge(
                 "Failed to bind tepui_android_* exports from lib$appLibraryName.so"
             }
             loadedLibraries.add(appLibraryName)
+            nativeInvokeVoid("tepui_android_load_defaults")
         }
 
         /**
@@ -202,6 +219,7 @@ class TepJniBridge(
     external fun nativeSetColorScheme(sessionId: Long, isDark: Boolean): String?
     external fun nativeSetSizeClass(sessionId: Long, horizontalRegular: Boolean, verticalRegular: Boolean): String?
     external fun nativeSetViewportSize(sessionId: Long, width: Double, height: Double): String?
+    external fun nativeSetScenePhase(sessionId: Long, phase: Int): String?
     external fun nativeDestroySession(sessionId: Long)
     external fun nativeSetWakeupCallback(callback: Runnable?)
 
@@ -245,6 +263,11 @@ class TepJniBridge(
     override fun setViewportSize(widthDp: Double, heightDp: Double) {
         if (isDestroyed) return
         nativeSetViewportSize(sessionId, widthDp, heightDp)?.let(store::applyMutationBatchJson)
+    }
+
+    override fun setScenePhase(phase: TepScenePhase) {
+        if (isDestroyed) return
+        nativeSetScenePhase(sessionId, phase.ordinal)?.let(store::applyMutationBatchJson)
     }
 
     /**

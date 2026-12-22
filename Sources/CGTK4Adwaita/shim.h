@@ -1588,15 +1588,18 @@ typedef struct {
     void *ctx;
     tepui_void_fn on_close;
     tepui_window_size_fn on_resize;
+    tepui_void_fn on_phase;
     tepui_void_fn release;
     int width;
     int height;
     guint idle;
+    guint phase_timer;
 } tepui_window_events;
 
 static inline void tepui_window_events_free(gpointer data) {
     tepui_window_events *e = (tepui_window_events *)data;
     if (e->idle) g_source_remove(e->idle);
+    if (e->phase_timer) g_source_remove(e->phase_timer);
     if (e->release) e->release(e->ctx);
     g_free(e);
 }
@@ -1636,20 +1639,52 @@ static inline void tepui_on_window_realize(GtkWidget *win, gpointer data) {
     if (surface) g_signal_connect_object(surface, "layout", G_CALLBACK(tepui_on_window_surface_layout), win, (GConnectFlags)0);
 }
 
-/// Tells when the user or the app closes a window, before it goes, and each size it gets.
+static inline gboolean tepui_on_window_phase_timer(gpointer data) {
+    tepui_window_events *e = (tepui_window_events *)data;
+    e->phase_timer = 0;
+    if (e->on_phase) e->on_phase(e->ctx);
+    return G_SOURCE_REMOVE;
+}
+
+static inline void tepui_on_window_phase(GObject *win, GParamSpec *pspec, gpointer data) {
+    (void)win; (void)pspec;
+    tepui_window_events *e = (tepui_window_events *)data;
+    // Later: focus leaves one window before it comes to the next.
+    if (!e->phase_timer) e->phase_timer = g_timeout_add(100, tepui_on_window_phase_timer, e);
+}
+
+static inline int tepui_window_is_active(GtkWidget *win) {
+    return win && gtk_window_is_active(GTK_WINDOW(win)) ? 1 : 0;
+}
+
+/// Whether nothing of the window is seen, such as when it is minimized. GTK tells since 4.12.
+static inline int tepui_window_is_suspended(GtkWidget *win) {
+    if (!win || !g_object_class_find_property(G_OBJECT_GET_CLASS(win), "suspended")) return 0;
+    gboolean suspended = FALSE;
+    g_object_get(win, "suspended", &suspended, NULL);
+    return suspended ? 1 : 0;
+}
+
+/// Tells when the user or the app closes a window, before it goes, and each size it gets, and when
+/// it may have come to the front or left it.
 /// `release` is called with `ctx` when the window is gone.
 static inline void tepui_window_connect_events(
-    GtkWidget *win, void *ctx, tepui_void_fn on_close, tepui_window_size_fn on_resize, tepui_void_fn release
+    GtkWidget *win, void *ctx, tepui_void_fn on_close, tepui_window_size_fn on_resize, tepui_void_fn on_phase,
+    tepui_void_fn release
 ) {
     if (!win) return;
     tepui_window_events *e = g_new0(tepui_window_events, 1);
     e->ctx = ctx;
     e->on_close = on_close;
     e->on_resize = on_resize;
+    e->on_phase = on_phase;
     e->release = release;
     g_object_set_data_full(G_OBJECT(win), "tepui-window-events", e, tepui_window_events_free);
     g_signal_connect(win, "close-request", G_CALLBACK(tepui_on_window_close_request), e);
     g_signal_connect(win, "realize", G_CALLBACK(tepui_on_window_realize), NULL);
+    g_signal_connect(win, "notify::is-active", G_CALLBACK(tepui_on_window_phase), e);
+    if (g_object_class_find_property(G_OBJECT_GET_CLASS(win), "suspended"))
+        g_signal_connect(win, "notify::suspended", G_CALLBACK(tepui_on_window_phase), e);
 }
 
 static inline gboolean tepui_app_id_is_valid(const char *app_id) {

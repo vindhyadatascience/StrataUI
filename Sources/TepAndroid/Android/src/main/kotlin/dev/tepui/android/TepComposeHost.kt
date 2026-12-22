@@ -26,6 +26,9 @@ import android.content.ClipDescription
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -230,6 +233,19 @@ fun TepComposeHost(
         onDispose {
             jniBridge?.stopAsyncWakeups()
         }
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(bridge, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> bridge.setScenePhase(TepScenePhase.ACTIVE)
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_PAUSE -> bridge.setScenePhase(TepScenePhase.INACTIVE)
+                Lifecycle.Event.ON_STOP -> bridge.setScenePhase(TepScenePhase.BACKGROUND)
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
     DisposableEffect(store, hostContext) {
         store.onHostCommand = { it.run(hostContext) }

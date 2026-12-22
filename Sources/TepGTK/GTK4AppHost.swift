@@ -1,6 +1,26 @@
 import Foundation
 import TepCore
 
+/// The scene phase that the app's windows have together.
+struct GTK4ScenePhaseTracker {
+    /// Until a window has had the focus, the app is taken to be in front: some displays have no
+    /// window manager to give it.
+    private(set) var phase = ScenePhase.active
+    private var wasActive = false
+
+    mutating func update(_ windows: [(isActive: Bool, isSuspended: Bool)]) -> ScenePhase {
+        if windows.contains(where: \.isActive) {
+            wasActive = true
+            phase = .active
+        } else if !windows.isEmpty, windows.allSatisfy(\.isSuspended) {
+            phase = .background
+        } else if wasActive || phase == .background {
+            phase = .inactive
+        }
+        return phase
+    }
+}
+
 #if os(Linux) && canImport(CGTK4Adwaita)
 import CGTK4Adwaita
 
@@ -72,6 +92,7 @@ private final class GTK4AuxiliaryWindowSession {
 private final class GTK4WindowEvents {
     var onClose: () -> Void = {}
     var onResize: (CGSize) -> Void = { _ in }
+    var onPhase: () -> Void = {}
 
     static func connect(to window: UnsafeMutablePointer<GtkWidget>?) -> GTK4WindowEvents {
         let events = GTK4WindowEvents()
@@ -86,6 +107,11 @@ private final class GTK4WindowEvents {
                 guard let raw else { return }
                 let events = Unmanaged<GTK4WindowEvents>.fromOpaque(raw).takeUnretainedValue()
                 MainActor.assumeIsolated { events.onResize(CGSize(width: Int(width), height: Int(height))) }
+            },
+            { raw in
+                guard let raw else { return }
+                let events = Unmanaged<GTK4WindowEvents>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { events.onPhase() }
             },
             { raw in
                 guard let raw else { return }
@@ -306,8 +332,22 @@ public final class GTK4AppHost {
         // The window bridge's frame follows the main window; that is not a request to resize it.
         var isReportingSize = false
 
+        var phases = GTK4ScenePhaseTracker()
+        let setPhase: @MainActor (ScenePhase) -> Void = { phase in
+            for reconciler in [retainedReconciler].compactMap({ $0 }) + auxiliaryWindows.sessions.values.map(\.reconciler) {
+                reconciler.setScenePhase(phase)
+            }
+        }
+        let updatePhase: @MainActor () -> Void = {
+            guard let retainedWindow else { return }
+            setPhase(phases.update(([retainedWindow] + auxiliaryWindows.sessions.values.map(\.window)).map {
+                (tepui_window_is_active($0) != 0, tepui_window_is_suspended($0) != 0)
+            }))
+        }
         let tearDownMainWindow: @MainActor () -> Void = {
             guard let window = retainedWindow else { return }
+            setPhase(.background)
+            TepAppLifecycle.shared.willTerminate()
             retainedWindow = nil
             let sessions = auxiliaryWindows.sessions.values
             auxiliaryWindows.sessions.removeAll()
@@ -403,6 +443,7 @@ public final class GTK4AppHost {
                 auxEnv.viewportSize = CGSize(width: Double(auxWidth), height: Double(auxHeight))
                 auxEnv.horizontalSizeClass = auxWidth >= 600 ? .regular : .compact
                 auxEnv.verticalSizeClass = auxHeight >= 500 ? .regular : .compact
+                auxEnv.scenePhase = phases.phase
                 let auxReconciler = Reconciler(backend: auxBackend, environment: auxEnv)
                 auxBackend.onTextZoomChanged = { [weak auxReconciler] _, dtSize in
                     auxReconciler?.setDynamicTypeSize(dtSize)
@@ -432,6 +473,7 @@ public final class GTK4AppHost {
                     session.tearDown()
                     session.onDidClose()
                 }
+                events.onPhase = updatePhase
                 events.onResize = { [weak auxReconciler] size in
                     let mainFrame = TepPlatformWindowBridge.shared.frame
                     isReportingSize = true
@@ -490,6 +532,7 @@ public final class GTK4AppHost {
             let events = GTK4WindowEvents.connect(to: window)
             // The other windows are the app's, whose scenes this one keeps: they go with it.
             events.onClose = tearDownMainWindow
+            events.onPhase = updatePhase
             events.onResize = { [weak reconciler] size in
                 isReportingSize = true
                 reconciler?.setViewportSize(size)

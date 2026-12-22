@@ -14,6 +14,7 @@ public enum ComposeMutation: Equatable, Sendable {
     case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
     case openURL(String)
     case copyText(String)
+    case sceneState(String)
 }
 
 /// Native Android Jetpack Compose (Material 3) backend driven from compiled Swift 6
@@ -180,6 +181,11 @@ public final class ComposeBackend: TepBackend {
     /// Has the host put text on the system's clipboard.
     func copyText(_ text: String) {
         pendingMutations.append(.copyText(text))
+    }
+
+    /// Has the host keep the window's `@SceneStorage`, for when Android ends the app.
+    func keepSceneState(_ values: String) {
+        pendingMutations.append(.sceneState(values))
     }
 
     public func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {

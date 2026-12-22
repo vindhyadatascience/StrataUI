@@ -251,6 +251,10 @@ class TepStore {
     private var scrollCount = 0L
     private val openScrolls = mutableSetOf<Long>()
 
+    /** The window's `@SceneStorage` values as of when it last went to the background. */
+    var sceneState: String? = null
+        private set
+
     /** Whether the caller is the one to carry out this request: false once it has been. */
     fun takeScroll(request: TepScrollRequest): Boolean = openScrolls.remove(request.id)
 
@@ -325,6 +329,7 @@ class TepStore {
                     }
                 }
                 "openURL" -> send(TepHostCommand.OpenUrl(item.getString("text")))
+                "sceneState" -> sceneState = item.getString("text").ifEmpty { null }
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text")))
                 "setRoot" -> {
                     rootHandle = if (item.isNull("handle")) null else item.getLong("handle")

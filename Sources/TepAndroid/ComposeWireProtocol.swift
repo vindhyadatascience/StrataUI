@@ -476,7 +476,7 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     /// For `scrollIntoView`; absent to scroll as little as it takes.
     public var anchorX: Double?
     public var anchorY: Double?
-    /// For `openURL` and `copyText`.
+    /// For `openURL`, `copyText` and `sceneState`.
     public var text: String?
 
     public init(mutation: ComposeMutation) {
@@ -513,8 +513,12 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.anchorX = anchor.map { Double($0.x) }
             self.anchorY = anchor.map { Double($0.y) }
-        case .openURL(let text), .copyText(let text):
-            if case .openURL = mutation { self.op = "openURL" } else { self.op = "copyText" }
+        case .openURL(let text), .copyText(let text), .sceneState(let text):
+            self.op = switch mutation {
+            case .openURL: "openURL"
+            case .copyText: "copyText"
+            default: "sceneState"
+            }
             self.handle = nil
             self.widget = nil
             self.children = nil

@@ -14,6 +14,18 @@ public protocol PreferencesStore: AnyObject {
     func set(_ value: Double, forKey key: String)
     func set(_ value: String, forKey key: String)
     func removeValue(forKey key: String)
+    func data(forKey key: String) -> Data?
+    func date(forKey key: String) -> Date?
+    func set(_ value: Data, forKey key: String)
+    func set(_ value: Date, forKey key: String)
+}
+
+/// For stores of only text and numbers.
+public extension PreferencesStore {
+    func data(forKey key: String) -> Data? { string(forKey: key).flatMap { Data(base64Encoded: $0) } }
+    func date(forKey key: String) -> Date? { double(forKey: key).map(Date.init(timeIntervalSinceReferenceDate:)) }
+    func set(_ value: Data, forKey key: String) { set(value.base64EncodedString(), forKey: key) }
+    func set(_ value: Date, forKey key: String) { set(value.timeIntervalSinceReferenceDate, forKey: key) }
 }
 
 @MainActor
@@ -35,6 +47,38 @@ public final class InMemoryPreferencesStore: PreferencesStore {
     public func set(_ value: Double, forKey key: String) { values[key] = value }
     public func set(_ value: String, forKey key: String) { values[key] = value }
     public func removeValue(forKey key: String) { values.removeValue(forKey: key) }
+
+    private enum Stored: Codable {
+        case bool(Bool), int(Int), double(Double), string(String)
+    }
+
+    /// The values as text, for a host that keeps a window's `@SceneStorage`. Nil if there are none.
+    public var encodedValues: String? {
+        let stored = values.compactMapValues { value -> Stored? in
+            switch value {
+            case let value as Bool: .bool(value)
+            case let value as Int: .int(value)
+            case let value as Double: value.isFinite ? .double(value) : nil
+            case let value as String: .string(value)
+            default: nil
+            }
+        }
+        guard !stored.isEmpty, let data = try? JSONEncoder().encode(stored) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// With the values of ``encodedValues``.
+    public convenience init(encodedValues: String) {
+        let stored = (try? JSONDecoder().decode([String: Stored].self, from: Data(encodedValues.utf8))) ?? [:]
+        self.init(initial: stored.mapValues { value -> Any in
+            switch value {
+            case .bool(let value): value
+            case .int(let value): value
+            case .double(let value): value
+            case .string(let value): value
+            }
+        })
+    }
 }
 
 /// `PreferencesStore` over Foundation `UserDefaults`: the default for `@AppStorage`, as in
@@ -50,6 +94,29 @@ public final class UserDefaultsPreferencesStore: PreferencesStore {
 
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        TepDefaultsPersistence.load(defaults)
+    }
+
+    private static var suites: [String: UserDefaultsPreferencesStore] = [:]
+    private static var others: [ObjectIdentifier: UserDefaultsPreferencesStore] = [:]
+
+    /// The one store for these defaults, so that views which each make their own
+    /// `UserDefaults(suiteName:)` see each other's changes.
+    public static func shared(for defaults: UserDefaults) -> UserDefaultsPreferencesStore {
+        if defaults === UserDefaults.standard { return standard }
+        switch TepDefaultsPersistence.suite(of: defaults) {
+        case .standard: return standard
+        case .named(let name):
+            if let store = suites[name] { return store }
+            let store = UserDefaultsPreferencesStore(defaults)
+            suites[name] = store
+            return store
+        case .unknown:
+            if let store = others[ObjectIdentifier(defaults)] { return store }
+            let store = UserDefaultsPreferencesStore(defaults)
+            others[ObjectIdentifier(defaults)] = store
+            return store
+        }
     }
 
     public func bool(forKey key: String) -> Bool? { defaults.object(forKey: key) == nil ? nil : defaults.bool(forKey: key) }
@@ -57,6 +124,11 @@ public final class UserDefaultsPreferencesStore: PreferencesStore {
     public func double(forKey key: String) -> Double? { defaults.object(forKey: key) == nil ? nil : defaults.double(forKey: key) }
     public func string(forKey key: String) -> String? { defaults.string(forKey: key) }
 
+    public func data(forKey key: String) -> Data? { defaults.data(forKey: key) }
+    public func date(forKey key: String) -> Date? { defaults.object(forKey: key) as? Date }
+
+    public func set(_ value: Data, forKey key: String) { defaults.set(value, forKey: key); persist() }
+    public func set(_ value: Date, forKey key: String) { defaults.set(value, forKey: key); persist() }
     public func set(_ value: Bool, forKey key: String) { defaults.set(value, forKey: key); persist() }
     public func set(_ value: Int, forKey key: String) { defaults.set(value, forKey: key); persist() }
     public func set(_ value: Double, forKey key: String) { defaults.set(value, forKey: key); persist() }
@@ -66,6 +138,31 @@ public final class UserDefaultsPreferencesStore: PreferencesStore {
     /// Foundation off Apple writes defaults to disk only when synchronized (not at exit), so a
     /// stored value is written at once; Apple's Foundation saves on its own.
     private func persist() {
+        TepDefaultsPersistence.save(defaults)
+    }
+}
+
+/// How `UserDefaults` get to disk, for hosts whose Foundation cannot do it.
+@MainActor
+public enum TepDefaultsPersistence {
+    public enum Suite: Hashable {
+        case standard
+        case named(String)
+        case unknown
+    }
+
+    /// Which defaults these are. Foundation has no public way to ask.
+    public static func suite(of defaults: UserDefaults) -> Suite {
+        if defaults === UserDefaults.standard { return .standard }
+        for child in Mirror(reflecting: defaults).children where child.label == "suite" {
+            return (child.value as? String).map(Suite.named) ?? .standard
+        }
+        return .unknown
+    }
+
+    /// Called before values are first read.
+    public static var load: (UserDefaults) -> Void = { _ in }
+    public static var save: (UserDefaults) -> Void = { defaults in
         #if !canImport(Darwin)
         defaults.synchronize()
         #endif
@@ -225,6 +322,8 @@ private final class AppStorageLocation<Value> {
     let writeToStore: @MainActor (any PreferencesStore, Value, String) -> Void
 
     private var _store: (any PreferencesStore)?
+    /// The `UserDefaults` the property was declared with.
+    var defaults: UserDefaults?
     private weak var _ownerNode: ViewNode?
     private var _subscriptionToken: UUID?
     private var _subscribedStore: (any PreferencesStore)?
@@ -248,7 +347,7 @@ private final class AppStorageLocation<Value> {
         if let existing = _store {
             return existing
         }
-        let fallback = UserDefaultsPreferencesStore.standard
+        let fallback = defaults.map(UserDefaultsPreferencesStore.shared(for:)) ?? .standard
         _store = fallback
         return fallback
     }
@@ -298,7 +397,7 @@ private final class AppStorageLocation<Value> {
 }
 
 /// SwiftUI-compatible `@AppStorage` property wrapper backed by `PreferencesStore`.
-/// Supports `Bool`, `Int`, `Double`, `String`, `URL`, and `RawRepresentable` (`String`/`Int`).
+/// Supports `Bool`, `Int`, `Double`, `String`, `URL`, `Data`, `Date`, and `RawRepresentable` (`String`/`Int`).
 @propertyWrapper
 public struct AppStorage<Value> {
     private let location: AppStorageLocation<Value>
@@ -319,6 +418,59 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
+    nonisolated public init(wrappedValue: Value, _ key: String, store: (any PreferencesStore)? = nil) where Value == Data {
+        self.hasExplicitStore = store != nil
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: wrappedValue,
+            store: store,
+            read: { $0.data(forKey: $1) },
+            write: { $0.set($1, forKey: $2) }
+        )
+    }
+
+    @_disfavoredOverload
+    nonisolated public init(wrappedValue: Value, _ key: String, store: (any PreferencesStore)? = nil) where Value == Date {
+        self.hasExplicitStore = store != nil
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: wrappedValue,
+            store: store,
+            read: { $0.date(forKey: $1) },
+            write: { $0.set($1, forKey: $2) }
+        )
+    }
+
+    @_disfavoredOverload
+    nonisolated public init(_ key: String, store: (any PreferencesStore)? = nil) where Value == Data? {
+        self.hasExplicitStore = store != nil
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: store,
+            read: { store, key in store.data(forKey: key) },
+            write: { store, value, key in
+                if let value { store.set(value, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    @_disfavoredOverload
+    nonisolated public init(_ key: String, store: (any PreferencesStore)? = nil) where Value == Date? {
+        self.hasExplicitStore = store != nil
+        self.location = AppStorageLocation(
+            key: key,
+            defaultValue: nil,
+            store: store,
+            read: { store, key in store.date(forKey: key) },
+            write: { store, value, key in
+                if let value { store.set(value, forKey: key) } else { store.removeValue(forKey: key) }
+            }
+        )
+    }
+
+    @_disfavoredOverload
     nonisolated public init(wrappedValue: Value, _ key: String, store: (any PreferencesStore)? = nil) where Value == Bool {
         self.hasExplicitStore = store != nil
         self.location = AppStorageLocation(
@@ -330,6 +482,7 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
     nonisolated public init(wrappedValue: Value, _ key: String, store: (any PreferencesStore)? = nil) where Value == Int {
         self.hasExplicitStore = store != nil
         self.location = AppStorageLocation(
@@ -341,6 +494,7 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
     nonisolated public init(wrappedValue: Value, _ key: String, store: (any PreferencesStore)? = nil) where Value == Double {
         self.hasExplicitStore = store != nil
         self.location = AppStorageLocation(
@@ -352,6 +506,7 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
     nonisolated public init(wrappedValue: Value, _ key: String, store: (any PreferencesStore)? = nil) where Value == String {
         self.hasExplicitStore = store != nil
         self.location = AppStorageLocation(
@@ -363,6 +518,7 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
     nonisolated public init(wrappedValue: Value, _ key: String, store: (any PreferencesStore)? = nil) where Value == URL {
         self.hasExplicitStore = store != nil
         self.location = AppStorageLocation(
@@ -374,6 +530,7 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
     nonisolated public init(wrappedValue: Value, _ key: String, store: (any PreferencesStore)? = nil)
     where Value: RawRepresentable, Value.RawValue == String {
         self.hasExplicitStore = store != nil
@@ -386,6 +543,7 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
     nonisolated public init(wrappedValue: Value, _ key: String, store: (any PreferencesStore)? = nil)
     where Value: RawRepresentable, Value.RawValue == Int {
         self.hasExplicitStore = store != nil
@@ -398,6 +556,7 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ key: String, store: (any PreferencesStore)? = nil) where Value == String? {
         self.hasExplicitStore = store != nil
         self.location = AppStorageLocation(
@@ -411,6 +570,7 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ key: String, store: (any PreferencesStore)? = nil) where Value == Bool? {
         self.hasExplicitStore = store != nil
         self.location = AppStorageLocation(
@@ -424,6 +584,7 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ key: String, store: (any PreferencesStore)? = nil) where Value == Int? {
         self.hasExplicitStore = store != nil
         self.location = AppStorageLocation(
@@ -437,6 +598,7 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ key: String, store: (any PreferencesStore)? = nil) where Value == Double? {
         self.hasExplicitStore = store != nil
         self.location = AppStorageLocation(
@@ -450,6 +612,7 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ key: String, store: (any PreferencesStore)? = nil) where Value == URL? {
         self.hasExplicitStore = store != nil
         self.location = AppStorageLocation(
@@ -463,6 +626,7 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
     nonisolated public init<R>(_ key: String, store: (any PreferencesStore)? = nil)
     where Value == R?, R: RawRepresentable, R.RawValue == String {
         self.hasExplicitStore = store != nil
@@ -477,6 +641,7 @@ public struct AppStorage<Value> {
         )
     }
 
+    @_disfavoredOverload
     nonisolated public init<R>(_ key: String, store: (any PreferencesStore)? = nil)
     where Value == R?, R: RawRepresentable, R.RawValue == Int {
         self.hasExplicitStore = store != nil
@@ -492,6 +657,113 @@ public struct AppStorage<Value> {
     }
 }
 
+/// With `UserDefaults` of the app's choice, such as those of an app group.
+public extension AppStorage {
+    nonisolated init(wrappedValue: Value, _ key: String, store: UserDefaults?) where Value == Data {
+        self.init(wrappedValue: wrappedValue, key)
+        location.defaults = store
+    }
+
+    nonisolated init(wrappedValue: Value, _ key: String, store: UserDefaults?) where Value == Date {
+        self.init(wrappedValue: wrappedValue, key)
+        location.defaults = store
+    }
+
+    nonisolated init(_ key: String, store: UserDefaults?) where Value == Data? {
+        self.init(key)
+        location.defaults = store
+    }
+
+    nonisolated init(_ key: String, store: UserDefaults?) where Value == Date? {
+        self.init(key)
+        location.defaults = store
+    }
+
+    nonisolated init(wrappedValue: Value, _ key: String, store: UserDefaults?) where Value == Bool {
+        self.init(wrappedValue: wrappedValue, key)
+        location.defaults = store
+    }
+
+    nonisolated init(wrappedValue: Value, _ key: String, store: UserDefaults?) where Value == Int {
+        self.init(wrappedValue: wrappedValue, key)
+        location.defaults = store
+    }
+
+    nonisolated init(wrappedValue: Value, _ key: String, store: UserDefaults?) where Value == Double {
+        self.init(wrappedValue: wrappedValue, key)
+        location.defaults = store
+    }
+
+    nonisolated init(wrappedValue: Value, _ key: String, store: UserDefaults?) where Value == String {
+        self.init(wrappedValue: wrappedValue, key)
+        location.defaults = store
+    }
+
+    nonisolated init(wrappedValue: Value, _ key: String, store: UserDefaults?) where Value == URL {
+        self.init(wrappedValue: wrappedValue, key)
+        location.defaults = store
+    }
+
+    nonisolated init(wrappedValue: Value, _ key: String, store: UserDefaults?) where Value: RawRepresentable, Value.RawValue == String {
+        self.init(wrappedValue: wrappedValue, key)
+        location.defaults = store
+    }
+
+    nonisolated init(wrappedValue: Value, _ key: String, store: UserDefaults?) where Value: RawRepresentable, Value.RawValue == Int {
+        self.init(wrappedValue: wrappedValue, key)
+        location.defaults = store
+    }
+
+    nonisolated init(_ key: String, store: UserDefaults?) where Value == String? {
+        self.init(key)
+        location.defaults = store
+    }
+
+    nonisolated init(_ key: String, store: UserDefaults?) where Value == Bool? {
+        self.init(key)
+        location.defaults = store
+    }
+
+    nonisolated init(_ key: String, store: UserDefaults?) where Value == Int? {
+        self.init(key)
+        location.defaults = store
+    }
+
+    nonisolated init(_ key: String, store: UserDefaults?) where Value == Double? {
+        self.init(key)
+        location.defaults = store
+    }
+
+    nonisolated init(_ key: String, store: UserDefaults?) where Value == URL? {
+        self.init(key)
+        location.defaults = store
+    }
+
+    nonisolated init<R>(_ key: String, store: UserDefaults?) where Value == R?, R: RawRepresentable, R.RawValue == String {
+        self.init(key)
+        location.defaults = store
+    }
+
+    nonisolated init<R>(_ key: String, store: UserDefaults?) where Value == R?, R: RawRepresentable, R.RawValue == Int {
+        self.init(key)
+        location.defaults = store
+    }
+}
+
+public extension View {
+    /// The `UserDefaults` that `@AppStorage` in this view uses when it names none.
+    func defaultAppStorage(_ store: UserDefaults) -> some View {
+        environment(\.preferencesStore, UserDefaultsPreferencesStore.shared(for: store))
+    }
+}
+
+public extension Scene {
+    /// The `UserDefaults` that `@AppStorage` in this scene uses when it names none.
+    func defaultAppStorage(_ store: UserDefaults) -> some Scene {
+        environment(\.preferencesStore, UserDefaultsPreferencesStore.shared(for: store))
+    }
+}
+
 extension AppStorage: StatePropertyInstallable, EnvironmentPropertyInstallable {
     @MainActor
     func installState(into node: ViewNode, slot: Int) {
@@ -501,7 +773,7 @@ extension AppStorage: StatePropertyInstallable, EnvironmentPropertyInstallable {
 
     @MainActor
     func installEnvironment(_ values: EnvironmentValues) {
-        if !hasExplicitStore {
+        if !hasExplicitStore, location.defaults == nil {
             location.setStore(values.preferencesStore)
         }
     }

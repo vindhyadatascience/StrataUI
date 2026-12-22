@@ -7,6 +7,25 @@ import Foundation
 private final class OnReceiveSubscriptionBox<Output> {
     var action: @MainActor (Output) -> Void
     var cancellable: AnyCancellable?
+    /// Values that came while the views were being built, or behind such ones.
+    private var waiting: [Output] = []
+    private var isSubscribing = true
+
+    /// At once, as in SwiftUI: a view told that the app quits has no later turn to act in.
+    func receive(_ value: Output) {
+        guard isSubscribing || !waiting.isEmpty else { return action(value) }
+        waiting.append(value)
+        if waiting.count == 1 { Task { @MainActor in self.deliverWaiting() } }
+    }
+
+    func subscribed() { isSubscribing = false }
+
+    private func deliverWaiting() {
+        while let value = waiting.first {
+            action(value)
+            waiting.removeFirst()
+        }
+    }
 
     init(action: @escaping @MainActor (Output) -> Void) {
         self.action = action
@@ -49,10 +68,13 @@ public struct OnReceiveModifierView<Content: View, P: Publisher>: _BuiltinView w
             let box = OnReceiveSubscriptionBox<P.Output>(action: action)
             let cancellable = publisher.sink { value in
                 let wrapped = UncheckedValueBox(value)
-                Task { @MainActor in
-                    box.action(wrapped.value)
+                if TepUIThread.isMainActorContext {
+                    MainActor.assumeIsolated { box.receive(wrapped.value) }
+                } else {
+                    Task { @MainActor in box.receive(wrapped.value) }
                 }
             }
+            box.subscribed()
             box.cancellable = cancellable
             node.stateBackings[storageKey] = box
             node.cleanupActions.append {

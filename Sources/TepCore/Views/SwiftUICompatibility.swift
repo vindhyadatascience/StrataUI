@@ -2037,8 +2037,11 @@ public struct FocusedBinding<Value> {
     }
 }
 
-public enum ScenePhase: String, Equatable, Hashable, Sendable {
+public enum ScenePhase: String, Comparable, Hashable, Sendable {
     case active, inactive, background
+
+    private var rank: Int { self == .background ? 0 : self == .inactive ? 1 : 2 }
+    public static func < (lhs: ScenePhase, rhs: ScenePhase) -> Bool { lhs.rank < rhs.rank }
 }
 
 public enum DynamicTypeSize: Int, Comparable, Equatable, Hashable, Sendable, CaseIterable {
