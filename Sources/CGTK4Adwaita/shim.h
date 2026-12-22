@@ -5787,7 +5787,7 @@ static inline void tepui_orientable_set_vertical(GtkWidget *w, gboolean is_verti
     );
 }
 
-// 14. Freedesktop Icon Theme probe
+// 14. Freedesktop Icon Theme probe & search path registration
 static inline gboolean tepui_icon_theme_has_icon(const char *icon_name) {
     if (!icon_name || icon_name[0] == '\0') return FALSE;
     GdkDisplay *display = gdk_display_get_default();
@@ -5795,6 +5795,15 @@ static inline gboolean tepui_icon_theme_has_icon(const char *icon_name) {
     GtkIconTheme *theme = gtk_icon_theme_get_for_display(display);
     if (!theme) return FALSE;
     return gtk_icon_theme_has_icon(theme, icon_name);
+}
+
+static inline void tepui_icon_theme_add_search_path(const char *path) {
+    if (!path || path[0] == '\0') return;
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return;
+    GtkIconTheme *theme = gtk_icon_theme_get_for_display(display);
+    if (!theme) return;
+    gtk_icon_theme_add_search_path(theme, path);
 }
 
 // 15. Dark-Mode & PangoCairo Canvas helpers

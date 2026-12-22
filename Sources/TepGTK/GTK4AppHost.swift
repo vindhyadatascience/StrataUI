@@ -539,6 +539,7 @@ public final class GTK4AppHost {
             }
 
             let wakeupBridge = GTK4MainQueueBridge(reconciler: reconciler)
+            GTK4AdwaitaBackend.registerBundledIconSearchPaths()
             reconciler.mount(rootView())
             let themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
             let events = GTK4WindowEvents.connect(to: window)

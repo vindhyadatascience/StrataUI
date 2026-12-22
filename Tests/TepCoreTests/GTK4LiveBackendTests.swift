@@ -3983,4 +3983,72 @@ struct GTK4LiveBackendTests {
         session.backend.emitNativeClick(for: settingsBtn!)
         #expect(clicked == true)
     }
+
+    @Test("GTK4: bundled icon search path registration discovers hicolor symbolic SVGs")
+    func bundledIconSearchPathDiscoversSymbolicSVG() throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tepui-icon-search-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let iconDir = tempRoot.appendingPathComponent("hicolor/symbolic/apps")
+        try FileManager.default.createDirectory(at: iconDir, withIntermediateDirectories: true)
+
+        let indexTheme = """
+        [Icon Theme]
+        Name=Hicolor
+        Directories=symbolic/apps
+
+        [symbolic/apps]
+        Size=16
+        MinSize=8
+        MaxSize=512
+        Type=Scalable
+        """
+        try indexTheme.write(
+            to: tempRoot.appendingPathComponent("hicolor/index.theme"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let customName = "tepui-test-bundled-\(UUID().uuidString.lowercased())-symbolic"
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+          <rect x="2" y="2" width="12" height="12" fill="#2e3436"/>
+        </svg>
+        """
+        try svg.write(
+            to: iconDir.appendingPathComponent("\(customName).svg"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        #expect(!GTK4AdwaitaBackend.hasThemeIcon(customName))
+        GTK4AdwaitaBackend.registerBundledIconSearchPaths(additionalPaths: [tempRoot.path])
+        #expect(GTK4AdwaitaBackend.hasThemeIcon(customName))
+    }
+
+    @Test("GTK4: every SemanticSymbol Freedesktop icon resolves without falling through to image-missing")
+    func allSemanticSymbolsHaveValidFallbackChains() {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        for (sfName, entry) in SemanticSymbol.table {
+            let resolved = GTK4AdwaitaBackend.freedesktopIconName(for: sfName)
+            #expect(!resolved.isEmpty, "empty icon for \(sfName)")
+            if entry.freedesktopIconName != "image-missing-symbolic" {
+                #expect(resolved != "image-missing-symbolic", "image-missing for \(sfName)")
+            }
+            if entry.freedesktopIconName != "dialog-information-symbolic"
+                && entry.freedesktopIconName != "help-about-symbolic"
+                && entry.freedesktopIconName != "image-missing-symbolic" {
+                #expect(
+                    resolved != "dialog-information-symbolic",
+                    "unexpected info fallback for \(sfName) (raw=\(entry.freedesktopIconName))"
+                )
+            }
+        }
+    }
 }
