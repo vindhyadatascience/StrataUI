@@ -171,7 +171,6 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let cornerRadius: Double?
     public let opacity: Double?
     public let isDisabled: Bool?
-    public let allowsHitTesting: Bool?
     public let isClipped: Bool?
     public let isFocused: Bool?
     public let isSelected: Bool?
@@ -187,6 +186,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityIdentifier: String?
     public let accessibilityValue: String?
     public let accessibilityHidden: Bool?
+    public let allowsHitTesting: Bool?
     public let columnTitles: [String]?
     public let gridColumnSpecs: [String]?
     public let gridHorizontalSpacing: Double?
@@ -333,7 +333,6 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.cornerRadius = p.cornerRadius
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
-        self.allowsHitTesting = p.allowsHitTesting
         self.isClipped = p.isClipped
         self.isFocused = p.isFocused
         self.isSelected = p.isSelected
@@ -351,6 +350,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityIdentifier = p.accessibilityIdentifier
         self.accessibilityValue = p.accessibilityValue
         self.accessibilityHidden = p.accessibilityHidden
+        self.allowsHitTesting = p.allowsHitTesting
         self.columnTitles = p.columnTitles
         self.gridColumnSpecs = p.gridColumnSpecs
         self.gridHorizontalSpacing = p.gridHorizontalSpacing

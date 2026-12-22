@@ -1125,7 +1125,7 @@ public extension View {
         return self
     }
 
-    /// `false` lets clicks and touches through to what is behind the view.
+    /// Whether this view and what is inside it take clicks and taps; when not, they reach what is behind.
     func allowsHitTesting(_ enabled: Bool) -> ModifierView<Self> {
         ModifierView(content: self) { if !enabled { $0.allowsHitTesting = false } }
     }

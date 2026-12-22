@@ -838,6 +838,33 @@ public static class Scenarios
             "a11y.hidden: text inside a hidden stack should not be exposed");
         ctx.Expect(Exposed(ctx.TextBlockWith("Announced")) && Exposed(ctx.TextBlockWith("Volume")),
             "a11y.hidden: views that aren't hidden stay exposed");
+
+        // hit.*: a transparent pane, or one that allows no hit testing, lets clicks through.
+        bool Hits(string text)
+        {
+            if (ctx.TextBlockWith(text) is not { } target) return false;
+            // Hit testing takes window coordinates; the nearest button to the pointer gets the click.
+            var center = target.TransformToVisual(null).TransformPoint(new(target.ActualWidth / 2, target.ActualHeight / 2));
+            var hits = Microsoft.UI.Xaml.Media.VisualTreeHelper.FindElementsInHostCoordinates(center, target.XamlRoot.Content).ToList();
+            return ReferenceEquals(hits.FirstOrDefault(), target);
+        }
+        Button? ButtonNamed(string text)
+        {
+            DependencyObject? at = ctx.TextBlockWith(text);
+            while (at is not null and not Button) at = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(at);
+            return at as Button;
+        }
+        SelectorBarItem? Tab() => ctx.Find<SelectorBarItem>(i => i.Text == "First");
+        ctx.Expect(Hits("Back pane (0)"), "hit.transparent: clicks should pass through the transparent pane to the one behind");
+        ctx.Expect(!Exposed(ButtonNamed("Front pane")), "a11y.transparent: a view at opacity 0 should not be exposed");
+        ctx.Expect(Tab() is { } hiddenTab && !Exposed(hiddenTab), "a11y.parts: a hidden selector bar's items should not be exposed");
+        ctx.Expect(Hits("Under a tint"), "hit.disallowed: clicks should pass through .allowsHitTesting(false)");
+        await ctx.InvokeButtonAsync("Switch panes");
+        await Task.Delay(300);
+        ctx.Expect(Hits("Front pane"), "hit.transparent: the pane takes clicks again once it shows");
+        ctx.Expect(Exposed(ButtonNamed("Front pane")), "a11y.transparent: the pane is exposed again once it shows");
+        ctx.Expect(Exposed(Tab()), "a11y.parts: they are exposed again once the pane shows");
+        ctx.Expect(ButtonNamed("Back pane (0)") is { } back && !Exposed(back), "a11y.transparent: the pane now hidden should not be exposed");
         await ctx.CaptureAsync("a11y");
     }
 

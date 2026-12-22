@@ -735,6 +735,7 @@ public struct ModifierContext {
     public var accessibilityHint: String?
     public var accessibilityValue: String?
     public var accessibilityHidden: Bool?
+    public var allowsHitTesting: Bool?
     public var accessibilityIdentifier: String?
     public var helpText: String?
     public var dragPayload: String?
@@ -743,7 +744,6 @@ public struct ModifierContext {
     public var rotationDegrees: Double?
     public var scaleX: Double?
     public var scaleY: Double?
-    public var allowsHitTesting: Bool?
     public var isClipped: Bool?
     public var zIndex: Double?
     public var autocorrectionDisabled: Bool?
@@ -830,6 +830,7 @@ public struct ModifierContext {
         if let accessibilityHint { properties.accessibilityHint = accessibilityHint }
         if let accessibilityValue { properties.accessibilityValue = accessibilityValue }
         if let accessibilityHidden { properties.accessibilityHidden = accessibilityHidden }
+        if let allowsHitTesting { properties.allowsHitTesting = allowsHitTesting }
         if let accessibilityIdentifier { properties.accessibilityIdentifier = accessibilityIdentifier }
         if let helpText { properties.helpText = helpText }
         if let dragPayload { properties.dragPayload = dragPayload }
@@ -838,7 +839,6 @@ public struct ModifierContext {
         if let rotationDegrees { properties.rotationDegrees = rotationDegrees }
         if let scaleX { properties.scaleX = scaleX }
         if let scaleY { properties.scaleY = scaleY }
-        if let allowsHitTesting { properties.allowsHitTesting = allowsHitTesting }
         if let isClipped { properties.isClipped = isClipped }
         if let zIndex { properties.zIndex = zIndex }
         if let autocorrectionDisabled { properties.autocorrectionDisabled = autocorrectionDisabled }

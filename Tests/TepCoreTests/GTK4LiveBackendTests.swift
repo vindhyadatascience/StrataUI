@@ -2751,21 +2751,21 @@ struct GTK4LiveBackendTests {
         let behind = try #require(find("Behind", in: reconciler.rootNode))
         let front = try #require(find("Front", in: reconciler.rootNode))
         let placed = try #require(find("P", in: reconciler.rootNode))
+        func isPassedThrough() -> Bool { backend.livePick(centerOf: front, in: root).hit.contains(behind) }
+        func isPlaced() -> Bool {
+            let point = backend.livePick(centerOf: placed, in: root).point
+            return abs(point.x - 60) < 1.5 && abs(point.y - 30) < 1.5
+        }
+        func settle() async {
+            for _ in 0..<100 where !(isPassedThrough() && isPlaced()) {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
         await backend.withLiveTestWindow(width: 300, height: 200) {
-            func settle(until done: () -> Bool) async {
-                for _ in 0..<100 where !done() {
-                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
-                    reconciler.flushIfNeeded()
-                    try? await Task.sleep(for: .milliseconds(20))
-                }
-            }
-            await settle { backend.livePick(centerOf: front, in: root).hit.contains(behind) }
-            #expect(backend.livePick(centerOf: front, in: root).hit.contains(behind))
-            func isPlaced() -> Bool {
-                let point = backend.livePick(centerOf: placed, in: root).point
-                return abs(point.x - 60) < 1.5 && abs(point.y - 30) < 1.5
-            }
-            await settle(until: isPlaced)
+            await settle()
+            #expect(isPassedThrough())
             #expect(isPlaced(), "\(backend.livePick(centerOf: placed, in: root).point)")
         }
     }

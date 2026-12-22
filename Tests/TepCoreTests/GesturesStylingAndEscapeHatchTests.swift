@@ -174,6 +174,7 @@ struct GesturesStylingAndEscapeHatchTests {
                     .accessibilityHint("Indicates build health")
                     .accessibilityValue("Healthy")
                     .accessibilityHidden(false)
+                    .allowsHitTesting(false)
                     .accessibilityIdentifier("status.ring")
             }
         )
@@ -201,6 +202,7 @@ struct GesturesStylingAndEscapeHatchTests {
         #expect(shape.descriptor.properties.accessibilityHint == "Indicates build health")
         #expect(shape.descriptor.properties.accessibilityValue == "Healthy")
         #expect(shape.descriptor.properties.accessibilityHidden == false)
+        #expect(shape.descriptor.properties.allowsHitTesting == false)
         #expect(shape.descriptor.properties.accessibilityIdentifier == "status.ring")
     }
 
