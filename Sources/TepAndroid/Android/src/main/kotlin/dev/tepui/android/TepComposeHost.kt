@@ -408,6 +408,7 @@ private fun TepRenderNode(
                     color = node.foregroundColor?.resolve(colorScheme) ?: Color.Unspecified,
                     fontSize = resolvedFontSize,
                     lineHeight = resolvedLineHeight,
+                    letterSpacing = node.trackingSp?.sp ?: TextUnit.Unspecified,
                     softWrap = !node.fixedSizeHorizontal,
                     fontWeight = resolvedWeight,
                     fontStyle = if (node.isItalic) FontStyle.Italic else null,
@@ -1094,9 +1095,27 @@ private fun TepRenderNode(
             var shapeMod = baseModifier
                 .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
                 .clip(shape)
-            val fill = (node.fillColor ?: node.backgroundColor)?.resolve(colorScheme)
-            if (fill != null) {
-                shapeMod = shapeMod.background(fill, shape)
+            if (node.gradientStops.size >= 2) {
+                val colorStops = buildGradientColorStops(node.gradientStops, colorScheme)
+                val sx = node.gradientStartX ?: 0.5f
+                val sy = node.gradientStartY ?: 0f
+                val ex = node.gradientEndX ?: 0.5f
+                val ey = node.gradientEndY ?: 1f
+                shapeMod = shapeMod.drawBehind {
+                    if (size.minDimension <= 0f) return@drawBehind
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colorStops = colorStops,
+                            start = Offset(sx * size.width, sy * size.height),
+                            end = Offset(ex * size.width, ey * size.height),
+                        ),
+                    )
+                }
+            } else {
+                val fill = (node.fillColor ?: node.backgroundColor)?.resolve(colorScheme)
+                if (fill != null) {
+                    shapeMod = shapeMod.background(fill, shape)
+                }
             }
             val stroke = node.strokeColor?.resolve(colorScheme)
             if (stroke != null && node.strokeWidthDp != null && node.strokeWidthDp > 0f) {
@@ -1148,6 +1167,9 @@ private fun TepRenderNode(
                 DropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
+                    tonalElevation = 2.dp,
+                    shadowElevation = 2.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     TepMenuItems(
                         itemHandles = rawItems,
@@ -3179,7 +3201,7 @@ private fun TepZStackNode(
                     primary
                 } else {
                     val childNode = node.children.getOrNull(idx)?.let { store.nodes[it] }
-                    val isGreedyOverlayOrBg = childNode?.kind in setOf("shape", "color", "linearGradient", "radialGradient")
+                    val isGreedyOverlayOrBg = childNode?.kind in setOf("shape", "color", "linearGradient", "radialGradient", "canvas")
                     val childConstraints = if (isGreedyOverlayOrBg) {
                         Constraints(
                             minWidth = if (childNode?.widthDp == null) w else 0,
@@ -3295,7 +3317,7 @@ private fun TepZStackNode(
             }
         }
     } else {
-        val greedyKinds = setOf("color", "linearGradient", "radialGradient", "shape")
+        val greedyKinds = setOf("color", "linearGradient", "radialGradient", "shape", "canvas")
         val hasGreedyContainerSize = node.widthDp != null || node.heightDp != null || node.fillMaxWidth || node.fillMaxHeight
         val hasNonGreedyChild = node.children.any { id -> store.nodes[id]?.kind !in greedyKinds }
         Box(
@@ -4946,6 +4968,9 @@ private fun TepCommandMenuBarItem(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
+            tonalElevation = 2.dp,
+            shadowElevation = 2.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             TepMenuItems(
                 itemHandles = node.children,

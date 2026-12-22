@@ -1232,9 +1232,8 @@ public extension View {
         return self
     }
 
-    func textCase(_ textCase: Text.Case?) -> Self {
-        _ = textCase
-        return self
+    func textCase(_ textCase: Text.Case?) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.textCase = textCase }
     }
 
     func labelStyle(_ style: LabelStyleDescriptor) -> Self {
@@ -1355,14 +1354,12 @@ public extension View {
         return self
     }
 
-    func tracking(_ tracking: CGFloat) -> Self {
-        _ = tracking
-        return self
+    func tracking(_ tracking: CGFloat) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.tracking = Double(tracking) }
     }
 
-    func kerning(_ kerning: CGFloat) -> Self {
-        _ = kerning
-        return self
+    func kerning(_ kerning: CGFloat) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.tracking = Double(kerning) }
     }
 
     func position(x: CGFloat = 0, y: CGFloat = 0) -> Self {

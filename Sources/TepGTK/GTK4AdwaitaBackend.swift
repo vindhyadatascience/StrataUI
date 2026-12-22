@@ -117,6 +117,9 @@ public enum GTK4StyleRenderer {
             let ratio = (basePt + lineSpacing) / basePt
             declarations.append(String(format: "line-height: %.2f;", ratio))
         }
+        if let tracking = properties.tracking, abs(tracking) > 0.001, kind != .text {
+            declarations.append(String(format: "letter-spacing: %.2fpx;", tracking))
+        }
 
         if let fg = properties.foregroundColor {
             let handledByDimmedClass = isDefaultSecondaryForeground(fg, kind: kind)
@@ -164,6 +167,7 @@ public enum GTK4StyleRenderer {
             declarations.append("border-radius: \(Int(min(radius, 999).rounded()))px;")
         }
 
+        var filterParts: [String] = []
         if let shadowRadius = properties.shadowRadius, shadowRadius > 0 {
             let sx = Int((properties.shadowX ?? 0).rounded())
             let sy = Int((properties.shadowY ?? 0).rounded())
@@ -171,6 +175,8 @@ public enum GTK4StyleRenderer {
             let sc = cssColor(properties.shadowColor ?? .black)
             if kind == .text {
                 declarations.append("text-shadow: \(sx)px \(sy)px \(sr)px \(sc);")
+            } else if kind == .image {
+                filterParts.append("drop-shadow(\(sx)px \(sy)px \(sr)px \(sc))")
             } else {
                 declarations.append("box-shadow: \(sx)px \(sy)px \(sr)px \(sc);")
             }
@@ -202,7 +208,10 @@ public enum GTK4StyleRenderer {
             declarations.append("transform: \(transformParts.joined(separator: " "));")
         }
         if let blur = properties.blurRadius, blur > 0.01 {
-            declarations.append("filter: blur(\(blur)px);")
+            filterParts.append("blur(\(blur)px)")
+        }
+        if !filterParts.isEmpty {
+            declarations.append("filter: \(filterParts.joined(separator: " "));")
         }
         if properties.glassEffect == true {
             if properties.backgroundColor == nil {
@@ -622,6 +631,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-table-row.accent { background-color: alpha(@accent_bg_color, 0.14); }
     .tepui-text-editor { border-radius: 8px; }
     button.tepui-btn-plain { padding: 0; min-width: 0; min-height: 0; }
+    popover.background > contents, popover.tepui-menu-popover > contents { box-shadow: none; margin: 0; border: 1px solid alpha(currentColor, 0.18); border-radius: 10px; }
+    popover.background > arrow { box-shadow: none; }
+    popover.tepui-menu-popover > contents { padding: 6px; }
+    popover.tepui-menu-popover button { background: transparent; border: none; box-shadow: none; padding: 6px 10px; min-height: 30px; border-radius: 6px; font-weight: normal; }
+    popover.tepui-menu-popover button:hover { background-color: alpha(currentColor, 0.08); }
+    popover.tepui-menu-popover button:active { background-color: alpha(currentColor, 0.14); }
     """
 
     /// Generates window-level GTK4 CSS scaling relative typography for text zoom (`Ctrl +`/`-`/`0`).
@@ -1129,7 +1144,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let childFrame = childDesc?.properties.frame
                 let isBackdropKind: Bool = if let kind = childDesc?.kind {
                     switch kind {
-                    case .color, .shape, .linearGradient, .radialGradient: true
+                    case .color, .shape, .linearGradient, .radialGradient, .canvas: true
                     default: false
                     }
                 } else {
@@ -1168,6 +1183,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let childExpandsH = !isCustomLayoutZStack && expandsHorizontally(childHandle)
                 if childExpandsH, let childPtr = nativePointers[childHandle] {
                     gtk_widget_set_hexpand(childPtr, 1)
+                }
+                if !isCustomLayoutZStack, childDesc?.kind == .canvas,
+                   childFrame?.width == nil, childFrame?.height == nil,
+                   let childPtr = nativePointers[childHandle] {
+                    tepui_drawing_area_set_content_size(childPtr, 1, 1)
+                    tepui_widget_set_expand(childPtr, 1, 1)
+                    tepui_widget_set_align(childPtr, 0, 0)
                 }
                 hCodes.append((childFrame?.maxWidth == .infinity || fillContainerH || childExpandsH) ? 0 : defaultH)
                 vCodes.append((childFrame?.maxHeight == .infinity || fillContainerV) ? 0 : defaultV)
@@ -2835,6 +2857,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private func handleNativeClick(_ handle: WidgetHandle) {
         guard !isApplyingProperties else { return }
+        if let ptr = nativePointers[handle] {
+            tepui_popdown_enclosing_popover(ptr)
+        }
         actions[handle]?()
     }
 
@@ -4015,6 +4040,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if typeName == "GtkPicture" {
                 let (tw, th) = resolvePictureTargetSize(for: handle, props: desc.properties)
                 if tw > 0 || th > 0 {
+                    if tepui_picture_get_content_fit(ptr) == 0 {
+                        tepui_picture_set_content_fit(ptr, 3)
+                    }
                     if let rawData = desc.properties.imageData, !rawData.isEmpty {
                         rawData.withUnsafeBytes { rawBuf in
                             if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
@@ -4490,7 +4518,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 baseText
             }
             tepui_label_set_text(ptr, displayText)
-            if props.lineLimit == 1 && isInsideHorizontalScroll(handle) {
+            tepui_label_set_letter_spacing(ptr, props.tracking ?? 0)
+            let isShortTrackedLabel = (props.tracking.map { abs($0) > 0.001 } ?? false)
+                && props.lineLimit == nil
+                && !displayText.contains("\n")
+                && displayText.count <= 48
+            if (props.lineLimit == 1 && isInsideHorizontalScroll(handle)) || isShortTrackedLabel {
                 tepui_label_set_single_line_no_ellipsize(ptr)
             } else {
                 tepui_label_set_line_limit(ptr, Int32(props.lineLimit ?? 0))
@@ -4723,11 +4756,20 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let val = props.doubleValue ?? lo
             tepui_level_bar_configure(ptr, lo, hi, val)
         case .canvas:
-            let contentW = (props.frame?.width ?? props.frame?.idealWidth ?? props.frame?.minWidth)
-                .flatMap { $0.isFinite && $0 > 0 ? Int32($0.rounded()) : nil } ?? 300
-            let contentH = (props.frame?.height ?? props.frame?.idealHeight ?? props.frame?.minHeight)
-                .flatMap { $0.isFinite && $0 > 0 ? Int32($0.rounded()) : nil } ?? 200
-            tepui_drawing_area_set_content_size(ptr, contentW, contentH)
+            let parentIsZStack = parentMap[handle].flatMap { liveWidgets[$0]?.kind } == .zStack
+            let hasExplicitSize = props.frame?.width != nil || props.frame?.height != nil
+                || props.frame?.idealWidth != nil || props.frame?.idealHeight != nil
+                || props.frame?.minWidth != nil || props.frame?.minHeight != nil
+            if parentIsZStack && !hasExplicitSize {
+                tepui_drawing_area_set_content_size(ptr, 1, 1)
+                tepui_widget_set_expand(ptr, 1, 1)
+            } else {
+                let contentW = (props.frame?.width ?? props.frame?.idealWidth ?? props.frame?.minWidth)
+                    .flatMap { $0.isFinite && $0 > 0 ? Int32($0.rounded()) : nil } ?? 300
+                let contentH = (props.frame?.height ?? props.frame?.idealHeight ?? props.frame?.minHeight)
+                    .flatMap { $0.isFinite && $0 > 0 ? Int32($0.rounded()) : nil } ?? 200
+                tepui_drawing_area_set_content_size(ptr, contentW, contentH)
+            }
             if let ctx = callbackContexts[handle] {
                 let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
                 tepui_drawing_area_set_draw_fn(ptr, { raw, cr, _, _ in
@@ -4797,12 +4839,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .image:
             let typeName = String(cString: tepui_widget_get_type_name(ptr))
             if typeName == "GtkPicture" {
-                let fitCode: Int32 = switch props.imageContentMode ?? props.aspectRatioContentMode {
+                let rawFitCode: Int32 = switch props.imageContentMode ?? props.aspectRatioContentMode {
                 case "fill": 1
                 case "fit": 0
                 default: 0
                 }
-                tepui_picture_set_content_fit(ptr, fitCode)
                 if let rawData = props.imageData, !rawData.isEmpty {
                     let (frameW, frameH) = resolvePictureTargetSize(for: handle, props: props)
                     let targetW: Int32 = if frameW > 0 {
@@ -4819,6 +4860,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     } else {
                         0
                     }
+                    // When bounded to an explicit frame/point size in fit mode, use SCALE_DOWN
+                    // so GtkPicture keeps its scaled natural height instead of inflating via
+                    // height-for-width across wide parent containers and starving sibling Spacers.
+                    let fitCode: Int32 = (rawFitCode == 0 && (targetW > 0 || targetH > 0)) ? 3 : rawFitCode
+                    tepui_picture_set_content_fit(ptr, fitCode)
                     rawData.withUnsafeBytes { rawBuf in
                         if let base = rawBuf.bindMemory(to: UInt8.self).baseAddress {
                             if targetW > 0 || targetH > 0 {
@@ -4835,11 +4881,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                 } else if case .filePath(let path) = props.imageSource {
                     let (targetW, targetH) = resolvePictureTargetSize(for: handle, props: props)
+                    let fitCode: Int32 = (rawFitCode == 0 && (targetW > 0 || targetH > 0)) ? 3 : rawFitCode
+                    tepui_picture_set_content_fit(ptr, fitCode)
                     _ = tepui_picture_set_from_file_scaled(ptr, path, targetW, targetH)
                 } else if case .named(let name) = props.imageSource {
                     let resolved = Self.resolveNamedImagePath(name)
                     let (targetW, targetH) = resolvePictureTargetSize(for: handle, props: props)
+                    let fitCode: Int32 = (rawFitCode == 0 && (targetW > 0 || targetH > 0)) ? 3 : rawFitCode
+                    tepui_picture_set_content_fit(ptr, fitCode)
                     _ = tepui_picture_set_from_file_scaled(ptr, resolved, targetW, targetH)
+                } else {
+                    tepui_picture_set_content_fit(ptr, rawFitCode)
                 }
             } else if let rawData = props.imageData, !rawData.isEmpty {
                 rawData.withUnsafeBytes { rawBuf in

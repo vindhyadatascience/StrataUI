@@ -406,11 +406,21 @@ public final class GTK4AppHost {
                 }, zoomBox.toOpaque())
             }
 
-            backend.onRootChanged = { rootPtr in
-                let hasOwnHeader = backend.rootContainsNavigationChrome()
+            var latestRootPtr: UnsafeMutablePointer<GtkWidget>?
+            let syncManagedWindowContent: @MainActor () -> Void = {
+                guard let rootPtr = latestRootPtr else { return }
+                let hasOwnHeader = backend.rootContainsNavigationChrome() || TepPlatformWindowBridge.shared.isTitleBarHidden
                 self.title.withCString { cTitle in
                     tepui_adw_window_set_managed_content(window, cTitle, rootPtr, hasOwnHeader ? 1 : 0)
                 }
+            }
+
+            backend.onRootChanged = { rootPtr in
+                latestRootPtr = rootPtr
+                syncManagedWindowContent()
+            }
+            TepPlatformWindowBridge.shared.onTitleBarHiddenChanged = { _ in
+                syncManagedWindowContent()
             }
 
             let wakeupBridge = GTK4MainQueueBridge(reconciler: reconciler)
@@ -465,7 +475,7 @@ public final class GTK4AppHost {
         let filteredArgs = Self.filterOpenURIArguments(arguments)
         let exitCode: Int32
         if filteredArgs.count > 1 {
-            var cStrings = filteredArgs.map { strdup($0) }
+            let cStrings = filteredArgs.map { strdup($0) }
             defer {
                 for ptr in cStrings {
                     free(ptr)

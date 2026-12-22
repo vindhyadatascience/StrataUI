@@ -15,6 +15,8 @@ struct _InheritedStyles {
     var isMonospacedDigit: Bool?
     var lineLimit: Int?
     var lineSpacing: Double?
+    var tracking: Double?
+    var textCase: String?
     var textAlignment: TextAlignment?
 
     /// Fills in what the widget does not set itself.
@@ -39,6 +41,8 @@ struct _InheritedStyles {
             fill(isMonospacedDigit, \.isMonospacedDigit)
             fill(lineLimit, \.lineLimit)
             fill(lineSpacing, \.lineSpacing)
+            fill(tracking, \.tracking)
+            fill(textCase, \.textCase)
             fill(textAlignment, \.textAlignment)
         default:
             break
@@ -66,6 +70,8 @@ extension EnvironmentValues {
         if let value = own.isMonospacedDigit { inheritedStyles.isMonospacedDigit = value }
         if let value = own.lineLimit { inheritedStyles.lineLimit = value }
         if let value = own.lineSpacing { inheritedStyles.lineSpacing = value }
+        if let value = own.tracking { inheritedStyles.tracking = value }
+        if let value = own.textCase { inheritedStyles.textCase = value.rawValue }
         if let value = own.textAlignment { inheritedStyles.textAlignment = value }
     }
 }

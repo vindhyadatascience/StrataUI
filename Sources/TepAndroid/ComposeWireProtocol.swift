@@ -110,6 +110,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let isItalic: Bool?
     public let lineLimit: Int?
     public let lineSpacing: Double?
+    public let tracking: Double?
     public let foreground: WireRGBA?
     public let background: WireRGBA?
     public let fillColor: WireRGBA?
@@ -273,6 +274,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isItalic = (p.isItalic == true || p.font?.isItalic == true) ? true : nil
         self.lineLimit = p.lineLimit
         self.lineSpacing = p.lineSpacing
+        self.tracking = p.tracking
         self.foreground = p.foregroundColor.flatMap {
             ($0.semantic == .primary && $0.opacity >= 0.999) ? nil : WireRGBA($0)
         }
