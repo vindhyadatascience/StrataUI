@@ -250,6 +250,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var accessibilityHint: String?
         public var accessibilityValue: String?
         public var accessibilityHidden: Bool?
+        /// False when clicks and taps pass through the view (`.allowsHitTesting(false)`).
+        public var allowsHitTesting: Bool?
         public var accessibilityIdentifier: String?
         public var helpText: String?
         public var isPresented: Bool?

@@ -1320,6 +1320,8 @@ public sealed partial class TepWinUIRenderer
         {
             PrepareAnimatedChange(node, element);
             element.Opacity = node.Opacity;
+            // A view at opacity 0 takes no clicks either, as in SwiftUI: they reach what is behind it.
+            SetOptional(element, UIElement.IsHitTestVisibleProperty, node.AllowsHitTesting && node.Opacity > 0 ? null : false);
             if (node.LazyRows is { } lazyRows) SyncLazyRowsPlaceholder(node.Handle, lazyRows, (FrameworkElement)element);
             if (node.Kind == "groupBox" && element is Grid groupBoxHost) SyncGroupBoxTitle(groupBoxHost, node);
             if (node.Kind == "section" && element is StackPanel sectionPanel) SyncSectionHeader(sectionPanel, node);

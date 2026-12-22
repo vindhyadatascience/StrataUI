@@ -6,6 +6,8 @@ Platform-neutral cases using `TepAccessibilityDemoView` (`Examples/TepNativeDemo
 | --- | --- | --- | --- | --- | --- |
 | `a11y.value` | `Text("Volume").accessibilityValue("\(volume) percent")` | Assistive technology reads the value with the element ("Volume, 50 percent") and the new value after state changes. | harness `a11y` (UIA ItemStatus) | harness `a11y` (`GTK_ACCESSIBLE_PROPERTY_VALUE_TEXT`) | wired (`semantics { stateDescription }`) + verified on device |
 | `a11y.hidden` | `Image(systemName:).accessibilityHidden(true)`, `VStack { … }.accessibilityHidden(true)` | The view and everything inside it are skipped; other views are still announced. | harness `a11y` (AccessibilityView.Raw) | harness `a11y` (recursive `GTK_ACCESSIBLE_STATE_HIDDEN`) | verified on device (`clearAndSetSemantics` strips decorative nodes from UIAutomator/TalkBack tree) |
+| `a11y.transparent` | `pane.opacity(isShown ? 1 : 0)` | A view at opacity 0, and what is inside it, is skipped, down to the parts of its controls. | harness `a11y` | not checked | not checked |
+| `hit.transparent`, `hit.disallowed` | `.opacity(0)`, `.allowsHitTesting(false)` | Clicks and taps pass through to what is behind. | harness `a11y` (`IsHitTestVisible`) | property only, not applied | property only, not applied |
 
 Entry points: `tepui_demo_create_winui_a11y_session`, `tepui_demo_create_android_a11y_session`.
 

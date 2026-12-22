@@ -1102,9 +1102,9 @@ public extension View {
         return self
     }
 
-    func allowsHitTesting(_ enabled: Bool) -> Self {
-        _ = enabled
-        return self
+    /// Whether this view and what is inside it take clicks and taps; when not, they reach what is behind.
+    func allowsHitTesting(_ enabled: Bool) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.allowsHitTesting = enabled }
     }
 
     /// Hides the labels of the controls inside; assistive technologies still read them.

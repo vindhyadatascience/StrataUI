@@ -1127,6 +1127,9 @@ public func tepui_demo_create_android_toolbar_session() -> UInt64 {
 /// docs/conformance/accessibility.md.
 public struct TepAccessibilityDemoView: View {
     @State private var volume = 50
+    @State private var showsFront = false
+    @State private var backClicks = 0
+    @State private var mode = 0
 
     public init() {}
 
@@ -1143,6 +1146,29 @@ public struct TepAccessibilityDemoView: View {
             }
             .accessibilityHidden(true)
             Text("Announced")
+            // Two panes in one place, both kept alive: only the visible one is there to click or read.
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading) {
+                    Button("Back pane (\(backClicks))") { backClicks += 1 }
+                }
+                .opacity(showsFront ? 0 : 1)
+                VStack(alignment: .leading) {
+                    Button("Front pane") {}
+                    Picker("Mode", selection: $mode) {
+                        Text("First").tag(0)
+                        Text("Second").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                .opacity(showsFront ? 1 : 0)
+            }
+            ZStack(alignment: .topLeading) {
+                Button("Under a tint") {}
+                Color.blue.opacity(0.1)
+                    .frame(width: 120, height: 32)
+                    .allowsHitTesting(false)
+            }
+            Button("Switch panes") { showsFront.toggle() }
         }
         .padding(16)
     }
