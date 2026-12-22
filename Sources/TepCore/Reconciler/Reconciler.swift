@@ -416,17 +416,26 @@ public final class Reconciler {
     }
 
     func installDynamicProperties<V>(of view: V, into node: ViewNode, environment: EnvironmentValues) {
-        let mirror = Mirror(reflecting: view)
         var stateSlot = 0
+        installDynamicProperties(in: Mirror(reflecting: view), into: node, slot: &stateSlot, environment: environment)
+    }
+
+    private func installDynamicProperties(
+        in mirror: Mirror, into node: ViewNode, slot stateSlot: inout Int, environment: EnvironmentValues
+    ) {
         for child in mirror.children {
             // Install environment first so wrappers like @EnvironmentObject and @AppStorage
             // can resolve their environment-injected dependencies before subscribing state.
-            if let envProp = child.value as? any EnvironmentPropertyInstallable {
-                envProp.installEnvironment(environment)
-            }
+            let environmentProperty = child.value as? any EnvironmentPropertyInstallable
+            environmentProperty?.installEnvironment(environment)
             if let stateProp = child.value as? any StatePropertyInstallable {
                 stateProp.installState(into: node, slot: stateSlot)
                 stateSlot += 1
+            } else if environmentProperty == nil, var property = child.value as? any DynamicProperty {
+                // An app's own wrapper, made of the ones above. Their storage is shared by reference,
+                // so updating this copy updates the view's.
+                installDynamicProperties(in: Mirror(reflecting: property), into: node, slot: &stateSlot, environment: environment)
+                property.update()
             }
         }
     }
