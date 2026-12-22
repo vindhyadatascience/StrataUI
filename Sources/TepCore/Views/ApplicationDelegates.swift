@@ -35,6 +35,20 @@ enum TepClassFactory {
         return nil
     }
 
+    /// For the message when it fails: the descriptors' flags.
+    static var layout: String {
+        roots.map { root in
+            let word = MemoryLayout<UInt>.size
+            #if canImport(ObjectiveC)
+            let offset = 5 * word + 24
+            #else
+            let offset = 2 * word + 24
+            #endif
+            let descriptor = unsafeBitCast(root, to: UnsafeRawPointer.self).load(fromByteOffset: offset, as: UnsafeRawPointer?.self)
+            return "\(root) " + (descriptor.map { String($0.load(as: UInt32.self), radix: 16) } ?? "none")
+        }.joined(separator: ", ")
+    }
+
     private static var roots: [AnyClass] {
         #if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
         []
@@ -71,12 +85,20 @@ enum TepClassFactory {
         guard let descriptor = metadata.load(fromByteOffset: descriptorOffset, as: UnsafeRawPointer?.self) else { return nil }
         let flags = descriptor.load(as: UInt32.self)
         let isClass = flags & 0x1F == 16, isGeneric = flags & 0x80 != 0, hasTable = flags >> 31 == 1
-        let needsSetup = (flags >> 16) & 0b11 != 0, hasResilientSuperclass = (flags >> 29) & 1 == 1
-        guard isClass, hasTable, !isGeneric, !needsSetup, !hasResilientSuperclass else { return nil }
-        let table = descriptor + 11 * 4
+        // 0: complete as compiled. 1: completed when first used, as Foundation's classes are on Windows,
+        // which adds three fields before the table.
+        let setup = (flags >> 16) & 0b11, hasResilientSuperclass = (flags >> 29) & 1 == 1
+        guard isClass, hasTable, !isGeneric, setup <= 1, !hasResilientSuperclass else { return nil }
+        let table = descriptor + (setup == 1 ? 14 : 11) * 4
         let start = Int(table.load(as: UInt32.self)), count = Int(table.load(fromByteOffset: 4, as: UInt32.self))
         let initializers = (0..<count).filter { table.load(fromByteOffset: 8 + $0 * 8, as: UInt32.self) & 0xF == 1 }
-        return initializers.count == 1 ? (start + initializers[0]) * word : nil
+        guard initializers.count == 1 else { return nil }
+        // The descriptor also says where the root's own initializer is. If the metadata has something
+        // else there, this isn't the layout that it takes it for.
+        let offset = (start + initializers[0]) * word
+        let own = table + 8 + initializers[0] * 8 + 4
+        guard own + Int(own.load(as: Int32.self)) == initializer(of: root, at: offset) else { return nil }
+        return offset
     }
 }
 
@@ -96,7 +118,7 @@ public final class TepApplicationDelegates {
     func delegate<D: AnyObject>(_ type: D.Type) -> D {
         if let existing = delegates[ObjectIdentifier(type)] as? D { return existing }
         guard let made = TepClassFactory.make(type) as? D else {
-            fatalError("Can't create the app delegate \(type): it needs an init() without parameters, and NSObject or UIResponder as its superclass. Otherwise conform it to TepApplicationDelegateInitializable.")
+            fatalError("Can't create the app delegate \(type) (\(TepClassFactory.layout)): it needs an init() without parameters, and NSObject or UIResponder as its superclass. Otherwise conform it to TepApplicationDelegateInitializable.")
         }
         adopt(made)
         return made
