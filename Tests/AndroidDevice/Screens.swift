@@ -30,12 +30,11 @@ private struct ControlsScreen: View {
     @State private var submitted = "no"
 
     var body: some View {
+        VStack {
+        Text(verbatim: "values \(fruit) \(range) \(count) \(secret.count) \(submitted)")
+        Text(verbatim: "volume \(Int(volume * 100))")
+        Text(verbatim: "notes \(notes)")
         Form {
-            Section("Values") {
-                Text(verbatim: "values \(fruit) \(range) \(count) \(secret.count) \(submitted)")
-                Text(verbatim: "volume \(Int(volume * 100))")
-                Text(verbatim: "notes \(notes)")
-            }
             Section("Controls") {
                 Picker("Fruit", selection: $fruit) {
                     ForEach(["Apple", "Pear", "Plum"], id: \.self) { Text($0) }
@@ -55,6 +54,7 @@ private struct ControlsScreen: View {
                     .frame(height: 80)
                     .accessibilityLabel("Notes")
             }
+        }
         }
     }
 }
@@ -243,7 +243,7 @@ private struct DrawingScreen: View {
                 Circle().fill(blue).swatch("circle")
                 Color.white.swatch("blank")
             }
-            TimelineView(.periodic(from: .now, by: 0.2)) { context in
+            TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(verbatim: "tenths \(Int(context.date.timeIntervalSince1970 * 10) % 10000)")
             }
         }

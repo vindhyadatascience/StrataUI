@@ -17,7 +17,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | Shared logic | 111 | 6 | 48 |
 | Linux | 85 | 48 | 32 |
 | Windows | 91 | 32 | 42 |
-| Android | 70 | 13 | 82 |
+| Android | 112 | 14 | 39 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -43,6 +43,9 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.fileImporter / .fileExporter` | Android | can't choose a folder (strata-05p) |
 | `Text` | Windows | .minimumScaleFactor changes nothing (strata-roi.9) |
 | `Image` | Linux | images over 256 points shrink when they don't fit |
+| `.clipShape / .cornerRadius` | all | an app's own shape doesn't clip (strata-4tg) |
+| `.clipShape / .cornerRadius` | Linux | Circle() clips to a pill unless the view is square (strata-4tg) |
+| `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-4tg) |
 
 Modifiers that TepUI accepts but ignores say so once in the console of a debug build.
 
@@ -95,22 +98,22 @@ Files that import something TepUI has no replacement for are left out, and count
 | `@State` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Binding` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Environment` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `@Observable / @Bindable` | ✅ works | ✅ works | ✅ works | untested |
-| `@StateObject` | ✅ works | ✅ works | ✅ works | untested |
+| `@Observable / @Bindable` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `@StateObject` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@ObservedObject` | ✅ works | ✅ works | ✅ works | untested |
-| `@EnvironmentObject` | ✅ works | ✅ works | ✅ works | untested |
+| `@EnvironmentObject` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@AppStorage` | ✅ works (gap) | untested (gap) | 🟡 shown (gap) | ✅ works (gap) |
 | `@SceneStorage` | ✅ works | ✅ works (gap) | ✅ works (gap) | ✅ works |
 | `@FocusState` | ✅ works | ✅ works | untested | ✅ works |
 | `@FocusedValue` | ✅ works | 🟡 shown | 🟡 shown | untested |
 | `@FocusedBinding` | ✅ works | 🟡 shown | 🟡 shown | untested |
 | `@Namespace` | untested | 🟡 shown | 🟡 shown | untested |
-| `PreferenceKey` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `PreferenceKey` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.task` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.onAppear` | ✅ works | ✅ works | ✅ works | untested |
-| `.onDisappear` | ✅ works | ✅ works | ✅ works | untested |
+| `.onAppear` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.onDisappear` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onChange` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.onReceive` | ✅ works | ✅ works | ✅ works | untested |
+| `.onReceive` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Layout & Geometry
 
@@ -120,27 +123,27 @@ Files that import something TepUI has no replacement for are left out, and count
 | `HStack` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ZStack` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
 | `Spacer` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Divider` | untested | 🟡 shown | ✅ works | untested |
+| `Divider` | untested | 🟡 shown | ✅ works | ✅ works |
 | `Grid` | untested | ✅ works | ✅ works | ✅ works |
 | `GridRow` | untested | ✅ works | ✅ works | ✅ works |
 | `LazyVGrid` | untested | ✅ works | ✅ works | ✅ works |
-| `LazyHGrid` | untested | untested | untested | untested |
+| `LazyHGrid` | untested | untested | untested | ✅ works |
 | `LazyVStack` | ✅ works | untested | ✅ works | ✅ works |
-| `LazyHStack` | untested | 🟡 shown | 🟡 shown | untested |
+| `LazyHStack` | untested | 🟡 shown | 🟡 shown | ✅ works |
 | `GeometryReader` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `Layout` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `AnyLayout` | ✅ works | 🟡 shown | 🟡 shown | untested |
-| `ViewThatFits` | ✅ works | ✅ works | 🟡 shown | untested |
-| `CGAffineTransform` | untested | 🟡 shown | 🟡 shown | untested |
+| `AnyLayout` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `ViewThatFits` | ✅ works | ✅ works | 🟡 shown | ✅ works |
+| `CGAffineTransform` | untested | 🟡 shown | 🟡 shown | ✅ works |
 | `.frame` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.padding` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.overlay` | ✅ works | untested | untested | ✅ works |
 | `.background` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.aspectRatio` | ✅ works | untested | ✅ works | untested |
-| `.fixedSize` | untested | untested | untested | untested |
+| `.aspectRatio` | ✅ works | untested | ✅ works | ✅ works |
+| `.fixedSize` | untested | untested | untested | ✅ works |
 | `.layoutPriority` | 🟡 shown | 🟡 shown | 🟡 shown | 🟡 shown |
 | `.ignoresSafeArea` | 🟡 shown | untested | untested | untested |
-| `.containerRelativeFrame` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `.containerRelativeFrame` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 
 ### Structural Containers
 
@@ -150,14 +153,14 @@ Files that import something TepUI has no replacement for are left out, and count
 | `ForEach` | ✅ works | ✅ works | untested | ✅ works |
 | `ScrollView` | untested (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
 | `ScrollViewReader` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Form` | untested (gap) | 🟡 shown (gap) | ✅ works (gap) | untested (gap) |
+| `Form` | untested (gap) | 🟡 shown (gap) | ✅ works (gap) | ✅ works (gap) |
 | `Section` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `Group` | ✅ works | untested | untested | untested |
 | `GroupBox` | untested | 🟡 shown | ✅ works | 🟡 shown |
 | `DisclosureGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `OutlineGroup` | ✅ works | untested | untested | untested |
 | `Table` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `ContentUnavailableView` | untested | ✅ works | ✅ works | untested |
+| `ContentUnavailableView` | untested | ✅ works | ✅ works | 🟡 shown |
 | `HSplitView / VSplitView` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
 | `EditButton / .onDelete / .onMove` | untested | ✅ works | untested | untested |
 
@@ -177,25 +180,25 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.toolbar` | untested | ✅ works | ✅ works | ✅ works |
 | `ToolbarItem` | untested | ✅ works | ✅ works | ✅ works |
 | `.searchable` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.inspector` | ✅ works | ✅ works | ✅ works | untested |
+| `.inspector` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.refreshable` | ✅ works | untested | untested | untested |
 | `.swipeActions` | ✅ works | untested | untested | 🟡 shown |
-| `.badge` | untested | ✅ works | ✅ works | untested |
+| `.badge` | untested | ✅ works | ✅ works | 🟡 shown |
 
 ### Presentations & Menus
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `.sheet` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.fullScreenCover` | untested | ✅ works | ✅ works | untested |
+| `.fullScreenCover` | untested | ✅ works | ✅ works | ✅ works |
 | `.popover` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.alert` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.contextMenu` | ✅ works | ✅ works | untested | untested |
+| `.contextMenu` | ✅ works | ✅ works | untested | ✅ works |
 | `Menu` | untested (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
 | `.fileImporter / .fileExporter` | ✅ works | ✅ works | untested (gap) | ✅ works (gap) |
 | `ShareLink` | 🟡 shown | untested | untested | untested |
-| `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | untested |
+| `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Controls & Inputs
 
@@ -207,16 +210,16 @@ Files that import something TepUI has no replacement for are left out, and count
 | `Toggle` | untested | ✅ works | ✅ works | ✅ works |
 | `TextField` | untested | ✅ works | ✅ works | ✅ works |
 | `SecureField` | ✅ works | untested | untested | ✅ works |
-| `TextEditor` | untested | ✅ works | ✅ works | untested |
-| `Picker` | ✅ works | ✅ works | ✅ works | untested |
-| `DatePicker` | ✅ works | 🟡 shown | untested | untested |
+| `TextEditor` | untested | ✅ works | ✅ works | ✅ works |
+| `Picker` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `DatePicker` | ✅ works | 🟡 shown | untested | ✅ works |
 | `ColorPicker` | ✅ works | ✅ works | untested | ✅ works |
-| `Slider` | ✅ works | 🟡 shown | 🟡 shown | untested |
-| `Stepper` | ✅ works | 🟡 shown | untested | 🟡 shown |
-| `ProgressView` | untested | ✅ works | ✅ works | untested |
+| `Slider` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `Stepper` | ✅ works | 🟡 shown | untested | ✅ works |
+| `ProgressView` | untested | ✅ works | ✅ works | 🟡 shown |
 | `Gauge` | ✅ works | ✅ works | untested | untested |
 | `Link` | ✅ works | ✅ works | 🟡 shown | ✅ works |
-| `MultiDatePicker` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `MultiDatePicker` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `PasteButton` | ✅ works | untested | untested | ✅ works |
 | `RenameButton` | ✅ works | ✅ works | ✅ works | ✅ works |
 
@@ -226,14 +229,14 @@ Files that import something TepUI has no replacement for are left out, and count
 | --- | --- | --- | --- | --- |
 | `Image` | ✅ works | ✅ works (gap) | ✅ works | ✅ works |
 | `AsyncImage` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
-| `Color` | untested | 🟡 shown | ✅ works | untested |
+| `Color` | untested | 🟡 shown | ✅ works | ✅ works |
 | `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `LinearGradient` | untested | 🟡 shown | ✅ works | ✅ works |
-| `RadialGradient` | untested | 🟡 shown | ✅ works | untested |
-| `AngularGradient` | ✅ works | 🟡 shown | 🟡 shown | untested |
-| `MeshGradient` | ✅ works | 🟡 shown | 🟡 shown | untested |
-| `Canvas / GraphicsContext / Path` | ✅ works | 🟡 shown | ✅ works | untested |
-| `TimelineView` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `RadialGradient` | untested | 🟡 shown | ✅ works | ✅ works |
+| `AngularGradient` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `MeshGradient` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
+| `Canvas / GraphicsContext / Path` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `TimelineView` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `withAnimation / .animation` | ✅ works | ✅ works | ✅ works | untested |
 | `.transition / AnyTransition` | 🟡 shown | 🟡 shown | 🟡 shown | untested |
 | `PhaseAnimator / KeyframeAnimator` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
@@ -246,14 +249,14 @@ Files that import something TepUI has no replacement for are left out, and count
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
 | `.font / Font` | ✅ works | 🟡 shown | ✅ works | ✅ works |
-| `.foregroundStyle / .foregroundColor` | untested | 🟡 shown | ✅ works | untested |
-| `.tint` | ✅ works | 🟡 shown | ✅ works | untested |
-| `.opacity` | ✅ works | 🟡 shown | ✅ works | untested |
-| `.clipShape / .cornerRadius` | ✅ works | untested | ✅ works | untested |
-| `.border` | 🟡 shown | untested | untested | untested |
-| `.shadow` | untested | 🟡 shown | ✅ works | untested |
+| `.foregroundStyle / .foregroundColor` | untested | 🟡 shown | ✅ works | ✅ works |
+| `.tint` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `.opacity` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `.clipShape / .cornerRadius` | ✅ works (gap) | untested (gap) | ✅ works (gap) | ✅ works (gap) |
+| `.border` | 🟡 shown | untested | untested | ✅ works |
+| `.shadow` | untested | 🟡 shown | ✅ works | ✅ works |
 | `.buttonStyle / ButtonStyle` | ✅ works | untested | ✅ works | untested |
-| `.pickerStyle` | untested | ✅ works | ✅ works | untested |
+| `.pickerStyle` | untested | ✅ works | ✅ works | ✅ works |
 | `.textFieldStyle` | untested | ✅ works | ✅ works | untested |
 | `.listStyle` | untested | ✅ works | ✅ works | untested |
 | `.toggleStyle / ToggleStyle` | ✅ works | ✅ works | 🟡 shown | ✅ works |
@@ -261,7 +264,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.tabViewStyle` | ✅ works | ✅ works | ✅ works | untested |
 | `ViewModifier` | ✅ works | untested | untested | untested |
 | `Material (.ultraThinMaterial, etc.)` | untested | 🟡 shown | ✅ works | 🟡 shown |
-| `.scaleEffect / .rotationEffect / .offset` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
+| `.scaleEffect / .rotationEffect / .offset` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.blur / .blendMode / .mask` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
 | `.glassEffect (Liquid Glass)` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
 
@@ -271,7 +274,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | --- | --- | --- | --- | --- |
 | `.accessibilityLabel / Hint / Value / Hidden` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onTapGesture` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.onLongPressGesture` | ✅ works | ✅ works | untested | untested |
+| `.onLongPressGesture` | ✅ works | ✅ works | untested | ✅ works |
 | `DragGesture / MagnificationGesture` | ✅ works | ✅ works | untested | ✅ works |
 | `.onHover` | ✅ works | ✅ works | untested | ✅ works |
 | `.onKeyPress / KeyPress` | ✅ works | ✅ works | untested | untested |

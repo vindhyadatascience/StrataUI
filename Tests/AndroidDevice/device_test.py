@@ -11,6 +11,7 @@ parser.add_argument("apk")
 parser.add_argument("--package", default="com.example.device_test")
 parser.add_argument("--serial")
 parser.add_argument("--out", default="device-test")
+parser.add_argument("--screens", action="store_true", help="only the screens of Screens.swift")
 options = parser.parse_args()
 os.makedirs(options.out, exist_ok=True)
 ADB = shutil.which("adb") or os.path.join(os.environ["ANDROID_HOME"], "platform-tools", "adb")
@@ -27,7 +28,13 @@ def adb(*command, check=True, binary=False):
     return result.stdout if binary else result.stdout.decode(errors="replace").replace("\r", "")
 
 
+#: The last reading of the screen, until something may have changed it. A reading takes seconds.
+latest = []
+
+
 def shell(command, **more):
+    if re.match(r"input|am |cmd |monkey|settings", command):
+        latest.clear()
     return adb("shell", command, **more)
 
 
@@ -44,12 +51,15 @@ def nodes():
 def find(text, seconds=15):
     """The first view whose text, or description, is or matches `text`."""
     start, readings = time.time(), 0
+    screen = list(latest)
     while True:
-        screen = nodes()
+        screen = screen or nodes()
         readings += bool(screen)
+        latest[:] = screen
         for node in screen:
             if re.fullmatch(text, node.get("text") or "") or re.fullmatch(text, node.get("content-desc") or ""):
                 return node
+        screen = []
         # Reading the screen can take longer than all of `seconds` when the device is busy.
         waited = time.time() - start
         if waited > seconds and (readings >= 3 or waited > seconds + 60):
@@ -83,6 +93,73 @@ def tap(text):
         raise RuntimeError(f"nothing to tap called {text!r} among {seen_on_screen('tap ' + text)}")
     left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+
+
+def check(what, passed, found=""):
+    """For what isn't a text on screen, such as a place or a color."""
+    print(f"ok    {what}" if passed else f"FAIL  {what}: {found}", flush=True)
+    if not passed:
+        seen_on_screen(what)
+        failures.append(what)
+
+
+def bounds(node):
+    return [int(n) for n in re.findall(r"\d+", node.get("bounds"))] if node is not None else [0, 0, 0, 0]
+
+
+def control(kind, index=0, seconds=15):
+    """The view of this Android class, as screen readers see it."""
+    end = time.time() + seconds
+    while True:
+        latest[:] = latest or nodes()
+        found = [node for node in latest if node.get("class", "").endswith("." + kind)]
+        if len(found) > index:
+            return found[index]
+        latest.clear()
+        if time.time() > end:
+            raise RuntimeError(f"no {kind} {index}")
+
+
+def touch(node, across=0.5, down=0.5, hold=0):
+    left, top, right, bottom = bounds(node)
+    x, y = int(left + (right - left) * across), int(top + (bottom - top) * down)
+    shell(f"input swipe {x} {y} {x} {y} {hold}" if hold else f"input tap {x} {y}")
+
+
+def show(name, text):
+    """Opens one of Screens.swift and waits for a text on it."""
+    follow(f"tepuitest://screen/{name}")
+    if find(text, seconds=20) is None:
+        raise RuntimeError(f"the screen {name} didn't open: {seen_on_screen(name)}")
+
+
+class Picture:
+    """What is on screen, as colors."""
+
+    def __init__(self):
+        data = adb("exec-out", "screencap", binary=True)
+        self.width, self.height = int.from_bytes(data[:4], "little"), int.from_bytes(data[4:8], "little")
+        self.data = data[len(data) - self.width * self.height * 4:]
+        latest[:] = latest or nodes()
+        self.places = {node.get("content-desc"): bounds(node) for node in latest}
+
+    def at(self, name, across, down):
+        left, top, right, bottom = self.places.get(name, [0, 0, 0, 0])
+        x, y = int(left + (right - left) * across), int(top + (bottom - top) * down)
+        start = (y * self.width + x) * 4
+        red, green, blue = self.data[start:start + 3]
+        for color, matches in {
+            "red": red > 200 and green < 60 and blue < 60, "blue": red < 60 and green < 60 and blue > 200,
+            "white": min(red, green, blue) > 245, "gray": max(red, green, blue) - min(red, green, blue) < 12,
+        }.items():
+            if matches:
+                return color
+        return f"{red},{green},{blue}"
+
+    def shows(self, what, name, *expected):
+        """`expected`: how far across, how far down, and the color there."""
+        found = [self.at(name, across, down) for across, down, _ in expected]
+        check(what, found == [color for _, _, color in expected], found)
 
 
 def back():
@@ -190,6 +267,7 @@ def run():
     expect("@State doesn't", "taps 0")
     expect("scenePhase was reported", "phases.* background.* active")
     assert before != pid()
+    screens()
 
     shell(f"am force-stop {PACKAGE}")
     start()
@@ -204,6 +282,125 @@ def run():
     expect("a link is delivered once", "links tepuitest://cold")
 
 
+def screens():
+    show("controls", "values .*")
+    touch(control("Spinner"))
+    tap("Pear")
+    expect("a picker's menu chooses", "values Pear .*")
+    tap("Week")
+    expect("a segmented picker chooses", "values Pear Week .*")
+    touch(control("SeekBar"), across=0.75)
+    expect("a slider follows the finger", r"volume (6|7|8)\d")
+    tap("Increment")
+    tap("Increment")
+    expect("a stepper stops at the end of its range", "values Pear Week 1 .*")
+    check("progress and gauges are shown", control("ProgressBar", 1) is not None)
+    field = control("EditText", 1)
+    touch(field)
+    time.sleep(1)
+    shell("input text abc")
+    shell("input keyevent ENTER")
+    expect("a secure field takes text, and Return submits it", "values Pear Week 1 3 yes")
+    check("a secure field hides what it has", any(node.get("password") == "true" for node in nodes()))
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+    tap("Notes")
+    time.sleep(1)
+    shell("input text first")
+    expect("a text editor takes text", "notes first")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+
+    show("dates", "days 0")
+    tap("May 10, 2024")
+    tap(".*May 15, 2024.*")
+    tap("OK")
+    expect("a date picker's dialog chooses", "day 15 month 5")
+    tap("9")
+    tap("20")
+    expect("a multi-date picker chooses days", "days 2")
+    tap("9")
+    expect("a multi-date picker takes a day back", "days 1")
+
+    show("state", "observable 0 a")
+    expect("preferences reach the container", "sum 3")
+    expect("onAppear runs", "log appeared")
+    tap("Count")
+    expect("@Observable changes update the views", "observable 1 a")
+    tap("Increment")
+    expect("@Bindable changes the model", "observable 2 a")
+    tap("Count old")
+    expect("@StateObject and @ObservedObject update the views", "object 1 received 10")
+    expect("@EnvironmentObject updates the views", "environment 1")
+    tap("Remove part")
+    expect("onDisappear runs", "log appeared disappeared")
+
+    show("lists", "rows Ada,Ben,Cy")
+    expect("a badge is shown", "7")
+    touch(find("Hold me"), hold=900)
+    tap("Copy it")
+    expect("a context menu opens and acts", "action copied")
+    touch(find("Press long"), hold=900)
+    expect("a long press is recognized", "action pressed")
+
+    show("covers", "closed 0")
+    expect("ContentUnavailableView is shown", "Nothing here")
+    tap("Cover")
+    tap("Close cover")
+    expect("a full screen cover opens, and dismiss closes it", "closed 1")
+    tap("Inspect")
+    expect("an inspector opens", "in the inspector")
+
+    show("drawing", "tenths .*")
+    time.sleep(1)
+    picture = Picture()
+    picture.shows("colors and foreground styles fill", "color", (0.5, 0.5, "red"))
+    picture.shows("a shape has its foreground style", "style", (0.5, 0.5, "blue"))
+    picture.shows("tint colors what is inside", "tint", (0.5, 0.5, "blue"))
+    picture.shows("opacity lets the background through", "opacity", (0.5, 0.5, "gray"))
+    picture.shows("a linear gradient runs across", "linear", (0.02, 0.5, "red"), (0.98, 0.5, "blue"))
+    picture.shows("a radial gradient runs outward", "radial", (0.5, 0.5, "red"), (0.03, 0.05, "blue"))
+    picture.shows("an angular gradient goes around", "angular", (0.95, 0.56, "red"), (0.95, 0.44, "blue"))
+    picture.shows("a mesh gradient has its corners' colors", "mesh", (0.03, 0.5, "red"), (0.97, 0.5, "blue"))
+    picture.shows("a canvas draws", "canvas", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
+    picture.shows("clipShape cuts to a circle", "clip", (0.5, 0.5, "red"), (0.1, 0.5, "white"), (0.2, 0.05, "white"))
+    picture.shows("a border lies at the edge", "border", (0.04, 0.5, "blue"), (0.5, 0.5, "white"))
+    picture.shows("an overlay is on top, where it is aligned", "overlay", (0.9, 0.5, "blue"), (0.3, 0.5, "white"))
+    (_, top, _, bottom), (_, moved, _, _) = picture.places["shadow"], picture.places["transform"]
+    check("transformEffect moves", abs(moved - top - (bottom - top) * 15 / 40) < 4, (top, bottom, moved))
+    picture.shows("an app's own shape is drawn", "custom", (0.5, 0.6, "red"), (0.1, 0.2, "white"), (0.9, 0.2, "white"))
+    picture.shows("a shape inherits the foreground style", "inherited", (0.5, 0.6, "blue"), (0.1, 0.2, "white"))
+    picture.shows("a trimmed ring is part of a circle", "ring", (0.5, 0.92, "blue"), (0.5, 0.08, "white"), (0.5, 0.5, "white"))
+    picture.shows("a pie slice is the right one", "slice", (0.6, 0.7, "red"), (0.4, 0.3, "white"))
+    # Turned around its top left corner, it hangs from there, to the left of where it was.
+    picture.shows("rotation keeps its anchor", "turned", (-0.15, 1.5, "red"), (0.5, 0.5, "white"))
+    check("a shadow is outside of its view", Picture().at("shadow", 0.5, 1.1) != "white")
+    first = find("tenths .*").get("text")
+    time.sleep(1.5)
+    latest.clear()
+    check("a timeline goes on", find("tenths .*").get("text") != first)
+
+    show("layout", "first")
+    (_, y1, _, _), (_, y2, _, _) = bounds(find("first")), bounds(find("second"))
+    tap("Turn")
+    time.sleep(1)
+    (_, y3, _, _), (_, y4, _, _) = bounds(find("first")), bounds(find("second"))
+    check("AnyLayout changes from a row to a column", y1 == y2 and y4 > y3, (y1, y2, y3, y4))
+    left, top, right, bottom = bounds(find("aspect"))
+    check("aspectRatio sets the height", abs((right - left) / max(bottom - top, 1) - 3) < 0.05, (left, top, right, bottom))
+    expect("ViewThatFits takes the first that fits", "fits")
+    width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])
+    step = bounds(find("column 1"))[0] - bounds(find("column 0"))[0]
+    check("containerRelativeFrame divides the container", abs(step - width / 2) < width * 0.03, step)
+    check("a lazy row builds what is near", find("column 49", seconds=1) is None)
+    above, below = bounds(find("above")), bounds(find("below"))
+    check("a divider lies between", below[1] > above[3], (above, below))
+    cells = [bounds(find(f"cell {i}")) for i in range(4)]
+    check("a lazy grid fills its rows first", cells[0][0] == cells[1][0] < cells[2][0] and cells[0][1] == cells[2][1] < cells[1][1], cells)
+    left, _, right, _ = bounds(find("fixed"))
+    check("fixedSize text keeps its width, in the middle", right - left > width / 2 and abs(left + right - width) < 12, (left, right))
+
+
 if "mDreamingLockscreen=true" in shell("wm dismiss-keyguard; sleep 1; dumpsys window"):
     sys.exit("The device is locked. Unlock it and keep it awake, then run this again.")
 rotation = shell("settings get system accelerometer_rotation; settings get system user_rotation").split()
@@ -212,7 +409,11 @@ adb("uninstall", PACKAGE, check=False)
 adb("install", "-r", options.apk)
 adb("logcat", "-c", check=False)
 try:
-    run()
+    if options.screens:
+        start()
+        screens()
+    else:
+        run()
 except Exception as error:
     print(f"FAIL  {error}", flush=True)
     failures.append(str(error))

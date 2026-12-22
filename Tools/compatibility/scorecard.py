@@ -80,7 +80,7 @@ def missing_from_sources():
         "gtk": lambda c: f'"{c}"' in harness,
         "winui": lambda c: c.split(": ", 1)[1] in winui and f'"{c.split(": ", 1)[0]}"' in ran,
         "android": lambda c: c in kotlin,
-        "device": lambda c: f'expect("{c}"' in device,
+        "device": lambda c: any(f'{call}("{c}"' in device for call in ("expect", "check", "shows")),
     }
     return [f"{kind}: {check}" for kind, check in all_checks() if not exists[kind](check)]
 
