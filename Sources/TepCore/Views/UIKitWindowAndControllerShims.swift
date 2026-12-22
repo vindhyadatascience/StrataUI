@@ -82,7 +82,7 @@ public final class TepPlatformWindowBridge {
 
 // MARK: - UIResponder, UIView, UIViewController
 
-@MainActor
+@MainActor @preconcurrency
 open class UIResponder {
     open weak var next: UIResponder?
     open private(set) var isFirstResponder: Bool = false
@@ -102,7 +102,7 @@ open class UIResponder {
     }
 }
 
-@MainActor
+@MainActor @preconcurrency
 open class UIView: UIResponder {
     open var frame: CGRect
     open var bounds: CGRect {
@@ -159,7 +159,7 @@ open class UIView: UIResponder {
     }
 }
 
-@MainActor
+@MainActor @preconcurrency
 open class UIViewController: UIResponder {
     private var _view: UIView?
     open var view: UIView! {
@@ -255,7 +255,7 @@ open class UIViewController: UIResponder {
 
 // MARK: - UIScene, UIWindowScene & UIWindow
 
-@MainActor
+@MainActor @preconcurrency
 open class UIScene: UIResponder, Hashable {
     public enum ActivationState: Int, Equatable, Hashable, Sendable {
         case unattached = -1
@@ -265,6 +265,8 @@ open class UIScene: UIResponder, Hashable {
     }
 
     open var activationState: ActivationState = .foregroundActive
+    open var delegate: (any UISceneDelegate)?
+    public let session = UISceneSession()
     open var title: String {
         get { TepPlatformWindowBridge.shared.title }
         set { TepPlatformWindowBridge.shared.title = newValue }
@@ -283,7 +285,7 @@ open class UIScene: UIResponder, Hashable {
     }
 }
 
-@MainActor
+@MainActor @preconcurrency
 open class UIWindowScene: UIScene {
     public static let primary = UIWindowScene()
 
@@ -298,7 +300,7 @@ open class UIWindowScene: UIScene {
     }
 }
 
-@MainActor
+@MainActor @preconcurrency
 open class UIWindow: UIView {
     public struct Level: RawRepresentable, Equatable, Hashable, Comparable, Sendable {
         public let rawValue: CGFloat
@@ -379,7 +381,7 @@ public extension UIApplication {
 
 /// Tier-1 `UISplitViewController` shim whose display mode, show/hide actions, and column width
 /// properties directly control the active TepUI `NavigationSplitView` via `TepSidebarRegistry`.
-@MainActor
+@MainActor @preconcurrency
 open class UISplitViewController: UIViewController {
     public enum Style: Int, Equatable, Hashable, Sendable {
         case unspecified = 0

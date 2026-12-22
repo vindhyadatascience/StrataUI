@@ -236,8 +236,25 @@ Colors, images, fonts, paths, the clipboard and haptics have stand-ins that come
 | `UIImagePickerController` | `PhotosPicker` |
 | `SFSafariViewController` | `Link` or `@Environment(\.openURL)` |
 | `MFMailComposeViewController` | a `mailto:` link |
-| `UIApplicationDelegate` | `App.init` for work at launch, `scenePhase` for coming and going, `.onOpenURL` for links (not on Windows yet) |
+| `UIApplicationDelegate`, `NSApplicationDelegate` | keep it with its adaptor, see below; links go to `.onOpenURL` (not on Windows yet) |
+| `UIHostingController` | works inside a representable, which then shows its SwiftUI view |
+| `sendAction(#selector(UIResponder.resignFirstResponder), …)` to hide the keyboard | `@FocusState`, set to `false` or `nil`. `#selector` needs Objective-C |
 | `UIViewRepresentable`, `NSViewRepresentable` | rebuild it in SwiftUI if you can, with `Canvas` for custom drawing |
+
+**App delegates.** `@UIApplicationDelegateAdaptor(AppDelegate.self) var delegate` and the AppKit one compile as they are,
+if the class is based on `NSObject` or `UIResponder`. TepUI creates it once and calls:
+
+| Called | Where |
+| --- | --- |
+| `willFinishLaunching`, `didFinishLaunching` (without options), `configurationForConnecting` and the scene delegate's `willConnectTo` | everywhere |
+| becoming active, resigning, entering the background and foreground, for the app and its scene | Linux and Android |
+| `applicationWillTerminate` | Linux |
+
+On Android and Windows the delegate belongs to the session of the whole app. `tepui init` starts from `ContentView()`; change
+that to `TepAndroidSessionRegistry.shared.createAppSession(MyApp())` and `TepWinUISessionRegistry.shared.createAppSession(MyApp())`.
+
+`registerForRemoteNotifications()` reports a failure to the delegate, as there is no push service behind it. Quick actions,
+background fetches and `applicationShouldTerminate` aren't called. Changing the app's icon throws an error.
 
 `TepNativeViewRepresentable` can show your own Compose or WinUI control. The control isn't told anything by the Swift
 side yet, and on Linux the space stays empty (`strata-jnd`), so treat it as a last resort.

@@ -7,6 +7,9 @@ swift build --package-path "$ROOT" --product tepui
 TEPUI="$(swift build --package-path "$ROOT" --show-bin-path)/tepui"
 [ -d "$APP" ] || "$TEPUI" init "Device Test" --dir "$APP" --bundle-id com.example.device-test --url-scheme tepuitest --tepui-path "$ROOT"
 cp "$ROOT/Tests/AndroidDevice/ContentView.swift" "$(find "$APP/Sources" -name ContentView.swift)"
+SESSION=$(grep -rl "TepAndroidSessionRegistry.shared.createSession" "$APP/Sources" || true)
+[ -z "$SESSION" ] || perl -0pi -e 's/(TepAndroidSessionRegistry\.shared\.)createSession \{\s*ContentView\(\)\s*\}/$1createAppSession(DelegateApp())/' "$SESSION"
+grep -rq "createAppSession(DelegateApp())" "$APP/Sources"
 cd "$APP"
 export TEPUI_KEYSTORE_PASSWORD=test-only-password
 [ -f test.jks ] || keytool -genkeypair -keystore test.jks -storepass "$TEPUI_KEYSTORE_PASSWORD" -alias upload \

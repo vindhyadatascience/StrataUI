@@ -254,6 +254,9 @@ public extension Color {
 public final class NSImage: Equatable, Hashable, @unchecked Sendable {
     public typealias Name = String
 
+    /// The formats that every platform's image views read.
+    public static let imageTypes = ["public.png", "public.jpeg", "com.compuserve.gif", "com.microsoft.bmp"]
+
     public var size: CGSize
     public var isTemplate: Bool
     public let systemSymbolName: String?
@@ -550,7 +553,7 @@ public extension Path {
 
 // MARK: - NSScreen, NSHapticFeedbackManager, NSWorkspace, NSApplication & NSPasteboard
 
-@MainActor
+@MainActor @preconcurrency
 public final class NSScreen {
     public static let main: NSScreen? = NSScreen()
     public static var screens: [NSScreen] { main.map { [$0] } ?? [] }
@@ -593,7 +596,7 @@ public enum NSHapticFeedbackManager {
     public static let defaultPerformer = Performer()
 }
 
-@MainActor
+@MainActor @preconcurrency
 public final class NSWorkspace {
     public final class OpenConfiguration: Sendable {
         public let activates: Bool
@@ -631,11 +634,12 @@ public final class NSWorkspace {
     }
 }
 
-@MainActor
+@MainActor @preconcurrency
 public final class NSApplication {
     public static let shared = NSApplication()
 
     public var effectiveAppearance: NSAppearance = NSAppearance(named: .aqua)!
+    public var delegate: (any NSApplicationDelegate)?
     public var onTerminate: (@MainActor () -> Void)?
 
     private init() {}
@@ -656,7 +660,7 @@ public final class NSApplication {
 
 /// Lightweight cross-platform `NSPasteboard` shim synced with `InMemoryClipboard.shared`
 /// for `.string` while preserving typed data storage for other pasteboard types.
-@MainActor
+@MainActor @preconcurrency
 public final class NSPasteboard {
     public struct PasteboardType: RawRepresentable, Equatable, Hashable, Sendable {
         public let rawValue: String

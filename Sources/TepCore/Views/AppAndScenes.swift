@@ -1144,6 +1144,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
 
     public init(_ app: A = A()) {
         self.app = app
+        TepApplicationDelegates.shared.finishLaunching()
     }
 
     func _reconcile(
@@ -1272,6 +1273,7 @@ public extension App {
     /// or inside unit tests.
     static func main() {
         let appInstance = Self()
+        TepApplicationDelegates.shared.finishLaunching()
         let sceneTitle = appInstance.body._resolvePrimarySceneTitle()
         TepAppLauncher.register(Self.self, title: sceneTitle)
         TepAppLauncher.primaryWindowSize = TepAppLauncher.primaryWindowSize(of: appInstance)

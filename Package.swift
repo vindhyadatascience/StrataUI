@@ -99,7 +99,8 @@ var packageTargets: [Target] = [
     // (NOT `UIKit` / `AppKit`) so SwiftPM's shared build output directory never causes
     // `#if canImport(UIKit)` / `#if canImport(AppKit)` to flip `true` on Linux, Windows, or Android.
     // Legacy single-platform targets that literally `import UIKit` / `import AppKit` for the
-    // supported subset can opt in per-target via `-module-alias UIKit=TepUIKit` or `AppKit=TepAppKit`.
+    // supported subset can opt in per-target via `-module-alias UIKit=TepUIKit` or `AppKit=TepAppKit`,
+    // which makes `canImport` true in that target.
     .target(
         name: "TepUIKit",
         dependencies: ["TepCore", "TepCoreGraphics"],

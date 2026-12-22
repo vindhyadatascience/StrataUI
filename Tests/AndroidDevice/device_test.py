@@ -135,7 +135,8 @@ def run():
     expect("dark mode reaches the views", "scheme dark")
     shell("cmd uimode night no")
     expect("light mode reaches the views", "scheme light")
-    expect("@State outlives a change of mode", "taps 2")
+    # Not "taps": with the field in focus, the top of the page can be out of sight on a small screen.
+    expect("@State outlives a change of mode", "switch true")
 
     shell("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
     time.sleep(2)
@@ -159,6 +160,7 @@ def run():
 
     tap("Sheet")
     expect("a sheet opens", "in the sheet")
+    expect("the app delegate is created and called", "delegate launched active")
     back()
     expect("Back closes the sheet", "file from the app")
 

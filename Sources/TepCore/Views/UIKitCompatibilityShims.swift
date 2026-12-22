@@ -229,7 +229,7 @@ public enum UIUserInterfaceIdiom: Int, Equatable, Hashable, Sendable {
     case vision = 6
 }
 
-@MainActor
+@MainActor @preconcurrency
 public final class UIDevice {
     public static let current = UIDevice()
 
@@ -266,7 +266,7 @@ public final class UIDevice {
     }
 }
 
-@MainActor
+@MainActor @preconcurrency
 public final class UIScreen {
     public static let main = UIScreen()
 
@@ -1009,13 +1009,13 @@ public extension Path {
 
 // MARK: - UIFeedbackGenerator Family
 
-@MainActor
+@MainActor @preconcurrency
 open class UIFeedbackGenerator {
     public init() {}
     open func prepare() {}
 }
 
-@MainActor
+@MainActor @preconcurrency
 public final class UIImpactFeedbackGenerator: UIFeedbackGenerator {
     public enum FeedbackStyle: Int, Equatable, Hashable, Sendable {
         case light = 0
@@ -1051,7 +1051,7 @@ public final class UIImpactFeedbackGenerator: UIFeedbackGenerator {
     }
 }
 
-@MainActor
+@MainActor @preconcurrency
 public final class UINotificationFeedbackGenerator: UIFeedbackGenerator {
     public enum FeedbackType: Int, Equatable, Hashable, Sendable {
         case success = 0
@@ -1076,7 +1076,7 @@ public final class UINotificationFeedbackGenerator: UIFeedbackGenerator {
     }
 }
 
-@MainActor
+@MainActor @preconcurrency
 public final class UISelectionFeedbackGenerator: UIFeedbackGenerator {
     public override init() {
         super.init()
@@ -1120,7 +1120,7 @@ public enum UIAccessibility {
 
 // MARK: - UIApplication
 
-@MainActor
+@MainActor @preconcurrency
 public final class UIApplication {
     public struct OpenExternalURLOptionsKey: RawRepresentable, Equatable, Hashable, Sendable {
         public let rawValue: String
@@ -1133,6 +1133,7 @@ public final class UIApplication {
 
     /// Optional platform URL opener hook (overrides `TepPlatformURLOpener.handler` when set).
     public var urlOpener: (@MainActor (URL) -> Bool)?
+    public var delegate: (any UIApplicationDelegate)?
     public var isIdleTimerDisabled: Bool = false
     public var applicationIconBadgeNumber: Int = 0
 
@@ -1163,7 +1164,7 @@ public final class UIApplication {
 
 /// Lightweight cross-platform `UIPasteboard` shim (exposed through `TepCore` without creating
 /// a `UIKit` module so `#if canImport(UIKit)` remains `false` on non-Apple targets).
-@MainActor
+@MainActor @preconcurrency
 public final class UIPasteboard {
     public static let general = UIPasteboard()
 

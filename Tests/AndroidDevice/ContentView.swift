@@ -1,6 +1,26 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// As an app with a delegate has it. build.sh starts from this instead of ContentView.
+@MainActor private var delegateCalls = ""
+
+private class AppDelegate: NSObject, UIApplicationDelegate {
+    private let name = "delegate"
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        delegateCalls = "\(name) launched"
+        return true
+    }
+    func applicationDidBecomeActive(_ application: UIApplication) {
+        if !delegateCalls.hasSuffix("active") { delegateCalls += " active" }
+    }
+}
+
+public struct DelegateApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    public init() {}
+    public var body: some Scene { WindowGroup { ContentView() } }
+}
+
 /// What device_test.py drives. Each `Text` that it reads is "name value".
 public struct ContentView: View {
     @State private var taps = 0
@@ -63,7 +83,12 @@ public struct ContentView: View {
         .fileImporter(isPresented: $imports, allowedContentTypes: [.plainText]) { result in
             file = (try? String(contentsOf: result.get(), encoding: .utf8)) ?? "not read"
         }
-        .sheet(isPresented: $showsSheet) { Text(verbatim: "in the sheet") }
+        .sheet(isPresented: $showsSheet) {
+            VStack {
+                Text(verbatim: "in the sheet")
+                Text(verbatim: delegateCalls)
+            }
+        }
         .task {
             try? await Task.sleep(for: .milliseconds(200))
             task = await Task.detached { "done" }.value
