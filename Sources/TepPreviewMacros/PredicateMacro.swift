@@ -26,7 +26,11 @@ func expandTextPredicateMacro(source: String) -> String {
 
     while i < text.count {
         if starts("//", at: i) {
-            copy(until: "\n")
+            // Not until "\n": with Windows line ends, "\r\n" is one character.
+            while i < text.count, !text[i].isNewline {
+                output.append(text[i])
+                i += 1
+            }
         } else if starts("/*", at: i) {
             copy(until: "*/")
         } else if text[i] == "\"" {
