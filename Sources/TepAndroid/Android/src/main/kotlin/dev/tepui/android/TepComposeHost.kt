@@ -1,5 +1,14 @@
 package dev.tepui.android
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.ClipOp
+import android.graphics.BlurMaskFilter
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -31,7 +40,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -87,7 +95,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -425,19 +433,15 @@ private fun TepRenderNode(
 ) {
     val node = store.nodes[handle] ?: return
     val colorScheme = MaterialTheme.colorScheme
-    val animSpecName = node.animationName ?: store.lastBatchAnimationName
-    val animDurationMs = parseAnimationDurationMs(animSpecName)
-    val animatedAlpha by animateFloatAsState(
-        targetValue = node.opacity,
-        animationSpec = tween(durationMillis = animDurationMs),
-        label = "tepui-opacity-$handle",
-    )
+    // TepCore animates what changes about a view, frame by frame. What appears or moves because of
+    // a change is animated here.
+    val transitionAnimation = remember(handle) { node.animationName ?: store.lastBatchAnimationName }
     val transitionProgress = remember(handle) {
-        Animatable(if (node.transitionName != null && store.lastBatchAnimationName != null) 0f else 1f)
+        Animatable(if (node.transitionName != null && transitionAnimation != null) 0f else 1f)
     }
     LaunchedEffect(handle) {
         if (transitionProgress.value < 1f) {
-            val dur = parseAnimationDurationMs(store.lastBatchAnimationName).coerceAtLeast(250)
+            val dur = parseAnimationDurationMs(transitionAnimation).coerceAtLeast(250)
             transitionProgress.animateTo(1f, animationSpec = tween(durationMillis = dur))
         }
     }
@@ -447,7 +451,6 @@ private fun TepRenderNode(
     var baseModifier = Modifier.applyTepWidgetModifiers(
         node = node,
         colorScheme = colorScheme,
-        effectiveOpacity = animatedAlpha,
         transitionName = node.transitionName,
         transitionProgress = transitionProgress.value,
         skipBoxShadow = usesTextGlyphShadow,
@@ -1599,8 +1602,8 @@ private fun TepRenderNode(
                 }
             } else {
                 val hasWeightedUnavailable = node.children.count { store.nodes[it]?.kind == "contentUnavailable" } > 1
-                val stackAnimMod = if (store.lastBatchAnimationName != null) {
-                    val dur = parseAnimationDurationMs(store.lastBatchAnimationName).coerceAtLeast(250)
+                val stackAnimMod = if (store.layoutAnimationName != null) {
+                    val dur = parseAnimationDurationMs(store.layoutAnimationName).coerceAtLeast(250)
                     Modifier.animateContentSize(animationSpec = tween(durationMillis = dur))
                 } else {
                     Modifier
@@ -3992,6 +3995,26 @@ private class AutoCloseDrawerBridge(
     }
 }
 
+/** The shadow that was asked for. An elevation has a place and a strength of its own. */
+private fun Modifier.tepShadow(shape: Shape, color: Color, radius: Dp, offset: DpOffset): Modifier = drawWithCache {
+    val outline = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+    val paint = Paint().apply {
+        this.color = color
+        if (radius > 0.dp) {
+            // Half of the radius is the deviation of the blur; a mask filter's radius is 1.73 times that.
+            asFrameworkPaint().maskFilter = BlurMaskFilter(radius.toPx() * 0.87f, BlurMaskFilter.Blur.NORMAL)
+        }
+    }
+    onDrawBehind {
+        // Not under the view, which may be translucent.
+        clipPath(outline, ClipOp.Difference) {
+            translate(offset.x.toPx(), offset.y.toPx()) {
+                drawIntoCanvas { it.drawPath(outline, paint) }
+            }
+        }
+    }
+}
+
 private fun Modifier.applyTepWidgetModifiers(
     node: TepWidgetNode,
     colorScheme: ColorScheme,
@@ -4073,13 +4096,12 @@ private fun Modifier.applyTepWidgetModifiers(
             cornerRadiusDp = cornerRadiusDp,
             defaultRoundedCornerDp = if (shapeKind == "roundedRectangle") 8f else 0f,
         )
-        if (!skipBoxShadow && shadowRadiusDp != null && shadowRadiusDp > 0f) {
-            val resolvedShadow = shadowColor?.resolve(colorScheme) ?: Color.Black
-            decorated = decorated.shadow(
-                elevation = shadowRadiusDp.dp,
+        if (!skipBoxShadow && shadowRadiusDp != null) {
+            decorated = decorated.tepShadow(
                 shape = decorationShape,
-                ambientColor = resolvedShadow,
-                spotColor = resolvedShadow,
+                color = shadowColor?.resolve(colorScheme) ?: Color.Black.copy(alpha = 0.33f),
+                radius = shadowRadiusDp.dp,
+                offset = DpOffset((shadowXDp ?: 0f).dp, (shadowYDp ?: 0f).dp),
             )
         }
         if (shapeKind == "circle" || shapeKind == "capsule" || shapeKind == "ellipse" || cornerRadiusDp != null || isClipped) {

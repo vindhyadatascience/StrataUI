@@ -196,7 +196,7 @@ struct GesturesStylingAndEscapeHatchTests {
         #expect(shape.descriptor.properties.shadowRadius == 6)
         #expect(shape.descriptor.properties.shadowX == 1)
         #expect(shape.descriptor.properties.shadowY == 2)
-        #expect(shape.descriptor.properties.animationName == "easeInOut")
+        #expect(shape.descriptor.properties.animationName == nil, "nothing is animated as it appears for the first time")
         #expect(shape.descriptor.properties.transitionName == "opacity")
         #expect(shape.descriptor.properties.accessibilityLabel == "Status Ring")
         #expect(shape.descriptor.properties.accessibilityHint == "Indicates build health")

@@ -573,6 +573,13 @@ gtk shown gestures.namespace-timeline
 winui shown gestures: Timeline Ready
 android works device: a timeline goes on
 [withAnimation / .animation]
+shared works withAnimation moves, turns, scales, fades, colors and resizes
+shared works repeatForever goes on while another property is animated
+shared works .animation(value:) animates everything in it
+android works device: withAnimation resizes little by little
+android works device: withAnimation moves little by little
+android works device: repeatForever goes back and forth
+android works device: the completion of withAnimation runs
 shared works withAnimation tags the next batch once
 gtk works motion.with-animation
 winui works motion: motion.with-animation: the footer should slide
@@ -581,6 +588,8 @@ shared shown Node payload carries .animation, .transition
 gtk shown motion.transition
 winui shown motion: motion.transition: toggling again
 [PhaseAnimator / KeyframeAnimator]
+shared works Keyframe tracks move on their own times
+android works device: keyframes move
 shared works withAnimation completion, Spring, PhaseAnimator
 gtk shown scenes.descriptors-and-media
 winui shown scenes: Keyframe 100%
@@ -628,7 +637,7 @@ android works device: a border lies at the edge
 [.shadow]
 gtk shown decor.shadow
 winui works decor: decor.shadow: three views have .shadow
-android works device: a shadow is outside of its view
+android works device: a shadow is outside of its view, where it was moved to
 [.buttonStyle / ButtonStyle]
 shared works A custom ButtonStyle draws the button
 winui works styles: styles.button-height: a plain button

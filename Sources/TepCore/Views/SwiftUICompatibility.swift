@@ -3046,10 +3046,8 @@ public extension View {
         return ModifierView(content: self) { $0.matchedGeometryID = key }
     }
 
-    func transaction(_ transform: @escaping (inout Transaction) -> Void) -> Self {
-        _ = transform
-        _hasNoEffectYet()
-        return self
+    func transaction(_ transform: @escaping (inout Transaction) -> Void) -> _TransactionView<Self> {
+        _TransactionView(content: self, transform: transform)
     }
 }
 

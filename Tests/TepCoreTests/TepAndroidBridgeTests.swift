@@ -670,7 +670,7 @@ struct TepAndroidBridgeTests {
         #expect(card.paddingInsideFrame == true)
         #expect(card.frameHorizontalAlignment == "trailing")
         #expect(card.frameVerticalAlignment == "bottom")
-        #expect(card.animationName == "easeInOut(0.4)")
+        #expect(card.animationName == nil, "nothing is animated as it appears for the first time")
         #expect(card.transitionName == "scale")
         #expect(card.dragPayload == "payload-1")
 

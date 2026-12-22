@@ -4,7 +4,7 @@ Platform-neutral cases using `TepMotionDemoView` (`Examples/TepNativeDemo`).
 
 | Case | SwiftUI source | Expectation | WinUI 3 | GTK4 (Linux) | Android |
 | --- | --- | --- | --- | --- | --- |
-| `motion.animation-modifier` | `Text(…).opacity(dimmed ? 0.3 : 1).animation(.easeInOut(duration: 1), value: dimmed)` | Changing the value fades the opacity over 1 s instead of jumping. | harness `motion` (opacity measured mid-fade and after) | harness `motion` (CSS `transition: opacity`) | verified on device (`animateFloatAsState` tween) |
+| `motion.animation-modifier` | `Text(…).opacity(dimmed ? 0.3 : 1).animation(.easeInOut(duration: 1), value: dimmed)` | Changing the value fades the opacity over 1 s instead of jumping. | harness `motion` (opacity measured mid-fade and after) | harness `motion` (frames in between, then 0.3) | `device_test.py` (screen `motion`) |
 | `motion.with-animation` | `withAnimation(.easeInOut(duration: 1)) { showDetails.toggle() }` | Views that move because of the change (the footer below the inserted details) slide to their new place over 1 s. Later changes made without an animation snap. | harness `motion` (implicit `Offset` animation present, then gone) | harness `motion` (batch `animationName` CSS transition) | verified on device (`animateContentSize` on batch animation) |
 | `motion.transition` | `if showDetails { Text("Details panel").transition(.scale) }` | Inserted under an animation, the view grows from its center; removed under one, it shrinks away before it disappears. `.opacity` fades, `.slide` moves in from the leading edge and out to the trailing edge. Without an animation it appears and disappears at once. | harness `motion` (insert and remove; the animation itself is not measured) | harness `motion` (insert/remove with transition CSS) | verified on device (insert `.scale`/`.opacity`/`.slide` via `Animatable`) |
 | `motion.drag-source` | `Text("Drag me").draggable("tepui payload")` | The view can be dragged to other views and apps, carrying the text. | harness `motion` (`CanDrag`) | harness `motion` (`GtkDragSource`) | verified on device (`Modifier.dragAndDropSource` OS touch drag) |
@@ -12,9 +12,26 @@ Platform-neutral cases using `TepMotionDemoView` (`Examples/TepNativeDemo`).
 
 Entry points: `tepui_demo_create_winui_motion_session`, `tepui_demo_create_android_motion_session`.
 
+## How it works
+
+TepCore animates on every platform (`Sources/TepCore/Animation`). A change of state remembers the
+`withAnimation`, `withTransaction` or `Binding.animation` around it; `.animation(_:value:)` and
+`.transaction` change that for the views inside them. What then differs about a view goes from the old
+value to the new one a frame at a time, and hosts only show the frames.
+
+- **Animated:** opacity, offset, rotation, scale, blur, corner radius, shadow, border, frame sizes, padding,
+  spacing, colors, gradients, progress and gauges, and the `animatableData` of shapes (`trim` too), views
+  and modifiers.
+- **Curves:** the eased ones, `timingCurve`, and springs that overshoot. `delay`, `speed`, `repeatCount`,
+  `repeatForever`, and the completion of `withAnimation`. An animation that is interrupted goes on from
+  where it is, but not at the speed it had.
+- **`PhaseAnimator`** waits for each phase's animation; **`KeyframeAnimator`** follows its tracks.
+- **By the host:** views that slide because others changed, and `.transition`. These have an ease-in-out
+  curve and the animation's own duration, without its delay, speed or repeats.
+- **Not animated:** font sizes, text contents, changes between a system color such as `.primary` and
+  another color, and what `@Animatable` (the macro) would synthesize: write `animatableData`.
+
 WinUI notes:
 - The animation of a `withAnimation` call goes with the next batch of changes (`animationName` on the batch). `.animation(_:value:)` goes on the view (`animationName` on the node).
-- Durations come from the animation (`.easeInOut(duration:)`, `.spring(duration:)`, …). Default curves take 0.35 s and springs 0.5 s; all run as ease-in-out, with no spring overshoot.
-- Only opacity changes and position changes animate. Size, color, and other property changes jump.
-- `withTransaction` doesn't carry its animation yet: use `withAnimation`.
+- What the host animates takes the duration of the animation (0.35 s for default curves, 0.5 s for springs).
 - The harness checks drag and drop without OS mouse input: it sends items through the renderer's drop path. Reading the `DataPackage` from a real drag (text, link or files) is not run in CI.

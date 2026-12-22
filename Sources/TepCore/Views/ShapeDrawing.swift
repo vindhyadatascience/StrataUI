@@ -83,31 +83,52 @@ extension Shape {
     }
 }
 
-/// Part of a shape's outline, or the outline turned.
-public struct _ChangedShape<Base: Shape>: Shape {
-    nonisolated(unsafe) let base: Base
-    let change: @Sendable (Path, CGRect) -> Path
+/// Part of a shape's outline.
+public struct _TrimmedShape<Base: Shape>: Shape {
+    nonisolated(unsafe) var base: Base
+    nonisolated(unsafe) var start: CGFloat
+    nonisolated(unsafe) var end: CGFloat
 
-    nonisolated init(base: Base, change: @escaping @Sendable (Path, CGRect) -> Path) {
-        self.base = base
-        self.change = change
+    nonisolated public var animatableData: AnimatablePair<Base.AnimatableData, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(base.animatableData, AnimatablePair(start, end)) }
+        set {
+            base.animatableData = newValue.first
+            (start, end) = (newValue.second.first, newValue.second.second)
+        }
     }
 
-    nonisolated public func path(in rect: CGRect) -> Path { change(base.path(in: rect), rect) }
+    nonisolated public func path(in rect: CGRect) -> Path { base.path(in: rect).trimmedPath(from: start, to: end) }
+}
+
+/// A shape's outline, turned.
+public struct _TurnedShape<Base: Shape>: Shape {
+    nonisolated(unsafe) var base: Base
+    nonisolated(unsafe) var angle: Angle
+    let anchor: UnitPoint
+
+    nonisolated public var animatableData: AnimatablePair<Base.AnimatableData, Double> {
+        get { AnimatablePair(base.animatableData, angle.degrees) }
+        set {
+            base.animatableData = newValue.first
+            angle.degrees = newValue.second
+        }
+    }
+
+    nonisolated public func path(in rect: CGRect) -> Path {
+        let x = rect.minX + CGFloat(anchor.x) * rect.width, y = rect.minY + CGFloat(anchor.y) * rect.height
+        return base.path(in: rect).applying(
+            CGAffineTransform(translationX: x, y: y).rotated(by: CGFloat(angle.radians)).translatedBy(x: -x, y: -y)
+        )
+    }
 }
 
 public extension Shape {
     /// The part of the outline between two fractions of its length, as for a ring that shows progress.
-    nonisolated func trim(from start: CGFloat = 0, to end: CGFloat = 1) -> _ChangedShape<Self> {
-        _ChangedShape(base: self) { path, _ in path.trimmedPath(from: start, to: end) }
+    nonisolated func trim(from start: CGFloat = 0, to end: CGFloat = 1) -> _TrimmedShape<Self> {
+        _TrimmedShape(base: self, start: start, end: end)
     }
 
-    nonisolated func rotation(_ angle: Angle, anchor: UnitPoint = .center) -> _ChangedShape<Self> {
-        _ChangedShape(base: self) { path, rect in
-            let x = rect.minX + CGFloat(anchor.x) * rect.width, y = rect.minY + CGFloat(anchor.y) * rect.height
-            return path.applying(
-                CGAffineTransform(translationX: x, y: y).rotated(by: CGFloat(angle.radians)).translatedBy(x: -x, y: -y)
-            )
-        }
+    nonisolated func rotation(_ angle: Angle, anchor: UnitPoint = .center) -> _TurnedShape<Self> {
+        _TurnedShape(base: self, angle: angle, anchor: anchor)
     }
 }

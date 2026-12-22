@@ -99,7 +99,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         case closeSubpath
     }
 
-    public private(set) var elements: [Element] = []
+    public internal(set) var elements: [Element] = []
 
     nonisolated public var isEmpty: Bool { elements.isEmpty }
 

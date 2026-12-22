@@ -105,59 +105,6 @@ public extension TabViewStyle where Self == PageTabViewStyle {
 
 // MARK: - Animation & Transition Descriptors
 
-public struct Animation: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let `default` = Animation(name: "default")
-    public static let easeInOut = Animation(name: "easeInOut")
-    public static let easeIn = Animation(name: "easeIn")
-    public static let easeOut = Animation(name: "easeOut")
-    public static let linear = Animation(name: "linear")
-    public static let spring = Animation(name: "spring")
-    public static let snappy = Animation(name: "snappy")
-    public static let smooth = Animation(name: "smooth")
-    public static let bouncy = Animation(name: "bouncy")
-
-    public static func easeInOut(duration: Double) -> Animation { Animation(name: "easeInOut(\(duration))") }
-    public static func easeIn(duration: Double) -> Animation { Animation(name: "easeIn(\(duration))") }
-    public static func easeOut(duration: Double) -> Animation { Animation(name: "easeOut(\(duration))") }
-    public static func linear(duration: Double) -> Animation { Animation(name: "linear(\(duration))") }
-    public static func spring(response: Double = 0.5, dampingFraction: Double = 0.825, blendDuration: Double = 0) -> Animation {
-        Animation(name: "spring(\(response),\(dampingFraction),\(blendDuration))")
-    }
-    public static func spring(duration: Double, bounce: Double = 0) -> Animation {
-        Animation(name: "spring(\(duration),\(bounce))")
-    }
-    public static func snappy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {
-        Animation(name: "snappy(\(duration),\(extraBounce))")
-    }
-    public static func smooth(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {
-        Animation(name: "smooth(\(duration),\(extraBounce))")
-    }
-    public static func bouncy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {
-        Animation(name: "bouncy(\(duration),\(extraBounce))")
-    }
-
-    nonisolated public func delay(_ delay: Double) -> Animation {
-        _ = delay
-        return self
-    }
-
-    nonisolated public func speed(_ speed: Double) -> Animation {
-        _ = speed
-        return self
-    }
-
-    nonisolated public func repeatCount(_ repeatCount: Int, autoreverses: Bool = true) -> Animation {
-        _ = (repeatCount, autoreverses)
-        return self
-    }
-
-    nonisolated public func repeatForever(autoreverses: Bool = true) -> Animation {
-        _ = autoreverses
-        return self
-    }
-}
-
 public struct AnyTransition: Equatable, Hashable, Sendable {
     public let name: String
     public static let opacity = AnyTransition(name: "opacity")
@@ -169,48 +116,6 @@ public struct AnyTransition: Equatable, Hashable, Sendable {
         _ = animation
         return self
     }
-}
-
-public protocol TransactionKey {
-    associatedtype Value
-    static var defaultValue: Value { get }
-}
-
-public struct Transaction: Equatable, Hashable, @unchecked Sendable {
-    public var animation: Animation?
-    public var disablesAnimations: Bool
-    private var customValues: [ObjectIdentifier: Any] = [:]
-
-    nonisolated public init(animation: Animation? = nil) {
-        self.animation = animation
-        self.disablesAnimations = false
-    }
-
-    public subscript<K: TransactionKey>(key: K.Type) -> K.Value {
-        get {
-            (customValues[ObjectIdentifier(key)] as? K.Value) ?? K.defaultValue
-        }
-        set {
-            customValues[ObjectIdentifier(key)] = newValue
-        }
-    }
-
-    public static func == (lhs: Transaction, rhs: Transaction) -> Bool {
-        lhs.animation == rhs.animation && lhs.disablesAnimations == rhs.disablesAnimations
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(animation)
-        hasher.combine(disablesAnimations)
-    }
-}
-
-public func withTransaction<Result>(
-    _ transaction: Transaction,
-    _ body: () throws -> Result
-) rethrows -> Result {
-    _ = transaction
-    return try body()
 }
 
 // MARK: - ToolbarItem & ToolbarPlacement

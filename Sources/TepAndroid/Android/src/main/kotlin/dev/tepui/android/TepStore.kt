@@ -252,6 +252,10 @@ class TepStore {
     var rootHandle by mutableStateOf<Long?>(null)
     var lastBatchAnimationName by mutableStateOf<String?>(null)
 
+    /** The same, until it is over: the batches after it hold the frames of what TepCore animates. */
+    var layoutAnimationName by mutableStateOf<String?>(null)
+    private var layoutAnimationEnd = 0L
+
     /** The widget last scrolled to, for lists, which may first have to compose its row. */
     var scrollTarget by mutableStateOf<Pair<Long, TepScrollRequest>?>(null)
     private var scrollCount = 0L
@@ -302,6 +306,11 @@ class TepStore {
         if (json.isBlank()) return
         val batch = JSONObject(json)
         lastBatchAnimationName = batch.optStringOrNull("animationName")
+        val now = System.nanoTime() / 1_000_000
+        lastBatchAnimationName?.let {
+            layoutAnimationName = it
+            layoutAnimationEnd = now + parseAnimationDurationMs(it).coerceAtLeast(250)
+        } ?: run { if (now >= layoutAnimationEnd) layoutAnimationName = null }
         val mutations = batch.optJSONArray("mutations") ?: return
         for (i in 0 until mutations.length()) {
             val item = mutations.getJSONObject(i)

@@ -15,6 +15,7 @@ struct Screens: View {
         case "covers": CoversScreen()
         case "drawing": DrawingScreen()
         case "layout": LayoutScreen()
+        case "motion": MotionScreen()
         default: Text(verbatim: "no screen \(name)")
         }
     }
@@ -223,7 +224,7 @@ private struct DrawingScreen: View {
                 Color.white.overlay(alignment: .trailing) { blue.frame(width: 20) }.swatch("overlay")
             }
             HStack(spacing: 30) {
-                Color.white.shadow(color: .black, radius: 6, y: 6).swatch("shadow")
+                Color.white.shadow(color: .black, radius: 4, y: 4).swatch("shadow")
                 Rectangle().fill(red).frame(width: 60, height: 10).transformEffect(CGAffineTransform(translationX: 0, y: 15))
                     .frame(width: 60, height: 40, alignment: .top).swatch("transform")
             }
@@ -292,4 +293,61 @@ private struct LayoutScreen: View {
             Text("under the bars").ignoresSafeArea()
         }
     }
+}
+
+/// Counts the frames that it is shown in.
+private struct FrameCount: View, Animatable {
+    static var count = 0
+    var animatableData: Double
+    var body: some View {
+        Self.count += 1
+        return Color.clear.frame(width: 1, height: 1)
+    }
+}
+
+private struct MotionScreen: View {
+    @State private var on = false
+    @State private var pulses = false
+    @State private var kicks = 0
+    @State private var result = "waiting"
+    private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+
+    private func track(_ name: String, @ViewBuilder _ content: () -> some View) -> some View {
+        Color.white.frame(width: 300, height: 24).overlay(alignment: .leading, content: content).accessibilityLabel(name)
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(verbatim: "motion \(result)")
+            Button("Go") {
+                FrameCount.count = 0
+                withAnimation(.linear(duration: 4)) { on = true } completion: { result = "frames \(FrameCount.count)" }
+            }
+            Button("Pulse") { withAnimation(.linear(duration: 0.9).repeatForever()) { pulses = true } }
+            Button("Kick") { kicks += 1 }
+            FrameCount(animatableData: on ? 1 : 0)
+            track("grows") { red.frame(width: on ? 300 : 0, height: 24) }
+            track("moves") { red.frame(width: 30, height: 24).offset(x: on ? 270 : 0) }
+            track("colors") { (on ? blue : red).frame(width: 300, height: 24) }
+            track("draws") { Wipe(fraction: on ? 1 : 0).fill(red).frame(width: 300, height: 24) }
+            track("pulses") { red.frame(width: pulses ? 300 : 0, height: 24) }
+            track("kicks") {
+                red.frame(width: 30, height: 24).keyframeAnimator(initialValue: 0.0, trigger: kicks) { $0.offset(x: $1) } keyframes: { _ in
+                    MoveKeyframe(135)
+                    LinearKeyframe(135, duration: 4)
+                    LinearKeyframe(270, duration: 0.2)
+                }
+            }
+        }
+        .background(Color.white)
+    }
+}
+
+private struct Wipe: Shape {
+    var fraction: CGFloat
+    var animatableData: CGFloat {
+        get { fraction }
+        set { fraction = newValue }
+    }
+    func path(in rect: CGRect) -> Path { Path(CGRect(x: 0, y: 0, width: rect.width * fraction, height: rect.height)) }
 }

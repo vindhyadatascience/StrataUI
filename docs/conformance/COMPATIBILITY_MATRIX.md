@@ -17,7 +17,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | Shared logic | 111 | 6 | 48 |
 | Linux | 85 | 48 | 32 |
 | Windows | 91 | 32 | 42 |
-| Android | 112 | 14 | 39 |
+| Android | 114 | 13 | 38 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -237,9 +237,9 @@ Files that import something TepUI has no replacement for are left out, and count
 | `MeshGradient` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `Canvas / GraphicsContext / Path` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `TimelineView` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
-| `withAnimation / .animation` | ✅ works | ✅ works | ✅ works | untested |
+| `withAnimation / .animation` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.transition / AnyTransition` | 🟡 shown | 🟡 shown | 🟡 shown | untested |
-| `PhaseAnimator / KeyframeAnimator` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
+| `PhaseAnimator / KeyframeAnimator` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.matchedGeometryEffect` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
 | `.visualEffect / .scrollTransition` | untested | 🟡 shown | 🟡 shown | untested |
 | `ImageRenderer` | ✅ works | untested | untested | untested |

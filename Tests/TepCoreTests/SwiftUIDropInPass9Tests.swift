@@ -550,7 +550,7 @@ struct SwiftUIDropInPass9Tests {
             completed = true
         }
         #expect(bodyAnimation == .bouncy(duration: 0.4, extraBounce: 0.1))
-        #expect(completed == true)
+        #expect(!completed, "it runs when the animation is over (AnimationEngineTests)")
 
         let springAnim = Animation.spring(.bouncy(duration: 0.6, extraBounce: 0.1), blendDuration: 0.05)
         #expect(springAnim.name.hasPrefix("spring("))

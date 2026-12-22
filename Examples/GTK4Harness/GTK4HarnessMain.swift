@@ -828,10 +828,15 @@ struct GTK4HarnessMain {
 
         if let dimBtn, let fading {
             s.backend.emitNativeClick(for: dimBtn)
-            s.pump(ticks: 4)
-            r.check("motion.animation-modifier", s.backend.descriptor(for: fading)?.properties.opacity == 0.3 &&
-                    s.backend.descriptor(for: fading)?.properties.animationName != nil,
-                    "opacity=\(s.backend.descriptor(for: fading)?.properties.opacity ?? -1)")
+            var seen: [Double] = []
+            let end = Date().addingTimeInterval(3)
+            while Date() < end, seen.last != 0.3 {
+                s.pump(ticks: 1)
+                let opacity = s.backend.descriptor(for: fading)?.properties.opacity ?? -1
+                if seen.last != opacity { seen.append(opacity) }
+            }
+            r.check("motion.animation-modifier", seen.last == 0.3 && seen.filter { $0 > 0.35 && $0 < 0.95 }.count > 5,
+                    "\(seen.count) frames, last \(seen.last ?? -1)")
         } else {
             r.check("motion.animation-modifier", false, "Missing Dim/Fading text")
         }

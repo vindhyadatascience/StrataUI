@@ -1,0 +1,337 @@
+import Foundation
+import Observation
+import Testing
+@testable import TepCore
+
+/// Renders a view with a clock that only moves when told to.
+@MainActor
+private final class Stage {
+    let backend = MockBackend(autoFlush: true)
+    let reconciler: Reconciler
+    var time = 100.0
+
+    init(_ view: some View) {
+        reconciler = Reconciler(backend: backend)
+        reconciler.animator.isAutomatic = false
+        reconciler.animator.clock = { [unowned self] in self.time }
+        reconciler.mount(view)
+    }
+
+    func wait(_ seconds: Double) {
+        time += seconds
+        reconciler.animator.showFrame()
+    }
+
+    func tap(_ title: String) {
+        guard let button = backend.findWidgets(where: { $0.descriptor.kind == .button && $0.descriptor.properties.title == title }).first else {
+            Issue.record("no button \(title)")
+            return
+        }
+        backend.tap(button.handle)
+        reconciler.flushIfNeeded()
+    }
+
+    func text(_ text: String) -> WidgetProperties {
+        backend.findWidgets(where: { $0.descriptor.kind == .text && $0.descriptor.properties.text == text }).first?.descriptor.properties ?? .init()
+    }
+}
+
+private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.01) -> Bool { a.map { abs($0 - b) < tolerance } ?? false }
+
+@Observable private final class Model { var x = 0.0 }
+
+private struct Bar: Shape {
+    var fraction: CGFloat
+    var animatableData: CGFloat {
+        get { fraction }
+        set { fraction = newValue }
+    }
+    func path(in rect: CGRect) -> Path { Path(CGRect(x: 0, y: 0, width: rect.width * fraction, height: rect.height)) }
+}
+
+private struct Odometer: View, Animatable {
+    var value: Double
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+    var body: some View { Text(verbatim: "at \(Int(value.rounded()))") }
+}
+
+private struct Shake: AnimatableModifier {
+    var amount: CGFloat
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(amount, 0) }
+        set { amount = newValue.first }
+    }
+    func body(content: Content) -> some View { content.offset(x: amount * 2) }
+}
+
+private func bounds(_ elements: [Path.Element]) -> CGRect {
+    var path = Path()
+    path.elements = elements
+    return path.boundingRect
+}
+
+@Suite("Animation engine", .serialized)
+@MainActor
+struct AnimationEngineTests {
+    @Test("Curves, delay, speed and repeats give the right place at each time")
+    func curves() {
+        let linear = Animation.linear(duration: 2)
+        #expect(linear.progress(at: 0) == 0 && linear.progress(at: 1) == 0.5 && linear.progress(at: 2) == nil)
+        #expect(near(Animation.easeInOut(duration: 1).progress(at: 0.5), 0.5))
+        #expect(near(Animation.easeIn(duration: 1).progress(at: 0.5), 0.315))
+        #expect(near(Animation.easeOut(duration: 1).progress(at: 0.5), 0.685))
+        #expect(linear.delay(1).progress(at: 0.9) == 0 && linear.delay(1).progress(at: 2) == 0.5 && linear.delay(1).duration == 3)
+        #expect(linear.speed(2).progress(at: 0.5) == 0.5 && linear.speed(2).duration == 1)
+        let back = linear.repeatForever()
+        #expect(near(back.progress(at: 3), 0.5) && near(back.progress(at: 3.5), 0.25) && near(back.progress(at: 4.5), 0.25))
+        #expect(near(linear.repeatForever(autoreverses: false).progress(at: 3.5), 0.75) && back.duration == .infinity)
+        #expect(linear.repeatCount(3).progress(at: 5.9) != nil && linear.repeatCount(3).progress(at: 6) == nil)
+        // A delay outside of the repeats is only waited for once, one inside of them each time.
+        #expect(near(back.delay(1).progress(at: 4), 0.5) && near(linear.delay(1).repeatForever(autoreverses: false).progress(at: 3.5), 0))
+        #expect(linear != linear.delay(1))
+    }
+
+    @Test("Springs overshoot only if they bounce, and settle")
+    func springs() {
+        func highest(_ animation: Animation) -> Double { stride(from: 0, to: 3, by: 0.01).compactMap { animation.progress(at: $0) }.max() ?? 0 }
+        #expect(highest(.bouncy) > 1.03 && highest(.smooth) <= 1 && highest(.spring(duration: 0.5, bounce: -0.3)) <= 1)
+        for animation in [Animation.bouncy, .smooth, .snappy, .spring, .default, .spring(duration: 0.5, bounce: -0.5)] {
+            #expect(near(animation.progress(at: animation.duration * 0.999), 1, 0.003) && animation.duration < 5)
+        }
+        #expect(Animation.spring(duration: 0.4).logicalDuration == 0.4)
+    }
+
+    @Test("withAnimation moves, turns, scales, fades, colors and resizes, and other changes jump")
+    func withAnimationMovesEverything() {
+        struct Probe: View {
+            @State private var on = false
+            var body: some View {
+                Text("a").opacity(on ? 0 : 1).offset(x: on ? 100 : 0).rotationEffect(.degrees(on ? 90 : 0))
+                Text("b").foregroundColor(on ? .red : .blue).frame(width: on ? 200 : 100, height: 20)
+                Text("c").scaleEffect(on ? 3 : 1).padding(on ? 20 : 10)
+                Button("animated") { withAnimation(.linear(duration: 1)) { on.toggle() } }
+                Button("plain") { on.toggle() }
+            }
+        }
+        let stage = Stage(VStack { Probe() })
+        stage.tap("animated")
+        #expect(stage.text("a").opacity == 1 && stage.text("b").frame?.width == 100, "it starts from what was shown")
+        stage.wait(0.5)
+        let a = stage.text("a"), b = stage.text("b"), c = stage.text("c")
+        #expect(near(a.opacity, 0.5) && near(a.offsetX, 50) && near(a.rotationDegrees, 45))
+        #expect(near(b.frame?.width, 150) && near(b.foregroundColor?.red, (ColorValue.red.red + ColorValue.blue.red) / 2))
+        #expect(near(c.scaleX, 2) && near((c.padding?.top).map(Double.init), 15))
+        stage.wait(0.6)
+        #expect(stage.text("a").opacity == 0 && stage.text("b").foregroundColor == .red && !stage.reconciler.animator.isRunning)
+        stage.tap("plain")
+        #expect(stage.text("a").opacity == 1 && stage.text("a").offsetX == 0 && !stage.reconciler.animator.isRunning)
+    }
+
+    @Test("An animation that is interrupted goes on from where it was")
+    func interruption() {
+        struct Probe: View {
+            @State private var on = false
+            var body: some View {
+                Text("a").offset(x: on ? 100 : 0)
+                Button("go") { withAnimation(.linear(duration: 1)) { on.toggle() } }
+            }
+        }
+        let stage = Stage(VStack { Probe() })
+        stage.tap("go")
+        stage.wait(0.6)
+        stage.tap("go")
+        #expect(near(stage.text("a").offsetX, 60))
+        stage.wait(0.5)
+        #expect(near(stage.text("a").offsetX, 30))
+    }
+
+    @Test("repeatForever goes on while another property is animated, until its own changes")
+    func repeating() {
+        struct Probe: View {
+            @State private var turns = false
+            @State private var fades = false
+            var body: some View {
+                Text("a").rotationEffect(.degrees(turns ? 360 : 0)).opacity(fades ? 0 : 1)
+                    .onAppear { withAnimation(.linear(duration: 1).repeatForever(autoreverses: false)) { turns = true } }
+                Button("fade") { withAnimation(.linear(duration: 1)) { fades.toggle() } }
+                Button("stop") { withAnimation(nil) { turns = false } }
+            }
+        }
+        let stage = Stage(VStack { Probe() })
+        stage.wait(10.25)
+        #expect(near(stage.text("a").rotationDegrees, 90))
+        stage.tap("fade")
+        stage.wait(0.5)
+        #expect(near(stage.text("a").rotationDegrees, 270) && near(stage.text("a").opacity, 0.5))
+        stage.wait(1.5)
+        #expect(near(stage.text("a").rotationDegrees, 90) && stage.text("a").opacity == 0)
+        stage.tap("stop")
+        #expect(stage.text("a").rotationDegrees == 0 && !stage.reconciler.animator.isRunning)
+    }
+
+    @Test(".animation(value:) animates everything in it, only when its value changes, and nil doesn't")
+    func valueAnimation() {
+        struct Probe: View {
+            @State private var x = 0.0
+            @State private var y = 0.0
+            var body: some View {
+                VStack {
+                    Text("in").offset(x: x)
+                    VStack { Text("deep").offset(x: x, y: y) }
+                }
+                .animation(.linear(duration: 1), value: x)
+                Text("out").offset(x: x)
+                Text("not").offset(x: x).animation(nil, value: x)
+                Text("quiet").offset(x: x).transaction { $0.animation = nil }
+                Button("x") { x += 10 }
+                Button("y") { y += 10 }
+                Button("both") { withAnimation(.linear(duration: 2)) { x += 10 } }
+            }
+        }
+        let stage = Stage(VStack { Probe() })
+        stage.tap("x")
+        stage.wait(0.5)
+        #expect(near(stage.text("in").offsetX, 5) && near(stage.text("deep").offsetX, 5) && stage.text("out").offsetX == 10)
+        stage.wait(1)
+        stage.tap("y")
+        #expect(stage.text("deep").offsetY == 10)
+        stage.tap("both")
+        stage.wait(0.5)
+        #expect(near(stage.text("in").offsetX, 15) && near(stage.text("out").offsetX, 12.5))
+        #expect(stage.text("not").offsetX == 20 && stage.text("quiet").offsetX == 20)
+    }
+
+    @Test("Changes of observable models, bindings and transactions are animated too")
+    func sources() {
+        struct Probe: View {
+            let model: Model
+            @State private var y = 0.0
+            @State private var z = 0.0
+            var body: some View {
+                Text("a").offset(x: model.x, y: y)
+                Text("b").offset(x: z)
+                Button("model") { withAnimation(.linear(duration: 1)) { model.x = 10 } }
+                Button("binding") { $y.animation(.linear(duration: 1)).wrappedValue = 10 }
+                Button("transaction") { withTransaction(Transaction(animation: .linear(duration: 1))) { z = 10 } }
+                Button("disabled") {
+                    var transaction = Transaction(animation: .linear)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { z = 0 }
+                }
+            }
+        }
+        let stage = Stage(VStack { Probe(model: Model()) })
+        for button in ["model", "binding", "transaction"] { stage.tap(button) }
+        stage.wait(0.5)
+        #expect(near(stage.text("a").offsetX, 5) && near(stage.text("a").offsetY, 5) && near(stage.text("b").offsetX, 5))
+        stage.tap("disabled")
+        #expect(stage.text("b").offsetX == 0)
+    }
+
+    @Test("animatableData of shapes, views and modifiers goes through what is in between")
+    func animatableData() {
+        struct Probe: View {
+            @State private var on = false
+            var body: some View {
+                Bar(fraction: on ? 1 : 0).fill(Color.red).frame(width: 100, height: 10)
+                Circle().trim(from: 0, to: on ? 1 : 0.5).stroke(Color.blue, lineWidth: 2).frame(width: 40, height: 40)
+                Odometer(value: on ? 100 : 0)
+                Text("shaken").modifier(Shake(amount: on ? 10 : 0))
+                Button("go") { withAnimation(.linear(duration: 1)) { on.toggle() } }
+            }
+        }
+        let stage = Stage(VStack { Probe() })
+        for (kind, size) in [(100.0, CGSize(width: 100, height: 10)), (40, CGSize(width: 40, height: 40))] {
+            for host in stage.backend.findWidgets(where: { $0.descriptor.properties.gestureKind == "geometry" && $0.descriptor.properties.frame?.width == kind }) {
+                stage.backend.layOut(host.handle, size: size)
+            }
+        }
+        stage.reconciler.flushIfNeeded()
+        func drawn(_ color: ColorValue) -> CGRect {
+            for canvas in stage.backend.findWidgets(where: { $0.descriptor.kind == .canvas }) {
+                for command in canvas.descriptor.properties.canvasCommands ?? [] {
+                    switch command {
+                    case .fill(let path, let own) where own == color: return bounds(path)
+                    case .stroke(let path, let own, _, _) where own == color: return bounds(path)
+                    default: break
+                    }
+                }
+            }
+            return .zero
+        }
+        #expect(near(Double(drawn(.blue).height), 19, 0.5), "half a ring")
+        stage.tap("go")
+        #expect(stage.text("at 0").text != nil)
+        stage.wait(0.5)
+        #expect(near(Double(drawn(.red).width), 50) && drawn(.blue).height > 20)
+        #expect(stage.text("at 50").text != nil && near(stage.text("shaken").offsetX, 10))
+        stage.wait(0.6)
+        #expect(near(Double(drawn(.red).width), 100) && near(Double(drawn(.blue).height), 38, 0.5) && stage.text("at 100").text != nil)
+        #expect(!stage.reconciler.animator.isRunning)
+    }
+
+    @Test("Keyframe tracks move on their own times")
+    func keyframes() {
+        struct Values { var x = 0.0; var angle = Angle.zero }
+        struct Probe: View {
+            @State private var count = 0
+            var body: some View {
+                Text("a").keyframeAnimator(initialValue: Values(), trigger: count) { content, value in
+                    content.offset(x: value.x).rotationEffect(value.angle)
+                } keyframes: { _ in
+                    KeyframeTrack(\.x) {
+                        LinearKeyframe(10, duration: 1)
+                        MoveKeyframe(50)
+                        LinearKeyframe(100, duration: 1)
+                    }
+                    KeyframeTrack(\.angle) { CubicKeyframe(.degrees(90), duration: 1) }
+                }
+                Text("b").keyframeAnimator(initialValue: 0.0, repeating: true) { $0.offset(x: $1) } keyframes: { _ in
+                    LinearKeyframe(10, duration: 1)
+                }
+                Button("go") { count += 1 }
+            }
+        }
+        let stage = Stage(VStack { Probe() })
+        stage.wait(0.5)
+        #expect(stage.text("a").offsetX == 0 && near(stage.text("b").offsetX, 5))
+        stage.tap("go")
+        stage.wait(0.5)
+        #expect(near(stage.text("a").offsetX, 5) && near(stage.text("a").rotationDegrees, 45))
+        stage.wait(1)
+        #expect(near(stage.text("a").offsetX, 75) && near(stage.text("a").rotationDegrees, 90) && near(stage.text("b").offsetX, 0))
+        stage.wait(1)
+        #expect(near(stage.text("a").offsetX, 100))
+    }
+
+    @Test("Frames come by themselves, and completion runs when the animation is over")
+    func realTime() async throws {
+        struct Probe: View {
+            @State private var x = 0.0
+            @State private var done = false
+            var body: some View {
+                Text("a").offset(x: x)
+                Text(verbatim: "done \(done)")
+                Button("go") { withAnimation(.linear(duration: 0.3)) { x = 100 } completion: { done = true } }
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack { Probe() })
+        let button = try #require(backend.findWidgets { $0.descriptor.kind == .button }.first)
+        func x() -> Double { backend.findWidgets { $0.descriptor.properties.text == "a" }.first?.descriptor.properties.offsetX ?? -1 }
+        func isDone() -> Bool { !backend.findWidgets { $0.descriptor.properties.text == "done true" }.isEmpty }
+        backend.tap(button.handle)
+        #expect(!isDone())
+        var seen: Set<Double> = []
+        for _ in 0..<300 where !isDone() || x() != 100 {
+            seen.insert(x())
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        #expect(x() == 100 && isDone() && seen.count > 3, "\(seen.count) places")
+        #expect(!reconciler.animator.isRunning)
+    }
+}

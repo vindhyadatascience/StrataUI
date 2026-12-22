@@ -136,10 +136,13 @@ def show(name, text):
 class Picture:
     """What is on screen, as colors."""
 
-    def __init__(self):
+    def __init__(self, places=None):
         data = adb("exec-out", "screencap", binary=True)
         self.width, self.height = int.from_bytes(data[:4], "little"), int.from_bytes(data[4:8], "little")
         self.data = data[len(data) - self.width * self.height * 4:]
+        if places:
+            self.places = places
+            return
         latest[:] = latest or nodes()
         self.places = {node.get("content-desc"): bounds(node) for node in latest}
 
@@ -374,11 +377,39 @@ def screens():
     picture.shows("a pie slice is the right one", "slice", (0.6, 0.7, "red"), (0.4, 0.3, "white"))
     # Turned around its top left corner, it hangs from there, to the left of where it was.
     picture.shows("rotation keeps its anchor", "turned", (-0.15, 1.5, "red"), (0.5, 0.5, "white"))
-    check("a shadow is outside of its view", Picture().at("shadow", 0.5, 1.1) != "white")
+    picture.shows("a shadow is outside of its view, where it was moved to", "shadow", (0.5, 0.5, "white"), (0.5, -0.12, "white"), (0.5, 1.1, "gray"))
     first = find("tenths .*").get("text")
     time.sleep(1.5)
     latest.clear()
     check("a timeline goes on", find("tenths .*").get("text") != first)
+
+    show("motion", "motion waiting")
+    places = Picture().places
+    left, top, right, bottom = bounds(find("Go"))
+    pulse, kick = find("Pulse"), find("Kick")
+    shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+    time.sleep(1.2)
+    picture = Picture(places)
+    picture.shows("withAnimation resizes little by little", "grows", (0.05, 0.5, "red"), (0.9, 0.5, "white"))
+    picture.shows("withAnimation moves little by little", "moves", (0.02, 0.5, "white"), (0.97, 0.5, "white"))
+    check("withAnimation changes colors little by little", picture.at("colors", 0.5, 0.5) not in ("red", "blue"), picture.at("colors", 0.5, 0.5))
+    picture.shows("a shape's animatableData changes little by little", "draws", (0.05, 0.5, "red"), (0.9, 0.5, "white"))
+    expect("the completion of withAnimation runs", "motion frames .*")
+    frames = int(find("motion frames .*").get("text").split()[-1])
+    check("an animation has 30 frames a second or more", frames > 120, f"{frames} in 4 s")
+    print(f"      {frames} frames in 4 s", flush=True)
+    picture = Picture(places)
+    picture.shows("animations end where they should", "grows", (0.95, 0.5, "red"))
+    picture.shows("animations end where they should", "moves", (0.02, 0.5, "white"), (0.95, 0.5, "red"))
+    picture.shows("animations end where they should", "colors", (0.5, 0.5, "blue"))
+    touch(kick)
+    time.sleep(1)
+    Picture(places).shows("keyframes move", "kicks", (0.02, 0.5, "white"), (0.5, 0.5, "red"))
+    time.sleep(4)
+    Picture(places).shows("keyframes stay at the last one", "kicks", (0.5, 0.5, "white"), (0.95, 0.5, "red"))
+    touch(pulse)
+    colors = {Picture(places).at("pulses", 0.5, 0.5) for _ in range(12)}
+    check("repeatForever goes back and forth", colors == {"red", "white"}, colors)
 
     show("layout", "first")
     (_, y1, _, _), (_, y2, _, _) = bounds(find("first")), bounds(find("second"))

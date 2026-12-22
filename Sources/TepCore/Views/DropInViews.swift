@@ -765,17 +765,21 @@ public struct GridRow<Content: View>: _BuiltinView {
 
 // MARK: - Shapes
 
-public protocol Shape: View {
+public protocol Shape: View, Animatable {
     nonisolated var shapeKind: String { get }
     nonisolated var shapeCornerRadius: Double? { get }
     nonisolated func path(in rect: CGRect) -> Path
 }
 
-public struct FilledShapeView<S: Shape>: _BuiltinView {
+public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let shape: S
+    nonisolated(unsafe) public private(set) var shape: S
+    nonisolated public var animatableData: S.AnimatableData {
+        get { shape.animatableData }
+        set { shape.animatableData = newValue }
+    }
     public let fillColor: ColorValue
     public let strokeColor: ColorValue?
     public let strokeWidth: Double?
