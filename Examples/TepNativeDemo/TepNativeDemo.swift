@@ -2292,7 +2292,7 @@ public struct TepFormDemoView: View {
 
     public var body: some View {
         Form {
-            Section("Details") {
+            Section {
                 TextField("Name", text: $name)
                 HStack {
                     Text("Owner")
@@ -2300,6 +2300,10 @@ public struct TepFormDemoView: View {
                     Text("Nobody")
                 }
                 Button("Save draft") { saves += 1 }
+            } header: {
+                Text("Details")
+            } footer: {
+                Text("Drafts stay on this device.")
             }
             Section("History") {
                 ForEach(0..<40, id: \.self) { index in

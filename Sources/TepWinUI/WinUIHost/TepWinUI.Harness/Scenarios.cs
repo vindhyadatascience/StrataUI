@@ -1753,6 +1753,13 @@ public static class Scenarios
         var save = ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == "Save draft");
         ctx.Expect(save is { BorderThickness.Left: > 0 } && ctx.BoundsOf(save).Width < 200 && Math.Abs(ctx.BoundsOf(save).Left - edges.Left - 16) <= 1,
             "containers.form: a button should stay a bordered button at the leading edge");
+        // containers.section-footer: a footer is a small, secondary note, level with the rows.
+        var note = ctx.TextBlockWith("Drafts stay on this device.");
+        var owner = ctx.TextBlockWith("Owner");
+        ctx.Expect(note is not null && owner is not null && note.FontSize < owner.FontSize &&
+            note.Foreground is SolidColorBrush noteBrush && owner.Foreground is SolidColorBrush rowBrush && noteBrush.Color != rowBrush.Color &&
+            Math.Abs(ctx.BoundsOf(note).Left - edges.Left - 16) <= 1,
+            $"containers.section-footer: the footer should be smaller and dimmer than the rows, and level with them (size {note?.FontSize}, rows {owner?.FontSize})");
         // An update lays the rows out again: their insets must not add up.
         await ctx.InvokeButtonAsync("Save draft");
         await ctx.InvokeButtonAsync("Save draft");

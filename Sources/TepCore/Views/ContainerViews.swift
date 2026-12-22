@@ -541,8 +541,9 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         }
         if let footerView {
             let footerID = node.identity.appending(.slot(2))
+            // In a list or form it is a small, secondary note, unless it sets a style of its own.
             let footerNode = reconciler.reconcile(
-                view: footerView,
+                view: node.isInListOrForm ? AnyView(footerView.font(.footnote).foregroundStyle(.secondary)) : AnyView(footerView),
                 existing: node.childrenByIdentity[footerID],
                 identity: footerID,
                 environment: environment,
