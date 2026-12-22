@@ -470,6 +470,7 @@ public struct TepPresentationDemoView: View {
     @State private var showDialog = false
     @State private var showSheet = false
     @State private var showPopover = false
+    @State private var showForm = false
     @State private var sheetDismissals = 0
 
     public init() {}
@@ -504,6 +505,12 @@ public struct TepPresentationDemoView: View {
                     TepPresentationSheet()
                 }
 
+            // present.sheet.form
+            Button("Show Form") { showForm = true }
+                .sheet(isPresented: $showForm) {
+                    TepPresentationForm { status = "Status: saved \($0)" }
+                }
+
             // present.popover.anchor
             Button("Show Popover") { showPopover = true }
                 .popover(isPresented: $showPopover) {
@@ -512,6 +519,36 @@ public struct TepPresentationDemoView: View {
                 }
         }
         .padding(16)
+    }
+}
+
+/// Asks for a size, and ends with toolbar buttons from two toolbars.
+private struct TepPresentationForm: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    let save: @MainActor (String) -> Void
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                TextField("Name", text: $name)
+                Text("Characters: \(name.count)")
+                Spacer()
+            }
+            .padding(24)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        save(name)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .frame(minWidth: 320, idealWidth: 440, minHeight: 160, idealHeight: 240)
     }
 }
 

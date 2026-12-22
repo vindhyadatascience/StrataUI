@@ -1262,6 +1262,33 @@ public static class Scenarios
         await Task.Delay(500);
         ctx.ExpectText("Sheet dismissals: 2");
 
+        // present.sheet.form: the ideal size asked for, buttons in a trailing footer (Cancel last),
+        // and the text field stays in place while its text changes.
+        await ctx.InvokeButtonAsync("Show Form");
+        await Task.Delay(600);
+        var field = ctx.AllIncludingPopups().OfType<TextBox>().FirstOrDefault();
+        Button? PopupButton(string label) => ctx.AllIncludingPopups().OfType<Button>().FirstOrDefault(b => VisualTreeDump.TextOf(b) == label);
+        if (field is not null && PopupButton("Save") is { } save && PopupButton("Cancel") is { } cancelButton)
+        {
+            var fieldBounds = ctx.BoundsOf(field);
+            ctx.Expect(Math.Abs(fieldBounds.Width - (440 - 48)) < 3, $"sheet.form: a 440-wide sheet has a 392-wide field (was {fieldBounds.Width:F0})");
+            var (s, c) = (ctx.BoundsOf(save), ctx.BoundsOf(cancelButton));
+            ctx.Expect(c.Left >= s.Right && Math.Abs(c.Right - (fieldBounds.Right)) < 3, $"sheet.form: Save then Cancel at the trailing edge (Save {s.Left:F0}-{s.Right:F0}, Cancel {c.Left:F0}-{c.Right:F0})");
+            ctx.Expect(Math.Abs(s.Top - (fieldBounds.Top - 24 + 240 + 17)) < 4, $"sheet.form: the footer is under 240 points of content (Save top {s.Top:F0}, field top {fieldBounds.Top:F0})");
+            var unloaded = 0;
+            field.Unloaded += (_, _) => unloaded++;
+            field.Text = "abc";
+            await Task.Delay(400);
+            ctx.Expect(ctx.PopupHasText("Characters: 3"), "sheet.form: typing should update the sheet");
+            ctx.Expect(unloaded == 0, "sheet.form: the field should stay in place while its text changes");
+            await ctx.CaptureAsync("sheet-form");
+            await ctx.InvokePopupButtonAsync("Save");
+            await Task.Delay(500);
+            ctx.ExpectText("Status: saved abc");
+            ctx.Expect(ctx.OpenDialog() is null, "sheet.form: Save should close it");
+        }
+        else ctx.Expect(false, "sheet.form: the field and both buttons should show");
+
         // present.popover.anchor: a flyout next to its button; light dismiss resets the binding.
         await ctx.InvokeButtonAsync("Show Popover");
         await Task.Delay(500);

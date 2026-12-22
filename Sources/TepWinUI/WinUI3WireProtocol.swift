@@ -132,8 +132,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
+    public let idealWidth: Double?
     public let maxWidth: Double?
     public let minHeight: Double?
+    public let idealHeight: Double?
     public let maxHeight: Double?
     public let fillMaxWidth: Bool?
     public let fillMaxHeight: Bool?
@@ -275,8 +277,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
         self.minWidth = p.frame?.minWidth.flatMap { $0.isFinite ? $0 : nil }
+        self.idealWidth = p.frame?.idealWidth.flatMap { $0.isFinite ? $0 : nil }
         self.maxWidth = p.frame?.maxWidth.flatMap { $0.isFinite ? $0 : nil }
         self.minHeight = p.frame?.minHeight.flatMap { $0.isFinite ? $0 : nil }
+        self.idealHeight = p.frame?.idealHeight.flatMap { $0.isFinite ? $0 : nil }
         self.maxHeight = p.frame?.maxHeight.flatMap { $0.isFinite ? $0 : nil }
         self.fillMaxWidth = p.frame?.maxWidth == .infinity ? true : nil
         self.fillMaxHeight = p.frame?.maxHeight == .infinity ? true : nil

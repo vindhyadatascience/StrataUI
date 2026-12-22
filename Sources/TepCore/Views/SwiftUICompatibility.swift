@@ -623,7 +623,15 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             let reported = state.measured[idx]
             let natural = state.natural[idx]
             let measure: (ProposedViewSize) -> CGSize = { subProposal in
-                if let reported { return reported.size(for: subProposal, natural: natural) }
+                if let reported {
+                    // Asked for its ideal, a view that stretches is not as wide as the room it
+                    // filled: a row would then squeeze what stands beside it.
+                    if subProposal.width == nil, let natural, natural.filledItsContainer,
+                       let ideal = childNode.stretchedIdealWidth(reconciler.backend) {
+                        return CGSize(width: min(CGFloat(ideal), natural.size.width), height: natural.size.height)
+                    }
+                    return reported.size(for: subProposal, natural: natural)
+                }
                 guard let first = handles.first else {
                     return subProposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
                 }
@@ -770,6 +778,34 @@ final class _LayoutMeasureState {
 }
 
 private extension ViewNode {
+    /// The width this view would take by itself, when a text field in it stretches to the width
+    /// offered. Nil when nothing in it does.
+    func stretchedIdealWidth(_ backend: any DesktopBackend) -> Double? {
+        let nested = children.compactMap { child in child.widthEstimate(backend) }
+        return nested.contains { $0.stretches } ? nested.map(\.width).max() : nil
+    }
+
+    /// An estimate of the view's ideal width; nil for one that draws nothing.
+    private func widthEstimate(_ backend: any DesktopBackend) -> (width: Double, stretches: Bool)? {
+        let nested = children.compactMap { $0.widthEstimate(backend) }
+        guard let handle = widgetHandle, let descriptor = lastDescriptor else {
+            return nested.isEmpty ? nil : (nested.map(\.width).max() ?? 0, nested.contains { $0.stretches })
+        }
+        let properties = descriptor.properties
+        let padding = Double((properties.padding?.leading ?? 0) + (properties.padding?.trailing ?? 0))
+        if let width = properties.frame?.width, width.isFinite { return (width + padding, false) }
+        var width: Double
+        if nested.isEmpty || descriptor.kind == .button {
+            width = backend.measureWidget(handle, proposal: .unspecified).width
+        } else if descriptor.kind == .hStack {
+            width = nested.reduce((properties.spacing ?? 8) * Double(nested.count - 1)) { $0 + $1.width }
+        } else {
+            width = nested.map(\.width).max() ?? 0
+        }
+        width = max(width, properties.frame?.minWidth ?? 0)
+        return (width + padding, descriptor.kind == .textField || nested.contains { $0.stretches })
+    }
+
     /// Every text shown in this subtree, in order.
     func layoutTexts() -> [String] {
         var found: [String] = []
