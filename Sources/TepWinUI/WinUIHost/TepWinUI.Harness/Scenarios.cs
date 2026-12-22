@@ -1914,6 +1914,12 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Toggle Transient");
         ctx.ExpectText("Disappeared: yes | Received: 1");
 
+        // stateflow.incoming-link: a link from another program reaches .onOpenURL and shows at once.
+        ctx.ExpectText("Link: none");
+        TepWinUI.Core.TepWinUINativeBridge.DeliverOpenUrl("sample://item/1?q=a%20b");
+        await Task.Delay(300);
+        ctx.ExpectText("Link: sample://item/1?q=a%20b");
+
         ctx.Expect(ctx.Find<CheckBox>(_ => true) is not null, "stateflow.checkbox-toggle: expected native CheckBox");
         ctx.Expect(ctx.Find<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>(_ => true) is not null, "stateflow.button-toggle: expected native ToggleButton");
     }
