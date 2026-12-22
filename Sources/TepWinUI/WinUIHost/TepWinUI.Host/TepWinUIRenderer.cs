@@ -1667,6 +1667,7 @@ public sealed partial class TepWinUIRenderer
                             scroller.VerticalScrollMode = ScrollMode.Auto;
                             break;
                     }
+                    HoldScroll(scroller, node.ScrollAnchorX, node.ScrollAnchorY);
                     if (node.ScrollIndicatorsHidden)
                     {
                         // Still scrolls (wheel, touch, keyboard); only the bars are hidden.

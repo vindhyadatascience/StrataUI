@@ -114,6 +114,9 @@ data class TepWidgetNode(
     val alignment: String? = null,
     val textAlignment: String? = null,
     val scrollAxes: String? = null,
+    /** Where the scroll view starts and stays, 0 to 1, until someone scrolls away. */
+    val scrollAnchorX: Double? = null,
+    val scrollAnchorY: Double? = null,
     val fontSizeSp: Float? = null,
     val fontTextStyle: String? = null,
     val fontWeightName: String? = null,
@@ -500,6 +503,8 @@ class TepStore {
             alignment = obj.optStringOrNull("alignment"),
             textAlignment = obj.optStringOrNull("textAlignment"),
             scrollAxes = obj.optStringOrNull("scrollAxes"),
+            scrollAnchorX = if (obj.has("scrollAnchorX")) obj.getDouble("scrollAnchorX") else null,
+            scrollAnchorY = if (obj.has("scrollAnchorY")) obj.getDouble("scrollAnchorY") else null,
             fontSizeSp = if (obj.has("fontSize")) obj.optDouble("fontSize").toFloat() else null,
             fontTextStyle = obj.optStringOrNull("fontTextStyle"),
             fontWeightName = obj.optStringOrNull("fontWeight"),

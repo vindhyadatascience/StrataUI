@@ -776,6 +776,7 @@ public struct ModifierContext {
     var customToggleStyle: _CustomToggleStyle?
     public var menuIndicatorHidden: Bool?
     public var scrollIndicatorsHidden: Bool?
+    var scrollAnchor: UnitPoint??
     public var toggleStyleName: String?
     public var textFieldStyleName: String?
     public var pickerStyleName: String?

@@ -2792,6 +2792,47 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a scroll view starts at its anchor and stays there until scrolled away")
+    func scrollAnchor() async throws {
+        struct Chat: View {
+            @State private var count = 50
+            var body: some View {
+                VStack {
+                    Button("Add") { count += 5 }
+                    ScrollView { VStack { ForEach(0..<count, id: \.self) { Text("Message \($0)") } } }
+                }
+                .defaultScrollAnchor(.bottom)
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Chat())
+        let root = try #require(backend.currentRoot)
+        let scroll = try #require(findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .scrollView })
+        let add = try #require(findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .button })
+        func settled() async -> Double {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            return backend.liveScrollOffset(for: scroll)
+        }
+        await backend.withLiveTestWindow(width: 320, height: 300) {
+            let start = await settled()
+            #expect(start > 300, "starts at the bottom")
+            backend.emitNativeClick(for: add)
+            reconciler.flushIfNeeded()
+            let grown = await settled()
+            #expect(grown > start + 50, "follows what is added")
+            backend.scrollLive(scroll, to: 100)
+            backend.emitNativeClick(for: add)
+            reconciler.flushIfNeeded()
+            #expect(await settled() == 100, "stays where it was scrolled to")
+        }
+    }
+
     @Test("GTK4: a text field keeps the focus and its cursor when views around it come and go", arguments: 0..<10)
     func focusSurvivesSiblings(container: Int) async throws {
         final class Model: ObservableObject { @Published var step = 0; @Published var text = "abcdef" }

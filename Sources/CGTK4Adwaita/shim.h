@@ -368,6 +368,51 @@ static inline void tepui_scrolled_window_set_axes(GtkWidget *w, gboolean allow_h
     tepui_scrolled_window_sync_hscroll_policy(w);
 }
 
+typedef struct {
+    double at;       // 0 to 1; negative: none
+    gboolean is_there;
+} tepui_scroll_hold;
+
+static inline double tepui_scroll_hold_value(GtkAdjustment *adj, tepui_scroll_hold *hold) {
+    double range = gtk_adjustment_get_upper(adj) - gtk_adjustment_get_page_size(adj) - gtk_adjustment_get_lower(adj);
+    return gtk_adjustment_get_lower(adj) + (range > 0 ? range : 0) * hold->at;
+}
+
+static inline void tepui_on_scroll_range_changed(GtkAdjustment *adj, gpointer data) {
+    tepui_scroll_hold *hold = (tepui_scroll_hold *)data;
+    if (hold->at >= 0 && hold->is_there) gtk_adjustment_set_value(adj, tepui_scroll_hold_value(adj, hold));
+}
+
+static inline void tepui_on_scroll_value_changed(GtkAdjustment *adj, gpointer data) {
+    tepui_scroll_hold *hold = (tepui_scroll_hold *)data;
+    double distance = gtk_adjustment_get_value(adj) - tepui_scroll_hold_value(adj, hold);
+    hold->is_there = distance < 2 && distance > -2;
+}
+
+/// Where the scrolling starts, and stays as the content or the view changes size, until someone
+/// scrolls away from there. A negative `at` turns it off.
+static inline void tepui_adjustment_hold(GtkAdjustment *adj, double at) {
+    if (!adj) return;
+    tepui_scroll_hold *hold = (tepui_scroll_hold *)g_object_get_data(G_OBJECT(adj), "tepui-scroll-hold");
+    if (!hold) {
+        if (at < 0) return;
+        hold = g_new0(tepui_scroll_hold, 1);
+        hold->is_there = TRUE;
+        g_object_set_data_full(G_OBJECT(adj), "tepui-scroll-hold", hold, g_free);
+        g_signal_connect(adj, "changed", G_CALLBACK(tepui_on_scroll_range_changed), hold);
+        g_signal_connect(adj, "value-changed", G_CALLBACK(tepui_on_scroll_value_changed), hold);
+    }
+    if (hold->at == at) return;
+    hold->at = at;
+    tepui_on_scroll_range_changed(adj, hold);
+}
+
+static inline void tepui_scrolled_window_hold(GtkWidget *w, double x, double y) {
+    if (!w || !GTK_IS_SCROLLED_WINDOW(w)) return;
+    tepui_adjustment_hold(gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(w)), x);
+    tepui_adjustment_hold(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w)), y);
+}
+
 static inline gboolean tepui_scrolled_window_allows_horizontal(GtkWidget *w) {
     if (!w) return FALSE;
     GtkPolicyType h = GTK_POLICY_NEVER;

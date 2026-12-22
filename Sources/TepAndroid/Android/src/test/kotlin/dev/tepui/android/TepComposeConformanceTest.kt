@@ -1580,13 +1580,13 @@ class TepComposeConformanceTest {
     // MARK: - scrollTo
 
     /** 60 rows in a 400dp tall window; in the scroll view they are 40dp each, with 36dp of text. */
-    private fun scrollFixture(kind: String): TepStore {
+    private fun scrollFixture(kind: String, extra: String = ""): TepStore {
         val store = TepStore()
         val rows = (100L until 160L).toList()
         val content = if (kind == "list") rows else listOf(2L)
         store.applyMutationBatchJson(
             """{ "abiVersion": 1, "mutations": [
-              { "op": "create", "handle": 1, "widget": { "kind": "$kind", "scrollAxes": "vertical" } },
+              { "op": "create", "handle": 1, "widget": { "kind": "$kind", "scrollAxes": "vertical"$extra } },
               { "op": "create", "handle": 2, "widget": { "kind": "vStack", "spacing": 0.0 } },
               ${rows.joinToString(",") { """{ "op": "create", "handle": $it, "widget": { "kind": "text", "text": "row $it", "height": 40.0 } }""" }},
               { "op": "setChildren", "handle": 2, "children": [${if (kind == "list") "" else rows.joinToString()}] },
@@ -1630,6 +1630,30 @@ class TepComposeConformanceTest {
                { "op": "setChildren", "handle": 2, "children": [${(100L until 160L).joinToString()}, 500] },""",
         )
         assertEquals(400f, rowBounds(500).bottom.value, 2.5f)
+    }
+
+    @Test
+    fun scrollViewStaysAtItsAnchorUntilScrolledAway() {
+        val store = scrollFixture("scrollView", """, "scrollAnchorX": 0.5, "scrollAnchorY": 1.0""")
+        assertEquals("starts at the bottom", 400f, rowBounds(159).bottom.value, 2.5f)
+        fun add(row: Long) {
+            composeRule.runOnIdle {
+                store.applyMutationBatchJson(
+                    """{ "abiVersion": 1, "mutations": [
+                      { "op": "create", "handle": $row, "widget": { "kind": "text", "text": "row $row", "height": 40.0 } },
+                      { "op": "setChildren", "handle": 2, "children": [${(100L..row).joinToString()}] } ] }""",
+                )
+            }
+            composeRule.waitForIdle()
+        }
+        add(160)
+        assertEquals("follows what is added", 400f, rowBounds(160).bottom.value, 2.5f)
+        store.scrollTo(110, 0.0)
+        add(161)
+        assertEquals("stays where it was scrolled to", 0f, rowBounds(110).top.value, 2.5f)
+        store.scrollTo(161, 1.0)
+        add(162)
+        assertEquals("follows again at the bottom", 400f, rowBounds(162).bottom.value, 2.5f)
     }
 
     @Test

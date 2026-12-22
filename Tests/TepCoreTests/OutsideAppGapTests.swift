@@ -207,6 +207,19 @@ struct OutsideAppGapTests {
         #expect(shape.strokeWidth == 3)
     }
 
+    @Test("A scroll anchor is for the nearest scroll view, not for those inside it")
+    func scrollAnchor() throws {
+        let (backend, reconciler) = mount(
+            VStack {
+                ScrollView { ScrollView(.horizontal) { Text("Inner") } }
+                ScrollView { Text("Own") }.defaultScrollAnchor(nil)
+            }
+            .defaultScrollAnchor(.bottom))
+        defer { reconciler.unmount() }
+        let anchors = backend.findWidgets { $0.descriptor.kind == .scrollView }.map(\.descriptor.properties.scrollAnchor)
+        #expect(anchors == [.bottom, nil, nil])
+    }
+
     @Test("A focused binding can be handed on")
     func focusedBinding() {
         struct Commands: View {

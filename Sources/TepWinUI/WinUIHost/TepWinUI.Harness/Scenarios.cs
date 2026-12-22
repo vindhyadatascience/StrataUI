@@ -1910,6 +1910,19 @@ public static class Scenarios
         await Task.Delay(1200);
         ExpectPlace("scroll.animated", "Line 40", p => Math.Abs((p.Top + p.Bottom) / 2 - p.Height / 2) < 6);
         ExpectPlace("scroll.edge", "Item 59", p => Visible(p) && p.Height - p.Bottom < 12);
+        // scroll.anchor: starts at the bottom, stays there as it grows, and lets go once scrolled away.
+        bool AtBottom((double Top, double Bottom, double Height) p) => Visible(p) && p.Height - p.Bottom < 12;
+        ExpectPlace("scroll.anchor", "Message 49", AtBottom);
+        await ctx.InvokeButtonAsync("New message");
+        await Task.Delay(500);
+        ExpectPlace("scroll.anchor", "Message 50", AtBottom);
+        DependencyObject? chat = ctx.TextBlockWith("Message 50");
+        while (chat is not null and not ScrollViewer) chat = VisualTreeHelper.GetParent(chat);
+        (chat as ScrollViewer)?.ChangeView(null, 100, null, disableAnimation: true);
+        await Task.Delay(500);
+        await ctx.InvokeButtonAsync("New message");
+        await Task.Delay(500);
+        ctx.Expect(chat is ScrollViewer { VerticalOffset: > 98 and < 102 }, $"scroll.anchor: scrolled away, it should stay ({(chat as ScrollViewer)?.VerticalOffset})");
         await ctx.CaptureAsync("after");
     }
 

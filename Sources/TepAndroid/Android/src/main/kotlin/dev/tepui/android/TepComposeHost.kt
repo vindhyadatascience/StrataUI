@@ -357,6 +357,30 @@ private fun Modifier.tepScrollTarget(node: TepWidgetNode, store: TepStore): Modi
     return this.bringIntoViewRequester(requester).onSizeChanged { size = it }
 }
 
+/** Whether a scroll view is still at its anchor, and how far it could scroll when that was found. */
+internal class TepScrollHold {
+    var isAtAnchor = true
+    var max = -1
+}
+
+/** Keeps a scroll view at [anchor] as its content or its own size changes, until someone scrolls away. */
+@Composable
+private fun TepHoldScroll(state: ScrollState, anchor: Double?, hold: TepScrollHold) {
+    if (anchor == null) return
+    LaunchedEffect(state, anchor) {
+        snapshotFlow { state.value to state.maxValue }.collect { (value, max) ->
+            if (max == Int.MAX_VALUE) return@collect // not laid out yet
+            val target = kotlin.math.round(max * anchor).toInt()
+            if (max != hold.max) {
+                hold.max = max
+                if (hold.isAtAnchor) state.scrollTo(target)
+            } else {
+                hold.isAtAnchor = kotlin.math.abs(value - target) <= 2
+            }
+        }
+    }
+}
+
 /** Scrolls a list to one of its rows, or to the row around the widget, which then does the rest. */
 @Composable
 private fun TepRevealRow(listState: LazyListState, node: TepWidgetNode, store: TepStore) {
@@ -1909,6 +1933,7 @@ private fun TepRenderNode(
             when (node.scrollAxes) {
             "horizontal" -> {
                 val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
+                TepHoldScroll(hScroll, node.scrollAnchorX, store.kept(handle, "horizontalAnchor") { TepScrollHold() })
                 Box(modifier = baseModifier) {
                     Row(
                         modifier = Modifier
@@ -1925,7 +1950,9 @@ private fun TepRenderNode(
             }
             "both" -> {
                 val vScroll = store.kept(handle, "vertical") { ScrollState(0) }
+                TepHoldScroll(vScroll, node.scrollAnchorY, store.kept(handle, "verticalAnchor") { TepScrollHold() })
                 val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
+                TepHoldScroll(hScroll, node.scrollAnchorX, store.kept(handle, "horizontalAnchor") { TepScrollHold() })
                 Box(modifier = baseModifier) {
                     Box(
                         modifier = Modifier
@@ -1951,6 +1978,7 @@ private fun TepRenderNode(
             }
             else -> {
                 val vScroll = store.kept(handle, "vertical") { ScrollState(0) }
+                TepHoldScroll(vScroll, node.scrollAnchorY, store.kept(handle, "verticalAnchor") { TepScrollHold() })
                 Box(modifier = baseModifier) {
                     CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
                         Column(modifier = Modifier.fillMaxWidth().unboundedHeightToContent().verticalScroll(vScroll)) {

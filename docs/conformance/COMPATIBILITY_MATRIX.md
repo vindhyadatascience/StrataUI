@@ -34,6 +34,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `ZStack` | all | a view put before the others replaces the native views behind it (state is kept) |
 | `List` | Linux | End and Page Down can't reach rows that aren't built yet |
 | `List` | all | rows far out of view lose their @State |
+| `ScrollView` | all | .defaultScrollAnchor does nothing for a List, and short content isn't moved to the anchor (strata-7vc) |
 | `Form` | all | .formStyle(.grouped) changes nothing (strata-roi.9) |
 | `.navigationTitle` | Android | .large isn't a large title (strata-roi.9) |
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
@@ -147,7 +148,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | --- | --- | --- | --- | --- |
 | `List` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
 | `ForEach` | ✅ works | ✅ works | untested | ✅ works |
-| `ScrollView` | untested | ✅ works | ✅ works | ✅ works |
+| `ScrollView` | untested (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
 | `ScrollViewReader` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Form` | untested (gap) | 🟡 shown (gap) | ✅ works (gap) | untested (gap) |
 | `Section` | ✅ works | 🟡 shown | ✅ works | ✅ works |
