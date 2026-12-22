@@ -1558,7 +1558,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 if let contentHB = tepui_split_view_get_content_header_bar(parentPtr) {
                     tepui_widget_set_visible(contentHB, nestedHandled ? 0 : 1)
                 }
-            } else if children.count >= 3, let middlePaned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL) {
+            } else if children.count >= 3, let middlePaned = tepui_split_view_middle_paned(parentPtr) {
                 let sidebar = childPtrs[0]
                 let middle = childPtrs[1]
                 let detail = childPtrs[2]
@@ -1569,7 +1569,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_widget_set_visible(middle, 0)
                 }
                 let contentChild: UnsafeMutablePointer<GtkWidget>? = middleHidden ? detail : {
+                    let isNew = tepui_paned_has_start_child(middlePaned, middle) == 0
                     tepui_paned_set_children(middlePaned, middle, detail)
+                    // A column that stays keeps the width the user gave it.
+                    guard isNew else { return middlePaned }
                     let contentW = descriptor.properties.contentColumnWidth
                         ?? liveWidgets[children[1]]?.properties.sidebarWidth
                         ?? 280.0
@@ -2133,6 +2136,27 @@ public final class GTK4AdwaitaBackend: TepBackend {
               let window = tepui_test_window_present(ptr, width, height) else { return }
         await body()
         tepui_test_window_close(window)
+    }
+
+    public func focusLiveText(_ handle: WidgetHandle, at position: Int) {
+        if let widget = nativePointers[handle] { tepui_test_focus_text(widget, Int32(position)) }
+    }
+
+    /// How often the widget left the screen since the first call.
+    public func liveUnmapCount(of handle: WidgetHandle) -> Int {
+        nativePointers[handle].map { Int(tepui_test_unmap_count($0)) } ?? 0
+    }
+
+    /// Whether the widgets follow one another in the window.
+    public func liveIsInOrder(_ handles: [WidgetHandle]) -> Bool {
+        zip(handles, handles.dropFirst()).allSatisfy { tepui_test_precedes(nativePointers[$0], nativePointers[$1]) != 0 }
+    }
+
+    /// Where the cursor is, if the widget has the focus.
+    public func liveFocusedPosition(in handle: WidgetHandle) -> Int? {
+        guard let widget = nativePointers[handle] else { return nil }
+        let position = tepui_test_focused_position(widget)
+        return position < 0 ? nil : Int(position)
     }
 
     /// How far a scroll view or list is scrolled down.
@@ -3480,6 +3504,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_color_dialog_button_set_rgba(btn, red, green, blue, opacity)
     }
 
+    private func keepOnlyChildren(_ children: [WidgetHandle], inGrid grid: UnsafeMutablePointer<GtkWidget>) {
+        children.map { nativePointers[$0] }.withUnsafeBufferPointer { tepui_grid_keep(grid, $0.baseAddress, Int32($0.count)) }
+    }
+
     private func layoutGrid(
         parent: WidgetHandle,
         parentPtr: UnsafeMutablePointer<GtkWidget>,
@@ -3489,7 +3517,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let rowSpacing = Int32((descriptor.properties.spacing ?? 8).rounded())
         let colSpacing = Int32((descriptor.properties.gridHorizontalSpacing ?? descriptor.properties.spacing ?? 8).rounded())
         tepui_grid_set_spacing(parentPtr, rowSpacing, colSpacing, 0)
-        tepui_grid_clear(parentPtr)
+        keepOnlyChildren(children.flatMap { liveWidgets[$0]?.kind == .gridRow ? childMap[$0] ?? [] : [$0] }, inGrid: parentPtr)
 
         let gridAlign = descriptor.properties.alignment ?? .center
         let cellHCode: Int32 = switch gridAlign.horizontal {
@@ -3545,7 +3573,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         )
         let sp = Int32(spacing.rounded())
         tepui_grid_set_spacing(parentPtr, sp, sp, (isVertical && plan.isHomogeneous) ? 1 : 0)
-        tepui_grid_clear(parentPtr)
+        keepOnlyChildren(children, inGrid: parentPtr)
 
         let tracks = max(1, plan.trackCount)
         for (idx, childHandle) in children.enumerated() {

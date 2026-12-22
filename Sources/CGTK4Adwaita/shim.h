@@ -471,11 +471,21 @@ static inline guint tepui_dropdown_get_selected(GtkWidget *w) {
     return gtk_drop_down_get_selected(GTK_DROP_DOWN(w));
 }
 
+static inline gboolean tepui_paned_has_start_child(GtkWidget *paned, GtkWidget *start) {
+    return gtk_paned_get_start_child(GTK_PANED(paned)) == start;
+}
+
 static inline void tepui_paned_set_children(GtkWidget *paned, GtkWidget *start, GtkWidget *end) {
-    if (start) tepui_detach_from_parent(start);
-    if (end) tepui_detach_from_parent(end);
-    gtk_paned_set_start_child(GTK_PANED(paned), start);
-    gtk_paned_set_end_child(GTK_PANED(paned), end);
+    if (gtk_paned_get_start_child(GTK_PANED(paned)) != start) {
+        gtk_paned_set_start_child(GTK_PANED(paned), NULL);
+        if (start) tepui_detach_from_parent(start);
+        gtk_paned_set_start_child(GTK_PANED(paned), start);
+    }
+    if (gtk_paned_get_end_child(GTK_PANED(paned)) != end) {
+        gtk_paned_set_end_child(GTK_PANED(paned), NULL);
+        if (end) tepui_detach_from_parent(end);
+        gtk_paned_set_end_child(GTK_PANED(paned), end);
+    }
 }
 
 // MARK: - Cairo Canvas Drawing Helpers
@@ -546,22 +556,46 @@ static inline void tepui_cairo_clip_rect(cairo_t *cr, double x, double y, double
 
 // MARK: - Container Child Reconciliation
 
+// A widget that leaves its parent loses the keyboard focus, its text selection, an unfinished input
+// method composition and its scroll position. So these keep every child that stays, and only remove,
+// add and move the others.
+
+static inline GHashTable *tepui_widget_set_new(GtkWidget *const *children, int count) {
+    GHashTable *set = g_hash_table_new(NULL, NULL);
+    for (int i = 0; i < count; i++) {
+        if (children[i]) g_hash_table_add(set, children[i]);
+    }
+    return set;
+}
+
+/// Puts `child`, already in `parent`, right after `previous` (first if NULL). Popovers don't count.
+static inline void tepui_widget_place_after(GtkWidget *parent, GtkWidget *child, GtkWidget *previous) {
+    GtkWidget *before = gtk_widget_get_prev_sibling(child);
+    while (before && GTK_IS_POPOVER(before)) before = gtk_widget_get_prev_sibling(before);
+    if (before != previous) gtk_widget_insert_after(child, parent, previous);
+}
+
 static inline void tepui_box_clear_and_append(GtkWidget *box, GtkWidget *const *children, int count) {
+    GHashTable *kept = tepui_widget_set_new(children, count);
     GtkWidget *child = gtk_widget_get_first_child(box);
     while (child) {
         GtkWidget *next = gtk_widget_get_next_sibling(child);
-        if (!GTK_IS_POPOVER(child)) {
+        if (!GTK_IS_POPOVER(child) && !g_hash_table_contains(kept, child)) {
             gtk_box_remove(GTK_BOX(box), child);
         }
         child = next;
     }
+    g_hash_table_unref(kept);
+    GtkWidget *previous = NULL;
     for (int i = 0; i < count; i++) {
-        if (children[i]) {
-            if (gtk_widget_get_parent(children[i]) != NULL) {
-                tepui_detach_from_parent(children[i]);
-            }
-            gtk_box_append(GTK_BOX(box), children[i]);
+        if (!children[i]) continue;
+        if (gtk_widget_get_parent(children[i]) != box) {
+            tepui_detach_from_parent(children[i]);
+            gtk_box_insert_child_after(GTK_BOX(box), children[i], previous);
+        } else {
+            tepui_widget_place_after(box, children[i], previous);
         }
+        previous = children[i];
     }
 }
 
@@ -623,17 +657,23 @@ static inline gboolean tepui_widget_has_css_class_named(GtkWidget *w, const char
 }
 
 static inline void tepui_scrolled_window_set_child(GtkWidget *scroller, GtkWidget *child) {
-    if (child) tepui_detach_from_parent(child);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), child);
+    GtkWidget *current = gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scroller));
+    if (current && current != child && GTK_IS_VIEWPORT(current)) current = gtk_viewport_get_child(GTK_VIEWPORT(current));
+    if (!child || current != child) {
+        if (child) tepui_detach_from_parent(child);
+        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), child);
+    }
     tepui_scrolled_window_sync_hscroll_policy(scroller);
 }
 
 static inline void tepui_frame_set_child(GtkWidget *frame, GtkWidget *child) {
+    if (child && gtk_frame_get_child(GTK_FRAME(frame)) == child) return;
     if (child) tepui_detach_from_parent(child);
     gtk_frame_set_child(GTK_FRAME(frame), child);
 }
 
 static inline void tepui_expander_set_child(GtkWidget *expander, GtkWidget *child) {
+    if (child && gtk_expander_get_child(GTK_EXPANDER(expander)) == child) return;
     if (child) tepui_detach_from_parent(child);
     gtk_expander_set_child(GTK_EXPANDER(expander), child);
 }
@@ -697,32 +737,59 @@ static inline void tepui_paned_configure_middle_column(GtkWidget *paned, int wid
     gtk_paned_set_shrink_end_child(GTK_PANED(paned), TRUE);
 }
 
+static inline GtkWidget *tepui_list_box_row_content(GtkWidget *row) {
+    GtkWidget *child = GTK_IS_LIST_BOX_ROW(row) ? gtk_list_box_row_get_child(GTK_LIST_BOX_ROW(row)) : NULL;
+    return child ? child : row;
+}
+
+static inline void tepui_list_box_take_out(GtkWidget *listBox, GtkWidget *row, GtkWidget *content) {
+    if (content != row) gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), NULL);
+    gtk_list_box_remove(GTK_LIST_BOX(listBox), row);
+}
+
 static inline void tepui_list_box_clear_and_append(GtkWidget *listBox, GtkWidget *const *children, int count) {
     listBox = tepui_list_box_unwrap(listBox);
     if (!listBox) return;
-    GtkWidget *child = gtk_widget_get_first_child(listBox);
-    while (child) {
-        GtkWidget *next = gtk_widget_get_next_sibling(child);
-        if (GTK_IS_LIST_BOX_ROW(child)) {
-            gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(child), NULL);
-        }
-        gtk_list_box_remove(GTK_LIST_BOX(listBox), child);
-        child = next;
+    GHashTable *kept = tepui_widget_set_new(children, count);
+    GtkWidget *row = gtk_widget_get_first_child(listBox);
+    while (row) {
+        GtkWidget *next = gtk_widget_get_next_sibling(row);
+        GtkWidget *content = tepui_list_box_row_content(row);
+        if (!g_hash_table_contains(kept, content)) tepui_list_box_take_out(listBox, row, content);
+        row = next;
     }
+    g_hash_table_unref(kept);
+    int index = 0;
+    row = gtk_widget_get_first_child(listBox);
     for (int i = 0; i < count; i++) {
-        if (children[i]) {
-            if (gtk_widget_get_parent(children[i]) != NULL) {
-                tepui_detach_from_parent(children[i]);
-            }
-            if (GTK_IS_LIST_BOX_ROW(children[i])) {
-                gtk_list_box_append(GTK_LIST_BOX(listBox), children[i]);
-            } else {
-                GtkWidget *row = gtk_list_box_row_new();
-                gtk_widget_add_css_class(row, "tepui-list-row");
-                gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), children[i]);
-                gtk_list_box_append(GTK_LIST_BOX(listBox), row);
+        GtkWidget *child = children[i];
+        if (!child) continue;
+        if (row && tepui_list_box_row_content(row) != child) {
+            // If the wanted row is the next one, this row is the one that moved.
+            GtkWidget *next = gtk_widget_get_next_sibling(row);
+            if (next && tepui_list_box_row_content(next) == child) {
+                tepui_list_box_take_out(listBox, row, tepui_list_box_row_content(row));
+                row = next;
             }
         }
+        if (row && tepui_list_box_row_content(row) == child) {
+            row = gtk_widget_get_next_sibling(row);
+            index++;
+            continue;
+        }
+        GtkWidget *old = gtk_widget_get_parent(child);
+        if (old && GTK_IS_LIST_BOX_ROW(old) && gtk_widget_get_parent(old) == listBox) {
+            tepui_list_box_take_out(listBox, old, child);
+        } else if (old) {
+            tepui_detach_from_parent(child);
+        }
+        GtkWidget *added = child;
+        if (!GTK_IS_LIST_BOX_ROW(child)) {
+            added = gtk_list_box_row_new();
+            gtk_widget_add_css_class(added, "tepui-list-row");
+            gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(added), child);
+        }
+        gtk_list_box_insert(GTK_LIST_BOX(listBox), added, index++);
     }
 }
 
@@ -773,6 +840,21 @@ static inline GtkWidget *tepui_split_view_wrap_pane(
     return tv;
 }
 
+/// The divider between a three-column split view's second and third column: the same one every time.
+static inline GtkWidget *tepui_split_view_middle_paned(GtkWidget *splitView) {
+    GtkWidget *paned = (GtkWidget *)g_object_get_data(G_OBJECT(splitView), "tepui-split-middle");
+    if (!paned) {
+        paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
+        g_object_set_data_full(G_OBJECT(splitView), "tepui-split-middle", g_object_ref_sink(paned), g_object_unref);
+    }
+    return paned;
+}
+
+/// Whether `pane` was the last widget set for this side and is still there.
+static inline gboolean tepui_split_view_keeps_pane(GtkWidget *splitView, const char *key, GtkWidget *pane) {
+    return g_object_get_data(G_OBJECT(splitView), key) == (gpointer)pane && gtk_widget_is_ancestor(pane, splitView);
+}
+
 static inline void tepui_split_view_set_panes(
     GtkWidget *splitView,
     GtkWidget *sidebarWidget,
@@ -780,7 +862,14 @@ static inline void tepui_split_view_set_panes(
     GtkWidget *contentWidget,
     const char *contentTitle
 ) {
-    if (sidebarWidget) {
+    if (sidebarWidget && tepui_split_view_keeps_pane(splitView, "tepui-split-sidebar", sidebarWidget)) {
+        GtkWidget *hb = (GtkWidget *)g_object_get_data(G_OBJECT(splitView), "tepui-split-sidebar-hb");
+        gboolean hasTitle = (sidebarTitle && sidebarTitle[0] != '\0');
+        if (hb) adw_header_bar_set_show_title(ADW_HEADER_BAR(hb), hasTitle);
+        adw_navigation_page_set_title(
+            adw_navigation_split_view_get_sidebar(ADW_NAVIGATION_SPLIT_VIEW(splitView)), hasTitle ? sidebarTitle : "Sidebar"
+        );
+    } else if (sidebarWidget) {
         GtkWidget *sidebarHB = NULL;
         GtkWidget *wrappedSidebar = tepui_split_view_wrap_pane(sidebarWidget, TRUE, FALSE, &sidebarHB);
         gboolean hasSidebarTitle = (sidebarTitle && sidebarTitle[0] != '\0');
@@ -790,8 +879,16 @@ static inline void tepui_split_view_set_panes(
         AdwNavigationPage *sidebarPage = adw_navigation_page_new(wrappedSidebar, hasSidebarTitle ? sidebarTitle : "Sidebar");
         adw_navigation_split_view_set_sidebar(ADW_NAVIGATION_SPLIT_VIEW(splitView), sidebarPage);
         g_object_set_data(G_OBJECT(splitView), "tepui-split-sidebar-hb", sidebarHB);
+        g_object_set_data(G_OBJECT(splitView), "tepui-split-sidebar", sidebarWidget);
     }
-    if (contentWidget) {
+    if (contentWidget && tepui_split_view_keeps_pane(splitView, "tepui-split-content", contentWidget)) {
+        GtkWidget *hb = (GtkWidget *)g_object_get_data(G_OBJECT(splitView), "tepui-split-content-hb");
+        gboolean hasTitle = (contentTitle && contentTitle[0] != '\0');
+        if (hb) adw_header_bar_set_show_title(ADW_HEADER_BAR(hb), hasTitle);
+        adw_navigation_page_set_title(
+            adw_navigation_split_view_get_content(ADW_NAVIGATION_SPLIT_VIEW(splitView)), hasTitle ? contentTitle : "Detail"
+        );
+    } else if (contentWidget) {
         GtkWidget *contentHB = NULL;
         GtkWidget *wrappedContent = tepui_split_view_wrap_pane(contentWidget, FALSE, TRUE, &contentHB);
         gboolean hasContentTitle = (contentTitle && contentTitle[0] != '\0');
@@ -801,6 +898,7 @@ static inline void tepui_split_view_set_panes(
         AdwNavigationPage *contentPage = adw_navigation_page_new(wrappedContent, hasContentTitle ? contentTitle : "Detail");
         adw_navigation_split_view_set_content(ADW_NAVIGATION_SPLIT_VIEW(splitView), contentPage);
         g_object_set_data(G_OBJECT(splitView), "tepui-split-content-hb", contentHB);
+        g_object_set_data(G_OBJECT(splitView), "tepui-split-content", contentWidget);
     }
 }
 
@@ -1608,6 +1706,37 @@ static inline gboolean tepui_widget_get_visible(GtkWidget *w) {
     return (w && gtk_widget_get_visible(w)) ? TRUE : FALSE;
 }
 
+/// Removes the overlays that are not in `children`, and puts the rest in order after the main child.
+static inline void tepui_overlay_sync(
+    GtkWidget *overlay, GtkWidget *const *children, int from, int count,
+    const int *halign_codes, const int *valign_codes, gboolean measured
+) {
+    GtkWidget *main_child = gtk_overlay_get_child(GTK_OVERLAY(overlay));
+    GHashTable *kept = tepui_widget_set_new(children + from, count > from ? count - from : 0);
+    GtkWidget *child = gtk_widget_get_first_child(overlay);
+    while (child) {
+        GtkWidget *next = gtk_widget_get_next_sibling(child);
+        if (child != main_child && !GTK_IS_POPOVER(child) && !g_hash_table_contains(kept, child)) {
+            gtk_overlay_remove_overlay(GTK_OVERLAY(overlay), child);
+        }
+        child = next;
+    }
+    g_hash_table_unref(kept);
+    GtkWidget *previous = main_child;
+    for (int i = from; i < count; i++) {
+        if (!children[i]) continue;
+        if (halign_codes) gtk_widget_set_halign(children[i], tepui_align_from_code(halign_codes[i]));
+        if (valign_codes) gtk_widget_set_valign(children[i], tepui_align_from_code(valign_codes[i]));
+        if (gtk_widget_get_parent(children[i]) != overlay) {
+            tepui_detach_from_parent(children[i]);
+            gtk_overlay_add_overlay(GTK_OVERLAY(overlay), children[i]);
+        }
+        gtk_overlay_set_measure_overlay(GTK_OVERLAY(overlay), children[i], measured);
+        tepui_widget_place_after(overlay, children[i], previous);
+        previous = children[i];
+    }
+}
+
 static inline void tepui_overlay_clear_and_set(
     GtkWidget *overlay,
     GtkWidget *const *children,
@@ -1616,34 +1745,16 @@ static inline void tepui_overlay_clear_and_set(
     const int *valign_codes
 ) {
     if (!overlay) return;
-    GtkWidget *main_child = gtk_overlay_get_child(GTK_OVERLAY(overlay));
-    GtkWidget *child = gtk_widget_get_first_child(overlay);
-    while (child) {
-        GtkWidget *next = gtk_widget_get_next_sibling(child);
-        if (child != main_child && !GTK_IS_POPOVER(child)) {
-            gtk_overlay_remove_overlay(GTK_OVERLAY(overlay), child);
-        }
-        child = next;
-    }
-    gtk_overlay_set_child(GTK_OVERLAY(overlay), NULL);
-    if (count <= 0 || !children) return;
-    if (children[0]) {
-        tepui_detach_from_parent(children[0]);
-        gtk_overlay_set_child(GTK_OVERLAY(overlay), children[0]);
-    }
-    for (int i = 1; i < count; i++) {
-        if (children[i]) {
-            tepui_detach_from_parent(children[i]);
-            if (halign_codes) {
-                gtk_widget_set_halign(children[i], tepui_align_from_code(halign_codes[i]));
-            }
-            if (valign_codes) {
-                gtk_widget_set_valign(children[i], tepui_align_from_code(valign_codes[i]));
-            }
-            gtk_overlay_add_overlay(GTK_OVERLAY(overlay), children[i]);
-            gtk_overlay_set_measure_overlay(GTK_OVERLAY(overlay), children[i], TRUE);
+    GtkWidget *first = count > 0 && children ? children[0] : NULL;
+    if (gtk_overlay_get_child(GTK_OVERLAY(overlay)) != first) {
+        gtk_overlay_set_child(GTK_OVERLAY(overlay), NULL);
+        if (first) {
+            if (gtk_widget_get_parent(first) == overlay) gtk_overlay_remove_overlay(GTK_OVERLAY(overlay), first);
+            else tepui_detach_from_parent(first);
+            gtk_overlay_set_child(GTK_OVERLAY(overlay), first);
         }
     }
+    tepui_overlay_sync(overlay, children, 1, children ? count : 0, halign_codes, valign_codes, TRUE);
 }
 
 static inline void tepui_overlay_set_children_unmeasured(
@@ -1655,14 +1766,6 @@ static inline void tepui_overlay_set_children_unmeasured(
 ) {
     if (!overlay) return;
     GtkWidget *main_child = gtk_overlay_get_child(GTK_OVERLAY(overlay));
-    GtkWidget *child = gtk_widget_get_first_child(overlay);
-    while (child) {
-        GtkWidget *next = gtk_widget_get_next_sibling(child);
-        if (child != main_child && !GTK_IS_POPOVER(child)) {
-            gtk_overlay_remove_overlay(GTK_OVERLAY(overlay), child);
-        }
-        child = next;
-    }
     if (!main_child || g_object_get_data(G_OBJECT(main_child), "tepui-overlay-anchor") == NULL) {
         gtk_overlay_set_child(GTK_OVERLAY(overlay), NULL);
         GtkWidget *anchor = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -1670,20 +1773,7 @@ static inline void tepui_overlay_set_children_unmeasured(
         g_object_set_data(G_OBJECT(anchor), "tepui-overlay-anchor", GINT_TO_POINTER(1));
         gtk_overlay_set_child(GTK_OVERLAY(overlay), anchor);
     }
-    if (count <= 0 || !children) return;
-    for (int i = 0; i < count; i++) {
-        if (children[i]) {
-            tepui_detach_from_parent(children[i]);
-            if (halign_codes) {
-                gtk_widget_set_halign(children[i], tepui_align_from_code(halign_codes[i]));
-            }
-            if (valign_codes) {
-                gtk_widget_set_valign(children[i], tepui_align_from_code(valign_codes[i]));
-            }
-            gtk_overlay_add_overlay(GTK_OVERLAY(overlay), children[i]);
-            gtk_overlay_set_measure_overlay(GTK_OVERLAY(overlay), children[i], FALSE);
-        }
-    }
+    tepui_overlay_sync(overlay, children, 0, children ? count : 0, halign_codes, valign_codes, FALSE);
 }
 
 static inline int tepui_overlay_child_count(GtkWidget *overlay) {
@@ -2582,16 +2672,19 @@ static inline int tepui_label_get_lines(GtkWidget *w) {
     return (w && GTK_IS_LABEL(w)) ? gtk_label_get_lines(GTK_LABEL(w)) : -1;
 }
 
-static inline void tepui_grid_clear(GtkWidget *grid) {
+/// Removes the children that are not in `children`. `tepui_grid_attach` places the others.
+static inline void tepui_grid_keep(GtkWidget *grid, GtkWidget *const *children, int count) {
     if (!grid || !GTK_IS_GRID(grid)) return;
+    GHashTable *kept = tepui_widget_set_new(children, count);
     GtkWidget *child = gtk_widget_get_first_child(grid);
     while (child) {
         GtkWidget *next = gtk_widget_get_next_sibling(child);
-        if (!GTK_IS_POPOVER(child)) {
+        if (!GTK_IS_POPOVER(child) && !g_hash_table_contains(kept, child)) {
             gtk_grid_remove(GTK_GRID(grid), child);
         }
         child = next;
     }
+    g_hash_table_unref(kept);
 }
 
 static inline void tepui_grid_set_spacing(GtkWidget *grid, int row_spacing, int col_spacing, gboolean col_homogeneous) {
@@ -2603,9 +2696,15 @@ static inline void tepui_grid_set_spacing(GtkWidget *grid, int row_spacing, int 
 
 static inline void tepui_grid_attach(GtkWidget *grid, GtkWidget *child, int col, int row, int width, int height) {
     if (!grid || !child || !GTK_IS_GRID(grid)) return;
-    if (gtk_widget_get_parent(child) != NULL) {
-        tepui_detach_from_parent(child);
+    if (gtk_widget_get_parent(child) == grid) {
+        GtkLayoutChild *place = gtk_layout_manager_get_layout_child(gtk_widget_get_layout_manager(grid), child);
+        gtk_grid_layout_child_set_column(GTK_GRID_LAYOUT_CHILD(place), col);
+        gtk_grid_layout_child_set_row(GTK_GRID_LAYOUT_CHILD(place), row);
+        gtk_grid_layout_child_set_column_span(GTK_GRID_LAYOUT_CHILD(place), width > 0 ? width : 1);
+        gtk_grid_layout_child_set_row_span(GTK_GRID_LAYOUT_CHILD(place), height > 0 ? height : 1);
+        return;
     }
+    tepui_detach_from_parent(child);
     gtk_grid_attach(GTK_GRID(grid), child, col, row, width > 0 ? width : 1, height > 0 ? height : 1);
 }
 
@@ -4568,25 +4667,47 @@ static inline void tepui_preferences_group_free_tracked(gpointer data) {
 
 static inline void tepui_preferences_group_set_children(GtkWidget *grp, GtkWidget *const *children, int count) {
     if (!grp || !ADW_IS_PREFERENCES_GROUP(grp)) return;
+    GHashTable *kept = tepui_widget_set_new(children, count);
+    GHashTable *present = g_hash_table_new(NULL, NULL);
     GPtrArray *prev = (GPtrArray *)g_object_get_data(G_OBJECT(grp), "tepui-pref-children");
-    if (prev) {
-        for (guint i = 0; i < prev->len; i++) {
-            GtkWidget *old_child = (GtkWidget *)g_ptr_array_index(prev, i);
-            if (old_child && gtk_widget_get_parent(old_child) != NULL) {
-                adw_preferences_group_remove(ADW_PREFERENCES_GROUP(grp), old_child);
-            }
+    for (guint i = 0; prev && i < prev->len; i++) {
+        GtkWidget *old = (GtkWidget *)g_ptr_array_index(prev, i);
+        if (!old || gtk_widget_get_parent(old) == NULL || !gtk_widget_is_ancestor(old, grp)) continue;
+        // The group can only append, and only a box can be put in order afterwards.
+        if (g_hash_table_contains(kept, old) && GTK_IS_BOX(gtk_widget_get_parent(old))) {
+            g_hash_table_add(present, old);
+        } else {
+            adw_preferences_group_remove(ADW_PREFERENCES_GROUP(grp), old);
         }
     }
-    GPtrArray *next = g_ptr_array_new();
+    // Holds on to them: a child may be destroyed before the next change.
+    GPtrArray *next = g_ptr_array_new_with_free_func(g_object_unref);
+    GtkWidget *last = NULL;
     for (int i = 0; i < count; i++) {
-        if (children[i]) {
-            if (gtk_widget_get_parent(children[i]) != NULL) {
-                tepui_detach_from_parent(children[i]);
-            }
-            adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), children[i]);
-            g_ptr_array_add(next, children[i]);
+        GtkWidget *child = children[i];
+        if (!child) continue;
+        if (!g_hash_table_contains(present, child)) {
+            tepui_detach_from_parent(child);
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), child);
         }
+        GtkWidget *box = gtk_widget_get_parent(child);
+        if (GTK_IS_BOX(box)) {
+            if (last) {
+                tepui_widget_place_after(box, child, last);
+            } else {
+                // After the group's own widgets, before its other children.
+                GtkWidget *own = NULL;
+                for (GtkWidget *w = gtk_widget_get_first_child(box); w; w = gtk_widget_get_next_sibling(w)) {
+                    if (!g_hash_table_contains(kept, w)) own = w;
+                }
+                tepui_widget_place_after(box, child, own);
+            }
+            last = child;
+        }
+        g_ptr_array_add(next, g_object_ref(child));
     }
+    g_hash_table_unref(present);
+    g_hash_table_unref(kept);
     g_object_set_data_full(G_OBJECT(grp), "tepui-pref-children", next, tepui_preferences_group_free_tracked);
 }
 
@@ -5682,6 +5803,49 @@ static inline void tepui_scroll_into_view(GtkWidget *w, gboolean anchored, doubl
 }
 
 /// A plain window around `content`, for tests.
+/// For tests: whether `a` comes before `b` in the widget tree.
+static inline gboolean tepui_test_precedes(GtkWidget *a, GtkWidget *b) {
+    GtkWidget *common = a && b ? gtk_widget_get_ancestor(a, GTK_TYPE_WIDGET) : NULL;
+    while (common && common != b && !gtk_widget_is_ancestor(b, common)) {
+        a = common;
+        common = gtk_widget_get_parent(common);
+    }
+    while (b && gtk_widget_get_parent(b) != common) b = gtk_widget_get_parent(b);
+    for (GtkWidget *w = common && b ? gtk_widget_get_next_sibling(a) : NULL; w; w = gtk_widget_get_next_sibling(w)) {
+        if (w == b) return TRUE;
+    }
+    return FALSE;
+}
+
+static inline void tepui_test_count_unmap(GtkWidget *w, gpointer data) {
+    (void)data;
+    int count = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-test-unmaps"));
+    g_object_set_data(G_OBJECT(w), "tepui-test-unmaps", GINT_TO_POINTER(count + 1));
+}
+
+/// For tests: how often `w` left the screen since the first call.
+static inline int tepui_test_unmap_count(GtkWidget *w) {
+    if (!g_object_get_data(G_OBJECT(w), "tepui-test-counts-unmaps")) {
+        g_object_set_data(G_OBJECT(w), "tepui-test-counts-unmaps", GINT_TO_POINTER(1));
+        g_signal_connect(w, "unmap", G_CALLBACK(tepui_test_count_unmap), NULL);
+    }
+    return GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-test-unmaps"));
+}
+
+/// For tests: focuses a text field with the cursor at `position`.
+static inline void tepui_test_focus_text(GtkWidget *w, int position) {
+    gtk_widget_grab_focus(w);
+    if (GTK_IS_EDITABLE(w)) gtk_editable_set_position(GTK_EDITABLE(w), position);
+}
+
+/// For tests: the cursor's position if the focus is in `w`, else -1.
+static inline int tepui_test_focused_position(GtkWidget *w) {
+    GtkRoot *root = gtk_widget_get_root(w);
+    GtkWidget *focus = root ? gtk_root_get_focus(root) : NULL;
+    if (!focus || (focus != w && !gtk_widget_is_ancestor(focus, w))) return -1;
+    return GTK_IS_EDITABLE(w) ? gtk_editable_get_position(GTK_EDITABLE(w)) : 0;
+}
+
 static inline GtkWidget *tepui_test_window_present(GtkWidget *content, int width, int height) {
     GtkWidget *win = gtk_window_new();
     gtk_window_set_default_size(GTK_WINDOW(win), width, height);

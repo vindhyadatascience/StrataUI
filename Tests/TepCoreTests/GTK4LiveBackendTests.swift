@@ -2730,6 +2730,125 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a text field keeps the focus and its cursor when views around it come and go", arguments: 0..<10)
+    func focusSurvivesSiblings(container: Int) async throws {
+        final class Model: ObservableObject { @Published var step = 0; @Published var text = "abcdef" }
+        struct Rows: View {
+            @ObservedObject var model: Model
+            var body: some View {
+                Text("Kept")
+                if model.step == 1 { Text("Before") }
+                TextField("Name", text: $model.text)
+                if model.step != 0 { Text("After") }
+            }
+        }
+        struct Screen: View {
+            let model: Model
+            let container: Int
+            @ViewBuilder var body: some View {
+                switch container {
+                case 0: VStack { Rows(model: model) }
+                case 1: HStack { Rows(model: model) }
+                case 2: ZStack { Rows(model: model) }
+                case 3: List { Rows(model: model) }
+                case 4: Form { Section("S") { Rows(model: model) } }
+                case 5: Grid { Rows(model: model) }
+                case 6: LazyVGrid(columns: [GridItem(), GridItem()]) { Rows(model: model) }
+                case 7: ScrollView { VStack { Rows(model: model) } }
+                case 8: Detail(model: model)
+                default: Columns(model: model)
+                }
+            }
+        }
+        struct Columns: View {
+            @ObservedObject var model: Model
+            var body: some View {
+                NavigationSplitView { Text("Side") } content: { TextField("Name", text: $model.text) } detail: {
+                    if model.step == 0 { Text("None") } else { VStack { Text("Step \(model.step)") } }
+                }
+            }
+        }
+        struct Detail: View {
+            @ObservedObject var model: Model
+            var body: some View {
+                NavigationSplitView { TextField("Name", text: $model.text) } detail: {
+                    if model.step == 0 { Text("None") } else { VStack { Text("Step \(model.step)") } }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let model = Model()
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Screen(model: model, container: container))
+        func field(in node: ViewNode?) -> WidgetHandle? {
+            guard let node else { return nil }
+            if node.lastDescriptor?.kind == .textField { return node.widgetHandle }
+            return node.children.lazy.compactMap { field(in: $0) }.first
+        }
+        let entry = try #require(field(in: reconciler.rootNode))
+        await backend.withLiveTestWindow(width: 600, height: 400) {
+            @MainActor func settle() async {
+                for _ in 0..<5 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            await settle()
+            backend.focusLiveText(entry, at: 3)
+            _ = backend.liveUnmapCount(of: entry)
+            #expect(backend.liveFocusedPosition(in: entry) == 3)
+            for step in [1, 2, 1, 0] {
+                model.step = step
+                reconciler.flushIfNeeded()
+                await settle()
+                #expect(field(in: reconciler.rootNode) == entry)
+                #expect(backend.liveFocusedPosition(in: entry) == 3, "container \(container), step \(step)")
+            }
+            #expect(backend.liveUnmapCount(of: entry) == 0, "container \(container)")
+        }
+    }
+
+    @Test("GTK4: rows that are added, removed and moved end up in order", arguments: 0..<5)
+    func childrenStayInOrder(container: Int) throws {
+        final class Model: ObservableObject { @Published var items = [1, 2, 3] }
+        struct Screen: View {
+            @ObservedObject var model: Model
+            let container: Int
+            var rows: some View { ForEach(model.items, id: \.self) { Text("\($0)") } }
+            @ViewBuilder var body: some View {
+                switch container {
+                case 0: VStack { rows }
+                case 1: HStack { rows }
+                case 2: ZStack { rows }
+                case 3: List { rows }
+                default: Form { Section("S") { rows } }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let model = Model()
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Screen(model: model, container: container))
+        func rows(in node: ViewNode?) -> [String: WidgetHandle] {
+            guard let node else { return [:] }
+            var found = node.children.reduce(into: [:]) { $0.merge(rows(in: $1)) { a, _ in a } }
+            if let text = node.lastDescriptor?.properties.text, Int(text) != nil { found[text] = node.widgetHandle }
+            return found
+        }
+        var random = SystemRandomNumberGenerator()
+        for _ in 0..<60 {
+            model.items = Array((1...9).shuffled(using: &random).prefix(Int.random(in: 0...9, using: &random)))
+            reconciler.flushIfNeeded()
+            let found = rows(in: reconciler.rootNode)
+            #expect(found.count == model.items.count)
+            #expect(backend.liveIsInOrder(model.items.compactMap { found["\($0)"] }), "\(model.items)")
+        }
+    }
+
     @Test("GTK4: clicks pass through a view without hit testing, and position puts a view's center")
     func hitTestingAndPosition() async throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
