@@ -1,6 +1,6 @@
 {
  "date": "2026-12-22",
- "commit": "e9c6657",
+ "commit": "2553017",
  "apps": [
   {
    "name": "ComposingCustomLayouts (Apple)",
@@ -61,18 +61,11 @@
    "name": "BuildingAGreatMacApp / GardenApp (Apple)",
    "found": true,
    "files": 22,
-   "tried": 21,
-   "clean": 20,
-   "errors": 2,
-   "absent": [
-    "AppKit"
-   ],
-   "messages": [
-    [
-     "from a file left out",
-     2
-    ]
-   ]
+   "tried": 22,
+   "clean": 22,
+   "errors": 0,
+   "absent": [],
+   "messages": []
   },
   {
    "name": "ManagingModelData (Apple)",
@@ -150,16 +143,14 @@
    "name": "DestinationVideo (Apple)",
    "found": true,
    "files": 45,
-   "tried": 36,
-   "clean": 11,
-   "errors": 221,
+   "tried": 37,
+   "clean": 12,
+   "errors": 220,
    "absent": [
     "RealityKit",
     "GroupActivities",
     "AVFoundation",
     "Studio",
-    "AppKit",
-    "UIKit",
     "CoreMedia"
    ],
    "messages": [
@@ -287,8 +278,7 @@
     "FirebaseMessaging",
     "FirebaseCore",
     "MapKit",
-    "CoreLocation",
-    "UIKit"
+    "CoreLocation"
    ],
    "messages": [
     [
@@ -341,15 +331,17 @@
    "name": "GithubUsers (meetAhmed)",
    "found": true,
    "files": 19,
-   "tried": 18,
-   "clean": 17,
-   "errors": 1,
-   "absent": [
-    "UIKit"
-   ],
+   "tried": 19,
+   "clean": 18,
+   "errors": 2,
+   "absent": [],
    "messages": [
     [
-     "from a file left out",
+     "cannot find 'sendAction' in scope",
+     1
+    ],
+    [
+     "'#selector' can only be used with the Objective-C runtime",
      1
     ]
    ]
@@ -358,12 +350,11 @@
    "name": "Basic-Car-Maintenance (mikaelacaron)",
    "found": true,
    "files": 47,
-   "tried": 26,
-   "clean": 9,
-   "errors": 130,
+   "tried": 29,
+   "clean": 12,
+   "errors": 126,
    "absent": [
     "FirebaseFirestore",
-    "UIKit",
     "TipKit",
     "FirebaseAuth",
     "PDFKit",
@@ -377,7 +368,7 @@
    "messages": [
     [
      "from a file left out",
-     105
+     101
     ],
     [
      "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
@@ -421,19 +412,18 @@
    "name": "NativeAppTemplate-Free-iOS",
    "found": true,
    "files": 143,
-   "tried": 138,
-   "clean": 128,
+   "tried": 139,
+   "clean": 130,
    "errors": 23,
    "absent": [
     "TipKit",
-    "UIKit",
     "Security",
     "Network"
    ],
    "messages": [
     [
      "from a file left out",
-     10
+     8
     ],
     [
      "cannot infer key path type from context; consider explicitly specifying a root type",
@@ -452,11 +442,19 @@
      1
     ],
     [
-     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type 'Value.Type'",
+     "cannot find 'sendAction' in scope",
+     1
+    ],
+    [
+     "'#selector' can only be used with the Objective-C runtime",
      1
     ],
     [
      "generic parameter 'Value' could not be inferred",
+     1
+    ],
+    [
+     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type 'Value.Type'",
      1
     ]
    ]
