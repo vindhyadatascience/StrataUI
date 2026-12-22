@@ -34,6 +34,7 @@ struct RowAndAccessibilityModifierTests {
     func truncationAndDetents() throws {
         let text = try properties(of: VStack { Text("A") }.truncationMode(.middle), .text)
         #expect(text.truncationMode == .middle)
+        #expect(try properties(of: VStack { Text("A") }.minimumScaleFactor(0.5), .text).minimumScaleFactor == 0.5)
         let boxed = Text("A").background(.red).padding(4).background(.blue).presentationDetents([.medium, .height(200)])
         let detents = try #require(try properties(of: boxed, .group).presentationDetents)
         #expect(Set(detents.compactMap(\.screenFraction)) == [0.5] && detents.compactMap(\.fixedHeight) == [200])

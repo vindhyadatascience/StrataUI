@@ -11,6 +11,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.DpRect
+import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.assert
@@ -1709,5 +1711,28 @@ class TepComposeConformanceTest {
         assertEquals("$heights", listOf(28f, 32f), heights.take(2))
         // Robolectric's font is taller than a real one, so only the order of the rest is certain.
         assertTrue("$heights", heights[2] >= 40f && heights[3] >= heights[2] + 8f && heights[4] >= heights[3] + 8f)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // with real fonts
+    fun textShrinksToFitDownToItsMinimum() {
+        val store = TepStore()
+        fun text(handle: Int, text: String, width: Int, minimum: Double) =
+            """{ "op": "create", "handle": $handle, "widget": { "kind": "text", "text": "$text", "fontSize": 20, "lineLimit": 1, "width": $width, "minimumScaleFactor": $minimum } }"""
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+              ${text(2, "Fits", 300, 0.5)}, ${text(3, "A little too long", 120, 0.5)}, ${text(4, "Much too long for the room it has", 60, 0.5)},
+              { "op": "setChildren", "handle": 1, "children": [2, 3, 4] }, { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent { TepComposeHost(store = store, bridge = RecordingBridge()) }
+        composeRule.waitForIdle()
+        val sizes = listOf("Fits", "A little too long", "Much too long for the room it has").map { text ->
+            val results = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(results)
+            results[0].layoutInput.style.fontSize.value to results[0].hasVisualOverflow
+        }
+        assertEquals("$sizes", 20f to false, sizes[0])
+        assertTrue("$sizes", sizes[1].first > 10f && sizes[1].first < 20f && !sizes[1].second)
+        assertEquals("$sizes", 10f to true, sizes[2])
     }
 }

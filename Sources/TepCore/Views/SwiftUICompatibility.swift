@@ -1307,10 +1307,12 @@ public extension View {
         }
     }
 
-    func minimumScaleFactor(_ factor: CGFloat) -> Self {
-        _ = factor
+    /// Shrinks text that does not fit, to no less than this part of its size. Only on Android so far.
+    func minimumScaleFactor(_ factor: CGFloat) -> ModifierView<Self> {
+        #if !os(Android)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.minimumScaleFactor = Double(factor) }
     }
 
     /// Where text that does not fit is cut. Android and Windows always cut the end.

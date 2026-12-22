@@ -226,6 +226,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var isMonospacedDigit: Bool?
         public var lineLimit: Int?
         public var truncationMode: Text.TruncationMode?
+        public var minimumScaleFactor: Double?
         /// On a sheet's content: the heights the sheet can have.
         public var presentationDetents: Set<PresentationDetent>?
         public var lineSpacing: Double?

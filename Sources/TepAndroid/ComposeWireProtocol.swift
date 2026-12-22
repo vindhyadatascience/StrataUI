@@ -74,6 +74,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let buttonRole: String?
     public let buttonStyle: String?
     public let controlSize: String?
+    public let minimumScaleFactor: Double?
     public let toggleStyle: String?
     public let pickerStyle: String?
     public let textFieldStyle: String?
@@ -236,6 +237,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isExpanded = p.isExpanded
         self.buttonRole = p.buttonRole
         self.buttonStyle = p.buttonStyleName
+        self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
         self.controlSize = p.controlSize?.rawValue
         self.toggleStyle = p.toggleStyleName
         self.pickerStyle = p.pickerStyleName

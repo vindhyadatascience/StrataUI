@@ -16,6 +16,7 @@ struct _InheritedStyles {
     var isMonospacedDigit: Bool?
     var lineLimit: Int?
     var truncationMode: Text.TruncationMode?
+    var minimumScaleFactor: Double?
     var lineSpacing: Double?
     var tracking: Double?
     var textCase: Text.Case??
@@ -54,6 +55,7 @@ struct _InheritedStyles {
             fill(isMonospacedDigit, \.isMonospacedDigit)
             fill(lineLimit, \.lineLimit)
             fill(truncationMode, \.truncationMode)
+            fill(minimumScaleFactor, \.minimumScaleFactor)
             fill(lineSpacing, \.lineSpacing)
             fill(tracking, \.tracking)
             fill(textAlignment, \.textAlignment)
@@ -83,6 +85,7 @@ extension EnvironmentValues {
         if let value = own.isItalic { inheritedStyles.isItalic = value }
         if let value = own.isMonospacedDigit { inheritedStyles.isMonospacedDigit = value }
         if let value = own.lineLimit { inheritedStyles.lineLimit = value }
+        if let value = own.minimumScaleFactor { inheritedStyles.minimumScaleFactor = value }
         if let value = own.truncationMode { inheritedStyles.truncationMode = value }
         if let value = own.lineSpacing { inheritedStyles.lineSpacing = value }
         if let value = own.tracking { inheritedStyles.tracking = value }

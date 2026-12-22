@@ -117,6 +117,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
@@ -481,13 +483,16 @@ private fun TepRenderNode(
                     fontFeatureSettings = if (node.isMonospacedDigit) "tnum" else null,
                 ),
             )
+            // How much smaller the text is so that it fits (.minimumScaleFactor).
+            var textScale by remember(handle) { mutableStateOf(1f) }
+            val measurer = if (node.minimumScaleFactor < 1f) rememberTextMeasurer() else null
             val textBody: @Composable (Modifier) -> Unit = { mod ->
                 Text(
                     text = node.text.orEmpty(),
                     modifier = mod,
                     color = node.foregroundColor?.resolve(colorScheme) ?: Color.Unspecified,
-                    fontSize = resolvedFontSize,
-                    lineHeight = resolvedLineHeight,
+                    fontSize = resolvedFontSize.scaledBy(textScale),
+                    lineHeight = resolvedLineHeight.scaledBy(textScale),
                     softWrap = !node.fixedSizeHorizontal,
                     fontWeight = resolvedWeight,
                     fontStyle = if (node.isItalic) FontStyle.Italic else null,
@@ -501,6 +506,9 @@ private fun TepRenderNode(
                     },
                     maxLines = node.lineLimit ?: Int.MAX_VALUE,
                     overflow = if (node.lineLimit != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    onTextLayout = { result ->
+                        textScale = measurer?.let { tepTextScale(result, textScale, node.minimumScaleFactor, it) } ?: 1f
+                    },
                 )
             }
             if (hasFixedFrame) {
@@ -5427,4 +5435,30 @@ private fun tepSheetDetents(handle: Long, store: TepStore, depth: Int = 0): TepW
     // What a sheet inside this one shows has heights of its own.
     val inside = if (node.kind == "sheet" || node.kind == "popover") node.children.take(1) else node.children
     return inside.firstNotNullOfOrNull { tepSheetDetents(it, store, depth + 1) }
+}
+
+private fun TextUnit.scaledBy(scale: Float): TextUnit = if (this == TextUnit.Unspecified || scale == 1f) this else this * scale
+
+/** The largest scale, down to `minimum`, at which text laid out at `current` fits its room. */
+private fun tepTextScale(result: TextLayoutResult, current: Float, minimum: Float, measurer: TextMeasurer): Float {
+    if (current == 1f && !result.hasVisualOverflow) return 1f
+    val input = result.layoutInput
+    fun fits(scale: Float): Boolean = !measurer.measure(
+        text = input.text,
+        style = input.style.copy(
+            fontSize = input.style.fontSize.scaledBy(scale / current),
+            lineHeight = input.style.lineHeight.scaledBy(scale / current),
+        ),
+        overflow = input.overflow,
+        softWrap = input.softWrap,
+        maxLines = input.maxLines,
+        constraints = input.constraints,
+    ).hasVisualOverflow
+    // Steps of a twentieth, so rounding cannot make the size alternate.
+    var step = 20
+    while (step / 20f > minimum) {
+        if (fits(step / 20f)) return step / 20f
+        step -= 1
+    }
+    return minimum
 }
