@@ -553,12 +553,17 @@ public enum TepPackagePlanner {
             ))
         }
 
-        let iconLine = iconPath != nil ? "\nIcon=\(pkgName)" : ""
+        // The desktop goes by this ID, so apps that did not choose one must not share the default.
+        let appID = options.bundleID == "dev.tepui.app"
+            ? "dev.tepui.app." + pkgName.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? String($0) : "_" }.joined()
+            : options.bundleID
+        let iconLine = iconPath != nil ? "\nIcon=\(options.format == .flatpak ? appID : pkgName)" : ""
         let desktopEntry = """
         [Desktop Entry]
         Type=Application
         Name=\(options.appName)
         Exec=\(pkgName)\(iconLine)
+        StartupWMClass=\(appID)
         Categories=Utility;
         Terminal=false
         """
@@ -579,11 +584,12 @@ public enum TepPackagePlanner {
             let launcherScript = """
             #!/bin/sh
             export LD_LIBRARY_PATH="/usr/lib/\(pkgName):${LD_LIBRARY_PATH:-}"
+            export TEPUI_APP_ID="\(appID)"
             exec "/usr/lib/\(pkgName)/\(pkgName)" "$@"
             """
             generatedFiles.append(TepPackageFileWrite(path: "\(stageDir)/DEBIAN/control", contents: controlContent + "\n"))
             generatedFiles.append(TepPackageFileWrite(path: "\(stageDir)/usr/bin/\(pkgName)", contents: launcherScript + "\n", executable: true))
-            generatedFiles.append(TepPackageFileWrite(path: "\(stageDir)/usr/share/applications/\(pkgName).desktop", contents: desktopEntry + "\n"))
+            generatedFiles.append(TepPackageFileWrite(path: "\(stageDir)/usr/share/applications/\(appID).desktop", contents: desktopEntry + "\n"))
             artifactPath = "\(options.outputDir)/\(pkgName)_\(options.version)_\(debArch).deb"
 
             if let iconPath {
@@ -611,6 +617,7 @@ public enum TepPackagePlanner {
             #!/bin/sh
             HERE="$(dirname "$(readlink -f "$0")")"
             export LD_LIBRARY_PATH="$HERE/usr/lib:${LD_LIBRARY_PATH:-}"
+            export TEPUI_APP_ID="\(appID)"
             exec "$HERE/usr/bin/\(pkgName)" "$@"
             """
             generatedFiles.append(TepPackageFileWrite(path: "\(appDir)/AppRun", contents: appRun + "\n", executable: true))
@@ -632,7 +639,6 @@ public enum TepPackagePlanner {
             ))
         } else {
             let stageDir = "\(options.outputDir)/\(pkgName)-flatpak"
-            let appID = options.bundleID
             let manifestPath = "\(stageDir)/\(appID).flatpak.yml"
             let iconInstallLine = iconPath != nil
                 ? "\n      - install -Dm644 icon.png /app/share/icons/hicolor/512x512/apps/\(appID).png"

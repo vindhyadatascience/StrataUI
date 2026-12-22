@@ -13,8 +13,10 @@ public enum GTK4StyleRenderer {
         case background
     }
 
-    public static func cssClass(for handle: WidgetHandle) -> String {
-        "tepui-w-\(handle.rawValue)"
+    /// Every window's styles apply to the whole display, and every window counts its widgets from 1,
+    /// so windows after the first (0) have their number in the name.
+    public static func cssClass(for handle: WidgetHandle, inWindow window: Int = 0) -> String {
+        window == 0 ? "tepui-w-\(handle.rawValue)" : "tepui-w\(window)-\(handle.rawValue)"
     }
 
     /// Maps SwiftUI semantic typography (`Font.TextStyle`, `.monospaced`, `.monospacedDigit()`)
@@ -79,6 +81,7 @@ public enum GTK4StyleRenderer {
     public static func cssRules(
         for properties: WidgetProperties,
         handle: WidgetHandle,
+        inWindow window: Int = 0,
         kind: WidgetKind? = nil,
         textZoomScale: Double = 1.0
     ) -> String {
@@ -219,7 +222,7 @@ public enum GTK4StyleRenderer {
             declarations.append("transition: all 220ms ease;")
         }
 
-        let cls = cssClass(for: handle)
+        let cls = cssClass(for: handle, inWindow: window)
         if let tint = properties.tintColor {
             let tintBg = cssColor(tint, role: .background)
             let tintFg = cssColor(tint, role: .foreground)
@@ -700,10 +703,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
             for (handle, desc) in liveWidgets {
                 if let font = desc.properties.font, font.style == nil,
                    let ptr = nativePointers[handle] {
-                    let cssClass = GTK4StyleRenderer.cssClass(for: handle)
+                    let cssClass = GTK4StyleRenderer.cssClass(for: handle, inWindow: windowNumber)
                     let cssRules = GTK4StyleRenderer.cssRules(
                         for: desc.properties,
                         handle: handle,
+                        inWindow: windowNumber,
                         kind: desc.kind,
                         textZoomScale: textZoomScale
                     )
@@ -843,7 +847,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
     var onRootChanged: ((UnsafeMutablePointer<GtkWidget>?) -> Void)?
     #endif
 
+    private static var windowCount = 0
+    private let windowNumber: Int
+
     public init(enableLiveDisplay: Bool = true) {
+        windowNumber = Self.windowCount
+        Self.windowCount += 1
         #if os(Linux) && canImport(CGTK4Adwaita)
         if enableLiveDisplay {
             self.isLiveDisplayActive = tepui_gtk_init_headless_safe() != 0
@@ -5377,10 +5386,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
             appliedAdwaitaClasses[handle] = targetAdwaitaClasses
         }
 
-        let cssClass = GTK4StyleRenderer.cssClass(for: handle)
+        let cssClass = GTK4StyleRenderer.cssClass(for: handle, inWindow: windowNumber)
         let cssRules = GTK4StyleRenderer.cssRules(
             for: effectiveProps,
             handle: handle,
+            inWindow: windowNumber,
             kind: descriptor.kind,
             textZoomScale: textZoomScale
         )

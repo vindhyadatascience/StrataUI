@@ -1483,6 +1483,80 @@ static inline void tepui_window_present(GtkWidget *win) {
     }
 }
 
+typedef void (*tepui_window_size_fn)(void *ctx, int width, int height);
+
+typedef struct {
+    void *ctx;
+    tepui_void_fn on_close;
+    tepui_window_size_fn on_resize;
+    tepui_void_fn release;
+    int width;
+    int height;
+    guint idle;
+} tepui_window_events;
+
+static inline void tepui_window_events_free(gpointer data) {
+    tepui_window_events *e = (tepui_window_events *)data;
+    if (e->idle) g_source_remove(e->idle);
+    if (e->release) e->release(e->ctx);
+    g_free(e);
+}
+
+static inline gboolean tepui_on_window_close_request(GtkWindow *win, gpointer data) {
+    (void)win;
+    tepui_window_events *e = (tepui_window_events *)data;
+    if (e->on_close) e->on_close(e->ctx);
+    return FALSE; // GTK destroys the window
+}
+
+static inline gboolean tepui_on_window_resize_idle(gpointer data) {
+    GtkWidget *win = GTK_WIDGET(data);
+    tepui_window_events *e = (tepui_window_events *)g_object_get_data(G_OBJECT(win), "tepui-window-events");
+    if (!e) return G_SOURCE_REMOVE;
+    e->idle = 0;
+    // Without the shadow, which the surface's size includes.
+    int width = gtk_widget_get_width(win), height = gtk_widget_get_height(win);
+    if (width > 0 && height > 0 && (width != e->width || height != e->height)) {
+        e->width = width;
+        e->height = height;
+        if (e->on_resize) e->on_resize(e->ctx, width, height);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static inline void tepui_on_window_surface_layout(GdkSurface *surface, int width, int height, gpointer data) {
+    (void)surface; (void)width; (void)height;
+    tepui_window_events *e = (tepui_window_events *)g_object_get_data(G_OBJECT(data), "tepui-window-events");
+    // Later, since changing widgets while they are laid out is not allowed.
+    if (e && !e->idle) e->idle = g_idle_add(tepui_on_window_resize_idle, data);
+}
+
+static inline void tepui_on_window_realize(GtkWidget *win, gpointer data) {
+    (void)data;
+    GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(win));
+    if (surface) g_signal_connect_object(surface, "layout", G_CALLBACK(tepui_on_window_surface_layout), win, (GConnectFlags)0);
+}
+
+/// Tells when the user or the app closes a window, before it goes, and each size it gets.
+/// `release` is called with `ctx` when the window is gone.
+static inline void tepui_window_connect_events(
+    GtkWidget *win, void *ctx, tepui_void_fn on_close, tepui_window_size_fn on_resize, tepui_void_fn release
+) {
+    if (!win) return;
+    tepui_window_events *e = g_new0(tepui_window_events, 1);
+    e->ctx = ctx;
+    e->on_close = on_close;
+    e->on_resize = on_resize;
+    e->release = release;
+    g_object_set_data_full(G_OBJECT(win), "tepui-window-events", e, tepui_window_events_free);
+    g_signal_connect(win, "close-request", G_CALLBACK(tepui_on_window_close_request), e);
+    g_signal_connect(win, "realize", G_CALLBACK(tepui_on_window_realize), NULL);
+}
+
+static inline gboolean tepui_app_id_is_valid(const char *app_id) {
+    return app_id && g_application_id_is_valid(app_id);
+}
+
 static inline void tepui_window_set_title(GtkWidget *win, const char *title) {
     if (win && title) {
         gtk_window_set_title(GTK_WINDOW(win), title);

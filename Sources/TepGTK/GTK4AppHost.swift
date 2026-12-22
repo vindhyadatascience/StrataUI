@@ -50,6 +50,13 @@ private final class GTK4AuxiliaryWindowSession {
     }
 
     func close() {
+        tearDown()
+        tepui_window_close(window)
+        onDidClose()
+    }
+
+    /// For a window that is closing already.
+    func tearDown() {
         tepui_detach_capture_key_controller(window)
         zoomBox.release()
         wakeupBridge.stop()
@@ -57,8 +64,35 @@ private final class GTK4AuxiliaryWindowSession {
         backend.onTextZoomChanged = nil
         backend.onRootChanged = nil
         reconciler.unmount()
-        tepui_window_close(window)
-        onDidClose()
+    }
+}
+
+/// What a window's host does when it closes and when it gets another size.
+@MainActor
+private final class GTK4WindowEvents {
+    var onClose: () -> Void = {}
+    var onResize: (CGSize) -> Void = { _ in }
+
+    static func connect(to window: UnsafeMutablePointer<GtkWidget>?) -> GTK4WindowEvents {
+        let events = GTK4WindowEvents()
+        tepui_window_connect_events(
+            window, Unmanaged.passRetained(events).toOpaque(),
+            { raw in
+                guard let raw else { return }
+                let events = Unmanaged<GTK4WindowEvents>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { events.onClose() }
+            },
+            { raw, width, height in
+                guard let raw else { return }
+                let events = Unmanaged<GTK4WindowEvents>.fromOpaque(raw).takeUnretainedValue()
+                MainActor.assumeIsolated { events.onResize(CGSize(width: Int(width), height: Int(height))) }
+            },
+            { raw in
+                guard let raw else { return }
+                Unmanaged<GTK4WindowEvents>.fromOpaque(raw).release()
+            }
+        )
+        return events
     }
 }
 
@@ -206,6 +240,23 @@ public final class GTK4AppHost {
         self.defaultHeight = defaultHeight
     }
 
+    /// What the desktop knows this app by. Starting an app whose ID is running brings that one
+    /// forward instead, so no two apps may share it: the ID its package gives it, or one from the
+    /// executable's name.
+    public static func defaultApplicationID(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        bundleID: String? = Bundle.main.bundleIdentifier,
+        executable: String = CommandLine.arguments.first ?? ""
+    ) -> String {
+        for id in [environment["TEPUI_APP_ID"], environment["FLATPAK_ID"], bundleID] {
+            if let id, !id.isEmpty { return id }
+        }
+        let name = executable.split(separator: "/").last.map(String.init) ?? ""
+        var element = String(name.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") ? $0 : "_" })
+        if element.first?.isNumber ?? true { element = "_" + element }
+        return "dev.tepui." + element
+    }
+
     /// Extracts `argv[0]` plus any positional URI arguments (`scheme://...` or RFC 8252
     /// `reverse.dns.scheme:/...`) suitable for forwarding into `GApplication`
     /// (`G_APPLICATION_HANDLES_OPEN`) without confusing GLib with app-specific CLI flags.
@@ -252,6 +303,31 @@ public final class GTK4AppHost {
         var retainedZoomBox: Unmanaged<GTKWindowZoomBox>?
 
         let auxiliaryWindows = GTK4AuxiliaryWindowStore()
+        // The window bridge's frame follows the main window; that is not a request to resize it.
+        var isReportingSize = false
+
+        let tearDownMainWindow: @MainActor () -> Void = {
+            guard let window = retainedWindow else { return }
+            retainedWindow = nil
+            let sessions = auxiliaryWindows.sessions.values
+            auxiliaryWindows.sessions.removeAll()
+            for session in sessions { session.close() }
+            TepPlatformURLOpener.handler = nil
+            TepPlatformWindowManager.shared.reset()
+            TepPlatformWindowBridge.shared.reset()
+            tepui_detach_capture_key_controller(window)
+            retainedZoomBox?.release()
+            retainedZoomBox = nil
+            retainedBackend?.onTextZoomChanged = nil
+            retainedBackend?.onRootChanged = nil
+            retainedWakeupBridge?.stop()
+            retainedThemeObserver?.stop()
+            retainedReconciler?.unmount()
+            retainedReconciler = nil
+            retainedBackend = nil
+            retainedWakeupBridge = nil
+            retainedThemeObserver = nil
+        }
 
         let ensureWindowPresented: @MainActor () -> Void = {
             if let existing = retainedWindow {
@@ -272,7 +348,7 @@ public final class GTK4AppHost {
             var initialEnv = EnvironmentValues()
             initialEnv.colorScheme = tepui_adw_style_manager_get_dark() != 0 ? .dark : .light
             initialEnv.viewportSize = CGSize(width: Double(self.defaultWidth), height: Double(self.defaultHeight))
-            initialEnv.horizontalSizeClass = self.defaultWidth >= 700 ? .regular : .compact
+            initialEnv.horizontalSizeClass = self.defaultWidth >= 600 ? .regular : .compact
             initialEnv.verticalSizeClass = self.defaultHeight >= 500 ? .regular : .compact
             initialEnv.clipboard = GTK4Clipboard()
             initialEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: window)
@@ -294,6 +370,7 @@ public final class GTK4AppHost {
                 newTitle.withCString { tepui_window_set_title(window, $0) }
             }
             TepPlatformWindowBridge.shared.onFrameChanged = { newFrame in
+                guard !isReportingSize else { return }
                 tepui_window_set_default_size(
                     window,
                     Int32(max(1, newFrame.size.width)),
@@ -321,6 +398,9 @@ public final class GTK4AppHost {
                 auxBackend.managesWindowChrome = true
                 var auxEnv = initialEnv
                 auxEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: auxWin)
+                auxEnv.viewportSize = CGSize(width: Double(auxWidth), height: Double(auxHeight))
+                auxEnv.horizontalSizeClass = auxWidth >= 600 ? .regular : .compact
+                auxEnv.verticalSizeClass = auxHeight >= 500 ? .regular : .compact
                 let auxReconciler = Reconciler(backend: auxBackend, environment: auxEnv)
                 auxBackend.onTextZoomChanged = { [weak auxReconciler] _, dtSize in
                     auxReconciler?.setDynamicTypeSize(dtSize)
@@ -343,6 +423,20 @@ public final class GTK4AppHost {
                 let auxWakeup = GTK4MainQueueBridge(reconciler: auxReconciler)
                 auxReconciler.mount(request.makeRootView())
                 let auxTheme = GTK4ColorSchemeObserver(reconciler: auxReconciler)
+                let events = GTK4WindowEvents.connect(to: auxWin)
+                events.onClose = {
+                    guard let session = auxiliaryWindows.sessions[request.id], session.window == auxWin else { return }
+                    auxiliaryWindows.sessions[request.id] = nil
+                    session.tearDown()
+                    session.onDidClose()
+                }
+                events.onResize = { [weak auxReconciler] size in
+                    let mainFrame = TepPlatformWindowBridge.shared.frame
+                    isReportingSize = true
+                    auxReconciler?.setViewportSize(size)
+                    TepPlatformWindowBridge.shared.frame = mainFrame
+                    isReportingSize = false
+                }
                 tepui_window_present(auxWin)
                 auxiliaryWindows.sessions[request.id] = GTK4AuxiliaryWindowSession(
                     window: auxWin,
@@ -391,6 +485,14 @@ public final class GTK4AppHost {
             let wakeupBridge = GTK4MainQueueBridge(reconciler: reconciler)
             reconciler.mount(rootView())
             let themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
+            let events = GTK4WindowEvents.connect(to: window)
+            // The other windows are the app's, whose scenes this one keeps: they go with it.
+            events.onClose = tearDownMainWindow
+            events.onResize = { [weak reconciler] size in
+                isReportingSize = true
+                reconciler?.setViewportSize(size)
+                isReportingSize = false
+            }
             tepui_window_present(window)
 
             if let exitStr = ProcessInfo.processInfo.environment["TEPUI_AUTO_EXIT_MS"],
@@ -453,29 +555,8 @@ public final class GTK4AppHost {
         } else {
             exitCode = tepui_adw_app_run(app)
         }
-        TepPlatformURLOpener.handler = nil
+        tearDownMainWindow()
         TepPlatformIncomingURLCenter.shared.reset()
-        TepPlatformWindowBridge.shared.onTitleChanged = nil
-        TepPlatformWindowBridge.shared.onFrameChanged = nil
-        TepPlatformWindowBridge.shared.onCloseRequested = nil
-        TepPlatformWindowBridge.shared.onToggleFullScreenRequested = nil
-        TepPlatformWindowManager.shared.reset()
-        TepPlatformWindowBridge.shared.reset()
-        for session in auxiliaryWindows.sessions.values {
-            session.close()
-        }
-        auxiliaryWindows.sessions.removeAll()
-        if let win = retainedWindow {
-            tepui_detach_capture_key_controller(win)
-            retainedWindow = nil
-        }
-        if let zBox = retainedZoomBox {
-            zBox.release()
-            retainedZoomBox = nil
-        }
-        retainedBackend?.onTextZoomChanged = nil
-        retainedWakeupBridge?.stop()
-        retainedThemeObserver?.stop()
         Unmanaged<GTKActivationBox>.fromOpaque(rawBox).release()
         return exitCode
     }
@@ -489,7 +570,13 @@ public final class GTK4AppHost {
     }
 
     /// Installs `GTK4AppHost` as the default `TepAppLauncher` runner for `App.main()`.
-    public static func installAsDefaultLauncher(applicationID: String = "dev.tepui.app") {
+    ///
+    /// - Parameter applicationID: By default `defaultApplicationID()`.
+    public static func installAsDefaultLauncher(applicationID: String? = nil) {
+        let applicationID = applicationID ?? {
+            let id = defaultApplicationID()
+            return tepui_app_id_is_valid(id) != 0 ? id : "dev.tepui.app"
+        }()
         TepAppLauncher.runner = { rootFactory, title in
             let size = TepAppLauncher.primaryWindowSize ?? CGSize(width: 960, height: 640)
             let host = GTK4AppHost(

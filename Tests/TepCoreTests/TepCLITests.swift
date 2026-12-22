@@ -241,7 +241,7 @@ struct TepCLITests {
         )
         #expect(debPlan.outputArtifactPath == "/tmp/dist/tepdemo_1.0.0_arm64.deb")
         #expect(debPlan.generatedFiles.contains { $0.path.hasSuffix("DEBIAN/control") && $0.contents.contains("Architecture: arm64") })
-        #expect(debPlan.generatedFiles.contains { $0.path.hasSuffix("tepdemo.desktop") && $0.contents.contains("Icon=tepdemo") })
+        #expect(debPlan.generatedFiles.contains { $0.path.hasSuffix(".desktop") && $0.contents.contains("Icon=tepdemo") })
         #expect(debPlan.commands.contains { $0.executable == "cp" && $0.arguments.contains("/tmp/dist/tepdemo_1.0.0_arm64/usr/share/icons/hicolor/512x512/apps/tepdemo.png") })
         #expect(debPlan.commands.contains { cmd in
             cmd.executable == "docker"
