@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using TepWinUI.Core;
 
 namespace TepWinUI.Host;
@@ -21,8 +23,11 @@ public sealed partial class TepWinUIRenderer
         "alert", "confirmationDialog", "sheet", "popover",
     };
 
-    /// <summary>A ContentDialog can show only one at a time per window; this is the open one.</summary>
-    private ContentDialog? _openDialog;
+    /// <summary>
+    /// The open dialogs, each presented from inside the one before. A window's dialog layer
+    /// shows only one, so the others are in popups of their own above it.
+    /// </summary>
+    private readonly List<ContentDialog> _openDialogs = new();
 
     private readonly Dictionary<ulong, PresentationState> _presentations = new();
 
@@ -31,6 +36,9 @@ public sealed partial class TepWinUIRenderer
         public ContentDialog? Dialog;
         public Flyout? Flyout;
         public SheetParts? Sheet;
+        /// <summary>What an alert's or popover's views are in. It stays while they change.</summary>
+        public readonly StackPanel Body = new();
+        public readonly TextBlock Message = new() { TextWrapping = TextWrapping.Wrap };
         /// <summary>Content elements (children after the first) last moved into the presentation.</summary>
         public List<UIElement> Content = new();
         /// <summary>Set while the renderer itself closes the dialog, so Closed doesn't report a dismissal.</summary>
@@ -46,12 +54,8 @@ public sealed partial class TepWinUIRenderer
     /// <summary>Called from OnChildrenChanged: keep the base view, hold the presented content aside.</summary>
     private void SetPresentationChildren(ulong handle, Panel host, List<UIElement> childElements)
     {
-        host.Children.Clear();
-        if (childElements.Count > 0)
-        {
-            Detach(childElements[0]);
-            host.Children.Add(childElements[0]);
-        }
+        // Only what differs: the attached view keeps its focus and scroll position.
+        SyncPanelChildren(host, childElements.Take(1).ToList());
         var state = StateFor(handle);
         state.Content = childElements.Skip(1).ToList();
     }
@@ -126,24 +130,19 @@ public sealed partial class TepWinUIRenderer
 
     private void PresentPopover(TepWinUIWidgetNode node, PresentationState state, FrameworkElement host)
     {
-        var content = new StackPanel { Spacing = 8 };
-        foreach (var child in state.Content)
-        {
-            Detach(child);
-            content.Children.Add(child);
-        }
-
-        if (state.Flyout is { } open)
-        {
-            open.Content = content;
-            return;
-        }
+        // Runs after every batch while it is open: a view taken out and put back would lose the
+        // keyboard focus in the middle of a word.
+        state.Body.Spacing = 8;
+        SyncPanelChildren(state.Body, state.Content);
+        if (state.Flyout is not null) return;
 
         var handle = node.Handle;
-        var flyout = new Flyout { Content = content };
+        var flyout = new Flyout { Content = state.Body };
         flyout.Closed += (_, _) =>
         {
             state.Flyout = null;
+            state.Body.Children.Clear(); // release the Tep elements for their next parent
+            flyout.Content = null;
             if (!state.ClosingFromSwift)
             {
                 _events.SendClick(handle); // light dismiss → isPresented = false
@@ -163,7 +162,9 @@ public sealed partial class TepWinUIRenderer
             FillDialog(node, state, open);
             return;
         }
-        if (_openDialog is not null) return; // shown when the open one closes
+        // From inside the topmost dialog it shows above it; from elsewhere, when that one closes.
+        var nested = _openDialogs.Count > 0;
+        if (nested && !IsInside(host, _openDialogs[^1])) return;
 
         var handle = node.Handle;
         var dialog = new ContentDialog
@@ -174,10 +175,15 @@ public sealed partial class TepWinUIRenderer
         };
         if (node.Kind == "sheet") PrepareSheetDialog(dialog);
         FillDialog(node, state, dialog);
-        // An open sheet follows the window's size.
+        // An open sheet, and the layer of a nested dialog, follow the window's size.
         var root = host.XamlRoot;
-        void OnWindowChanged(XamlRoot sender, XamlRootChangedEventArgs args) => SyncPresentations();
-        if (node.Kind == "sheet") root.Changed += OnWindowChanged;
+        var layer = nested ? new Popup { XamlRoot = root } : null;
+        void OnWindowChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+        {
+            if (layer is not null) FillWindow(layer, root);
+            SyncPresentations();
+        }
+        root.Changed += OnWindowChanged;
 
         dialog.PrimaryButtonClick += (_, _) => ClickDialogButton(state, state.PrimaryButton);
         dialog.SecondaryButtonClick += (_, _) => ClickDialogButton(state, state.SecondaryButton);
@@ -188,11 +194,17 @@ public sealed partial class TepWinUIRenderer
             state.Dialog = null;
             state.ClosingFromSwift = false;
             state.ClosedByButton = false;
-            if (_openDialog == dialog) _openDialog = null;
+            _openDialogs.Remove(dialog);
             root.Changed -= OnWindowChanged;
             state.Sheet?.Clear();
             state.Sheet = null;
+            state.Body.Children.Clear();
             dialog.Content = null; // release the Tep elements for their next parent
+            if (layer is not null)
+            {
+                ((Panel)layer.Child).Children.Clear();
+                layer.IsOpen = false;
+            }
             if (reportDismissal)
             {
                 _events.SendClick(handle); // Escape → isPresented = false
@@ -202,8 +214,36 @@ public sealed partial class TepWinUIRenderer
         };
 
         state.Dialog = dialog;
-        _openDialog = dialog;
-        _ = dialog.ShowAsync();
+        _openDialogs.Add(dialog);
+        if (layer is null)
+        {
+            _ = dialog.ShowAsync();
+            return;
+        }
+        // In place, its smoke covers the layer, and so the window and the dialog below it.
+        var surface = new Grid { TabFocusNavigation = KeyboardNavigationMode.Cycle };
+        surface.Children.Add(dialog);
+        layer.Child = surface;
+        FillWindow(layer, root);
+        layer.IsOpen = true;
+        _ = dialog.ShowAsync(ContentDialogPlacement.InPlace);
+    }
+
+    private static void FillWindow(Popup layer, XamlRoot root)
+    {
+        if (layer.Child is not FrameworkElement surface) return;
+        surface.Width = root.Size.Width;
+        surface.Height = root.Size.Height;
+    }
+
+    private static bool IsInside(DependencyObject element, ContentDialog dialog)
+    {
+        // Content is what the renderer put in the dialog; its template is around that.
+        for (DependencyObject? at = element; at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (ReferenceEquals(at, dialog.Content) || ReferenceEquals(at, dialog)) return true;
+        }
+        return false;
     }
 
     private void ClickDialogButton(PresentationState state, ulong? button)
@@ -221,20 +261,16 @@ public sealed partial class TepWinUIRenderer
             return;
         }
 
-        // A refill reuses the previous body's views. Until the dialog is shown they report no
-        // Parent, so Detach cannot free them; empty the previous body first.
-        if (dialog.Content is Panel previousBody)
-        {
-            previousBody.Children.Clear();
-        }
-        var body = new StackPanel { Spacing = 12 };
+        state.Body.Spacing = 12;
+        var body = new List<UIElement>();
         state.PrimaryButton = state.SecondaryButton = state.CloseButton = null;
-        dialog.PrimaryButtonText = dialog.SecondaryButtonText = dialog.CloseButtonText = "";
+        string primary = "", secondary = "", close = "";
 
         dialog.Title = node.AlertTitle;
         if (!string.IsNullOrEmpty(node.AlertMessage))
         {
-            body.Children.Add(new TextBlock { Text = node.AlertMessage, TextWrapping = TextWrapping.Wrap });
+            state.Message.Text = node.AlertMessage;
+            body.Add(state.Message);
         }
 
         // Alert actions arrive as Tep buttons (possibly inside groups), plus the message view.
@@ -250,11 +286,7 @@ public sealed partial class TepWinUIRenderer
 
         foreach (var h in others)
         {
-            if (_elements.TryGetValue(h, out var el))
-            {
-                Detach(el);
-                body.Children.Add(el);
-            }
+            if (_elements.TryGetValue(h, out var el)) body.Add(el);
         }
 
         var cancel = buttons.FirstOrDefault(b => b.ButtonRole == "cancel");
@@ -262,10 +294,10 @@ public sealed partial class TepWinUIRenderer
         if (actions.Count <= 2)
         {
             // Native dialog buttons, as a SwiftUI alert shows them.
-            if (actions.Count > 0) { dialog.PrimaryButtonText = ButtonTitle(actions[0]); state.PrimaryButton = actions[0].Handle; }
-            if (actions.Count > 1) { dialog.SecondaryButtonText = ButtonTitle(actions[1]); state.SecondaryButton = actions[1].Handle; }
-            if (cancel is not null) { dialog.CloseButtonText = ButtonTitle(cancel); state.CloseButton = cancel.Handle; }
-            else if (actions.Count == 0) dialog.CloseButtonText = "OK"; // SwiftUI's default alert action
+            if (actions.Count > 0) { primary = ButtonTitle(actions[0]); state.PrimaryButton = actions[0].Handle; }
+            if (actions.Count > 1) { secondary = ButtonTitle(actions[1]); state.SecondaryButton = actions[1].Handle; }
+            if (cancel is not null) { close = ButtonTitle(cancel); state.CloseButton = cancel.Handle; }
+            else if (actions.Count == 0) close = "OK"; // SwiftUI's default alert action
             dialog.DefaultButton = actions.Count > 0 && actions[0].ButtonRole != "destructive"
                 ? ContentDialogButton.Primary
                 : ContentDialogButton.None;
@@ -276,14 +308,17 @@ public sealed partial class TepWinUIRenderer
             foreach (var action in actions)
             {
                 if (!_elements.TryGetValue(action.Handle, out var el) || el is not FrameworkElement fe) continue;
-                Detach(fe);
                 fe.HorizontalAlignment = HorizontalAlignment.Stretch;
-                body.Children.Add(fe);
+                body.Add(fe);
             }
-            dialog.CloseButtonText = cancel is not null ? ButtonTitle(cancel) : "Cancel";
+            close = cancel is not null ? ButtonTitle(cancel) : "Cancel";
             state.CloseButton = cancel?.Handle;
         }
-        dialog.Content = body;
+        dialog.PrimaryButtonText = primary;
+        dialog.SecondaryButtonText = secondary;
+        dialog.CloseButtonText = close;
+        SyncPanelChildren(state.Body, body);
+        if (!ReferenceEquals(dialog.Content, state.Body)) dialog.Content = state.Body;
     }
 
     private void CollectActions(ulong handle, string? message, List<TepWinUIWidgetNode> buttons, List<ulong> others, int depth)

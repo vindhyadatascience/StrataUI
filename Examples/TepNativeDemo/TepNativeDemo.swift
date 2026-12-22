@@ -471,6 +471,8 @@ public struct TepPresentationDemoView: View {
     @State private var showSheet = false
     @State private var showPopover = false
     @State private var showForm = false
+    @State private var showRename = false
+    @State private var newName = ""
     @State private var sheetDismissals = 0
 
     public init() {}
@@ -514,8 +516,17 @@ public struct TepPresentationDemoView: View {
             // present.popover.anchor
             Button("Show Popover") { showPopover = true }
                 .popover(isPresented: $showPopover) {
-                    Text("Popover body")
-                        .padding(12)
+                    TepPresentationPopover()
+                }
+
+            // present.alert.field
+            Button("Rename") { showRename = true }
+                .alert("New name", isPresented: $showRename) {
+                    TextField("Name", text: $newName)
+                    Button("Apply") { status = "Status: named \(newName)" }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Length: \(newName.count)")
                 }
         }
         .padding(16)
@@ -552,12 +563,34 @@ private struct TepPresentationForm: View {
     }
 }
 
+private struct TepPresentationPopover: View {
+    @State private var note = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Popover body")
+            TextField("Note", text: $note)
+            Text("Note length: \(note.count)")
+        }
+        .padding(12)
+    }
+}
+
 private struct TepPresentationSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var asking = false
+    @State private var answer = "Answer: none"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Sheet body")
+            Text(answer)
+            // present.nested: a dialog raised from a dialog.
+            Button("Ask") { asking = true }
+                .alert("Really?", isPresented: $asking) {
+                    Button("Yes") { answer = "Answer: yes" }
+                    Button("No", role: .cancel) { answer = "Answer: no" }
+                }
             Button("Done") { dismiss() }
         }
         .padding(16)
@@ -2310,6 +2343,49 @@ public func tepui_demo_create_winui_longtitle_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession {
             TepLongTitleDemoView()
+        }
+    } ?? 0
+}
+
+/// Modifiers that come and go on views that stay, disabled controls, shortcuts, and an editor.
+public struct TepModifierChangesDemoView: View {
+    @State private var on = false
+    @State private var text = "One"
+    @State private var query = ""
+    @State private var flag = true
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button("Switch") { on.toggle() }
+            Text("Changing text")
+                .font(on ? .title : nil)
+                .foregroundColor(on ? .red : nil)
+                .lineLimit(on ? 1 : nil)
+            Text("Framed text").frame(width: on ? 300 : nil)
+            VStack { Text("In a stack") }
+                .frame(minWidth: on ? 320 : nil, maxWidth: on ? 340 : nil, minHeight: on ? 60 : nil)
+            Toggle("Switch row", isOn: $flag).disabled(on)
+            HStack {
+                Button("Settings") {}.keyboardShortcut(on ? KeyboardShortcut(",") : nil)
+                Button("Tab three") {}.keyboardShortcut("3")
+                Button("Default") {}.keyboardShortcut(.defaultAction)
+                Button("Back out") {}.keyboardShortcut(.cancelAction)
+            }
+            TextEditor(text: $text).frame(height: 70)
+            Text("Lines: \(text.split(separator: "\n", omittingEmptySubsequences: false).count)")
+            List { Text("A row") }.searchable(text: $query).disabled(on)
+        }
+        .padding(12)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_changes_session")
+public func tepui_demo_create_winui_changes_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepModifierChangesDemoView()
         }
     } ?? 0
 }

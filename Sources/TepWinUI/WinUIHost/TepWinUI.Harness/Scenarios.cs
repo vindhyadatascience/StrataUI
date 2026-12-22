@@ -82,6 +82,8 @@ public static class Scenarios
     private static extern ulong tepui_demo_create_winui_longlists_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_longtitle_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_changes_session();
 
     private static readonly Dictionary<string, Scenario> All = new()
     {
@@ -109,6 +111,7 @@ public static class Scenarios
         ["gestures"] = new Scenario("gestures", tepui_demo_create_winui_gestures_session, CheckGesturesAsync),
         ["stateflow"] = new Scenario("stateflow", tepui_demo_create_winui_stateflow_session, CheckStateFlowAsync),
         ["containers"] = new Scenario("containers", tepui_demo_create_winui_containers_session, CheckContainersAsync),
+        ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
         ["scenes"] = new Scenario("scenes", tepui_demo_create_winui_scenes_session, CheckScenesAsync),
@@ -1257,6 +1260,27 @@ public static class Scenarios
         await Task.Delay(500);
         ctx.Expect(ctx.OpenDialog() is not null && ctx.PopupHasText("Sheet body"), "sheet: should open showing 'Sheet body'");
         await ctx.CaptureAsync("sheet");
+
+        // present.nested: an alert from a sheet shows above it, and answers without closing it.
+        ContentDialog? Alert() => ctx.AllIncludingPopups().OfType<ContentDialog>().FirstOrDefault(d => d.Title as string == "Really?");
+        foreach (var answer in new[] { "Yes", "No" })
+        {
+            await ctx.InvokePopupButtonAsync("Ask");
+            await Task.Delay(500);
+            if (Alert() is { } nested)
+            {
+                var area = ctx.BoundsOf(nested);
+                ctx.Expect(area.Width >= ctx.Root.XamlRoot.Size.Width - 1, $"present.nested: the alert should cover the window (was {area.Width:F0} wide)");
+                ctx.Expect(VisualTreeDump.Walk(nested).OfType<Control>().Any(c => c.FocusState != FocusState.Unfocused), "present.nested: the alert should have the focus");
+                await ctx.CaptureAsync("nested");
+            }
+            else ctx.Expect(false, "present.nested: an alert should open above the sheet");
+            ctx.Expect(ctx.PopupHasText("Sheet body"), "present.nested: the sheet should stay open under the alert");
+            await ctx.InvokePopupButtonAsync(answer);
+            await Task.Delay(500);
+            ctx.Expect(Alert() is null, "present.nested: the alert should close after its action");
+            ctx.Expect(ctx.PopupHasText($"Answer: {answer.ToLowerInvariant()}"), $"present.nested: '{answer}' should reach the open sheet");
+        }
         await ctx.InvokePopupButtonAsync("Done");
         await Task.Delay(500);
         ctx.Expect(ctx.OpenDialog() is null, "sheet: dismiss() should close it");
@@ -1300,8 +1324,33 @@ public static class Scenarios
         ctx.ExpectText("Popover: open");
         ctx.Expect(ctx.PopupHasText("Popover body") && !ctx.HasText("Popover body"), "popover: body should show in a flyout");
         await ctx.CaptureAsync("popover");
+        await CheckFieldStaysAsync("present.popover.field", "Note length: 3");
         await ctx.LightDismissAsync();
         ctx.ExpectText("Popover: closed");
+
+        // present.alert.field: typing in an alert updates it around the field.
+        await ctx.InvokeButtonAsync("Rename");
+        await Task.Delay(500);
+        await CheckFieldStaysAsync("present.alert.field", "Length: 3");
+        await ctx.CaptureAsync("alert-field");
+        await ctx.InvokePopupButtonAsync("Apply");
+        await Task.Delay(500);
+        ctx.ExpectText("Status: named abc");
+
+        async Task CheckFieldStaysAsync(string id, string expected)
+        {
+            if (ctx.AllIncludingPopups().OfType<TextBox>().FirstOrDefault() is not { } box)
+            {
+                ctx.Expect(false, $"{id}: a field should show");
+                return;
+            }
+            var left = 0;
+            box.Unloaded += (_, _) => left++;
+            box.Text = "abc";
+            await Task.Delay(400);
+            ctx.Expect(ctx.PopupHasText(expected), $"{id}: typing should show '{expected}'");
+            ctx.Expect(left == 0, $"{id}: the field should stay in place while its text changes");
+        }
     }
 
     /// <summary>
@@ -1596,6 +1645,56 @@ public static class Scenarios
     }
 
     /// <summary>TepLongListsDemoView: a List scrolls, and long lists build only the rows near the viewport.</summary>
+    private static async Task CheckChangesAsync(HarnessContext ctx)
+    {
+        // modifiers.reset: a view goes back to how it was when its modifiers stop setting a value.
+        string Describe()
+        {
+            var text = ctx.TextBlockWith("Changing text")!;
+            var framed = ctx.TextBlockWith("Framed text")!;
+            var stack = (FrameworkElement)VisualTreeHelper.GetParent(ctx.TextBlockWith("In a stack")!);
+            var box = VisualTreeHelper.GetParent(framed) is Border frame ? ctx.BoundsOf(frame) : ctx.BoundsOf(framed);
+            return FormattableString.Invariant($"font {text.FontSize} {text.FontWeight.Weight}, color {(text.Foreground as Microsoft.UI.Xaml.Media.SolidColorBrush)?.Color}, lines {text.MaxLines}, ") +
+                FormattableString.Invariant($"frame {box.Width:F0}, stack {stack.ActualWidth:F0}x{stack.ActualHeight:F0}");
+        }
+        var toggle = ctx.Find<ToggleSwitch>(_ => true)!;
+        var search = ctx.Find<AutoSuggestBox>(_ => true)!;
+        Microsoft.UI.Xaml.Input.KeyboardAccelerator? Shortcut(string label) =>
+            ctx.Find<Button>(b => VisualTreeDump.TextOf(b) == label)?.KeyboardAccelerators.FirstOrDefault();
+
+        var before = Describe();
+        await ctx.CaptureAsync("before");
+        await ctx.InvokeButtonAsync("Switch");
+        await Task.Delay(300);
+        var during = Describe();
+        await ctx.CaptureAsync("during");
+        ctx.Expect(during.Contains("frame 300") && during.Contains("stack 320x60") && during.Contains("lines 1"), $"modifiers.reset: the modifiers should apply ({during})");
+        // controls.disabled: also where the control is inside a row or beside a list.
+        ctx.Expect(!toggle.IsEnabled, "controls.disabled: a disabled Toggle's switch");
+        ctx.Expect(!search.IsEnabled, "controls.disabled: a disabled search field");
+        // shortcuts: punctuation, digits and keys with no character.
+        var control = Windows.System.VirtualKeyModifiers.Control;
+        ctx.Expect(Shortcut("Settings") is { Key: (Windows.System.VirtualKey)188 } comma && comma.Modifiers == control, "shortcuts: Command+comma is Ctrl+comma");
+        ctx.Expect(Shortcut("Tab three") is { Key: Windows.System.VirtualKey.Number3 } three && three.Modifiers == control, "shortcuts: Command+3 is Ctrl+3");
+        ctx.Expect(Shortcut("Default")?.Key == Windows.System.VirtualKey.Enter, "shortcuts: .defaultAction is Enter");
+        ctx.Expect(Shortcut("Back out")?.Key == Windows.System.VirtualKey.Escape, "shortcuts: .cancelAction is Escape");
+
+        await ctx.InvokeButtonAsync("Switch");
+        await Task.Delay(300);
+        ctx.Expect(Describe() == before, $"modifiers.reset: should look as before ({before}; now {Describe()})");
+        ctx.Expect(toggle.IsEnabled && search.IsEnabled, "controls.disabled: enabled again");
+        ctx.Expect(Shortcut("Settings") is null, "modifiers.reset: a removed shortcut");
+
+        // controls.editor: wraps, and its lines reach the app as lines.
+        var editor = ctx.Find<TextBox>(t => t.AcceptsReturn)!;
+        ctx.Expect(editor.TextWrapping == TextWrapping.Wrap, "controls.editor: long lines should wrap");
+        editor.Text = "One\rTwo\rThree";
+        await Task.Delay(300);
+        ctx.ExpectText("Lines: 3");
+        ctx.Expect(editor.Text == "One\rTwo\rThree", "controls.editor: the update should not rewrite the text");
+        await ctx.CaptureAsync("after");
+    }
+
     private static async Task CheckLongTitleAsync(HarnessContext ctx)
     {
         // split.long-title: trimmed before the toolbar's items, which stay in the window.
