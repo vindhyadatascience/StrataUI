@@ -74,6 +74,14 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let buttonRole: String?
     public let buttonStyle: String?
     public let controlSize: String?
+    public let submitLabel: String?
+    public let isTextSelectable: Bool?
+    public let interactiveDismissDisabled: Bool?
+    public let scrollDismissesKeyboard: String?
+    public let textContentType: String?
+    public let listRowBackground: WireRGBA?
+    public let navigationBarHidden: Bool?
+    public let sensoryFeedback: String?
     public let minimumScaleFactor: Double?
     public let toggleStyle: String?
     public let pickerStyle: String?
@@ -219,6 +227,17 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let windowSceneID: String?
     public let matchedGeometryID: String?
 
+    /// Android has fewer kinds of vibration than SwiftUI has names.
+    private static func feedbackName(_ kind: SensoryFeedback) -> String {
+        switch kind {
+        case .success, .stop: return "confirm"
+        case .warning, .error: return "reject"
+        case .selection, .increase, .decrease, .alignment, .levelChange: return "tick"
+        case .start: return "light"
+        case .impact(let weight, _): return weight == .heavy || weight == .rigid ? "heavy" : "light"
+        }
+    }
+
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
         self.kind = descriptor.kind.rawValue
@@ -238,6 +257,14 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.buttonRole = p.buttonRole
         self.buttonStyle = p.buttonStyleName
         self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
+        self.submitLabel = p.submitLabel?.rawValue
+        self.isTextSelectable = p.isTextSelectable
+        self.interactiveDismissDisabled = p.interactiveDismissDisabled
+        self.scrollDismissesKeyboard = p.scrollDismissesKeyboard?.rawValue
+        self.textContentType = p.textContentType
+        self.listRowBackground = p.listRowBackground.map(WireRGBA.init)
+        self.navigationBarHidden = p.navigationBarHidden
+        self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
         self.controlSize = p.controlSize?.rawValue
         self.toggleStyle = p.toggleStyleName
         self.pickerStyle = p.pickerStyleName

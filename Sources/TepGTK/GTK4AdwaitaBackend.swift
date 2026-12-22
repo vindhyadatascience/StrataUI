@@ -2129,6 +2129,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func livePresentedDialogHeight(of handle: WidgetHandle) -> Int { Int(tepui_adw_dialog_get_height(presentedDialogs[handle])) }
 
+    public func liveDialogCanClose(of handle: WidgetHandle) -> Bool { tepui_adw_dialog_can_close(presentedDialogs[handle]) != 0 }
+
+    public func liveIsSelectable(_ handle: WidgetHandle) -> Bool { tepui_label_is_selectable(nativePointers[handle]) != 0 }
+
     public func liveRowHidesSeparator(_ handle: WidgetHandle) -> Bool {
         tepui_list_row_is_separator_hidden(nativePointers[handle]) != 0
     }
@@ -3174,18 +3178,43 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    /// The first widget at or inside `handle` whose properties match. What a sheet shows is not
+    /// inside what it is on.
+    private func properties(
+        inside handle: WidgetHandle,
+        depth: Int = 0,
+        where matches: (WidgetProperties) -> Bool
+    ) -> WidgetProperties? {
+        guard depth < 9, let descriptor = liveWidgets[handle] else { return nil }
+        if matches(descriptor.properties) { return descriptor.properties }
+        let isPresenter = descriptor.kind == .sheet || descriptor.kind == .popover
+        for child in (childMap[handle] ?? []).prefix(isPresenter ? 1 : .max) {
+            if let found = properties(inside: child, depth: depth + 1, where: matches) { return found }
+        }
+        return nil
+    }
+
     /// The largest `.height` detent set in a sheet's content, or the usual height.
     private func sheetHeight(for content: WidgetHandle) -> Int32 {
-        func detents(in handle: WidgetHandle, depth: Int) -> Set<PresentationDetent>? {
-            guard depth < 9, let descriptor = liveWidgets[handle] else { return nil }
-            if let detents = descriptor.properties.presentationDetents { return detents }
-            // What a sheet inside this one shows has heights of its own.
-            let isPresenter = descriptor.kind == .sheet || descriptor.kind == .popover
-            return (childMap[handle] ?? []).prefix(isPresenter ? 1 : .max).lazy
-                .compactMap { detents(in: $0, depth: depth + 1) }.first
+        let detents = properties(inside: content) { $0.presentationDetents != nil }?.presentationDetents ?? []
+        return detents.compactMap(\.fixedHeight).max().map { Int32(max(1, min($0, 10_000))) } ?? 560
+    }
+
+    /// `.interactiveDismissDisabled`: whether Escape and the close button close a sheet.
+    private func syncSheetClosing(for sheet: WidgetHandle) {
+        guard let dialog = presentedDialogs[sheet], let content = childMap[sheet]?.dropFirst().first else { return }
+        let isLocked = properties(inside: content) { $0.interactiveDismissDisabled == true } != nil
+        tepui_adw_dialog_set_can_close(dialog, isLocked ? 0 : 1)
+    }
+
+    /// The sheet that shows `handle`.
+    private func presentingSheet(of handle: WidgetHandle) -> WidgetHandle? {
+        var child = handle
+        while let parent = parentMap[child] {
+            if liveWidgets[parent]?.kind == .sheet, childMap[parent]?.first != child { return parent }
+            child = parent
         }
-        let heights = (detents(in: content, depth: 0) ?? []).compactMap(\.fixedHeight)
-        return heights.max().map { Int32(max(1, min($0, 10_000))) } ?? 560
+        return nil
     }
 
     private func syncRowSeparators(in list: WidgetHandle) {
@@ -4196,6 +4225,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let hasOwnHeader = (sheetKind == .navigationStack || sheetKind == .navigationSplitView)
             if let existing = presentedDialogs[handle] {
                 title.withCString { tepui_adw_dialog_set_chrome_child(existing, $0, sheetPtr, hasOwnHeader ? 1 : 0) }
+                syncSheetClosing(for: handle)
                 return
             }
             guard let dialog = title.withCString({ tepui_adw_dialog_new($0, 520, sheetHeight(for: children[1])) }) else { return }
@@ -4212,6 +4242,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 presentedDialogClosedSignals[handle] = closedSig
             }
             presentedDialogs[handle] = dialog
+            syncSheetClosing(for: handle)
             tepui_adw_dialog_present(dialog, hostPtr)
 
         case .alert, .confirmationDialog:
@@ -4585,6 +4616,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_label_set_single_line_no_ellipsize(ptr)
             } else {
                 tepui_label_set_line_limit(ptr, Int32(props.lineLimit ?? 0))
+                tepui_label_set_text_selectable(ptr, props.isTextSelectable == true ? 1 : 0)
                 if let mode = props.truncationMode {
                     tepui_label_set_truncation(ptr, mode == .head ? 0 : mode == .middle ? 1 : 2)
                 }
@@ -5213,6 +5245,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_widget_set_name_str(ptr, ident)
         }
         let hidden = (props.accessibilityHidden == true) || isAccessibilityHidden(handle)
+        if props.interactiveDismissDisabled != nil, let sheet = presentingSheet(of: handle) { syncSheetClosing(for: sheet) }
         if let traits = props.accessibilityTraits {
             tepui_accessible_set_role(
                 ptr, traits.contains(.isHeader) ? 1 : 0, traits.contains(.isButton) ? 1 : 0, traits.contains(.isImage) ? 1 : 0

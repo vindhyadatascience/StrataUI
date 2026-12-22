@@ -7,6 +7,10 @@ struct _InheritedStyles {
     var buttonStyleName: String?
     var customButtonStyle: _CustomButtonStyle?
     var controlSize: ControlSize?
+    var submitLabel: SubmitLabel?
+    var isTextSelectable: Bool?
+    var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
+    var textContentType: String?
     var toggleStyleName: String?
     var customToggleStyle: _CustomToggleStyle?
     var textFieldStyleName: String?
@@ -46,6 +50,13 @@ struct _InheritedStyles {
         case .textField:
             fill(textFieldStyleName, \.textFieldStyleName)
             fill(autocorrectionDisabled, \.autocorrectionDisabled)
+            fill(submitLabel, \.submitLabel)
+            fill(textContentType, \.textContentType)
+        case .secureField:
+            fill(submitLabel, \.submitLabel)
+            fill(textContentType, \.textContentType)
+        case .scrollView, .list, .form:
+            fill(scrollDismissesKeyboard, \.scrollDismissesKeyboard)
         case .picker:
             fill(pickerStyleName, \.pickerStyleName)
             fill(labelsHidden, \.labelsHidden)
@@ -55,6 +66,7 @@ struct _InheritedStyles {
             fill(isMonospacedDigit, \.isMonospacedDigit)
             fill(lineLimit, \.lineLimit)
             fill(truncationMode, \.truncationMode)
+            fill(isTextSelectable, \.isTextSelectable)
             fill(minimumScaleFactor, \.minimumScaleFactor)
             fill(lineSpacing, \.lineSpacing)
             fill(tracking, \.tracking)
@@ -78,6 +90,10 @@ extension EnvironmentValues {
             inheritedStyles.toggleStyleName = own.toggleStyleName
             inheritedStyles.customToggleStyle = own.customToggleStyle
         }
+        if let value = own.submitLabel { inheritedStyles.submitLabel = value }
+        if let value = own.isTextSelectable { inheritedStyles.isTextSelectable = value }
+        if let value = own.scrollDismissesKeyboard { inheritedStyles.scrollDismissesKeyboard = value }
+        if let value = own.textContentType { inheritedStyles.textContentType = value }
         if let value = own.controlSize { inheritedStyles.controlSize = value }
         if let value = own.textFieldStyleName { inheritedStyles.textFieldStyleName = value }
         if let value = own.pickerStyleName { inheritedStyles.pickerStyleName = value }
@@ -160,6 +176,7 @@ extension ModifierContext {
         move(\.scaleY)
         move(\.presentationDetents)
         move(\.listRowInsets)
+        move(\.listRowBackground)
         move(\.hidesSeparatorAbove)
         move(\.hidesSeparatorBelow)
         move(\.isClipped)

@@ -1427,6 +1427,7 @@ public sealed partial class TepWinUIRenderer
             {
                 case TextBlock tb:
                     tb.Text = node.Text ?? string.Empty;
+                    tb.IsTextSelectionEnabled = node.IsTextSelectable;
                     SetOptional(tb, TextBlock.FontSizeProperty, node.FontSize);
                     SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? new FontFamily(fam) : null);
                     SetOptional(tb, TextBlock.FontWeightProperty, node.FluentFontWeight is string fw ? ParseFontWeight(fw) : null);

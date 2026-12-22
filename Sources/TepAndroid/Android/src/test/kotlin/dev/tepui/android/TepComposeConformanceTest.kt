@@ -13,6 +13,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.DpRect
 import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.input.ImeAction
+import org.junit.Assert.assertFalse
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.assert
@@ -1734,5 +1738,67 @@ class TepComposeConformanceTest {
         assertEquals("$sizes", 20f to false, sizes[0])
         assertTrue("$sizes", sizes[1].first > 10f && sizes[1].first < 20f && !sizes[1].second)
         assertEquals("$sizes", 10f to true, sizes[2])
+    }
+
+    private fun show(vararg mutations: String): Pair<TepStore, RecordingBridge> {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${mutations.joinToString()} ] }""")
+        composeRule.setContent { TepComposeHost(store = store, bridge = bridge) }
+        composeRule.waitForIdle()
+        return store to bridge
+    }
+
+    private fun lockedSheet(locked: Boolean): RecordingBridge = show(
+        """{ "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true } }""",
+        """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
+        """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Form", "interactiveDismissDisabled": $locked } }""",
+        """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+        """{ "op": "setRoot", "handle": 1 }""",
+    ).second.also {
+        composeRule.onNodeWithText("Form").assertExists()
+        composeRule.onNodeWithTag("tepui.sheet").performTouchInput { swipeDown(startY = 0f, endY = 3000f, durationMillis = 100) }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aSwipeClosesASheet() {
+        assertTrue(lockedSheet(false).clicks.contains(1L))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aSwipeDoesNotCloseALockedSheet() {
+        assertFalse(lockedSheet(true).clicks.contains(1L))
+        composeRule.onNodeWithText("Form").assertIsDisplayed()
+    }
+
+    @Test
+    fun submitLabelSetsTheKeyboardActionAndStillSubmits() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "textField", "text": "abc", "submitLabel": "search", "textContentType": "emailAddress" } }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val field = composeRule.onNodeWithText("abc")
+        assertEquals(ImeAction.Search, field.fetchSemanticsNode().config[SemanticsProperties.ImeAction])
+        field.performImeAction()
+        assertTrue(bridge.clicks.contains(1L))
+    }
+
+    @Test
+    fun navigationBarCanBeHidden() {
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Page", "navigationTitle": "Title", "navigationBarHidden": true } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Page").assertExists()
+        composeRule.onNodeWithText("Title").assertDoesNotExist()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ { "op": "update", "handle": 2, "widget": { "kind": "text", "text": "Page", "navigationTitle": "Title" } } ] }""",
+        )
+        composeRule.onNodeWithText("Title").assertExists()
     }
 }

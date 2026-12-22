@@ -173,6 +173,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let isDisabled: Bool?
     public let isClipped: Bool?
     public let controlSize: String?
+    public let isTextSelectable: Bool?
     public let isHeading: Bool?
     public let readsOnlyItsLabel: Bool?
     public let isFocused: Bool?
@@ -337,6 +338,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
         self.isClipped = p.isClipped
+        self.isTextSelectable = p.isTextSelectable
         self.controlSize = p.controlSize?.rawValue
         self.isHeading = p.accessibilityTraits.map { $0.contains(.isHeader) }
         self.readsOnlyItsLabel = p.readsOnlyItsLabel ? true : nil

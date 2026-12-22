@@ -1133,10 +1133,8 @@ public extension View {
         return self
     }
 
-    func submitLabel(_ submitLabel: SubmitLabel) -> Self {
-        _ = submitLabel
-        _hasNoEffectYet()
-        return self
+    func submitLabel(_ submitLabel: SubmitLabel) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.submitLabel = submitLabel }
     }
 
     /// Whether this view and what is inside it take clicks and taps; when not, they reach what is behind.
@@ -1163,10 +1161,8 @@ public extension View {
         }
     }
 
-    func textSelection(_ selection: TextSelection) -> Self {
-        _ = selection
-        _hasNoEffectYet()
-        return self
+    func textSelection(_ selection: TextSelection) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.isTextSelectable = selection == .enabled }
     }
 
     /// Hosts announce headers, buttons, images and what is selected; other traits have no
@@ -1241,10 +1237,8 @@ public extension View {
         aspectRatio(contentMode: .fill)
     }
 
-    func interactiveDismissDisabled(_ isDisabled: Bool = true) -> Self {
-        _ = isDisabled
-        _hasNoEffectYet()
-        return self
+    func interactiveDismissDisabled(_ isDisabled: Bool = true) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.interactiveDismissDisabled = isDisabled }
     }
 
     func searchSuggestions<S: View>(@ViewBuilder _ suggestions: () -> S) -> Self {
@@ -1370,9 +1364,8 @@ public extension View {
         }
     }
 
-    func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> Self {
-        _ = mode
-        return self
+    func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.scrollDismissesKeyboard = mode }
     }
 
     func scrollIndicators(_ visibility: ScrollIndicatorVisibility, axes: Axis.Set = [.vertical, .horizontal]) -> ModifierView<Self> {
@@ -1416,10 +1409,15 @@ public extension View {
         ModifierView(content: self) { $0.listRowInsets = insets }
     }
 
-    func listRowBackground<V: View>(_ view: V?) -> Self {
-        _ = view
+    /// Only colors are drawn, and only on Android so far.
+    func listRowBackground<V: View>(_ view: V?) -> ModifierView<Self> {
+        let color = (view as? Color)?.value
+        #if os(Android)
+        if view != nil, color == nil { _hasNoEffectYet() }
+        #else
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.listRowBackground = color }
     }
 
     func accessibilityAction(named name: String, _ handler: @escaping @MainActor () -> Void) -> Self {
@@ -2808,9 +2806,8 @@ public extension View {
         return self
     }
 
-    func textContentType(_ textContentType: TextContentType?) -> Self {
-        _ = textContentType
-        return self
+    func textContentType(_ textContentType: TextContentType?) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.textContentType = textContentType?.name }
     }
 
     func menuStyle(_ style: MenuStyleDescriptor) -> Self {
@@ -3248,9 +3245,18 @@ public extension View {
         return self
     }
 
-    nonisolated func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> Self {
-        _ = (visibility, bars)
-        return self
+    nonisolated func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> ModifierView<Self> {
+        _toolbarVisibility(visibility, for: bars)
+    }
+
+    /// Hides or shows the bar of the navigation stack this is in. Desktop windows keep theirs, which
+    /// has the window's buttons; other bars cannot be hidden yet.
+    nonisolated internal func _toolbarVisibility(_ visibility: Visibility, for bars: [ToolbarPlacement]) -> ModifierView<Self> {
+        let isNavigationBar = bars.isEmpty || bars.contains(.automatic) || bars.contains(.navigationBar)
+        if !isNavigationBar { _hasNoEffectYet("toolbarVisibility") }
+        return ModifierView(content: self) {
+            if isNavigationBar, visibility != .automatic { $0.navigationBarHidden = visibility == .hidden }
+        }
     }
 
     func scenePadding(_ edges: Edge.Set = .all) -> ModifierView<Self> {

@@ -2260,6 +2260,22 @@ static inline int tepui_label_get_truncation(GtkWidget *w) {
     return mode == PANGO_ELLIPSIZE_START ? 0 : mode == PANGO_ELLIPSIZE_MIDDLE ? 1 : mode == PANGO_ELLIPSIZE_END ? 2 : -1;
 }
 
+static inline void tepui_adw_dialog_set_can_close(GtkWidget *dialog, gboolean can_close) {
+    if (dialog) adw_dialog_set_can_close(ADW_DIALOG(dialog), can_close);
+}
+
+static inline int tepui_adw_dialog_can_close(GtkWidget *dialog) {
+    return dialog && adw_dialog_get_can_close(ADW_DIALOG(dialog));
+}
+
+static inline void tepui_label_set_text_selectable(GtkWidget *w, gboolean selectable) {
+    if (w && GTK_IS_LABEL(w) && gtk_label_get_selectable(GTK_LABEL(w)) != selectable) gtk_label_set_selectable(GTK_LABEL(w), selectable);
+}
+
+static inline int tepui_label_is_selectable(GtkWidget *w) {
+    return w && GTK_IS_LABEL(w) && gtk_label_get_selectable(GTK_LABEL(w));
+}
+
 static inline int tepui_adw_dialog_get_height(GtkWidget *dialog) {
     return dialog ? adw_dialog_get_content_height(ADW_DIALOG(dialog)) : 0;
 }

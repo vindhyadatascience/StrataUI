@@ -165,10 +165,8 @@ public extension View {
         return self
     }
 
-    nonisolated func navigationBarHidden(_ hidden: Bool) -> Self {
-        _ = hidden
-        _hasNoEffectYet()
-        return self
+    nonisolated func navigationBarHidden(_ hidden: Bool) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.navigationBarHidden = hidden }
     }
 
     nonisolated func toolbarTitleDisplayMode(_ mode: ToolbarTitleDisplayMode) -> Self {
@@ -269,9 +267,24 @@ public extension View {
         return self
     }
 
-    nonisolated func sensoryFeedback<T: Equatable>(_ feedback: SensoryFeedback, trigger: T) -> Self {
-        _ = (feedback, trigger)
-        return self
+    /// Vibrates when `trigger` changes. Computers do not vibrate.
+    func sensoryFeedback<T: Equatable>(_ feedback: SensoryFeedback, trigger: T) -> some View {
+        _SensoryFeedbackView(content: self, trigger: trigger, feedback: { _, _ in feedback })
+    }
+
+    func sensoryFeedback<T: Equatable>(
+        _ feedback: SensoryFeedback,
+        trigger: T,
+        condition: @escaping @MainActor (_ oldValue: T, _ newValue: T) -> Bool
+    ) -> some View {
+        _SensoryFeedbackView(content: self, trigger: trigger, feedback: { condition($0, $1) ? feedback : nil })
+    }
+
+    func sensoryFeedback<T: Equatable>(
+        trigger: T,
+        _ feedback: @escaping @MainActor (_ oldValue: T, _ newValue: T) -> SensoryFeedback?
+    ) -> some View {
+        _SensoryFeedbackView(content: self, trigger: trigger, feedback: feedback)
     }
 
     nonisolated func menuActionDismissBehavior(_ behavior: MenuActionDismissBehavior) -> Self {
@@ -342,4 +355,26 @@ public extension Scene {
         _hasNoEffectYet()
         return self
     }
+}
+
+struct _SensoryFeedbackView<Content: View, Trigger: Equatable>: View {
+    let content: Content
+    let trigger: Trigger
+    let feedback: @MainActor (Trigger, Trigger) -> SensoryFeedback?
+    @State private var latest: SensoryFeedbackRequest? = nil
+
+    var body: some View {
+        ModifierView(content: content.onChange(of: trigger, initial: false) { old, new in
+            guard let kind = feedback(old, new) else { return }
+            latest = SensoryFeedbackRequest(kind: kind, number: (latest?.number ?? 0) + 1)
+        }) { [latest] in
+            if let latest { $0.sensoryFeedback = latest }
+        }
+    }
+}
+
+/// A host performs the feedback when `number` changes.
+public struct SensoryFeedbackRequest: Equatable, Hashable, Sendable {
+    public var kind: SensoryFeedback
+    public var number: Int
 }

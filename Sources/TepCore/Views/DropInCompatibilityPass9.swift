@@ -2116,10 +2116,8 @@ public extension View {
     nonisolated func toolbarVisibility(
         _ visibility: Visibility,
         for bars: ToolbarPlacement...
-    ) -> Self {
-        _ = (visibility, bars)
-        _hasNoEffectYet()
-        return self
+    ) -> ModifierView<Self> {
+        _toolbarVisibility(visibility, for: bars)
     }
 
     nonisolated func pickerStyle<S: _ConcretePickerStyle>(_ style: S) -> ModifierView<Self> {

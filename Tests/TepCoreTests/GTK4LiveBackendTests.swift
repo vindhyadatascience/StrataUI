@@ -2773,6 +2773,41 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a sheet that must not be dismissed, and selectable text")
+    func lockedSheetAndSelection() throws {
+        final class Lock: ObservableObject { @Published var isOn = true }
+        struct Screen: View {
+            @ObservedObject var lock: Lock
+            var body: some View {
+                VStack { Text("A").textSelection(.enabled); Text("B") }.sheet(isPresented: .constant(true)) {
+                    VStack { Text("C").interactiveDismissDisabled(lock.isOn) }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        let lock = Lock()
+        reconciler.mount(Screen(lock: lock))
+        var handles: [String: WidgetHandle] = [:]
+        func visit(_ node: ViewNode) {
+            if let descriptor = node.lastDescriptor, let handle = node.widgetHandle {
+                handles[descriptor.kind == .sheet ? "sheet" : descriptor.properties.text ?? ""] = handle
+            }
+            node.children.forEach(visit)
+        }
+        visit(try #require(reconciler.rootNode))
+        let sheet = try #require(handles["sheet"])
+        let selectable = try #require(handles["A"]), plain = try #require(handles["B"])
+        #expect(backend.liveIsSelectable(selectable))
+        #expect(!backend.liveIsSelectable(plain))
+        #expect(!backend.liveDialogCanClose(of: sheet))
+        lock.isOn = false
+        reconciler.flushIfNeeded()
+        #expect(backend.liveDialogCanClose(of: sheet))
+    }
+
     @Test("GTK4: controlSize changes the height of buttons")
     func controlSizes() throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

@@ -721,6 +721,14 @@ public struct ModifierContext {
     public var cornerRadius: Double?
     public var buttonStyleName: String?
     public var controlSize: ControlSize?
+    public var submitLabel: SubmitLabel?
+    public var isTextSelectable: Bool?
+    public var interactiveDismissDisabled: Bool?
+    public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
+    public var textContentType: String?
+    public var listRowBackground: ColorValue?
+    public var navigationBarHidden: Bool?
+    public var sensoryFeedback: SensoryFeedbackRequest?
     var customButtonStyle: _CustomButtonStyle?
     var customToggleStyle: _CustomToggleStyle?
     public var menuIndicatorHidden: Bool?
@@ -824,6 +832,14 @@ public struct ModifierContext {
         if let labelsHidden { properties.labelsHidden = labelsHidden }
         if let textAlignment { properties.textAlignment = textAlignment }
         if let cornerRadius { properties.cornerRadius = cornerRadius }
+        if let submitLabel { properties.submitLabel = submitLabel }
+        if let isTextSelectable { properties.isTextSelectable = isTextSelectable }
+        if let interactiveDismissDisabled { properties.interactiveDismissDisabled = interactiveDismissDisabled }
+        if let scrollDismissesKeyboard { properties.scrollDismissesKeyboard = scrollDismissesKeyboard }
+        if let textContentType { properties.textContentType = textContentType }
+        if let listRowBackground { properties.listRowBackground = listRowBackground }
+        if let navigationBarHidden { properties.navigationBarHidden = navigationBarHidden }
+        if let sensoryFeedback { properties.sensoryFeedback = sensoryFeedback }
         if let controlSize { properties.controlSize = controlSize }
         if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
         if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
