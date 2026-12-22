@@ -19,6 +19,8 @@ public final class ViewNode {
     var isGeometryReportScheduled = false
     /// Where this node's widget is in its window.
     var positionSource: PositionSource?
+    /// For a drag gesture host: the drag that is going on.
+    var drag: DragProgress?
 
     /// Inherited environment at the time this node was last reconciled.
     var environment: EnvironmentValues = EnvironmentValues()

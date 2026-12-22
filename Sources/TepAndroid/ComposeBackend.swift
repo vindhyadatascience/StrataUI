@@ -211,6 +211,7 @@ public final class ComposeBackend: TepBackend {
     }
 
     public var reportsPositions: Bool { true }
+    public internal(set) var eventLocation: CGPoint?
 
     public func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {
         positionHandlers[handle] = handler

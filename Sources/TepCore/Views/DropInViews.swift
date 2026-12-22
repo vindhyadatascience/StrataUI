@@ -1216,16 +1216,11 @@ public struct GeometryProxy: Equatable, Sendable {
     /// Where the view is in `coordinateSpace`. Hosts report positions after layout, so the first
     /// value is at zero and the real one follows. On Windows every frame is at zero so far.
     public func frame(in coordinateSpace: CoordinateSpace) -> CGRect {
-        let origin: CGPoint
-        switch coordinateSpace {
-        case .local: return CGRect(origin: .zero, size: size)
-        case .global: origin = source?.origin(inSpaceNamed: nil) ?? .zero
-        case .named(let name): origin = source?.origin(inSpaceNamed: name.description) ?? .zero
-        }
+        guard coordinateSpace != .local else { return CGRect(origin: .zero, size: size) }
         #if os(Windows)
         _hasNoEffectYet()
         #endif
-        return CGRect(origin: origin, size: size)
+        return CGRect(origin: source?.origin(in: coordinateSpace) ?? .zero, size: size)
     }
 }
 

@@ -333,7 +333,7 @@ public final class WinUI3Backend: TepBackend {
                 _ = keyPressHandlers[handle]?(pressEvent)
             }
         case .drag:
-            let phase: GestureEvent.Phase = event.textValue == "ended" ? .ended : .changed
+            let phase: GestureEvent.Phase = event.textValue.flatMap(GestureEvent.Phase.init(rawValue:)) ?? .changed
             gestureHandlers[handle]?(
                 GestureEvent(
                     kind: .drag,
@@ -345,7 +345,7 @@ public final class WinUI3Backend: TepBackend {
                 )
             )
         case .magnification:
-            let phase: GestureEvent.Phase = event.textValue == "ended" ? .ended : .changed
+            let phase: GestureEvent.Phase = event.textValue.flatMap(GestureEvent.Phase.init(rawValue:)) ?? .changed
             gestureHandlers[handle]?(
                 GestureEvent(
                     kind: .magnification,

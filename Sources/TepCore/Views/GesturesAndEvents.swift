@@ -77,7 +77,8 @@ public struct TapGestureModifierView<Content: View>: _BuiltinView {
 
     let content: Content
     let count: Int
-    let action: @MainActor () -> Void
+    var coordinateSpace = CoordinateSpace.local
+    let action: @MainActor (CGPoint) -> Void
 
     func _reconcile(
         into node: ViewNode,
@@ -89,8 +90,13 @@ public struct TapGestureModifierView<Content: View>: _BuiltinView {
         props.doubleValue = Double(count)
         props.gestureKind = "tap"
         modifiers.applying(to: &props, environment: environment)
+        let source = node.positionSource(for: [coordinateSpace], environment: environment, props: &props)
 
-        let tapAction = action
+        let action = action
+        let space = coordinateSpace
+        let tapAction: @MainActor () -> Void = { [weak reconciler] in
+            action((reconciler?.backend.eventLocation ?? .zero) + source.origin(in: space))
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),
@@ -312,8 +318,9 @@ public struct DropDestinationModifierView<Content: View>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .group, properties: props),
             hoverChanged: targetedHandler,
-            dropReceived: { items in
-                dropHandler(items, .zero)
+            dropReceived: { [weak reconciler] items in
+                let location = reconciler?.backend.eventLocation ?? .zero
+                return dropHandler(items, LayoutPoint(x: location.x, y: location.y))
             }
         )
         let childID = node.identity.appending(.slot(0))
@@ -336,7 +343,7 @@ public extension View {
         count: Int = 1,
         perform action: @escaping @MainActor () -> Void
     ) -> TapGestureModifierView<Self> {
-        TapGestureModifierView(content: self, count: max(1, count), action: action)
+        TapGestureModifierView(content: self, count: max(1, count)) { _ in action() }
     }
 
     func onTapGesture(
@@ -344,10 +351,7 @@ public extension View {
         coordinateSpace: CoordinateSpace = .local,
         perform action: @escaping @MainActor (CGPoint) -> Void
     ) -> TapGestureModifierView<Self> {
-        _ = coordinateSpace
-        return TapGestureModifierView(content: self, count: max(1, count)) {
-            action(.zero)
-        }
+        TapGestureModifierView(content: self, count: max(1, count), coordinateSpace: coordinateSpace, action: action)
     }
 
     func onLongPressGesture(
@@ -470,8 +474,37 @@ public struct MagnificationGesture: Gesture, Equatable, Hashable, Sendable {
 @MainActor
 protocol _GestureDispatchable {
     var _wireGestureKind: String { get }
-    func _dispatchGestureEvent(_ event: GestureEvent)
+    /// The gestures this one is made of.
+    var _parts: [any _GestureDispatchable] { get }
+    /// For one with a location: the space it is in.
+    var _ownSpace: CoordinateSpace? { get }
+    /// How many taps, or how far to drag.
+    var _ownThreshold: Double? { get }
+    /// `origin` is where the view is in a space.
+    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint)
 }
+
+extension _GestureDispatchable {
+    var _parts: [any _GestureDispatchable] { [] }
+    var _ownSpace: CoordinateSpace? { nil }
+    var _ownThreshold: Double? { nil }
+
+    var _spaces: [CoordinateSpace] { (_ownSpace.map { [$0] } ?? []) + _parts.flatMap(\._spaces) }
+    var _threshold: Double? { _ownThreshold ?? _parts.compactMap(\._threshold).min() }
+
+    func _moved(_ event: GestureEvent, _ origin: @MainActor (CoordinateSpace) -> CGPoint) -> GestureEvent {
+        guard let space = _spaces.first, space != .local else { return event }
+        let origin = origin(space)
+        var event = event
+        event.startX += origin.x
+        event.startY += origin.y
+        event.x += origin.x
+        event.y += origin.y
+        return event
+    }
+}
+
+private func + (a: CGPoint, b: CGPoint) -> CGPoint { CGPoint(x: a.x + b.x, y: a.y + b.y) }
 
 @MainActor
 private func _makeGestureValue<V>(for type: V.Type, from event: GestureEvent) -> V? {
@@ -505,110 +538,128 @@ private func _makeGestureValue<V>(for type: V.Type, from event: GestureEvent) ->
 }
 
 extension DragGesture: _GestureDispatchable {
+    var _ownSpace: CoordinateSpace? { coordinateSpace }
+    var _ownThreshold: Double? { Double(minimumDistance) }
     var _wireGestureKind: String { "drag" }
-    func _dispatchGestureEvent(_ event: GestureEvent) {}
+    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
 }
 
 extension MagnifyGesture: _GestureDispatchable {
     var _wireGestureKind: String { "magnification" }
-    func _dispatchGestureEvent(_ event: GestureEvent) {}
+    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
 }
 
 extension MagnificationGesture: _GestureDispatchable {
     var _wireGestureKind: String { "magnification" }
-    func _dispatchGestureEvent(_ event: GestureEvent) {}
+    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
 }
 
 extension TapGesture: _GestureDispatchable {
+    var _ownThreshold: Double? { Double(count) }
     var _wireGestureKind: String { "tap" }
-    func _dispatchGestureEvent(_ event: GestureEvent) {}
+    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
 }
 
 extension LongPressGesture: _GestureDispatchable {
     var _wireGestureKind: String { "longPress" }
-    func _dispatchGestureEvent(_ event: GestureEvent) {}
+    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
 }
 
 extension SpatialTapGesture: _GestureDispatchable {
+    var _ownSpace: CoordinateSpace? { coordinateSpace }
+    var _ownThreshold: Double? { Double(count) }
     var _wireGestureKind: String { "tap" }
-    func _dispatchGestureEvent(_ event: GestureEvent) {}
+    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
 }
 
 extension RotateGesture: _GestureDispatchable {
     var _wireGestureKind: String { "magnification" }
-    func _dispatchGestureEvent(_ event: GestureEvent) {}
+    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {}
 }
 
 extension GestureCallbackWrapper: _GestureDispatchable {
+    var _parts: [any _GestureDispatchable] { [base as? any _GestureDispatchable].compactMap { $0 } }
     var _wireGestureKind: String {
         (base as? any _GestureDispatchable)?._wireGestureKind ?? "drag"
     }
 
-    func _dispatchGestureEvent(_ event: GestureEvent) {
+    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {
         if let inner = base as? any _GestureDispatchable {
-            inner._dispatchGestureEvent(event)
+            inner._dispatchGestureEvent(event, origin: origin)
         }
-        guard let value = _makeGestureValue(for: Base.Value.self, from: event) else { return }
+        guard let value = _makeGestureValue(for: Base.Value.self, from: _moved(event, origin)) else { return }
         switch event.phase {
         case .changed:
             onChangedHandler?(value)
         case .ended:
             onEndedHandler?(value)
+        case .cancelled:
+            break
         }
     }
 }
 
 extension GestureStateGesture: _GestureDispatchable {
+    var _parts: [any _GestureDispatchable] { [base as? any _GestureDispatchable].compactMap { $0 } }
     var _wireGestureKind: String {
         (base as? any _GestureDispatchable)?._wireGestureKind ?? "drag"
     }
 
-    func _dispatchGestureEvent(_ event: GestureEvent) {
+    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {
         if let inner = base as? any _GestureDispatchable {
-            inner._dispatchGestureEvent(event)
+            inner._dispatchGestureEvent(event, origin: origin)
         }
-        guard let value = _makeGestureValue(for: Base.Value.self, from: event) else { return }
+        guard let value = _makeGestureValue(for: Base.Value.self, from: _moved(event, origin)) else { return }
         switch event.phase {
         case .changed:
             _applyUpdate(value)
-        case .ended:
+        case .ended, .cancelled:
             _resetState()
         }
     }
 }
 
 extension SimultaneousGesture: _GestureDispatchable {
+    var _parts: [any _GestureDispatchable] {
+        [first as? any _GestureDispatchable, second as? any _GestureDispatchable].compactMap { $0 }
+    }
     var _wireGestureKind: String {
         (first as? any _GestureDispatchable)?._wireGestureKind
             ?? (second as? any _GestureDispatchable)?._wireGestureKind
             ?? "drag"
     }
 
-    func _dispatchGestureEvent(_ event: GestureEvent) {
-        (first as? any _GestureDispatchable)?._dispatchGestureEvent(event)
-        (second as? any _GestureDispatchable)?._dispatchGestureEvent(event)
+    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {
+        (first as? any _GestureDispatchable)?._dispatchGestureEvent(event, origin: origin)
+        (second as? any _GestureDispatchable)?._dispatchGestureEvent(event, origin: origin)
     }
 }
 
 extension SequenceGesture: _GestureDispatchable {
+    var _parts: [any _GestureDispatchable] {
+        [first as? any _GestureDispatchable, second as? any _GestureDispatchable].compactMap { $0 }
+    }
     var _wireGestureKind: String {
         (first as? any _GestureDispatchable)?._wireGestureKind ?? "drag"
     }
 
-    func _dispatchGestureEvent(_ event: GestureEvent) {
-        (first as? any _GestureDispatchable)?._dispatchGestureEvent(event)
-        (second as? any _GestureDispatchable)?._dispatchGestureEvent(event)
+    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {
+        (first as? any _GestureDispatchable)?._dispatchGestureEvent(event, origin: origin)
+        (second as? any _GestureDispatchable)?._dispatchGestureEvent(event, origin: origin)
     }
 }
 
 extension ExclusiveGesture: _GestureDispatchable {
+    var _parts: [any _GestureDispatchable] {
+        [first as? any _GestureDispatchable, second as? any _GestureDispatchable].compactMap { $0 }
+    }
     var _wireGestureKind: String {
         (first as? any _GestureDispatchable)?._wireGestureKind ?? "drag"
     }
 
-    func _dispatchGestureEvent(_ event: GestureEvent) {
-        (first as? any _GestureDispatchable)?._dispatchGestureEvent(event)
-        (second as? any _GestureDispatchable)?._dispatchGestureEvent(event)
+    func _dispatchGestureEvent(_ event: GestureEvent, origin: @MainActor (CoordinateSpace) -> CGPoint) {
+        (first as? any _GestureDispatchable)?._dispatchGestureEvent(event, origin: origin)
+        (second as? any _GestureDispatchable)?._dispatchGestureEvent(event, origin: origin)
     }
 }
 
@@ -637,20 +688,44 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         let box = (gesture as? any _GestureDispatchable).map(_GestureDispatchBox.init)
+        let threshold = box?.dispatchable._threshold
         let wireKind = box?.dispatchable._wireGestureKind ?? "drag"
         var props = WidgetProperties()
         props.gestureKind = wireKind
+        if wireKind == "tap" || wireKind == "drag" { props.doubleValue = threshold }
         modifiers.applying(to: &props, environment: environment)
+        let source = node.positionSource(for: box?.dispatchable._spaces ?? [], environment: environment, props: &props)
 
         let disabled = props.isDisabled ?? false
-        let tapHandler: (@MainActor () -> Void)? = (!disabled && wireKind == "tap") ? { @MainActor in
-            box?.dispatchable._dispatchGestureEvent(GestureEvent(kind: .drag, phase: .ended))
+        let tapHandler: (@MainActor () -> Void)? = (!disabled && wireKind == "tap") ? { @MainActor [weak reconciler] in
+            let at = reconciler?.backend.eventLocation ?? .zero
+            box?.dispatchable._dispatchGestureEvent(
+                GestureEvent(kind: .drag, phase: .ended, startX: at.x, startY: at.y, x: at.x, y: at.y), origin: source.origin(in:)
+            )
         } : nil
         let longPressHandler: (@MainActor () -> Void)? = (!disabled && wireKind == "longPress") ? { @MainActor in
-            box?.dispatchable._dispatchGestureEvent(GestureEvent(kind: .drag, phase: .ended))
+            box?.dispatchable._dispatchGestureEvent(GestureEvent(kind: .drag, phase: .ended), origin: source.origin(in:))
         } : nil
-        let gestureHandler: (@MainActor (GestureEvent) -> Void)? = !disabled ? { @MainActor event in
-            box?.dispatchable._dispatchGestureEvent(event)
+        let gestureHandler: (@MainActor (GestureEvent) -> Void)? = !disabled ? { @MainActor [weak node] event in
+            guard let node, let box else { return }
+            guard event.kind == .drag else {
+                return box.dispatchable._dispatchGestureEvent(event, origin: source.origin(in:))
+            }
+            var drag = node.drag ?? DragProgress(
+                origins: Dictionary(box.dispatchable._spaces.map { ($0, source.origin(in: $0)) }, uniquingKeysWith: { a, _ in a })
+            )
+            let distance = hypot(event.x - event.startX, event.y - event.startY)
+            // A quick drag may end before the host reported a movement.
+            let begins = !drag.hasBegun && event.phase != .cancelled && distance >= (threshold ?? 0)
+            if begins { drag.hasBegun = true }
+            node.drag = event.phase == .changed ? drag : nil
+            guard drag.hasBegun else { return }
+            if begins, event.phase == .ended {
+                var change = event
+                change.phase = .changed
+                box.dispatchable._dispatchGestureEvent(change) { drag.origins[$0] ?? .zero }
+            }
+            box.dispatchable._dispatchGestureEvent(event) { drag.origins[$0] ?? .zero }
         } : nil
 
         _ = reconciler.upsertWidget(

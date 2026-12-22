@@ -187,7 +187,11 @@ public final class MockBackend: DesktopBackend {
 
     // MARK: - Test Interaction Helpers
 
-    public func tap(_ handle: WidgetHandle) {
+    public private(set) var eventLocation: CGPoint?
+
+    public func tap(_ handle: WidgetHandle, at location: CGPoint? = nil) {
+        eventLocation = location
+        defer { eventLocation = nil }
         actions[handle]?()
     }
 

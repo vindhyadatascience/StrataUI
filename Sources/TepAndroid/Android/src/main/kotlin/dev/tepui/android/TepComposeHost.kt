@@ -15,6 +15,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalAutofill
 import androidx.compose.ui.platform.LocalAutofillTree
 import androidx.compose.ui.platform.LocalFocusManager
@@ -38,8 +40,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
@@ -445,6 +445,9 @@ private fun TepRenderNode(
         baseModifier = baseModifier.tepDraggableSource(payload)
     }
     if (node.acceptsDrop) {
+        val dropOrigin = remember(handle) { mutableStateOf(Offset.Zero) }
+        val dropDensity = LocalDensity.current.density
+        baseModifier = baseModifier.onGloballyPositioned { dropOrigin.value = it.positionInRoot() }
         val dropTarget = remember(handle, context) {
             object : DragAndDropTarget {
                 override fun onEntered(event: DragAndDropEvent) {
@@ -463,7 +466,12 @@ private fun TepRenderNode(
                     val items = extractDroppedItems(context, event)
                     bridge.onHoverChanged(handle, false)
                     if (items.isEmpty()) return false
-                    bridge.onDrop(handle, items)
+                    val drop = event.toAndroidDragEvent()
+                    val origin = dropOrigin.value
+                    bridge.onDropAt(
+                        handle, items,
+                        ((drop.x - origin.x) / dropDensity).toDouble(), ((drop.y - origin.y) / dropDensity).toDouble(),
+                    )
                     return true
                 }
             }
@@ -3771,6 +3779,7 @@ private fun TepGroupNode(
     } else {
         val groupDensity = LocalDensity.current.density
         var lastGroupSize by remember(handle) { mutableStateOf<Pair<Double, Double>?>(null) }
+        val tapCount = node.doubleValue.toInt().coerceAtLeast(1)
         val gestureMod = when {
             node.gestureKind == "geometry" -> modifier.onSizeChanged { intSize ->
                 val w = kotlin.math.round(intSize.width / groupDensity).toDouble()
@@ -3784,37 +3793,9 @@ private fun TepGroupNode(
             node.isDisabled -> modifier
             // Without a gesture, touches go to what is behind.
             !node.allowsHitTesting && node.gestureKind != "keyPress" -> modifier
-            node.gestureKind == "tap" -> modifier.clickable { bridge.onClick(handle) }
-            node.gestureKind == "drag" -> modifier.pointerInput(handle) {
-                var startX = 0.0
-                var startY = 0.0
-                var curX = 0.0
-                var curY = 0.0
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        startX = offset.x.toDouble()
-                        startY = offset.y.toDouble()
-                        curX = startX
-                        curY = startY
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        curX += dragAmount.x.toDouble()
-                        curY += dragAmount.y.toDouble()
-                        bridge.onDrag(handle, "changed", startX, startY, curX, curY)
-                    },
-                    onDragEnd = {
-                        bridge.onDrag(handle, "ended", startX, startY, curX, curY)
-                    },
-                )
-            }
-            node.gestureKind == "magnification" -> modifier.pointerInput(handle) {
-                var cumulativeScale = 1.0
-                detectTransformGestures { _, _, zoom, _ ->
-                    cumulativeScale *= zoom.toDouble()
-                    bridge.onMagnification(handle, "changed", cumulativeScale)
-                }
-            }
+            node.gestureKind == "tap" -> modifier.tepTap(handle, tapCount, bridge)
+            node.gestureKind == "drag" -> modifier.tepDrag(handle, node.doubleValue.toFloat(), bridge)
+            node.gestureKind == "magnification" -> modifier.tepMagnification(handle, bridge)
             node.gestureKind == "longPress" -> modifier.combinedClickable(
                 onClick = {},
                 onLongClick = { bridge.onLongPress(handle) },
@@ -3837,19 +3818,27 @@ private fun TepGroupNode(
                 }
             else -> modifier
         }
-        if (node.children.size <= 1) {
-            Box(
-                modifier = gestureMod,
-                contentAlignment = resolveFrameAlignment(
-                    node.frameHorizontalAlignment,
-                    node.frameVerticalAlignment,
-                ),
-            ) {
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
-            }
+        // A double tap inside waits for the second tap, and hands a single one to the tap around it.
+        val outerTap: ((Offset) -> Unit)? = if (node.gestureKind == "tap" && tapCount == 1 && !node.isDisabled) {
+            { at -> bridge.onClickAt(handle, (at.x / groupDensity).toDouble(), (at.y / groupDensity).toDouble()) }
         } else {
-            Column(modifier = gestureMod, verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
-                node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+            LocalTepOuterTap.current
+        }
+        CompositionLocalProvider(LocalTepOuterTap provides outerTap) {
+            if (node.children.size <= 1) {
+                Box(
+                    modifier = gestureMod,
+                    contentAlignment = resolveFrameAlignment(
+                        node.frameHorizontalAlignment,
+                        node.frameVerticalAlignment,
+                    ),
+                ) {
+                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                }
+            } else {
+                Column(modifier = gestureMod, verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
+                    node.children.forEach { child -> TepRenderNode(child, store, bridge) }
+                }
             }
         }
     }
@@ -3916,6 +3905,11 @@ private class AutoCloseDrawerBridge(
     private val delegate: TepEventBridge,
     private val onNavigate: () -> Unit,
 ) : TepEventBridge by delegate {
+    override fun onClickAt(handle: Long, xDp: Double, yDp: Double) {
+        delegate.onClickAt(handle, xDp, yDp)
+        onNavigate()
+    }
+
     override fun onClick(handle: Long) {
         delegate.onClick(handle)
         onNavigate()

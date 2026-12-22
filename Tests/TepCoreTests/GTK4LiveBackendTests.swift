@@ -2836,6 +2836,22 @@ struct GTK4LiveBackendTests {
         #expect(log.global == 70)
     }
 
+    @Test("GTK4: a double tap waits for the second press and says where it was")
+    func doubleTap() throws {
+        final class Log: @unchecked Sendable { var places: [CGPoint] = [] }
+        let log = Log()
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Text("A").onTapGesture(count: 2) { log.places.append($0) })
+        let host = try #require(reconciler.rootNode?.collectWidgetHandles().first)
+        backend.emitNativeTapGesture(for: host, press: 1, at: CGPoint(x: 3, y: 4))
+        #expect(log.places.isEmpty)
+        backend.emitNativeTapGesture(for: host, press: 2, at: CGPoint(x: 3, y: 4))
+        #expect(log.places == [CGPoint(x: 3, y: 4)])
+    }
+
     @Test("GTK4: controlSize changes the height of buttons")
     func controlSizes() throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)

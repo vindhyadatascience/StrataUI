@@ -381,6 +381,8 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
     public enum Phase: String, Equatable, Hashable, Sendable {
         case changed
         case ended
+        /// Something else took the touch, such as a scroll view: no `onEnded`.
+        case cancelled
     }
 
     public var kind: Kind
@@ -450,6 +452,8 @@ public protocol DesktopBackend: AnyObject {
     var reportsLaidOutSizes: Bool { get }
     /// Whether the host calls the `setPositionChanged` handler of widgets with `positionSources`.
     var reportsPositions: Bool { get }
+    /// Where in the widget the click, drop or hover being handled is, if the host knows.
+    var eventLocation: CGPoint? { get }
     /// Whether the host shows `lazyRows` placeholders and calls the `setRowsNeeded` handler. If
     /// not, a `List` or `LazyVStack` builds all its rows.
     var buildsRowsLazily: Bool { get }
@@ -493,6 +497,7 @@ public extension DesktopBackend {
     var largeImageData: LargeImageDataTiming { .immediately }
     var reportsLaidOutSizes: Bool { false }
     var reportsPositions: Bool { false }
+    var eventLocation: CGPoint? { nil }
     var buildsRowsLazily: Bool { false }
     func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}

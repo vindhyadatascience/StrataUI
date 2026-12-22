@@ -48,8 +48,39 @@ public final class PositionSource: Hashable, @unchecked Sendable {
         return CGPoint(x: origin.x - spaceOrigin.x, y: origin.y - spaceOrigin.y)
     }
 
+    func origin(in space: CoordinateSpace) -> CGPoint {
+        switch space {
+        case .local: return .zero
+        case .global: return origin(inSpaceNamed: nil)
+        case .named(let name): return origin(inSpaceNamed: name.description)
+        }
+    }
+
     public static func == (lhs: PositionSource, rhs: PositionSource) -> Bool { lhs === rhs }
     public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}
+
+/// A drag from touch down. The minimum distance and the coordinate space are applied here, the
+/// same for every host.
+struct DragProgress {
+    var hasBegun = false
+    /// Where the view was at the start in each space the gesture uses. The hosts add the finger's
+    /// movement to the start, so a view that moves along does not change what the gesture reads.
+    var origins: [CoordinateSpace: CGPoint] = [:]
+}
+
+extension ViewNode {
+    /// The source for a gesture's or a tap's location. Asks the host for positions if it is needed.
+    func positionSource(for spaces: [CoordinateSpace], environment: EnvironmentValues, props: inout WidgetProperties) -> PositionSource {
+        let source = positionSource ?? PositionSource()
+        positionSource = source
+        source.spaces = environment.coordinateSpaces
+        source.isBuilding = true
+        for space in spaces where space != .local { _ = source.origin(in: space) }
+        source.isBuilding = false
+        if source.isUsed { props.positionSources = (props.positionSources ?? []) + [source] }
+        return source
+    }
 }
 
 /// `.coordinateSpace(name:)`: the views inside can ask where they are in this one.

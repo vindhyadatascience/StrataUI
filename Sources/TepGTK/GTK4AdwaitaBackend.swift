@@ -1722,11 +1722,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     return 1
                 }, rawCtx)
             } else if kind == .group || kind == .tableRow {
+                let count = liveWidgets[handle]?.properties.gestureKind == "tap" ? liveWidgets[handle]?.properties.doubleValue : nil
+                tepui_widget_set_tap_count(ptr, Int32(count ?? 1))
                 tepui_connect_tap_gesture(ptr, { raw in
                     guard let raw else { return }
                     let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                     MainActor.assumeIsolated {
-                        box.backend?.handleNativeClick(box.handle)
+                        box.backend?.withEventLocation(in: box.handle) { box.backend?.handleNativeClick(box.handle) }
                     }
                 }, rawCtx)
             }
@@ -2165,6 +2167,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public var reportsPositions: Bool { isLiveDisplayActive }
+    public private(set) var eventLocation: CGPoint?
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    private func withEventLocation<T>(in handle: WidgetHandle, _ body: () -> T) -> T {
+        var x = 0.0, y = 0.0
+        if tepui_widget_get_event_point(nativePointers[handle], &x, &y) != 0 { eventLocation = CGPoint(x: x, y: y) }
+        defer { eventLocation = nil }
+        return body()
+    }
+    #endif
 
     public func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {
         positionHandlers[handle] = handler
@@ -2436,6 +2448,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if let ptr = nativePointers[handle] {
             tepui_simulate_tap_gesture(ptr)
         }
+    }
+
+    /// Emits the `press`th release in a row at a place in the widget.
+    public func emitNativeTapGesture(for handle: WidgetHandle, press: Int, at point: CGPoint) {
+        guard let ptr = nativePointers[handle] else { return }
+        tepui_simulate_tap_gesture_at(ptr, Int32(press), point.x, point.y)
     }
 
     /// Returns the number of top-level command menus mounted in the horizontal GTK4 menu bar
@@ -3317,7 +3335,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let payload = cPayload.map { String(cString: $0) } ?? ""
                 let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
                 return MainActor.assumeIsolated {
-                    box.backend?.handleNativeDropReceived(box.handle, payload: payload) == true ? 1 : 0
+                    box.backend?.withEventLocation(in: box.handle) {
+                        box.backend?.handleNativeDropReceived(box.handle, payload: payload)
+                    } == true ? 1 : 0
                 }
             },
             { raw, hovering in

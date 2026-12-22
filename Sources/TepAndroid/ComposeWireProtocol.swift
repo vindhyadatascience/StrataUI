@@ -620,6 +620,8 @@ public extension ComposeBackend {
 
     private func applyInboundEvent(_ event: WireInboundEvent) {
         let handle = WidgetHandle(rawValue: event.handle)
+        if let x = event.x, let y = event.y { eventLocation = CGPoint(x: x, y: y) }
+        defer { eventLocation = nil }
         switch event.type {
         case .click:
             dispatchClick(handle: handle)
@@ -661,7 +663,7 @@ public extension ComposeBackend {
                 )
             }
         case .drag:
-            let phase: GestureEvent.Phase = event.textValue == "ended" ? .ended : .changed
+            let phase: GestureEvent.Phase = event.textValue.flatMap(GestureEvent.Phase.init(rawValue:)) ?? .changed
             dispatchGestureEvent(
                 handle: handle,
                 event: GestureEvent(
@@ -674,7 +676,7 @@ public extension ComposeBackend {
                 )
             )
         case .magnification:
-            let phase: GestureEvent.Phase = event.textValue == "ended" ? .ended : .changed
+            let phase: GestureEvent.Phase = event.textValue.flatMap(GestureEvent.Phase.init(rawValue:)) ?? .changed
             dispatchGestureEvent(
                 handle: handle,
                 event: GestureEvent(

@@ -15,7 +15,10 @@ interface TepEventBridge {
     fun onDoubleChanged(handle: Long, value: Double)
     fun onSelectionChanged(handle: Long, index: Int)
     fun onFocusChanged(handle: Long, isFocused: Boolean)
+    /** A click at a place in the widget, in dp. */
+    fun onClickAt(handle: Long, xDp: Double, yDp: Double) = onClick(handle)
     fun onDrop(handle: Long, items: List<String>) {}
+    fun onDropAt(handle: Long, items: List<String>, xDp: Double, yDp: Double) = onDrop(handle, items)
     fun onHoverChanged(handle: Long, isHovering: Boolean) {}
     fun onLongPress(handle: Long) {}
     fun onKeyPress(handle: Long, key: String, modifiers: Int = 0) {}
@@ -284,6 +287,15 @@ class TepJniBridge(
 
     override fun onFocusChanged(handle: Long, isFocused: Boolean) {
         sendEvent(JSONObject().put("type", "focusChanged").put("handle", handle).put("boolValue", isFocused))
+    }
+
+    override fun onClickAt(handle: Long, xDp: Double, yDp: Double) {
+        sendEvent(JSONObject().put("type", "click").put("handle", handle).put("x", xDp).put("y", yDp))
+    }
+
+    override fun onDropAt(handle: Long, items: List<String>, xDp: Double, yDp: Double) {
+        val event = JSONObject().put("type", "drop").put("handle", handle).put("textValues", JSONArray(items))
+        sendEvent(event.put("x", xDp).put("y", yDp))
     }
 
     override fun onDrop(handle: Long, items: List<String>) {

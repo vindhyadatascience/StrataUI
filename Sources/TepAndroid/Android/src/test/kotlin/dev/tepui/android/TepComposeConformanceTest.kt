@@ -1,5 +1,6 @@
 package dev.tepui.android
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -15,6 +16,7 @@ import org.robolectric.annotation.GraphicsMode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import org.junit.Assert.assertFalse
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performImeAction
@@ -116,6 +118,17 @@ class TepComposeConformanceTest {
         }
 
         val positions = mutableMapOf<Long, Pair<Double, Double>>()
+        val clickPlaces = mutableListOf<Triple<Long, Double, Double>>()
+        val drags = mutableListOf<Pair<String, List<Double>>>()
+
+        override fun onClickAt(handle: Long, xDp: Double, yDp: Double) {
+            clickPlaces += Triple(handle, xDp, yDp)
+            onClick(handle)
+        }
+
+        override fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {
+            drags += phase to listOf(startX, startY, x, y)
+        }
 
         override fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {
             positions[handle] = xDp to yDp
@@ -1849,5 +1862,91 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithTag("scroll").performTouchInput { swipeUp(startY = 350f, endY = 150f, durationMillis = 400) }
         composeRule.waitForIdle()
         assertTrue("$before ${bridge.positions}", before - bridge.positions.getValue(4).second > 100)
+    }
+
+    private fun gestureBox(kind: String, value: Int, child: String = "") = arrayOf(
+        """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+        """{ "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "$kind", "doubleValue": $value } }""",
+        """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Target", "width": 100, "height": 100 } }""",
+        """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+        """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+        """{ "op": "setRoot", "handle": 1 }""",
+    )
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-xhdpi")
+    fun tapsSayWhereTheyWereInDp() {
+        val (_, bridge) = show(*gestureBox("tap", 1))
+        composeRule.onNodeWithText("Target").performTouchInput { click(Offset(40f, 60f)) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(Triple(2L, 20.0, 30.0)), bridge.clickPlaces)
+    }
+
+    @Test
+    fun aDoubleTapNeedsTwoTaps() {
+        val (_, bridge) = show(*gestureBox("tap", 2))
+        composeRule.onNodeWithText("Target").performTouchInput { click() }
+        composeRule.mainClock.advanceTimeBy(1000)
+        composeRule.waitForIdle()
+        assertTrue("${bridge.clicks}", bridge.clicks.isEmpty())
+        composeRule.onNodeWithText("Target").performTouchInput { doubleClick() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(2L), bridge.clicks)
+    }
+
+    @Test
+    fun aSingleTapReachesTheTapAroundADoubleTap() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "group", "gestureKind": "tap", "doubleValue": 1 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "tap", "doubleValue": 2 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Target" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Target").performTouchInput { click() }
+        composeRule.mainClock.advanceTimeBy(1000)
+        composeRule.waitForIdle()
+        assertEquals(listOf(1L), bridge.clicks)
+        composeRule.onNodeWithText("Target").performTouchInput { doubleClick() }
+        composeRule.mainClock.advanceTimeBy(1000)
+        composeRule.waitForIdle()
+        assertEquals(listOf(1L, 2L), bridge.clicks)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-xhdpi")
+    fun dragsAreInDpAndZeroDistanceBeginsAtTouchDown() {
+        val (_, bridge) = show(*gestureBox("drag", 0))
+        composeRule.onNodeWithText("Target").performTouchInput { down(Offset(20f, 20f)) }
+        composeRule.waitForIdle()
+        val (phase, at) = bridge.drags.single()
+        assertEquals("changed", phase)
+        assertEquals(at.take(2), at.drop(2))
+        composeRule.onNodeWithText("Target").performTouchInput { moveTo(Offset(80f, 20f)); up() }
+        composeRule.waitForIdle()
+        assertEquals("ended" to listOf(at[0], at[1], at[0] + 30, at[1]), bridge.drags.last())
+    }
+
+    @Test
+    fun aScrollViewTakesADragThatBeganInsideIt() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "scrollView", "height": 200, "width": 200 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "vStack", "spacing": 0 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "group", "gestureKind": "drag", "doubleValue": 0 } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Target", "width": 200, "height": 900 } }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Target").performTouchInput {
+            down(Offset(50f, 150f))
+            repeat(10) { moveBy(Offset(0f, -10f)) }
+            up()
+        }
+        composeRule.waitForIdle()
+        println("drags ${bridge.drags.map { it.first }}")
+        assertEquals(1, bridge.drags.count { it.first != "changed" })
     }
 }

@@ -1175,6 +1175,31 @@ static inline void tepui_simulate_button_click(GtkWidget *button) {
     }
 }
 
+/// Where in the widget the event being handled is.
+static inline void tepui_widget_set_event_point(GtkWidget *w, double x, double y) {
+    double *point = (double *)g_malloc(2 * sizeof(double));
+    point[0] = x;
+    point[1] = y;
+    g_object_set_data_full(G_OBJECT(w), "tepui-event-point", point, g_free);
+}
+
+static inline gboolean tepui_widget_get_event_point(GtkWidget *w, double *x, double *y) {
+    double *point = w ? (double *)g_object_get_data(G_OBJECT(w), "tepui-event-point") : NULL;
+    if (!point) return FALSE;
+    *x = point[0];
+    *y = point[1];
+    return TRUE;
+}
+
+static inline void tepui_widget_set_tap_count(GtkWidget *w, int count) {
+    if (w) g_object_set_data(G_OBJECT(w), "tepui-tap-count", GINT_TO_POINTER(count));
+}
+
+static inline int tepui_widget_tap_count(GtkWidget *w) {
+    int count = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-tap-count"));
+    return count > 1 ? count : 1;
+}
+
 static inline void tepui_on_gesture_released(
     GtkGestureClick *gesture,
     int n_press,
@@ -1182,9 +1207,9 @@ static inline void tepui_on_gesture_released(
     double y,
     gpointer user_data
 ) {
-    (void)n_press;
-    (void)x;
-    (void)y;
+    GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture));
+    if (!w || n_press % tepui_widget_tap_count(w) != 0) return;
+    tepui_widget_set_event_point(w, x, y);
     tepui_void_closure *c = (tepui_void_closure *)user_data;
     if (c && c->fn) {
         g_object_ref(gesture);
@@ -1237,11 +1262,16 @@ static inline void tepui_connect_tap_gesture(GtkWidget *w, tepui_void_fn fn, voi
     g_object_set_data(G_OBJECT(w), "tepui-tap-gesture", gesture);
 }
 
+static inline void tepui_simulate_tap_gesture_at(GtkWidget *w, int press, double x, double y) {
+    GtkGesture *gesture = w ? (GtkGesture *)g_object_get_data(G_OBJECT(w), "tepui-tap-gesture") : NULL;
+    if (gesture) g_signal_emit_by_name(G_OBJECT(gesture), "released", press, x, y);
+}
+
 static inline void tepui_simulate_tap_gesture(GtkWidget *w) {
     if (!w) return;
     GtkGesture *gesture = (GtkGesture *)g_object_get_data(G_OBJECT(w), "tepui-tap-gesture");
     if (gesture) {
-        g_signal_emit_by_name(G_OBJECT(gesture), "released", 1, 0.0, 0.0);
+        g_signal_emit_by_name(G_OBJECT(gesture), "released", tepui_widget_tap_count(w), 0.0, 0.0);
     }
 }
 
@@ -3224,14 +3254,35 @@ typedef struct {
     void *ctx;
     double startX;
     double startY;
+    graphene_point_t rootStart;
 } tepui_drag_closure;
 
+/// How far the pointer moved in the window. The gesture's own offset is relative to the widget,
+/// which may move along with the pointer.
+static inline void tepui_drag_offset(GtkGestureDrag *g, tepui_drag_closure *c, double *x, double *y) {
+    GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(g));
+    GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+    graphene_point_t at;
+    if (!root || !gtk_widget_compute_point(w, GTK_WIDGET(root),
+            &GRAPHENE_POINT_INIT((float)(c->startX + *x), (float)(c->startY + *y)), &at)) return;
+    *x = at.x - c->rootStart.x;
+    *y = at.y - c->rootStart.y;
+}
+
 static inline void tepui_on_drag_begin(GtkGestureDrag *g, double start_x, double start_y, gpointer user_data) {
-    (void)g;
     tepui_drag_closure *c = (tepui_drag_closure *)user_data;
     if (c) {
         c->startX = start_x;
         c->startY = start_y;
+        c->rootStart = GRAPHENE_POINT_INIT((float)start_x, (float)start_y);
+        GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(g));
+        GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+        if (root) (void)!gtk_widget_compute_point(w, GTK_WIDGET(root), &c->rootStart, &c->rootStart);
+        if (c->fn) {
+            g_object_ref(g);
+            c->fn(c->ctx, 0, start_x, start_y, 0, 0);
+            g_object_unref(g);
+        }
     }
 }
 
@@ -3239,6 +3290,7 @@ static inline void tepui_on_drag_update(GtkGestureDrag *g, double offset_x, doub
     tepui_drag_closure *c = (tepui_drag_closure *)user_data;
     if (c && c->fn) {
         g_object_ref(g);
+        tepui_drag_offset(g, c, &offset_x, &offset_y);
         c->fn(c->ctx, 0, c->startX, c->startY, offset_x, offset_y);
         g_object_unref(g);
     }
@@ -3248,6 +3300,7 @@ static inline void tepui_on_drag_end(GtkGestureDrag *g, double offset_x, double 
     tepui_drag_closure *c = (tepui_drag_closure *)user_data;
     if (c && c->fn) {
         g_object_ref(g);
+        tepui_drag_offset(g, c, &offset_x, &offset_y);
         c->fn(c->ctx, 1, c->startX, c->startY, offset_x, offset_y);
         g_object_unref(g);
     }
@@ -3537,7 +3590,8 @@ static inline void tepui_on_drop_leave(GtkDropTarget *t, gpointer user_data) {
 }
 
 static inline gboolean tepui_on_drop_received(GtkDropTarget *t, const GValue *value, double x, double y, gpointer user_data) {
-    (void)t; (void)x; (void)y;
+    GtkWidget *w = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(t));
+    if (w) tepui_widget_set_event_point(w, x, y);
     tepui_drop_closure *c = (tepui_drop_closure *)user_data;
     if (c && c->hover_fn) c->hover_fn(c->ctx, FALSE);
     if (c && c->drop_fn && value && G_VALUE_HOLDS_STRING(value)) {
