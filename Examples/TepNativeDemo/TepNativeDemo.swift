@@ -1288,6 +1288,20 @@ public struct TepStylesDemoView: View {
                     TextField("Rounded field", text: $rounded)
                         .textFieldStyle(.roundedBorder)
                 }
+                HStack(spacing: 12) {
+                    Button {} label: { Image(systemName: "magnifyingglass") }
+                        .accessibilityLabel("Icon only")
+                    Button {} label: { Text("Small").font(.caption) }
+                        .accessibilityLabel("Small text")
+                    Button("Text") {}
+                        .accessibilityLabel("Text")
+                    Button {} label: { Image(systemName: "magnifyingglass") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Plain icon")
+                    Button {} label: { Text("Low").font(.caption) }
+                        .frame(height: 24)
+                        .accessibilityLabel("Low")
+                }
                 List {
                     Text("Inbox").badge(3)
                     Text("Drafts")

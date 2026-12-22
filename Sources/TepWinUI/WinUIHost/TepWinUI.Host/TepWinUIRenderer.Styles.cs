@@ -103,6 +103,14 @@ public sealed partial class TepWinUIRenderer
     };
 
     /// <summary>
+    /// The height a bordered button has with one line of text. A button with only an icon or
+    /// smaller text would be a little lower, and sit unevenly beside a text box or another button.
+    /// Null for a plain button, and for one whose frame asks for less.
+    /// </summary>
+    private static double? StandardButtonHeight(TepWinUIWidgetNode node, FrameworkElement element) =>
+        element is Button or DropDownButton && node.FluentButtonStyle != PlainButtonStyleKey && node.Height is not < 32 && node.MaxHeight is not < 32 ? 32 : null;
+
+    /// <summary>
     /// .buttonStyle(.plain) / .borderless: just the label, no Fluent background or border
     /// (lightweight styling resources, set before the template applies), and no padding so the
     /// label's own frame sets the size. Other styles keep the Fluent button.
@@ -119,14 +127,12 @@ public sealed partial class TepWinUIRenderer
             button.BorderThickness = new Thickness(0);
             button.Padding = new Thickness(0);
             button.MinWidth = 0;
-            button.MinHeight = 0;
         }
         else
         {
             button.ClearValue(Control.BorderThicknessProperty);
             button.ClearValue(Control.PaddingProperty);
             button.ClearValue(FrameworkElement.MinWidthProperty);
-            button.ClearValue(FrameworkElement.MinHeightProperty);
         }
     }
 

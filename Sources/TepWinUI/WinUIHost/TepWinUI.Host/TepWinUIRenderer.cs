@@ -1343,7 +1343,7 @@ public sealed partial class TepWinUIRenderer
                 SetOptional(fe, FrameworkElement.HeightProperty, height);
                 SetOptional(fe, FrameworkElement.MinWidthProperty, node.MinWidth);
                 SetOptional(fe, FrameworkElement.MaxWidthProperty, node.MaxWidth);
-                SetOptional(fe, FrameworkElement.MinHeightProperty, node.MinHeight);
+                SetOptional(fe, FrameworkElement.MinHeightProperty, node.MinHeight ?? StandardButtonHeight(node, fe));
                 SetOptional(fe, FrameworkElement.MaxHeightProperty, node.MaxHeight);
                 // A node's own HorizontalAlignment/VerticalAlignment describe how a stack aligns its
                 // children (ApplyChildAlignment), never the node itself. frame(max…: .infinity) also
@@ -1598,8 +1598,8 @@ public sealed partial class TepWinUIRenderer
                 case FontIcon icon:
                     SetSymbol(icon, node.FluentIcon, node.FluentGlyph);
                     // Image(systemName:).font(...) sizes the symbol like text, as in SwiftUI.
-                    if (node.FontSize is double symbolSize) icon.FontSize = symbolSize;
-                    else icon.ClearValue(FontIcon.FontSizeProperty);
+                    // With no font it goes with body text: 16, Fluent's icon size beside 14-point text.
+                    icon.FontSize = node.FontSize ?? 16;
                     if (BrushFrom(node.ForegroundHex) is { } tint) icon.Foreground = tint;
                     else icon.ClearValue(IconElement.ForegroundProperty); // a button's or row's own
                     break;

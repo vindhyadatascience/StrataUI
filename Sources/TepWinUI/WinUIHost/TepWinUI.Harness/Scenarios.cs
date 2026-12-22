@@ -1129,6 +1129,19 @@ public static class Scenarios
 
     private static async Task CheckStylesAsync(HarnessContext ctx)
     {
+        // styles.button-height: bordered buttons are one height whatever is in them; plain ones hug.
+        foreach (var name in new[] { "Icon only", "Small text", "Text" })
+        {
+            var button = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == name);
+            ctx.Expect(button is not null && Math.Abs(button.ActualHeight - 32) <= 0.7, $"styles.button-height: '{name}' should be 32 high (was {button?.ActualHeight:F1})");
+        }
+        var hugging = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Plain icon");
+        ctx.Expect(hugging is { ActualHeight: > 0 and < 28 }, $"styles.button-height: a plain button should hug its icon (was {hugging?.ActualHeight:F1})");
+        var low = ctx.TepElements().OfType<Button>().FirstOrDefault(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == "Low");
+        ctx.Expect(low is not null && Math.Abs(low.ActualHeight - 24) <= 0.7, $"styles.button-height: .frame(height: 24) should win (was {low?.ActualHeight:F1})");
+
+        ctx.Expect(hugging?.Content is FontIcon { FontSize: 16 }, "symbols.size: a symbol with no font should be 16, to go with body text");
+
         // styles.picker-segmented: a SelectorBar with the options, selecting one updates the binding.
         var segmentedHost = ctx.Find<TepSelectorBar>(_ => true);
         var segmented = segmentedHost?.Bar;
