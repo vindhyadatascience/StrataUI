@@ -389,6 +389,8 @@ public protocol DesktopBackend: AnyObject {
     var backendName: String { get }
     /// When an image widget needs the encoded data of a large image.
     var largeImageData: LargeImageDataTiming { get }
+    /// Whether the host calls the `setGeometryChanged` handler with laid-out sizes.
+    var reportsLaidOutSizes: Bool { get }
 
     func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle
     func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor)
@@ -417,6 +419,7 @@ public protocol DesktopBackend: AnyObject {
 
 public extension DesktopBackend {
     var largeImageData: LargeImageDataTiming { .immediately }
+    var reportsLaidOutSizes: Bool { false }
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {}

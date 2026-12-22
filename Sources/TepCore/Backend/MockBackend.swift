@@ -41,6 +41,8 @@ public final class MockBackend: DesktopBackend {
     /// Set to `false` to explicitly test coalescing and deferred flush batching via `drainFlushes()`.
     public var autoFlush: Bool
     public var largeImageData = LargeImageDataTiming.immediately
+    /// Set to `true` in tests that play a host's size reports with `layOut(_:size:)`.
+    public var reportsLaidOutSizes = false
 
     public init(autoFlush: Bool = true) {
         self.autoFlush = autoFlush
