@@ -442,6 +442,16 @@ public struct LazyRowsSpan: Hashable, Sendable {
     public var builtCount: Int
     public var builtWidgets: Int
     public var total: Int
+
+    public init(group: UInt64, first: Int, count: Int, builtFirst: Int, builtCount: Int, builtWidgets: Int, total: Int) {
+        self.group = group
+        self.first = first
+        self.count = count
+        self.builtFirst = builtFirst
+        self.builtCount = builtCount
+        self.builtWidgets = builtWidgets
+        self.total = total
+    }
 }
 
 @MainActor

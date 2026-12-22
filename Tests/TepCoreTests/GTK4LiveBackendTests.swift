@@ -2979,6 +2979,80 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: a long table loads its rows as it scrolls, and the arrow keys take it along")
+    func longTable() async throws {
+        struct Item: Identifiable { let id: Int; var name: String { "Row \(id)" } }
+        final class Model: ObservableObject { @Published var selected: Int? }
+        struct Screen: View {
+            @ObservedObject var model: Model
+            var windowSize = 50
+            let items = (0..<2000).map(Item.init)
+            var body: some View {
+                Table(items, selection: $model.selected, defaultWindowSize: windowSize) {
+                    TableColumn("ID") { item in Text(verbatim: "\(item.id)").frame(height: CGFloat(20 + item.id * 7 % 30)) }
+                    TableColumn("Name", value: \.name)
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let model = Model()
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Screen(model: model))
+        func all(in node: ViewNode?) -> [ViewNode] { node.map { [$0] + $0.children.flatMap { all(in: $0) } } ?? [] }
+        let table = try #require(all(in: reconciler.rootNode).first { $0.lastDescriptor?.kind == .table }?.widgetHandle)
+        func visible() -> [Int: CGFloat] {
+            all(in: reconciler.rootNode).reduce(into: [:]) { found, node in
+                guard let id = node.lastDescriptor?.properties.text.flatMap({ Int($0) }), let row = node.widgetHandle else { return }
+                let y = backend.livePick(centerOf: row, in: table).point.y
+                if (50..<400).contains(y) { found[id] = y }
+            }
+        }
+        @MainActor func settle() async {
+            for _ in 0..<10 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        await backend.withLiveTestWindow(width: 500, height: 400) {
+            await settle()
+            #expect(visible()[0] != nil && visible()[60] == nil)
+            for _ in 0..<12 {
+                let before = visible(), offset = backend.liveScrollOffset(for: table)
+                backend.scrollLive(table, to: offset + 250)
+                await settle()
+                let moved = backend.liveScrollOffset(for: table) - offset
+                for (row, y) in visible() { if let old = before[row] { #expect(abs(old - y - moved) < 1.5, "row \(row)") } }
+                #expect(visible().count >= 4)
+            }
+            #expect(visible().keys.min() ?? 0 > 50)
+            backend.scrollLive(table, to: 1e9)
+            await settle()
+            #expect(visible()[1999] != nil)
+            // Home, End and the arrows, and the end again by scrolling.
+            for (key, row) in [(0xFF50, 0), (0xFF54, 1), (0xFF57, 1999), (0xFF52, 1998)] as [(UInt32, Int)] {
+                #expect(backend.emitNativeTableKeyPress(for: table, keyval: key))
+                await settle()
+                #expect(model.selected == row)
+                #expect(visible()[row] != nil, "row \(row)")
+            }
+            #expect(backend.emitNativeTableKeyPress(for: table, keyval: 0xFF50))
+            await settle()
+            backend.scrollLive(table, to: 1e9)
+            await settle()
+            #expect(visible()[1999] != nil)
+        }
+        // A view with room for more rows than the table starts with gets them.
+        reconciler.mount(Screen(model: model, windowSize: 10))
+        await backend.withLiveTestWindow(width: 500, height: 900) {
+            await settle()
+            let shown = all(in: reconciler.rootNode).filter { $0.lastDescriptor?.kind == .tableRow }.count
+            #expect((20..<100).contains(shown), "\(shown)")
+        }
+    }
+
     @Test("Heights of rows that are not built")
     func lazyRowHeights() {
         var heights = LazyRowHeights(total: 100, width: 300, estimate: 50)

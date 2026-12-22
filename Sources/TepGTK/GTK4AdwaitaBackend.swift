@@ -793,6 +793,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var selectionSignalIDs: [WidgetHandle: gulong] = [:]
     private var geometryTickIDs: [WidgetHandle: guint] = [:]
     private var lazyGroups: [UInt64: LazyGroup] = [:]
+    private var tableBodies: [WidgetHandle: TableBody] = [:]
     private var positionTickIDs: [WidgetHandle: guint] = [:]
     private var lastDropdownOptions: [WidgetHandle: [String]] = [:]
     private var pickerKinds: [WidgetHandle: String] = [:]
@@ -912,7 +913,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 descriptor.kind == .alert || descriptor.kind == .confirmationDialog {
                 syncPresentation(for: handle)
             } else if descriptor.kind == .table {
-                layoutTable(parent: handle, parentPtr: ptr, descriptor: descriptor, rowHandles: childMap[handle] ?? [])
+                layoutTable(parent: handle, parentPtr: ptr, descriptor: descriptor, rowHandles: childMap[handle] ?? [], hasNewRows: false)
             }
             let nowOpacityHidden = (descriptor.properties.opacity ?? 1.0) <= 0.001
             if descriptor.properties.navigationTitle != oldNavTitle || oldOpacityHidden != nowOpacityHidden {
@@ -985,6 +986,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tableColumnMenuButtons.removeValue(forKey: handle)
         if let groups = tableColumnSizeGroups.removeValue(forKey: handle) {
             for sg in groups { tepui_size_group_unref(sg) }
+        }
+        if let body = tableBodies.removeValue(forKey: handle) {
+            tepui_lazy_unwatch(body.rows)
+            for widget in [body.above, body.below, body.scroller] { tepui_unref_widget(widget) }
         }
         if let spacer = tableRowTrailingSpacers.removeValue(forKey: handle) {
             tepui_unref_widget(spacer)
@@ -2173,11 +2178,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     /// How far a scroll view or list is scrolled down.
     public func liveScrollOffset(for handle: WidgetHandle) -> Double {
-        tepui_scrolled_window_get_offset(nativePointers[handle])
+        tepui_scrolled_window_get_offset(tableBodies[handle]?.scroller ?? nativePointers[handle])
     }
 
     public func scrollLive(_ handle: WidgetHandle, to offset: Double) {
-        tepui_scrolled_window_set_offset(nativePointers[handle], offset)
+        tepui_scrolled_window_set_offset(tableBodies[handle]?.scroller ?? nativePointers[handle], offset)
     }
 
     /// The size a widget has in its window.
@@ -2292,15 +2297,39 @@ public final class GTK4AdwaitaBackend: TepBackend {
         )
     }
 
-    private func slotPlace(_ handle: WidgetHandle) -> (top: Double, height: Double)? {
+    private func slotPlace(_ widget: UnsafeMutablePointer<GtkWidget>) -> (top: Double, height: Double)? {
         var top = 0.0, height = 0.0
-        return tepui_slot_get_place(nativePointers[handle], &top, &height) != 0 ? (top, height) : nil
+        return tepui_slot_get_place(widget, &top, &height) != 0 ? (top, height) : nil
     }
 
-    private func lazyViewport(_ placeholder: WidgetHandle) -> (rows: Range<Double>, width: Double)? {
+    private func slotPlace(_ handle: WidgetHandle) -> (top: Double, height: Double)? {
+        nativePointers[handle].flatMap(slotPlace)
+    }
+
+    /// What shows of the panel, or of the one that `widget` is laid out in.
+    private func lazyViewport(
+        _ widget: UnsafeMutablePointer<GtkWidget>?, isPanel: Bool = false
+    ) -> (rows: Range<Double>, width: Double)? {
         var top = 0.0, bottom = 0.0, width = 0.0
-        guard tepui_slot_get_viewport(nativePointers[placeholder], &top, &bottom, &width) != 0, bottom > top else { return nil }
+        let panel = isPanel ? widget : tepui_slot_get_panel(widget)
+        guard tepui_panel_get_viewport(panel, &top, &bottom, &width) != 0, bottom > top else { return nil }
         return (top..<bottom, width)
+    }
+
+    /// Where built widgets have to start for the topmost one in view to stay where it is; nil if
+    /// none is left. Call it before the layout.
+    private func startOfBuilt(
+        _ built: [UnsafeMutablePointer<GtkWidget>], spacing: Double, viewport: (rows: Range<Double>, width: Double)
+    ) -> Double? {
+        // Their heights depend on their styles.
+        flushSharedCSSProvider()
+        var above = 0.0
+        for widget in built {
+            let place = slotPlace(widget)
+            if let place, place.top + place.height > viewport.rows.lowerBound { return place.top - above }
+            above += (place?.height ?? tepui_slot_measure(widget, viewport.width)) + spacing
+        }
+        return nil
     }
 
     private func updatePlaceholderHeight(_ handle: WidgetHandle, _ span: LazyRowsSpan) {
@@ -2322,31 +2351,21 @@ public final class GTK4AdwaitaBackend: TepBackend {
         defer { tepui_lazy_queue(nativePointers[placeholder]) }
         guard placeholder == parts.leading ?? parts.trailing, let state = lazyGroups[group], state.isWaiting else { return }
         lazyGroups[group]?.isWaiting = false
-        guard var heights = state.heights, let viewport = lazyViewport(placeholder) else { return }
-        // Their heights depend on their styles.
-        flushSharedCSSProvider()
-        var above = 0.0
-        for widget in parts.built {
-            let place = slotPlace(widget)
-            guard let place, place.top + place.height > viewport.rows.lowerBound else {
-                above += (place?.height ?? tepui_slot_measure(nativePointers[widget], viewport.width)) + parts.spacing
-                continue
-            }
-            let room = place.top - state.top - above
-            let excess = heights.fitLeading(parts.leading == nil ? 0 : parts.span.builtFirst, to: room)
-            lazyGroups[group]?.heights = heights
-            if let leading = parts.leading, let span = liveWidgets[leading]?.properties.lazyRows {
-                updatePlaceholderHeight(leading, span)
-            }
-            // Near the top there may be too little room; then scroll by the difference.
-            if abs(excess) >= 0.5 { tepui_scroll_content_by(nativePointers[placeholder], -excess) }
-            return
+        guard var heights = state.heights, let viewport = lazyViewport(nativePointers[placeholder]),
+              let top = startOfBuilt(parts.built.compactMap { nativePointers[$0] }, spacing: parts.spacing, viewport: viewport)
+        else { return }
+        let excess = heights.fitLeading(parts.leading == nil ? 0 : parts.span.builtFirst, to: top - state.top)
+        lazyGroups[group]?.heights = heights
+        if let leading = parts.leading, let span = liveWidgets[leading]?.properties.lazyRows {
+            updatePlaceholderHeight(leading, span)
         }
+        // Near the top there may be too little room; then scroll by the difference.
+        if abs(excess) >= 0.5 { tepui_scroll_content_by(nativePointers[placeholder], -excess) }
     }
 
     /// After a layout: remembers the rows' heights, and asks for others if the viewport needs them.
     private func requestRows(for placeholder: WidgetHandle) {
-        guard let parts = lazyParts(around: placeholder), let viewport = lazyViewport(placeholder),
+        guard let parts = lazyParts(around: placeholder), let viewport = lazyViewport(nativePointers[placeholder]),
               let first = parts.built.first.flatMap(slotPlace), let last = parts.built.last.flatMap(slotPlace) else { return }
         let span = parts.span
         let bottom = last.top + last.height + parts.spacing
@@ -3313,6 +3332,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
             let newStart = min(max(0, nextIdx - windowSize / 2), max(0, total - windowSize))
             textHandlers[handle]?("window:\(newStart)")
         }
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        tableBodies[handle]?.target = nextIdx
+        showTableTarget(of: handle)
+        #endif
         textHandlers[handle]?("select:\(nextIdx)")
         return true
     }
@@ -3788,7 +3811,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         parent: WidgetHandle,
         parentPtr: UnsafeMutablePointer<GtkWidget>,
         descriptor: WidgetDescriptor,
-        rowHandles: [WidgetHandle]
+        rowHandles: [WidgetHandle],
+        hasNewRows: Bool = true
     ) {
         let props = descriptor.properties
         let specs = GTK4StyleRenderer.tableColumnLayout(for: props)
@@ -3910,6 +3934,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tableItems.append(sep)
             }
         }
+        var rowItems: [UnsafeMutablePointer<GtkWidget>] = []
         for rowHandle in rowHandles {
             let rowCells = childMap[rowHandle] ?? []
             var rowWidgets: [UnsafeMutablePointer<GtkWidget>?] = []
@@ -3953,12 +3978,134 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 rowWidgets.withUnsafeBufferPointer { buf in
                     tepui_box_clear_and_append(rowPtr, buf.baseAddress, Int32(buf.count))
                 }
-                tableItems.append(rowPtr)
+                rowItems.append(rowPtr)
             }
+        }
+        if let scroller = layoutTableRows(rowItems, of: parent, properties: props, hasNewRows: hasNewRows) {
+            tableItems.append(scroller)
         }
         tableItems.withUnsafeBufferPointer { buf in
             tepui_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
         }
+    }
+
+    /// The part of a table that scrolls: the rows that are built, between two spacers for the others.
+    private struct TableBody {
+        var scroller: UnsafeMutablePointer<GtkWidget>
+        var rows: UnsafeMutablePointer<GtkWidget>
+        var above: UnsafeMutablePointer<GtkWidget>
+        var below: UnsafeMutablePointer<GtkWidget>
+        var built: [UnsafeMutablePointer<GtkWidget>] = []
+        /// Which rows those are.
+        var range = 0..<0
+        var heights: LazyRowHeights?
+        /// The first row and the number of rows asked for last.
+        var requested: Range<Int>?
+        /// A row to scroll to when it is built.
+        var target: Int?
+    }
+
+    private func newTableBody(for table: WidgetHandle) -> TableBody? {
+        var rows: UnsafeMutablePointer<GtkWidget>?
+        guard let scroller = tepui_ref_sink_widget(tepui_table_body_new(Int32(liveWidgets[table]?.properties.spacing ?? 8), &rows)), let rows,
+              let above = tepui_ref_sink_widget(gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)),
+              let below = tepui_ref_sink_widget(gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)),
+              let context = callbackContexts[table] else { return nil }
+        tepui_lazy_watch_start(rows, { raw in
+            guard let raw else { return }
+            let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+            MainActor.assumeIsolated { box.backend?.requestTableRows(for: box.handle) }
+        }, Unmanaged.passUnretained(context).toOpaque())
+        return TableBody(scroller: scroller, rows: rows, above: above, below: below)
+    }
+
+    private func layoutTableRows(
+        _ built: [UnsafeMutablePointer<GtkWidget>],
+        of table: WidgetHandle,
+        properties: WidgetProperties,
+        hasNewRows: Bool
+    ) -> UnsafeMutablePointer<GtkWidget>? {
+        guard var body = tableBodies[table] ?? newTableBody(for: table) else { return nil }
+        let start = properties.visibleRowStart ?? 0
+        let total = max(properties.totalRowCount ?? 0, start + built.count)
+        let spacing = tepui_slot_get_spacing(built.first ?? body.above)
+        let hasMoved = hasNewRows && body.range.lowerBound != start && body.requested?.lowerBound == start
+        if hasNewRows {
+            body.range = start..<(start + built.count)
+            // The keyboard moved it: the last request no longer stands.
+            if body.requested?.lowerBound != start { body.requested = nil }
+        }
+        body.built = built
+        body.heights?.total = total
+
+        let items: [UnsafeMutablePointer<GtkWidget>?] = [body.above] + built + [body.below]
+        items.withUnsafeBufferPointer { tepui_box_clear_and_append(body.rows, $0.baseAddress, Int32($0.count)) }
+        var excess = 0.0
+        if hasMoved, var heights = body.heights, let viewport = lazyViewport(body.rows, isPanel: true),
+           let top = startOfBuilt(built, spacing: spacing, viewport: viewport) {
+            excess = heights.fitLeading(start, to: top)
+            body.heights = heights
+        }
+        tableBodies[table] = body
+        sizeTableSpacers(of: table, total: total, spacing: spacing)
+        tepui_table_body_fit(body.scroller, built.count >= total ? 1 : 0)
+        if abs(excess) >= 0.5 { tepui_scroll_content_by(body.rows, -excess) }
+        showTableTarget(of: table)
+        tepui_lazy_queue(body.rows)
+        return body.scroller
+    }
+
+    private func sizeTableSpacers(of table: WidgetHandle, total: Int, spacing: Double) {
+        guard let body = tableBodies[table] else { return }
+        let unmeasuredRowHeight = 32.0
+        for (spacer, rows) in [(body.above, 0..<body.range.lowerBound), (body.below, body.range.upperBound..<max(total, body.range.upperBound))] {
+            let height = body.heights?.sum(rows) ?? Double(rows.count) * unmeasuredRowHeight
+            tepui_widget_set_visible(spacer, rows.isEmpty ? 0 : 1)
+            tepui_lazy_placeholder_set_height(spacer, max(0, height - spacing))
+        }
+    }
+
+    /// Scrolls to the row the arrow keys moved to, once it is there.
+    private func showTableTarget(of table: WidgetHandle) {
+        guard let body = tableBodies[table], let target = body.target, body.range.contains(target),
+              body.built.indices.contains(target - body.range.lowerBound) else { return }
+        tableBodies[table]?.target = nil
+        tepui_scroll_into_view(body.built[target - body.range.lowerBound], 0, 0, 0)
+    }
+
+    /// After a layout: remembers the rows' heights, and asks for others if the viewport needs them.
+    private func requestTableRows(for table: WidgetHandle) {
+        guard var body = tableBodies[table], let total = liveWidgets[table]?.properties.totalRowCount else { return }
+        tepui_table_body_fit(body.scroller, body.built.count >= total ? 1 : 0)
+        guard body.built.count < total, let viewport = lazyViewport(body.rows, isPanel: true),
+              let first = body.built.first.flatMap(slotPlace), let last = body.built.last.flatMap(slotPlace) else { return }
+        let spacing = tepui_slot_get_spacing(body.built[0])
+        let bottom = last.top + last.height + spacing
+        guard bottom > first.top else { return }
+        let isNew = body.heights.map { abs($0.width - viewport.width) > 1 } ?? true
+        var heights = body.heights.flatMap { isNew ? nil : $0 }
+            ?? LazyRowHeights(total: total, width: viewport.width, estimate: (bottom - first.top) / Double(body.built.count))
+        heights.total = total
+        let tops = body.built.map { slotPlace($0)?.top ?? 0 } + [bottom]
+        for row in body.built.indices { heights[body.range.lowerBound + row] = tops[row + 1] - tops[row] }
+        body.heights = heights
+        tableBodies[table] = body
+        if isNew { sizeTableSpacers(of: table, total: total, spacing: spacing) }
+
+        let span = LazyRowsSpan(
+            group: 0, first: 0, count: body.range.lowerBound, builtFirst: body.range.lowerBound,
+            builtCount: body.built.count, builtWidgets: body.built.count, total: total
+        )
+        let geometry = LazyRowsGeometry(hiddenTop: 0, builtTop: first.top, builtBottom: bottom, heights: heights)
+        guard geometry.neededRows(in: viewport.rows, span) != nil,
+              let visible = geometry.visibleRows(in: viewport.rows, span) else { return }
+        // With the rows in view in the middle. A tall table needs more rows than it starts with.
+        let size = min(total, max(body.built.count, visible.count * 5 / 2))
+        let start = min(max(0, visible.lowerBound - (size - visible.count) / 2), total - size)
+        let wanted = start..<(start + size)
+        guard wanted != body.range, wanted != body.requested else { return }
+        tableBodies[table]?.requested = wanted
+        textHandlers[table]?("window:\(start)+\(size)")
     }
     private func handleNativePresentationClosed(_ handle: WidgetHandle) {
         guard !programmaticallyClosingPresentations.contains(handle) else { return }

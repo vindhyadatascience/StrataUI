@@ -5866,10 +5866,13 @@ static inline double tepui_slot_get_spacing(GtkWidget *w) {
     return panel && GTK_IS_BOX(panel) ? gtk_box_get_spacing(GTK_BOX(panel)) : 0;
 }
 
-/// The part of the slot's panel that shows, in the panel's coordinates, and the panel's width.
-static inline gboolean tepui_slot_get_viewport(GtkWidget *w, double *top, double *bottom, double *width) {
+static inline GtkWidget *tepui_slot_get_panel(GtkWidget *w) {
     GtkWidget *slot = tepui_slot(w);
-    GtkWidget *panel = slot ? gtk_widget_get_parent(slot) : NULL;
+    return slot ? gtk_widget_get_parent(slot) : NULL;
+}
+
+/// The part of the panel that shows, in its coordinates, and its width.
+static inline gboolean tepui_panel_get_viewport(GtkWidget *panel, double *top, double *bottom, double *width) {
     if (!panel || !gtk_widget_get_mapped(panel)) return FALSE;
     *top = 0;
     *bottom = gtk_widget_get_height(panel);
@@ -5984,6 +5987,35 @@ static inline void tepui_lazy_watch_start(GtkWidget *w, tepui_void_fn fn, void *
     g_signal_connect(w, "map", G_CALLBACK(tepui_on_lazy_map), watch);
     g_signal_connect(w, "unmap", G_CALLBACK(tepui_on_lazy_unmap), watch);
     if (gtk_widget_get_mapped(w)) tepui_on_lazy_map(w, watch);
+}
+
+// 19. The scrolling part of a table
+
+static inline GtkWidget *tepui_table_body_new(int spacing, GtkWidget **out_rows) {
+    GtkWidget *scroller = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_vexpand(scroller, TRUE);
+    gtk_widget_set_hexpand(scroller, TRUE);
+    GtkWidget *rows = gtk_box_new(GTK_ORIENTATION_VERTICAL, spacing);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), rows);
+    *out_rows = rows;
+    return scroller;
+}
+
+/// A table in a scrolling view has no height to fill: it is as tall as its rows or, if it builds
+/// them as it scrolls, a page of them. Elsewhere it takes the room there is.
+static inline void tepui_table_body_fit(GtkWidget *scroller, gboolean builds_all) {
+    GtkWidget *parent = gtk_widget_get_parent(scroller);
+    GtkWidget *outer = parent ? gtk_widget_get_ancestor(parent, GTK_TYPE_SCROLLED_WINDOW) : NULL;
+    GtkPolicyType outer_policy = GTK_POLICY_NEVER;
+    if (outer) gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(outer), NULL, &outer_policy);
+    gboolean is_nested = outer_policy != GTK_POLICY_NEVER;
+    GtkPolicyType policy = is_nested && builds_all ? GTK_POLICY_NEVER : GTK_POLICY_AUTOMATIC;
+    GtkPolicyType current = GTK_POLICY_NEVER;
+    gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(scroller), NULL, &current);
+    if (current != policy) gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_NEVER, policy);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroller), builds_all);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(scroller), builds_all ? -1 : is_nested ? 400 : 120);
 }
 
 /// For tests: whether `a` comes before `b` in the widget tree.
