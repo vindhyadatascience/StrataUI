@@ -146,6 +146,10 @@ def run():
     back()
     expect("Back closes the sheet", "file from the app")
 
+    # Below the edge of a small screen.
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+    for _ in range(2):
+        shell(f"input swipe {width // 2} {height * 7 // 10} {width // 2} {height * 3 // 10} 300")
     tap("Next")
     expect("a link opens a list", "row 0")
     for _ in range(3):
