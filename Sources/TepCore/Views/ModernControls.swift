@@ -21,6 +21,7 @@ public struct DatePicker: _BuiltinView {
     public let range: ClosedRange<Date>?
     public let displayedComponents: DatePickerComponents
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         selection: Binding<Date>,
@@ -114,6 +115,7 @@ public struct ColorPicker: _BuiltinView {
     private let selection: Binding<Color>
     public let supportsOpacity: Bool
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         selection: Binding<Color>,

@@ -72,7 +72,7 @@ struct TepWinUIBridgeTests {
 
             var body: some View {
                 VStack(spacing: 10) {
-                    Text("\(clicks)|\(enabled)|\(query)|\(level)|\(queryFocused)|\(selectedRow ?? "none")")
+                    Text(verbatim: "\(clicks)|\(enabled)|\(query)|\(level)|\(queryFocused)|\(selectedRow ?? "none")")
                         .font(.title.monospaced())
                         .foregroundStyle(.blue)
                     Button("Save", systemImage: "plus") {

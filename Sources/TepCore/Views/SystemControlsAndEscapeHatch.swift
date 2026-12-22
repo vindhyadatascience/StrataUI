@@ -159,12 +159,14 @@ public struct ShareLink<LabelView: View>: _BuiltinView {
         self.customLabel = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, item: URL) where LabelView == Text {
         self.title = title
         self.itemDescription = item.absoluteString
         self.customLabel = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, item: String) where LabelView == Text {
         self.title = title
         self.itemDescription = item

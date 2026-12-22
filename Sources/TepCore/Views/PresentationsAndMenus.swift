@@ -538,6 +538,7 @@ public extension View {
         )
     }
 
+    @_disfavoredOverload
     func alert(
         _ title: String,
         isPresented: Binding<Bool>,
@@ -553,6 +554,7 @@ public extension View {
         )
     }
 
+    @_disfavoredOverload
     func alert<Actions: View>(
         _ title: String,
         isPresented: Binding<Bool>,
@@ -568,6 +570,7 @@ public extension View {
         )
     }
 
+    @_disfavoredOverload
     func alert<Actions: View, Message: View>(
         _ title: String,
         isPresented: Binding<Bool>,
@@ -584,6 +587,7 @@ public extension View {
         )
     }
 
+    @_disfavoredOverload
     func alert<Actions: View, T>(
         _ title: String,
         isPresented: Binding<Bool>,
@@ -600,6 +604,7 @@ public extension View {
         )
     }
 
+    @_disfavoredOverload
     func alert<Actions: View, Message: View, T>(
         _ title: String,
         isPresented: Binding<Bool>,
@@ -661,6 +666,7 @@ public extension View {
         alert(title.content, isPresented: isPresented, presenting: data, actions: actions, message: message)
     }
 
+    @_disfavoredOverload
     func confirmationDialog<Actions: View>(
         _ title: String,
         isPresented: Binding<Bool>,
@@ -677,6 +683,7 @@ public extension View {
         )
     }
 
+    @_disfavoredOverload
     func confirmationDialog<Actions: View, Message: View>(
         _ title: String,
         isPresented: Binding<Bool>,
@@ -694,6 +701,7 @@ public extension View {
         )
     }
 
+    @_disfavoredOverload
     func confirmationDialog<Actions: View, T>(
         _ title: String,
         isPresented: Binding<Bool>,
@@ -711,6 +719,7 @@ public extension View {
         )
     }
 
+    @_disfavoredOverload
     func confirmationDialog<Actions: View, Message: View, T>(
         _ title: String,
         isPresented: Binding<Bool>,

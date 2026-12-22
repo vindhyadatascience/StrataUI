@@ -14,71 +14,6 @@ import Foundation
 // - Classic SwiftUI view modifier aliases: `.edgesIgnoringSafeArea(_:)`, `.colorScheme(_:)`,
 //   1-argument `.animation(_:)`, and `.accessibility(identifier:/label:/hint:/value:/hidden:)`
 
-// MARK: - Non-Apple String(localized:) Polyfill
-
-#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
-public extension String {
-    struct LocalizationValue: ExpressibleByStringLiteral, ExpressibleByStringInterpolation, Equatable, Hashable, Sendable {
-        public let key: String
-
-        nonisolated public init(_ key: String) {
-            self.key = key
-        }
-
-        nonisolated public init(stringLiteral value: String) {
-            self.key = value
-        }
-
-        public struct StringInterpolation: StringInterpolationProtocol {
-            fileprivate var storage = ""
-
-            nonisolated public init(literalCapacity: Int, interpolationCount: Int) {
-                storage.reserveCapacity(literalCapacity + interpolationCount * 8)
-            }
-
-            nonisolated public mutating func appendLiteral(_ literal: String) {
-                storage.append(literal)
-            }
-
-            nonisolated public mutating func appendInterpolation(_ value: String) {
-                storage.append(value)
-            }
-
-            nonisolated public mutating func appendInterpolation<T>(_ value: T) {
-                storage.append(String(describing: value))
-            }
-        }
-
-        nonisolated public init(stringInterpolation: StringInterpolation) {
-            self.key = stringInterpolation.storage
-        }
-    }
-
-    nonisolated init(
-        localized keyAndValue: String.LocalizationValue,
-        table: String? = nil,
-        bundle: Bundle? = nil,
-        locale: Locale = .current,
-        comment: StaticString? = nil
-    ) {
-        _ = (table, bundle, locale, comment)
-        self = keyAndValue.key
-    }
-
-    nonisolated init(
-        localized key: StaticString,
-        defaultValue: String.LocalizationValue,
-        table: String? = nil,
-        bundle: Bundle? = nil,
-        locale: Locale = .current,
-        comment: StaticString? = nil
-    ) {
-        _ = (key, table, bundle, locale, comment)
-        self = defaultValue.key
-    }
-}
-#endif
-
 // MARK: - PreferenceKey Nil Default
 
 public extension PreferenceKey where Value: ExpressibleByNilLiteral {
@@ -1057,6 +992,7 @@ public extension View {
         return self
     }
 
+    @_disfavoredOverload
     nonisolated func accessibilityCustomContent(
         _ label: String,
         _ value: String,
@@ -1111,6 +1047,7 @@ public extension View {
         return self
     }
 
+    @_disfavoredOverload
     nonisolated func accessibilityRotor<EntryModel: Identifiable>(
         _ label: String,
         entries: [EntryModel],
@@ -1120,6 +1057,7 @@ public extension View {
         return self
     }
 
+    @_disfavoredOverload
     nonisolated func accessibilityRotor<EntryModel, ID: Hashable>(
         _ label: String,
         entries: [EntryModel],
@@ -1519,12 +1457,19 @@ public struct LocalizedStringResource: ExpressibleByStringLiteral, ExpressibleBy
 
 public extension String {
     nonisolated init(localized resource: LocalizedStringResource) {
-        self = resource.defaultValue.key
+        let roots: [String]? = switch resource.bundle {
+        case .main, .forClass: nil
+        case .atURL(let url): Bundle(url: url).map(Localization.roots(of:))
+        }
+        self = Localization.string(
+            LocalizedFormat(verbatim: resource.key), default: resource.defaultValue.format, table: resource.table, roots: roots
+        )
     }
 }
 #endif
 
 public extension Text {
+    @_disfavoredOverload
     nonisolated init(_ resource: LocalizedStringResource) {
         self.init(String(localized: resource))
     }
@@ -1562,21 +1507,25 @@ public struct SharePreview<PreviewImage, PreviewIcon> {
         self.title = title.content
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: LocalizedStringResource, image: PreviewImage, icon: PreviewIcon) {
         _ = (image, icon)
         self.title = String(localized: title)
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: LocalizedStringResource, image: PreviewImage) where PreviewIcon == Never {
         _ = image
         self.title = String(localized: title)
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: LocalizedStringResource, icon: PreviewIcon) where PreviewImage == Never {
         _ = icon
         self.title = String(localized: title)
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: LocalizedStringResource) where PreviewImage == Never, PreviewIcon == Never {
         self.title = String(localized: title)
     }
@@ -2156,16 +2105,19 @@ public extension View {
 }
 
 public extension Label where Title == Text, Icon == Image {
+    @_disfavoredOverload
     nonisolated init(_ title: LocalizedStringResource, systemImage: String) {
         self.init(String(localized: title), systemImage: systemImage)
     }
 
+    @_disfavoredOverload
     nonisolated init(_ title: LocalizedStringResource, image: String) {
         self.init(title: { Text(String(localized: title)) }, icon: { Image(image) })
     }
 }
 
 public extension Picker {
+    @_disfavoredOverload
     nonisolated init(
         _ title: LocalizedStringResource,
         selection: Binding<SelectionValue>,
@@ -2176,6 +2128,7 @@ public extension Picker {
 }
 
 public extension Button where LabelView == Text {
+    @_disfavoredOverload
     nonisolated init(
         _ title: LocalizedStringResource,
         role: ButtonRole? = nil,
@@ -2186,6 +2139,7 @@ public extension Button where LabelView == Text {
 }
 
 public extension Button where LabelView == TepCore.Label<Text, Image> {
+    @_disfavoredOverload
     nonisolated init(
         _ title: LocalizedStringResource,
         systemImage: String,

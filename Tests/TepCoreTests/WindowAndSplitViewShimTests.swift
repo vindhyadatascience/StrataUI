@@ -457,7 +457,7 @@ struct WindowAndSplitViewShimTests {
             @Environment(\.clipboard) var clipboard
             var body: some View {
                 VStack {
-                    Text("\(hClass == .compact ? "compact" : "regular")-\(Int(vp.width))x\(Int(vp.height))")
+                    Text(verbatim: "\(hClass == .compact ? "compact" : "regular")-\(Int(vp.width))x\(Int(vp.height))")
                     Button("Go") { openURL(URL(string: "https://example.com")!) }
                     Button("Copy") { clipboard.setString("copied-on-winui") }
                 }

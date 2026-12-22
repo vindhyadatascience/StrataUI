@@ -51,7 +51,7 @@ struct DropInSwiftUIBaselineTests {
                         }
                         .buttonStyle(.borderedProminent)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
-                        Text("\(secret)|\(volume)|\(count)|\(saved)")
+                        Text(verbatim: "\(secret)|\(volume)|\(count)|\(saved)")
                     }
                 }
                 .toolbar {

@@ -86,6 +86,7 @@ public struct CommandMenu<Content: View> {
     public let title: String
     nonisolated(unsafe) public let content: Content
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title
         self.content = content()
@@ -296,6 +297,7 @@ public struct WindowGroup<Content: View>: Scene {
     public var defaultWindowWidth: Double?
     public var defaultWindowHeight: Double?
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String? = nil,
         id: String? = nil,
@@ -379,6 +381,7 @@ public struct Window<Content: View>: Scene {
     public var defaultWindowWidth: Double?
     public var defaultWindowHeight: Double?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, id: String, @ViewBuilder content: @escaping @MainActor () -> Content) {
         self.title = title
         self.id = id

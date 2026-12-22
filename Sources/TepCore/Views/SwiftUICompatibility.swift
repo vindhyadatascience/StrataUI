@@ -1510,8 +1510,7 @@ public extension Text {
         bundle: Bundle? = nil,
         comment: StaticString? = nil
     ) {
-        _ = (tableName, bundle, comment)
-        self.init(key.stringValue)
+        self.init(LocalizedText(format: key.format, table: tableName, roots: bundle.map(Localization.roots(of:))))
     }
 }
 
@@ -1705,35 +1704,6 @@ public extension Gesture {
     }
 }
 
-public struct LocalizedStringKey: Equatable, Hashable, Sendable, ExpressibleByStringLiteral, ExpressibleByStringInterpolation {
-    public let stringValue: String
-
-    nonisolated public init(_ value: String) {
-        self.stringValue = value
-    }
-
-    nonisolated public init(stringLiteral value: String) {
-        self.stringValue = value
-    }
-
-    public struct StringInterpolation: StringInterpolationProtocol {
-        var output = ""
-        nonisolated public init(literalCapacity: Int, interpolationCount: Int) {
-            output.reserveCapacity(literalCapacity)
-        }
-        public mutating func appendLiteral(_ literal: String) {
-            output.append(literal)
-        }
-        public mutating func appendInterpolation<T>(_ value: T) {
-            output.append(String(describing: value))
-        }
-    }
-
-    nonisolated public init(stringInterpolation: StringInterpolation) {
-        self.stringValue = stringInterpolation.output
-    }
-}
-
 public struct LabelStyleDescriptor: Equatable, Hashable, Sendable {
     public let name: String
     public static let automatic = LabelStyleDescriptor(name: "automatic")
@@ -1805,11 +1775,13 @@ public struct LabeledContent<LabelView: View, Content: View>: View {
     nonisolated(unsafe) public let label: LabelView
     nonisolated(unsafe) public let content: Content
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, value: String) where LabelView == Text, Content == Text {
         self.label = Text(title)
         self.content = Text(value)
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.label = Text(title)
         self.content = content()
@@ -2053,7 +2025,7 @@ public enum LayoutDirection: String, Equatable, Hashable, Sendable, CaseIterable
 }
 
 private struct LayoutDirectionEnvironmentKey: EnvironmentKey {
-    static let defaultValue: LayoutDirection = .leftToRight
+    static var defaultValue: LayoutDirection { Localization.isRightToLeft ? .rightToLeft : .leftToRight }
 }
 
 private struct IsFocusedEnvironmentKey: EnvironmentKey {
@@ -3110,6 +3082,7 @@ public extension View {
         return self
     }
 
+    @_disfavoredOverload
     func navigationBarTitle(_ title: String) -> ModifierView<Self> {
         navigationTitle(title)
     }
@@ -3118,6 +3091,7 @@ public extension View {
         navigationTitle(title.content)
     }
 
+    @_disfavoredOverload
     func navigationBarTitle(
         _ title: String,
         displayMode: NavigationBarItem.TitleDisplayMode

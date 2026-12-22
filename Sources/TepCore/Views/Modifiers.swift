@@ -380,11 +380,12 @@ public extension View {
         }
     }
 
+    @_disfavoredOverload
     nonisolated func navigationTitle(_ title: String) -> ModifierView<Self> {
         ModifierView(content: self) { $0.navigationTitle = title }
     }
 
-    func navigationTitle(_ titleKey: LocalizedStringKey) -> ModifierView<Self> {
+    nonisolated func navigationTitle(_ titleKey: LocalizedStringKey) -> ModifierView<Self> {
         navigationTitle(titleKey.stringValue)
     }
 
@@ -430,6 +431,7 @@ public extension View {
         }
     }
 
+    @_disfavoredOverload
     func accessibilityLabel(_ label: String) -> ModifierView<Self> {
         ModifierView(content: self) { $0.accessibilityLabel = label }
     }
@@ -438,6 +440,7 @@ public extension View {
         accessibilityLabel(labelKey.stringValue)
     }
 
+    @_disfavoredOverload
     nonisolated func help(_ text: String) -> ModifierView<Self> {
         ModifierView(content: self) { $0.helpText = text }
     }

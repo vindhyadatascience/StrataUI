@@ -744,6 +744,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if enableLiveDisplay {
             self.isLiveDisplayActive = tepui_gtk_init_headless_safe() != 0
             if self.isLiveDisplayActive {
+                // By the language the app is shown in, which need not be the desktop's.
+                let isRightToLeft = EnvironmentValues().layoutDirection == .rightToLeft
+                gtk_widget_set_default_direction(isRightToLeft ? GTK_TEXT_DIR_RTL : GTK_TEXT_DIR_LTR)
                 self.sharedCSSProvider = tepui_shared_css_provider_new()
                 if let provider = self.sharedCSSProvider {
                     let isDark = tepui_is_dark_mode() != 0
