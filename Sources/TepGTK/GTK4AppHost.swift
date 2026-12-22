@@ -354,6 +354,10 @@ public final class GTK4AppHost {
         }, rawBox)
 
         let exitCode = tepui_adw_app_run(app)
+        TepPlatformWindowBridge.shared.onTitleChanged = nil
+        TepPlatformWindowBridge.shared.onFrameChanged = nil
+        TepPlatformWindowBridge.shared.onCloseRequested = nil
+        TepPlatformWindowBridge.shared.onToggleFullScreenRequested = nil
         TepPlatformWindowManager.shared.reset()
         TepPlatformWindowBridge.shared.reset()
         for session in auxiliaryWindows.sessions.values {

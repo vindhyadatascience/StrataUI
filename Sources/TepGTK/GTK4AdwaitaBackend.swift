@@ -616,6 +616,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-table-row { padding: 6px 12px; border-radius: 6px; }
     .tepui-table-row.accent { background-color: alpha(@accent_bg_color, 0.14); }
     .tepui-text-editor { border-radius: 8px; }
+    button.tepui-btn-plain { padding: 0; min-width: 0; min-height: 0; }
     """
 
     /// Generates GTK4 / libadwaita accent CSS overrides from an Xcode `AccentColor.colorset`.
@@ -1408,8 +1409,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             if descriptor.properties.columnVisibility == "detailOnly" && children.count == 1 {
                 let detail = childPtrs[0]
-                let detailTitle = resolvedNavigationTitle(for: children[0]) ?? "Detail"
-                tepui_split_view_set_panes(parentPtr, nil, "Sidebar", detail, detailTitle)
+                let detailTitle = resolvedNavigationTitle(for: children[0]) ?? ""
+                tepui_split_view_set_panes(parentPtr, nil, "", detail, detailTitle)
                 tepui_split_view_set_collapsed(parentPtr, 1, 1)
                 let nestedHandled = configureSplitPaneNestedNavStackChrome(under: children[0], showStart: true, showEnd: true)
                 if nestedHandled, let contentHB = tepui_split_view_get_content_header_bar(parentPtr) {
@@ -1433,8 +1434,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_paned_configure_middle_column(middlePaned, Int32(contentW.rounded()))
                     return middlePaned
                 }()
-                let sidebarTitle = resolvedNavigationTitle(for: children[0]) ?? "Sidebar"
-                let detailTitle = resolvedNavigationTitle(for: children[2]) ?? resolvedNavigationTitle(for: children[1]) ?? "Detail"
+                let sidebarTitle = resolvedNavigationTitle(for: children[0]) ?? ""
+                let detailTitle = resolvedNavigationTitle(for: children[2]) ?? resolvedNavigationTitle(for: children[1]) ?? ""
                 tepui_split_view_set_panes(parentPtr, sidebar, sidebarTitle, contentChild, detailTitle)
                 tepui_split_view_set_collapsed(parentPtr, 0, 1)
                 _ = configureSplitPaneNestedNavStackChrome(under: children[0], showStart: true, showEnd: false)
@@ -1447,7 +1448,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let detail = childPtrs.count > 1 ? childPtrs[1] : nil
                 let sidebarTitle = children.count > 0 ? resolvedNavigationTitle(for: children[0]) : nil
                 let detailTitle = children.count > 1 ? resolvedNavigationTitle(for: children[1]) : nil
-                tepui_split_view_set_panes(parentPtr, sidebar, sidebarTitle ?? "Sidebar", detail, detailTitle ?? "Detail")
+                tepui_split_view_set_panes(parentPtr, sidebar, sidebarTitle ?? "", detail, detailTitle ?? "")
                 tepui_split_view_set_collapsed(parentPtr, 0, 1)
                 if children.count > 0 {
                     _ = configureSplitPaneNestedNavStackChrome(under: children[0], showStart: true, showEnd: false)
@@ -2855,7 +2856,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .spacer, .divider, .textField, .secureField, .textEditor, .searchBar,
              .slider, .gauge, .colorPicker, .list, .table, .tableRow, .scrollView,
              .navigationStack, .navigationSplitView, .toolbar, .tabView, .grid,
-             .lazyVGrid, .lazyHGrid, .contentUnavailable, .hStack, .vStack,
+             .lazyVGrid, .lazyHGrid, .contentUnavailable, .vStack,
              .hSplitView, .vSplitView, .form, .section, .groupBox, .disclosureGroup,
              .canvas, .sheet, .popover, .alert, .confirmationDialog, .contextMenu, .window:
             return true
@@ -2876,14 +2877,22 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if desc.properties.frame?.maxWidth == .infinity { return true }
         if desc.properties.frame?.width != nil { return false }
         switch desc.kind {
-        case .scrollView, .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView:
+        case .scrollView, .list, .table, .textEditor, .navigationSplitView, .navigationStack, .tabView,
+             .textField, .secureField, .searchBar, .slider:
             return true
+        case .hStack:
+            for child in childMap[handle] ?? [] {
+                if liveWidgets[child]?.kind == .spacer || expandsHorizontally(child, depth: depth + 1) {
+                    return true
+                }
+            }
+            return false
         case .sheet, .popover, .alert, .confirmationDialog, .contextMenu:
             if let first = childMap[handle]?.first {
                 return expandsHorizontally(first, depth: depth + 1)
             }
             return false
-        case .zStack, .group, .button, .navigationLink, .hStack, .vStack:
+        case .zStack, .group, .button, .navigationLink, .vStack:
             if desc.kind == .zStack && desc.properties.gestureKind == "geometry" {
                 return false
             }
@@ -3793,7 +3802,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let kids = childMap[ancestor] ?? []
                 let sidebarTitle = kids.count > 0 ? resolvedNavigationTitle(for: kids[0]) : nil
                 let detailTitle = kids.count > 1 ? resolvedNavigationTitle(for: kids[1]) : nil
-                tepui_split_view_update_titles(splitPtr, sidebarTitle ?? "Sidebar", detailTitle ?? "Detail")
+                tepui_split_view_update_titles(splitPtr, sidebarTitle ?? "", detailTitle ?? "")
                 break
             }
             current = parentMap[ancestor]
@@ -4329,6 +4338,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if descriptor.kind == .navigationLink || props.buttonStyleName == "plain" || props.buttonStyleName == "borderless" {
                 tepui_widget_add_css_class(ptr, "flat")
             }
+            if props.buttonStyleName == "plain" {
+                tepui_widget_add_css_class(ptr, "tepui-btn-plain")
+            } else {
+                tepui_widget_remove_css_class(ptr, "tepui-btn-plain")
+            }
             if props.isSelected == true {
                 tepui_widget_add_css_class(ptr, "accent")
             } else {
@@ -4648,6 +4662,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 let icon = Self.freedesktopIconName(for: props.systemImage ?? "")
                 tepui_image_set_icon(ptr, icon)
+                if let font = props.font, font.style == nil, font.pointSize > 16 {
+                    tepui_image_set_pixel_size(ptr, Int32(font.pointSize.rounded()))
+                } else {
+                    tepui_image_set_pixel_size(ptr, -1)
+                }
             }
         case .scrollView:
             if let axes = props.scrollAxes {
