@@ -252,6 +252,20 @@ Or, to bypass .NET entirely and build pure-Swift WinRT bindings, run [Tools/winu
 
 ### Android (Jetpack Compose Material 3)
 
+An app made with `tepui init` has a Gradle project in its `Android` folder:
+
+```bash
+tepui run --target android        # build, install and open on an attached device or emulator
+tepui package --target android    # a release APK in dist/ (--format aab for Google Play), to be signed
+```
+
+Both find the Android SDK, NDK and a JDK, pick the Swift toolchain that matches the installed Android SDK
+(on a Mac through [swiftly](https://www.swift.org/install/), as Xcode's Swift cannot use it), and set up
+Gradle. The app's resource bundles are included. The interface starts in `MainActivity`, a subclass of
+`TepActivity`; `tepui.product` in `gradle.properties` names the Swift product to build.
+
+To add TepUI to an Android app of your own instead:
+
 1. Expose a session initializer from Swift calling `TepAndroidSessionRegistry.shared.createSession { MyRootView() }` inside `TepUIThread.withUIThread { ... } ?? 0`.
 2. Cross-compile with the official Swift 6.4 Android SDK (or run [Examples/AndroidDemo/stage-swift-libs.sh](../Examples/AndroidDemo/stage-swift-libs.sh) to build and stage `libTepApp.so` + Swift runtime `.so`s):
    ```bash

@@ -288,3 +288,11 @@ jobs:
             echo "$SYMS" | grep -q " $sym$" || { echo "Missing exported Android symbol: $sym"; exit 1; }
           done
           echo "PASS: Verified ARM64 Android libTepApp.so exports all tepui_android_* C-ABI symbols."
+      - name: A new `tepui init` app packages into an APK
+        run: |
+          swift build --product tepui
+          TEPUI="$(swift build --show-bin-path)/tepui"
+          "$TEPUI" init "Starter App" --dir "$RUNNER_TEMP/StarterApp" --tepui-path "$PWD"
+          cd "$RUNNER_TEMP/StarterApp"
+          "$TEPUI" package --target android
+          unzip -l dist/*.apk | grep -q 'lib/arm64-v8a/libStarterAppBridge.so'

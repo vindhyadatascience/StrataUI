@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TepCLICore
+@testable import TepCLICore
 
 @Suite("TepCLI Core: 11-Triple Matrix, Doctor Diagnostics, SDK Installer & Cross-Build Planner")
 struct TepCLITests {
@@ -499,6 +499,69 @@ struct TepCLITests {
         // With --force it succeeds
         let forcedCode = cli.run(arguments: ["init", "WeatherDesk", "--dir", tempDir.path, "--force"])
         #expect(forcedCode == 0)
+    }
+
+    @Test("A scaffolded app has an Android project, which run and package use without being told")
+    func scaffoldedAndroidProject() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-android-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        _ = try TepScaffolder.scaffold(options: TepInitOptions(
+            appName: "Trail Log", outputDirectory: folder.path, bundleID: "com.example.trail-log.2go"
+        ))
+        let sources = folder.appendingPathComponent("Android/app/src/main")
+        let activity = try String(
+            contentsOf: sources.appendingPathComponent("kotlin/com/example/trail_log/a2go/MainActivity.kt"), encoding: .utf8
+        )
+        #expect(activity.contains("package com.example.trail_log.a2go\n"))
+        #expect(activity.contains("libraryName = \"TrailLogBridge\""))
+
+        let plan = try TepRunPlanner.plan(
+            options: TepRunOptions(targetOS: .android, packagePath: folder.path), host: TepHostPlatform(os: .macos, arch: .arm64)
+        )
+        #expect(plan.packageOptions?.product == "TrailLogBridge")
+        #expect(plan.launchCommands.last?.arguments.contains("com.example.trail_log.a2go/.MainActivity") == true)
+        #expect(plan.packagePlan?.commands.contains { $0.executable.hasSuffix("/Android/gradlew") } == true)
+
+        #expect(throws: TepPackageError.self) {
+            try TepAndroidProject.find(packagePath: folder.appendingPathComponent("Sources").path)
+        }
+        let cli = TepCLI(runner: MockRunner(outputs: [:], files: [], env: [:]))
+        #expect(cli.run(arguments: ["init", "Other", "--out", folder.path]) == 2)
+    }
+
+    @Test("The Swift toolchain for Android follows the installed SDK on a Mac with swiftly")
+    func androidToolchain() {
+        let ok = { (text: String) in TepCommandResult(exitCode: 0, stdout: text, stderr: "") }
+        let runner = MockRunner(
+            outputs: [
+                "swiftly --version": ok("1.1.0"),
+                "swift sdk list": ok("swift-6.3.2-RELEASE_android\nswift-6.4.4-RELEASE_android\nwasm\n"),
+            ],
+            files: [], env: [:]
+        )
+        let mac = TepHostPlatform(os: .macos, arch: .arm64)
+        #expect(TepAndroidProject.matchingToolchain(host: mac, runner: runner) == "6.4.4")
+        #expect(TepAndroidProject.matchingToolchain(host: TepHostPlatform(os: .linux, arch: .x86_64), runner: runner) == nil)
+        #expect(TepAndroidProject.matchingToolchain(host: mac, runner: MockRunner(outputs: [:], files: [], env: [:])) == nil)
+    }
+
+    @Test("A debug build is never packaged as a release one")
+    func builtProductConfiguration() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-built-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        func add(_ path: String) throws {
+            let url = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: url)
+        }
+        func find(_ configuration: String) -> String? {
+            TepPackager.findBuilt("libApp.so", configuration: configuration, under: root.path)
+        }
+        try add("out/Products/Debug-android-aarch64/libApp.so")
+        #expect(find("release") == nil)
+        try add("out/Products/Release-android-aarch64/libApp.so")
+        #expect(find("release")?.contains("Release-android") == true)
+        #expect(find("debug")?.contains("Debug-android") == true)
     }
 
     @Test("tepui run plans Android adb install+launch and macOS swift run")
