@@ -681,8 +681,13 @@ private fun TepRenderNode(
                 node.maxWidthDp == null
             when (node.pickerStyle) {
                 "segmented" -> {
+                    val segmentedModifier = when {
+                        isDesktopStandalone -> baseModifier.fillMaxWidth().widthIn(max = 480.dp)
+                        !LocalTepInHorizontalRow.current && node.widthDp == null -> baseModifier.fillMaxWidth()
+                        else -> baseModifier
+                    }
                     SingleChoiceSegmentedButtonRow(
-                        modifier = if (isDesktopStandalone) baseModifier.widthIn(max = 480.dp) else baseModifier,
+                        modifier = segmentedModifier,
                     ) {
                         node.options.forEachIndexed { idx, opt ->
                             SegmentedButton(
@@ -690,7 +695,14 @@ private fun TepRenderNode(
                                 enabled = !node.isDisabled,
                                 onClick = { bridge.onSelectionChanged(handle, idx) },
                                 shape = SegmentedButtonDefaults.itemShape(index = idx, count = node.options.size),
-                                label = { Text(opt) },
+                                label = {
+                                    Text(
+                                        text = opt,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                             )
                         }
                     }
