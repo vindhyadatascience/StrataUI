@@ -1,4 +1,4 @@
-// `@Model`, `@ModelActor` and `#Unique` for the SwiftData drop-in (strata-81t.7).
+// `@Model`, `@Query`, `@ModelActor` and `#Unique` for the SwiftData drop-in (strata-81t.7).
 //
 // The plugin gets declarations as source text. `SwiftSource` hides comments and string contents so
 // the member scanner below only has to balance brackets.
@@ -362,6 +362,28 @@ func expandPersistedPropertyMacro(role: String, declaration: String) -> [String]
         }
         """,
     ]
+}
+
+func expandQueryMacro(role: String, attribute: String, declaration: String) -> [String] {
+    var scanner = MemberScanner(SwiftSource(declaration))
+    guard let property = scanner.next(), property.kind == .property else { return [] }
+    let name = property.name.filter { $0 != "`" }
+    guard role == "peer" else { return ["get {\n    _\(name).wrappedValue\n}"] }
+    // The attribute alone, read as the start of a declaration.
+    var attributeScanner = MemberScanner(SwiftSource(attribute + " var _"))
+    let arguments = attributeScanner.next()?.arguments(of: "Query") ?? ""
+    var query = "Query"
+    if let type = property.type {
+        let element = if type.hasPrefix("["), type.hasSuffix("]") {
+            String(type.dropFirst().dropLast())
+        } else if type.hasPrefix("Array<"), type.hasSuffix(">") {
+            String(type.dropFirst(6).dropLast())
+        } else {
+            "_"
+        }
+        query += "<\(element), \(type)>"
+    }
+    return ["private var _\(name) = \(query)(\(arguments))"]
 }
 
 func expandModelActorMacro(role: String, attribute: String, declaration: String, extendedType: String?) -> [String] {

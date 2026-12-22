@@ -17,8 +17,9 @@ extension EnvironmentValues {
     }
 }
 
-/// Fetches models and updates the view when the result may have changed.
-@propertyWrapper
+/// Fetches models and updates the view when the result may have changed. `@Query` is a macro, as in
+/// SwiftData, that keeps one of these in `_name`: `@Query var trips: [Trip]` does not say enough for
+/// a property wrapper's types to be inferred.
 @MainActor @preconcurrency
 public struct Query<Element: PersistentModel, Result>: DynamicProperty {
     private final class Cache {
