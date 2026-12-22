@@ -673,6 +673,7 @@ winui works theme: theme.switch: the content should switch theme
 android works device: dark mode reaches the views
 [Asset Catalog (.xcassets)]
 shared works TepAssetCatalog parses Xcode AccentColor
+shared works A catalog's symbols: namespaces
 [NativeRepresentable Escape Hatch]
 shared works PasteButton, TepClipboard, Gauge
 gtk shown scenes.descriptors-and-media

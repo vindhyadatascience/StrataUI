@@ -1,6 +1,6 @@
 {
  "date": "2026-12-22",
- "commit": "bc9c328",
+ "commit": "e9c6657",
  "apps": [
   {
    "name": "ComposingCustomLayouts (Apple)",
@@ -218,8 +218,8 @@
    "found": true,
    "files": 37,
    "tried": 31,
-   "clean": 5,
-   "errors": 103,
+   "clean": 7,
+   "errors": 93,
    "absent": [
     "MapKit",
     "CoreLocation"
@@ -232,14 +232,6 @@
     [
      "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
      24
-    ],
-    [
-     "type 'LocalizedStringResource' has no member 'LandmarkCollectionData'",
-     9
-    ],
-    [
-     "type 'LocalizedStringResource' has no member 'LandmarkData'",
-     1
     ],
     [
      "function declares an opaque return type, but has no return statements in its body from which to infer an underlying type [#OpaqueTypeInference]",
@@ -292,8 +284,8 @@
    "errors": 80,
    "absent": [
     "UserNotifications",
-    "FirebaseCore",
     "FirebaseMessaging",
+    "FirebaseCore",
     "MapKit",
     "CoreLocation",
     "UIKit"
@@ -350,30 +342,14 @@
    "found": true,
    "files": 19,
    "tried": 18,
-   "clean": 13,
-   "errors": 8,
+   "clean": 17,
+   "errors": 1,
    "absent": [
     "UIKit"
    ],
    "messages": [
     [
-     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
-     3
-    ],
-    [
-     "type 'Color' has no member 'searchBox'",
-     2
-    ],
-    [
      "from a file left out",
-     1
-    ],
-    [
-     "type '(Color) -> (S) -> ModifierView<Color>' cannot conform to 'ShapeStyle' [#ProtocolTypeNonConformance]",
-     1
-    ],
-    [
-     "generic parameter 'S' could not be inferred",
      1
     ]
    ]
@@ -383,8 +359,8 @@
    "found": true,
    "files": 47,
    "tried": 26,
-   "clean": 7,
-   "errors": 132,
+   "clean": 9,
+   "errors": 130,
    "absent": [
     "FirebaseFirestore",
     "UIKit",
@@ -421,10 +397,6 @@
     ],
     [
      "instance method 'tag' requires that 'Binding<Subject>' conform to 'Hashable'",
-     2
-    ],
-    [
-     "cannot infer contextual base in reference to member 'basicGreen'",
      2
     ],
     [
