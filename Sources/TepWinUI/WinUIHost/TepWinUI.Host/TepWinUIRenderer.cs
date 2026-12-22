@@ -690,7 +690,10 @@ public sealed partial class TepWinUIRenderer
         var reported = Size.Empty;
         element.SizeChanged += (_, e) =>
         {
-            var size = new Size(Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
+            // A custom Layout gives a child the width it reported here, so a natural width rounds
+            // up: a point less and the child's text no longer fits.
+            var isNatural = element is TepIdealHeightHost && double.IsNaN(element.Width);
+            var size = new Size(isNatural ? Math.Ceiling(e.NewSize.Width) : Math.Round(e.NewSize.Width), Math.Round(e.NewSize.Height));
             if (size == reported) return;
             reported = size;
             QueueSizeReport(element, handle, size);

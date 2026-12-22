@@ -2160,6 +2160,35 @@ private struct TepCompactRowLayout: Layout {
     }
 }
 
+/// Labels of many natural widths, each placed by a custom Layout (`containers.layout-labels`).
+public struct TepLayoutLabelsDemoView: View {
+    static let words = ["Load preset", "Glycolysis", "Stemness markers", "Folate and pterines", "Neutrophil granules",
+                        "Mismatch repair", "Natural killer cells", "Pentose phosphate", "Regulatory development", "Inflammation"]
+
+    public init() {}
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Self.words, id: \.self) { word in
+                    AnyLayout(TepCompactRowLayout()) {
+                        Button {} label: { Text(word).font(.caption.bold()).lineLimit(1) }
+                        Text(word).lineLimit(1)
+                    }
+                }
+            }
+            .padding(12)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_layoutlabels_session")
+public func tepui_demo_create_winui_layoutlabels_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepLayoutLabelsDemoView() }
+    } ?? 0
+}
+
 /// Structural containers, navigation chrome, custom Layout & fullScreenCover conformance (`containers.*`).
 public struct TepContainersDemoView: View {
     @State private var showInspector = false

@@ -669,9 +669,19 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 proposedWidths[idx] = .some(nil)
             }
         }
+        var settles = true
         if proposedWidths.count == childNodes.count, proposedWidths != state.slotWidths {
             state.slotWidths = proposedWidths
             node.markDirty()
+            settles = false
+        }
+        // Until the host has measured it, a layout can only guess: its children would show for a
+        // few frames in a heap. It stays in place but unseen until then, once, for a few passes
+        // at most.
+        if !state.hasShown {
+            state.passes += 1
+            state.hasShown = !reconciler.backend.reportsLaidOutSizes || childNodes.isEmpty
+                || (state.containerWidth != nil && (settles || state.passes > 6))
         }
 
         // Apply placed offsets directly onto each child's root widget descriptor.
@@ -705,6 +715,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         containerProps.frame = containerFrame
         modifiers.applying(to: &containerProps, environment: environment)
         containerProps.frame = containerFrame
+        if !state.hasShown { containerProps.opacity = 0 }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .zStack, properties: containerProps),
@@ -768,6 +779,9 @@ final class _LayoutMeasureState {
         for (idx, natural) in natural where natural.limit == nil { self.natural[idx]?.limit = containerWidth }
     }
 
+    /// Whether the layout has been shown, which it is from its first pass with measured sizes.
+    var hasShown = false
+    var passes = 0
     var measured: [Int: Measured] = [:]
     var natural: [Int: Natural] = [:]
     /// Children whose text changed, laid out without a width until they report again.
