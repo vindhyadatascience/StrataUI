@@ -1518,6 +1518,51 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveDisclosureExpanded(for: disclosure) == true)
     }
 
+    @Test("GTK4: an image has its own size unless it is resizable, and then fills its frame")
+    func imageSizes() async throws {
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAIAAAAt2Q6oAAAAOklEQVR42u3OMQ0AAAgDsEnG/8NUcJA0qYBmM+9EWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlr6UgETG3Fk24nL+AAAAABJRU5ErkJggg==")!
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-\(UUID().uuidString).png")
+        try png.write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        struct Images: View {
+            let png: Data
+            let path: String
+            var body: some View {
+                VStack(spacing: 0) {
+                    Image(data: png)
+                    Image(filePath: path)
+                    HStack(spacing: 0) { Image(filePath: path) }
+                    Image(filePath: path).frame(width: 200, height: 50)
+                    Image(filePath: path).resizable().frame(width: 200, height: 50)
+                    Image(filePath: path).resizable().scaledToFit().frame(width: 200, height: 50)
+                    Image(filePath: path).resizable().scaledToFit().frame(height: 50)
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Images(png: png, path: file.path))
+        let kids = backend.children(of: backend.currentRoot!)
+        await backend.withLiveTestWindow(width: 500, height: 600) {
+            for _ in 0..<100 where backend.liveSize(of: kids[0]).width == 0 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            let own = CGSize(width: 60, height: 40)
+            #expect(backend.liveSize(of: kids[0]) == own)
+            #expect(backend.liveSize(of: kids[1]) == own)
+            #expect(backend.children(of: kids[2]).map { backend.liveSize(of: $0) } == [own])
+            for framed in kids[3...5] {
+                #expect(backend.liveSize(of: framed) == CGSize(width: 200, height: 50))
+            }
+            #expect(kids[3...5].map { backend.liveImageContentFit(for: $0) } == ["own", "fill", "contain"])
+            #expect(backend.liveSize(of: kids[6]) == CGSize(width: 75, height: 50))
+        }
+        withExtendedLifetime(reconciler) {}
+    }
+
     @Test("Live GTK4 shortcuts, drag/drop controllers, long-press, keyPress, and withAnimation batch CSS")
     func liveGTK4ShortcutsGesturesDragDropAndBatchAnimation() {
         struct MotionAndInputView: View {

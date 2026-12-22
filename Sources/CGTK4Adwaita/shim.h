@@ -1,6 +1,7 @@
 #ifndef TEPUI_CGTK4_ADWAITA_SHIM_H
 #define TEPUI_CGTK4_ADWAITA_SHIM_H
 
+#include <math.h>
 #include <adwaita.h>
 #include <dlfcn.h>
 #include <stdlib.h>
@@ -2975,6 +2976,57 @@ static inline gboolean tepui_picture_set_from_file_scaled(
     return is_set;
 }
 
+/// An image's own size is the least it takes up to this size. A larger one is made smaller where
+/// it doesn't fit, so that a photo doesn't keep the window from shrinking.
+#define TEPUI_IMAGE_KEEPS_SIZE_UP_TO 256
+
+/// GtkPicture asks for more height the wider the space it is offered, whatever its frame.
+static inline void tepui_picture_measure(
+    GtkWidget *pic, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *min_baseline, int *nat_baseline
+) {
+    (void)min_baseline; (void)nat_baseline;
+    *minimum = *natural = 0;
+    GdkPaintable *image = gtk_picture_get_paintable(GTK_PICTURE(pic));
+    double width = image ? gdk_paintable_get_intrinsic_width(image) : 0;
+    double height = image ? gdk_paintable_get_intrinsic_height(image) : 0;
+    if (width <= 0 || height <= 0) return;
+    gboolean horizontal = orientation == GTK_ORIENTATION_HORIZONTAL;
+    double own = horizontal ? width : height, other = horizontal ? height : width;
+    int frame_width = -1, frame_height = -1;
+    gtk_widget_get_size_request(pic, &frame_width, &frame_height);
+    if ((horizontal ? frame_width : frame_height) >= 0) return; // The frame decides.
+    int across = horizontal ? frame_height : frame_width;
+    if (across < 0) across = for_size;
+    double size = own;
+    switch (gtk_picture_get_content_fit(GTK_PICTURE(pic))) {
+        case GTK_CONTENT_FIT_FILL: break;
+        case GTK_CONTENT_FIT_SCALE_DOWN:
+            if (across >= 0 && across < other) size = own * across / other;
+            if (MAX(width, height) <= TEPUI_IMAGE_KEEPS_SIZE_UP_TO) *minimum = (int)ceil(size);
+            break;
+        default:
+            if (across >= 0) size = own * across / other;
+            break;
+    }
+    *natural = (int)ceil(size);
+}
+
+static inline GtkSizeRequestMode tepui_picture_request_mode(GtkWidget *pic) {
+    (void)pic;
+    return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+}
+
+static inline void tepui_picture_allocate(GtkWidget *pic, int width, int height, int baseline) {
+    (void)pic; (void)width; (void)height; (void)baseline;
+}
+
+static inline GtkWidget *tepui_picture_new(void) {
+    GtkWidget *pic = gtk_picture_new();
+    gtk_widget_set_layout_manager(pic, gtk_custom_layout_new(tepui_picture_request_mode, tepui_picture_measure, tepui_picture_allocate));
+    return pic;
+}
+
+/// 0 contain, 1 cover, 2 fill, 3 the image's own size, or smaller where that doesn't fit.
 static inline void tepui_picture_set_content_fit(GtkWidget *pic, int fit_code) {
     if (!pic || !GTK_IS_PICTURE(pic)) return;
     GtkContentFit fit = GTK_CONTENT_FIT_CONTAIN;
@@ -2982,8 +3034,11 @@ static inline void tepui_picture_set_content_fit(GtkWidget *pic, int fit_code) {
         fit = GTK_CONTENT_FIT_COVER;
     } else if (fit_code == 2) {
         fit = GTK_CONTENT_FIT_FILL;
+    } else if (fit_code == 3) {
+        fit = GTK_CONTENT_FIT_SCALE_DOWN;
     }
     gtk_picture_set_content_fit(GTK_PICTURE(pic), fit);
+    gtk_widget_queue_resize(pic);
 }
 
 static inline int tepui_picture_get_content_fit(GtkWidget *pic) {
@@ -2991,6 +3046,7 @@ static inline int tepui_picture_get_content_fit(GtkWidget *pic) {
     GtkContentFit fit = gtk_picture_get_content_fit(GTK_PICTURE(pic));
     if (fit == GTK_CONTENT_FIT_COVER) return 1;
     if (fit == GTK_CONTENT_FIT_FILL) return 2;
+    if (fit == GTK_CONTENT_FIT_SCALE_DOWN) return 3;
     return 0;
 }
 

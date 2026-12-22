@@ -2670,6 +2670,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case 0: return "contain"
         case 1: return "cover"
         case 2: return "fill"
+        case 3: return "own"
         default: return nil
         }
     }
@@ -4557,6 +4558,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private func resolvePictureTargetSize(for handle: WidgetHandle, props: WidgetProperties) -> (Int32, Int32) {
+        // Without `.resizable()` a frame only makes room around the image.
+        guard props.isOn == true else { return (0, 0) }
         if let w = props.frame?.width ?? props.frame?.maxWidth, w.isFinite, w > 0 {
             let h = (props.frame?.height ?? props.frame?.maxHeight).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             return (Int32(w.rounded()), Int32((h ?? 0).rounded()))
@@ -4905,7 +4908,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 usePicture = false
             }
             if usePicture {
-                return gtk_picture_new()
+                return tepui_picture_new()
             }
             let icon = Self.freedesktopIconName(for: props.systemImage ?? "")
             return gtk_image_new_from_icon_name(icon)
@@ -5391,7 +5394,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let fitCode: Int32 = switch props.imageContentMode ?? props.aspectRatioContentMode {
                 case "fill": 1
                 case "fit": 0
-                default: 0
+                default: props.isOn == true ? 2 : 3
                 }
                 tepui_picture_set_content_fit(ptr, fitCode)
                 if let rawData = props.imageData, !rawData.isEmpty {
@@ -5418,11 +5421,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
                                 _ = tepui_picture_set_from_bytes(ptr, base, gsize(rawBuf.count))
                             }
                         }
-                    }
-                    if props.isOn != true, props.frame?.width == nil, props.frame?.height == nil,
-                       let pw = props.imagePointWidth, let ph = props.imagePointHeight,
-                       pw > 0, ph > 0 {
-                        gtk_widget_set_size_request(ptr, Int32(pw.rounded()), Int32(ph.rounded()))
                     }
                 } else if case .filePath(let path) = props.imageSource {
                     let (targetW, targetH) = resolvePictureTargetSize(for: handle, props: props)
