@@ -63,6 +63,7 @@ var testDependencies: [Target.Dependency] = [
     "TepCharts",
     "TepAVKit",
     "TepPhotosUI",
+    "TepSwiftData",
     "DropInSwiftUISample",
 ]
 #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
@@ -143,7 +144,8 @@ var packageTargets: [Target] = [
         name: "TepCore",
         dependencies: tepCoreDependencies,
         path: "Sources/TepCore",
-        swiftSettings: tepCoreSwiftSettings
+        swiftSettings: tepCoreSwiftSettings,
+        linkerSettings: [.linkedLibrary("log", .when(platforms: [.android]))]
     ),
     // Tiny C shim exposing the Swift runtime's non-trapping executor-isolation query, used by
     // `TepUIThread` to reject off-thread C-ABI calls instead of crashing the host process.
@@ -230,6 +232,12 @@ var packageTargets: [Target] = [
             .target(name: "DropInSwiftUISample", condition: .when(platforms: [.android, .windows, .linux])),
         ],
         path: "Examples/TepNativeDemo"
+    ),
+    // SwiftData (`@Model`, `ModelContainer`, `@Query`) with a file store of its own.
+    .target(
+        name: "TepSwiftData",
+        dependencies: ["TepCore", "TepPreviewMacros"],
+        path: "Sources/TepSwiftData"
     ),
     .macro(
         name: "TepPreviewMacros",
@@ -328,6 +336,13 @@ if includeSwiftUIShim {
             path: "Sources/PhotosUIShim"
         )
     )
+    packageTargets.append(
+        .target(
+            name: "SwiftData",
+            dependencies: ["TepSwiftData"],
+            path: "Sources/SwiftDataShim"
+        )
+    )
 }
 
 #if os(Linux)
@@ -370,6 +385,7 @@ var packageProducts: [Product] = [
     .library(name: "TepCharts", targets: ["TepCharts"]),
     .library(name: "TepAVKit", targets: ["TepAVKit"]),
     .library(name: "TepPhotosUI", targets: ["TepPhotosUI"]),
+    .library(name: "TepSwiftData", targets: ["TepSwiftData"]),
     .library(name: "TepCore", targets: ["TepCore"]),
     .library(name: "TepAdaptive", targets: ["TepAdaptive"]),
     .library(name: "TepWinUI", targets: ["TepWinUI"]),
@@ -384,7 +400,7 @@ var packageProducts: [Product] = [
 // missing product even when its platform condition is false.
 let shimProducts = [
     "SwiftUI", "Combine", "UniformTypeIdentifiers", "OSLog", "os", "CoreGraphics",
-    "CoreTransferable", "Accessibility", "StoreKit", "Charts", "AVKit", "PhotosUI",
+    "CoreTransferable", "Accessibility", "StoreKit", "Charts", "AVKit", "PhotosUI", "SwiftData",
 ]
 if !includeSwiftUIShim {
     packageTargets.append(.target(name: "TepAppleSDKStub", path: "Sources/TepAppleSDKStub"))

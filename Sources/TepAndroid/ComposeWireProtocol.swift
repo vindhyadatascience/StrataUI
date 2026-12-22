@@ -73,6 +73,19 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let isExpanded: Bool?
     public let buttonRole: String?
     public let buttonStyle: String?
+    public let controlSize: String?
+    public let reportsPosition: Bool?
+    public let sectionHasHeaderView: Bool?
+    public let sectionHasFooterView: Bool?
+    public let submitLabel: String?
+    public let isTextSelectable: Bool?
+    public let interactiveDismissDisabled: Bool?
+    public let scrollDismissesKeyboard: String?
+    public let textContentType: String?
+    public let listRowBackground: WireRGBA?
+    public let navigationBarHidden: Bool?
+    public let sensoryFeedback: String?
+    public let minimumScaleFactor: Double?
     public let toggleStyle: String?
     public let pickerStyle: String?
     public let textFieldStyle: String?
@@ -189,6 +202,17 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let rotationDegrees: Double?
     public let scaleX: Double?
     public let scaleY: Double?
+    public let detentFractions: [Double]?
+    public let detentHeights: [Double]?
+    public let hidesSeparatorAbove: Bool?
+    public let hidesSeparatorBelow: Bool?
+    public let accessibilityTraits: [String]?
+    public let accessibilityChildren: String?
+    /// The kind of each action, or its name after "named:".
+    public let accessibilityActions: [String]?
+    public let allowsHitTesting: Bool?
+    public let isClipped: Bool?
+    public let autocorrectionDisabled: Bool?
     public let offsetX: Double?
     public let offsetY: Double?
     public let aspectRatio: Double?
@@ -209,6 +233,17 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let windowSceneID: String?
     public let matchedGeometryID: String?
 
+    /// Android has fewer kinds of vibration than SwiftUI has names.
+    private static func feedbackName(_ kind: SensoryFeedback) -> String {
+        switch kind {
+        case .success, .stop: return "confirm"
+        case .warning, .error: return "reject"
+        case .selection, .increase, .decrease, .alignment, .levelChange: return "tick"
+        case .start: return "light"
+        case .impact(let weight, _): return weight == .heavy || weight == .rigid ? "heavy" : "light"
+        }
+    }
+
     public init(descriptor: WidgetDescriptor) {
         let p = descriptor.properties
         self.kind = descriptor.kind.rawValue
@@ -227,6 +262,19 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isExpanded = p.isExpanded
         self.buttonRole = p.buttonRole
         self.buttonStyle = p.buttonStyleName
+        self.minimumScaleFactor = p.minimumScaleFactor.flatMap { $0 > 0 && $0 < 1 ? $0 : nil }
+        self.submitLabel = p.submitLabel?.rawValue
+        self.isTextSelectable = p.isTextSelectable
+        self.interactiveDismissDisabled = p.interactiveDismissDisabled
+        self.scrollDismissesKeyboard = p.scrollDismissesKeyboard?.rawValue
+        self.textContentType = p.textContentType
+        self.listRowBackground = p.listRowBackground.map(WireRGBA.init)
+        self.navigationBarHidden = p.navigationBarHidden
+        self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
+        self.sectionHasHeaderView = p.sectionHasHeaderView
+        self.sectionHasFooterView = p.sectionHasFooterView
+        self.reportsPosition = p.positionSources != nil ? true : nil
+        self.controlSize = p.controlSize?.rawValue
         self.toggleStyle = p.toggleStyleName
         self.pickerStyle = p.pickerStyleName
         self.textFieldStyle = p.textFieldStyleName
@@ -357,6 +405,19 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.rotationDegrees = p.rotationDegrees
         self.scaleX = p.scaleX
         self.scaleY = p.scaleY
+        self.detentFractions = p.presentationDetents.map { $0.compactMap(\.screenFraction).sorted() }
+        self.detentHeights = p.presentationDetents.map { $0.compactMap(\.fixedHeight).sorted() }
+        self.hidesSeparatorAbove = p.hidesSeparatorAbove
+        self.hidesSeparatorBelow = p.hidesSeparatorBelow
+        self.accessibilityTraits = p.accessibilityTraits.map { traits in
+            [("header", .isHeader), ("button", .isButton), ("image", .isImage), ("selected", .isSelected)]
+                .filter { (_, trait: AccessibilityTraits) in traits.contains(trait) }.map(\.0)
+        }
+        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named ? "named:\($0.name)" : $0.kind.rawValue }
+        self.accessibilityChildren = p.accessibilityChildren?.rawValue
+        self.allowsHitTesting = p.allowsHitTesting
+        self.isClipped = p.isClipped
+        self.autocorrectionDisabled = p.autocorrectionDisabled
         self.offsetX = p.offsetX
         self.offsetY = p.offsetY
         self.aspectRatio = p.aspectRatio
@@ -414,6 +475,11 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     public let handle: UInt64?
     public let widget: WireWidgetPayload?
     public let children: [UInt64]?
+    /// For `scrollIntoView`; absent to scroll as little as it takes.
+    public var anchorX: Double?
+    public var anchorY: Double?
+    /// For `openURL`, `copyText` and `sceneState`.
+    public var text: String?
 
     public init(mutation: ComposeMutation) {
         switch mutation {
@@ -442,6 +508,23 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.handle = handle?.rawValue
             self.widget = nil
             self.children = nil
+        case .scrollIntoView(let handle, let anchor):
+            self.op = "scrollIntoView"
+            self.handle = handle.rawValue
+            self.widget = nil
+            self.children = nil
+            self.anchorX = anchor.map { Double($0.x) }
+            self.anchorY = anchor.map { Double($0.y) }
+        case .openURL(let text), .copyText(let text), .sceneState(let text):
+            self.op = switch mutation {
+            case .openURL: "openURL"
+            case .copyText: "copyText"
+            default: "sceneState"
+            }
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = text
         }
     }
 }
@@ -475,6 +558,8 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case drag
         case magnification
         case sizeChanged
+        case positionChanged
+        case accessibilityAction
     }
 
     public let type: EventType
@@ -533,8 +618,7 @@ public extension ComposeBackend {
             mutations: drainMutationBatch().map(WireMutationOp.init),
             animationName: AnimationContext.shared.takePendingBatchAnimation()?.name
         )
-        let encoder = JSONEncoder()
-        return try encoder.encode(batch)
+        return try WireJSON.encode(batch)
     }
 
     /// Decodes one inbound JSON UI event or a JSON array of events from Kotlin Compose and
@@ -553,6 +637,8 @@ public extension ComposeBackend {
 
     private func applyInboundEvent(_ event: WireInboundEvent) {
         let handle = WidgetHandle(rawValue: event.handle)
+        if let x = event.x, let y = event.y { eventLocation = CGPoint(x: x, y: y) }
+        defer { eventLocation = nil }
         switch event.type {
         case .click:
             dispatchClick(handle: handle)
@@ -594,7 +680,7 @@ public extension ComposeBackend {
                 )
             }
         case .drag:
-            let phase: GestureEvent.Phase = event.textValue == "ended" ? .ended : .changed
+            let phase: GestureEvent.Phase = event.textValue.flatMap(GestureEvent.Phase.init(rawValue:)) ?? .changed
             dispatchGestureEvent(
                 handle: handle,
                 event: GestureEvent(
@@ -607,7 +693,7 @@ public extension ComposeBackend {
                 )
             )
         case .magnification:
-            let phase: GestureEvent.Phase = event.textValue == "ended" ? .ended : .changed
+            let phase: GestureEvent.Phase = event.textValue.flatMap(GestureEvent.Phase.init(rawValue:)) ?? .changed
             dispatchGestureEvent(
                 handle: handle,
                 event: GestureEvent(
@@ -616,6 +702,12 @@ public extension ComposeBackend {
                     scale: event.scale ?? event.doubleValue ?? 1.0
                 )
             )
+        case .accessibilityAction:
+            if let index = event.intValue {
+                dispatchAccessibilityAction(handle: handle, index: index, increments: event.boolValue ?? false)
+            }
+        case .positionChanged:
+            if let x = event.x, let y = event.y { dispatchPositionChange(handle: handle, origin: CGPoint(x: x, y: y)) }
         case .sizeChanged:
             if let width = event.doubleValue, let height = event.heightValue {
                 dispatchGeometryChange(handle: handle, size: CGSize(width: width, height: height))

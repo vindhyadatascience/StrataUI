@@ -457,7 +457,7 @@ struct WindowAndSplitViewShimTests {
             @Environment(\.clipboard) var clipboard
             var body: some View {
                 VStack {
-                    Text("\(hClass == .compact ? "compact" : "regular")-\(Int(vp.width))x\(Int(vp.height))")
+                    Text(verbatim: "\(hClass == .compact ? "compact" : "regular")-\(Int(vp.width))x\(Int(vp.height))")
                     Button("Go") { openURL(URL(string: "https://example.com")!) }
                     Button("Copy") { clipboard.setString("copied-on-winui") }
                 }
@@ -488,6 +488,17 @@ struct WindowAndSplitViewShimTests {
         let clipCmd = TepWinUISessionRegistry.shared.popWindowCommandJSON() ?? ""
         #expect(clipCmd.contains("\"action\":\"copyClipboard\""))
         #expect(clipCmd.contains("win-clip-42"))
+
+        // The UIKit and AppKit pasteboards reach the system clipboard too.
+        UIPasteboard.general.string = "from-uikit"
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("from-uikit") == true)
+        #if !(os(macOS) && !targetEnvironment(macCatalyst) && canImport(AppKit))
+        NSPasteboard.general.clearContents()
+        #expect(NSPasteboard.general.setString("from-appkit", forType: .string))
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON()?.contains("from-appkit") == true)
+        #expect(NSPasteboard.general.string(forType: .string) == "from-appkit")
+        #endif
+        #expect(TepWinUISessionRegistry.shared.popWindowCommandJSON() == nil)
     }
 
     struct NamespaceAndVisualEffectView: View {

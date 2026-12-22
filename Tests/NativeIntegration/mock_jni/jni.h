@@ -15,6 +15,7 @@ typedef int64_t jlong;
 typedef double jdouble;
 typedef uint8_t jboolean;
 typedef void *jobject;
+typedef jobject jclass;
 
 struct tepui_mock_jstring;
 typedef struct tepui_mock_jstring *jstring;

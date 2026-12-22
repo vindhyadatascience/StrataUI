@@ -6,6 +6,7 @@
 //
 // Supported macros:
 // - `#Preview` / `@Previewable`: type-checked by the compiler, expand to nothing outside Xcode.
+// - `@Model`, `@Query`, `@ModelActor`: see ModelMacros.swift.
 // - `@Entry`: attached `accessor` + `peer` macro generating `get`/`set` subscripting a synthesized
 //   `private struct __Key_<name>: EnvironmentKey` (or `TransactionKey` / `FocusedValueKey` /
 //   `ContainerValueKey` based on the enclosing extension's lexical context).
@@ -361,7 +362,24 @@ while let header = readExactly(8) {
                 expansions = []
             }
         } else {
-            expansions = []
+            let extendedType = ((req["extendedTypeSyntax"] as? [String: Any])?["source"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            switch typeName {
+            case "PersistentModelMacro":
+                expansions = expandModelMacro(role: role, declaration: declSource, extendedType: extendedType)
+            case "PersistedPropertyMacro":
+                expansions = expandPersistedPropertyMacro(role: role, declaration: declSource)
+            case "QueryMacro":
+                let attribute = (req["attributeSyntax"] as? [String: Any])?["source"] as? String ?? ""
+                expansions = expandQueryMacro(role: role, attribute: attribute, declaration: declSource)
+            case "ModelActorMacro":
+                let attribute = (req["attributeSyntax"] as? [String: Any])?["source"] as? String ?? ""
+                expansions = expandModelActorMacro(
+                    role: role, attribute: attribute, declaration: declSource, extendedType: extendedType
+                )
+            default:
+                expansions = []
+            }
         }
 
         if hostVersion >= 5 {

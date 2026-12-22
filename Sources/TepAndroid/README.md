@@ -33,3 +33,12 @@
 - `Android/build.gradle.kts` — Android Compose Material 3 library module
 
 See [docs/RFC-0002-Android-Compose.md](../../docs/RFC-0002-Android-Compose.md) for full architectural rationale.
+
+## Testing on a device
+
+`Tests/AndroidDevice` builds a new app for release and drives it through adb: state, typing, rotation, Back, dark mode, and what is left after Android ends the app. CI runs it on x86_64 emulators with API 28 and 36.
+
+```bash
+Tests/AndroidDevice/build.sh arm64 /tmp/device-test
+python3 Tests/AndroidDevice/device_test.py /tmp/device-test/DeviceTest/dist/*.apk --serial <device>
+```

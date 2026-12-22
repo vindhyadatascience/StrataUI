@@ -1,0 +1,106 @@
+package dev.tepui.android
+
+import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import android.util.Log
+import android.view.KeyboardShortcutGroup
+import android.view.Menu
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.ViewModel
+
+/**
+ * Shows an app's Swift interface. Subclass it, name the library, and declare the subclass in the
+ * manifest; `tepui init` does all three.
+ */
+abstract class TepActivity : ComponentActivity() {
+    /** The dynamic library product of the Swift package, without `lib` and `.so`. */
+    protected abstract val libraryName: String
+
+    /** The `@_cdecl` function in it that starts the interface. */
+    protected open val sessionFactory: String = "tepui_app_create_android_session"
+
+    /** Keeps the Swift session when Android recreates the activity. */
+    internal class Session : ViewModel() {
+        val store = TepStore()
+        var bridge: TepJniBridge? = null
+            private set
+
+        fun start(context: Context, libraryName: String, factory: String, sceneState: String?): TepJniBridge =
+            bridge ?: run {
+                // Before Swift starts, as it reads its environment once.
+                TepJniBridge.configureEnvironment(context)
+                context.assets.list("").orEmpty()
+                    .filter { it.endsWith(".resources") || it.endsWith(".bundle") }
+                    .forEach { TepJniBridge.extractAssetBundleIfNeeded(context, it) }
+                TepJniBridge.loadNativeLibraries(libraryName)
+                sceneState?.let(TepJniBridge::restoreScene)
+                TepJniBridge(TepJniBridge.createSession(factory), store).also {
+                    it.syncInitialTree()
+                    bridge = it
+                }
+            }
+
+        override fun onCleared() {
+            bridge?.destroy()
+            bridge = null
+        }
+    }
+
+    private val session: Session by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        val bridge = session.start(
+            applicationContext, libraryName, sessionFactory, savedInstanceState?.getString(SCENE_STATE),
+        )
+        setContent {
+            val isDark = isSystemInDarkTheme()
+            val colors = when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                    if (isDark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
+                isDark -> darkColorScheme()
+                else -> lightColorScheme()
+            }
+            MaterialTheme(colorScheme = colors) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    TepComposeHost(store = session.store, bridge = bridge, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val state = session.store.sceneState ?: return
+        // Android ends an app whose saved state is too large, about 1 MB with everything else in it.
+        if (state.length <= MAX_SCENE_STATE) {
+            outState.putString(SCENE_STATE, state)
+        } else {
+            Log.w("TepUI", "@SceneStorage has ${state.length} characters, too many to keep. Use a file for large data.")
+        }
+    }
+
+    private companion object {
+        const val SCENE_STATE = "dev.tepui.sceneState"
+        const val MAX_SCENE_STATE = 200_000
+    }
+
+    override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>?, menu: Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        data?.addAll(buildAndroidKeyboardShortcutGroups(session.store))
+    }
+}

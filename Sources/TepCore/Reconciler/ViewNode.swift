@@ -1,3 +1,5 @@
+import Foundation
+
 /// Retained imperative node representing one mounted `View` in the live reconciler graph.
 @MainActor
 public final class ViewNode {
@@ -12,6 +14,13 @@ public final class ViewNode {
     var stateBackings: [Int: AnyObject] = [:]
     /// The value a `.onGeometryChange` transform last produced, to report only changes.
     var lastGeometryValue: Any?
+    /// The size the host last reported for a `.onGeometryChange` host.
+    var laidOutSize: CGSize?
+    var isGeometryReportScheduled = false
+    /// Where this node's widget is in its window.
+    var positionSource: PositionSource?
+    /// For a drag gesture host: the drag that is going on.
+    var drag: DragProgress?
 
     /// Inherited environment at the time this node was last reconciled.
     var environment: EnvironmentValues = EnvironmentValues()
@@ -38,6 +47,10 @@ public final class ViewNode {
     /// Keyed child lookup for O(1) structural / `ForEach` reconciliation.
     var childrenByIdentity: [ViewIdentity: ViewNode] = [:]
 
+    /// For a `ForEach` that built only some rows: makes it build the one with this id at its next
+    /// update, if there is one.
+    var revealRow: ((AnyHashableSendable) -> Bool)?
+
     /// Stored closure to re-reconcile this node when its own `@State` or tracked `@Observable` changes.
     var reevaluateSelf: (@MainActor () -> Void)?
 
@@ -48,6 +61,10 @@ public final class ViewNode {
 
     /// Upward preference values emitted by `.preference(key:value:)` on this node.
     var preferences: [ObjectIdentifier: Any] = [:]
+
+    /// Set by views that read the preferences of what is in them: called after something inside was
+    /// updated on its own.
+    var preferencesMayHaveChanged: (@MainActor () -> Void)?
 
     /// Tracks whether `.onAppear` has already fired for this node's lifetime.
     var hasAppeared: Bool = false
@@ -88,13 +105,12 @@ public final class ViewNode {
     /// Collects the immediate native `WidgetHandle`s rendered by this node or its transparent descendants
     /// (e.g., composite user `View`s, `TupleView`, `Group`, `ForEach`, `ConditionalView`).
     func collectWidgetHandles() -> [WidgetHandle] {
-        if let handle = widgetHandle {
-            return [handle]
-        }
-        var result: [WidgetHandle] = []
-        for child in presentedChildren ?? children {
-            result.append(contentsOf: child.collectWidgetHandles())
-        }
-        return result
+        collectWidgetNodes().compactMap(\.widgetHandle)
+    }
+
+    /// The outermost nodes here that have a widget.
+    func collectWidgetNodes() -> [ViewNode] {
+        if widgetHandle != nil { return [self] }
+        return (presentedChildren ?? children).flatMap { $0.collectWidgetNodes() }
     }
 }

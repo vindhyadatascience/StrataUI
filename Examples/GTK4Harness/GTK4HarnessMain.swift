@@ -701,7 +701,7 @@ struct GTK4HarnessMain {
 
         let vol = r.findText(s, "Volume")
         let louder = r.find(s) { $0.kind == .button && $0.properties.title == "Louder" }
-        let star = r.find(s) { $0.kind == .image }
+        let star = r.find(s) { $0.kind == .image && $0.properties.systemImage == "star" }
         let decA = r.findText(s, "Decorative A")
         let decB = r.findText(s, "Decorative B")
         let announced = r.findText(s, "Announced")

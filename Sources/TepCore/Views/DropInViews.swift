@@ -17,6 +17,7 @@ public struct SecureField: _BuiltinView {
         self.text = text
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?) {
         self.placeholder = prompt?.content ?? title
         self.text = text
@@ -164,6 +165,7 @@ public struct Stepper<LabelView: View>: _BuiltinView {
     public let step: Double
     nonisolated(unsafe) private let customLabel: LabelView?
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         value: Binding<Int>,
@@ -185,6 +187,7 @@ public struct Stepper<LabelView: View>: _BuiltinView {
         self.customLabel = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         value: Binding<Double>,
@@ -292,6 +295,7 @@ public struct Link<LabelView: View>: _BuiltinView {
     public let destination: URL
     nonisolated(unsafe) private let customLabel: LabelView?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, destination: URL) where LabelView == Text {
         self.title = title
         self.destination = destination
@@ -318,7 +322,8 @@ public struct Link<LabelView: View>: _BuiltinView {
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .link, properties: props)
+            descriptor: WidgetDescriptor(kind: .link, properties: props),
+            action: { [destination] in environment.openURL(destination) }
         )
         if let customLabel {
             let childID = node.identity.appending(.slot(0))
@@ -344,6 +349,7 @@ public struct Menu<LabelView: View, Content: View>: _BuiltinView {
     nonisolated(unsafe) public let content: Content
     nonisolated(unsafe) private let customLabel: LabelView?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.systemImage = nil
@@ -351,6 +357,7 @@ public struct Menu<LabelView: View, Content: View>: _BuiltinView {
         self.customLabel = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, systemImage: String, @ViewBuilder content: () -> Content) where LabelView == TepCore.Label<Text, Image> {
         self.title = title
         self.systemImage = systemImage
@@ -451,6 +458,7 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
     nonisolated(unsafe) public let content: Content
     nonisolated(unsafe) private let customLabel: LabelView?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.isExpandedBinding = isExpanded
@@ -458,6 +466,7 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
         self.customLabel = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.isExpandedBinding = nil
@@ -571,6 +580,7 @@ public struct GroupBox<LabelView: View, Content: View>: _BuiltinView {
     nonisolated(unsafe) public let content: Content
     nonisolated(unsafe) private let customLabel: LabelView?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String? = nil, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.title = title
         self.content = content()
@@ -836,6 +846,20 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
+        if let path = shape as? Path {
+            // A path is its own outline, wherever that is: hosts draw it as a canvas. As a shape
+            // it would be a rectangle filling the space offered.
+            var commands: [CanvasDrawCommand] = []
+            if fillColor.opacity > 0, fillColor != .clear { commands.append(.fill(path: path.elements, color: fillColor)) }
+            if let strokeColor, let strokeWidth {
+                commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: strokeWidth, dash: []))
+            }
+            props.shapeKind = path.shapeKind
+            props.canvasCommands = commands
+            modifiers.applying(to: &props, environment: environment)
+            _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .canvas, properties: props))
+            return
+        }
         props.shapeKind = shape.shapeKind
         props.cornerRadius = shape.shapeCornerRadius
         if let path = shape as? Path {
@@ -1192,6 +1216,7 @@ public struct ContentUnavailableView: _BuiltinView {
     private let customDescription: AnyView?
     private let customActions: AnyView?
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, systemImage: String, description: Text? = nil) {
         self.title = title
         self.systemImage = systemImage
@@ -1232,22 +1257,27 @@ public struct ContentUnavailableView: _BuiltinView {
         var attached: [ViewNode] = []
         if let customLabel {
             let id = node.identity.appending(.slot(0))
+            var labelEnvironment = environment
+            labelEnvironment.stacksLabels = true
             attached.append(reconciler.reconcile(
                 view: customLabel,
                 existing: node.childrenByIdentity[id],
                 identity: id,
-                environment: environment,
+                environment: labelEnvironment,
                 modifiers: ModifierContext(),
                 parent: node
             ))
         }
         if let customDescription {
             let id = node.identity.appending(.slot(1))
+            var descriptionEnvironment = environment
+            descriptionEnvironment.foregroundColor = .secondary
+            descriptionEnvironment.inheritedStyles.textAlignment = .center
             attached.append(reconciler.reconcile(
                 view: customDescription,
                 existing: node.childrenByIdentity[id],
                 identity: id,
-                environment: environment,
+                environment: descriptionEnvironment,
                 modifiers: ModifierContext(),
                 parent: node
             ))
@@ -1285,6 +1315,12 @@ public extension ContentUnavailableView {
 
 public struct GeometryProxy: Equatable, Sendable {
     public let size: CGSize
+    private(set) var source: PositionSource?
+
+    init(size: CGSize, source: PositionSource) {
+        self.size = size
+        self.source = source
+    }
 
     nonisolated public init(size: CGSize = CGSize(width: 800, height: 600)) {
         self.size = size
@@ -1294,9 +1330,14 @@ public struct GeometryProxy: Equatable, Sendable {
         self.size = CGSize(width: size.width, height: size.height)
     }
 
+    /// Where the view is in `coordinateSpace`. Hosts report positions after layout, so the first
+    /// value is at zero and the real one follows. On Windows every frame is at zero so far.
     public func frame(in coordinateSpace: CoordinateSpace) -> CGRect {
-        _ = coordinateSpace
-        return CGRect(origin: .zero, size: size)
+        guard coordinateSpace != .local else { return CGRect(origin: .zero, size: size) }
+        #if os(Windows)
+        _hasNoEffectYet()
+        #endif
+        return CGRect(origin: source?.origin(in: coordinateSpace) ?? .zero, size: size)
     }
 }
 
@@ -1322,28 +1363,42 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         let viewport = environment.viewportSize
         let width: Double = modifiers.frame?.width ?? laidOut.map { Double($0.width) } ?? Double(viewport.width)
         let height: Double = modifiers.frame?.height ?? laidOut.map { Double($0.height) } ?? Double(viewport.height)
-        let proxy = GeometryProxy(size: CGSize(width: width, height: height))
+        let source = node.positionSource ?? PositionSource()
+        node.positionSource = source
+        source.spaces = environment.coordinateSpaces
+        source.onChange = { [weak node] in node?.markDirty() }
+        source.onFirstUse = { [weak node] in node?.markDirty() }
+        source.isBuilding = true
+        defer { source.isBuilding = false }
+        let proxy = GeometryProxy(size: CGSize(width: width, height: height), source: source)
         var props = WidgetProperties()
         props.gestureKind = "geometry"
         modifiers.applying(to: &props, environment: environment)
         var frame = props.frame ?? FrameConstraints(alignment: .topLeading)
         if frame.width == nil && frame.maxWidth == nil { frame.maxWidth = .infinity }
         if frame.height == nil && frame.maxHeight == nil { frame.maxHeight = .infinity }
-        if props.frame == nil { frame.alignment = .topLeading }
+        // A reader fills its frame, whatever the alignment, and its content starts at the top.
+        frame.alignment = .topLeading
         props.frame = frame
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .group, properties: props),
-            geometryChanged: { [weak node] size in
-                guard let node else { return }
-                if let previous = node.lastGeometryValue as? CGSize,
-                   abs(previous.width - size.width) < 0.5, abs(previous.height - size.height) < 0.5 {
-                    return
+        func showWidget() {
+            var props = props
+            if source.isUsed { props.positionSources = (props.positionSources ?? []) + [source] }
+            _ = reconciler.upsertWidget(
+                on: node,
+                descriptor: WidgetDescriptor(kind: .group, properties: props),
+                geometryChanged: { [weak node] size in
+                    guard let node else { return }
+                    if let previous = node.lastGeometryValue as? CGSize,
+                       abs(previous.width - size.width) < 0.5, abs(previous.height - size.height) < 0.5 {
+                        return
+                    }
+                    node.lastGeometryValue = size
+                    node.markDirty()
                 }
-                node.lastGeometryValue = size
-                node.markDirty()
-            }
-        )
+            )
+        }
+        let reportsPosition = source.isUsed
+        showWidget()
         var childEnv = environment
         if width > 1 && (laidOut != nil || modifiers.frame?.width != nil) {
             childEnv.viewportSize.width = CGFloat(width)
@@ -1361,6 +1416,8 @@ public struct GeometryReader<Content: View>: _BuiltinView {
             parent: node
         )
         reconciler.attachChildren([childNode], to: node)
+        // The content has just asked for its position for the first time.
+        if source.isUsed, !reportsPosition { showWidget() }
 
         node.reevaluateSelf = { [weak reconciler, weak node] in
             guard let reconciler, let node else { return }

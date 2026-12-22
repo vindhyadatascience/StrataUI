@@ -31,6 +31,7 @@ public final class MockBackend: DesktopBackend {
     private var selectionHandlers: [WidgetHandle: @MainActor (Int) -> Void] = [:]
     private var hoverHandlers: [WidgetHandle: @MainActor (Bool) -> Void] = [:]
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
+    private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
     private var longPressHandlers: [WidgetHandle: @MainActor () -> Void] = [:]
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
@@ -45,6 +46,10 @@ public final class MockBackend: DesktopBackend {
     /// Set to `true` in tests that play a host's size reports with `layOut(_:size:)`.
     public var reportsLaidOutSizes = false
     public var buildsRowsLazily = false
+    /// Every `scrollIntoView` so far.
+    public private(set) var scrolls: [(handle: WidgetHandle, anchor: UnitPoint?)] = []
+
+    public func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) { scrolls.append((handle, anchor)) }
 
     public init(autoFlush: Bool = true) {
         self.autoFlush = autoFlush
@@ -77,6 +82,7 @@ public final class MockBackend: DesktopBackend {
         selectionHandlers.removeValue(forKey: handle)
         hoverHandlers.removeValue(forKey: handle)
         geometryHandlers.removeValue(forKey: handle)
+        positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
         longPressHandlers.removeValue(forKey: handle)
         keyPressHandlers.removeValue(forKey: handle)
@@ -129,6 +135,23 @@ public final class MockBackend: DesktopBackend {
         geometryHandlers[handle] = handler
     }
 
+    public var reportsPositions = false
+
+    private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
+
+    public func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {
+        accessibilityHandlers[handle] = handler
+    }
+
+    /// Runs one of the widget's `accessibilityActions`, as a screen reader would.
+    public func performAccessibilityAction(_ handle: WidgetHandle, at index: Int, increments: Bool = false) {
+        accessibilityHandlers[handle]?(index, increments)
+    }
+
+    public func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {
+        positionHandlers[handle] = handler
+    }
+
     public func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {
         rowsNeededHandlers[handle] = handler
     }
@@ -175,7 +198,11 @@ public final class MockBackend: DesktopBackend {
 
     // MARK: - Test Interaction Helpers
 
-    public func tap(_ handle: WidgetHandle) {
+    public private(set) var eventLocation: CGPoint?
+
+    public func tap(_ handle: WidgetHandle, at location: CGPoint? = nil) {
+        eventLocation = location
+        defer { eventLocation = nil }
         actions[handle]?()
     }
 
@@ -199,13 +226,20 @@ public final class MockBackend: DesktopBackend {
         selectionHandlers[handle]?(index)
     }
 
-    public func setHover(_ handle: WidgetHandle, isHovering: Bool) {
+    public func setHover(_ handle: WidgetHandle, isHovering: Bool, at location: CGPoint? = nil) {
+        eventLocation = location
+        defer { eventLocation = nil }
         hoverHandlers[handle]?(isHovering)
     }
 
     /// Reports a laid-out size for a `.onGeometryChange` host, as a native host would.
     public func layOut(_ handle: WidgetHandle, size: CGSize) {
         geometryHandlers[handle]?(size)
+    }
+
+    /// Reports where a widget with `positionSources` is, as a native host would.
+    public func place(_ handle: WidgetHandle, at origin: CGPoint) {
+        positionHandlers[handle]?(origin)
     }
 
     /// Asks for rows through a `lazyRows` placeholder, as a native host does when it scrolls.

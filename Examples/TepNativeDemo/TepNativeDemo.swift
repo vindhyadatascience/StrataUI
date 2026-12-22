@@ -69,6 +69,7 @@ public func tepui_demo_create_android_session() -> UInt64 {
 /// onTapGesture, and Menu, which previously fell back to an empty Grid on Windows.
 public struct TepLayoutDemoView: View {
     @State private var taps = 0
+    @State private var name = ""
 
     public init() {}
 
@@ -92,6 +93,26 @@ public struct TepLayoutDemoView: View {
             Menu("Actions") {
                 Button("Add 10") { taps += 10 }
                 Button("Reset") { taps = 0 }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                // layout.frame.stack-position
+                Color.gray.frame(height: 1)
+                VStack {
+                    Text("Held in the middle")
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                Color.gray.frame(height: 1)
+                HStack {
+                    Text("Held at the end")
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                // layout.frame.capped-fill
+                TextField("Capped field", text: $name)
+                    .frame(maxWidth: 200)
+                TextField("Boxed field", text: $name)
+                    .frame(maxWidth: 200)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .padding(16)
@@ -449,6 +470,9 @@ public struct TepPresentationDemoView: View {
     @State private var showDialog = false
     @State private var showSheet = false
     @State private var showPopover = false
+    @State private var showForm = false
+    @State private var showRename = false
+    @State private var newName = ""
     @State private var sheetDismissals = 0
 
     public init() {}
@@ -483,23 +507,90 @@ public struct TepPresentationDemoView: View {
                     TepPresentationSheet()
                 }
 
+            // present.sheet.form
+            Button("Show Form") { showForm = true }
+                .sheet(isPresented: $showForm) {
+                    TepPresentationForm { status = "Status: saved \($0)" }
+                }
+
             // present.popover.anchor
             Button("Show Popover") { showPopover = true }
                 .popover(isPresented: $showPopover) {
-                    Text("Popover body")
-                        .padding(12)
+                    TepPresentationPopover()
+                }
+
+            // present.alert.field
+            Button("Rename") { showRename = true }
+                .alert("New name", isPresented: $showRename) {
+                    TextField("Name", text: $newName)
+                    Button("Apply") { status = "Status: named \(newName)" }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Length: \(newName.count)")
                 }
         }
         .padding(16)
     }
 }
 
+/// Asks for a size, and ends with toolbar buttons from two toolbars.
+private struct TepPresentationForm: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    let save: @MainActor (String) -> Void
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                TextField("Name", text: $name)
+                Text("Characters: \(name.count)")
+                Spacer()
+            }
+            .padding(24)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        save(name)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .frame(minWidth: 320, idealWidth: 440, minHeight: 160, idealHeight: 240)
+    }
+}
+
+private struct TepPresentationPopover: View {
+    @State private var note = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Popover body")
+            TextField("Note", text: $note)
+            Text("Note length: \(note.count)")
+        }
+        .padding(12)
+    }
+}
+
 private struct TepPresentationSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var asking = false
+    @State private var answer = "Answer: none"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Sheet body")
+            Text(answer)
+            // present.nested: a dialog raised from a dialog.
+            Button("Ask") { asking = true }
+                .alert("Really?", isPresented: $asking) {
+                    Button("Yes") { answer = "Answer: yes" }
+                    Button("No", role: .cancel) { answer = "Answer: no" }
+                }
             Button("Done") { dismiss() }
         }
         .padding(16)
@@ -718,6 +809,89 @@ private struct TepSplitDetailDemoView: View {
     }
 }
 
+/// A cover over the whole window, title bar included, that a button takes away.
+public struct TepWindowToolbarDemoView: View {
+    @State private var covered = true
+
+    public init() {}
+
+    public var body: some View {
+        ZStack {
+            VStack {
+                Text("Content")
+                Spacer()
+                Button("Uncover") { covered = false }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if covered {
+                Color.indigo.opacity(0.5).ignoresSafeArea()
+            }
+        }
+        .toolbar(covered ? .hidden : .automatic, for: .windowToolbar)
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_windowtoolbar_session")
+public func tepui_demo_create_winui_windowtoolbar_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepWindowToolbarDemoView() }
+    } ?? 0
+}
+
+/// Vector artwork whose colors are in a style sheet, as Illustrator exports it.
+@_cdecl("tepui_demo_create_winui_vector_session")
+public func tepui_demo_create_winui_vector_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            Image("tepui-styled").resizable().frame(width: 80, height: 60)
+        }
+    } ?? 0
+}
+
+/// A desktop sidebar: a plain list of places, and buttons kept below it.
+public struct TepSidebarFooterDemoView: View {
+    @State private var selection: String? = "Inbox"
+    @State private var settingsOpened = 0
+    @State private var showsPreview = false
+
+    public init() {}
+
+    public var body: some View {
+        NavigationSplitView {
+            List(selection: $selection) {
+                ForEach(["Inbox", "Archive"], id: \.self) { place in
+                    HStack {
+                        Label(place, systemImage: place == "Inbox" ? "tray" : "archivebox")
+                        if showsPreview { Button("Preview") {} }
+                    }
+                    .tag(place)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                VStack {
+                    Button { settingsOpened += 1 } label: { Label("Settings", systemImage: "gearshape") }
+                    Button("Sync") {}.disabled(true)
+                }
+            }
+        } detail: {
+            VStack {
+                Text("Place: \(selection ?? "none")")
+                Text("Settings opened: \(settingsOpened)")
+                Button("Toggle previews") { showsPreview.toggle() }
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_sidebar_session")
+public func tepui_demo_create_winui_sidebar_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepSidebarFooterDemoView()
+        }
+    } ?? 0
+}
+
 /// Creates a live WinUI 3 session hosting `TepSplitViewDemoView`.
 @_cdecl("tepui_demo_create_winui_split_session")
 public func tepui_demo_create_winui_split_session() -> UInt64 {
@@ -793,6 +967,8 @@ public struct TepThemeDemoView: View {
             Text("Primary text")
             Text("Secondary text").foregroundStyle(.secondary)
             Text("Tertiary text").foregroundStyle(.tertiary)
+            Text("Blue text").foregroundStyle(.blue)
+            Rectangle().fill(Color.purple.opacity(0.5)).frame(width: 150, height: 12)
             RoundedRectangle(cornerRadius: 8).fill(.background).frame(width: 160, height: 24)
             RoundedRectangle(cornerRadius: 8).fill(.background.secondary).frame(width: 160, height: 24)
             RoundedRectangle(cornerRadius: 8).fill(.thinMaterial).frame(width: 160, height: 24)
@@ -1036,6 +1212,9 @@ public func tepui_demo_create_android_toolbar_session() -> UInt64 {
 /// docs/conformance/accessibility.md.
 public struct TepAccessibilityDemoView: View {
     @State private var volume = 50
+    @State private var showsFront = false
+    @State private var backClicks = 0
+    @State private var mode = 0
 
     public init() {}
 
@@ -1044,6 +1223,26 @@ public struct TepAccessibilityDemoView: View {
             Text("Volume")
                 .accessibilityValue("\(volume) percent")
             Button("Louder") { volume += 10 }
+            HStack(spacing: 8) {
+                Button {} label: {
+                    HStack {
+                        Image(systemName: "doc")
+                        VStack(alignment: .leading) {
+                            Text("Report")
+                            Text("\(volume) pages")
+                            Text("decorative").accessibilityHidden(true)
+                        }
+                    }
+                }
+                Button {} label: { HStack { Text("X mark") } }
+                    .accessibilityLabel("Remove report")
+                Menu {
+                    Button("Newest") {}
+                    Button("Oldest") {}
+                } label: {
+                    HStack { Text("Sort") }
+                }
+            }
             Image(systemName: "star")
                 .accessibilityHidden(true)
             VStack(alignment: .leading) {
@@ -1052,6 +1251,29 @@ public struct TepAccessibilityDemoView: View {
             }
             .accessibilityHidden(true)
             Text("Announced")
+            // Two panes in one place, both kept alive: only the visible one is there to click or read.
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading) {
+                    Button("Back pane (\(backClicks))") { backClicks += 1 }
+                }
+                .opacity(showsFront ? 0 : 1)
+                VStack(alignment: .leading) {
+                    Button("Front pane") {}
+                    Picker("Mode", selection: $mode) {
+                        Text("First").tag(0)
+                        Text("Second").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                .opacity(showsFront ? 1 : 0)
+            }
+            ZStack(alignment: .topLeading) {
+                Button("Under a tint") {}
+                Color.blue.opacity(0.1)
+                    .frame(width: 120, height: 32)
+                    .allowsHitTesting(false)
+            }
+            Button("Switch panes") { showsFront.toggle() }
         }
         .padding(16)
     }
@@ -1170,6 +1392,20 @@ public struct TepStylesDemoView: View {
                         .textFieldStyle(.plain)
                     TextField("Rounded field", text: $rounded)
                         .textFieldStyle(.roundedBorder)
+                }
+                HStack(spacing: 12) {
+                    Button {} label: { Image(systemName: "magnifyingglass") }
+                        .accessibilityLabel("Icon only")
+                    Button {} label: { Text("Small").font(.caption) }
+                        .accessibilityLabel("Small text")
+                    Button("Text") {}
+                        .accessibilityLabel("Text")
+                    Button {} label: { Image(systemName: "magnifyingglass") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Plain icon")
+                    Button {} label: { Text("Low").font(.caption) }
+                        .frame(height: 24)
+                        .accessibilityLabel("Low")
                 }
                 List {
                     Text("Inbox").badge(3)
@@ -1587,6 +1823,12 @@ public struct TepControlsDemoView: View {
                     ProgressView(value: 0.65)
                         .progressViewStyle(.linear)
                     ProgressView()
+                    ProgressView()
+                        .frame(height: 90)
+                        .accessibilityLabel("Tall spinner")
+                    ProgressView()
+                        .frame(minHeight: 90)
+                        .accessibilityLabel("Roomy spinner")
                         .progressViewStyle(.circular)
                 }
 
@@ -1595,6 +1837,10 @@ public struct TepControlsDemoView: View {
                 }
 
                 DatePicker("Launch Date", selection: $selectedDate)
+                Picker("Hidden label", selection: $stepCount) {
+                    ForEach(0..<11, id: \.self) { Text("Choice \($0)").tag($0) }
+                }
+                .labelsHidden()
                 ColorPicker("Accent", selection: $pickedColor)
                 TextEditor(text: $notes)
                     .frame(height: 60)
@@ -1663,6 +1909,12 @@ public struct TepDrawingDemoView: View {
                     let rect = CGRect(x: 4, y: 4, width: max(10, size.width - 8), height: max(10, size.height - 8))
                     context.fill(Path(roundedRect: rect, cornerRadius: 8), with: .color(.blue))
                     context.stroke(Path(ellipseIn: rect.insetBy(dx: 8, dy: 8)), with: .color(.white), lineWidth: 2)
+                    var peak = Path()
+                    peak.move(to: LayoutPoint(x: 70, y: 44))
+                    peak.addLine(to: LayoutPoint(x: 90, y: 16))
+                    peak.addQuadCurve(to: LayoutPoint(x: 110, y: 44), control: LayoutPoint(x: 110, y: 24))
+                    peak.closeSubpath()
+                    context.fill(peak, with: .color(.orange))
                 }
                 .frame(width: 180, height: 60)
 
@@ -2033,6 +2285,84 @@ private struct TepCompactRowLayout: Layout {
     }
 }
 
+/// Labels of many natural widths, each placed by a custom Layout (`containers.layout-labels`).
+public struct TepLayoutLabelsDemoView: View {
+    static let words = ["Load preset", "Glycolysis", "Stemness markers", "Folate and pterines", "Neutrophil granules",
+                        "Mismatch repair", "Natural killer cells", "Pentose phosphate", "Regulatory development", "Inflammation"]
+
+    public init() {}
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Self.words, id: \.self) { word in
+                    AnyLayout(TepCompactRowLayout()) {
+                        Button {} label: { Text(word).font(.caption.bold()).lineLimit(1) }
+                        Text(word).lineLimit(1)
+                    }
+                }
+                // These may wrap, which they have no need to at their natural width.
+                ForEach(0..<120, id: \.self) { index in
+                    let phrase = "Item \(Self.words[index % 10].prefix(3 + index % 7)) vs \(String(repeating: "il", count: index % 9)) \(index)"
+                    AnyLayout(TepCompactRowLayout()) {
+                        Button {} label: { Text(phrase).font(index % 2 == 0 ? .subheadline : .body) }
+                        Text(phrase)
+                    }
+                }
+            }
+            .padding(12)
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_layoutlabels_session")
+public func tepui_demo_create_winui_layoutlabels_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepLayoutLabelsDemoView() }
+    } ?? 0
+}
+
+/// A form taller than its window, with a field, a labelled row and a button in it.
+public struct TepFormDemoView: View {
+    @State private var name = "Draft"
+    @State private var saves = 0
+
+    public init() {}
+
+    public var body: some View {
+        Form {
+            Section {
+                TextField("Name", text: $name)
+                HStack {
+                    Text("Owner")
+                    Spacer()
+                    Text("Nobody")
+                }
+                Button("Save draft") { saves += 1 }
+            } header: {
+                Text("Details")
+            } footer: {
+                Text("Drafts stay on this device.")
+            }
+            Section("History") {
+                ForEach(0..<40, id: \.self) { index in
+                    Text("Entry \(index) of \(saves)")
+                }
+            }
+        }
+    }
+}
+
+/// Creates a live WinUI 3 session hosting `TepFormDemoView`.
+@_cdecl("tepui_demo_create_winui_form_session")
+public func tepui_demo_create_winui_form_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepFormDemoView()
+        }
+    } ?? 0
+}
+
 /// Structural containers, navigation chrome, custom Layout & fullScreenCover conformance (`containers.*`).
 public struct TepContainersDemoView: View {
     @State private var showInspector = false
@@ -2104,6 +2434,8 @@ public struct TepContainersDemoView: View {
                         List {
                             Button("Row Sheet") {}
                                 .sheet(isPresented: .constant(false)) { Text("Row sheet body") }
+                            Button("Row Action") {}
+                                .buttonStyle(.bordered)
                             ForEach(items, id: \.self) { row in
                                 Text("Row \(row)")
                                     .swipeActions {
@@ -2203,12 +2535,150 @@ public struct TepLongListsDemoView: View {
                         }
                         Text("Inset row").listRowInsets(EdgeInsets(top: 0, leading: 40, bottom: 0, trailing: 0))
                     }
+                    Section {
+                        Text("Row under a header view")
+                    } header: {
+                        Text("Header view")
+                    }
                     ForEach(0..<50) { row in Text("Short row \(row)") }
                 }
             }
         }
         .padding(12)
     }
+}
+
+/// Three columns whose detail has a title too long for the row it shares with its toolbar.
+public struct TepLongTitleDemoView: View {
+    public init() {}
+
+    public var body: some View {
+        NavigationSplitView {
+            List { Text("Sidebar") }.navigationSplitViewColumnWidth(110)
+        } content: {
+            List { Text("Content") }.navigationSplitViewColumnWidth(110)
+        } detail: {
+            Text("Detail")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .navigationTitle("A page title much too long for the row it shares with a toolbar in a window")
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) { Button("First") {} }
+                    ToolbarItem(placement: .primaryAction) { Button("Second") {} }
+                }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_longtitle_session")
+public func tepui_demo_create_winui_longtitle_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepLongTitleDemoView()
+        }
+    } ?? 0
+}
+
+/// Modifiers that come and go on views that stay, disabled controls, shortcuts, and an editor.
+public struct TepModifierChangesDemoView: View {
+    @State private var on = false
+    @State private var text = "One"
+    @State private var query = ""
+    @State private var flag = true
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button("Switch") { on.toggle() }
+            Text("Changing text")
+                .font(on ? .title : nil)
+                .foregroundColor(on ? .red : nil)
+                .lineLimit(on ? 1 : nil)
+            Text("Framed text").frame(width: on ? 300 : nil)
+            VStack { Text("In a stack") }
+                .frame(minWidth: on ? 320 : nil, maxWidth: on ? 340 : nil, minHeight: on ? 60 : nil)
+            Toggle("Switch row", isOn: $flag).disabled(on)
+            HStack {
+                Button("Settings") {}.keyboardShortcut(on ? KeyboardShortcut(",") : nil)
+                Button("Tab three") {}.keyboardShortcut("3")
+                Button("Default") {}.keyboardShortcut(.defaultAction)
+                Button("Back out") {}.keyboardShortcut(.cancelAction)
+            }
+            TextEditor(text: $text).frame(height: 70)
+            Text("Lines: \(text.split(separator: "\n", omittingEmptySubsequences: false).count)")
+            List { Text("A row") }.searchable(text: $query).disabled(on)
+        }
+        .padding(12)
+    }
+}
+
+/// scrollTo and scrollPosition: near and far rows of a long list, a new row, and an edge.
+public struct TepScrollToDemoView: View {
+    @State private var count = 1000
+    @State private var position = ScrollPosition()
+
+    public init() {}
+
+    public var body: some View {
+        ScrollViewReader { proxy in
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Button("Row 600 to the top") { proxy.scrollTo(600, anchor: .top) }
+                    Button("Show row 603") { proxy.scrollTo(603) }
+                    Button("Show row 300") { proxy.scrollTo(300) }
+                }
+                HStack {
+                    Button("Add a row") {
+                        count += 1
+                        proxy.scrollTo(count - 1, anchor: .bottom)
+                    }
+                    Button("Center a line") { withAnimation { proxy.scrollTo("line-40", anchor: .center) } }
+                    Button("Other end") { position.scrollTo(edge: .bottom) }
+                }
+                HStack {
+                    List {
+                        ForEach(0..<count, id: \.self) { row in
+                            VStack(alignment: .leading) {
+                                Text("Row \(row)")
+                                if row % 4 == 0 { Text("A taller row") }
+                            }
+                        }
+                    }
+                    ScrollView {
+                        VStack(alignment: .leading) {
+                            ForEach(0..<80, id: \.self) { Text("Line \($0)").id("line-\($0)") }
+                        }
+                    }
+                    ScrollView {
+                        VStack(alignment: .leading) {
+                            ForEach(0..<60, id: \.self) { Text("Item \($0)").id("item-\($0)") }
+                        }
+                    }
+                    .scrollPosition($position)
+                }
+            }
+            .padding(12)
+            .onAppear { proxy.scrollTo("line-60", anchor: .top) }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_scrollto_session")
+public func tepui_demo_create_winui_scrollto_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepScrollToDemoView()
+        }
+    } ?? 0
+}
+
+@_cdecl("tepui_demo_create_winui_changes_session")
+public func tepui_demo_create_winui_changes_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession {
+            TepModifierChangesDemoView()
+        }
+    } ?? 0
 }
 
 @_cdecl("tepui_demo_create_winui_longlists_session")

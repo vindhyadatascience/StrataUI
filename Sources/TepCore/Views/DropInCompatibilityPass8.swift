@@ -161,12 +161,12 @@ public extension View {
 
     nonisolated func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> Self {
         _ = hidesBackButton
+        _hasNoEffectYet()
         return self
     }
 
-    nonisolated func navigationBarHidden(_ hidden: Bool) -> Self {
-        _ = hidden
-        return self
+    nonisolated func navigationBarHidden(_ hidden: Bool) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.navigationBarHidden = hidden }
     }
 
     nonisolated func toolbarTitleDisplayMode(_ mode: ToolbarTitleDisplayMode) -> Self {
@@ -176,6 +176,7 @@ public extension View {
 
     nonisolated func imageScale(_ scale: Image.Scale) -> Self {
         _ = scale
+        _hasNoEffectYet()
         return self
     }
 
@@ -185,6 +186,7 @@ public extension View {
 
     nonisolated func redacted(reason: RedactionReasons) -> Self {
         _ = reason
+        _hasNoEffectYet()
         return self
     }
 
@@ -194,26 +196,31 @@ public extension View {
 
     nonisolated func privacySensitive(_ sensitive: Bool = true) -> Self {
         _ = sensitive
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func selectionDisabled(_ isDisabled: Bool = true) -> Self {
         _ = isDisabled
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func tableColumnHeaders(_ visibility: Visibility) -> Self {
         _ = visibility
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func tableStyle<S: TableStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func alternatingRowBackgrounds(_ behavior: Visibility = .visible) -> Self {
         _ = behavior
+        _hasNoEffectYet()
         return self
     }
 
@@ -224,26 +231,31 @@ public extension View {
 
     nonisolated func grayscale(_ amount: Double) -> Self {
         _ = amount
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func brightness(_ amount: Double) -> Self {
         _ = amount
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func contrast(_ amount: Double) -> Self {
         _ = amount
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func saturation(_ amount: Double) -> Self {
         _ = amount
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func colorInvert() -> Self {
-        self
+        _hasNoEffectYet()
+        return self
     }
 
     nonisolated func compositingGroup() -> Self {
@@ -255,57 +267,84 @@ public extension View {
         return self
     }
 
-    nonisolated func sensoryFeedback<T: Equatable>(_ feedback: SensoryFeedback, trigger: T) -> Self {
-        _ = (feedback, trigger)
-        return self
+    /// Vibrates when `trigger` changes. Computers do not vibrate.
+    func sensoryFeedback<T: Equatable>(_ feedback: SensoryFeedback, trigger: T) -> some View {
+        _SensoryFeedbackView(content: self, trigger: trigger, feedback: { _, _ in feedback })
+    }
+
+    func sensoryFeedback<T: Equatable>(
+        _ feedback: SensoryFeedback,
+        trigger: T,
+        condition: @escaping @MainActor (_ oldValue: T, _ newValue: T) -> Bool
+    ) -> some View {
+        _SensoryFeedbackView(content: self, trigger: trigger, feedback: { condition($0, $1) ? feedback : nil })
+    }
+
+    func sensoryFeedback<T: Equatable>(
+        trigger: T,
+        _ feedback: @escaping @MainActor (_ oldValue: T, _ newValue: T) -> SensoryFeedback?
+    ) -> some View {
+        _SensoryFeedbackView(content: self, trigger: trigger, feedback: feedback)
     }
 
     nonisolated func menuActionDismissBehavior(_ behavior: MenuActionDismissBehavior) -> Self {
         _ = behavior
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func backgroundStyle<S: ShapeStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 
+    @_disfavoredOverload
     nonisolated func fileDialogConfirmationLabel(_ label: String) -> Self {
         _ = label
+        _hasNoEffectYet()
         return self
     }
 
+    @_disfavoredOverload
     nonisolated func fileDialogMessage(_ message: String) -> Self {
         _ = message
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func accessibilityInputLabels(_ inputLabels: [String]) -> Self {
         _ = inputLabels
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func defaultFocus<Value: Hashable>(_ binding: FocusState<Value>.Binding, _ value: Value) -> Self {
         _ = (binding, value)
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func focusSection() -> Self {
-        self
+        _hasNoEffectYet()
+        return self
     }
 
     nonisolated func badgeProminence(_ prominence: BadgeProminence) -> Self {
         _ = prominence
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func presentationBackground<S: ShapeStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func presentationCornerRadius(_ radius: CGFloat?) -> Self {
         _ = radius
+        _hasNoEffectYet()
         return self
     }
 }
@@ -313,6 +352,29 @@ public extension View {
 public extension Scene {
     nonisolated func windowStyle<S: WindowStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
+}
+
+struct _SensoryFeedbackView<Content: View, Trigger: Equatable>: View {
+    let content: Content
+    let trigger: Trigger
+    let feedback: @MainActor (Trigger, Trigger) -> SensoryFeedback?
+    @State private var latest: SensoryFeedbackRequest? = nil
+
+    var body: some View {
+        ModifierView(content: content.onChange(of: trigger, initial: false) { old, new in
+            guard let kind = feedback(old, new) else { return }
+            latest = SensoryFeedbackRequest(kind: kind, number: (latest?.number ?? 0) + 1)
+        }) { [latest] in
+            if let latest { $0.sensoryFeedback = latest }
+        }
+    }
+}
+
+/// A host performs the feedback when `number` changes.
+public struct SensoryFeedbackRequest: Equatable, Hashable, Sendable {
+    public var kind: SensoryFeedback
+    public var number: Int
 }

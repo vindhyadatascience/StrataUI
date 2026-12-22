@@ -88,7 +88,10 @@ struct DesktopErgonomicsTests {
 
         var env = EnvironmentValues()
         env.openWindow = OpenWindowAction { id, value in openedWindow = (id, value) }
-        env.openURL = OpenURLAction { url in openedURL = url }
+        env.openURL = OpenURLAction { url in
+            openedURL = url
+            return .handled
+        }
 
         let backend = MockBackend()
         let reconciler = Reconciler(backend: backend, environment: env)

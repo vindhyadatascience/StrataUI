@@ -49,6 +49,11 @@ public final class TepAndroidSessionRegistry {
 
     private var nextID: UInt64 = 1
     private var sessions: [UInt64: Session] = [:]
+    /// The window whose event or update is being handled.
+    private var activeID: UInt64?
+    var connectsToSystem = false
+    private var restoredScene: String?
+    var wakeHosts: @MainActor () -> Void = { TepUIThread.wakeHosts() }
 
     private init() {}
 
@@ -59,17 +64,29 @@ public final class TepAndroidSessionRegistry {
     ) -> UInt64 {
         let id = nextID
         nextID += 1
-        var env = environment
-        env.openURL = OpenURLAction { url in
-            _ = TepPlatformURLOpener.open(url)
+        #if os(Android)
+        installHostCommands()
+        #endif
+        let backend = ComposeBackend()
+        var environment = environment
+        environment.openURL = OpenURLAction { url in
+            TepPlatformURLOpener.open(url) ? .handled : .systemAction
         }
         if TepPlatformURLOpener.handler == nil {
             TepPlatformURLOpener.handler = { url in
                 TepAndroidOpenURLBridge.shared.open(url)
             }
         }
-        let backend = ComposeBackend()
-        let reconciler = Reconciler(backend: backend, environment: env)
+        if connectsToSystem {
+            environment.clipboard = PasteboardClipboard()
+            // The activity reports each phase, from when it shows.
+            environment.scenePhase = .inactive
+        }
+        if let restoredScene {
+            environment.sceneStorageStore = InMemoryPreferencesStore(encodedValues: restoredScene)
+            self.restoredScene = nil
+        }
+        let reconciler = Reconciler(backend: backend, environment: environment)
         reconciler.mount(rootView())
         sessions[id] = Session(id: id, backend: backend, reconciler: reconciler)
         return id
@@ -95,14 +112,54 @@ public final class TepAndroidSessionRegistry {
         }
     }
 
+    /// Connects links, `openURL` and copying to the system, through the window they happen in.
+    func installHostCommands() {
+        connectsToSystem = true
+        TepPlatformURLOpener.handler = { [weak self] url in
+            guard url.scheme != nil else { return false }
+            return self?.send { $0.openURL(url) } ?? false
+        }
+        UIPasteboard.general.onWriteString = { [weak self] text in
+            _ = self?.send { $0.copyText(text ?? "") }
+        }
+    }
+
+    private func send(_ command: (ComposeBackend) -> Void) -> Bool {
+        if let session = activeID.flatMap({ sessions[$0] }) {
+            command(session.backend)
+        } else if let session = sessions.values.max(by: { $0.id < $1.id }) {
+            command(session.backend)
+            wakeHosts()
+        } else {
+            return false
+        }
+        return true
+    }
+
+    /// Runs `body` as something that happens in one window.
+    private func within<Result>(_ id: UInt64, _ body: () throws -> Result) rethrows -> Result {
+        let outer = activeID
+        activeID = id
+        defer { activeID = outer }
+        return try body()
+    }
+
+    @MainActor
+    private final class PasteboardClipboard: TepClipboard {
+        func setString(_ value: String) { UIPasteboard.general.string = value }
+        func getString() -> String? { UIPasteboard.general.string }
+    }
+
     public func session(id: UInt64) -> Session? {
         sessions[id]
     }
 
     public func drainBatchJSON(sessionID: UInt64) -> String? {
         guard let session = sessions[sessionID] else { return nil }
-        TepUIThread.drainMainQueue()
-        session.reconciler.flushIfNeeded()
+        within(sessionID) {
+            TepUIThread.drainMainQueue()
+            session.reconciler.flushIfNeeded()
+        }
         guard let data = try? session.backend.drainEncodedBatchJSON(),
               let json = String(data: data, encoding: .utf8) else {
             return nil
@@ -118,11 +175,15 @@ public final class TepAndroidSessionRegistry {
             return nil
         }
         do {
-            TepUIThread.drainMainQueue()
-            try session.backend.applyInboundEventJSON(data)
-            TepUIThread.drainMainQueue()
-            session.reconciler.flushIfNeeded()
+            try within(sessionID) {
+                TepUIThread.drainMainQueue()
+                try session.backend.applyInboundEventJSON(data)
+                TepUIThread.drainMainQueue()
+                session.reconciler.flushIfNeeded()
+            }
             let diffData = try session.backend.drainEncodedBatchJSON()
+            // The handler may have changed what another window shows, and only this one is returning.
+            if sessions.values.contains(where: { $0.id != sessionID && $0.backend.hasPendingMutations }) { wakeHosts() }
             return String(data: diffData, encoding: .utf8)
         } catch {
             return nil
@@ -178,15 +239,38 @@ public final class TepAndroidSessionRegistry {
               let url = URL(string: urlString) else {
             return nil
         }
-        TepUIThread.drainMainQueue()
-        TepPlatformIncomingURLCenter.shared.deliver(url)
-        TepUIThread.drainMainQueue()
-        session.reconciler.flushIfNeeded()
+        within(sessionID) {
+            TepUIThread.drainMainQueue()
+            TepPlatformIncomingURLCenter.shared.deliver(url)
+            TepUIThread.drainMainQueue()
+            session.reconciler.flushIfNeeded()
+        }
         guard let data = try? session.backend.drainEncodedBatchJSON(),
               let json = String(data: data, encoding: .utf8) else {
             return nil
         }
         return json
+    }
+
+    /// The `@SceneStorage` values of the next session, from the `sceneState` of an earlier one.
+    public func restoreScene(_ values: String) {
+        restoredScene = values
+    }
+
+    public func setScenePhaseJSON(sessionID: UInt64, phase: ScenePhase) -> String? {
+        guard let session = sessions[sessionID] else { return nil }
+        within(sessionID) {
+            TepUIThread.drainMainQueue()
+            session.reconciler.setScenePhase(phase)
+            TepUIThread.drainMainQueue()
+            session.reconciler.flushIfNeeded()
+        }
+        if phase == .background,
+           let store = session.reconciler.rootEnvironment.sceneStorageStore as? InMemoryPreferencesStore {
+            session.backend.keepSceneState(store.encodedValues ?? "")
+        }
+        guard let data = try? session.backend.drainEncodedBatchJSON() else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     public func destroySession(id: UInt64) {
@@ -278,6 +362,29 @@ public func tepui_android_set_viewport_size(
         )
     } ?? nil
     return diff.map(allocateCString)
+}
+
+/// Called once, before any of the app's own code.
+@_cdecl("tepui_android_load_defaults")
+public func tepui_android_load_defaults() {
+    _ = TepUIThread.withUIThread { SavedDefaults.shared.install() }
+}
+
+/// `phase`: 0 for background, 1 for inactive, 2 for active.
+@_cdecl("tepui_android_set_scene_phase")
+public func tepui_android_set_scene_phase(_ sessionID: UInt64, _ phase: Int32) -> UnsafeMutablePointer<CChar>? {
+    let diff: String? = TepUIThread.withUIThread {
+        TepAndroidSessionRegistry.shared.setScenePhaseJSON(
+            sessionID: sessionID, phase: phase == 0 ? .background : phase == 1 ? .inactive : .active
+        )
+    } ?? nil
+    return diff.map(allocateCString)
+}
+
+@_cdecl("tepui_android_restore_scene")
+public func tepui_android_restore_scene(_ values: UnsafePointer<CChar>?) {
+    guard let values = values.map({ String(cString: $0) }) else { return }
+    _ = TepUIThread.withUIThread { TepAndroidSessionRegistry.shared.restoreScene(values) }
 }
 
 @_cdecl("tepui_android_destroy_session")

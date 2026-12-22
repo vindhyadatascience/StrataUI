@@ -456,7 +456,7 @@ public extension Layout {
 
     @MainActor
     func callAsFunction<V: View>(@ViewBuilder content: () -> V) -> AnyLayoutContainer<V> {
-        AnyLayoutContainer(
+        var container = AnyLayoutContainer(
             content: content(),
             fastPath: _fastPath(for: self),
             sizeThatFits: { proposal, subviews in
@@ -468,6 +468,8 @@ public extension Layout {
                 self.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
             }
         )
+        container.fillsOfferedSpace = self is _PositionLayout
+        return container
     }
 }
 
@@ -490,6 +492,8 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) public let content: Content
     internal let fastPath: _LayoutContainerFastPath?
+    /// Takes the space offered in both directions, whatever the views inside need.
+    internal var fillsOfferedSpace = false
     nonisolated(unsafe) internal let sizeThatFitsClosure: ((ProposedViewSize, LayoutSubviews) -> CGSize)?
     nonisolated(unsafe) internal let placeSubviewsClosure: ((CGRect, ProposedViewSize, LayoutSubviews) -> Void)?
 
@@ -623,7 +627,15 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             let reported = state.measured[idx]
             let natural = state.natural[idx]
             let measure: (ProposedViewSize) -> CGSize = { subProposal in
-                if let reported { return reported.size(for: subProposal, natural: natural) }
+                if let reported {
+                    // Asked for its ideal, a view that stretches is not as wide as the room it
+                    // filled: a row would then squeeze what stands beside it.
+                    if subProposal.width == nil, let natural, natural.filledItsContainer,
+                       let ideal = childNode.stretchedIdealWidth(reconciler.backend) {
+                        return CGSize(width: min(CGFloat(ideal), natural.size.width), height: natural.size.height)
+                    }
+                    return reported.size(for: subProposal, natural: natural)
+                }
                 guard let first = handles.first else {
                     return subProposal.replacingUnspecifiedDimensions(by: CGSize(width: 44, height: 24))
                 }
@@ -661,9 +673,19 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 proposedWidths[idx] = .some(nil)
             }
         }
+        var settles = true
         if proposedWidths.count == childNodes.count, proposedWidths != state.slotWidths {
             state.slotWidths = proposedWidths
             node.markDirty()
+            settles = false
+        }
+        // Until the host has measured it, a layout can only guess: its children would show for a
+        // few frames in a heap. It stays in place but unseen until then, once, for a few passes
+        // at most.
+        if !state.hasShown {
+            state.passes += 1
+            state.hasShown = !reconciler.backend.reportsLaidOutSizes || childNodes.isEmpty
+                || (state.containerWidth != nil && (settles || state.passes > 6))
         }
 
         // Apply placed offsets directly onto each child's root widget descriptor.
@@ -691,12 +713,15 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             // would only be reported back).
             containerFrame.maxWidth = .infinity
         }
-        if containerFrame.height == nil && fittedSize.height > 0 {
+        if fillsOfferedSpace, containerFrame.height == nil, containerFrame.maxHeight == nil {
+            containerFrame.maxHeight = .infinity
+        } else if containerFrame.height == nil && fittedSize.height > 0 {
             containerFrame.height = Double(fittedSize.height)
         }
         containerProps.frame = containerFrame
         modifiers.applying(to: &containerProps, environment: environment)
         containerProps.frame = containerFrame
+        if !state.hasShown { containerProps.opacity = 0 }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .zStack, properties: containerProps),
@@ -760,6 +785,9 @@ final class _LayoutMeasureState {
         for (idx, natural) in natural where natural.limit == nil { self.natural[idx]?.limit = containerWidth }
     }
 
+    /// Whether the layout has been shown, which it is from its first pass with measured sizes.
+    var hasShown = false
+    var passes = 0
     var measured: [Int: Measured] = [:]
     var natural: [Int: Natural] = [:]
     /// Children whose text changed, laid out without a width until they report again.
@@ -770,12 +798,44 @@ final class _LayoutMeasureState {
 }
 
 private extension ViewNode {
+    /// The width this view would take by itself, when a text field in it stretches to the width
+    /// offered. Nil when nothing in it does.
+    func stretchedIdealWidth(_ backend: any DesktopBackend) -> Double? {
+        let nested = children.compactMap { child in child.widthEstimate(backend) }
+        return nested.contains { $0.stretches } ? nested.map(\.width).max() : nil
+    }
+
+    /// An estimate of the view's ideal width; nil for one that draws nothing.
+    private func widthEstimate(_ backend: any DesktopBackend) -> (width: Double, stretches: Bool)? {
+        let nested = children.compactMap { $0.widthEstimate(backend) }
+        guard let handle = widgetHandle, let descriptor = lastDescriptor else {
+            return nested.isEmpty ? nil : (nested.map(\.width).max() ?? 0, nested.contains { $0.stretches })
+        }
+        let properties = descriptor.properties
+        let padding = Double((properties.padding?.leading ?? 0) + (properties.padding?.trailing ?? 0))
+        if let width = properties.frame?.width, width.isFinite { return (width + padding, false) }
+        var width: Double
+        if nested.isEmpty || descriptor.kind == .button {
+            width = backend.measureWidget(handle, proposal: .unspecified).width
+        } else if descriptor.kind == .hStack {
+            width = nested.reduce((properties.spacing ?? 8) * Double(nested.count - 1)) { $0 + $1.width }
+        } else {
+            width = nested.map(\.width).max() ?? 0
+        }
+        width = max(width, properties.frame?.minWidth ?? 0)
+        return (width + padding, descriptor.kind == .textField || nested.contains { $0.stretches })
+    }
+
     /// Every text shown in this subtree, in order.
     func layoutTexts() -> [String] {
         var found: [String] = []
         if let properties = lastDescriptor?.properties {
             if let text = properties.text { found.append(text) }
             if let title = properties.title { found.append(title) }
+            // A picker is as wide as its choice.
+            if let options = properties.options, let selected = properties.selectedIndex, options.indices.contains(selected) {
+                found.append(options[selected])
+            }
         }
         for child in children { found.append(contentsOf: child.layoutTexts()) }
         return found
@@ -834,6 +894,20 @@ private func _firstWidgetNode(in node: ViewNode) -> ViewNode? {
         if let found = _firstWidgetNode(in: child) { return found }
     }
     return nil
+}
+
+struct _PositionLayout: Layout, Sendable {
+    let point: CGPoint
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let ideal = subviews.first?.sizeThatFits(.unspecified) ?? .zero
+        return proposal.replacingUnspecifiedDimensions(by: ideal)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let center = CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y)
+        for subview in subviews { subview.place(at: center, anchor: .center, proposal: .unspecified) }
+    }
 }
 
 public struct HStackLayout: Layout, Sendable {
@@ -1042,11 +1116,13 @@ public extension View {
         }
     }
 
-    nonisolated func autocorrectionDisabled(_ disable: Bool = true) -> Self {
-        _ = disable
-        return self
+    /// For the text fields inside. Desktop platforms do not correct what is typed.
+    nonisolated func autocorrectionDisabled(_ disable: Bool = true) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.autocorrectionDisabled = disable }
     }
 
+    /// Gestures already cover a view's whole bounds, which is what `Rectangle()` asks for. Other
+    /// shapes are not told apart from it.
     nonisolated func contentShape<S: Shape>(_ shape: S, eoFill: Bool = false) -> Self {
         _ = (shape, eoFill)
         return self
@@ -1057,18 +1133,18 @@ public extension View {
         return self
     }
 
-    func submitLabel(_ submitLabel: SubmitLabel) -> Self {
-        _ = submitLabel
-        return self
+    func submitLabel(_ submitLabel: SubmitLabel) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.submitLabel = submitLabel }
     }
 
-    func allowsHitTesting(_ enabled: Bool) -> Self {
-        _ = enabled
-        return self
+    /// Whether this view and what is inside it take clicks and taps; when not, they reach what is behind.
+    func allowsHitTesting(_ enabled: Bool) -> ModifierView<Self> {
+        ModifierView(content: self) { if !enabled { $0.allowsHitTesting = false } }
     }
 
-    func labelsHidden() -> Self {
-        self
+    /// Hides the labels of the controls inside; assistive technologies still read them.
+    func labelsHidden() -> ModifierView<Self> {
+        ModifierView(content: self) { $0.labelsHidden = true }
     }
 
     func offset(x: CGFloat = 0, y: CGFloat = 0) -> ModifierView<Self> {
@@ -1085,28 +1161,30 @@ public extension View {
         }
     }
 
-    func textSelection(_ selection: TextSelection) -> Self {
-        _ = selection
-        return self
+    func textSelection(_ selection: TextSelection) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.isTextSelectable = selection == .enabled }
     }
 
-    func accessibilityAddTraits(_ traits: AccessibilityTraits) -> Self {
-        _ = traits
-        return self
+    /// Hosts announce headers, buttons, images and what is selected; other traits have no
+    /// counterpart there.
+    func accessibilityAddTraits(_ traits: AccessibilityTraits) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.accessibilityTraits = ($0.accessibilityTraits ?? []).union(traits) }
     }
 
     func accessibilityRemoveTraits(_ traits: AccessibilityTraits) -> Self {
         _ = traits
+        _hasNoEffectYet()
         return self
     }
 
-    func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> Self {
-        _ = children
-        return self
+    /// `.combine` reads the views inside as one; `.ignore` reads only the label given to this one.
+    func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.accessibilityChildren = children }
     }
 
     func accessibilitySortPriority(_ priority: Double) -> Self {
         _ = priority
+        _hasNoEffectYet()
         return self
     }
 
@@ -1151,21 +1229,24 @@ public extension View {
         NavigationDestinationItemModifierView(content: self, item: item, destination: destination)
     }
 
-    func scaledToFit() -> Self {
-        self
+    func scaledToFit() -> ModifierView<Self> {
+        aspectRatio(contentMode: .fit)
     }
 
-    func scaledToFill() -> Self {
-        self
+    func scaledToFill() -> ModifierView<Self> {
+        aspectRatio(contentMode: .fill)
     }
 
-    func interactiveDismissDisabled(_ isDisabled: Bool = true) -> Self {
-        _ = isDisabled
-        return self
+    func interactiveDismissDisabled(_ isDisabled: Bool = true) -> ModifierView<Self> {
+        #if os(Windows)
+        _hasNoEffectYet()
+        #endif
+        return ModifierView(content: self) { $0.interactiveDismissDisabled = isDisabled }
     }
 
     func searchSuggestions<S: View>(@ViewBuilder _ suggestions: () -> S) -> Self {
         _ = suggestions()
+        _hasNoEffectYet()
         return self
     }
 
@@ -1176,6 +1257,7 @@ public extension View {
 
     func windowResizability(_ resizability: WindowResizability) -> Self {
         _ = resizability
+        _hasNoEffectYet()
         return self
     }
 
@@ -1222,23 +1304,23 @@ public extension View {
         }
     }
 
-    func minimumScaleFactor(_ factor: CGFloat) -> Self {
-        _ = factor
-        return self
+    /// Shrinks text that does not fit, to no less than this part of its size. Only on Android so far.
+    func minimumScaleFactor(_ factor: CGFloat) -> ModifierView<Self> {
+        #if os(Windows)
+        _hasNoEffectYet()
+        #endif
+        return ModifierView(content: self) { $0.minimumScaleFactor = Double(factor) }
     }
 
-    func truncationMode(_ mode: Text.TruncationMode) -> Self {
-        _ = mode
-        return self
+    /// Where text that does not fit is cut. Android and Windows always cut the end.
+    func truncationMode(_ mode: Text.TruncationMode) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.truncationMode = mode }
     }
 
+    /// Shows the text inside in upper or lower case. `nil` shows it as written, whatever a
+    /// container sets.
     func textCase(_ textCase: Text.Case?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.textCase = textCase }
-    }
-
-    func labelStyle(_ style: LabelStyleDescriptor) -> Self {
-        _ = style
-        return self
+        ModifierView(content: self) { $0.textCase = .some(textCase) }
     }
 
     func progressViewStyle(_ style: ProgressViewStyleDescriptor) -> ModifierView<Self> {
@@ -1264,9 +1346,9 @@ public extension View {
         return self
     }
 
-    func zIndex(_ value: Double) -> Self {
-        _ = value
-        return self
+    /// Draws the view over its siblings in a `ZStack` with a lower value.
+    func zIndex(_ value: Double) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.zIndex = value }
     }
 
     func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> ModifierView<Self> {
@@ -1285,9 +1367,8 @@ public extension View {
         }
     }
 
-    func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> Self {
-        _ = mode
-        return self
+    func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.scrollDismissesKeyboard = mode }
     }
 
     func scrollIndicators(_ visibility: ScrollIndicatorVisibility, axes: Axis.Set = [.vertical, .horizontal]) -> ModifierView<Self> {
@@ -1296,8 +1377,11 @@ public extension View {
     }
 
     func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> ModifierView<Self> {
-        _ = (regions, edges)
-        return ModifierView(content: self) { $0.ignoresSafeArea = true }
+        let reachesTop = edges.contains(.top) && regions.contains(.container)
+        return ModifierView(content: self) {
+            $0.ignoresSafeArea = true
+            if reachesTop { $0.ignoresTopSafeArea = true }
+        }
     }
 
     func navigationSplitViewColumnWidth(_ width: CGFloat) -> ModifierView<Self> {
@@ -1320,56 +1404,75 @@ public extension View {
         return ModifierView(content: self) { $0.sidebarWidth = clamped }
     }
 
-    func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
-        _ = (visibility, edges)
-        return self
+    func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            if edges.contains(.top) { $0.hidesSeparatorAbove = visibility == .hidden }
+            if edges.contains(.bottom) { $0.hidesSeparatorBelow = visibility == .hidden }
+        }
     }
 
     func listRowInsets(_ insets: EdgeInsets?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.listRowInsets = insets }
     }
 
-    func listRowBackground<V: View>(_ view: V?) -> Self {
-        _ = view
-        return self
+    /// Only colors are drawn, and only on Android so far.
+    func listRowBackground<V: View>(_ view: V?) -> ModifierView<Self> {
+        let color = (view as? Color)?.value
+        #if os(Android)
+        if view != nil, color == nil { _hasNoEffectYet() }
+        #else
+        _hasNoEffectYet()
+        #endif
+        return ModifierView(content: self) { $0.listRowBackground = color }
     }
 
-    func accessibilityAction(named name: String, _ handler: @escaping @MainActor () -> Void) -> Self {
-        _ = (name, handler)
-        return self
+    /// A screen reader offers the action by name. On Android; GTK has no such actions.
+    func accessibilityAction(named name: String, _ handler: @escaping @MainActor () -> Void) -> ModifierView<Self> {
+        _accessibilityAction(.named, name: name) { _ in handler() }
     }
 
-    func accessibilityAction(named name: Text, _ handler: @escaping @MainActor () -> Void) -> Self {
-        _ = (name, handler)
-        return self
+    func accessibilityAction(named name: Text, _ handler: @escaping @MainActor () -> Void) -> ModifierView<Self> {
+        _accessibilityAction(.named, name: name.content) { _ in handler() }
     }
 
-    func accessibilityAction(_ handler: @escaping @MainActor () -> Void) -> Self {
-        _ = handler
-        return self
+    func accessibilityAction(_ handler: @escaping @MainActor () -> Void) -> ModifierView<Self> {
+        _accessibilityAction(.default, name: "") { _ in handler() }
     }
 
-    func controlSize(_ controlSize: ControlSize) -> Self {
-        _ = controlSize
-        return self
+    nonisolated internal func _accessibilityAction(
+        _ kind: AccessibilityActionEntry.Kind, name: String, _ handler: @escaping @MainActor (Bool) -> Void
+    ) -> ModifierView<Self> {
+        #if !os(Android)
+        _hasNoEffectYet()
+        #endif
+        return ModifierView(content: self) {
+            // Modifiers apply outermost first; the innermost action comes first in the list.
+            $0.accessibilityActions = [AccessibilityActionEntry(kind: kind, name: name, handler: handler)]
+                + ($0.accessibilityActions ?? [])
+        }
     }
 
+    /// How large the buttons inside are. Other controls keep their size.
+    func controlSize(_ controlSize: ControlSize) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.controlSize = controlSize }
+    }
+
+    /// Extra space after each character of the text inside, in points.
     func tracking(_ tracking: CGFloat) -> ModifierView<Self> {
         ModifierView(content: self) { $0.tracking = Double(tracking) }
     }
 
     func kerning(_ kerning: CGFloat) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.tracking = Double(kerning) }
+        tracking(kerning)
     }
 
-    func position(x: CGFloat = 0, y: CGFloat = 0) -> Self {
-        _ = (x, y)
-        return self
+    /// Puts the view's center at a point of the space offered, all of which it takes.
+    func position(x: CGFloat = 0, y: CGFloat = 0) -> some View {
+        _PositionLayout(point: CGPoint(x: x, y: y)) { self }
     }
 
-    func position(_ position: CGPoint) -> Self {
-        _ = position
-        return self
+    func position(_ position: CGPoint) -> some View {
+        _PositionLayout(point: position) { self }
     }
 
     func onOpenURL(perform action: @escaping @MainActor (URL) -> Void) -> OnOpenURLView<Self> {
@@ -1444,6 +1547,7 @@ public extension View {
         computeValue: @escaping (ViewDimensions) -> CGFloat
     ) -> Self {
         _ = (g, computeValue)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1452,6 +1556,7 @@ public extension View {
         computeValue: @escaping (ViewDimensions) -> CGFloat
     ) -> Self {
         _ = (g, computeValue)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1485,7 +1590,11 @@ public final class TepUserActivity {
 public typealias NSUserActivity = TepUserActivity
 #endif
 
-public protocol DynamicProperty {}
+@MainActor
+public protocol DynamicProperty {
+    /// Called before each evaluation of the view's body, once the wrappers inside are up to date.
+    mutating func update()
+}
 
 public enum ImageOrientation: String, Equatable, Hashable, Sendable {
     case up, upMirrored, down, downMirrored, left, leftMirrored, right, rightMirrored
@@ -1506,8 +1615,7 @@ public extension Text {
         bundle: Bundle? = nil,
         comment: StaticString? = nil
     ) {
-        _ = (tableName, bundle, comment)
-        self.init(key.stringValue)
+        self.init(LocalizedText(format: key.format, table: tableName, roots: bundle.map(Localization.roots(of:))))
     }
 }
 
@@ -1532,6 +1640,7 @@ public enum WindowResizability: String, Equatable, Hashable, Sendable {
 public extension Scene {
     func windowResizability(_ resizability: WindowResizability) -> Self {
         _ = resizability
+        _hasNoEffectYet()
         return self
     }
 
@@ -1701,43 +1810,6 @@ public extension Gesture {
     }
 }
 
-public struct LocalizedStringKey: Equatable, Hashable, Sendable, ExpressibleByStringLiteral, ExpressibleByStringInterpolation {
-    public let stringValue: String
-
-    nonisolated public init(_ value: String) {
-        self.stringValue = value
-    }
-
-    nonisolated public init(stringLiteral value: String) {
-        self.stringValue = value
-    }
-
-    public struct StringInterpolation: StringInterpolationProtocol {
-        var output = ""
-        nonisolated public init(literalCapacity: Int, interpolationCount: Int) {
-            output.reserveCapacity(literalCapacity)
-        }
-        public mutating func appendLiteral(_ literal: String) {
-            output.append(literal)
-        }
-        public mutating func appendInterpolation<T>(_ value: T) {
-            output.append(String(describing: value))
-        }
-    }
-
-    nonisolated public init(stringInterpolation: StringInterpolation) {
-        self.stringValue = stringInterpolation.output
-    }
-}
-
-public struct LabelStyleDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = LabelStyleDescriptor(name: "automatic")
-    public static let titleOnly = LabelStyleDescriptor(name: "titleOnly")
-    public static let iconOnly = LabelStyleDescriptor(name: "iconOnly")
-    public static let titleAndIcon = LabelStyleDescriptor(name: "titleAndIcon")
-}
-
 public protocol ProgressViewStyle: Sendable {}
 
 public struct ProgressViewStyleDescriptor: ProgressViewStyle, Equatable, Hashable, Sendable {
@@ -1801,11 +1873,13 @@ public struct LabeledContent<LabelView: View, Content: View>: View {
     nonisolated(unsafe) public let label: LabelView
     nonisolated(unsafe) public let content: Content
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, value: String) where LabelView == Text, Content == Text {
         self.label = Text(title)
         self.content = Text(value)
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where LabelView == Text {
         self.label = Text(title)
         self.content = content()
@@ -1966,8 +2040,11 @@ public struct FocusedBinding<Value> {
     }
 }
 
-public enum ScenePhase: String, Equatable, Hashable, Sendable {
+public enum ScenePhase: String, Comparable, Hashable, Sendable {
     case active, inactive, background
+
+    private var rank: Int { self == .background ? 0 : self == .inactive ? 1 : 2 }
+    public static func < (lhs: ScenePhase, rhs: ScenePhase) -> Bool { lhs.rank < rhs.rank }
 }
 
 public enum DynamicTypeSize: Int, Comparable, Equatable, Hashable, Sendable, CaseIterable {
@@ -2049,7 +2126,7 @@ public enum LayoutDirection: String, Equatable, Hashable, Sendable, CaseIterable
 }
 
 private struct LayoutDirectionEnvironmentKey: EnvironmentKey {
-    static let defaultValue: LayoutDirection = .leftToRight
+    static var defaultValue: LayoutDirection { Localization.isRightToLeft ? .rightToLeft : .leftToRight }
 }
 
 private struct IsFocusedEnvironmentKey: EnvironmentKey {
@@ -2198,26 +2275,31 @@ public extension View {
 
     func gridColumnAlignment(_ guide: HorizontalAlignment) -> Self {
         _ = guide
+        _hasNoEffectYet()
         return self
     }
 
     func gridCellColumns(_ count: Int) -> Self {
         _ = count
+        _hasNoEffectYet()
         return self
     }
 
     func gridCellAnchor(_ anchor: UnitPoint) -> Self {
         _ = anchor
+        _hasNoEffectYet()
         return self
     }
 
     func gridCellUnsizedAxes(_ axes: Axis.Set) -> Self {
         _ = axes
+        _hasNoEffectYet()
         return self
     }
 
     func containerShape<S: Shape>(_ shape: S) -> Self {
         _ = shape
+        _hasNoEffectYet()
         return self
     }
 }
@@ -2242,13 +2324,16 @@ public struct MenuStyleDescriptor: Equatable, Hashable, Sendable {
 
 public struct PresentationDetent: Equatable, Hashable, Sendable {
     public let description: String
-    public static let medium = PresentationDetent(description: "medium")
-    public static let large = PresentationDetent(description: "large")
+    /// The part of the screen's height it takes, or else `fixedHeight` points.
+    public private(set) var screenFraction: Double?
+    public private(set) var fixedHeight: Double?
+    public static let medium = PresentationDetent(description: "medium", screenFraction: 0.5)
+    public static let large = PresentationDetent(description: "large", screenFraction: 1)
     public static func fraction(_ fraction: CGFloat) -> PresentationDetent {
-        PresentationDetent(description: "fraction(\(fraction))")
+        PresentationDetent(description: "fraction(\(fraction))", screenFraction: Double(fraction))
     }
     public static func height(_ height: CGFloat) -> PresentationDetent {
-        PresentationDetent(description: "height(\(height))")
+        PresentationDetent(description: "height(\(height))", fixedHeight: Double(height))
     }
 }
 
@@ -2316,6 +2401,16 @@ public struct ScrollPosition: Equatable, Sendable {
     public var edge: Edge?
     public var point: CGPoint?
     public var isPositionedByUser: Bool
+    private(set) var id: AnyHashableSendable?
+    private(set) var anchor: UnitPoint?
+    /// Tells a repeated request from no request.
+    private(set) var requests = 0
+
+    nonisolated public init<ID: Hashable>(id: ID, anchor: UnitPoint? = nil) {
+        self.init()
+        self.id = AnyHashableSendable(id)
+        self.anchor = anchor
+    }
 
     nonisolated public init(idType: Any.Type = AnyHashable.self, x: CGFloat? = nil, y: CGFloat? = nil) {
         _ = idType
@@ -2343,6 +2438,8 @@ public struct ScrollPosition: Equatable, Sendable {
     public mutating func scrollTo(edge: Edge) {
         self.edge = edge
         self.point = nil
+        id = nil
+        requests += 1
     }
 
     public mutating func scrollTo(x: CGFloat? = nil, y: CGFloat? = nil) {
@@ -2354,7 +2451,11 @@ public struct ScrollPosition: Equatable, Sendable {
     }
 
     public mutating func scrollTo<ID: Hashable>(id: ID, anchor: UnitPoint? = nil) {
-        _ = (id, anchor)
+        self.id = AnyHashableSendable(id)
+        self.anchor = anchor
+        edge = nil
+        point = nil
+        requests += 1
     }
 }
 
@@ -2677,6 +2778,7 @@ public extension View {
 
     func buttonBorderShape(_ shape: ButtonBorderShape) -> Self {
         _ = shape
+        _hasNoEffectYet()
         return self
     }
 
@@ -2710,9 +2812,9 @@ public extension View {
         }
     }
 
-    func clipped(antialiased: Bool = false) -> Self {
+    func clipped(antialiased: Bool = false) -> ModifierView<Self> {
         _ = antialiased
-        return self
+        return ModifierView(content: self) { $0.isClipped = true }
     }
 
     func hidden() -> ModifierView<Self> {
@@ -2721,16 +2823,17 @@ public extension View {
 
     func searchCompletion(_ completion: String) -> Self {
         _ = completion
+        _hasNoEffectYet()
         return self
     }
 
-    func textContentType(_ textContentType: TextContentType?) -> Self {
-        _ = textContentType
-        return self
+    func textContentType(_ textContentType: TextContentType?) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.textContentType = textContentType?.name }
     }
 
     func menuStyle(_ style: MenuStyleDescriptor) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 
@@ -2738,17 +2841,19 @@ public extension View {
         ModifierView(content: self) { $0.menuIndicatorHidden = visibility == .hidden ? true : nil }
     }
 
-    func presentationDetents(_ detents: Set<PresentationDetent>) -> Self {
-        _ = detents
-        return self
+    /// The heights a sheet with this content can have. Android sheets with several start half
+    /// open and can be dragged up to the largest. Dialogs in large windows only follow `.height`.
+    func presentationDetents(_ detents: Set<PresentationDetent>) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.presentationDetents = detents }
     }
 
     func presentationDetents(
         _ detents: Set<PresentationDetent>,
         selection: Binding<PresentationDetent>
-    ) -> Self {
-        _ = (detents, selection)
-        return self
+    ) -> ModifierView<Self> {
+        // Hosts do not report or set which one is showing.
+        _ = selection
+        return presentationDetents(detents)
     }
 
     func presentationDragIndicator(_ visibility: Visibility) -> Self {
@@ -2758,11 +2863,13 @@ public extension View {
 
     func presentationSizing(_ sizing: PresentationSizing) -> Self {
         _ = sizing
+        _hasNoEffectYet()
         return self
     }
 
     func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Self {
         _ = mode
+        _hasNoEffectYet()
         return self
     }
 
@@ -2773,6 +2880,7 @@ public extension View {
 
     func scrollContentBackground(_ visibility: Visibility) -> Self {
         _ = visibility
+        _hasNoEffectYet()
         return self
     }
 
@@ -2782,6 +2890,7 @@ public extension View {
         for placement: ContentMarginPlacement = .automatic
     ) -> Self {
         _ = (edges, length, placement)
+        _hasNoEffectYet()
         return self
     }
 
@@ -2791,16 +2900,19 @@ public extension View {
         for placement: ContentMarginPlacement = .automatic
     ) -> Self {
         _ = (edges, insets, placement)
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
         _ = (visibility, edges)
+        _hasNoEffectYet()
         return self
     }
 
     func focusable(_ isFocusable: Bool = true, interactions: FocusInteractions = .automatic) -> Self {
         _ = (isFocusable, interactions)
+        _hasNoEffectYet()
         return self
     }
 
@@ -2848,9 +2960,20 @@ public extension View {
         }
     }
 
-    func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> Self {
-        _ = (position, anchor)
-        return self
+    /// Scrolls when the app changes the position. The binding does not follow the user's scrolling,
+    /// and positions given as a point are ignored.
+    func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> some View {
+        _ScrollPositionView(content: self, position: position) { position in
+            let target: ScrollTarget? = position.id.map { .id($0) } ?? position.edge.map { .edge($0) }
+            return target.map { ($0, position.anchor ?? anchor) }
+        }
+    }
+
+    /// Scrolls when the app changes the id. The binding does not follow the user's scrolling.
+    func scrollPosition<ID: Hashable>(id: Binding<ID?>, anchor: UnitPoint? = nil) -> some View {
+        _ScrollPositionView(content: self, position: id) { id in
+            id.map { (.id(AnyHashableSendable($0)), anchor) }
+        }
     }
 
     func onScrollGeometryChange<T: Equatable>(
@@ -2859,11 +2982,13 @@ public extension View {
         action: @escaping @MainActor (_ oldValue: T, _ newValue: T) -> Void
     ) -> Self {
         _ = (type, transform, action)
+        _hasNoEffectYet()
         return self
     }
 
     func accessibilityChartDescriptor<R: AXChartDescriptorRepresentable>(_ representable: R) -> Self {
         _ = representable
+        _hasNoEffectYet()
         return self
     }
 
@@ -2908,11 +3033,13 @@ public extension View {
 
     func deleteDisabled(_ isDisabled: Bool) -> Self {
         _ = isDisabled
+        _hasNoEffectYet()
         return self
     }
 
     func moveDisabled(_ isDisabled: Bool) -> Self {
         _ = isDisabled
+        _hasNoEffectYet()
         return self
     }
 
@@ -2930,6 +3057,7 @@ public extension View {
 
     func transaction(_ transform: @escaping (inout Transaction) -> Void) -> Self {
         _ = transform
+        _hasNoEffectYet()
         return self
     }
 }
@@ -3076,9 +3204,11 @@ public enum InterfaceOrientation: String, Equatable, Hashable, Sendable, CaseIte
 public extension View {
     func symbolVariant(_ variant: SymbolVariants) -> Self {
         _ = variant
+        _hasNoEffectYet()
         return self
     }
 
+    @_disfavoredOverload
     func navigationBarTitle(_ title: String) -> ModifierView<Self> {
         navigationTitle(title)
     }
@@ -3087,6 +3217,7 @@ public extension View {
         navigationTitle(title.content)
     }
 
+    @_disfavoredOverload
     func navigationBarTitle(
         _ title: String,
         displayMode: NavigationBarItem.TitleDisplayMode
@@ -3135,9 +3266,21 @@ public extension View {
         return self
     }
 
-    nonisolated func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> Self {
-        _ = (visibility, bars)
-        return self
+    nonisolated func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> ModifierView<Self> {
+        _toolbarVisibility(visibility, for: bars)
+    }
+
+    /// Hides or shows the bar of the navigation stack this is in. `.hidden` for `.windowToolbar` hides
+    /// the window's title bar (WinUI). Other desktop windows keep theirs, which has the window's
+    /// buttons; other bars cannot be hidden yet.
+    nonisolated internal func _toolbarVisibility(_ visibility: Visibility, for bars: [ToolbarPlacement]) -> ModifierView<Self> {
+        let isNavigationBar = bars.isEmpty || bars.contains(.automatic) || bars.contains(.navigationBar)
+        let hidesWindowToolbar = visibility == .hidden && bars.contains(.windowToolbar)
+        if !isNavigationBar && !hidesWindowToolbar { _hasNoEffectYet("toolbarVisibility") }
+        return ModifierView(content: self) {
+            if hidesWindowToolbar { $0.hidesWindowToolbar = true }
+            if isNavigationBar, visibility != .automatic { $0.navigationBarHidden = visibility == .hidden }
+        }
     }
 
     func scenePadding(_ edges: Edge.Set = .all) -> ModifierView<Self> {
@@ -3465,6 +3608,7 @@ public extension View {
         for bars: ToolbarPlacement...
     ) -> Self {
         _ = (style, bars)
+        _hasNoEffectYet()
         return self
     }
 
@@ -3473,6 +3617,7 @@ public extension View {
         for bars: ToolbarPlacement...
     ) -> Self {
         _ = (visibility, bars)
+        _hasNoEffectYet()
         return self
     }
 
@@ -3481,12 +3626,12 @@ public extension View {
         for bars: ToolbarPlacement...
     ) -> Self {
         _ = (colorScheme, bars)
+        _hasNoEffectYet()
         return self
     }
 
-    func disableAutocorrection(_ disable: Bool?) -> Self {
-        _ = disable
-        return self
+    func disableAutocorrection(_ disable: Bool?) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.autocorrectionDisabled = disable }
     }
 }
 

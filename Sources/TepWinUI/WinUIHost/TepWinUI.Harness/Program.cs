@@ -125,6 +125,9 @@ public sealed class HarnessApp : TepWinUIApplication
         _window.AppWindow.Resize(new Windows.Graphics.SizeInt32(900, 700));
         _window.Activate();
         Log("window activated");
+        // scenes.first-frame: a window isn't on the screen before its content is drawn.
+        _coveredAtFirst = IsCloaked(_window);
+        _sinceActivated.Start();
 
         if (_window.RootHost.Children.FirstOrDefault() is FrameworkElement root)
         {
@@ -138,6 +141,19 @@ public sealed class HarnessApp : TepWinUIApplication
         }
     }
 
+    private bool _coveredAtFirst;
+    private readonly System.Diagnostics.Stopwatch _sinceActivated = new();
+
+    private static bool IsCloaked(Window window)
+    {
+        const int DWMWA_CLOAKED = 14;
+        _ = DwmGetWindowAttribute(WinRT.Interop.WindowNative.GetWindowHandle(window), DWMWA_CLOAKED, out var cloaked, sizeof(int));
+        return cloaked != 0;
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out int value, int size);
+
     private async Task RunChecksAsync(Scenario scenario, FrameworkElement root)
     {
         var failures = new List<string>();
@@ -149,6 +165,24 @@ public sealed class HarnessApp : TepWinUIApplication
 
             var ctx = new HarnessContext(root, failures, stage => CaptureAsync(root, stage), _window?.Renderer);
             foreach (var u in _unsupported) failures.Add(u);
+            if (_options.Scenario == "windowtoolbar")
+            {
+                // scenes.minimum-size: the window can't be made smaller than its minimum.
+                var (window, scale) = (_window!.AppWindow, root.XamlRoot.RasterizationScale);
+                var size = window.Size;
+                _window.SetMinimumSize(400, 300);
+                window.Resize(new Windows.Graphics.SizeInt32(200, 150));
+                await Task.Delay(100);
+                ctx.Expect(window.Size.Width >= 400 * scale - 1 && window.Size.Height >= 300 * scale - 1,
+                    $"scenes.minimum-size: the window should stay at least {400 * scale:F0}x{300 * scale:F0} ({window.Size.Width}x{window.Size.Height})");
+                window.Resize(size);
+                await Task.Delay(200);
+            }
+            ctx.Expect(_coveredAtFirst, "scenes.first-frame: the window should stay off the screen until its content is drawn");
+            // Well before the host's own 2 s limit, which would hide a missed frame; up to then a busy computer may be slow.
+            while (IsCloaked(_window!) && _sinceActivated.ElapsedMilliseconds < 1500) await Task.Delay(10);
+            Log($"on screen within {_sinceActivated.ElapsedMilliseconds} ms of activation");
+            ctx.Expect(!IsCloaked(_window!), "scenes.first-frame: the window should be on the screen once its content is drawn");
             await CaptureAsync(root, "initial");
             await scenario.Check(ctx);
             await CaptureAsync(root, "after-interaction");

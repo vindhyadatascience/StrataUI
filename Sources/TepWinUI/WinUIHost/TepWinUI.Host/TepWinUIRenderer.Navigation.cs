@@ -26,7 +26,7 @@ public sealed partial class TepWinUIRenderer
     /// <summary>Below this width a native sidebar folds to its icon rail, as NavigationView's Auto mode does.</summary>
     private const double SidebarCompactBelowWidth = 1008;
 
-    private sealed record SidebarRow(ulong Handle, string Title, TepWinUIWidgetNode? Symbol, bool IsSelected, string? Badge);
+    private sealed record SidebarRow(ulong Handle, string Title, TepWinUIWidgetNode? Symbol, bool IsSelected, string? Badge, bool IsDisabled = false);
     private sealed record SidebarHeader(string Title);
 
     /// <summary>
@@ -39,47 +39,15 @@ public sealed partial class TepWinUIRenderer
         if (!_store.Nodes.TryGetValue(listHandle, out var list) || list.Kind != "list") return null;
         var entries = new List<object>();
 
-        bool ReadLabel(TepWinUIWidgetNode node, List<string> texts, ref TepWinUIWidgetNode? symbol)
-        {
-            switch (node.Kind)
-            {
-                case "text":
-                    if (!string.IsNullOrEmpty(node.Text)) texts.Add(node.Text);
-                    return true;
-                case "image" when node.FluentIcon is not null || node.FluentGlyph is not null:
-                    if (symbol is not null) return false;
-                    symbol = node;
-                    return true;
-                case "spacer":
-                    return true;
-                case "hStack" or "group" or "label" or "zStack":
-                    foreach (var child in node.SafeChildren)
-                    {
-                        if (!_store.Nodes.TryGetValue(child, out var c) || !ReadLabel(c, texts, ref symbol)) return false;
-                    }
-                    return true;
-                default:
-                    return false;
-            }
-        }
-
         bool Walk(ulong handle)
         {
             if (!_store.Nodes.TryGetValue(handle, out var node)) return false;
             switch (node.Kind)
             {
                 case "navigationLink":
-                {
-                    var texts = new List<string>();
-                    TepWinUIWidgetNode? symbol = null;
-                    foreach (var child in node.SafeChildren)
-                    {
-                        if (!_store.Nodes.TryGetValue(child, out var c) || !ReadLabel(c, texts, ref symbol)) return false;
-                    }
-                    if (texts.Count != 1) return false;
-                    entries.Add(new SidebarRow(handle, texts[0], symbol, node.IsSelected, node.BadgeText));
+                    if (ReadSidebarRow(node) is not { } row) return false;
+                    entries.Add(row);
                     return true;
-                }
                 case "section":
                     if (!string.IsNullOrEmpty(node.Title)) entries.Add(new SidebarHeader(node.Title));
                     return node.SafeChildren.All(Walk);
@@ -93,13 +61,115 @@ public sealed partial class TepWinUIRenderer
         return list.SafeChildren.All(Walk) && entries.OfType<SidebarRow>().Any() ? entries : null;
     }
 
+    /// <summary>A row or button with one line of text and at most one symbol; null for anything richer.</summary>
+    private SidebarRow? ReadSidebarRow(TepWinUIWidgetNode node)
+    {
+        var texts = new List<string>();
+        TepWinUIWidgetNode? symbol = null;
+
+        bool ReadLabel(TepWinUIWidgetNode part)
+        {
+            switch (part.Kind)
+            {
+                case "text":
+                    if (!string.IsNullOrEmpty(part.Text)) texts.Add(part.Text);
+                    return true;
+                case "image" when part.FluentIcon is not null || part.FluentGlyph is not null:
+                    if (symbol is not null) return false;
+                    symbol = part;
+                    return true;
+                case "spacer":
+                    return true;
+                case "hStack" or "group" or "label" or "zStack":
+                    return part.SafeChildren.All(child => _store.Nodes.TryGetValue(child, out var c) && ReadLabel(c));
+                default:
+                    return false;
+            }
+        }
+
+        if (!node.SafeChildren.All(child => _store.Nodes.TryGetValue(child, out var c) && ReadLabel(c))) return null;
+        if (texts.Count == 0 && !string.IsNullOrEmpty(node.Title)) texts.Add(node.Title);
+        return texts.Count == 1
+            ? new SidebarRow(node.Handle, texts[0], symbol, node.IsSelected, node.BadgeText, node.IsDisabled)
+            : null;
+    }
+
+    /// <summary>
+    /// The buttons a sidebar keeps below its list (`List { … }.safeAreaInset(edge: .bottom) { … }`,
+    /// a stack of the list and the inset), and the list itself; no buttons for a list alone.
+    /// </summary>
+    private (ulong List, List<SidebarRow> Footer)? SplitSidebarFooter(ulong sidebar)
+    {
+        if (!_store.Nodes.TryGetValue(sidebar, out var node)) return null;
+        var footer = new List<SidebarRow>();
+        if (node.Kind == "list") return (sidebar, footer);
+        if (node.Kind != "vStack" || node.SafeChildren.Count < 2) return null;
+
+        bool Walk(ulong handle)
+        {
+            if (!_store.Nodes.TryGetValue(handle, out var part)) return false;
+            switch (part.Kind)
+            {
+                case "button":
+                    if (ReadSidebarRow(part) is not { } row) return false;
+                    footer.Add(row);
+                    return true;
+                case "vStack" or "group":
+                    return part.SafeChildren.All(Walk);
+                case "divider" or "spacer":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        return node.SafeChildren.Skip(1).All(Walk) && footer.Count > 0 ? (node.SafeChildren[0], footer) : null;
+    }
+
+    private readonly HashSet<ulong> _sidebarFooterClicks = new();
+
+    /// <summary>One click per activation: UI Automation's Select raises ItemInvoked twice for an item that takes no selection.</summary>
+    private void ClickSidebarFooter(NavigationViewItem item, ulong row)
+    {
+        if (!_sidebarFooterClicks.Add(row)) return;
+        item.DispatcherQueue.TryEnqueue(() =>
+        {
+            _sidebarFooterClicks.Remove(row);
+            _events.SendClick(row);
+        });
+    }
+
+    private void ApplySidebarRow(NavigationViewItem item, SidebarRow row)
+    {
+        if (!Equals(item.Content, row.Title)) item.Content = row.Title;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, row.Title);
+        if (row.Symbol is { } symbol)
+        {
+            if (item.Icon is FontIcon icon) SetSymbol(icon, symbol.FluentIcon, symbol.FluentGlyph);
+            else item.Icon = SymbolIcon(symbol.FluentIcon, symbol.FluentGlyph);
+        }
+        else if (item.Icon is not null)
+        {
+            item.Icon = null;
+        }
+        var badge = item.InfoBadge is { } b ? (b.Value >= 0 ? b.Value.ToString() : "•") : null;
+        var wantedBadge = row.Badge is null ? null : (int.TryParse(row.Badge, out var n) ? n.ToString() : "•");
+        if (badge != wantedBadge) item.InfoBadge = row.Badge is null ? null : MakeBadge(row.Badge);
+        item.IsEnabled = !row.IsDisabled;
+    }
+
     /// <summary>Shows the split's sidebar as navigation items when it can; false keeps the list.</summary>
     private bool ApplyNativeSidebar(NavigationView nav)
     {
-        var entries = _splitSidebars.TryGetValue(nav, out var listHandle) ? NativeSidebarEntries(listHandle) : null;
+        var parts = _splitSidebars.TryGetValue(nav, out var sidebar) ? SplitSidebarFooter(sidebar) : null;
+        var entries = parts is { } found ? NativeSidebarEntries(found.List) : null;
         if (entries is null)
         {
-            if (_nativeSidebars.Remove(nav)) nav.MenuItems.Clear();
+            if (_nativeSidebars.Remove(nav))
+            {
+                nav.MenuItems.Clear();
+                nav.FooterMenuItems.Clear();
+            }
             return false;
         }
         if (_nativeSidebars.Add(nav) || nav.PaneCustomContent is not null) nav.PaneCustomContent = null;
@@ -120,20 +190,7 @@ public sealed partial class TepWinUIRenderer
                     break;
                 case SidebarRow row:
                     if (!existing.TryGetValue(row.Handle, out var item)) item = new NavigationViewItem { Tag = row.Handle };
-                    if (!Equals(item.Content, row.Title)) item.Content = row.Title;
-                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, row.Title);
-                    if (row.Symbol is { } symbol)
-                    {
-                        if (item.Icon is FontIcon icon) SetSymbol(icon, symbol.FluentIcon, symbol.FluentGlyph);
-                        else item.Icon = SymbolIcon(symbol.FluentIcon, symbol.FluentGlyph);
-                    }
-                    else if (item.Icon is not null)
-                    {
-                        item.Icon = null;
-                    }
-                    var badge = item.InfoBadge is { } b ? (b.Value >= 0 ? b.Value.ToString() : "•") : null;
-                    var wantedBadge = row.Badge is null ? null : (int.TryParse(row.Badge, out var n) ? n.ToString() : "•");
-                    if (badge != wantedBadge) item.InfoBadge = row.Badge is null ? null : MakeBadge(row.Badge);
+                    ApplySidebarRow(item, row);
                     if (row.IsSelected) selected = item;
                     wanted.Add(item);
                     break;
@@ -143,6 +200,21 @@ public sealed partial class TepWinUIRenderer
         {
             nav.MenuItems.Clear();
             foreach (var item in wanted) nav.MenuItems.Add(item);
+        }
+
+        // Buttons, not places: a footer item runs its action and never takes the selection.
+        var shown = nav.FooterMenuItems.OfType<NavigationViewItem>().ToDictionary(i => (ulong)i.Tag);
+        var footer = new List<object>();
+        foreach (var row in parts!.Value.Footer)
+        {
+            if (!shown.TryGetValue(row.Handle, out var item)) item = new NavigationViewItem { Tag = row.Handle, SelectsOnInvoked = false };
+            ApplySidebarRow(item, row);
+            footer.Add(item);
+        }
+        if (!nav.FooterMenuItems.SequenceEqual(footer))
+        {
+            nav.FooterMenuItems.Clear();
+            foreach (var item in footer) nav.FooterMenuItems.Add(item);
         }
         if (!ReferenceEquals(nav.SelectedItem, selected))
         {
@@ -247,6 +319,7 @@ public sealed partial class TepWinUIRenderer
                 Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
                 Margin = new Thickness(16, 8, 16, 4),
                 TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
                 Visibility = Visibility.Collapsed,
             };
             Grid.SetColumn(title, 2);
@@ -294,6 +367,7 @@ public sealed partial class TepWinUIRenderer
             Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.NoWrap,
         };
         back.Margin = new Thickness(0, 0, 8, 0); // collapses with the button, unlike ColumnSpacing
         var row = new Grid { Margin = new Thickness(16, 0, 16, 8) };
@@ -324,6 +398,7 @@ public sealed partial class TepWinUIRenderer
                 Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
                 Margin = new Thickness(4, 0, 12, 0), // with the bar's own 12, level with a title row
                 TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             _splitBarTitles[nav] = barTitle;
@@ -338,14 +413,22 @@ public sealed partial class TepWinUIRenderer
             leading = slot;
         }
         var shareBar = title is not null && leading is not null;
-        if (barTitle.Parent is Panel owner && (!shareBar || !ReferenceEquals(owner, leading))) owner.Children.Remove(barTitle);
+        if (barTitle.Parent is Panel owner && (!shareBar || !ReferenceEquals(owner, leading))) RemoveBarTitle(owner, barTitle);
         if (shareBar)
         {
             barTitle.Text = title;
+            ToolTipService.SetToolTip(barTitle, title); // it may be trimmed
             if (barTitle.Parent is null) leading!.Children.Add(barTitle);
+            SetBarTitled(leading!, true);
         }
         rowTitle.Text = title ?? string.Empty;
         rowTitle.Visibility = title is null || shareBar ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static void RemoveBarTitle(Panel owner, TextBlock title)
+    {
+        owner.Children.Remove(title);
+        if (owner is StackPanel leading) SetBarTitled(leading, false);
     }
 
     private void SyncNavigationTitles()
@@ -401,7 +484,7 @@ public sealed partial class TepWinUIRenderer
                     }
                     else if (_splitBarTitles.TryGetValue(nav, out var barTitle) && barTitle.Parent is Panel barOwner)
                     {
-                        barOwner.Children.Remove(barTitle); // not three columns now: the title is the header
+                        RemoveBarTitle(barOwner, barTitle); // not three columns now: the title is the header
                     }
                     nav.Header = detailTitle;
                     nav.AlwaysShowHeader = detailTitle is not null;
@@ -414,7 +497,7 @@ public sealed partial class TepWinUIRenderer
         // outlive it (a toolbar around the whole split, kept when a sidebar choice swaps it).
         foreach (var gone in _splitBarTitles.Keys.Where(n => !liveSplits.Contains(n)).ToList())
         {
-            if (_splitBarTitles[gone].Parent is Panel owner) owner.Children.Remove(_splitBarTitles[gone]);
+            if (_splitBarTitles[gone].Parent is Panel owner) RemoveBarTitle(owner, _splitBarTitles[gone]);
             _splitBarTitles.Remove(gone);
         }
     }

@@ -69,6 +69,9 @@ struct MeasuredLayoutTests {
         // the estimate would only be reported back).
         #expect(container.descriptor.properties.frame?.width == nil)
         #expect(container.descriptor.properties.frame?.maxWidth == .infinity)
+        // Nor does it show, with its children only placed by guess.
+        func containerOpacity() -> Double? { backend.widgets[container.handle]?.descriptor.properties.opacity }
+        #expect(containerOpacity() == 0)
 
         // The host lays the container out 600 wide and the first child 90 tall at that width.
         backend.layOut(container.handle, size: CGSize(width: 600, height: 400))
@@ -84,6 +87,7 @@ struct MeasuredLayoutTests {
         reconciler.flushIfNeeded()
 
         #expect(try record("Bottom").descriptor.properties.offsetY == 90)
+        #expect(containerOpacity() != 0)
         let laidOut = try #require(backend.widgets[container.handle])
         #expect(laidOut.descriptor.properties.frame?.height == 120)
         #expect(laidOut.descriptor.properties.frame?.maxWidth == .infinity)
@@ -98,6 +102,8 @@ struct MeasuredLayoutTests {
         let slots = backend.widgets.values.filter { $0.descriptor.properties.measuresIdealHeight == true }
         #expect(slots.count == 2)
         #expect(slots.allSatisfy { $0.descriptor.properties.frame?.width != nil })
+        // Nothing better is coming, so the layout shows from the start.
+        #expect(backend.widgets.values.allSatisfy { $0.descriptor.properties.opacity != 0 })
     }
 
     /// Chips left to right, on a new row when the next does not fit.
@@ -180,6 +186,65 @@ struct MeasuredLayoutTests {
         try settle(backend, reconciler, container: 400, natural: natural)
         #expect(try origin("Two", backend) == CGPoint(x: 198, y: 0))
         #expect(try origin("Three", backend) == CGPoint(x: 0, y: 38))
+    }
+
+    /// Children in a row at their ideal widths, squeezed evenly when those do not fit.
+    private struct SqueezeRow: Layout {
+        func widths(_ subviews: Subviews, _ width: CGFloat) -> [CGFloat] {
+            let ideals = subviews.map { $0.sizeThatFits(.unspecified).width }
+            let total = ideals.reduce(0, +)
+            if total > width { return ideals.map { $0 * width / total } }
+            return ideals.enumerated().map { $0.offset == 0 ? $0.element + width - total : $0.element }
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+            CGSize(width: proposal.width ?? 1_000, height: 40)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+            var x: CGFloat = 0
+            for (subview, width) in zip(subviews, widths(subviews, bounds.width)) {
+                subview.place(at: CGPoint(x: x, y: 0), anchor: .topLeading, proposal: ProposedViewSize(width: width, height: 40))
+                x += width
+            }
+        }
+    }
+
+    private struct SearchRow: View {
+        var body: some View {
+            SqueezeRow {
+                HStack {
+                    TextField("Name", text: .constant(""))
+                    Text("Find")
+                }
+                Text("Choice")
+            }
+        }
+    }
+
+    @Test("A view that stretches leaves its neighbor in a custom Layout its natural width")
+    func stretchingViewLeavesItsNeighborRoom() throws {
+        let backend = MockBackend(autoFlush: true)
+        backend.reportsLaidOutSizes = true
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(SearchRow())
+        for _ in 0..<6 {
+            for widget in backend.widgets.values where widget.descriptor.properties.gestureKind == "geometry" {
+                let properties = widget.descriptor.properties
+                let natural: Double
+                if properties.measuresIdealHeight != true {
+                    natural = 600
+                } else {
+                    let inside = widget.children.first.flatMap { backend.widgets[$0] }
+                    natural = inside?.descriptor.properties.text == "Choice" ? 90 : 600
+                }
+                backend.layOut(widget.handle, size: CGSize(width: properties.frame?.width ?? natural, height: 40))
+            }
+            reconciler.flushIfNeeded()
+        }
+        let widths = backend.widgets.values.filter { $0.descriptor.properties.measuresIdealHeight == true }
+            .compactMap { $0.descriptor.properties.frame?.width }.sorted()
+        #expect(widths == [90, 510])
     }
 
     @Test("GeometryReader reports the size it was laid out at, not the window's")

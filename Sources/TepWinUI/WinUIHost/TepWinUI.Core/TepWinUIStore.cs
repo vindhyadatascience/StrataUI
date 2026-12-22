@@ -68,8 +68,10 @@ public sealed record TepWinUIWidgetNode(
     double? Width = null,
     double? Height = null,
     double? MinWidth = null,
+    double? IdealWidth = null,
     double? MaxWidth = null,
     double? MinHeight = null,
+    double? IdealHeight = null,
     double? MaxHeight = null,
     bool FillMaxWidth = false,
     bool FillMaxHeight = false,
@@ -79,8 +81,10 @@ public sealed record TepWinUIWidgetNode(
     string? FluentFontWeight = null,
     string? FluentFontFamily = null,
     bool IsItalic = false,
+    bool LabelsHidden = false,
     int? LineLimit = null,
     double? LineSpacing = null,
+    double? Tracking = null,
     string? ForegroundHex = null,
     string? BackgroundHex = null,
     string? FillHex = null,
@@ -92,6 +96,11 @@ public sealed record TepWinUIWidgetNode(
     double? CornerRadius = null,
     double Opacity = 1.0,
     bool IsDisabled = false,
+    bool IsClipped = false,
+    string? ControlSize = null,
+    bool IsTextSelectable = false,
+    bool IsHeading = false,
+    bool ReadsOnlyItsLabel = false,
     bool IsFocused = false,
     bool IsSelected = false,
     string? NavigationTitle = null,
@@ -106,6 +115,7 @@ public sealed record TepWinUIWidgetNode(
     string? AccessibilityIdentifier = null,
     string? AccessibilityValue = null,
     bool AccessibilityHidden = false,
+    bool AllowsHitTesting = true,
     IReadOnlyList<string>? ColumnTitles = null,
     IReadOnlyList<string>? GridColumnSpecs = null,
     double? GridHorizontalSpacing = null,
@@ -149,6 +159,8 @@ public sealed record TepWinUIWidgetNode(
     bool WebJavaScriptEnabled = true,
     double? LayoutPriority = null,
     bool IgnoresSafeArea = false,
+    bool IgnoresTopSafeArea = false,
+    bool HidesWindowToolbar = false,
     string? ProgressViewStyle = null,
     double? BlurRadius = null,
     bool GlassEffect = false,
@@ -181,6 +193,12 @@ public sealed class TepWinUIStore
     public event Action<ulong>? NodeDestroyed;
     public event Action<ulong, IReadOnlyList<ulong>>? ChildrenChanged;
     public event Action<ulong?>? RootChanged;
+
+    /// <summary>
+    /// Scroll to show a widget: its anchor point (0–1 on each axis) goes to the same point of the
+    /// visible area; without one, scroll as little as it takes.
+    /// </summary>
+    public event Action<ulong, double?, double?>? ScrollRequested;
 
     /// <summary>Raised once after every mutation in a batch has been applied.</summary>
     public event Action? BatchApplied;
@@ -274,6 +292,9 @@ public sealed class TepWinUIStore
                     RootChanged?.Invoke(nextRoot);
                     break;
                 }
+                case "scrollIntoView":
+                    ScrollRequested?.Invoke(item.GetProperty("handle").GetUInt64(), GetDouble(item, "anchorX"), GetDouble(item, "anchorY"));
+                    break;
             }
         }
 
@@ -375,8 +396,10 @@ public sealed class TepWinUIStore
             Width: GetDouble(el, "width"),
             Height: GetDouble(el, "height"),
             MinWidth: GetDouble(el, "minWidth"),
+            IdealWidth: GetDouble(el, "idealWidth"),
             MaxWidth: GetDouble(el, "maxWidth"),
             MinHeight: GetDouble(el, "minHeight"),
+            IdealHeight: GetDouble(el, "idealHeight"),
             MaxHeight: GetDouble(el, "maxHeight"),
             FillMaxWidth: GetBool(el, "fillMaxWidth") ?? false,
             FillMaxHeight: GetBool(el, "fillMaxHeight") ?? false,
@@ -386,8 +409,10 @@ public sealed class TepWinUIStore
             FluentFontWeight: GetString(el, "fluentFontWeight"),
             FluentFontFamily: GetString(el, "fluentFontFamily"),
             IsItalic: GetBool(el, "isItalic") ?? false,
+            LabelsHidden: GetBool(el, "labelsHidden") ?? false,
             LineLimit: GetInt(el, "lineLimit"),
             LineSpacing: GetDouble(el, "lineSpacing"),
+            Tracking: GetDouble(el, "tracking"),
             ForegroundHex: GetString(el, "foregroundHex"),
             BackgroundHex: GetString(el, "backgroundHex"),
             FillHex: GetString(el, "fillHex"),
@@ -399,6 +424,11 @@ public sealed class TepWinUIStore
             CornerRadius: GetDouble(el, "cornerRadius"),
             Opacity: GetDouble(el, "opacity") ?? 1.0,
             IsDisabled: GetBool(el, "isDisabled") ?? false,
+            IsTextSelectable: GetBool(el, "isTextSelectable") ?? false,
+            ControlSize: GetString(el, "controlSize"),
+            IsClipped: GetBool(el, "isClipped") ?? false,
+            IsHeading: GetBool(el, "isHeading") ?? false,
+            ReadsOnlyItsLabel: GetBool(el, "readsOnlyItsLabel") ?? false,
             IsFocused: GetBool(el, "isFocused") ?? false,
             IsSelected: GetBool(el, "isSelected") ?? false,
             NavigationTitle: GetString(el, "navigationTitle"),
@@ -413,6 +443,7 @@ public sealed class TepWinUIStore
             AccessibilityIdentifier: GetString(el, "accessibilityIdentifier"),
             AccessibilityValue: GetString(el, "accessibilityValue"),
             AccessibilityHidden: GetBool(el, "accessibilityHidden") ?? false,
+            AllowsHitTesting: GetBool(el, "allowsHitTesting") ?? true,
             ColumnTitles: GetStringList(el, "columnTitles"),
             GridColumnSpecs: GetStringList(el, "gridColumnSpecs"),
             GridHorizontalSpacing: GetDouble(el, "gridHorizontalSpacing"),
@@ -456,6 +487,8 @@ public sealed class TepWinUIStore
             WebJavaScriptEnabled: GetBool(el, "webJavaScriptEnabled") ?? true,
             LayoutPriority: GetDouble(el, "layoutPriority"),
             IgnoresSafeArea: GetBool(el, "ignoresSafeArea") ?? false,
+            IgnoresTopSafeArea: GetBool(el, "ignoresTopSafeArea") ?? false,
+            HidesWindowToolbar: GetBool(el, "hidesWindowToolbar") ?? false,
             ProgressViewStyle: GetString(el, "progressViewStyle"),
             BlurRadius: GetDouble(el, "blurRadius"),
             GlassEffect: GetBool(el, "glassEffect") ?? false,

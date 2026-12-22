@@ -494,6 +494,7 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
     nonisolated(unsafe) private let content: Content?
     private let selection: Binding<SelectionValue>
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         selection: Binding<SelectionValue>,
@@ -521,6 +522,7 @@ public struct Picker<SelectionValue: Hashable, Content: View>: _BuiltinView {
         self.selection = selection
     }
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         selection: Binding<SelectionValue>,
@@ -601,6 +603,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
     nonisolated(unsafe) public let customLabel: LabelView?
     public let badgeText: String?
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         systemImage: String,
@@ -617,6 +620,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
         self.badgeText = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         systemImage: String,
@@ -632,6 +636,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
         self.badgeText = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         image: String,
@@ -648,6 +653,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
         self.badgeText = nil
     }
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         image: String,
@@ -749,6 +755,7 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
         self.badgeText = badgeText
     }
 
+    @_disfavoredOverload
     nonisolated public func badge(_ label: String?) -> Tab<Value, Content, LabelView> {
         Tab(
             title: title,
@@ -811,6 +818,7 @@ public struct TabSection<Header: View, Content: View, Footer: View>: _BuiltinVie
     public let title: String?
     nonisolated(unsafe) public let content: Content
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, @ViewBuilder content: () -> Content) where Header == EmptyView, Footer == EmptyView {
         self.title = title
         self.content = content()

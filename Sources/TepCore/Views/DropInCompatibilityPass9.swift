@@ -14,71 +14,6 @@ import Foundation
 // - Classic SwiftUI view modifier aliases: `.edgesIgnoringSafeArea(_:)`, `.colorScheme(_:)`,
 //   1-argument `.animation(_:)`, and `.accessibility(identifier:/label:/hint:/value:/hidden:)`
 
-// MARK: - Non-Apple String(localized:) Polyfill
-
-#if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
-public extension String {
-    struct LocalizationValue: ExpressibleByStringLiteral, ExpressibleByStringInterpolation, Equatable, Hashable, Sendable {
-        public let key: String
-
-        nonisolated public init(_ key: String) {
-            self.key = key
-        }
-
-        nonisolated public init(stringLiteral value: String) {
-            self.key = value
-        }
-
-        public struct StringInterpolation: StringInterpolationProtocol {
-            fileprivate var storage = ""
-
-            nonisolated public init(literalCapacity: Int, interpolationCount: Int) {
-                storage.reserveCapacity(literalCapacity + interpolationCount * 8)
-            }
-
-            nonisolated public mutating func appendLiteral(_ literal: String) {
-                storage.append(literal)
-            }
-
-            nonisolated public mutating func appendInterpolation(_ value: String) {
-                storage.append(value)
-            }
-
-            nonisolated public mutating func appendInterpolation<T>(_ value: T) {
-                storage.append(String(describing: value))
-            }
-        }
-
-        nonisolated public init(stringInterpolation: StringInterpolation) {
-            self.key = stringInterpolation.storage
-        }
-    }
-
-    nonisolated init(
-        localized keyAndValue: String.LocalizationValue,
-        table: String? = nil,
-        bundle: Bundle? = nil,
-        locale: Locale = .current,
-        comment: StaticString? = nil
-    ) {
-        _ = (table, bundle, locale, comment)
-        self = keyAndValue.key
-    }
-
-    nonisolated init(
-        localized key: StaticString,
-        defaultValue: String.LocalizationValue,
-        table: String? = nil,
-        bundle: Bundle? = nil,
-        locale: Locale = .current,
-        comment: StaticString? = nil
-    ) {
-        _ = (key, table, bundle, locale, comment)
-        self = defaultValue.key
-    }
-}
-#endif
-
 // MARK: - PreferenceKey Nil Default
 
 public extension PreferenceKey where Value: ExpressibleByNilLiteral {
@@ -136,6 +71,7 @@ public extension View {
     /// Classic SwiftUI alias for `.ignoresSafeArea(edges:)`.
     nonisolated func edgesIgnoringSafeArea(_ edges: Edge.Set) -> Self {
         _ = edges
+        _hasNoEffectYet()
         return self
     }
 
@@ -1039,6 +975,7 @@ public extension View {
         @ViewBuilder representation: () -> V
     ) -> Self {
         _ = representation
+        _hasNoEffectYet()
         return self
     }
 
@@ -1046,6 +983,7 @@ public extension View {
         @ViewBuilder children: () -> V
     ) -> Self {
         _ = children
+        _hasNoEffectYet()
         return self
     }
 
@@ -1057,12 +995,14 @@ public extension View {
         return self
     }
 
+    @_disfavoredOverload
     nonisolated func accessibilityCustomContent(
         _ label: String,
         _ value: String,
         importance: AXCustomContent.Importance = .default
     ) -> Self {
         _ = (label, value, importance)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1072,6 +1012,7 @@ public extension View {
         importance: AXCustomContent.Importance = .default
     ) -> Self {
         _ = (label, value, importance)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1081,6 +1022,7 @@ public extension View {
         importance: AXCustomContent.Importance = .default
     ) -> Self {
         _ = (key, value, importance)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1090,6 +1032,7 @@ public extension View {
         importance: AXCustomContent.Importance = .default
     ) -> Self {
         _ = (key, value, importance)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1100,6 +1043,7 @@ public extension View {
 
     func accessibilityFocused(_ condition: AccessibilityFocusState<Bool>.Binding) -> Self {
         _ = condition
+        _hasNoEffectYet()
         return self
     }
 
@@ -1108,18 +1052,22 @@ public extension View {
         equals value: Value
     ) -> Self {
         _ = (binding, value)
+        _hasNoEffectYet()
         return self
     }
 
+    @_disfavoredOverload
     nonisolated func accessibilityRotor<EntryModel: Identifiable>(
         _ label: String,
         entries: [EntryModel],
         entryLabel: KeyPath<EntryModel, String>
     ) -> Self {
         _ = (label, entries, entryLabel)
+        _hasNoEffectYet()
         return self
     }
 
+    @_disfavoredOverload
     nonisolated func accessibilityRotor<EntryModel, ID: Hashable>(
         _ label: String,
         entries: [EntryModel],
@@ -1127,6 +1075,7 @@ public extension View {
         entryLabel: KeyPath<EntryModel, String>
     ) -> Self {
         _ = (label, entries, entryID, entryLabel)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1136,6 +1085,7 @@ public extension View {
         entryLabel: KeyPath<EntryModel, String>
     ) -> Self {
         _ = (label, entries, entryLabel)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1166,6 +1116,7 @@ public extension View {
 
     nonisolated func accessibilityHeading(_ level: AccessibilityHeadingLevel) -> Self {
         _ = level
+        _hasNoEffectYet()
         return self
     }
 }
@@ -1315,6 +1266,7 @@ public extension View {
         in namespace: Namespace.ID
     ) -> Self {
         _ = (id, namespace)
+        _hasNoEffectYet()
         return self
     }
 
@@ -1324,11 +1276,13 @@ public extension View {
         configuration: (MatchedTransitionSourceConfiguration) -> MatchedTransitionSourceConfiguration
     ) -> Self {
         _ = (id, namespace, configuration)
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func navigationTransition(_ style: NavigationTransition) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 
@@ -1344,6 +1298,7 @@ public extension View {
 
     nonisolated func fontWidth(_ width: Font.Width?) -> Self {
         _ = width
+        _hasNoEffectYet()
         return self
     }
 
@@ -1519,12 +1474,19 @@ public struct LocalizedStringResource: ExpressibleByStringLiteral, ExpressibleBy
 
 public extension String {
     nonisolated init(localized resource: LocalizedStringResource) {
-        self = resource.defaultValue.key
+        let roots: [String]? = switch resource.bundle {
+        case .main, .forClass: nil
+        case .atURL(let url): Bundle(url: url).map(Localization.roots(of:))
+        }
+        self = Localization.string(
+            LocalizedFormat(verbatim: resource.key), default: resource.defaultValue.format, table: resource.table, roots: roots
+        )
     }
 }
 #endif
 
 public extension Text {
+    @_disfavoredOverload
     nonisolated init(_ resource: LocalizedStringResource) {
         self.init(String(localized: resource))
     }
@@ -1562,21 +1524,25 @@ public struct SharePreview<PreviewImage, PreviewIcon> {
         self.title = title.content
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: LocalizedStringResource, image: PreviewImage, icon: PreviewIcon) {
         _ = (image, icon)
         self.title = String(localized: title)
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: LocalizedStringResource, image: PreviewImage) where PreviewIcon == Never {
         _ = image
         self.title = String(localized: title)
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: LocalizedStringResource, icon: PreviewIcon) where PreviewImage == Never {
         _ = icon
         self.title = String(localized: title)
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: LocalizedStringResource) where PreviewImage == Never, PreviewIcon == Never {
         self.title = String(localized: title)
     }
@@ -1976,12 +1942,14 @@ public extension View {
         @ViewBuilder _ mask: () -> Mask
     ) -> Self {
         _ = (alignment, mask)
+        _hasNoEffectYet()
         return self
     }
 
     @_disfavoredOverload
     nonisolated func mask<Mask: View>(_ mask: Mask) -> Self {
         _ = mask
+        _hasNoEffectYet()
         return self
     }
 
@@ -2006,16 +1974,19 @@ public extension View {
 
     nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> Self {
         _ = isEnabled
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func scrollTargetBehavior(_ behavior: some ScrollTargetBehavior) -> Self {
         _ = behavior
+        _hasNoEffectYet()
         return self
     }
 
     nonisolated func scrollClipDisabled(_ disabled: Bool = true) -> Self {
         _ = disabled
+        _hasNoEffectYet()
         return self
     }
 
@@ -2027,6 +1998,7 @@ public extension View {
         perspective: CGFloat = 1
     ) -> Self {
         _ = (angle, axis, anchor, anchorZ, perspective)
+        _hasNoEffectYet()
         return self
     }
 }
@@ -2144,9 +2116,8 @@ public extension View {
     nonisolated func toolbarVisibility(
         _ visibility: Visibility,
         for bars: ToolbarPlacement...
-    ) -> Self {
-        _ = (visibility, bars)
-        return self
+    ) -> ModifierView<Self> {
+        _toolbarVisibility(visibility, for: bars)
     }
 
     nonisolated func pickerStyle<S: _ConcretePickerStyle>(_ style: S) -> ModifierView<Self> {
@@ -2156,16 +2127,19 @@ public extension View {
 }
 
 public extension Label where Title == Text, Icon == Image {
+    @_disfavoredOverload
     nonisolated init(_ title: LocalizedStringResource, systemImage: String) {
         self.init(String(localized: title), systemImage: systemImage)
     }
 
+    @_disfavoredOverload
     nonisolated init(_ title: LocalizedStringResource, image: String) {
         self.init(title: { Text(String(localized: title)) }, icon: { Image(image) })
     }
 }
 
 public extension Picker {
+    @_disfavoredOverload
     nonisolated init(
         _ title: LocalizedStringResource,
         selection: Binding<SelectionValue>,
@@ -2176,6 +2150,7 @@ public extension Picker {
 }
 
 public extension Button where LabelView == Text {
+    @_disfavoredOverload
     nonisolated init(
         _ title: LocalizedStringResource,
         role: ButtonRole? = nil,
@@ -2186,6 +2161,7 @@ public extension Button where LabelView == Text {
 }
 
 public extension Button where LabelView == TepCore.Label<Text, Image> {
+    @_disfavoredOverload
     nonisolated init(
         _ title: LocalizedStringResource,
         systemImage: String,
@@ -2798,7 +2774,7 @@ public struct PresentationAdaptation: Equatable, Hashable, Sendable {
 }
 
 public extension DynamicProperty {
-    nonisolated mutating func update() {}
+    mutating func update() {}
 }
 
 public extension View {
@@ -2813,6 +2789,7 @@ public extension View {
         _ interaction: PresentationBackgroundInteraction
     ) -> Self {
         _ = interaction
+        _hasNoEffectYet()
         return self
     }
 
@@ -3136,6 +3113,7 @@ public struct ControlGroup<Content: View>: View {
 public extension View {
     nonisolated func controlGroupStyle<S: ControlGroupStyle>(_ style: S) -> Self {
         _ = style
+        _hasNoEffectYet()
         return self
     }
 }
@@ -3239,6 +3217,7 @@ public enum ColorRenderingMode: String, Equatable, Hashable, Sendable {
 public extension View {
     nonisolated func blendMode(_ blendMode: BlendMode) -> Self {
         _ = blendMode
+        _hasNoEffectYet()
         return self
     }
 }
@@ -3459,9 +3438,9 @@ public extension View {
     nonisolated func accessibilityAction(
         _ actionKind: AccessibilityActionKind = .default,
         _ handler: @escaping @MainActor @Sendable () -> Void
-    ) -> Self {
-        _ = (actionKind, handler)
-        return self
+    ) -> ModifierView<Self> {
+        let kind = AccessibilityActionEntry.Kind(rawValue: actionKind.name)
+        return _accessibilityAction(kind ?? .named, name: kind == nil ? actionKind.name : "") { _ in handler() }
     }
 
     nonisolated func symbolEffect<U: Equatable>(
@@ -3470,6 +3449,7 @@ public extension View {
         value: U
     ) -> Self {
         _ = (effect, options, value)
+        _hasNoEffectYet()
         return self
     }
 
@@ -3479,6 +3459,7 @@ public extension View {
         isActive: Bool = true
     ) -> Self {
         _ = (effect, options, isActive)
+        _hasNoEffectYet()
         return self
     }
 

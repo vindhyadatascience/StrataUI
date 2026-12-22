@@ -10,6 +10,7 @@ NavigationStack screen (a List titled "Inbox") with items in every placement.
 | `toolbar.bottom` | `.bottomBar` / `.status` items in a row at the bottom of the screen. | harness `toolbar` | harness `toolbar` (horizontal bottom bar) | verified on device |
 | `toolbar.keyboard` | `.keyboard` items are not shown (no on-screen keyboard bar on desktop). | harness `toolbar` | harness `toolbar` (unmapped/hidden) | verified on device |
 | `toolbar.content` | The screen still fills its column; toolbar buttons work. | harness `toolbar` | harness `toolbar` (`Add` appends row) | verified on device |
+| `toolbar.window` | `.toolbar(.hidden, for: .windowToolbar)` hides the window's title and caption buttons; views that ignore the top safe area run up behind them, other content stays where it is. | harness `windowtoolbar` | not checked | no window title bar |
 | `split.toolbar` | A sidebar's `.primaryAction` sits above the rows at the sidebar's trailing edge. | harness `split` | harness `split` (`Cart (0)` → `Cart (1)`) | verified on device |
 
 Entry points: `tepui_demo_create_winui_toolbar_session`, `tepui_demo_create_android_toolbar_session`.

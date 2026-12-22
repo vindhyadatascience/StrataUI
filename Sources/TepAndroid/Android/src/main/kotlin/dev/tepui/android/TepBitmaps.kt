@@ -1,0 +1,63 @@
+package dev.tepui.android
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import android.util.LruCache
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Decoded images, so that a row scrolled back into view does not decode its again. */
+private val bitmaps = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8 / 1024).toInt()) {
+    override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount / 1024 + 1
+}
+
+/** Base64 this long (some 48 KB of image) takes a few milliseconds: too little to show nothing first. */
+private const val QUICK_LENGTH = 64 * 1024
+
+/** The image for the data, or else of that name; null while it is decoded, or if there is none. */
+@Composable
+internal fun rememberTepBitmap(base64: String?, name: String?): ImageBitmap? {
+    val context = LocalContext.current
+    if (base64 == null) {
+        return remember(name, context) {
+            name?.takeIf { it.isNotEmpty() }?.let { cached("name:$it") { decodeNamed(context, it) } }
+        }?.let { remember(it) { it.asImageBitmap() } }
+    }
+    var bitmap by remember(base64) {
+        mutableStateOf(if (base64.length <= QUICK_LENGTH) cached(base64) { decode(base64) } else bitmaps.get(base64))
+    }
+    if (bitmap == null && base64.length > QUICK_LENGTH) {
+        LaunchedEffect(base64) {
+            bitmap = withContext(Dispatchers.Default) { cached(base64) { decode(base64) } }
+        }
+    }
+    return bitmap?.let { remember(it) { it.asImageBitmap() } }
+}
+
+private fun cached(key: String, decode: () -> Bitmap?): Bitmap? =
+    bitmaps.get(key) ?: decode()?.also { bitmaps.put(key, it) }
+
+private fun decode(base64: String): Bitmap? = runCatching {
+    val bytes = Base64.decode(base64, Base64.DEFAULT)
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+}.getOrNull()
+
+private fun decodeNamed(context: Context, name: String): Bitmap? {
+    for (path in listOf("$name.png", "$name.jpg", "$name.webp", "Assets/$name.png", name)) {
+        runCatching { context.assets.open(path).use(BitmapFactory::decodeStream) }.getOrNull()?.let { return it }
+    }
+    val resource = resolveDynamicDrawableId(context, name.lowercase().replace('-', '_').replace('.', '_'))
+    if (resource == 0) return null
+    return runCatching { BitmapFactory.decodeResource(context.resources, resource) }.getOrNull()
+}

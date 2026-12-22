@@ -8,6 +8,7 @@ public enum WinUIMutation: Equatable, Sendable {
     case destroy(handle: WidgetHandle)
     case setChildren(parent: WidgetHandle, children: [WidgetHandle])
     case setRoot(handle: WidgetHandle?)
+    case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
 }
 
 public struct WinUIInsetsPayload: Codable, Equatable, Sendable {
@@ -118,6 +119,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let webJavaScriptEnabled: Bool?
     public let layoutPriority: Double?
     public let ignoresSafeArea: Bool?
+    public let ignoresTopSafeArea: Bool?
+    public let hidesWindowToolbar: Bool?
     public let progressViewStyle: String?
     public let blurRadius: Double?
     public let glassEffect: Bool?
@@ -132,8 +135,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let width: Double?
     public let height: Double?
     public let minWidth: Double?
+    public let idealWidth: Double?
     public let maxWidth: Double?
     public let minHeight: Double?
+    public let idealHeight: Double?
     public let maxHeight: Double?
     public let fillMaxWidth: Bool?
     public let fillMaxHeight: Bool?
@@ -145,6 +150,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let isItalic: Bool?
     public let lineLimit: Int?
     public let lineSpacing: Double?
+    public let tracking: Double?
+    public let labelsHidden: Bool?
     public let foregroundHex: String?
     public let backgroundHex: String?
     public let fillHex: String?
@@ -166,6 +173,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let cornerRadius: Double?
     public let opacity: Double?
     public let isDisabled: Bool?
+    public let isClipped: Bool?
+    public let controlSize: String?
+    public let isTextSelectable: Bool?
+    public let isHeading: Bool?
+    public let readsOnlyItsLabel: Bool?
     public let isFocused: Bool?
     public let isSelected: Bool?
     public let navigationTitle: String?
@@ -180,6 +192,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityIdentifier: String?
     public let accessibilityValue: String?
     public let accessibilityHidden: Bool?
+    public let allowsHitTesting: Bool?
     public let columnTitles: [String]?
     public let gridColumnSpecs: [String]?
     public let gridHorizontalSpacing: Double?
@@ -273,8 +286,10 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.width = p.frame?.width.flatMap { $0.isFinite ? $0 : nil }
         self.height = p.frame?.height.flatMap { $0.isFinite ? $0 : nil }
         self.minWidth = p.frame?.minWidth.flatMap { $0.isFinite ? $0 : nil }
+        self.idealWidth = p.frame?.idealWidth.flatMap { $0.isFinite ? $0 : nil }
         self.maxWidth = p.frame?.maxWidth.flatMap { $0.isFinite ? $0 : nil }
         self.minHeight = p.frame?.minHeight.flatMap { $0.isFinite ? $0 : nil }
+        self.idealHeight = p.frame?.idealHeight.flatMap { $0.isFinite ? $0 : nil }
         self.maxHeight = p.frame?.maxHeight.flatMap { $0.isFinite ? $0 : nil }
         self.fillMaxWidth = p.frame?.maxWidth == .infinity ? true : nil
         self.fillMaxHeight = p.frame?.maxHeight == .infinity ? true : nil
@@ -300,6 +315,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.isItalic = p.isItalic
         self.lineLimit = p.lineLimit
         self.lineSpacing = p.lineSpacing
+        self.tracking = p.tracking
+        self.labelsHidden = p.labelsHidden
         self.foregroundHex = p.foregroundColor.flatMap {
             $0.semantic == .primary ? nil : WinUI3StyleRenderer.fluentColorSpec($0)
         }
@@ -322,6 +339,11 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.cornerRadius = p.cornerRadius
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
+        self.isClipped = p.isClipped
+        self.isTextSelectable = p.isTextSelectable
+        self.controlSize = p.controlSize?.rawValue
+        self.isHeading = p.accessibilityTraits.map { $0.contains(.isHeader) }
+        self.readsOnlyItsLabel = p.readsOnlyItsLabel ? true : nil
         self.isFocused = p.isFocused
         self.isSelected = p.isSelected
         self.navigationTitle = p.navigationTitle
@@ -338,6 +360,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityIdentifier = p.accessibilityIdentifier
         self.accessibilityValue = p.accessibilityValue
         self.accessibilityHidden = p.accessibilityHidden
+        self.allowsHitTesting = p.allowsHitTesting
         self.columnTitles = p.columnTitles
         self.gridColumnSpecs = p.gridColumnSpecs
         self.gridHorizontalSpacing = p.gridHorizontalSpacing
@@ -379,6 +402,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.webJavaScriptEnabled = p.webJavaScriptEnabled
         self.layoutPriority = p.layoutPriority
         self.ignoresSafeArea = p.ignoresSafeArea
+        self.ignoresTopSafeArea = p.ignoresTopSafeArea
+        self.hidesWindowToolbar = p.hidesWindowToolbar
         self.progressViewStyle = p.progressViewStyleName
         self.blurRadius = p.blurRadius
         self.glassEffect = p.glassEffect
@@ -414,6 +439,9 @@ public struct WinUIMutationOp: Codable, Equatable, Sendable {
     public let handle: UInt64?
     public let widget: WinUIWidgetPayload?
     public let children: [UInt64]?
+    /// For `scrollIntoView`; absent to scroll as little as it takes.
+    public var anchorX: Double?
+    public var anchorY: Double?
 
     public init(mutation: WinUIMutation) {
         switch mutation {
@@ -442,6 +470,13 @@ public struct WinUIMutationOp: Codable, Equatable, Sendable {
             self.handle = handle?.rawValue
             self.widget = nil
             self.children = nil
+        case .scrollIntoView(let handle, let anchor):
+            self.op = "scrollIntoView"
+            self.handle = handle.rawValue
+            self.widget = nil
+            self.children = nil
+            self.anchorX = anchor.map { Double($0.x) }
+            self.anchorY = anchor.map { Double($0.y) }
         }
     }
 }

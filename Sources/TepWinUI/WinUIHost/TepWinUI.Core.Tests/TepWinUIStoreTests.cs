@@ -6,6 +6,20 @@ namespace TepWinUI.Core.Tests;
 public sealed class TepWinUIStoreTests
 {
     [Fact]
+    public void ScrollIntoView_ReportsTheWidgetAndItsAnchor()
+    {
+        var store = new TepWinUIStore();
+        var asked = new List<(ulong, double?, double?)>();
+        store.ScrollRequested += (handle, x, y) => asked.Add((handle, x, y));
+        store.ApplyMutationBatchJson("""
+            { "abiVersion": 1, "mutations": [
+                { "op": "scrollIntoView", "handle": 7, "anchorX": 0.5, "anchorY": 1 },
+                { "op": "scrollIntoView", "handle": 8 }] }
+            """);
+        Assert.Equal(new (ulong, double?, double?)[] { (7, 0.5, 1), (8, null, null) }, asked);
+    }
+
+    [Fact]
     public void ABatchWithoutMutationsRaisesNothing()
     {
         var store = new TepWinUIStore();

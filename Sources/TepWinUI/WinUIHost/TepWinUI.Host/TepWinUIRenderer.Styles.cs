@@ -48,7 +48,8 @@ public sealed partial class TepWinUIRenderer
 
     private static void ApplyInlinePicker(RadioButtons radios, TepWinUIWidgetNode node)
     {
-        radios.Header = string.IsNullOrEmpty(node.Title) ? null : node.Title;
+        radios.Header = VisibleLabel(node);
+        NameHiddenLabel(radios, node);
         var options = node.Options ?? Array.Empty<string>();
         if (radios.ItemsSource is not IReadOnlyList<string> current || !current.SequenceEqual(options))
         {
@@ -101,6 +102,24 @@ public sealed partial class TepWinUIRenderer
         "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed", "ButtonBorderBrushDisabled",
     };
 
+    /// The room around a button's label for `.controlSize`; null leaves Fluent's own (11, 5, 11, 6).
+    private static Thickness? ButtonPadding(string? controlSize) => controlSize switch
+    {
+        "mini" => new Thickness(6, 0, 6, 1),
+        "small" => new Thickness(8, 2, 8, 3),
+        "large" => new Thickness(18, 9, 18, 10),
+        "extraLarge" => new Thickness(24, 13, 24, 14),
+        _ => null,
+    };
+
+    /// <summary>
+    /// The height a bordered button has with one line of text. A button with only an icon or
+    /// smaller text would be a little lower, and sit unevenly beside a text box or another button.
+    /// Null for a plain button, and for one whose frame asks for less.
+    /// </summary>
+    private static double? StandardButtonHeight(TepWinUIWidgetNode node, FrameworkElement element) =>
+        element is Button or DropDownButton && node.FluentButtonStyle != PlainButtonStyleKey && node.Height is not < 32 && node.MaxHeight is not < 32 ? 32 : null;
+
     /// <summary>
     /// .buttonStyle(.plain) / .borderless: just the label, no Fluent background or border
     /// (lightweight styling resources, set before the template applies), and no padding so the
@@ -118,14 +137,12 @@ public sealed partial class TepWinUIRenderer
             button.BorderThickness = new Thickness(0);
             button.Padding = new Thickness(0);
             button.MinWidth = 0;
-            button.MinHeight = 0;
         }
         else
         {
             button.ClearValue(Control.BorderThicknessProperty);
             button.ClearValue(Control.PaddingProperty);
             button.ClearValue(FrameworkElement.MinWidthProperty);
-            button.ClearValue(FrameworkElement.MinHeightProperty);
         }
     }
 
@@ -227,9 +244,27 @@ public sealed partial class TepWinUIRenderer
         if (location is null || string.Equals(img.Tag as string, location, StringComparison.Ordinal)) return;
         if (Uri.TryCreate(location, UriKind.Absolute, out var uri))
         {
-            img.Source = location.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? new SvgImageSource(uri) : new BitmapImage(uri);
+            img.Source = location.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? SvgSource(uri) : new BitmapImage(uri);
             img.Tag = location;
         }
+    }
+
+    /// <summary>An SVG file, its style sheet written onto its shapes (see <see cref="SvgStyles"/>).</summary>
+    private static SvgImageSource SvgSource(Uri uri)
+    {
+        string? inlined = null;
+        try
+        {
+            if (uri.IsFile) inlined = SvgStyles.Inline(File.ReadAllText(uri.LocalPath));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Left to SvgImageSource, which reports the file it can't open.
+        }
+        if (inlined is null) return new SvgImageSource(uri);
+        var source = new SvgImageSource();
+        _ = source.SetSourceAsync(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(inlined)).AsRandomAccessStream());
+        return source;
     }
 
     private static string? ResolveImageLocation(TepWinUIWidgetNode node)

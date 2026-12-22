@@ -5,6 +5,9 @@ Platform-neutral conformance cases using `TepScenesAndMediaDemoView` (`Examples/
 | Case | SwiftUI source | Expectation | WinUI 3 | GTK4 (Linux) | Android |
 | --- | --- | --- | --- | --- | --- |
 | `scenes.descriptors-and-media` | `Window`, `Settings`, `DocumentGroup`, `MenuBarExtra`, `SidebarCommands`, `ScenePhase`, `#Preview`, `AsyncImage`, `PhaseAnimator` / `KeyframeAnimator`, `.visualEffect` / `.scrollTransition`, `ImageRenderer`, `Material` (`.ultraThinMaterial`), `Asset Catalog (.xcassets)`, `TepNativeViewRepresentable` | Scene descriptors, `@Environment(\.scenePhase)`, `AsyncImage` phase rendering, `PhaseAnimator` / `KeyframeAnimator`, visual/scroll effects, translucent material card, `ImageRenderer`, asset catalog resolution, and native host escape hatch all mount cleanly. | harness `scenes` (native scenes + effects + host) | harness `scenes` (native scenes + effects + host) | harness `scenes` (`TepComposeConformanceTest`) |
+| `scenes.first-frame` | any window | A window appears with its content drawn, never blank first. | every harness scenario | not checked | not checked |
+| `scenes.on-screen` | a window with a size (`ResizeClient`, `Window(…).defaultSize`) | All of the window is inside its display's work area. | `WindowPlacementTests` | not checked | not checked |
+| `scenes.minimum-size` | `TepWinUIWindow.SetMinimumSize` | The window can't be made smaller than its minimum. | harness `windowtoolbar` | not checked | no windows |
 | `scenes.rename-and-multidate` | `RenameButton`, `PasteButton`, `MultiDatePicker` | Clicking `RenameButton` invokes `.renameAction` live and updates counter; `PasteButton` and `MultiDatePicker` render natively. | harness `scenes` (`Button` + `CalendarDatePicker`) | harness `scenes` (`GtkButton` + `GtkCalendar`) | harness `scenes` (`TepComposeConformanceTest`) |
 
 Entry points: `tepui_demo_create_winui_scenes_session`, `tepui_demo_create_android_scenes_session`.

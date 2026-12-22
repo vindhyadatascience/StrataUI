@@ -118,6 +118,14 @@ public sealed partial class TepWinUIRenderer
         title.Text = node.Title ?? string.Empty;
         title.Visibility = !node.SectionHasHeaderView && !string.IsNullOrEmpty(node.Title) ? Visibility.Visible : Visibility.Collapsed;
         UpdateSectionHeaderVisibility(header, node);
+        // A header given as plain text looks like one given as a title, unless it has its own font.
+        if (node.SectionHasHeaderView && node.SafeChildren.Count > 0 &&
+            _store.Nodes.TryGetValue(node.SafeChildren[0], out var headerNode) &&
+            headerNode is { Kind: "text", FontSize: null, FluentFontWeight: null } &&
+            TryGetContentElement(headerNode.Handle, out var headerText) && headerText is TextBlock text)
+        {
+            text.FontWeight = title.FontWeight;
+        }
     }
 
     private static void UpdateSectionHeaderVisibility(Grid header, TepWinUIWidgetNode node) =>
@@ -172,9 +180,35 @@ public sealed partial class TepWinUIRenderer
     {
         foreach (var node in _store.Nodes.Values)
         {
+            if (node.Kind == "form") StyleFormRows(node, depth: 0);
             if (node.Kind != "list") continue;
             if (TryGetContentElement(node.Handle, out var list) && list is ScrollViewer scroller) ApplyListStyle(node, ListRowsOf(scroller));
             StyleListRows(node, depth: 0);
+        }
+    }
+
+    /// <summary>
+    /// A Form's rows are inset from its edges, level with the section headers, and take its
+    /// width; its buttons stay buttons, at the leading edge.
+    /// </summary>
+    private void StyleFormRows(TepWinUIWidgetNode container, int depth)
+    {
+        if (depth > 8) return;
+        IEnumerable<ulong> rows = IsPresentationKind(container.Kind) ? container.SafeChildren.Take(1) : container.SafeChildren;
+        if (container is { Kind: "section", SectionHasHeaderView: true }) rows = rows.Skip(1); // its header row insets it
+        foreach (var childHandle in rows)
+        {
+            if (!_store.Nodes.TryGetValue(childHandle, out var child) ||
+                !_elements.TryGetValue(childHandle, out var element)) continue;
+            if (ListRowWrapperKinds.Contains(child.Kind) || IsPresentationKind(child.Kind))
+            {
+                StyleFormRows(child, depth + 1);
+                continue;
+            }
+            if (element is not FrameworkElement row) continue;
+            var hugs = child.Kind is "button" or "navigationLink" or "menu" && !child.FillMaxWidth;
+            row.HorizontalAlignment = hugs ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+            InsetRow(row, child.ListRowInsets);
         }
     }
 
@@ -182,7 +216,8 @@ public sealed partial class TepWinUIRenderer
     {
         if (depth > 8) return;
         // A sheet or alert attached to a row wraps it: the row is its first child, the rest is what it presents.
-        var rows = IsPresentationKind(container.Kind) ? container.SafeChildren.Take(1) : container.SafeChildren;
+        IEnumerable<ulong> rows = IsPresentationKind(container.Kind) ? container.SafeChildren.Take(1) : container.SafeChildren;
+        if (container is { Kind: "section", SectionHasHeaderView: true }) rows = rows.Skip(1); // its header row insets it
         foreach (var childHandle in rows)
         {
             if (!_store.Nodes.TryGetValue(childHandle, out var child) ||
@@ -193,6 +228,13 @@ public sealed partial class TepWinUIRenderer
                 continue;
             }
             if (element is not FrameworkElement row) continue;
+            // .buttonStyle(.bordered) or .borderedProminent asks for a push button: it stays one, at the leading edge.
+            if (child.Kind is "button" or "navigationLink" && child.FluentButtonStyle is "DefaultButtonStyle" or "AccentButtonStyle")
+            {
+                row.HorizontalAlignment = child.FillMaxWidth ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+                InsetRow(row, child.ListRowInsets);
+                continue;
+            }
             row.HorizontalAlignment = HorizontalAlignment.Stretch;
             // A wrapped row (background, badge) keeps its content leading, as rows do.
             if (ContentElementOf(childHandle, row) is FrameworkElement inner && !ReferenceEquals(inner, row) && !child.FillMaxWidth)

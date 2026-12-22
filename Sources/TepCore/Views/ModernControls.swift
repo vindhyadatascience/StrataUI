@@ -21,6 +21,7 @@ public struct DatePicker: _BuiltinView {
     public let range: ClosedRange<Date>?
     public let displayedComponents: DatePickerComponents
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         selection: Binding<Date>,
@@ -114,6 +115,7 @@ public struct ColorPicker: _BuiltinView {
     private let selection: Binding<Color>
     public let supportsOpacity: Bool
 
+    @_disfavoredOverload
     nonisolated public init(
         _ title: String,
         selection: Binding<Color>,
@@ -370,7 +372,10 @@ public struct ScrollViewReader<Content: View>: _BuiltinView {
             record = created
         }
 
-        let proxy = ScrollViewProxy(record: record)
+        let proxy = ScrollViewProxy(record: record) { [weak reconciler, weak node] id, anchor in
+            guard let node else { return }
+            reconciler?.scroll(to: .id(AnyHashableSendable(id)), anchor: anchor, in: node)
+        }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: reconciler.tracked(node) { content(proxy) },
