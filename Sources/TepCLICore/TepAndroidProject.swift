@@ -8,7 +8,7 @@ public struct TepAndroidProject: Equatable, Sendable {
     public let product: String?
 
     /// The Gradle version for projects with a wrapper of ours: one the Android plugin works with.
-    static let gradleVersion = "8.13"
+    static let gradleVersion = "8.14.9"
     /// The first Android Gradle plugin releases that know Android 16, which Google Play requires, need it.
     static let androidPluginVersion = "8.13.2"
 
@@ -207,7 +207,7 @@ public struct TepAndroidProject: Equatable, Sendable {
         let build = """
         plugins {
             id("com.android.application") version "\(androidPluginVersion)"
-            id("org.jetbrains.kotlin.android") version "2.1.0"
+            id("org.jetbrains.kotlin.android") version "2.1.21"
         }
 
         android {
