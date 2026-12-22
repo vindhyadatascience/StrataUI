@@ -507,6 +507,7 @@ struct TepCLITests {
         #expect(agents.contains("Sources/WeatherDeskUI/"))
         #expect(agents.contains("WeatherDeskBridge"))
         #expect(agents.contains("canImport(SwiftUI)"))
+        #expect(agents.contains("docs/AppleFrameworks.md"))
 
         let pkg = try String(contentsOfFile: "\(tempDir.path)/Package.swift", encoding: .utf8)
         #expect(pkg.contains("-module-alias"))

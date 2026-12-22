@@ -35,6 +35,7 @@ This app uses **TepUI** to compile one shared SwiftUI UI codebase natively acros
 - **Keep `Sources/<AppName>UI/` unbranched vanilla `import SwiftUI`.** Do not scatter `#if os(...)` or `#if SKIP` forks through SwiftUI views. Use `TepAdaptive` (`AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `PlatformCapabilities`) or `@Environment(\.horizontalSizeClass)` when mobile and desktop chrome should differ.
 - **Never guard Apple-only code with `#if canImport(SwiftUI)`.** With TepUI, `canImport(SwiftUI)` is `true` on Android, Windows, and Linux. Always guard Apple-only APIs with `#if canImport(UIKit)`, `#if canImport(AppKit)`, or `#if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)`.
 - **Isolate non-UI Apple frameworks behind `@Environment` protocols.** Keep Keychain (`Security`), `CryptoKit`, `AuthenticationServices`, `LocalAuthentication`, `CoreData`, `CloudKit`, in-app purchase billing (`StoreKit` products/transactions; note that `requestReview` is already shimmed via TepUI's `StoreKit` drop-in product), and platform host glue behind `Sendable` protocol interfaces exposed via `@Entry` on `EnvironmentValues`, with thin platform adapters injected at the host entry point.
+- **Give every Apple-only framework a deliberate path.** Follow TepUI's `docs/AppleFrameworks.md`: a stand-in, a cross-platform package, plain SwiftUI, an optional service with one adapter per platform, or leaving the feature out and hiding it. Never add an empty stand-in just to make the build pass, and tell the team what each platform will lack.
 - **Do not hack around missing standard SwiftUI APIs with app-side `#if` forks.** Check TepUI's `docs/PlatformMappings.md` first; if a standard SwiftUI API is genuinely missing, use an equivalent supported SwiftUI API and file an upstream TepUI issue.
 
 ### Build, Test & Packaging Commands
@@ -63,7 +64,7 @@ Much of the migration work is separating non-UI Apple frameworks from SwiftUI vi
    grep -rn "^import " Sources/MyAppUI/ | grep -vE "SwiftUI|Foundation|Observation|Combine" | sort -u
    ```
 
-2. **Categorize each platform seam.**
+2. **Categorize each platform seam.** The table covers the most common ones. [AppleFrameworks.md](AppleFrameworks.md) goes through the rest (MapKit, CoreLocation, StoreKit purchases, notifications, widgets, TipKit, media, machine learning) with sample code and what to use on each platform.
 
    | Apple Framework / Seam | Recommended Cross-Platform Strategy |
    | :--- | :--- |
@@ -120,6 +121,7 @@ When an existing Apple app relies on UIKit or AppKit types beyond TepUI's built-
 
 ## 6. Related Documentation
 
+- [`docs/AppleFrameworks.md`](AppleFrameworks.md) — What to use in place of each Apple-only framework, with sample code
 - [`.agents/skills/tepui-adopt/SKILL.md`](../.agents/skills/tepui-adopt/SKILL.md) — Portable Agent Skill (concise reference for AI coding agents)
 - [`docs/GettingStarted.md`](GettingStarted.md) — Prerequisites, `Package.swift` import strategies, and platform launch setup
 - [`docs/Packaging.md`](Packaging.md) — Cross-platform packaging recipes (`tepui package`, APK/AAB, DMG, AppImage/DEB/Flatpak, Windows NSIS/ZIP)

@@ -1,0 +1,373 @@
+# Moving off Apple-only frameworks
+
+TepUI brings SwiftUI to Android, Windows and Linux. It doesn't bring MapKit, HealthKit or Firebase. This guide says what
+to do about each of those when you move an existing app, and what the people using your app get on each platform.
+
+For what TepUI's own SwiftUI covers, see [What works where](conformance/COMPATIBILITY_MATRIX.md).
+
+## Pick a path
+
+Go down this list and stop at the first one that fits:
+
+1. **TepUI has a stand-in.** Add the product and leave your code alone. See [Stand-ins](#stand-ins).
+2. **A Swift package does the same on every platform.** Swap the import, as with `CryptoKit` and `swift-crypto`.
+3. **SwiftUI can do it.** `ShareLink`, `Link`, `.fileImporter` and `PhotosPicker` replace a lot of UIKit code.
+4. **Each system has its own way.** Put a small protocol in front of it and write one adapter per platform. See
+   [Services](#services-one-protocol-an-adapter-per-platform).
+5. **Nothing comparable exists.** Leave the feature out on that platform, and hide the way in to it.
+
+Path 5 is a fair answer. An app without its Home Screen widget is still useful; a button that does nothing isn't.
+
+## Order of work
+
+1. **List the imports**, with the number of files for each:
+
+   ```bash
+   grep -rhoE "^ *(@[a-zA-Z_]+ +)*import +[A-Za-z_]+" Sources --include='*.swift' | awk '{print $NF}' | sort | uniq -c | sort -rn
+   ```
+
+2. **Start with shared models.** One `CLLocation` in a model breaks every screen that uses the model, so a few fixes here
+   often clear most of the errors. Do them before you judge how much is left.
+3. **Move system calls behind services**, one framework at a time. The Apple app keeps working throughout, so each step
+   can be merged by itself.
+4. **Build for one other platform after each step**, with `tepui build --target android --arch arm64 --target-name MyAppUI`.
+   When counting errors, add `-Xswiftc -continue-building-after-errors` to `swift build`. Otherwise the compiler may stop
+   early, and the files it never reached look fine.
+5. **Write the adapters last.** Until then a service is `nil` on the new platforms and its feature is hidden, so the app
+   already runs there.
+
+Files that can't move, such as an `AppIntent` or a widget, belong in a target that only the Apple app depends on. If a file
+has to stay, wrap all of it in `#if canImport(AppIntents)` … `#endif`.
+
+## Models: use your own types
+
+Store what the app needs rather than the framework's type:
+
+<!-- sample: model -->
+```swift
+/// Where something is. Shared models use this in place of `CLLocation`.
+public struct Coordinate: Codable, Hashable, Sendable {
+    public var latitude: Double
+    public var longitude: Double
+
+    public init(latitude: Double, longitude: Double) {
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+}
+```
+
+Convert to `CLLocation` in the Apple adapter, where the framework is imported anyway. The same goes for a `UIImage`
+(store `Data`), a `UIColor` (store its components), a `CMTime` (store seconds) and a StoreKit `Product` (store the
+identifier, name and price text).
+
+## Services: one protocol, an adapter per platform
+
+Describe what the app needs in its own words, and put it in the environment:
+
+<!-- sample: service -->
+```swift
+/// What the app needs from the system, in the app's own words.
+public protocol LocationProviding: Sendable {
+    func currentLocation() async throws -> Coordinate
+}
+
+public extension EnvironmentValues {
+    /// `nil` where the app has no way to find the location.
+    @Entry var locationProvider: (any LocationProviding)? = nil
+}
+```
+
+Views ask for the service, and leave the feature out when there is none:
+
+<!-- sample: view -->
+```swift
+public struct NearbyButton: View {
+    @Environment(\.locationProvider) private var locationProvider
+    @State private var failed = false
+    private let found: @MainActor (Coordinate) -> Void
+
+    public init(found: @escaping @MainActor (Coordinate) -> Void) {
+        self.found = found
+    }
+
+    public var body: some View {
+        // Without a provider there is no button, rather than one that does nothing.
+        if let locationProvider {
+            Button("Find places near me") {
+                Task {
+                    do {
+                        found(try await locationProvider.currentLocation())
+                    } catch {
+                        failed = true
+                    }
+                }
+            }
+            .alert("Your location isn't available", isPresented: $failed) {
+                Button("OK") {}
+            }
+        }
+    }
+}
+```
+
+The Apple adapter is the only code that knows about the framework:
+
+<!-- sample: adapter -->
+```swift
+#if canImport(CoreLocation)
+import CoreLocation
+
+public struct CoreLocationProvider: LocationProviding {
+    public init() {}
+
+    public func currentLocation() async throws -> Coordinate {
+        let manager = CLLocationManager()
+        defer { withExtendedLifetime(manager) {} }
+        manager.requestWhenInUseAuthorization()
+        for try await update in CLLocationUpdate.liveUpdates() {
+            if [.denied, .restricted].contains(manager.authorizationStatus) { break }
+            if let found = update.location?.coordinate {
+                return Coordinate(latitude: found.latitude, longitude: found.longitude)
+            }
+        }
+        throw CancellationError()
+    }
+}
+#endif
+```
+
+Set it where the app starts:
+
+| Platform | Where |
+| --- | --- |
+| Apple, Linux | in your `App`: `ContentView().environment(\.locationProvider, CoreLocationProvider())` |
+| Android, Windows | on the root view inside `createSession { … }`, in the bridge target |
+
+How an adapter reaches the system:
+
+- **Android:** most system features need Kotlin and a `Context`. Write a small Kotlin class and call it from Swift through
+  JNI, in your bridge target. TepUI has no ready-made channel for this.
+- **Windows:** call a C or C++ API from Swift, or write C# in the host app and hand Swift a function pointer.
+- **Linux:** call the C library through a system library target, or talk to the service over D-Bus with GIO.
+
+## Framework by framework
+
+"Leave out" means that we know of no good counterpart. The names in the platform columns are where to start in an
+adapter; TepUI doesn't wrap them.
+
+### Location, maps and devices
+
+| Apple | Shared code | Android | Windows | Linux |
+| --- | --- | --- | --- | --- |
+| **CoreLocation** | own `Coordinate` type and a service (above) | `LocationManager`, or Google's fused provider | `Windows.Devices.Geolocation` | GeoClue; the location portal in Flatpak |
+| **MapKit** | a view that shows a map or a link ([below](#maps)) | link or web map | link or web map | link or web map |
+| **CoreBluetooth** | service | `BluetoothLeScanner` | `Windows.Devices.Bluetooth` | BlueZ over D-Bus |
+| **CoreMotion** | service | `SensorManager` | `Windows.Devices.Sensors` | leave out |
+| **HealthKit** | service | Health Connect | leave out | leave out |
+
+### Signing in and keeping secrets
+
+| Apple | Shared code | Android | Windows | Linux |
+| --- | --- | --- | --- | --- |
+| **AuthenticationServices** | service that returns your own session type ([below](#signing-in)) | browser sign-in; Credential Manager for passkeys | browser sign-in | browser sign-in |
+| **LocalAuthentication** | service | `BiometricPrompt` | `UserConsentVerifier` | leave out |
+| **Security** (Keychain) | service with read, write and delete | Android Keystore | Credential Locker | Secret Service (libsecret) |
+| **CryptoKit** | [`swift-crypto`](https://github.com/apple/swift-crypto): `import Crypto` | same | same | same |
+
+`SecRandomCopyBytes` needs no adapter: `SystemRandomNumberGenerator` is in the standard library. `swift-crypto` has nothing
+for the Secure Enclave.
+
+### Notifications, widgets and system features
+
+| Apple | Shared code | Android | Windows | Linux |
+| --- | --- | --- | --- | --- |
+| **UserNotifications**, local | service with allow, schedule and cancel | `NotificationManager`; needs permission from Android 13 | `AppNotificationManager` | `GNotification` |
+| **UserNotifications**, push | the same service passes your server a token | Firebase Cloud Messaging | Windows Push Notification Services | leave out |
+| **WidgetKit**, **ActivityKit** | share the models only | Jetpack Glance, in Kotlin | leave out at first | leave out |
+| **AppIntents** | plain functions that the intent calls | app shortcuts | leave out | leave out |
+| **TipKit** | a small SwiftUI view ([below](#tips)) | same | same | same |
+| **BackgroundTasks** | service | WorkManager | leave out at first | leave out |
+| **CoreSpotlight**, **Handoff** | leave out | | | |
+
+### Data and servers
+
+| Apple | Shared code |
+| --- | --- |
+| **SwiftData** | TepUI's stand-in; [what it covers](SwiftData.md) |
+| **CoreData** | move to SwiftData, or to SQLite behind a repository protocol |
+| **CloudKit** | a service. Other platforms need your own server, or CloudKit's web API |
+| **Network** | `URLSession` for requests. Instead of asking `NWPathMonitor` first, make the request and handle the failure. For sockets, SwiftNIO |
+| **Firebase** | a service for each product you use. Its Swift SDK is for Apple platforms. Use its Kotlin SDK on Android; on Windows and Linux, its REST API, or its [C++ SDK](https://firebase.google.com/docs/cpp/learn-more), whose desktop support is meant for development |
+| **Analytics, crash reports** | one `TelemetryService` that does nothing by default, which also suits tests |
+
+### Buying things
+
+`import StoreKit` works for `requestReview`. Purchases don't exist in TepUI, so put them behind a service that lists
+products, buys one, and says what the person owns.
+
+- **Android:** Google Play Billing. Check Google Play's rules on which goods have to use it.
+- **Windows:** `Windows.Services.Store` for apps from the Microsoft Store.
+- **Linux:** no store API to call; sell through your website.
+
+Keep a record of purchases on your own server if people should have them on every device.
+
+### Media, documents and graphics
+
+| Apple | Shared code |
+| --- | --- |
+| **AVKit** `VideoPlayer` | TepUI's stand-in for simple playback from a URL |
+| **AVFoundation** | a service for recording, editing or custom playback: Media3 and CameraX on Android, `MediaPlayer` and `MediaCapture` on Windows, GStreamer on Linux |
+| **PDFKit**, `UIGraphicsPDFRenderer` | show a PDF by opening it in the system's viewer. To make one, use a service: `PdfDocument` on Android, Cairo on Linux; on Windows use a library |
+| **QuickLook** | open the file in the system's own app |
+| **Vision**, **CoreML**, **Speech** | a service. ML Kit and LiteRT on Android; ONNX Runtime runs on all three |
+| **RealityKit**, **ARKit**, **GroupActivities** | leave out |
+
+### UIKit and AppKit
+
+Colors, images, fonts, paths, the clipboard and haptics have stand-ins that come with `import SwiftUI`. A file that says
+`import UIKit` outright needs `TepUIKit` and a compiler flag for its target; the
+[adoption skill](../.agents/skills/tepui-adopt/SKILL.md) shows how. For the rest:
+
+| UIKit or AppKit | Instead |
+| --- | --- |
+| `UIDocumentPickerViewController`, `NSOpenPanel`, `NSSavePanel` | `.fileImporter`, `.fileExporter` (not on Windows yet) |
+| `UIActivityViewController`, `NSSharingServicePicker` | `ShareLink` |
+| `UIImagePickerController` | `PhotosPicker` |
+| `SFSafariViewController` | `Link` or `@Environment(\.openURL)` |
+| `MFMailComposeViewController` | a `mailto:` link |
+| `UIApplicationDelegate` | `App.init` for work at launch, `scenePhase` for coming and going, `.onOpenURL` for links (Linux only so far) |
+| `UIViewRepresentable`, `NSViewRepresentable` | rebuild it in SwiftUI if you can, with `Canvas` for custom drawing |
+
+`TepNativeViewRepresentable` can show your own Compose or WinUI control. The control isn't told anything by the Swift
+side yet, and on Linux the space stays empty (`strata-jnd`), so treat it as a last resort.
+
+## Recipes
+
+### Maps
+
+Many apps use a map only to show where one place is. A link does that everywhere, and opens a page the person can
+search and get directions from:
+
+<!-- sample: map -->
+```swift
+#if canImport(MapKit)
+import MapKit
+#endif
+
+public struct PlaceMap: View {
+    private let name: String
+    private let place: Coordinate
+
+    public init(name: String, place: Coordinate) {
+        self.name = name
+        self.place = place
+    }
+
+    public var body: some View {
+        #if canImport(MapKit)
+        Map(initialPosition: .region(MKCoordinateRegion(center: center, latitudinalMeters: 1000, longitudinalMeters: 1000))) {
+            Marker(name, coordinate: center)
+        }
+        #else
+        Link("Show \(name) on a map", destination: place.mapPage)
+        #endif
+    }
+
+    #if canImport(MapKit)
+    private var center: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
+    }
+    #endif
+}
+
+public extension Coordinate {
+    /// A web page with this place in the middle of a map.
+    var mapPage: URL {
+        URL(string: "https://www.openstreetmap.org/?mlat=\(latitude)&mlon=\(longitude)#map=16/\(latitude)/\(longitude)")!
+    }
+}
+```
+
+To keep the map inside the app, show a web map in a `WebView` from `TepWebKit`. On Linux that needs WebKitGTK 6.0
+installed; without it a plain label is shown. Check the terms of the map service you use, which usually ask for credit and may need a key.
+
+### Signing in
+
+Signing in through the browser works on every platform, for your own accounts as well as Google's and Apple's:
+
+1. Open your sign-in page with `@Environment(\.openURL)`.
+2. The page returns to the app through a link of its own, such as `myapp://signed-in?code=…`.
+3. Receive it in `.onOpenURL` and swap the code for a session on your server. Use PKCE, so a code caught by another app
+   is worthless.
+
+**Step 3 works on Apple platforms and Linux only.** TepUI doesn't pass incoming links to the app on Android and Windows
+yet (`strata-dtu`). Until it does, have the page show a short code to type in, or receive the link in your own Android
+activity or Windows host and hand it to `TepPlatformIncomingURLCenter.shared.deliver(_:)` on the UI thread.
+
+### Tips
+
+<!-- sample: tip -->
+```swift
+/// A tip that stays away once it is closed, in place of TipKit's `TipView`.
+public struct TipCard: View {
+    @AppStorage private var closed: Bool
+    private let title: LocalizedStringKey
+    private let message: LocalizedStringKey
+
+    public init(id: String, title: LocalizedStringKey, message: LocalizedStringKey) {
+        _closed = AppStorage(wrappedValue: false, "tip.\(id).closed")
+        self.title = title
+        self.message = message
+    }
+
+    public var body: some View {
+        if !closed {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading) {
+                    Text(title).font(.headline)
+                    Text(message).font(.subheadline)
+                }
+                Spacer()
+                Button("Close") { closed = true }
+            }
+            .padding()
+        }
+    }
+}
+```
+
+### Checking text without `NSPredicate`
+
+`NSPredicate(format:)` doesn't exist outside Apple platforms. Swift's own regular expressions do:
+
+<!-- sample: email -->
+```swift
+public extension String {
+    /// In place of `NSPredicate(format: "SELF MATCHES %@", ...)`.
+    var looksLikeEmail: Bool {
+        wholeMatch(of: /[A-Z0-9a-z._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,64}/) != nil
+    }
+}
+```
+
+## Smaller things that stop a build
+
+| Error | Fix |
+| --- | --- |
+| `Color` has no member `searchBox` | Xcode makes these names from the asset catalog; TepUI doesn't yet (`strata-b07`). Write `Color("searchBox")`, or add `extension Color { static let searchBox = Color("searchBox") }` for the other platforms |
+| cannot find `LocalizedStringResource` or `NSItemProvider` | add `import SwiftUI` to the file (`strata-r6o`) |
+| unknown attribute `Observable`, or `URLSession` is unavailable | see [Files that import only Foundation](GettingStarted.md#files-that-import-only-foundation) |
+| cannot find `PrimitiveButtonStyle` | use `ButtonStyle` if the style only changes how the button looks (`strata-7i6`) |
+| `$value` of a `@FocusedBinding` not found | read `value`, and build a `Binding` from it (`strata-7i6`) |
+| `scaleEffect(CGSize)` | `scaleEffect(x:y:)` (`strata-7i6`) |
+| a style or view inside `#if os(iOS)` isn't found | the file has a branch for iOS and one for macOS, and the others fall through. Give the shared branch no condition |
+
+## Stand-ins
+
+These products let the import stay as it is: `SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`,
+`UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `StoreKit` (`requestReview`
+only) and `SwiftData`. `TepWebKit`, `TepUIKit` and `TepAppKit` have names of their own.
+[Getting Started](GettingStarted.md#3-choosing-your-import-strategy) shows how to add them.
+
+If your app needs a framework that isn't here, or a path that turned out differently, please open an issue.

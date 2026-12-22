@@ -1,6 +1,6 @@
 ---
 name: tepui-adopt
-description: Adopt, build, test, and package cross-platform native SwiftUI apps with TepUI across Apple (real SwiftUI), Android (Jetpack Compose Material 3), Windows (WinUI 3), and Linux (GTK4 + libadwaita). Use when scaffolding a TepUI app, migrating an existing SwiftUI codebase, consolidating a Skip/Android UI fork onto a single unbranched SwiftUI codebase, designing @Environment service boundaries for non-UI Apple frameworks, or debugging TepUI cross-compilation and packaging.
+description: Adopt, build, test, and package cross-platform native SwiftUI apps with TepUI across Apple (real SwiftUI), Android (Jetpack Compose Material 3), Windows (WinUI 3), and Linux (GTK4 + libadwaita). Use when scaffolding a TepUI app, migrating an existing SwiftUI codebase, consolidating a Skip/Android UI fork onto a single unbranched SwiftUI codebase, replacing Apple-only frameworks (MapKit, CoreLocation, StoreKit purchases, UserNotifications, WidgetKit, TipKit, AuthenticationServices, Firebase and others), designing @Environment service boundaries, or debugging TepUI cross-compilation and packaging.
 ---
 
 # Adopting & Building with TepUI
@@ -180,6 +180,47 @@ Do **not** attempt a big-bang rewrite. Follow this phased sequence:
    - Wire the same `ContentView()` (or `AppSceneView(MyApp())`) into `TepWinUISessionRegistry` (WinUI 3) and `TepGTK` (GTK4 + libadwaita), adding `NavigationSplitView` / `.commands` / `Table` or `TepAdaptive` where desktop density helps.
    - On Windows, subclass `TepWinUIApplication` (overriding `NativeLibraryName` if your DLL is not named `TepApp.dll`) or run `TepWinUI.Launcher.exe --dll MyAppBridge.dll --entry tepui_app_create_winui_session`. `TepWinUIApplication.OpenSessionWindow` automatically wires live window resize (`@Environment(\.viewportSize)` & size classes), theme sync (`@Environment(\.colorScheme)`), native multi-window (`Window` / `Settings` / `openWindow`), `openURL` (`Windows.System.Launcher`), and Windows Clipboard.
 
+### Replacing Apple-only frameworks
+
+TepUI provides SwiftUI, not the rest of Apple's SDK. For each framework, take the first of these that fits:
+
+1. A TepUI stand-in product (section 2, Strategy A).
+2. A Swift package that runs everywhere: `CryptoKit` → `swift-crypto`, sockets in `Network` → SwiftNIO.
+3. Plain SwiftUI: `ShareLink`, `Link`, `.fileImporter`, `PhotosPicker`, `Canvas`.
+4. A service protocol in the environment with one adapter per platform. Make it optional, `nil` by default, and show the
+   feature only when there is one.
+5. Leave the feature out on that platform, and hide the way in to it.
+
+| Framework | Path |
+| --- | --- |
+| CoreLocation | 4, and own `Coordinate` type in models. Android `LocationManager`, Windows `Windows.Devices.Geolocation`, Linux GeoClue |
+| MapKit | Map behind `#if canImport(MapKit)`; elsewhere a `Link` to a map page, or a web map in `TepWebKit` |
+| AuthenticationServices | 4. Browser sign-in through `openURL` and `.onOpenURL` (**TepUI passes incoming links on only on Linux so far**, not Android or Windows) |
+| Security, LocalAuthentication | 4 |
+| UserNotifications | 4. Android `NotificationManager`, Windows `AppNotificationManager`, Linux `GNotification`; push has no Linux counterpart |
+| StoreKit purchases | 4. Google Play Billing, `Windows.Services.Store`; none on Linux. `requestReview` has a stand-in |
+| Firebase, analytics | 4, doing nothing by default. The Swift SDK is for Apple platforms |
+| TipKit | 3: a small view with `@AppStorage` for "closed" |
+| WidgetKit, ActivityKit, AppIntents | 5: Apple-only target; share the models |
+| AVFoundation, Vision, CoreML, Speech, HealthKit, CoreBluetooth | 4 |
+| PDFKit, QuickLook | open the file in the system's viewer; 4 to make a PDF |
+| RealityKit, ARKit, GroupActivities | 5 |
+
+Working code and the names to start from on each platform:
+<https://github.com/vindhyadatascience/TepUI/blob/main/docs/AppleFrameworks.md>
+
+How to go about it:
+
+- **Shared models first.** One `CLLocation` in a model breaks every screen that uses it. Fix those, rebuild, and only then
+  judge what is left. Many of the remaining errors will have been knock-on effects.
+- **Count errors with `-Xswiftc -continue-building-after-errors`.** Without it the compiler can stop early, and files it
+  never reached look clean.
+- **Don't invent an empty stand-in to get a build through**, such as a fake `Map` or a `Product` that returns nothing.
+  It compiles and then does nothing in front of the user. Use an optional service.
+- **Keep the Apple app working after every step**, and don't drop a feature without telling the user. List what each
+  platform will lack, and ask when it matters to the product: purchases, sign-in, notifications.
+- **Say what you ran.** Compiling isn't proof that an adapter works; try it on the platform or report it as untried.
+
 ---
 
 ## 5. `tepui` CLI Workflow
@@ -276,7 +317,7 @@ Rebuilding all of `UIKit` or `AppKit` cross-platform is neither practical nor de
 | `UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` / `UISelectionFeedbackGenerator` / `NSHapticFeedbackManager` | **Works out-of-the-box via `TepCore`** (dispatches to `TepPlatformHaptics.handler`). Prefer `.sensoryFeedback(_:trigger:)` in SwiftUI views. |
 | `UIApplication.shared.open(_:)` / `NSWorkspace.shared.open(_:)` | **Works out-of-the-box via `TepCore`** (dispatches to `TepPlatformURLOpener.handler`). Prefer `@Environment(\.openURL)` in views. |
 | `UIAccessibility` flags & `.post(notification:argument:)` | **Works out-of-the-box via `TepCore`** (hookable via `UIAccessibility.onPost`). Prefer `@Environment(\.accessibilityVoiceOverEnabled)` / `\.accessibilityReduceMotion`. |
-| `NSOpenPanel` / `NSSavePanel` / `UIDocumentPickerViewController` | Replace with SwiftUI `.fileImporter(...)` and `.fileExporter(...)` (works on Apple platforms and Linux; on Android and Windows, set your own `\.fileDialogHandler` until TepUI has one). |
+| `NSOpenPanel` / `NSSavePanel` / `UIDocumentPickerViewController` | Replace with SwiftUI `.fileImporter(...)` and `.fileExporter(...)` (works on Apple platforms, Android and Linux; on Windows, set your own `\.fileDialogHandler` until TepUI has one). |
 | `UIActivityViewController` / `NSSharingServicePicker` | Replace with SwiftUI `ShareLink(item:)`. |
 | `UIViewRepresentable` / `NSViewRepresentable` / `UIWindowScene` / `NSWindow` | Keep behind `#if canImport(UIKit)` / `#if canImport(AppKit)` or extract an `@Environment` service seam (or `TepNativeViewRepresentable` for custom native widgets). |
 

@@ -81,6 +81,7 @@ See **[docs/GettingStarted.md](docs/GettingStarted.md)** for `Package.swift` set
 
 - **[Getting Started & Migration Guide](docs/GettingStarted.md)** — `Package.swift` setup, drop-in `SwiftUI` & ecosystem shims, `-module-alias SwiftUI=TepUI`, and platform launch guides
 - **[AI Agent Adoption Guide](docs/AgentAdoptionGuide.md)** & **[`tepui-adopt` Agent Skill](.agents/skills/tepui-adopt/SKILL.md)** — Drop-in `AGENTS.md` template, portable agent skill, `@Environment` service-boundary patterns, and incremental Skip/Android consolidation playbook
+- **[Moving off Apple-only frameworks](docs/AppleFrameworks.md)** — MapKit, CoreLocation, StoreKit, notifications, widgets, Firebase and more: what to use on each platform, with sample code
 - **[What works where](docs/conformance/COMPATIBILITY_MATRIX.md)** — Per platform, from checks that run in CI, with known gaps and what is untested
 - **[Conformance Suite](docs/conformance/README.md)** — 25 shared live scenarios across GTK4, WinUI 3, and Android Jetpack Compose M3
 - **[Platform Control & Modifier Mappings](docs/PlatformMappings.md)** — Native toolkit mappings across Apple, Android, Windows, and Linux

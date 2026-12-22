@@ -280,6 +280,7 @@ public enum TepScaffolder {
         - **Keep `Sources/\(name)UI/` unbranched vanilla `import SwiftUI`.** Avoid `#if os(...)` or `#if SKIP` forks inside views; use `TepAdaptive` (`AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `PlatformCapabilities`) or `@Environment(\\.horizontalSizeClass)` when mobile and desktop layouts should differ.
         - **Never use `#if canImport(SwiftUI)` to guard Apple-only code.** With TepUI, `canImport(SwiftUI)` is `true` on Android, Windows, and Linux. Guard Apple-only APIs with `#if canImport(UIKit)`, `#if canImport(AppKit)`, or `#if os(macOS) || os(iOS)`.
         - **Isolate non-UI platform SDKs behind `@Environment` protocols.** Keep Keychain (`Security`), `AuthenticationServices`, `LocalAuthentication`, persistence, and platform glue behind `Sendable` protocol interfaces exposed via `@Entry` on `EnvironmentValues`, injected at `Sources/\(name)/AppMain.swift` and `Sources/\(name)Bridge/Bridge.swift`.
+        - **Give every Apple-only framework a deliberate path.** Before you import MapKit, CoreLocation, StoreKit, UserNotifications or similar, read https://github.com/vindhyadatascience/TepUI/blob/main/docs/AppleFrameworks.md. Use an optional service that is `nil` where a platform has no counterpart, and hide the feature there; never add an empty stand-in just to make the build pass.
         - **Respect Swift 6 concurrency.** `View`, `@State`, and `View.body` are `@MainActor`-isolated; keep models and service protocols `Sendable`.
 
         ## Common Commands

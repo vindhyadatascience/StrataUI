@@ -41,7 +41,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.fileImporter / .fileExporter` | Windows | always fails, for lack of file dialogs (strata-33m) |
 | `.fileImporter / .fileExporter` | Android | can't choose a folder (strata-05p) |
 | `Text` | Windows | .minimumScaleFactor changes nothing (strata-roi.9) |
-| `PasteButton` | Android | reads only what this app copied (strata-akh.22) |
 | `Image` | Linux | images over 256 points shrink when they don't fit |
 
 Modifiers that TepUI accepts but ignores say so once in the console of a debug build.
@@ -217,7 +216,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `Gauge` | ✅ works | ✅ works | untested | untested |
 | `Link` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `MultiDatePicker` | ✅ works | 🟡 shown | 🟡 shown | untested |
-| `PasteButton` | ✅ works | untested | untested | ✅ works (gap) |
+| `PasteButton` | ✅ works | untested | untested | ✅ works |
 | `RenameButton` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Drawing, Media & Animation
