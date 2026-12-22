@@ -173,7 +173,7 @@ public sealed partial class TepWinUIRenderer
                 break;
             }
 
-            case ScrollViewer list when parentNode.Kind == "list":
+            case ScrollViewer list when parentNode.Kind is "list" or "form":
                 SyncPanelChildren(ListRowsOf(list), childElements);
                 break;
 
@@ -1058,8 +1058,13 @@ public sealed partial class TepWinUIRenderer
             case "list":
                 return CreateList();
 
-            case "vSplitView":
             case "form":
+                // Scrolls like a List; its rows end clear of the edge or of a sheet's buttons.
+                var form = CreateList();
+                ListRowsOf(form).Padding = new Thickness(0, 0, 0, 12);
+                return form;
+
+            case "vSplitView":
                 return new StackPanel { Orientation = Orientation.Vertical };
 
             case "gridRow":
