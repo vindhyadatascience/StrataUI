@@ -2419,6 +2419,93 @@ struct GTK4LiveBackendTests {
         #expect(!(backend.children(of: link!).isEmpty))
     }
 
+    @Test("Live GTK4 scrollable List, scroll axes, transparent sheet expansion, spinner alignment, and re-entrant hover")
+    func liveGTK4ScrollableListSheetExpansionSpinnerAndHover() {
+        struct DetailSheetHostView: View {
+            @State private var hovered = false
+            @State private var showSheet = false
+
+            var body: some View {
+                VStack(alignment: .leading, spacing: 0) {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            Text("Tab A")
+                            Text("Tab B")
+                        }
+                    }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Row 1")
+                            ProgressView()
+                            ProgressView(value: 0.5)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .sheet(isPresented: $showSheet) {
+                    Text("Modal")
+                }
+                .frame(width: nil, alignment: .topLeading)
+                .onHover { isHovering in
+                    hovered = isHovering
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(DetailSheetHostView())
+
+        let root = backend.currentRoot!
+        // Re-updating hover handler in-place (simulating re-entrant hover state change) must stay safe.
+        var hoverCount = 0
+        backend.setHoverChanged({ _ in
+            hoverCount += 1
+            backend.setHoverChanged({ _ in hoverCount += 1 }, for: root)
+        }, for: root)
+        backend.dispatchHoverChange(true, on: root)
+        backend.dispatchHoverChange(false, on: root)
+        #expect(hoverCount == 2)
+
+        // Sheet host with alignment-only .frame must inherit vertical expansion (vexpand=true, valign=FILL=0).
+        let sheetHandle = findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .sheet }
+        #expect(sheetHandle != nil)
+        #expect(backend.liveWidgetVExpand(for: sheetHandle!) == true)
+        #expect(backend.liveWidgetVAlignCode(for: sheetHandle!) == 0)
+
+        // Horizontal-only ScrollView does not expand vertically; vertical ScrollView expands vertically.
+        var scrollHandles: [WidgetHandle] = []
+        func collectScrolls(_ h: WidgetHandle) {
+            if backend.descriptor(for: h)?.kind == .scrollView { scrollHandles.append(h) }
+            for c in backend.children(of: h) { collectScrolls(c) }
+        }
+        collectScrolls(root)
+        #expect(scrollHandles.count == 2)
+        let hScroll = scrollHandles[0]
+        let vScroll = scrollHandles[1]
+        #expect(backend.liveScrollAllowsHorizontal(for: hScroll) == true)
+        #expect(backend.liveWidgetVExpand(for: hScroll) == false)
+        #expect(backend.liveScrollAllowsHorizontal(for: vScroll) == false)
+        #expect(backend.liveWidgetVExpand(for: vScroll) == true)
+
+        // Circular ProgressView (GtkSpinner) stays centered (not stretched across VStack); linear ProgressBar fills.
+        var progressHandles: [WidgetHandle] = []
+        func collectProgress(_ h: WidgetHandle) {
+            if backend.descriptor(for: h)?.kind == .progress { progressHandles.append(h) }
+            for c in backend.children(of: h) { collectProgress(c) }
+        }
+        collectProgress(root)
+        #expect(progressHandles.count == 2)
+        #expect(backend.liveWidgetTypeName(for: progressHandles[0]) == "GtkSpinner")
+        #expect(backend.liveWidgetTypeName(for: progressHandles[1]) == "GtkProgressBar")
+
+        // List is wrapped in a GtkScrolledWindow so long lists scroll without stretching the window.
+        let listHandle = backend.createWidget(WidgetDescriptor(kind: .list))
+        #expect(backend.liveWidgetTypeName(for: listHandle) == "GtkScrolledWindow")
+        backend.destroyWidget(listHandle)
+    }
+
     private func findFirstWidget(
         in backend: GTK4AdwaitaBackend,
         root: WidgetHandle,
@@ -2474,7 +2561,7 @@ struct GTK4LiveBackendTests {
         #expect(backend.rootContainsNavigationChrome() == false)
     }
 
-    @Test("GTK4 geometry observer callback dispatches positive sizes and ignores non-positive ones")
+    @Test("GTK4 geometry observer callback dispatches positive and single-axis zero sizes while ignoring 0x0")
     func geometryObserverCallbackDispatchesSizes() {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: false)
         let box = backend.createWidget(WidgetDescriptor(kind: .group))
@@ -2483,12 +2570,56 @@ struct GTK4LiveBackendTests {
             reported.append(size)
         }, for: box)
 
-        backend.handleNativeGeometryChanged(box, width: 0, height: 100)
+        backend.handleNativeGeometryChanged(box, width: 0, height: 0)
+        backend.handleNativeGeometryChanged(box, width: 640, height: 0)
         backend.handleNativeGeometryChanged(box, width: 640, height: 480)
-        #expect(reported == [CGSize(width: 640, height: 480)])
+        #expect(reported == [CGSize(width: 640, height: 0), CGSize(width: 640, height: 480)])
 
         backend.destroyWidget(box)
         backend.handleNativeGeometryChanged(box, width: 800, height: 600)
-        #expect(reported.count == 1)
+        #expect(reported.count == 2)
+    }
+
+    @Test("Custom Layout slot propagates proposed slot width to child viewportSize")
+    func customLayoutSlotPropagatesViewportWidth() {
+        struct SplitTwoColumnLayout: Layout {
+            func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+                let w = proposal.width ?? 600
+                return CGSize(width: w, height: 200)
+            }
+            func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+                let colW = bounds.width / 2
+                for (i, subview) in subviews.enumerated() {
+                    subview.place(
+                        at: CGPoint(x: bounds.minX + CGFloat(i) * colW, y: bounds.minY),
+                        anchor: .topLeading,
+                        proposal: ProposedViewSize(width: colW, height: bounds.height)
+                    )
+                }
+            }
+        }
+
+        final class WidthBox { var measured: CGFloat = 0 }
+        let captured = WidthBox()
+
+        struct ProbeHost: View {
+            let box: WidthBox
+            var body: some View {
+                SplitTwoColumnLayout {
+                    GeometryReader { geo in
+                        let _ = (box.measured = geo.size.width)
+                        Text("Left")
+                    }
+                    Text("Right")
+                }
+                .frame(width: 800)
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: false)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ProbeHost(box: captured))
+        reconciler.flushIfNeeded()
+        #expect(abs(captured.measured - 400) < 1.0)
     }
 }

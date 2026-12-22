@@ -754,12 +754,16 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .group, properties: props),
             geometryChanged: report
         )
+        var childEnvironment = environment
+        if let width, width.isFinite, width > 0 {
+            childEnvironment.viewportSize.width = CGFloat(width)
+        }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,
             existing: node.childrenByIdentity[childID],
             identity: childID,
-            environment: environment,
+            environment: childEnvironment,
             modifiers: ModifierContext(),
             parent: node
         )

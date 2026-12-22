@@ -322,13 +322,31 @@ static inline void tepui_button_apply_style(GtkWidget *w, gboolean prominent, gb
     }
 }
 
+static inline void tepui_scrolled_window_sync_hscroll_policy(GtkWidget *w) {
+    if (!w) return;
+    GtkWidget *child = gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(w));
+    if (child && GTK_IS_SCROLLABLE(child)) {
+        GtkPolicyType h = GTK_POLICY_NEVER;
+        GtkPolicyType v = GTK_POLICY_NEVER;
+        gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(w), &h, &v);
+        gtk_scrollable_set_hscroll_policy(
+            GTK_SCROLLABLE(child),
+            (h == GTK_POLICY_AUTOMATIC || h == GTK_POLICY_ALWAYS) ? GTK_SCROLL_NATURAL : GTK_SCROLL_MINIMUM
+        );
+    }
+}
+
 static inline void tepui_scrolled_window_set_axes(GtkWidget *w, gboolean allow_h, gboolean allow_v) {
     if (!w) return;
     gtk_scrolled_window_set_policy(
         GTK_SCROLLED_WINDOW(w),
-        allow_h ? GTK_POLICY_AUTOMATIC : GTK_POLICY_NEVER,
+        allow_h ? GTK_POLICY_AUTOMATIC : (allow_v ? GTK_POLICY_EXTERNAL : GTK_POLICY_NEVER),
         allow_v ? GTK_POLICY_AUTOMATIC : GTK_POLICY_NEVER
     );
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(w), !allow_v);
+    gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(w), FALSE);
+    gtk_widget_set_vexpand(w, allow_v ? TRUE : FALSE);
+    tepui_scrolled_window_sync_hscroll_policy(w);
 }
 
 static inline gboolean tepui_scrolled_window_allows_horizontal(GtkWidget *w) {
@@ -336,7 +354,7 @@ static inline gboolean tepui_scrolled_window_allows_horizontal(GtkWidget *w) {
     GtkPolicyType h = GTK_POLICY_NEVER;
     GtkPolicyType v = GTK_POLICY_NEVER;
     gtk_scrolled_window_get_policy(GTK_SCROLLED_WINDOW(w), &h, &v);
-    return h != GTK_POLICY_NEVER ? TRUE : FALSE;
+    return (h == GTK_POLICY_AUTOMATIC || h == GTK_POLICY_ALWAYS) ? TRUE : FALSE;
 }
 
 static inline GtkWidget *tepui_menu_button_new(const char *label) {
@@ -602,6 +620,7 @@ static inline gboolean tepui_widget_has_css_class_named(GtkWidget *w, const char
 static inline void tepui_scrolled_window_set_child(GtkWidget *scroller, GtkWidget *child) {
     if (child) tepui_detach_from_parent(child);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), child);
+    tepui_scrolled_window_sync_hscroll_policy(scroller);
 }
 
 static inline void tepui_frame_set_child(GtkWidget *frame, GtkWidget *child) {
@@ -639,7 +658,43 @@ static inline void tepui_status_page_configure(GtkWidget *page, const char *titl
     adw_status_page_set_icon_name(ADW_STATUS_PAGE(page), icon ? icon : "dialog-information-symbolic");
 }
 
+static inline GtkWidget *tepui_scrolled_list_new(void) {
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_hexpand(sw, TRUE);
+    gtk_widget_set_vexpand(sw, TRUE);
+    GtkWidget *lb = gtk_list_box_new();
+    gtk_widget_add_css_class(lb, "tepui-list");
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(lb), GTK_SELECTION_NONE);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), lb);
+    g_object_set_data(G_OBJECT(sw), "tepui-list-box", lb);
+    return sw;
+}
+
+static inline GtkWidget *tepui_list_box_unwrap(GtkWidget *w) {
+    if (!w) return NULL;
+    if (GTK_IS_LIST_BOX(w)) return w;
+    GtkWidget *inner = (GtkWidget *)g_object_get_data(G_OBJECT(w), "tepui-list-box");
+    return (inner && GTK_IS_LIST_BOX(inner)) ? inner : NULL;
+}
+
+static inline void tepui_paned_configure_middle_column(GtkWidget *paned, int width) {
+    if (!paned || !GTK_IS_PANED(paned)) return;
+    int pos = width >= 220 ? width : 260;
+    GtkWidget *start = gtk_paned_get_start_child(GTK_PANED(paned));
+    if (start) {
+        gtk_widget_set_size_request(start, pos, -1);
+    }
+    gtk_paned_set_position(GTK_PANED(paned), pos);
+    gtk_paned_set_resize_start_child(GTK_PANED(paned), FALSE);
+    gtk_paned_set_shrink_start_child(GTK_PANED(paned), FALSE);
+    gtk_paned_set_resize_end_child(GTK_PANED(paned), TRUE);
+    gtk_paned_set_shrink_end_child(GTK_PANED(paned), TRUE);
+}
+
 static inline void tepui_list_box_clear_and_append(GtkWidget *listBox, GtkWidget *const *children, int count) {
+    listBox = tepui_list_box_unwrap(listBox);
+    if (!listBox) return;
     GtkWidget *child = gtk_widget_get_first_child(listBox);
     while (child) {
         GtkWidget *next = gtk_widget_get_next_sibling(child);
@@ -667,7 +722,8 @@ static inline void tepui_list_box_clear_and_append(GtkWidget *listBox, GtkWidget
 }
 
 static inline void tepui_list_box_set_selection_mode(GtkWidget *listBox, gboolean selectable) {
-    if (!listBox || !GTK_IS_LIST_BOX(listBox)) return;
+    listBox = tepui_list_box_unwrap(listBox);
+    if (!listBox) return;
     gtk_list_box_set_selection_mode(
         GTK_LIST_BOX(listBox),
         selectable ? GTK_SELECTION_SINGLE : GTK_SELECTION_NONE
@@ -1113,13 +1169,14 @@ static inline void tepui_on_gesture_released(
     double y,
     gpointer user_data
 ) {
-    (void)gesture;
     (void)n_press;
     (void)x;
     (void)y;
     tepui_void_closure *c = (tepui_void_closure *)user_data;
     if (c && c->fn) {
+        g_object_ref(gesture);
         c->fn(c->ctx);
+        g_object_unref(gesture);
     }
 }
 
@@ -1134,8 +1191,20 @@ static inline void tepui_disconnect_tap_gesture(GtkWidget *w) {
 
 static inline void tepui_connect_tap_gesture(GtkWidget *w, tepui_void_fn fn, void *ctx) {
     if (!w) return;
-    tepui_disconnect_tap_gesture(w);
-    if (!fn) return;
+    if (!fn) {
+        tepui_disconnect_tap_gesture(w);
+        return;
+    }
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-tap-gesture");
+    if (existing) {
+        tepui_void_closure *ec = (tepui_void_closure *)g_object_get_data(G_OBJECT(existing), "tepui-closure");
+        if (ec) {
+            ec->fn = fn;
+            ec->ctx = ctx;
+            return;
+        }
+        tepui_disconnect_tap_gesture(w);
+    }
     GtkGesture *gesture = gtk_gesture_click_new();
     tepui_void_closure *c = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
     if (!c) {
@@ -1144,13 +1213,12 @@ static inline void tepui_connect_tap_gesture(GtkWidget *w, tepui_void_fn fn, voi
     }
     c->fn = fn;
     c->ctx = ctx;
-    g_signal_connect_data(
+    g_object_set_data_full(G_OBJECT(gesture), "tepui-closure", c, free);
+    g_signal_connect(
         G_OBJECT(gesture),
         "released",
         G_CALLBACK(tepui_on_gesture_released),
-        c,
-        tepui_free_closure,
-        (GConnectFlags)0
+        c
     );
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
     g_object_set_data(G_OBJECT(w), "tepui-tap-gesture", gesture);
@@ -1398,12 +1466,52 @@ static inline void tepui_overlay_clear_and_set(
     }
 }
 
+static inline void tepui_overlay_set_children_unmeasured(
+    GtkWidget *overlay,
+    GtkWidget *const *children,
+    const int *halign_codes,
+    const int *valign_codes,
+    int count
+) {
+    if (!overlay) return;
+    GtkWidget *main_child = gtk_overlay_get_child(GTK_OVERLAY(overlay));
+    GtkWidget *child = gtk_widget_get_first_child(overlay);
+    while (child) {
+        GtkWidget *next = gtk_widget_get_next_sibling(child);
+        if (child != main_child && !GTK_IS_POPOVER(child)) {
+            gtk_overlay_remove_overlay(GTK_OVERLAY(overlay), child);
+        }
+        child = next;
+    }
+    if (!main_child || g_object_get_data(G_OBJECT(main_child), "tepui-overlay-anchor") == NULL) {
+        gtk_overlay_set_child(GTK_OVERLAY(overlay), NULL);
+        GtkWidget *anchor = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        gtk_widget_set_hexpand(anchor, TRUE);
+        g_object_set_data(G_OBJECT(anchor), "tepui-overlay-anchor", GINT_TO_POINTER(1));
+        gtk_overlay_set_child(GTK_OVERLAY(overlay), anchor);
+    }
+    if (count <= 0 || !children) return;
+    for (int i = 0; i < count; i++) {
+        if (children[i]) {
+            tepui_detach_from_parent(children[i]);
+            if (halign_codes) {
+                gtk_widget_set_halign(children[i], tepui_align_from_code(halign_codes[i]));
+            }
+            if (valign_codes) {
+                gtk_widget_set_valign(children[i], tepui_align_from_code(valign_codes[i]));
+            }
+            gtk_overlay_add_overlay(GTK_OVERLAY(overlay), children[i]);
+            gtk_overlay_set_measure_overlay(GTK_OVERLAY(overlay), children[i], FALSE);
+        }
+    }
+}
+
 static inline int tepui_overlay_child_count(GtkWidget *overlay) {
     if (!overlay) return 0;
     int count = 0;
     GtkWidget *child = gtk_widget_get_first_child(overlay);
     while (child) {
-        if (!GTK_IS_POPOVER(child)) {
+        if (!GTK_IS_POPOVER(child) && g_object_get_data(G_OBJECT(child), "tepui-overlay-anchor") == NULL) {
             count++;
         }
         child = gtk_widget_get_next_sibling(child);
@@ -2245,6 +2353,46 @@ static inline gboolean tepui_picture_set_from_bytes(GtkWidget *pic, const unsign
     return TRUE;
 }
 
+static inline gboolean tepui_picture_set_from_bytes_scaled(
+    GtkWidget *pic,
+    const unsigned char *data,
+    gsize length,
+    int max_width,
+    int max_height
+) {
+    if (!pic || !GTK_IS_PICTURE(pic) || !data || length == 0) return FALSE;
+    if (max_width <= 0 && max_height <= 0) {
+        return tepui_picture_set_from_bytes(pic, data, length);
+    }
+    GInputStream *stream = g_memory_input_stream_new_from_data(data, (gssize)length, NULL);
+    if (!stream) {
+        return tepui_picture_set_from_bytes(pic, data, length);
+    }
+    GError *err = NULL;
+    GdkPixbuf *pixbuf = gdk_pixbuf_new_from_stream_at_scale(
+        stream,
+        max_width > 0 ? max_width : -1,
+        max_height > 0 ? max_height : -1,
+        TRUE,
+        NULL,
+        &err
+    );
+    g_object_unref(stream);
+    if (err) {
+        g_error_free(err);
+        return tepui_picture_set_from_bytes(pic, data, length);
+    }
+    if (!pixbuf) return FALSE;
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    GdkTexture *tex = gdk_texture_new_for_pixbuf(pixbuf);
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    g_object_unref(pixbuf);
+    if (!tex) return FALSE;
+    gtk_picture_set_paintable(GTK_PICTURE(pic), GDK_PAINTABLE(tex));
+    g_object_unref(tex);
+    return TRUE;
+}
+
 static inline gboolean tepui_picture_set_from_file(GtkWidget *pic, const char *path) {
     if (!pic || !GTK_IS_PICTURE(pic) || !path || path[0] == '\0') return FALSE;
     GError *err = NULL;
@@ -2654,7 +2802,8 @@ static inline void tepui_on_list_box_row_selected(GtkListBox *box, GtkListBoxRow
 }
 
 static inline gulong tepui_connect_list_box_selected(GtkWidget *lb, tepui_int_fn fn, void *ctx) {
-    if (!lb || !GTK_IS_LIST_BOX(lb) || !fn) return 0;
+    lb = tepui_list_box_unwrap(lb);
+    if (!lb || !fn) return 0;
     tepui_int_closure *c = (tepui_int_closure *)malloc(sizeof(tepui_int_closure));
     if (!c) return 0;
     c->fn = fn;
@@ -2670,7 +2819,8 @@ static inline gulong tepui_connect_list_box_selected(GtkWidget *lb, tepui_int_fn
 }
 
 static inline void tepui_list_box_select_index(GtkWidget *lb, int index) {
-    if (!lb || !GTK_IS_LIST_BOX(lb) || index < 0) return;
+    lb = tepui_list_box_unwrap(lb);
+    if (!lb || index < 0) return;
     GtkListBoxRow *row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(lb), index);
     if (row) {
         gtk_list_box_select_row(GTK_LIST_BOX(lb), row);
@@ -2734,15 +2884,22 @@ static inline const char *tepui_get_shortcut_accel(GtkWidget *w) {
 }
 
 static inline void tepui_on_motion_enter(GtkEventControllerMotion *ctrl, double x, double y, gpointer user_data) {
-    (void)ctrl; (void)x; (void)y;
+    (void)x; (void)y;
     tepui_bool_closure *c = (tepui_bool_closure *)user_data;
-    if (c && c->fn) c->fn(c->ctx, TRUE);
+    if (c && c->fn) {
+        g_object_ref(ctrl);
+        c->fn(c->ctx, TRUE);
+        g_object_unref(ctrl);
+    }
 }
 
 static inline void tepui_on_motion_leave(GtkEventControllerMotion *ctrl, gpointer user_data) {
-    (void)ctrl;
     tepui_bool_closure *c = (tepui_bool_closure *)user_data;
-    if (c && c->fn) c->fn(c->ctx, FALSE);
+    if (c && c->fn) {
+        g_object_ref(ctrl);
+        c->fn(c->ctx, FALSE);
+        g_object_unref(ctrl);
+    }
 }
 
 static inline void tepui_detach_hover_controller(GtkWidget *w) {
@@ -2756,34 +2913,50 @@ static inline void tepui_detach_hover_controller(GtkWidget *w) {
 
 static inline void tepui_attach_hover_controller(GtkWidget *w, tepui_bool_fn fn, void *ctx) {
     if (!w) return;
-    tepui_detach_hover_controller(w);
-    if (!fn) return;
+    if (!fn) {
+        tepui_detach_hover_controller(w);
+        return;
+    }
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-hover-ctrl");
+    if (existing) {
+        tepui_bool_closure *ec = (tepui_bool_closure *)g_object_get_data(G_OBJECT(existing), "tepui-closure");
+        if (ec) {
+            ec->fn = fn;
+            ec->ctx = ctx;
+            return;
+        }
+        tepui_detach_hover_controller(w);
+    }
     GtkEventController *ctrl = gtk_event_controller_motion_new();
-    tepui_bool_closure *c1 = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
-    tepui_bool_closure *c2 = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
-    if (!c1 || !c2) {
-        free(c1); free(c2);
+    tepui_bool_closure *c = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
+    if (!c) {
         g_object_unref(ctrl);
         return;
     }
-    c1->fn = fn; c1->ctx = ctx;
-    c2->fn = fn; c2->ctx = ctx;
-    g_signal_connect_data(G_OBJECT(ctrl), "enter", G_CALLBACK(tepui_on_motion_enter), c1, tepui_free_closure, (GConnectFlags)0);
-    g_signal_connect_data(G_OBJECT(ctrl), "leave", G_CALLBACK(tepui_on_motion_leave), c2, tepui_free_closure, (GConnectFlags)0);
+    c->fn = fn; c->ctx = ctx;
+    g_object_set_data_full(G_OBJECT(ctrl), "tepui-closure", c, free);
+    g_signal_connect(G_OBJECT(ctrl), "enter", G_CALLBACK(tepui_on_motion_enter), c);
+    g_signal_connect(G_OBJECT(ctrl), "leave", G_CALLBACK(tepui_on_motion_leave), c);
     gtk_widget_add_controller(w, ctrl);
     g_object_set_data(G_OBJECT(w), "tepui-hover-ctrl", ctrl);
 }
 
 static inline void tepui_on_focus_enter(GtkEventControllerFocus *ctrl, gpointer user_data) {
-    (void)ctrl;
     tepui_bool_closure *c = (tepui_bool_closure *)user_data;
-    if (c && c->fn) c->fn(c->ctx, TRUE);
+    if (c && c->fn) {
+        g_object_ref(ctrl);
+        c->fn(c->ctx, TRUE);
+        g_object_unref(ctrl);
+    }
 }
 
 static inline void tepui_on_focus_leave(GtkEventControllerFocus *ctrl, gpointer user_data) {
-    (void)ctrl;
     tepui_bool_closure *c = (tepui_bool_closure *)user_data;
-    if (c && c->fn) c->fn(c->ctx, FALSE);
+    if (c && c->fn) {
+        g_object_ref(ctrl);
+        c->fn(c->ctx, FALSE);
+        g_object_unref(ctrl);
+    }
 }
 
 static inline void tepui_detach_focus_controller(GtkWidget *w) {
@@ -2797,28 +2970,42 @@ static inline void tepui_detach_focus_controller(GtkWidget *w) {
 
 static inline void tepui_attach_focus_controller(GtkWidget *w, tepui_bool_fn fn, void *ctx) {
     if (!w) return;
-    tepui_detach_focus_controller(w);
-    if (!fn) return;
+    if (!fn) {
+        tepui_detach_focus_controller(w);
+        return;
+    }
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-focus-ctrl");
+    if (existing) {
+        tepui_bool_closure *ec = (tepui_bool_closure *)g_object_get_data(G_OBJECT(existing), "tepui-closure");
+        if (ec) {
+            ec->fn = fn;
+            ec->ctx = ctx;
+            return;
+        }
+        tepui_detach_focus_controller(w);
+    }
     GtkEventController *ctrl = gtk_event_controller_focus_new();
-    tepui_bool_closure *c1 = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
-    tepui_bool_closure *c2 = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
-    if (!c1 || !c2) {
-        free(c1); free(c2);
+    tepui_bool_closure *c = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
+    if (!c) {
         g_object_unref(ctrl);
         return;
     }
-    c1->fn = fn; c1->ctx = ctx;
-    c2->fn = fn; c2->ctx = ctx;
-    g_signal_connect_data(G_OBJECT(ctrl), "enter", G_CALLBACK(tepui_on_focus_enter), c1, tepui_free_closure, (GConnectFlags)0);
-    g_signal_connect_data(G_OBJECT(ctrl), "leave", G_CALLBACK(tepui_on_focus_leave), c2, tepui_free_closure, (GConnectFlags)0);
+    c->fn = fn; c->ctx = ctx;
+    g_object_set_data_full(G_OBJECT(ctrl), "tepui-closure", c, free);
+    g_signal_connect(G_OBJECT(ctrl), "enter", G_CALLBACK(tepui_on_focus_enter), c);
+    g_signal_connect(G_OBJECT(ctrl), "leave", G_CALLBACK(tepui_on_focus_leave), c);
     gtk_widget_add_controller(w, ctrl);
     g_object_set_data(G_OBJECT(w), "tepui-focus-ctrl", ctrl);
 }
 
 static inline void tepui_on_long_press_pressed(GtkGestureLongPress *g, double x, double y, gpointer user_data) {
-    (void)g; (void)x; (void)y;
+    (void)x; (void)y;
     tepui_void_closure *c = (tepui_void_closure *)user_data;
-    if (c && c->fn) c->fn(c->ctx);
+    if (c && c->fn) {
+        g_object_ref(g);
+        c->fn(c->ctx);
+        g_object_unref(g);
+    }
 }
 
 static inline void tepui_detach_long_press(GtkWidget *w) {
@@ -2832,8 +3019,20 @@ static inline void tepui_detach_long_press(GtkWidget *w) {
 
 static inline void tepui_attach_long_press(GtkWidget *w, tepui_void_fn fn, void *ctx) {
     if (!w) return;
-    tepui_detach_long_press(w);
-    if (!fn) return;
+    if (!fn) {
+        tepui_detach_long_press(w);
+        return;
+    }
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-longpress-ctrl");
+    if (existing) {
+        tepui_void_closure *ec = (tepui_void_closure *)g_object_get_data(G_OBJECT(existing), "tepui-closure");
+        if (ec) {
+            ec->fn = fn;
+            ec->ctx = ctx;
+            return;
+        }
+        tepui_detach_long_press(w);
+    }
     GtkGesture *gesture = gtk_gesture_long_press_new();
     tepui_void_closure *c = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
     if (!c) {
@@ -2841,7 +3040,8 @@ static inline void tepui_attach_long_press(GtkWidget *w, tepui_void_fn fn, void 
         return;
     }
     c->fn = fn; c->ctx = ctx;
-    g_signal_connect_data(G_OBJECT(gesture), "pressed", G_CALLBACK(tepui_on_long_press_pressed), c, tepui_free_closure, (GConnectFlags)0);
+    g_object_set_data_full(G_OBJECT(gesture), "tepui-closure", c, free);
+    g_signal_connect(G_OBJECT(gesture), "pressed", G_CALLBACK(tepui_on_long_press_pressed), c);
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
     g_object_set_data(G_OBJECT(w), "tepui-longpress-ctrl", gesture);
 }
@@ -2873,18 +3073,20 @@ static inline void tepui_on_drag_begin(GtkGestureDrag *g, double start_x, double
 }
 
 static inline void tepui_on_drag_update(GtkGestureDrag *g, double offset_x, double offset_y, gpointer user_data) {
-    (void)g;
     tepui_drag_closure *c = (tepui_drag_closure *)user_data;
     if (c && c->fn) {
+        g_object_ref(g);
         c->fn(c->ctx, 0, c->startX, c->startY, offset_x, offset_y);
+        g_object_unref(g);
     }
 }
 
 static inline void tepui_on_drag_end(GtkGestureDrag *g, double offset_x, double offset_y, gpointer user_data) {
-    (void)g;
     tepui_drag_closure *c = (tepui_drag_closure *)user_data;
     if (c && c->fn) {
+        g_object_ref(g);
         c->fn(c->ctx, 1, c->startX, c->startY, offset_x, offset_y);
+        g_object_unref(g);
     }
 }
 
@@ -2898,8 +3100,21 @@ static inline void tepui_detach_drag_gesture(GtkWidget *w) {
 }
 
 static inline void tepui_attach_drag_gesture(GtkWidget *w, tepui_drag_fn fn, void *ctx) {
-    if (!w || !fn) return;
-    tepui_detach_drag_gesture(w);
+    if (!w) return;
+    if (!fn) {
+        tepui_detach_drag_gesture(w);
+        return;
+    }
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-drag-ctrl");
+    if (existing) {
+        tepui_drag_closure *ec = (tepui_drag_closure *)g_object_get_data(G_OBJECT(existing), "tepui-drag-closure");
+        if (ec) {
+            ec->fn = fn;
+            ec->ctx = ctx;
+            return;
+        }
+        tepui_detach_drag_gesture(w);
+    }
     GtkGesture *gesture = gtk_gesture_drag_new();
     tepui_drag_closure *c = (tepui_drag_closure *)malloc(sizeof(tepui_drag_closure));
     if (!c) {
@@ -2926,10 +3141,11 @@ typedef struct {
 } tepui_zoom_closure;
 
 static inline void tepui_on_zoom_scale_changed(GtkGestureZoom *g, double scale, gpointer user_data) {
-    (void)g;
     tepui_zoom_closure *c = (tepui_zoom_closure *)user_data;
     if (c && c->fn) {
+        g_object_ref(g);
         c->fn(c->ctx, 0, scale);
+        g_object_unref(g);
     }
 }
 
@@ -2937,8 +3153,10 @@ static inline void tepui_on_zoom_end(GtkGesture *g, GdkEventSequence *seq, gpoin
     (void)seq;
     tepui_zoom_closure *c = (tepui_zoom_closure *)user_data;
     if (c && c->fn) {
+        g_object_ref(g);
         double scale = gtk_gesture_zoom_get_scale_delta(GTK_GESTURE_ZOOM(g));
         c->fn(c->ctx, 1, scale);
+        g_object_unref(g);
     }
 }
 
@@ -2952,8 +3170,21 @@ static inline void tepui_detach_zoom_gesture(GtkWidget *w) {
 }
 
 static inline void tepui_attach_zoom_gesture(GtkWidget *w, tepui_zoom_fn fn, void *ctx) {
-    if (!w || !fn) return;
-    tepui_detach_zoom_gesture(w);
+    if (!w) return;
+    if (!fn) {
+        tepui_detach_zoom_gesture(w);
+        return;
+    }
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-zoom-ctrl");
+    if (existing) {
+        tepui_zoom_closure *ec = (tepui_zoom_closure *)g_object_get_data(G_OBJECT(existing), "tepui-zoom-closure");
+        if (ec) {
+            ec->fn = fn;
+            ec->ctx = ctx;
+            return;
+        }
+        tepui_detach_zoom_gesture(w);
+    }
     GtkGesture *gesture = gtk_gesture_zoom_new();
     tepui_zoom_closure *c = (tepui_zoom_closure *)malloc(sizeof(tepui_zoom_closure));
     if (!c) {
@@ -2983,10 +3214,13 @@ static inline gboolean tepui_on_key_pressed(
     GdkModifierType state,
     gpointer user_data
 ) {
-    (void)ctrl; (void)keycode;
+    (void)keycode;
     tepui_key_closure *c = (tepui_key_closure *)user_data;
     if (c && c->fn) {
-        return c->fn(c->ctx, keyval, (guint)state);
+        g_object_ref(ctrl);
+        gboolean handled = c->fn(c->ctx, keyval, (guint)state);
+        g_object_unref(ctrl);
+        return handled;
     }
     return FALSE;
 }
@@ -3002,8 +3236,20 @@ static inline void tepui_detach_key_controller(GtkWidget *w) {
 
 static inline void tepui_attach_key_controller(GtkWidget *w, tepui_key_fn fn, void *ctx) {
     if (!w) return;
-    tepui_detach_key_controller(w);
-    if (!fn) return;
+    if (!fn) {
+        tepui_detach_key_controller(w);
+        return;
+    }
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-key-ctrl");
+    if (existing) {
+        tepui_key_closure *ec = (tepui_key_closure *)g_object_get_data(G_OBJECT(existing), "tepui-closure");
+        if (ec) {
+            ec->fn = fn;
+            ec->ctx = ctx;
+            return;
+        }
+        tepui_detach_key_controller(w);
+    }
     GtkEventController *ctrl = gtk_event_controller_key_new();
     tepui_key_closure *c = (tepui_key_closure *)malloc(sizeof(tepui_key_closure));
     if (!c) {
@@ -3011,7 +3257,8 @@ static inline void tepui_attach_key_controller(GtkWidget *w, tepui_key_fn fn, vo
         return;
     }
     c->fn = fn; c->ctx = ctx;
-    g_signal_connect_data(G_OBJECT(ctrl), "key-pressed", G_CALLBACK(tepui_on_key_pressed), c, tepui_free_closure, (GConnectFlags)0);
+    g_object_set_data_full(G_OBJECT(ctrl), "tepui-closure", c, free);
+    g_signal_connect(G_OBJECT(ctrl), "key-pressed", G_CALLBACK(tepui_on_key_pressed), c);
     gtk_widget_add_controller(w, ctrl);
     g_object_set_data(G_OBJECT(w), "tepui-key-ctrl", ctrl);
 }
@@ -3110,8 +3357,21 @@ static inline void tepui_detach_drop_target(GtkWidget *w) {
 
 static inline void tepui_attach_drop_target(GtkWidget *w, tepui_drop_fn drop_fn, tepui_bool_fn hover_fn, void *ctx) {
     if (!w) return;
-    tepui_detach_drop_target(w);
-    if (!drop_fn && !hover_fn) return;
+    if (!drop_fn && !hover_fn) {
+        tepui_detach_drop_target(w);
+        return;
+    }
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-drop-target");
+    if (existing) {
+        tepui_drop_closure *ec = (tepui_drop_closure *)g_object_get_data(G_OBJECT(w), "tepui-drop-closure");
+        if (ec) {
+            ec->drop_fn = drop_fn;
+            ec->hover_fn = hover_fn;
+            ec->ctx = ctx;
+            return;
+        }
+        tepui_detach_drop_target(w);
+    }
     GtkDropTarget *target = gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY);
     tepui_drop_closure *c = (tepui_drop_closure *)malloc(sizeof(tepui_drop_closure));
     if (!c) {
@@ -3506,9 +3766,34 @@ typedef struct {
     char *screenshot_path;
 } tepui_auto_exit_ctx;
 
+static inline void tepui_gtk_dump_widget_tree(GtkWidget *w, int depth) {
+    if (!w || depth > 40) return;
+    int width = gtk_widget_get_width(w);
+    int height = gtk_widget_get_height(w);
+    int vis = gtk_widget_get_visible(w);
+    int hexp = gtk_widget_get_hexpand(w);
+    int vexp = gtk_widget_get_vexpand(w);
+    int halign = (int)gtk_widget_get_halign(w);
+    int valign = (int)gtk_widget_get_valign(w);
+    const char *label = GTK_IS_LABEL(w) ? gtk_label_get_text(GTK_LABEL(w)) : "";
+    for (int i = 0; i < depth; i++) fputs("  ", stderr);
+    fprintf(stderr, "%s %dx%d vis=%d exp=%d,%d align=%d,%d m=%d,%d",
+        G_OBJECT_TYPE_NAME(w), width, height, vis, hexp, vexp, halign, valign,
+        gtk_widget_get_margin_start(w), gtk_widget_get_margin_top(w));
+    if (label && label[0]) fprintf(stderr, " text=\"%.36s\"", label);
+    fputc('\n', stderr);
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) {
+        tepui_gtk_dump_widget_tree(c, depth + 1);
+    }
+}
+
 static inline gboolean tepui_on_auto_exit_timeout(gpointer user_data) {
     tepui_auto_exit_ctx *ctx = (tepui_auto_exit_ctx *)user_data;
     if (ctx) {
+        if (ctx->window && getenv("TEPUI_GTK_DUMP_TREE")) {
+            tepui_gtk_dump_widget_tree(ctx->window, 0);
+            fflush(stderr);
+        }
         if (ctx->screenshot_path && ctx->screenshot_path[0] != '\0' && ctx->window) {
             tepui_harness_snapshot_png(ctx->window, ctx->screenshot_path);
         }
@@ -4739,7 +5024,7 @@ static inline gboolean tepui_on_geometry_tick(GtkWidget *widget, GdkFrameClock *
     if (!c || !c->fn || !widget) return G_SOURCE_REMOVE;
     int w = gtk_widget_get_width(widget);
     int h = gtk_widget_get_height(widget);
-    if (w > 0 && h > 0 && (w != c->last_w || h != c->last_h)) {
+    if ((w > 0 || h > 0) && (w != c->last_w || h != c->last_h)) {
         c->last_w = w;
         c->last_h = h;
         c->fn(c->ctx, (double)w, (double)h);
