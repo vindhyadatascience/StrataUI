@@ -2946,4 +2946,53 @@ struct GTK4LiveBackendTests {
         reconciler.setDynamicTypeSize(.xxxLarge)
         #expect(probe.current == .xxxLarge)
     }
+
+    @Test("onOpenURL dispatches buffered and live URLs and GTK4AppHost filters URI arguments")
+    @MainActor
+    func onOpenURLAndGTK4URIArgumentFiltering() {
+        TepPlatformIncomingURLCenter.shared.reset()
+        defer { TepPlatformIncomingURLCenter.shared.reset() }
+
+        let filtered = GTK4AppHost.filterOpenURIArguments([
+            "/usr/bin/demo-app",
+            "--skip-intro",
+            "myapp://auth/callback?code=123",
+            "plain-positional",
+            "https://example.com/item"
+        ])
+        #expect(filtered == [
+            "/usr/bin/demo-app",
+            "myapp://auth/callback?code=123",
+            "https://example.com/item"
+        ])
+
+        final class URLCollector { var received: [String] = [] }
+        let collector = URLCollector()
+        struct URLReceiverView: View {
+            let collector: URLCollector
+            var body: some View {
+                Text("Receiver")
+                    .onOpenURL { url in
+                        collector.received.append(url.absoluteString)
+                    }
+            }
+        }
+
+        // URL delivered before mount is buffered and drained once mounted.
+        TepPlatformIncomingURLCenter.shared.deliver(URL(string: "myapp://launch/first")!)
+        #expect(collector.received.isEmpty)
+
+        let reconciler = Reconciler(backend: MockBackend(autoFlush: true))
+        reconciler.mount(URLReceiverView(collector: collector))
+        #expect(collector.received == ["myapp://launch/first"])
+
+        // Live URL delivered while mounted arrives immediately.
+        TepPlatformIncomingURLCenter.shared.deliver(URL(string: "myapp://auth/done#token=ok")!)
+        #expect(collector.received == ["myapp://launch/first", "myapp://auth/done#token=ok"])
+
+        // After unmount, handler is removed and no longer receives URLs.
+        reconciler.unmount()
+        TepPlatformIncomingURLCenter.shared.deliver(URL(string: "myapp://after/unmount")!)
+        #expect(collector.received == ["myapp://launch/first", "myapp://auth/done#token=ok"])
+    }
 }

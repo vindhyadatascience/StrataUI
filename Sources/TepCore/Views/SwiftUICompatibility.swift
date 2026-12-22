@@ -1449,10 +1449,8 @@ public extension View {
         _PositionLayout(point: position) { self }
     }
 
-    func onOpenURL(perform action: @escaping @MainActor (URL) -> Void) -> Self {
-        _ = action
-        _hasNoEffectYet()
-        return self
+    func onOpenURL(perform action: @escaping @MainActor (URL) -> Void) -> OnOpenURLView<Self> {
+        OnOpenURLView(content: self, action: action)
     }
 
     func onSubmit(of triggers: SubmitTriggers, _ action: @escaping @MainActor () -> Void) -> ModifierView<Self> {
