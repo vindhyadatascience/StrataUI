@@ -490,7 +490,15 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let expanded = isExpandedBinding?.wrappedValue ?? true
+        // Without a binding the group keeps its own state, collapsed at first, as in SwiftUI.
+        let own: _DisclosureState
+        if let existing = node.stateBackings[_DisclosureState.slot] as? _DisclosureState {
+            own = existing
+        } else {
+            own = _DisclosureState()
+            node.stateBackings[_DisclosureState.slot] = own
+        }
+        let expanded = isExpandedBinding?.wrappedValue ?? own.isExpanded
         var props = WidgetProperties()
         props.title = title
         props.isExpanded = expanded
@@ -499,7 +507,11 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
         let boolHandler: (@MainActor (Bool) -> Void)? = if let binding {
             { @MainActor newValue in binding.wrappedValue = newValue }
         } else {
-            nil
+            { @MainActor [weak node, weak own] newValue in
+                guard let node, let own, own.isExpanded != newValue else { return }
+                own.isExpanded = newValue
+                node.markDirty()
+            }
         }
         _ = reconciler.upsertWidget(
             on: node,
@@ -533,7 +545,20 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
             attached.append(childNode)
         }
         reconciler.attachChildren(attached, to: node)
+
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
     }
+}
+
+/// Whether a `DisclosureGroup` without a binding is open.
+@MainActor
+final class _DisclosureState {
+    static let slot = 97
+    var isExpanded = false
 }
 
 public struct GroupBox<LabelView: View, Content: View>: _BuiltinView {

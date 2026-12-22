@@ -27,11 +27,29 @@ public sealed partial class TepWinUIRenderer
             Visibility = Visibility.Collapsed,
             IsHitTestVisible = false,
         });
-        var content = button.Content as UIElement;
+        var content = button.Content;
         button.Content = chrome;
-        if (content is not null) SetRowChromeContent(chrome, content);
         _rowChromes.Add(button, chrome);
+        if (content is UIElement view) SetRowChromeContent(chrome, view);
+        else if (content is string title) SetButtonTitle(button, title);
         return chrome;
+    }
+
+    /// <summary>A button's plain title; in a row's button it goes beside the selection indicator.</summary>
+    private void SetButtonTitle(Button button, string title)
+    {
+        if (!_rowChromes.TryGetValue(button, out var chrome))
+        {
+            button.Content = title;
+            return;
+        }
+        var label = chrome.Children.Count > 1 ? chrome.Children[1] as TextBlock : null;
+        var previous = label?.Text ?? string.Empty;
+        if (label is not null) label.Text = title;
+        else SetRowChromeContent(chrome, new TextBlock { Text = title });
+        // A button is named by its string content, which it no longer has; a name the app set stays.
+        var name = Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(button);
+        if (name.Length == 0 || name == previous) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, title);
     }
 
     private static void SetRowChromeContent(Grid chrome, UIElement content)
@@ -149,11 +167,13 @@ public sealed partial class TepWinUIRenderer
     private void StyleListRows(TepWinUIWidgetNode container, int depth)
     {
         if (depth > 8) return;
-        foreach (var childHandle in container.SafeChildren)
+        // A sheet or alert attached to a row wraps it: the row is its first child, the rest is what it presents.
+        var rows = IsPresentationKind(container.Kind) ? container.SafeChildren.Take(1) : container.SafeChildren;
+        foreach (var childHandle in rows)
         {
             if (!_store.Nodes.TryGetValue(childHandle, out var child) ||
                 !_elements.TryGetValue(childHandle, out var element)) continue;
-            if (ListRowWrapperKinds.Contains(child.Kind))
+            if (ListRowWrapperKinds.Contains(child.Kind) || IsPresentationKind(child.Kind))
             {
                 StyleListRows(child, depth + 1);
                 continue;

@@ -241,7 +241,10 @@ struct LayoutAndCompletenessTests {
             }
         )
 
-        #expect(backend.widgets.values.contains { $0.descriptor.kind == .disclosureGroup })
+        // A branch starts collapsed, as in SwiftUI; opening it shows its children.
+        let folder = try #require(backend.widgets.values.first { $0.descriptor.kind == .disclosureGroup })
+        #expect(!backend.widgets.values.contains { $0.descriptor.properties.text == "File A" })
+        backend.setToggle(folder.handle, isOn: true)
         #expect(backend.widgets.values.contains { $0.descriptor.properties.text == "File A" })
         #expect(backend.widgets.values.contains { $0.descriptor.kind == .datePicker })
 

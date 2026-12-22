@@ -431,7 +431,7 @@ public static class Scenarios
         if (ctx.BoundsOfText("Inbox") is { } title && ctx.BoundsOfText("Inbox root") is { } body)
         {
             ctx.Expect(title.Bottom <= body.Top + 1, "nav.title: 'Inbox' should sit above the content");
-            ctx.Expect(Math.Abs(title.Left - body.Left) <= 2, $"nav.title: the root title should line up with the content ({title.Left:F0} vs {body.Left:F0})");
+            ctx.Expect(Math.Abs(title.Left - ctx.BoundsOf(ctx.Root).Left - 16) <= 2, $"nav.title: the root title should be inset 16 ({title.Left:F0})");
             ctx.Expect(ctx.TextBlockWith("Inbox")!.FontSize > ctx.TextBlockWith("Inbox root")!.FontSize,
                 "nav.title: the title should be larger than body text");
         }
@@ -663,6 +663,23 @@ public static class Scenarios
                 $"decor.shadow: the card's shadow should blur 12 (radius 6), drop 4pt, be 40% black and rounded (blur {s.shadow?.BlurRadius}, y {s.shadow?.Offset.Y}, alpha {s.shadow?.Color.A})");
             ctx.Expect(s.visual is { } v && Math.Abs(v.Size.X - raisedCard.ActualWidth) < 1 && Math.Abs(v.Size.Y - raisedCard.ActualHeight) < 1,
                 "decor.shadow: the card's shadow should match the card's size");
+            // A card of a set size, centered in a wide host that then narrows, moves without
+            // resizing: its shadow should move with it.
+            if (host is not null && s.visual is { } moved)
+            {
+                (raisedCard.Width, raisedCard.HorizontalAlignment) = (raisedCard.ActualWidth, HorizontalAlignment.Center);
+                foreach (var hostWidth in new[] { raisedCard.ActualWidth + 200, raisedCard.ActualWidth + 40 })
+                {
+                    host.Width = hostWidth;
+                    await Task.Delay(200);
+                    var x = raisedCard.TransformToVisual(host).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+                    ctx.Expect(Math.Abs(moved.Offset.X - x) < 1, $"decor.shadow: the shadow should be under the card at {x:F0} (it is at {moved.Offset.X:F0})");
+                }
+                host.ClearValue(FrameworkElement.WidthProperty);
+                raisedCard.ClearValue(FrameworkElement.WidthProperty);
+                raisedCard.HorizontalAlignment = HorizontalAlignment.Stretch;
+                await Task.Delay(100);
+            }
         }
         else ctx.Expect(false, "decor.shadow: the 'Raised' card has no background");
         if (ctx.TextBlockWith("Glow") is { } glow)
@@ -726,6 +743,12 @@ public static class Scenarios
             ctx.Expect(Math.Abs((principal.Left + principal.Right) / 2 - width / 2) <= 40,
                 $"toolbar.placement: the principal item should be centered ({(principal.Left + principal.Right) / 2:F0} of {width:F0})");
             ctx.Expect(Math.Max(add.Right, bare.Right) >= width - 60, "toolbar.placement: actions should be at the trailing edge");
+            // toolbar.margins: neither the title nor the items touch the column's edges.
+            var column = ctx.BoundsOf(ctx.Root);
+            Windows.Foundation.Rect ButtonAround(string text) => ctx.BoundsOf(FindAncestor<Button>(ctx.TextBlockWith(text)!, _ => true)!);
+            var (first0, last0) = (ButtonAround("Lead").Left - column.Left, column.Right - Math.Max(ButtonAround("Add").Right, ButtonAround("Bare").Right));
+            ctx.Expect(title.Left - column.Left >= 12 && first0 >= 11 && last0 >= 11,
+                $"toolbar.margins: the title and items should be inset (title {title.Left - column.Left:F0}, leading {first0:F0}, trailing {last0:F0})");
         }
         else ctx.Expect(false, "toolbar.bar: an item, the title or the content is missing");
 
@@ -739,7 +762,7 @@ public static class Scenarios
         ctx.Expect(!ctx.HasText("Done typing"), "toolbar.keyboard: a .keyboard item has no place on desktop");
 
         // toolbar.content: the screen fills the column, so the bottom bar sits at the window's foot.
-        var windowHeight = ctx.TextBlockWith("Inbox")!.XamlRoot.Size.Height;
+        var windowHeight = ctx.BoundsOf(ctx.Root).Bottom; // the content's: the window also has a title bar
         if (At("Archive") is { } bottomItem)
         {
             ctx.Expect(bottomItem.Bottom >= windowHeight - 40,
@@ -1362,6 +1385,23 @@ public static class Scenarios
         ctx.Expect(ctx.TextBlockWith("Secret detail") is null, "controls.disclosure: should start collapsed");
         await ctx.InvokeButtonAsync("Toggle Advanced");
         ctx.ExpectText("Secret detail");
+
+        // controls.disclosure-label: a label view is the header; without a binding the group opens itself.
+        var custom = ctx.Find<Expander>(e => e.Header is TextBlock { Text: "Custom heading" });
+        ctx.Expect(custom is not null, "controls.disclosure-label: the label view should be the expander's header");
+        if (custom is not null)
+        {
+            var (heading, box) = (ctx.BoundsOf((TextBlock)custom.Header), ctx.BoundsOf(custom));
+            ctx.Expect(heading.Width > 0 && heading.Left - box.Left < 30, $"controls.disclosure-label: the label should lead the header (at {heading.Left - box.Left:F0})");
+            ctx.Expect(!custom.IsExpanded && ctx.TextBlockWith("Unbound detail") is null, "controls.disclosure-label: without a binding it should start collapsed");
+            custom.IsExpanded = true;
+            await Task.Delay(500);
+            ctx.ExpectText("Unbound detail");
+            ctx.ExpectText("Custom heading");
+            custom.IsExpanded = false;
+            await Task.Delay(500);
+            ctx.Expect(ctx.TextBlockWith("Unbound detail") is null, "controls.disclosure-label: closing it should remove the content");
+        }
     }
 
     /// <summary>TepDrawingDemoView: Canvas, Radial/Angular/Mesh gradients, glass/blur/transforms, layoutPriority, ViewThatFits, GeometryReader, containerRelativeFrame.</summary>
@@ -1435,6 +1475,11 @@ public static class Scenarios
         ctx.ExpectText("Top Right");
         ctx.ExpectText("Bottom Right");
         ctx.ExpectText("Row Alpha");
+        // containers.list-row-sheet: a Button row with a sheet is a row like any other: leading, not a push button.
+        var sheetRow = ctx.TextBlockWith("Row Sheet");
+        ctx.Expect(sheetRow is not null && FindAncestor<Button>(sheetRow, _ => true) is { BorderThickness.Left: 0 } rowButton &&
+            ctx.BoundsOf(sheetRow).Left - ctx.BoundsOf(rowButton).Left < 20,
+            "containers.list-row-sheet: a Button row with a sheet should be a borderless row with a leading label");
 
         await ctx.InvokeButtonAsync("Toggle Inspector");
         ctx.ExpectText("Inspector Panel");

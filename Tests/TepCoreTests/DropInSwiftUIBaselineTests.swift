@@ -8,6 +8,26 @@ import Testing
 @MainActor
 struct DropInSwiftUIBaselineTests {
 
+    @Test("A DisclosureGroup without a binding starts collapsed and keeps its own state")
+    func unboundDisclosureGroup() throws {
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(DisclosureGroup {
+            Text("Body")
+        } label: {
+            Text("Label")
+        })
+        func shows(_ text: String) -> Bool { backend.widgets.values.contains { $0.descriptor.properties.text == text } }
+        let group = try #require(backend.widgets.values.first { $0.descriptor.kind == .disclosureGroup })
+        #expect(shows("Label") && !shows("Body"))
+        for open in [true, false] {
+            backend.setToggle(group.handle, isOn: open)
+            reconciler.flushIfNeeded()
+            #expect(shows("Label") && shows("Body") == open)
+            #expect(backend.widgets[group.handle]?.descriptor.properties.isExpanded == open)
+        }
+    }
+
     @Test("Interactive Slider, Stepper, SecureField, DisclosureGroup, and custom-label Button work end-to-end")
     func dropInControlsAndModifiers() {
         struct FormScreen: View {

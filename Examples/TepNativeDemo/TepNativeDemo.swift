@@ -1600,6 +1600,11 @@ public struct TepControlsDemoView: View {
                 DisclosureGroup("Advanced", isExpanded: $expanded) {
                     Text("Secret detail")
                 }
+                DisclosureGroup {
+                    Text("Unbound detail")
+                } label: {
+                    Text("Custom heading").bold()
+                }
             }
             .padding(16)
         }
@@ -2077,6 +2082,8 @@ public struct TepContainersDemoView: View {
                         .frame(height: 80)
 
                         List {
+                            Button("Row Sheet") {}
+                                .sheet(isPresented: .constant(false)) { Text("Row sheet body") }
                             ForEach(items, id: \.self) { row in
                                 Text("Row \(row)")
                                     .swipeActions {

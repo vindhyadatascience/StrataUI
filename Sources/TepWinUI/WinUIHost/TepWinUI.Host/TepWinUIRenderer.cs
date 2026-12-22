@@ -180,7 +180,7 @@ public sealed partial class TepWinUIRenderer
                 break;
 
             case Expander expander:
-                expander.Content = childElements.FirstOrDefault();
+                SetExpanderChildren(expander, parentNode, childHandles, childElements);
                 break;
 
             case RefreshContainer refreshContainer:
@@ -500,6 +500,26 @@ public sealed partial class TepWinUIRenderer
             };
         }
         return IsGreedy(child, horizontal, depth + 1);
+    }
+
+    /// <summary>
+    /// A DisclosureGroup's children: its label view first when it has no title, then its content
+    /// (absent while collapsed).
+    /// </summary>
+    private void SetExpanderChildren(
+        Expander expander, TepWinUIWidgetNode node, IReadOnlyList<ulong> childHandles, List<UIElement> children)
+    {
+        var hasLabel = string.IsNullOrEmpty(node.Title) && children.Count > 0;
+        var content = children.Skip(hasLabel ? 1 : 0).FirstOrDefault();
+        if (!ReferenceEquals(expander.Content, content)) expander.Content = content;
+        if (!hasLabel) return;
+        if (children[0] is FrameworkElement label)
+        {
+            label.HorizontalAlignment = IsGreedy(childHandles[0], horizontal: true) ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+        }
+        if (ReferenceEquals(expander.Header, children[0])) return;
+        DetachFromParent(children[0]);
+        expander.Header = children[0];
     }
 
     private static HorizontalAlignment ToHorizontal(string? a) => a switch
@@ -1430,7 +1450,7 @@ public sealed partial class TepWinUIRenderer
                 case Button btn:
                     if (node.Title is not null && node.SafeChildren.Count == 0)
                     {
-                        btn.Content = node.Title;
+                        SetButtonTitle(btn, node.Title);
                     }
                     if (node.ButtonRole == "destructive")
                     {
@@ -1658,7 +1678,8 @@ public sealed partial class TepWinUIRenderer
                 }
 
                 case Expander expander:
-                    expander.Header = node.Title ?? string.Empty;
+                    // With no title the header is the label view (SetExpanderChildren).
+                    if (!string.IsNullOrEmpty(node.Title) || expander.Header is not UIElement) expander.Header = node.Title ?? string.Empty;
                     expander.IsExpanded = node.IsExpanded;
                     break;
 
