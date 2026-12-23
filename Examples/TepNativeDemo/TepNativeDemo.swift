@@ -2309,6 +2309,9 @@ public struct TepStateFlowDemoView: View {
                     Toggle("Chip Style", isOn: $chipOn)
                         .toggleStyle(.button)
                 }
+                Toggle(isOn: $checkboxOn) { Text("Switch \(checkboxOn ? "on" : "off")").font(.caption) }
+                Toggle(isOn: $checkboxOn) { Text("Box \(checkboxOn ? "on" : "off")").font(.caption) }
+                    .toggleStyle(.checkbox)
             }
             .padding(16)
             .focusedValue(\.conformanceFocusedTitle, "ActiveDoc")

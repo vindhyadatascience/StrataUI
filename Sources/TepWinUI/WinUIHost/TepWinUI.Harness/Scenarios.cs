@@ -1922,6 +1922,24 @@ public static class Scenarios
 
         ctx.Expect(ctx.Find<CheckBox>(_ => true) is not null, "stateflow.checkbox-toggle: expected native CheckBox");
         ctx.Expect(ctx.Find<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>(_ => true) is not null, "stateflow.button-toggle: expected native ToggleButton");
+
+        // stateflow.toggle-label: a Toggle with its own label view keeps its switch or box beside
+        // the label, also after a change, and is read out by the label's text.
+        foreach (var state in new[] { "on", "off" })
+        {
+            var toggleSwitch = ctx.Find<ToggleSwitch>(s => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(s) == $"Switch {state}");
+            var labeledBox = ctx.Find<CheckBox>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == $"Box {state}");
+            ctx.Expect(toggleSwitch is not null && labeledBox is not null, $"stateflow.toggle-label: the switch and box should be there, named by their labels ({state})");
+            if (toggleSwitch is null || labeledBox is null) return;
+            ctx.Expect(toggleSwitch.IsOn == (state == "on") && labeledBox.IsChecked == toggleSwitch.IsOn, $"stateflow.toggle-label: both should show {state}");
+            ctx.Expect(ctx.BoundsOfText($"Switch {state}") is { } label && label.Right <= ctx.BoundsOf(toggleSwitch).Left, "stateflow.toggle-label: the label should be before the switch");
+            ctx.ExpectText($"Box {state}");
+            if (state == "on")
+            {
+                toggleSwitch.IsOn = false;
+                await Task.Delay(300);
+            }
+        }
     }
 
     /// <summary>A Form scrolls and insets its rows (TepFormDemoView, docs/conformance/containers.md).</summary>
