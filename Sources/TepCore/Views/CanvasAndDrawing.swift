@@ -543,7 +543,6 @@ public struct FillStyle: Equatable, Hashable, Sendable {
     }
 }
 
-@MainActor
 public struct GraphicsContext: Sendable {
     public struct ClipOptions: OptionSet, Equatable, Hashable, Sendable {
         public let rawValue: UInt32
