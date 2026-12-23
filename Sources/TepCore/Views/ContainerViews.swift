@@ -32,6 +32,8 @@ public struct VStack<Content: View>: _BuiltinView {
         props.horizontalAlignment = alignment
         props.spacing = spacing ?? 8
         modifiers.applying(to: &props, environment: environment)
+        // A lazy stack is as wide as it can be, whatever rows it has built.
+        if isLazy, props.frame == nil, props.fixedSizeHorizontal != true { props.frame = FrameConstraints(maxWidth: .infinity) }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .vStack, properties: props)
@@ -105,6 +107,8 @@ public struct ZStack<Content: View>: _BuiltinView {
     nonisolated(unsafe) public let content: Content
     /// Set by `.overlay` / `.background`: which child sizes the stack.
     nonisolated let sizedBy: String?
+    /// Whether the last child cuts the others instead of covering them.
+    nonisolated let isMask: Bool
 
     nonisolated public init(
         alignment: Alignment = .center,
@@ -113,9 +117,11 @@ public struct ZStack<Content: View>: _BuiltinView {
         self.alignment = alignment
         self.content = content()
         self.sizedBy = nil
+        self.isMask = false
     }
 
-    nonisolated init(alignment: Alignment, sizedBy: String, @ViewBuilder content: () -> Content) {
+    nonisolated init(alignment: Alignment, sizedBy: String, isMask: Bool = false, @ViewBuilder content: () -> Content) {
+        self.isMask = isMask
         self.alignment = alignment
         self.content = content()
         self.sizedBy = sizedBy
@@ -130,6 +136,7 @@ public struct ZStack<Content: View>: _BuiltinView {
         var props = WidgetProperties()
         props.alignment = alignment
         props.stackSizedBy = sizedBy
+        if isMask { props.isMask = true }
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,

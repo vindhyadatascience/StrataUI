@@ -275,6 +275,8 @@ data class TepWidgetNode(
     val columnVisibility: String? = null,
     val sidebarWidthDp: Float? = null,
     val stackSizedBy: String? = null,
+    /** Whether the last child of a stack cuts the others and isn't shown itself. */
+    val isMask: Boolean = false,
     val windowSceneID: String? = null,
     val matchedGeometryID: String? = null,
     val children: List<Long> = emptyList(),
@@ -706,6 +708,7 @@ class TepStore {
             glassEffect = obj.optBoolean("glassEffect", false),
             columnVisibility = obj.optStringOrNull("columnVisibility"),
             sidebarWidthDp = if (obj.has("sidebarWidth")) obj.optDouble("sidebarWidth").toFloat() else null,
+            isMask = obj.optBoolean("isMask", false),
             stackSizedBy = obj.optStringOrNull("stackSizedBy"),
             windowSceneID = obj.optStringOrNull("windowSceneID"),
             matchedGeometryID = obj.optStringOrNull("matchedGeometryID"),

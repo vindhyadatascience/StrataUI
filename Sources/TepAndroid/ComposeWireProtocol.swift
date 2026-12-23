@@ -288,6 +288,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let compactColumn: Int?
     public let sidebarWidth: Double?
     public let stackSizedBy: String?
+    public let isMask: Bool?
     public let windowSceneID: String?
     public let matchedGeometryID: String?
 
@@ -517,6 +518,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.compactColumn = p.compactColumn
         self.sidebarWidth = p.sidebarWidth
         self.stackSizedBy = p.stackSizedBy
+        self.isMask = p.isMask
         self.windowSceneID = p.windowSceneID
         self.matchedGeometryID = p.matchedGeometryID
     }

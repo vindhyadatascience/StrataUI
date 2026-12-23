@@ -1971,6 +1971,8 @@ static inline void tepui_overlay_clear_and_set(
             gtk_overlay_set_child(GTK_OVERLAY(overlay), first);
         }
     }
+    if (first && halign_codes) gtk_widget_set_halign(first, tepui_align_from_code(halign_codes[0]));
+    if (first && valign_codes) gtk_widget_set_valign(first, tepui_align_from_code(valign_codes[0]));
     tepui_overlay_sync(overlay, children, 1, children ? count : 0, halign_codes, valign_codes, TRUE);
 }
 
@@ -6359,6 +6361,36 @@ static inline GtkWidget *tepui_clip_box_new(void) {
         );
     }
     return GTK_WIDGET(g_object_new(type, "orientation", GTK_ORIENTATION_VERTICAL, NULL));
+}
+
+// An overlay whose last child isn't drawn, but cuts the others.
+static inline void tepui_mask_stack_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
+    GtkWidget *mask = gtk_widget_get_last_child(w);
+    if (!mask) return;
+    gtk_snapshot_push_mask(snapshot, GSK_MASK_MODE_ALPHA);
+    gtk_widget_snapshot_child(w, mask, snapshot);
+    gtk_snapshot_pop(snapshot);
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child && child != mask; child = gtk_widget_get_next_sibling(child)) {
+        gtk_widget_snapshot_child(w, child, snapshot);
+    }
+    gtk_snapshot_pop(snapshot);
+}
+
+static inline void tepui_mask_stack_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    GTK_WIDGET_CLASS(klass)->snapshot = tepui_mask_stack_snapshot;
+}
+
+static inline GtkWidget *tepui_mask_stack_new(void) {
+    GType type = g_type_from_name("TepuiMaskStack");
+    if (!type) {
+        GTypeQuery overlay;
+        g_type_query(GTK_TYPE_OVERLAY, &overlay);
+        type = g_type_register_static_simple(
+            GTK_TYPE_OVERLAY, "TepuiMaskStack", overlay.class_size, tepui_mask_stack_class_init, overlay.instance_size, NULL, (GTypeFlags)0
+        );
+    }
+    return GTK_WIDGET(g_object_new(type, NULL));
 }
 
 /// A context to trace an outline with, for `tepui_clip_box_take_path`.

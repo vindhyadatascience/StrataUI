@@ -1938,21 +1938,23 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
 }
 
 public extension View {
-    nonisolated func mask<Mask: View>(
-        alignment: Alignment = .center,
-        @ViewBuilder _ mask: () -> Mask
-    ) -> Self {
-        _ = (alignment, mask)
-        _hasNoEffectYet()
-        return self
-    }
-
-    @_disfavoredOverload
-    nonisolated func mask<Mask: View>(_ mask: Mask) -> Self {
+    /// Shows this view where `mask` is opaque.
+    nonisolated func mask<Mask: View>(alignment: Alignment = .center, @ViewBuilder _ mask: () -> Mask) -> some View {
+        #if os(Windows)
         _ = mask
         _hasNoEffectYet()
         return self
+        #else
+        let layer = ZStack(alignment: alignment, content: mask).foregroundStyle(Color.black)
+        return ZStack(alignment: .center, sizedBy: "first", isMask: true) {
+            self
+            layer.allowsHitTesting(false).accessibilityHidden(true)
+        }
+        #endif
     }
+
+    @_disfavoredOverload
+    nonisolated func mask<Mask: View>(_ mask: Mask) -> some View { self.mask { mask } }
 
     nonisolated func visualEffect(
         _ effect: @escaping @Sendable (EmptyVisualEffect, GeometryProxy) -> some VisualEffect

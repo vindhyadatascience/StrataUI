@@ -4462,6 +4462,52 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Masks, color effects and grid cells are drawn")
+    func masksEffectsAndCells() async throws {
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack(spacing: 0) {
+            blue.frame(width: 100, height: 40).overlay {
+                Color.clear.overlay(alignment: .trailing) { Color.white.frame(width: 10, height: 10) }
+                red.mask(alignment: .leading) { Rectangle().frame(width: 50, height: 40) }
+            }
+            .accessibilityIdentifier("mask")
+            VStack(alignment: .leading, spacing: 0) {
+                Color.white.frame(width: 100, height: 10)
+                red.frame(width: 20, height: 10)
+            }
+            .fixedSize().accessibilityIdentifier("leading")
+            red.frame(width: 100, height: 40).colorInvert().accessibilityIdentifier("inverted")
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow { red.frame(width: 80, height: 20); red.frame(width: 20, height: 20) }
+                GridRow { red.frame(width: 20, height: 20); blue.frame(width: 10, height: 20).gridColumnAlignment(.trailing) }
+                GridRow { blue.frame(width: 20, height: 20).gridCellColumns(2).gridCellAnchor(.trailing) }
+            }
+            .fixedSize().background(Color.white).accessibilityIdentifier("grid")
+        })
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            for _ in 0..<12 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            @MainActor func color(_ name: String, _ x: Double, _ y: Double) -> Int? {
+                backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }.flatMap { backend.liveColor(of: $0.key, x: x, y: y) }
+            }
+            #expect(color("mask", 0.25, 0.5) == 0xFF0000 && color("mask", 0.75, 0.5) == 0x0000FF)
+            #expect(color("mask", 0.95, 0.5) == 0xFFFFFF)
+            #expect(color("leading", 0.1, 0.75) == 0xFF0000 && color("leading", 0.5, 0.75) != 0xFF0000)
+            #expect(color("inverted", 0.5, 0.5) == 0x00FFFF)
+            // 100 wide: columns of 80 and 20, rows of 20.
+            #expect(color("grid", 0.7, 0.17) == 0xFF0000)
+            #expect(color("grid", 0.1, 0.5) == 0xFF0000 && color("grid", 0.5, 0.5) != 0xFF0000)
+            #expect(color("grid", 0.95, 0.5) == 0x0000FF && color("grid", 0.85, 0.5) != 0x0000FF)
+            #expect(color("grid", 0.9, 0.83) == 0x0000FF && color("grid", 0.5, 0.83) != 0x0000FF)
+        }
+    }
+
     @Test("A style of the app shows a pressed button")
     func pressedButton() async throws {
         struct Pressing: ButtonStyle {

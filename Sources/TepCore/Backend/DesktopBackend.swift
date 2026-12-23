@@ -364,6 +364,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// A ZStack standing for `.overlay` ("first": the modified view comes first) or
         /// `.background` ("last"): that child alone decides the stack's size, as in SwiftUI.
         public var stackSizedBy: String?
+        /// For a stack: its last child isn't shown. The others are, where and as much as that one is opaque.
+        public var isMask: Bool?
         /// Scene identifier for an auxiliary `Window(id:)` / `Settings` presentation.
         public var windowSceneID: String?
         /// Shared geometry transition group identifier from `.matchedGeometryEffect(id:in:)`.

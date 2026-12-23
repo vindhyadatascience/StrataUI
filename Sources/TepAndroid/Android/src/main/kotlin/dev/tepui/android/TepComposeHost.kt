@@ -8,6 +8,8 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.size
 import kotlin.math.roundToInt
@@ -3261,9 +3263,13 @@ private fun TepZStackNode(
     if ((node.stackSizedBy == "first" || node.stackSizedBy == "last") && node.children.size >= 2) {
         Layout(
             content = {
-                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                val shown = if (node.isMask) node.children.dropLast(1) else node.children
+                shown.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                if (node.isMask) {
+                    Box(Modifier.tepCutsWhatIsBelow(), propagateMinConstraints = true) { TepRenderNode(node.children.last(), store, bridge) }
+                }
             },
-            modifier = zModifier,
+            modifier = if (node.isMask) zModifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen) else zModifier,
         ) { measurables, constraints ->
             if (measurables.isEmpty()) {
                 return@Layout layout(constraints.minWidth, constraints.minHeight) {}
@@ -3278,7 +3284,9 @@ private fun TepZStackNode(
                 } else {
                     val childNode = node.children.getOrNull(idx)?.let { store.nodes[it] }
                     val isGreedyOverlayOrBg = childNode?.kind in setOf("shape", "color", "linearGradient", "radialGradient", "canvas")
-                    val childConstraints = if (isGreedyOverlayOrBg) {
+                    val childConstraints = if (node.isMask && idx == measurables.lastIndex) {
+                        Constraints.fixed(w, h)
+                    } else if (isGreedyOverlayOrBg) {
                         Constraints(
                             minWidth = if (childNode?.widthDp == null) w else 0,
                             maxWidth = w,
@@ -4138,6 +4146,18 @@ private fun Modifier.tepShadow(shape: Shape, color: Color, radius: Dp, offset: D
             translate(offset.x.toPx(), offset.y.toPx()) {
                 drawIntoCanvas { it.drawPath(outline, paint) }
             }
+        }
+    }
+}
+
+/** Leaves of what was drawn before only what is under the opaque parts of this. */
+private fun Modifier.tepCutsWhatIsBelow(): Modifier {
+    val paint = Paint().apply { blendMode = BlendMode.DstIn }
+    return drawWithContent {
+        drawIntoCanvas { canvas ->
+            canvas.saveLayer(Rect(Offset.Zero, size), paint)
+            drawContent()
+            canvas.restore()
         }
     }
 }

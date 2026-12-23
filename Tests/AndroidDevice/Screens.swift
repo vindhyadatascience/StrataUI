@@ -484,6 +484,18 @@ private struct DrawingScreen: View {
                 Circle().fill(blue).swatch("circle")
                 red.clipShape(Triangle()).swatch("cut")
             }
+            HStack {
+                red.mask(alignment: .leading) { Rectangle().frame(width: 30, height: 40) }.swatch("mask")
+                red.colorInvert().swatch("inverted")
+                red.grayscale(1).swatch("gray")
+                Text(verbatim: "XXXXXXXX").redacted(reason: .placeholder).swatch("redacted")
+            }
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow { red.frame(width: 160, height: 12); red.frame(width: 40, height: 12) }
+                GridRow { red.frame(width: 40, height: 12); blue.frame(width: 20, height: 12).gridColumnAlignment(.trailing) }
+                GridRow { blue.frame(width: 40, height: 12).gridCellColumns(2).gridCellAnchor(.trailing) }
+            }
+            .accessibilityElement().accessibilityLabel("grid")
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(verbatim: "tenths \(Int(context.date.timeIntervalSince1970 * 10) % 10000)")
             }

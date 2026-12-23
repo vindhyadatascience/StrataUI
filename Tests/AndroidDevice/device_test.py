@@ -153,7 +153,7 @@ class Picture:
         red, green, blue = self.data[start:start + 3]
         for color, matches in {
             "red": red > 200 and green < 60 and blue < 60, "blue": red < 60 and green < 60 and blue > 200,
-            "white": min(red, green, blue) > 245, "gray": max(red, green, blue) - min(red, green, blue) < 12,
+            "cyan": red < 60 and green > 200 and blue > 200, "white": min(red, green, blue) > 245, "gray": max(red, green, blue) - min(red, green, blue) < 12,
         }.items():
             if matches:
                 return color
@@ -532,6 +532,12 @@ def screens():
     picture.shows("a canvas draws", "canvas", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
     picture.shows("clipShape cuts to a circle", "clip", (0.5, 0.5, "red"), (0.1, 0.5, "white"), (0.2, 0.05, "white"))
     picture.shows("clipShape cuts to an app's own shape", "cut", (0.5, 0.6, "red"), (0.1, 0.2, "white"), (0.9, 0.2, "white"))
+    picture.shows("a mask cuts a view", "mask", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
+    picture.shows("colorInvert turns red into cyan", "inverted", (0.5, 0.5, "cyan"))
+    picture.shows("grayscale takes the color", "gray", (0.5, 0.5, "gray"))
+    picture.shows("a redacted text is a bar", "redacted", (0.5, 0.5, "gray"))
+    picture.shows("a grid's columns are as wide as their widest cell", "grid", (0.75, 0.17, "red"), (0.5, 0.5, "white"))
+    picture.shows("grid cells are aligned and span columns", "grid", (0.95, 0.5, "blue"), (0.85, 0.5, "white"), (0.9, 0.83, "blue"))
     picture.shows("a border lies at the edge", "border", (0.04, 0.5, "blue"), (0.5, 0.5, "white"))
     picture.shows("an overlay is on top, where it is aligned", "overlay", (0.9, 0.5, "blue"), (0.3, 0.5, "white"))
     (_, top, _, bottom), (_, moved, _, _) = picture.places["shadow"], picture.places["transform"]
