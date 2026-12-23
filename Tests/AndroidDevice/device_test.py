@@ -446,6 +446,9 @@ def screens():
     expect("onKeyPress gets a key", "keys down")
     shell("input keyevent DPAD_DOWN")
     expect("a key that was handled doesn't move the focus", "keys down down")
+    shell("input keyevent TAB")
+    shell("input keyevent DPAD_DOWN")
+    expect("Tab goes to a view that is only focusable", "focusable alone down")
     left, top, right, bottom = bounds(find("Explained"))
     x, y = (left + right) // 2, (top + bottom) // 2
     # The tooltip is there while the finger is.

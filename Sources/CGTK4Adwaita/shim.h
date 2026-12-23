@@ -4140,10 +4140,69 @@ static inline gboolean tepui_widget_has_focus_within(GtkWidget *w) {
     return focus && (focus == w || gtk_widget_is_ancestor(focus, w));
 }
 
+// MARK: Focus for plain views
+// Labels and boxes don't take the focus themselves, neither when asked nor with Tab. Where a view
+// is focusable they do: their class asks this first, which changes nothing for other widgets.
+
+typedef gboolean (*tepui_focus_vfunc)(GtkWidget *, GtkDirectionType);
+
+static inline GQuark tepui_focus_original(void) { return g_quark_from_static_string("tepui-focus-original"); }
+
+static inline gboolean tepui_is_focusable_view(GtkWidget *w) {
+    return g_object_get_data(G_OBJECT(w), "tepui-focusable") != NULL;
+}
+
+static inline gboolean tepui_take_focus(GtkWidget *w) {
+    if (!tepui_is_focusable_view(w)) return gtk_widget_grab_focus(w);
+    GtkRoot *root = gtk_widget_get_root(w);
+    if (!root || !gtk_widget_get_mapped(w)) return FALSE;
+    gtk_root_set_focus(root, w);
+    return TRUE;
+}
+
+static gboolean tepui_focus_view(GtkWidget *w, GtkDirectionType direction) {
+    tepui_focus_vfunc original = NULL;
+    for (GType type = G_OBJECT_TYPE(w); type && !original; type = g_type_parent(type)) {
+        original = (tepui_focus_vfunc)g_type_get_qdata(type, tepui_focus_original());
+    }
+    if (!original) return FALSE;
+    if (!tepui_is_focusable_view(w)) return original(w, direction);
+    gboolean backward = direction == GTK_DIR_TAB_BACKWARD || direction == GTK_DIR_UP || direction == GTK_DIR_LEFT;
+    if (GTK_IS_LABEL(w)) return gtk_widget_is_focus(w) ? FALSE : tepui_take_focus(w);
+    if (gtk_widget_is_focus(w)) return backward ? FALSE : original(w, direction);
+    if (gtk_widget_get_focus_child(w) || backward) {
+        return original(w, direction) || (backward && tepui_take_focus(w));
+    }
+    return tepui_take_focus(w);
+}
+
+static inline void tepui_widget_set_focusable_view(GtkWidget *w, gboolean focusable) {
+    if (!w || focusable == tepui_is_focusable_view(w)) return;
+    GType type = G_OBJECT_TYPE(w);
+    if (focusable && !g_type_get_qdata(type, tepui_focus_original())) {
+        GtkWidgetClass *klass = GTK_WIDGET_GET_CLASS(w);
+        g_type_set_qdata(type, tepui_focus_original(), (gpointer)klass->focus);
+        klass->focus = tepui_focus_view;
+    }
+    g_object_set_data(G_OBJECT(w), "tepui-focusable", focusable ? GINT_TO_POINTER(1) : NULL);
+    gtk_widget_set_focusable(w, focusable);
+    if (focusable) gtk_widget_add_css_class(w, "tepui-focusable");
+    else gtk_widget_remove_css_class(w, "tepui-focusable");
+}
+
+/// Whether it has the focus itself.
+static inline gboolean tepui_test_is_focus(GtkWidget *w) { return w && gtk_widget_is_focus(w); }
+
+/// What Tab does.
+static inline void tepui_test_tab(GtkWidget *w, gboolean backward) {
+    GtkRoot *root = w ? gtk_widget_get_root(w) : NULL;
+    if (root) gtk_widget_child_focus(GTK_WIDGET(root), backward ? GTK_DIR_TAB_BACKWARD : GTK_DIR_TAB_FORWARD);
+}
+
 static inline void tepui_on_map_focus(GtkWidget *w, gpointer user_data) {
     (void)user_data;
     g_signal_handlers_disconnect_by_func(w, (gpointer)tepui_on_map_focus, NULL);
-    if (!tepui_widget_has_focus_within(w)) gtk_widget_grab_focus(w);
+    if (!tepui_widget_has_focus_within(w)) tepui_take_focus(w);
 }
 
 /// Focuses `w` now, or when it shows, or takes the focus away from it. A field that has the focus
@@ -4153,7 +4212,7 @@ static inline void tepui_widget_set_focused(GtkWidget *w, gboolean focused) {
     g_signal_handlers_disconnect_by_func(w, (gpointer)tepui_on_map_focus, NULL);
     if (focused == tepui_widget_has_focus_within(w)) return;
     if (!focused) gtk_root_set_focus(gtk_widget_get_root(w), NULL);
-    else if (gtk_widget_get_mapped(w)) gtk_widget_grab_focus(w);
+    else if (gtk_widget_get_mapped(w)) tepui_take_focus(w);
     else g_signal_connect(w, "map", G_CALLBACK(tepui_on_map_focus), NULL);
 }
 

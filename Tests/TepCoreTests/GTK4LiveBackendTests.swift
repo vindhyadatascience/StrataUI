@@ -4831,6 +4831,72 @@ struct GTK4LiveBackendTests {
         #expect(abs(far - near - 40) <= 1, "\(near) \(far)")
     }
 
+    @Test("Texts and stacks that are focusable take the focus, from the app and with Tab")
+    func focusableViews() async throws {
+        final class Seen { var isFocused = false }
+        struct Root: View {
+            let seen: Seen
+            @FocusState private var isFocused: Bool
+            @State private var version = 0
+            var body: some View {
+                seen.isFocused = isFocused
+                return VStack {
+                    Text(verbatim: "plain")
+                    Text(verbatim: "text \(version)").focusable()
+                    HStack { Text(verbatim: "in"); Button("inner") { isFocused = true } }.focusable()
+                    Text(verbatim: "asked").focusable().focused($isFocused)
+                    Text(verbatim: "not").focusable(false)
+                    Button("Update") { version += 1 }
+                }
+            }
+        }
+        let seen = Seen()
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Root(seen: seen))
+        @MainActor func settle() async {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        func find(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle {
+            try #require(backend.liveWidgets.first { matches($0.value) }?.key)
+        }
+        let text = try find { $0.properties.text == "text 0" }, stack = try find { $0.kind == .hStack }
+        let inner = try find { $0.properties.title == "inner" }, asked = try find { $0.properties.text == "asked" }
+        let update = try find { $0.properties.title == "Update" }
+        let order = [text, stack, inner, asked, update]
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            await settle()
+            @MainActor func focused() -> [Int] { order.indices.filter { backend.liveHasFocus(order[$0]) } }
+            // The window starts at its first control.
+            for _ in 0..<order.count where focused() != [0] { backend.pressLiveTab(in: text) }
+            #expect(focused() == [0])
+            for next in 1..<order.count {
+                backend.pressLiveTab(in: text)
+                #expect(focused() == [next])
+            }
+            for previous in (0..<order.count - 1).reversed() {
+                backend.pressLiveTab(in: text, backward: true)
+                #expect(focused() == [previous])
+            }
+            await settle()
+            // An update leaves the focus where the user put it.
+            backend.emitNativeClick(for: update)
+            await settle()
+            #expect(backend.liveWidgets[text]?.properties.text == "text 1" && focused() == [0])
+            backend.emitNativeClick(for: inner)
+            await settle()
+            #expect(focused() == [3] && seen.isFocused)
+            backend.pressLiveTab(in: text)
+            await settle()
+            #expect(focused() == [4] && !seen.isFocused)
+        }
+    }
+
     @Test("End, Home and the page keys reach rows of a list that aren't built")
     func keysReachUnbuiltRows() async throws {
         final class Seen { var row: Int? }

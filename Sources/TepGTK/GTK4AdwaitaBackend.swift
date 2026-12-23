@@ -879,6 +879,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     list > row.tepui-list-row.tepui-no-separator { border-bottom-color: transparent; }
     list.tepui-list > row.tepui-list-row.tepui-lazy-rows { padding: 0; min-height: 0; border: none; }
     .tepui-group-box { padding: 12px; }
+    .tepui-focusable:focus:focus-visible { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: 1px; border-radius: 6px; }
     .tepui-tab-badge { border-radius: 9999px; padding: 1px 7px; background-color: alpha(@window_fg_color, 0.14); }
     .tepui-table-row { padding: 6px 12px; border-radius: 6px; }
     .tepui-table-row.accent { background-color: alpha(@accent_bg_color, 0.14); }
@@ -2549,6 +2550,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
               let window = tepui_test_window_present(ptr, width, height) else { return }
         await body()
         tepui_test_window_close(window)
+    }
+
+    public func liveHasFocus(_ handle: WidgetHandle) -> Bool {
+        tepui_test_is_focus(nativePointers[handle]) != 0
+    }
+
+    /// Moves the focus as Tab does.
+    public func pressLiveTab(in handle: WidgetHandle, backward: Bool = false) {
+        tepui_test_tab(nativePointers[handle], backward ? 1 : 0)
     }
 
     public func focusLiveSearchField(_ handle: WidgetHandle) {
@@ -6510,6 +6520,11 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
         gtk_widget_set_sensitive(ptr, (props.isDisabled ?? false) ? 0 : 1)
         // Only when the app changes it: until then the user may move the focus.
+        switch descriptor.kind {
+        case .text, .image, .vStack, .hStack, .zStack, .shape, .color, .group, .grid:
+            tepui_widget_set_focusable_view(ptr, props.isFocused != nil && props.isDisabled != true ? 1 : 0)
+        default: break
+        }
         if props.isFocused != appliedFocus[handle] {
             appliedFocus[handle] = props.isFocused
             if let isFocused = props.isFocused { tepui_widget_set_focused(ptr, isFocused ? 1 : 0) }

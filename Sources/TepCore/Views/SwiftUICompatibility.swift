@@ -2710,15 +2710,16 @@ public extension View {
     }
 
     nonisolated func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
-        _ = (visibility, edges)
-        _hasNoEffectYet()
+        // No platform draws lines around sections, so there is nothing to hide.
+        _ = edges
+        if visibility == .visible { _hasNoEffectYet() }
         return self
     }
 
-    func focusable(_ isFocusable: Bool = true, interactions: FocusInteractions = .automatic) -> Self {
-        _ = (isFocusable, interactions)
-        _hasNoEffectYet()
-        return self
+    /// The view takes the focus, also with Tab. Controls take it without this, and keep it with `false`.
+    func focusable(_ isFocusable: Bool = true, interactions: FocusInteractions = .automatic) -> some View {
+        _ = interactions
+        return _FocusableView(content: self, isFocusable: isFocusable)
     }
 
     func safeAreaInset<V: View>(

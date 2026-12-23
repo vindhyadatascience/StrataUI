@@ -436,6 +436,7 @@ private struct FocusReader: View {
 private struct ServicesScreen: View {
     @State private var note = "draft"
     @State private var keys = ""
+    @State private var aloneKeys = ""
     @FocusState private var hasKeys: Bool
 
     var body: some View {
@@ -447,6 +448,7 @@ private struct ServicesScreen: View {
                 .focusedValue(\.note, "the note").focusedValue(\.noteBinding, $note)
             Text("Press keys here").focusable().focused($hasKeys)
                 .onKeyPress(.downArrow) { keys += " down"; return .handled }
+            Text(verbatim: "focusable alone\(aloneKeys)").focusable().onKeyPress(.downArrow) { aloneKeys += " down"; return .handled }
             Button("Take keys") { hasKeys = true }
             ShareLink("Send it", item: "words to share")
             Button("Explained") {}.help("what it is for")
