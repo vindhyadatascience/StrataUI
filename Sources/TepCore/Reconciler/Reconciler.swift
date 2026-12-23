@@ -814,240 +814,280 @@ public final class Reconciler {
 }
 
 /// Accumulated modifier properties passed down to the next concrete widget node.
+///
+/// Like `WidgetProperties`, it keeps its `Values` in a shared, copy-on-write box: every view on the way
+/// down has one or two of these on the stack, and a Windows thread has 1 MB of that.
+@dynamicMemberLookup
 public struct ModifierContext {
-    public var padding: EdgeInsets?
-    public var paddingInsideBackground: Bool?
-    public var paddingInsideFrame: Bool?
-    public var toolbarPlacement: String?
-    public var frame: FrameConstraints?
-    public var font: Font?
-    public var foregroundColor: ColorValue?
-    public var backgroundColor: ColorValue?
-    public var tintColor: ColorValue?
-    public var borderColor: ColorValue?
-    public var borderWidth: Double?
-    public var shadowColor: ColorValue?
-    public var shadowRadius: Double?
-    public var shadowX: Double?
-    public var shadowY: Double?
-    public var animationName: String?
-    public var transitionName: String?
-    public var opacity: Double?
-    public var isDisabled: Bool?
-    public var isFocused: Bool?
-    public var focusChanged: (@MainActor (Bool) -> Void)?
-    public var onSubmit: (@MainActor () -> Void)?
-    public var isBold: Bool?
-    public var isItalic: Bool?
-    public var isMonospacedDigit: Bool?
-    public var isUnderlined: Bool?
-    public var isStruckThrough: Bool?
-    public var lineLimit: Int?
-    public var truncationMode: Text.TruncationMode?
-    public var minimumScaleFactor: Double?
-    public var presentationDetents: Set<PresentationDetent>?
-    public var lineSpacing: Double?
-    public var tracking: Double?
-    public var labelsHidden: Bool?
-    /// `.textCase`: `.some(nil)` shows text as written whatever a container sets.
-    public var textCase: Text.Case??
-    public var textAlignment: TextAlignment?
-    public var cornerRadius: Double?
-    public var buttonStyleName: String?
-    public var controlSize: ControlSize?
-    public var positionSources: [PositionSource]?
-    public var submitLabel: SubmitLabel?
-    public var isTextSelectable: Bool?
-    public var interactiveDismissDisabled: Bool?
-    public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
-    public var textContentType: String?
-    public var listRowBackground: ColorValue?
-    var listRowIndex: Int?
-    var listRowIsSelected: Bool?
-    public var navigationBarHidden: Bool?
-    var hasLargeTitle: Bool?
-    var menuStyleName: String?
-    public var sensoryFeedback: SensoryFeedbackRequest?
-    var customButtonStyle: _CustomButtonStyle?
-    var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
-    var customToggleStyle: _CustomToggleStyle?
-    public var menuIndicatorHidden: Bool?
-    public var scrollIndicatorsHidden: Bool?
-    var scrollAnchor: UnitPoint??
-    public var toggleStyleName: String?
-    public var textFieldStyleName: String?
-    public var pickerStyleName: String?
-    public var listStyleName: String?
-    public var tabViewStyleName: String?
-    public var searchText: String?
-    public var searchPrompt: String?
-    public var badgeText: String?
-    public var navigationTitle: String?
-    public var keyboardShortcut: KeyboardShortcutDescriptor?
-    public var accessibilityLabel: String?
-    public var accessibilityHint: String?
-    public var accessibilityValue: String?
-    public var accessibilityHidden: Bool?
-    public var allowsHitTesting: Bool?
-    public var accessibilityIdentifier: String?
-    public var helpText: String?
-    public var dragPayload: String?
-    public var keyboardType: String?
-    public var autocapitalization: String?
-    public var rotationDegrees: Double?
-    public var scaleX: Double?
-    public var scaleY: Double?
-    public var transformAnchor: UnitPoint?
-    /// Set to clip to a circle or ellipse, which no corner radius describes.
-    public var clipShapeKind: String?
-    public var isClipped: Bool?
-    public var zIndex: Double?
-    public var autocorrectionDisabled: Bool?
-    public var offsetX: Double?
-    public var offsetY: Double?
-    public var aspectRatio: Double?
-    public var aspectRatioContentMode: String?
-    public var fixedSizeHorizontal: Bool?
-    public var fixedSizeVertical: Bool?
-    public var layoutPriority: Double?
-    public var ignoresSafeArea: Bool?
-    public var ignoresTopSafeArea: Bool?
-    public var hidesWindowToolbar: Bool?
-    public var progressViewStyleName: String?
-    public var blurRadius: Double?
-    public var glassEffect: Bool?
-    public var sidebarWidth: Double?
-    public var listRowInsets: EdgeInsets?
-    public var hidesSeparatorAbove: Bool?
-    public var hidesSeparatorBelow: Bool?
-    public var accessibilityTraits: AccessibilityTraits?
-    var removedAccessibilityTraits: AccessibilityTraits = []
-    var headingLevel: Int?
-    var accessibilitySortPriority: Double?
-    public var accessibilityChildren: AccessibilityChildBehavior?
-    public var accessibilityActions: [AccessibilityActionEntry]?
-    public var matchedGeometryID: String?
+    public struct Values {
+        public var padding: EdgeInsets?
+        public var paddingInsideBackground: Bool?
+        public var paddingInsideFrame: Bool?
+        public var toolbarPlacement: String?
+        public var frame: FrameConstraints?
+        public var font: Font?
+        public var foregroundColor: ColorValue?
+        public var backgroundColor: ColorValue?
+        public var tintColor: ColorValue?
+        public var borderColor: ColorValue?
+        public var borderWidth: Double?
+        public var shadowColor: ColorValue?
+        public var shadowRadius: Double?
+        public var shadowX: Double?
+        public var shadowY: Double?
+        public var animationName: String?
+        public var transitionName: String?
+        public var opacity: Double?
+        public var isDisabled: Bool?
+        public var isFocused: Bool?
+        public var focusChanged: (@MainActor (Bool) -> Void)?
+        public var onSubmit: (@MainActor () -> Void)?
+        public var isBold: Bool?
+        public var isItalic: Bool?
+        public var isMonospacedDigit: Bool?
+        public var isUnderlined: Bool?
+        public var isStruckThrough: Bool?
+        public var lineLimit: Int?
+        public var truncationMode: Text.TruncationMode?
+        public var minimumScaleFactor: Double?
+        public var presentationDetents: Set<PresentationDetent>?
+        public var lineSpacing: Double?
+        public var tracking: Double?
+        public var labelsHidden: Bool?
+        /// `.textCase`: `.some(nil)` shows text as written whatever a container sets.
+        public var textCase: Text.Case??
+        public var textAlignment: TextAlignment?
+        public var cornerRadius: Double?
+        public var buttonStyleName: String?
+        public var controlSize: ControlSize?
+        public var positionSources: [PositionSource]?
+        public var submitLabel: SubmitLabel?
+        public var isTextSelectable: Bool?
+        public var interactiveDismissDisabled: Bool?
+        public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
+        public var textContentType: String?
+        public var listRowBackground: ColorValue?
+        var listRowIndex: Int?
+        var listRowIsSelected: Bool?
+        public var navigationBarHidden: Bool?
+        var hasLargeTitle: Bool?
+        var menuStyleName: String?
+        public var sensoryFeedback: SensoryFeedbackRequest?
+        var customButtonStyle: _CustomButtonStyle?
+        var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
+        var customToggleStyle: _CustomToggleStyle?
+        public var menuIndicatorHidden: Bool?
+        public var scrollIndicatorsHidden: Bool?
+        var scrollAnchor: UnitPoint??
+        public var toggleStyleName: String?
+        public var textFieldStyleName: String?
+        public var pickerStyleName: String?
+        public var listStyleName: String?
+        public var tabViewStyleName: String?
+        public var searchText: String?
+        public var searchPrompt: String?
+        public var badgeText: String?
+        public var navigationTitle: String?
+        public var keyboardShortcut: KeyboardShortcutDescriptor?
+        public var accessibilityLabel: String?
+        public var accessibilityHint: String?
+        public var accessibilityValue: String?
+        public var accessibilityHidden: Bool?
+        public var allowsHitTesting: Bool?
+        public var accessibilityIdentifier: String?
+        public var helpText: String?
+        public var dragPayload: String?
+        public var keyboardType: String?
+        public var autocapitalization: String?
+        public var rotationDegrees: Double?
+        public var scaleX: Double?
+        public var scaleY: Double?
+        public var transformAnchor: UnitPoint?
+        /// Set to clip to a circle or ellipse, which no corner radius describes.
+        public var clipShapeKind: String?
+        public var isClipped: Bool?
+        public var zIndex: Double?
+        public var autocorrectionDisabled: Bool?
+        public var offsetX: Double?
+        public var offsetY: Double?
+        public var aspectRatio: Double?
+        public var aspectRatioContentMode: String?
+        public var fixedSizeHorizontal: Bool?
+        public var fixedSizeVertical: Bool?
+        public var layoutPriority: Double?
+        public var ignoresSafeArea: Bool?
+        public var ignoresTopSafeArea: Bool?
+        public var hidesWindowToolbar: Bool?
+        public var progressViewStyleName: String?
+        public var blurRadius: Double?
+        public var glassEffect: Bool?
+        public var sidebarWidth: Double?
+        public var listRowInsets: EdgeInsets?
+        public var hidesSeparatorAbove: Bool?
+        public var hidesSeparatorBelow: Bool?
+        public var accessibilityTraits: AccessibilityTraits?
+        var removedAccessibilityTraits: AccessibilityTraits = []
+        var headingLevel: Int?
+        var accessibilitySortPriority: Double?
+        public var accessibilityChildren: AccessibilityChildBehavior?
+        public var accessibilityActions: [AccessibilityActionEntry]?
+        public var matchedGeometryID: String?
+
+        public init() {}
+
+        @MainActor
+        public func applying(to properties: inout WidgetProperties, environment: EnvironmentValues) {
+            if let padding { properties.padding = padding }
+            if let paddingInsideBackground { properties.paddingInsideBackground = paddingInsideBackground }
+            if let paddingInsideFrame { properties.paddingInsideFrame = paddingInsideFrame }
+            if let toolbarPlacement { properties.toolbarPlacement = toolbarPlacement }
+            if let frame { properties.frame = frame }
+            let resolvedFont = font ?? environment.font
+            if let resolvedFont { properties.font = resolvedFont }
+            let resolvedTint = tintColor ?? environment.tintColor
+            func applyActiveTint(_ color: ColorValue) -> ColorValue {
+                guard color.semantic == .accent, let active = resolvedTint, active.semantic != .accent else {
+                    return color
+                }
+                var next = active
+                next.opacity = active.opacity * color.opacity
+                return next
+            }
+            let resolvedFG = foregroundColor ?? environment.foregroundColor
+            if let resolvedFG {
+                properties.foregroundColor = applyActiveTint(resolvedFG)
+            }
+            if let backgroundColor { properties.backgroundColor = applyActiveTint(backgroundColor) }
+            if let resolvedTint { properties.tintColor = resolvedTint }
+            if let borderColor { properties.borderColor = applyActiveTint(borderColor) }
+            if let stroke = properties.strokeColor { properties.strokeColor = applyActiveTint(stroke) }
+            if let color = properties.color { properties.color = applyActiveTint(color) }
+            if let borderWidth { properties.borderWidth = borderWidth }
+            if let shadowColor { properties.shadowColor = shadowColor }
+            if let shadowRadius { properties.shadowRadius = shadowRadius }
+            if let shadowX { properties.shadowX = shadowX }
+            if let shadowY { properties.shadowY = shadowY }
+            if let animationName { properties.animationName = animationName }
+            if let transitionName { properties.transitionName = transitionName }
+            if let opacity { properties.opacity = opacity }
+            let disabled = isDisabled ?? (!environment.isEnabled)
+            if disabled {
+                properties.isDisabled = true
+            }
+            if let isFocused { properties.isFocused = isFocused }
+            if let isBold { properties.isBold = isBold }
+            if let isItalic { properties.isItalic = isItalic }
+            if let isMonospacedDigit { properties.isMonospacedDigit = isMonospacedDigit }
+            if let lineLimit { properties.lineLimit = lineLimit }
+            if let minimumScaleFactor { properties.minimumScaleFactor = minimumScaleFactor }
+            if let truncationMode { properties.truncationMode = truncationMode }
+            if let presentationDetents { properties.presentationDetents = presentationDetents }
+            if let lineSpacing { properties.lineSpacing = lineSpacing }
+            if let tracking { properties.tracking = tracking }
+            if let labelsHidden { properties.labelsHidden = labelsHidden }
+            if let textAlignment { properties.textAlignment = textAlignment }
+            if let cornerRadius { properties.cornerRadius = cornerRadius }
+            if let submitLabel { properties.submitLabel = submitLabel }
+            if let isTextSelectable { properties.isTextSelectable = isTextSelectable }
+            if let interactiveDismissDisabled { properties.interactiveDismissDisabled = interactiveDismissDisabled }
+            if let scrollDismissesKeyboard { properties.scrollDismissesKeyboard = scrollDismissesKeyboard }
+            if let textContentType { properties.textContentType = textContentType }
+            if let listRowBackground { properties.listRowBackground = listRowBackground }
+            if let listRowIndex { properties.listRowIndex = listRowIndex }
+            if let listRowIsSelected { properties.listRowIsSelected = listRowIsSelected }
+            if let navigationBarHidden { properties.navigationBarHidden = navigationBarHidden }
+            if let hasLargeTitle { properties.hasLargeTitle = hasLargeTitle }
+            if let sensoryFeedback { properties.sensoryFeedback = sensoryFeedback }
+            if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }
+            if let controlSize { properties.controlSize = controlSize }
+            if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
+            if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
+            if let scrollIndicatorsHidden { properties.scrollIndicatorsHidden = scrollIndicatorsHidden }
+            if let toggleStyleName { properties.toggleStyleName = toggleStyleName }
+            if let textFieldStyleName { properties.textFieldStyleName = textFieldStyleName }
+            if let pickerStyleName { properties.pickerStyleName = pickerStyleName }
+            if let listStyleName { properties.listStyleName = listStyleName }
+            if let tabViewStyleName { properties.tabViewStyleName = tabViewStyleName }
+            if let searchText { properties.searchText = searchText }
+            if let searchPrompt { properties.searchPrompt = searchPrompt }
+            if let badgeText { properties.badgeText = badgeText }
+            if let navigationTitle { properties.navigationTitle = navigationTitle }
+            if let keyboardShortcut { properties.keyboardShortcut = keyboardShortcut }
+            if let accessibilityLabel { properties.accessibilityLabel = accessibilityLabel }
+            if let accessibilityHint { properties.accessibilityHint = accessibilityHint }
+            if let accessibilityValue { properties.accessibilityValue = accessibilityValue }
+            if let accessibilityHidden { properties.accessibilityHidden = accessibilityHidden }
+            if let allowsHitTesting { properties.allowsHitTesting = allowsHitTesting }
+            if let accessibilityIdentifier { properties.accessibilityIdentifier = accessibilityIdentifier }
+            if let helpText { properties.helpText = helpText }
+            if let dragPayload { properties.dragPayload = dragPayload }
+            if let keyboardType { properties.keyboardType = keyboardType }
+            if let autocapitalization { properties.autocapitalization = autocapitalization }
+            if let rotationDegrees { properties.rotationDegrees = rotationDegrees }
+            if let scaleX { properties.scaleX = scaleX }
+            if let scaleY { properties.scaleY = scaleY }
+            if let clipShapeKind { properties.shapeKind = clipShapeKind }
+            if let transformAnchor { properties.transformAnchor = transformAnchor }
+            if let isClipped { properties.isClipped = isClipped }
+            if let zIndex { properties.zIndex = zIndex }
+            if let autocorrectionDisabled { properties.autocorrectionDisabled = autocorrectionDisabled }
+            if let offsetX { properties.offsetX = offsetX }
+            if let offsetY { properties.offsetY = offsetY }
+            if let aspectRatio { properties.aspectRatio = aspectRatio }
+            if let aspectRatioContentMode { properties.aspectRatioContentMode = aspectRatioContentMode }
+            if let fixedSizeHorizontal { properties.fixedSizeHorizontal = fixedSizeHorizontal }
+            if let fixedSizeVertical { properties.fixedSizeVertical = fixedSizeVertical }
+            if let layoutPriority { properties.layoutPriority = layoutPriority }
+            if let ignoresSafeArea { properties.ignoresSafeArea = ignoresSafeArea }
+            if let ignoresTopSafeArea { properties.ignoresTopSafeArea = ignoresTopSafeArea }
+            if let hidesWindowToolbar { properties.hidesWindowToolbar = hidesWindowToolbar }
+            if let progressViewStyleName { properties.progressViewStyleName = progressViewStyleName }
+            if let blurRadius { properties.blurRadius = blurRadius }
+            if let glassEffect { properties.glassEffect = glassEffect }
+            if let sidebarWidth { properties.sidebarWidth = sidebarWidth }
+            if let listRowInsets { properties.listRowInsets = listRowInsets }
+            if let hidesSeparatorAbove { properties.hidesSeparatorAbove = hidesSeparatorAbove }
+            if let hidesSeparatorBelow { properties.hidesSeparatorBelow = hidesSeparatorBelow }
+            if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
+            if let headingLevel { properties.headingLevel = headingLevel }
+            if let accessibilitySortPriority { properties.accessibilitySortPriority = accessibilitySortPriority }
+            if let accessibilityActions { properties.accessibilityActions = accessibilityActions }
+            if let accessibilityChildren { properties.accessibilityChildren = accessibilityChildren }
+            if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
+        }
+    }
+
+    private final class Storage {
+        var values: Values
+        init(_ values: Values) { self.values = values }
+    }
+
+    private var storage: Storage?
+    nonisolated(unsafe) private static let empty = Values()
 
     public init() {}
+    init(_ values: Values) { storage = Storage(values) }
+
+    var values: Values { storage?.values ?? Self.empty }
+
+    public subscript<T>(dynamicMember keyPath: WritableKeyPath<Values, T>) -> T {
+        get { storage?.values[keyPath: keyPath] ?? Self.empty[keyPath: keyPath] }
+        set {
+            if storage == nil {
+                storage = Storage(Self.empty)
+            } else if !isKnownUniquelyReferenced(&storage) {
+                storage = storage.map { Storage($0.values) }
+            }
+            storage?.values[keyPath: keyPath] = newValue
+        }
+    }
 
     @MainActor
     public func applying(to properties: inout WidgetProperties, environment: EnvironmentValues) {
-        if let padding { properties.padding = padding }
-        if let paddingInsideBackground { properties.paddingInsideBackground = paddingInsideBackground }
-        if let paddingInsideFrame { properties.paddingInsideFrame = paddingInsideFrame }
-        if let toolbarPlacement { properties.toolbarPlacement = toolbarPlacement }
-        if let frame { properties.frame = frame }
-        let resolvedFont = font ?? environment.font
-        if let resolvedFont { properties.font = resolvedFont }
-        let resolvedTint = tintColor ?? environment.tintColor
-        func applyActiveTint(_ color: ColorValue) -> ColorValue {
-            guard color.semantic == .accent, let active = resolvedTint, active.semantic != .accent else {
-                return color
-            }
-            var next = active
-            next.opacity = active.opacity * color.opacity
-            return next
+        if let storage {
+            storage.values.applying(to: &properties, environment: environment)
+        } else {
+            Self.empty.applying(to: &properties, environment: environment)
         }
-        let resolvedFG = foregroundColor ?? environment.foregroundColor
-        if let resolvedFG {
-            properties.foregroundColor = applyActiveTint(resolvedFG)
-        }
-        if let backgroundColor { properties.backgroundColor = applyActiveTint(backgroundColor) }
-        if let resolvedTint { properties.tintColor = resolvedTint }
-        if let borderColor { properties.borderColor = applyActiveTint(borderColor) }
-        if let stroke = properties.strokeColor { properties.strokeColor = applyActiveTint(stroke) }
-        if let color = properties.color { properties.color = applyActiveTint(color) }
-        if let borderWidth { properties.borderWidth = borderWidth }
-        if let shadowColor { properties.shadowColor = shadowColor }
-        if let shadowRadius { properties.shadowRadius = shadowRadius }
-        if let shadowX { properties.shadowX = shadowX }
-        if let shadowY { properties.shadowY = shadowY }
-        if let animationName { properties.animationName = animationName }
-        if let transitionName { properties.transitionName = transitionName }
-        if let opacity { properties.opacity = opacity }
-        let disabled = isDisabled ?? (!environment.isEnabled)
-        if disabled {
-            properties.isDisabled = true
-        }
-        if let isFocused { properties.isFocused = isFocused }
-        if let isBold { properties.isBold = isBold }
-        if let isItalic { properties.isItalic = isItalic }
-        if let isMonospacedDigit { properties.isMonospacedDigit = isMonospacedDigit }
-        if let lineLimit { properties.lineLimit = lineLimit }
-        if let minimumScaleFactor { properties.minimumScaleFactor = minimumScaleFactor }
-        if let truncationMode { properties.truncationMode = truncationMode }
-        if let presentationDetents { properties.presentationDetents = presentationDetents }
-        if let lineSpacing { properties.lineSpacing = lineSpacing }
-        if let tracking { properties.tracking = tracking }
-        if let labelsHidden { properties.labelsHidden = labelsHidden }
-        if let textAlignment { properties.textAlignment = textAlignment }
-        if let cornerRadius { properties.cornerRadius = cornerRadius }
-        if let submitLabel { properties.submitLabel = submitLabel }
-        if let isTextSelectable { properties.isTextSelectable = isTextSelectable }
-        if let interactiveDismissDisabled { properties.interactiveDismissDisabled = interactiveDismissDisabled }
-        if let scrollDismissesKeyboard { properties.scrollDismissesKeyboard = scrollDismissesKeyboard }
-        if let textContentType { properties.textContentType = textContentType }
-        if let listRowBackground { properties.listRowBackground = listRowBackground }
-        if let listRowIndex { properties.listRowIndex = listRowIndex }
-        if let listRowIsSelected { properties.listRowIsSelected = listRowIsSelected }
-        if let navigationBarHidden { properties.navigationBarHidden = navigationBarHidden }
-        if let hasLargeTitle { properties.hasLargeTitle = hasLargeTitle }
-        if let sensoryFeedback { properties.sensoryFeedback = sensoryFeedback }
-        if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }
-        if let controlSize { properties.controlSize = controlSize }
-        if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
-        if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
-        if let scrollIndicatorsHidden { properties.scrollIndicatorsHidden = scrollIndicatorsHidden }
-        if let toggleStyleName { properties.toggleStyleName = toggleStyleName }
-        if let textFieldStyleName { properties.textFieldStyleName = textFieldStyleName }
-        if let pickerStyleName { properties.pickerStyleName = pickerStyleName }
-        if let listStyleName { properties.listStyleName = listStyleName }
-        if let tabViewStyleName { properties.tabViewStyleName = tabViewStyleName }
-        if let searchText { properties.searchText = searchText }
-        if let searchPrompt { properties.searchPrompt = searchPrompt }
-        if let badgeText { properties.badgeText = badgeText }
-        if let navigationTitle { properties.navigationTitle = navigationTitle }
-        if let keyboardShortcut { properties.keyboardShortcut = keyboardShortcut }
-        if let accessibilityLabel { properties.accessibilityLabel = accessibilityLabel }
-        if let accessibilityHint { properties.accessibilityHint = accessibilityHint }
-        if let accessibilityValue { properties.accessibilityValue = accessibilityValue }
-        if let accessibilityHidden { properties.accessibilityHidden = accessibilityHidden }
-        if let allowsHitTesting { properties.allowsHitTesting = allowsHitTesting }
-        if let accessibilityIdentifier { properties.accessibilityIdentifier = accessibilityIdentifier }
-        if let helpText { properties.helpText = helpText }
-        if let dragPayload { properties.dragPayload = dragPayload }
-        if let keyboardType { properties.keyboardType = keyboardType }
-        if let autocapitalization { properties.autocapitalization = autocapitalization }
-        if let rotationDegrees { properties.rotationDegrees = rotationDegrees }
-        if let scaleX { properties.scaleX = scaleX }
-        if let scaleY { properties.scaleY = scaleY }
-        if let clipShapeKind { properties.shapeKind = clipShapeKind }
-        if let transformAnchor { properties.transformAnchor = transformAnchor }
-        if let isClipped { properties.isClipped = isClipped }
-        if let zIndex { properties.zIndex = zIndex }
-        if let autocorrectionDisabled { properties.autocorrectionDisabled = autocorrectionDisabled }
-        if let offsetX { properties.offsetX = offsetX }
-        if let offsetY { properties.offsetY = offsetY }
-        if let aspectRatio { properties.aspectRatio = aspectRatio }
-        if let aspectRatioContentMode { properties.aspectRatioContentMode = aspectRatioContentMode }
-        if let fixedSizeHorizontal { properties.fixedSizeHorizontal = fixedSizeHorizontal }
-        if let fixedSizeVertical { properties.fixedSizeVertical = fixedSizeVertical }
-        if let layoutPriority { properties.layoutPriority = layoutPriority }
-        if let ignoresSafeArea { properties.ignoresSafeArea = ignoresSafeArea }
-        if let ignoresTopSafeArea { properties.ignoresTopSafeArea = ignoresTopSafeArea }
-        if let hidesWindowToolbar { properties.hidesWindowToolbar = hidesWindowToolbar }
-        if let progressViewStyleName { properties.progressViewStyleName = progressViewStyleName }
-        if let blurRadius { properties.blurRadius = blurRadius }
-        if let glassEffect { properties.glassEffect = glassEffect }
-        if let sidebarWidth { properties.sidebarWidth = sidebarWidth }
-        if let listRowInsets { properties.listRowInsets = listRowInsets }
-        if let hidesSeparatorAbove { properties.hidesSeparatorAbove = hidesSeparatorAbove }
-        if let hidesSeparatorBelow { properties.hidesSeparatorBelow = hidesSeparatorBelow }
-        if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
-        if let headingLevel { properties.headingLevel = headingLevel }
-        if let accessibilitySortPriority { properties.accessibilitySortPriority = accessibilitySortPriority }
-        if let accessibilityActions { properties.accessibilityActions = accessibilityActions }
-        if let accessibilityChildren { properties.accessibilityChildren = accessibilityChildren }
-        if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
     }
 }
