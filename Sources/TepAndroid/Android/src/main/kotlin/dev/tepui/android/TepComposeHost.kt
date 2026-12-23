@@ -1,5 +1,8 @@
 package dev.tepui.android
 
+import androidx.compose.runtime.key
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.systemBars
@@ -2074,6 +2077,8 @@ internal fun TepRenderNode(
             val registeredFactory = node.nativeViewType?.let { TepNativeViewRegistry.resolve(it) }
             if (registeredFactory != null) {
                 registeredFactory(node, store, bridge)
+            } else if (node.nativeViewType == "TepSurface") {
+                TepSurface(node.nativeViewData["content"]?.toLongOrNull() ?: 0)
             } else if (node.children.isNotEmpty()) {
                 node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
             } else {
@@ -5898,6 +5903,31 @@ internal fun resolveTepShape(
     } else {
         RoundedCornerShape(defaultRoundedCornerDp.dp)
     }
+}
+
+/** A window of its own for a renderer in Swift, such as TepWebGPU's `GPUView`. */
+@Composable
+private fun TepSurface(content: Long) = key(content) {
+    AndroidView(factory = { context ->
+        SurfaceView(context).apply {
+            holder.addCallback(object : SurfaceHolder.Callback {
+                private var surface = 0L
+
+                override fun surfaceCreated(holder: SurfaceHolder) {
+                    surface = TepJniBridge.startSurface(content, holder.surface)
+                }
+
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                    TepJniBridge.resizeSurface(surface)
+                }
+
+                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    TepJniBridge.stopSurface(surface)
+                    surface = 0
+                }
+            })
+        }
+    })
 }
 
 /**

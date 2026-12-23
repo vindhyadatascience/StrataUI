@@ -1,5 +1,6 @@
 package dev.tepui.android
 
+import android.view.Surface
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Handler
@@ -96,6 +97,22 @@ class TepJniBridge(
 
         @JvmStatic
         private external fun nativeInvokeVoid(symbolName: String): Boolean
+
+        @JvmStatic
+        private external fun nativeStartSurface(content: Long, surface: Surface): Long
+
+        @JvmStatic
+        private external fun nativeSurfaceEvent(surface: Long, stops: Boolean)
+
+        // Not the external functions themselves, as Kotlin changes the names of internal ones.
+
+        /** Lets the renderer that the app's library knows as [content] draw on [surface], until [stopSurface]. */
+        internal fun startSurface(content: Long, surface: Surface): Long = nativeStartSurface(content, surface)
+
+        internal fun resizeSurface(surface: Long) = nativeSurfaceEvent(surface, stops = false)
+
+        /** Nothing draws on it any more when this returns. */
+        internal fun stopSurface(surface: Long) = nativeSurfaceEvent(surface, stops = true)
 
         /**
          * Configures POSIX environment variables (`HOME`, `XDG_*`, `TMPDIR`, `TEPUI_ASSETS_DIR`,
