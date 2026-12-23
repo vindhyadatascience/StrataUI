@@ -2440,10 +2440,12 @@ public func tepui_demo_create_winui_styledtext_session() -> UInt64 {
     } ?? 0
 }
 
-/// Views that follow the size of their window, quickly or slowly (`resize.quick`, `resize.slow`).
+/// Views that follow the size of their window, quickly or slowly (`resize.quick`, `resize.slow`), and
+/// one with another layout at its own width than at the window's (`resize.first`).
 public struct TepResizeDemoView: View {
     @Environment(\.viewportSize) private var window
     @State private var isSlow = false
+    @State private var isOpen = false
     @State private var evaluations = Evaluations()
 
     @MainActor
@@ -2462,6 +2464,22 @@ public struct TepResizeDemoView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(verbatim: "Window \(Int(window.width))")
             Button("Slow") { isSlow = true }
+            Button("Open") { isOpen = true }
+            if isOpen {
+                // The frame is the stack's: a reader with one of its own knows its size.
+                HStack {
+                    GeometryReader { geometry in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: geometry.size.width < 300 ? "Narrow layout" : "Wide layout")
+                            HStack {
+                                GeometryReader { inner in Text(verbatim: "Inner \(Int(inner.size.width))") }
+                            }
+                            .frame(width: 100, height: 20)
+                        }
+                    }
+                }
+                .frame(width: 200, height: 50)
+            }
             GeometryReader { geometry in
                 Text(verbatim: "Reader \(Int(geometry.size.width)) count \(evaluations.add(slowly: isSlow))")
             }
