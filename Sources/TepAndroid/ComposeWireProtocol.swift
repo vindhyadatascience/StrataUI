@@ -126,6 +126,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let hidesBackButton: Bool?
     public let hidesColumnHeaders: Bool?
     public let listSectionSpacing: Double?
+    public let minListRowHeight: Double?
     public let alternatesRows: Bool?
     public let isBordered: Bool?
     public let hasLargeTitle: Bool?
@@ -358,6 +359,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.hidesBackButton = p.hidesBackButton
         self.hidesColumnHeaders = p.hidesColumnHeaders
         self.listSectionSpacing = p.listSectionSpacing
+        self.minListRowHeight = p.minListRowHeight
         self.alternatesRows = p.alternatesRows
         self.isBordered = p.isBordered
         self.hasLargeTitle = p.hasLargeTitle

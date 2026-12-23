@@ -73,13 +73,14 @@ struct _RowWithBackground: _BuiltinView {
     ) {
         var environment = environment, modifiers = modifiers
         environment.rowBackground = nil
+        let minHeight = environment.minListRowHeight.map { CGFloat($0) } ?? Self.minHeight
         let insets = ownModifiers.listRowInsets ?? modifiers.listRowInsets ?? Self.insets
         modifiers.listRowInsets = EdgeInsets()
         modifiers.hidesSeparatorAbove = ownModifiers.hidesSeparatorAbove ?? modifiers.hidesSeparatorAbove
         modifiers.hidesSeparatorBelow = ownModifiers.hidesSeparatorBelow ?? modifiers.hidesSeparatorBelow
         let row = ZStack(alignment: .leading, sizedBy: "last") {
             background
-            content.padding(insets).frame(maxWidth: .infinity, minHeight: Self.minHeight, alignment: .leading)
+            content.padding(insets).frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)
         }
         let id = node.identity.appending(.slot(91))
         let child = reconciler.reconcile(

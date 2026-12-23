@@ -246,6 +246,8 @@ private val LocalTepInList = compositionLocalOf { false }
 private val LocalTepList = compositionLocalOf { 0L }
 /** The color of the cards of a list. */
 private val LocalTepListColor = compositionLocalOf<Color?> { null }
+/** The least height of a list's rows, if the app set one. */
+private val LocalTepMinRowHeight = compositionLocalOf<Double?> { null }
 private val LocalTepAlternatesRows = compositionLocalOf { false }
 
 /** Behind every other row of a list or table that asks for it. */
@@ -2185,6 +2187,7 @@ internal fun TepRenderNode(
                     LocalTepInInsetList provides isInsetCard,
                     LocalTepListColor provides listColor,
                     LocalTepAlternatesRows provides node.alternatesRows,
+                    LocalTepMinRowHeight provides node.minListRowHeight,
                     LocalTepInVerticalScroll provides true,
                 ) {
                 val border = if (node.listStyle == "bordered") Modifier.border(1.dp, colorScheme.outlineVariant) else Modifier
@@ -6290,6 +6293,8 @@ private fun TepListRowContent(
     val childNode = store.nodes[child]
     val rowNode = store.nodes[handle]
     val opensOnTap = rowNode?.kind == "contextMenu" && rowNode.gestureKind == "tap"
+    val ownMinHeight = LocalTepMinRowHeight.current
+    val minHeight = (ownMinHeight ?: 48.0).dp
     val badge = rowNode?.badgeText?.takeIf { it.isNotEmpty() }
     val rowIndex = rowNode?.listRowIndex
     val list = LocalTepList.current
@@ -6325,7 +6330,7 @@ private fun TepListRowContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = minHeight)
                     .padding(horizontal = 8.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(rowBg)
@@ -6348,7 +6353,7 @@ private fun TepListRowContent(
                 }
             }
         }
-    } else if (childNode?.kind == "text" && childNode.backgroundColor == null && insets == null) {
+    } else if (childNode?.kind == "text" && childNode.backgroundColor == null && insets == null && ownMinHeight == null) {
         ListItem(
             modifier = selects,
             headlineContent = { TepRenderNode(child, store, bridge) },
@@ -6361,7 +6366,7 @@ private fun TepListRowContent(
                 .fillMaxWidth()
                 .background(rowColor)
                 .then(selects)
-                .heightIn(min = 48.dp)
+                .heightIn(min = minHeight)
                 .padding(insets ?: PaddingValues(horizontal = 16.dp, vertical = 10.dp)),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -6379,7 +6384,7 @@ private fun TepListRowContent(
                 .fillMaxWidth()
                 .background(rowColor)
                 .then(selects)
-                .heightIn(min = 48.dp)
+                .heightIn(min = minHeight)
                 .padding(insets ?: PaddingValues(horizontal = 16.dp, vertical = 6.dp)),
             contentAlignment = Alignment.CenterStart,
         ) {

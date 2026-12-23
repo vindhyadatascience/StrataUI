@@ -716,6 +716,7 @@ public final class Reconciler {
         if descriptor.kind == .list || descriptor.kind == .form, let spacing = node.environment.listSectionSpacing {
             descriptor.properties.listSectionSpacing = spacing
         }
+        if descriptor.kind == .list { descriptor.properties.minListRowHeight = node.environment.minListRowHeight }
         if descriptor.kind == .list || descriptor.kind == .table {
             let style = node.environment.rowStyle
             if let alternates = style.alternates { descriptor.properties.alternatesRows = alternates }

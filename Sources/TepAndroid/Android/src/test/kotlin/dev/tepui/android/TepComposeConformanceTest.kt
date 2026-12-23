@@ -1780,6 +1780,13 @@ class TepComposeConformanceTest {
     private fun rowBounds(handle: Long) = composeRule.onNodeWithText("row $handle").getUnclippedBoundsInRoot()
 
     @Test
+    fun listRowsAreAsHighAsAsked() {
+        scrollFixture("list", """, "minListRowHeight": 90.0""")
+        // Plain rows are 4 dp apart.
+        assertEquals(94f, rowBounds(101).top.value - rowBounds(100).top.value, 1.5f)
+    }
+
+    @Test
     fun scrollViewScrollsToAnchorsAndAsLittleAsItTakes() {
         val store = scrollFixture("scrollView")
         store.scrollTo(130, 0.0)

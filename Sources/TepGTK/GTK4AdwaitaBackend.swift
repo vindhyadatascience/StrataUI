@@ -285,6 +285,10 @@ public enum GTK4StyleRenderer {
             let sides = [insets.top, insets.trailing, insets.bottom, insets.leading].map { "\(Int(max(0, $0).rounded()))px" }
             blocks.append("list.tepui-list > row.tepui-list-row.\(cls)-row { padding: \(sides.joined(separator: " ")); }")
         }
+        if let height = properties.minListRowHeight {
+            // Without the padding, 8 above and below.
+            blocks.append(".\(cls) row.tepui-list-row { min-height: \(Int(max(0, height - 16).rounded()))px; }")
+        }
         if properties.hidesScrollBackground == true {
             let own = properties.backgroundColor == nil ? ".\(cls), " : ""
             blocks.append("\(own).\(cls) list, .\(cls) row, .\(cls) textview, .\(cls) text { background-color: transparent; box-shadow: none; }")

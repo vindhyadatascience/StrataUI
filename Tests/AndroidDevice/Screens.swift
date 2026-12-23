@@ -718,6 +718,8 @@ private struct ScrollingScreen: View {
     @State private var height = 0
     @State private var across = 0
     @State private var isTopVisible = false
+    @State private var phases = 0
+    @State private var phase = ScrollPhase.idle
 
     var body: some View {
         VStack {
@@ -728,6 +730,7 @@ private struct ScrollingScreen: View {
             .scrollTargetBehavior(.viewAligned)
             .onScrollGeometryChange(for: Int.self, of: { Int($0.contentOffset.x.rounded()) }) { _, new in across = new }
             Text(verbatim: "across \(across) top \(isTopVisible)")
+            Text(verbatim: "phase \(phase.rawValue) after \(phases)")
             Text("stars").accessibilityRepresentation { Text("three of five stars") }
             ScrollView {
                 LazyVStack(spacing: 0) { ForEach(0..<100) { line in
@@ -739,6 +742,10 @@ private struct ScrollingScreen: View {
             .onScrollGeometryChange(for: CGRect.self, of: { CGRect(origin: $0.contentOffset, size: $0.contentSize) }) { _, new in
                 offset = Int(new.minY)
                 height = Int(new.height)
+            }
+            .onScrollPhaseChange { _, new in
+                phase = new
+                phases += 1
             }
         }
     }

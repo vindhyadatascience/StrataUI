@@ -302,6 +302,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var hidesColumnHeaders: Bool?
         /// Between the sections of a list or form.
         public var listSectionSpacing: Double?
+        /// The least height of a list's rows, instead of the host's own.
+        public var minListRowHeight: Double?
         /// Of a list or table: every other row has a tint.
         public var alternatesRows: Bool?
         /// Of a table.

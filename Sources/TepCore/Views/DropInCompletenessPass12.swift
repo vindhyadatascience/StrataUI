@@ -300,6 +300,35 @@ extension EnvironmentValues {
     }
 }
 
+private struct MinListRowHeightKey: EnvironmentKey {
+    static var defaultValue: Double? { nil }
+}
+
+public extension EnvironmentValues {
+    /// The least height of a row in a list.
+    var defaultMinListRowHeight: CGFloat {
+        get {
+            #if os(Android)
+            CGFloat(minListRowHeight ?? 48)
+            #else
+            CGFloat(minListRowHeight ?? 0)
+            #endif
+        }
+        set {
+            #if os(Windows)
+            _hasNoEffectYet("defaultMinListRowHeight")
+            #endif
+            minListRowHeight = max(0, Double(newValue))
+        }
+    }
+
+    /// What the app set, if it did.
+    internal var minListRowHeight: Double? {
+        get { self[MinListRowHeightKey.self] }
+        set { self[MinListRowHeightKey.self] = newValue }
+    }
+}
+
 public enum ListSectionSpacing: Equatable, Hashable, Sendable {
     case `default`
     case compact

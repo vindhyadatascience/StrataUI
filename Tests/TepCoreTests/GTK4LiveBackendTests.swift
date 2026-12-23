@@ -4885,6 +4885,30 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("The rows of a list are at least as high as the environment says")
+    func minRowHeight() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(VStack {
+            List { Text("usual") }
+            List { Text("high") }.environment(\.defaultMinListRowHeight, 90)
+        })
+        await backend.withLiveTestWindow(width: 300, height: 500) {
+            for _ in 0..<12 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            @MainActor func row(_ text: String) -> Double {
+                guard let handle = backend.liveWidgets.first(where: { $0.value.properties.text == text })?.key else { return 0 }
+                return Double(backend.liveSize(of: handle).height)
+            }
+            #expect(row("high") == 74 && row("usual") < 40, "\(row("high")) and \(row("usual"))")
+        }
+    }
+
     @Test("A view behind a row is as wide as the list")
     func rowBackgroundViews() async throws {
         let backend = GTK4AdwaitaBackend()
@@ -5473,7 +5497,7 @@ struct GTK4LiveBackendTests {
 
     @Test("onScrollGeometryChange follows a scroll view", arguments: [false, true])
     func scrollGeometry(isLazy: Bool) async throws {
-        final class Seen { var last: ScrollGeometry?; var count = 0 }
+        final class Seen { var last: ScrollGeometry?; var count = 0; var phases: [ScrollPhase] = [] }
         let seen = Seen()
         let backend = GTK4AdwaitaBackend()
         guard backend.isLiveDisplayActive else { return }
@@ -5485,7 +5509,8 @@ struct GTK4LiveBackendTests {
                 VStack(spacing: 0) { ForEach(0..<100, id: \.self) { _ in Color.red.frame(height: 20) } }
             }
         }
-        .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, new in seen.last = new; seen.count += 1 })
+        .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, new in seen.last = new; seen.count += 1 }
+        .onScrollPhaseChange { _, new in seen.phases.append(new) })
         @MainActor func settle() async {
             for _ in 0..<12 {
                 GTK4MainQueueBridge.iteratePendingMainLoopEvents()
@@ -5497,9 +5522,12 @@ struct GTK4LiveBackendTests {
             await settle()
             #expect(seen.last?.contentOffset == .zero && seen.last?.containerSize == CGSize(width: 300, height: 200), "\(seen.last as Any)")
             #expect(abs((seen.last?.contentSize.height ?? 0) - 2000) < (isLazy ? 400 : 1))
+            #expect(seen.phases.isEmpty, "nothing scrolled")
             let scroller = backend.liveWidgets.first { $0.value.kind == .scrollView }!.key
             backend.scrollLive(scroller, to: 150)
             await settle()
+            await settle()
+            #expect(seen.phases == [.interacting, .idle])
             #expect(seen.last?.contentOffset.y == 150 && seen.last?.visibleRect.minY == 150, "\(seen.last as Any)")
             let count = seen.count
             await settle()
