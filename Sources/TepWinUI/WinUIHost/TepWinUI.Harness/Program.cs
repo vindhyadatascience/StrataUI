@@ -19,7 +19,7 @@ using Windows.Storage.Streams;
 namespace TepWinUI.Harness;
 
 /// <summary>
-/// Usage: TepWinUI.Harness.exe [--scenario demo] [--out DIR] [--interactive]
+/// Usage: TepWinUI.Harness.exe [--scenario demo] [--out DIR] [--theme light|dark] [--interactive]
 ///   --scenario     which Swift session to mount (see <see cref="Scenarios"/>)
 ///   --out          directory for &lt;scenario&gt;.png and &lt;scenario&gt;.tree.txt (default: ./harness-out)
 ///   --interactive  keep the window open after the checks instead of exiting
@@ -57,23 +57,27 @@ public static class Program
     private static void Log0(string message) => HarnessApp.Log(message);
 }
 
-public sealed record HarnessOptions(string Scenario, string OutDir, bool Interactive)
+public sealed record HarnessOptions(string Scenario, string OutDir, bool Interactive, ApplicationTheme? Theme)
 {
     public static HarnessOptions Parse(string[] args)
     {
         string scenario = "demo", outDir = Path.Combine(Environment.CurrentDirectory, "harness-out");
         var interactive = false;
+        ApplicationTheme? theme = null;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
             {
                 case "--scenario": scenario = args[++i]; break;
                 case "--out": outDir = Path.GetFullPath(args[++i]); break;
+                // The display's own unless given. A light one sends the app no update of its own at
+                // the start, so what the first tree gets wrong stays wrong.
+                case "--theme": theme = args[++i] == "dark" ? ApplicationTheme.Dark : ApplicationTheme.Light; break;
                 case "--interactive": interactive = true; break;
                 default: throw new ArgumentException($"Unknown argument '{args[i]}'");
             }
         }
-        return new HarnessOptions(scenario, outDir, interactive);
+        return new HarnessOptions(scenario, outDir, interactive, theme);
     }
 }
 
@@ -89,6 +93,7 @@ public sealed class HarnessApp : TepWinUIApplication
     {
         _options = options;
         _setExitCode = setExitCode;
+        if (options.Theme is { } theme) RequestedTheme = theme;
         UnhandledException += (_, e) =>
         {
             Log($"UNHANDLED: {e.Exception}");
@@ -122,7 +127,9 @@ public sealed class HarnessApp : TepWinUIApplication
                 _unsupported.Add($"Swift sent '{node.Kind}' (handle {node.Handle}{(node.NativeViewType is { } t ? $", {t}" : "")}) with no WinUI mapping");
         });
         Log($"initial tree synced: {_window.Store.Nodes.Count} nodes");
-        _window.AppWindow.Resize(new Windows.Graphics.SizeInt32(900, 700));
+        // The same size in points on every display, and so the same size class and layouts.
+        var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(_window)) / 96.0;
+        _window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(900 * scale), (int)(700 * scale)));
         _window.Activate();
         Log("window activated");
         // scenes.first-frame: a window isn't on the screen before its content is drawn.
@@ -140,6 +147,9 @@ public sealed class HarnessApp : TepWinUIApplication
             Exit();
         }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hwnd);
 
     private bool _coveredAtFirst;
     private readonly System.Diagnostics.Stopwatch _sinceActivated = new();

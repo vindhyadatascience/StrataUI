@@ -16,7 +16,7 @@ public sealed partial class TepWinUIRenderer
     // The detail's title row in a three-column split (the header would span the content column).
     private readonly Dictionary<NavigationView, TextBlock> _splitDetailTitles = new();
     // The same title when it shares the detail toolbar's row (its leading slot), as a page header.
-    private readonly Dictionary<NavigationView, TextBlock> _splitBarTitles = new();
+    private readonly Dictionary<NavigationView, (TextBlock Title, Grid? Bar)> _splitBarTitles = new();
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Grid, object?> _toolbarHosts = new();
     // A split view's sidebar column (its node), and whether it shows native navigation items.
     private readonly Dictionary<NavigationView, ulong> _splitSidebars = new();
@@ -394,7 +394,8 @@ public sealed partial class TepWinUIRenderer
     /// </summary>
     private void PlaceSplitDetailTitle(NavigationView nav, Grid host, TextBlock rowTitle, string? title)
     {
-        if (!_splitBarTitles.TryGetValue(nav, out var barTitle))
+        var (barTitle, shownIn) = _splitBarTitles.GetValueOrDefault(nav);
+        if (barTitle is null)
         {
             barTitle = new TextBlock
             {
@@ -404,34 +405,33 @@ public sealed partial class TepWinUIRenderer
                 TextWrapping = TextWrapping.NoWrap,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            _splitBarTitles[nav] = barTitle;
         }
         var detail = host.Children.OfType<FrameworkElement>()
             .FirstOrDefault(c => !ReferenceEquals(c, rowTitle) && Grid.GetColumn(c) == 2);
-        StackPanel? leading = null;
-        if (detail is Grid toolbar && _toolbarHosts.TryGetValue(toolbar, out _) &&
+        Grid? shared = null;
+        if (title is not null && detail is Grid toolbar && _toolbarHosts.TryGetValue(toolbar, out _) &&
             toolbar.Children[0] is Grid { Visibility: Visibility.Visible } bar && bar.Children[0] is StackPanel slot &&
             slot.Children.All(c => ReferenceEquals(c, barTitle)))
         {
-            leading = slot;
+            shared = bar;
         }
-        var shareBar = title is not null && leading is not null;
-        if (barTitle.Parent is Panel owner && (!shareBar || !ReferenceEquals(owner, leading))) RemoveBarTitle(owner, barTitle);
-        if (shareBar)
+        if (!ReferenceEquals(shownIn, shared)) RemoveBarTitle(shownIn, barTitle);
+        _splitBarTitles[nav] = (barTitle, shared);
+        if (shared is not null)
         {
             barTitle.Text = title;
             ToolTipService.SetToolTip(barTitle, title); // it may be trimmed
-            if (barTitle.Parent is null) leading!.Children.Add(barTitle);
-            SetBarTitled(leading!, true);
+            var leading = (StackPanel)shared.Children[0];
+            if (!leading.Children.Contains(barTitle)) leading.Children.Add(barTitle);
+            SetBarTitled(shared, true);
         }
         rowTitle.Text = title ?? string.Empty;
-        rowTitle.Visibility = title is null || shareBar ? Visibility.Collapsed : Visibility.Visible;
+        rowTitle.Visibility = title is null || shared is not null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private static void RemoveBarTitle(Panel owner, TextBlock title)
+    private static void RemoveBarTitle(Grid? bar, TextBlock title)
     {
-        owner.Children.Remove(title);
-        if (owner is StackPanel leading) SetBarTitled(leading, false);
+        if (bar is not null && ((StackPanel)bar.Children[0]).Children.Remove(title)) SetBarTitled(bar, false);
     }
 
     private void SyncNavigationTitles()
@@ -485,9 +485,9 @@ public sealed partial class TepWinUIRenderer
                         PlaceSplitDetailTitle(nav, _splitContentHosts[nav], detailTitleRow, detailTitle);
                         detailTitle = null;
                     }
-                    else if (_splitBarTitles.TryGetValue(nav, out var barTitle) && barTitle.Parent is Panel barOwner)
+                    else if (_splitBarTitles.Remove(nav, out var shown))
                     {
-                        RemoveBarTitle(barOwner, barTitle); // not three columns now: the title is the header
+                        RemoveBarTitle(shown.Bar, shown.Title); // not three columns now: the title is the header
                     }
                     nav.Header = detailTitle;
                     nav.AlwaysShowHeader = detailTitle is not null;
@@ -500,7 +500,7 @@ public sealed partial class TepWinUIRenderer
         // outlive it (a toolbar around the whole split, kept when a sidebar choice swaps it).
         foreach (var gone in _splitBarTitles.Keys.Where(n => !liveSplits.Contains(n)).ToList())
         {
-            if (_splitBarTitles[gone].Parent is Panel owner) RemoveBarTitle(owner, _splitBarTitles[gone]);
+            RemoveBarTitle(_splitBarTitles[gone].Bar, _splitBarTitles[gone].Title);
             _splitBarTitles.Remove(gone);
         }
     }
