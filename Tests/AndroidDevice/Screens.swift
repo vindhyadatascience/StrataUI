@@ -37,6 +37,7 @@ struct Screens: View {
         case "effects": EffectsScreen()
         case "styles": StylesScreen()
         case "drawing": DrawingScreen()
+        case "charts": ChartsScreen()
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
         case "locked": LockedScreen()

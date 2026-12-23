@@ -736,6 +736,15 @@ def screens():
     latest.clear()
     check("a timeline goes on", find("tenths .*").get("text") != first)
 
+    show("charts", "picked nothing")
+    time.sleep(1)
+    picture = Picture()
+    picture.shows("a chart stacks the bars of one place", "stacked", (0.27, 0.75, "red"), (0.27, 0.25, "blue"), (0.73, 0.25, "red"), (0.5, 0.5, "white"))
+    picture.shows("bars with a category on y lie", "lying", (0.85, 0.28, "red"), (0.3, 0.75, "blue"), (0.85, 0.75, "white"))
+    left, top, right, bottom = picture.places["fruits"]
+    adb("shell", "input", "tap", str(int(left + (right - left) * 0.65)), str((top + bottom) // 2))
+    check("a tap on a chart's overlay finds the value there", find("picked Pear", seconds=5) is not None, seen_on_screen("picked"))
+
     show("motion", "motion waiting")
     places = Picture().places
     left, top, right, bottom = bounds(find("Go"))
