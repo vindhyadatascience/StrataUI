@@ -61,7 +61,7 @@ Modifiers that TepUI accepts but ignores say so once in the console of a debug b
 
 ## Do existing apps compile?
 
-Unchanged source of 14 sample and open-source apps, compiled on Linux on 2026-12-22 (commit 2553017): **6 of 14 compile completely**, and 301 of 448 files have no errors. Compiling says nothing about how an app looks or behaves.
+Unchanged source of 14 sample and open-source apps, compiled on Linux on 2026-12-23 (commit ba290b6): **6 of 14 compile completely**, and 337 of 448 files have no errors. Compiling says nothing about how an app looks or behaves.
 
 Files that import something TepUI has no replacement for are left out, and count as not compiling.
 
@@ -72,12 +72,12 @@ Files that import something TepUI has no replacement for are left out, and count
 | NavigationCookbook (Apple) | 19 of 21 |  |
 | BuildingAGreatMacApp / GardenApp (Apple) | 22 of 22 |  |
 | ManagingModelData (Apple) | 8 of 8 |  |
-| FoodTruckKit (Apple) | 19 of 30 | `CoreLocation`, `AuthenticationServices` |
-| DestinationVideo (Apple) | 12 of 45 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio`, `CoreMedia` |
-| Landmarks Liquid Glass (Apple) | 7 of 37 | `MapKit`, `CoreLocation` |
+| FoodTruckKit (Apple) | 25 of 30 | `AuthenticationServices` |
+| DestinationVideo (Apple) | 24 of 45 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio` |
+| Landmarks Liquid Glass (Apple) | 8 of 37 | `MapKit` |
 | TodoListMVVM (SwiftfulThinking) | 7 of 7 |  |
 | HackerNews (matteom) | 5 of 5 |  |
-| NavMultiplatform (tunds) | 10 of 32 | `UserNotifications`, `FirebaseMessaging`, `FirebaseCore`, `MapKit`, `CoreLocation` |
+| NavMultiplatform (tunds) | 27 of 32 | `UserNotifications`, `FirebaseMessaging`, `FirebaseCore`, `MapKit` |
 | GithubUsers (meetAhmed) | 18 of 19 |  |
 | Basic-Car-Maintenance (mikaelacaron) | 12 of 47 | `FirebaseFirestore`, `TipKit`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore`, `WidgetKit` … |
 | NativeAppTemplate-Free-iOS | 130 of 143 | `TipKit`, `Security`, `Network` |

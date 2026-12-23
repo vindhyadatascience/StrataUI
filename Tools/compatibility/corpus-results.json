@@ -1,6 +1,6 @@
 {
- "date": "2026-12-22",
- "commit": "2553017",
+ "date": "2026-12-23",
+ "commit": "ba290b6",
  "apps": [
   {
    "name": "ComposingCustomLayouts (Apple)",
@@ -81,18 +81,13 @@
    "name": "FoodTruckKit (Apple)",
    "found": true,
    "files": 30,
-   "tried": 27,
-   "clean": 19,
-   "errors": 67,
+   "tried": 29,
+   "clean": 25,
+   "errors": 32,
    "absent": [
-    "CoreLocation",
     "AuthenticationServices"
    ],
    "messages": [
-    [
-     "from a file left out",
-     30
-    ],
     [
      "cannot find type 'Product' in scope",
      11
@@ -100,14 +95,6 @@
     [
      "cannot find 'Product' in scope",
      3
-    ],
-    [
-     "generic parameter 'Key' could not be inferred",
-     2
-    ],
-    [
-     "generic parameter 'Value' could not be inferred",
-     2
     ],
     [
      "type 'Transaction' has no member 'currentEntitlement'",
@@ -122,10 +109,6 @@
      2
     ],
     [
-     "type 'Order' does not conform to protocol 'Equatable'",
-     1
-    ],
-    [
      "cannot find type 'VerificationResult' in scope",
      1
     ],
@@ -136,6 +119,22 @@
     [
      "type 'Transaction' has no member 'updates'",
      1
+    ],
+    [
+     "cannot find 'Storefront' in scope",
+     1
+    ],
+    [
+     "cannot infer contextual base in reference to member 'autoRenewable'",
+     1
+    ],
+    [
+     "cannot find 'revocationDate' in scope",
+     1
+    ],
+    [
+     "value of type 'Subscription' has no member 'subscriptionGroupID'",
+     1
     ]
    ]
   },
@@ -143,48 +142,27 @@
    "name": "DestinationVideo (Apple)",
    "found": true,
    "files": 45,
-   "tried": 37,
-   "clean": 12,
-   "errors": 220,
+   "tried": 38,
+   "clean": 24,
+   "errors": 49,
    "absent": [
     "RealityKit",
     "GroupActivities",
     "AVFoundation",
-    "Studio",
-    "CoreMedia"
+    "Studio"
    ],
    "messages": [
     [
      "from a file left out",
-     79
-    ],
-    [
-     "missing argument for parameter '_$faults' in call",
-     43
-    ],
-    [
-     "extra arguments at positions #1, #2, #3 in call",
-     34
+     17
     ],
     [
      "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
-     21
-    ],
-    [
-     "extra arguments at positions #1, #2 in call",
-     9
-    ],
-    [
-     "cannot infer contextual base in reference to member 'fault'",
-     5
+     11
     ],
     [
      "cannot find type 'CustomHoverEffect' in scope",
      4
-    ],
-    [
-     "cannot convert value of type 'KeyPath<Person, Value>' to expected argument type 'ReferenceWritableKeyPath<Person, _$PersistedValue<Target>>'",
-     3
     ],
     [
      "cannot find type 'AVPlayerViewController' in scope",
@@ -199,7 +177,27 @@
      2
     ],
     [
-     "cannot convert value of type 'KeyPath<Genre, Value>' to expected argument type 'ReferenceWritableKeyPath<Genre, _$PersistedValue<Target>>'",
+     "type 'VideoContentView' does not conform to protocol 'UIViewControllerRepresentable'",
+     1
+    ],
+    [
+     "reference to member 'fullWindow' cannot be resolved without a contextual type",
+     1
+    ],
+    [
+     "cannot find type 'UIAction' in scope",
+     1
+    ],
+    [
+     "type 'SystemPlayerView' does not conform to protocol 'UIViewControllerRepresentable'",
+     1
+    ],
+    [
+     "cannot find 'UIAction' in scope",
+     1
+    ],
+    [
+     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type 'Value.Type'",
      1
     ]
    ]
@@ -208,12 +206,11 @@
    "name": "Landmarks Liquid Glass (Apple)",
    "found": true,
    "files": 37,
-   "tried": 31,
-   "clean": 7,
+   "tried": 32,
+   "clean": 8,
    "errors": 93,
    "absent": [
-    "MapKit",
-    "CoreLocation"
+    "MapKit"
    ],
    "messages": [
     [
@@ -270,60 +267,23 @@
    "name": "NavMultiplatform (tunds)",
    "found": true,
    "files": 32,
-   "tried": 28,
-   "clean": 10,
-   "errors": 80,
+   "tried": 29,
+   "clean": 27,
+   "errors": 4,
    "absent": [
     "UserNotifications",
     "FirebaseMessaging",
     "FirebaseCore",
-    "MapKit",
-    "CoreLocation"
+    "MapKit"
    ],
    "messages": [
     [
      "from a file left out",
-     54
-    ],
-    [
-     "cannot call value of non-function type 'Binding<Subject>'",
-     7
-    ],
-    [
-     "referencing subscript 'subscript(dynamicMember:)' requires wrapper 'ObservedObjectWrapper<ProductsFetcher>'",
-     5
-    ],
-    [
-     "cannot infer key path type from context; consider explicitly specifying a root type",
-     3
-    ],
-    [
-     "generic parameter 'C' could not be inferred",
-     2
-    ],
-    [
-     "cannot infer type of closure parameter 'item' without a type annotation",
-     2
-    ],
-    [
-     "referencing subscript 'subscript(dynamicMember:)' requires wrapper 'ObservedObjectWrapper<NavigationRouter>'",
      2
     ],
     [
      "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
      2
-    ],
-    [
-     "initializer 'init(_:)' requires that 'Binding<Subject>' conform to 'StringProtocol'",
-     1
-    ],
-    [
-     "cannot convert value of type 'Binding<Subject>' to expected argument type 'Int'",
-     1
-    ],
-    [
-     "cannot convert value of type 'Binding<Subject>' to expected argument type 'LocalizedStringKey'",
-     1
     ]
    ]
   },
@@ -450,11 +410,11 @@
      1
     ],
     [
-     "generic parameter 'Value' could not be inferred",
+     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type 'Value.Type'",
      1
     ],
     [
-     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type 'Value.Type'",
+     "generic parameter 'Value' could not be inferred",
      1
     ]
    ]
