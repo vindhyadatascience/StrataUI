@@ -1470,6 +1470,25 @@ private func _estimateIdealTreeSize(
         let maxW = childSizes.map(\.width).max() ?? 0
         let maxH = childSizes.map(\.height).max() ?? 0
         natural = LayoutSize(width: maxW, height: maxH)
+    case .button, .navigationLink, .link:
+        if !childSizes.isEmpty {
+            let maxW = childSizes.map(\.width).max() ?? 0
+            let maxH = childSizes.map(\.height).max() ?? 0
+            let isPlain = props.buttonStyleName == "plain" || props.buttonStyleName == "borderless"
+            let chromeH = isPlain ? 0.0 : 24.0
+            let chromeV = isPlain ? 0.0 : 12.0
+            natural = LayoutSize(width: maxW + chromeH, height: max(maxH + chromeV, isPlain ? 0.0 : 32.0))
+        } else {
+            natural = DefaultMetricEstimator.estimate(descriptor: widget.descriptor, proposal: .unspecified)
+        }
+    case .menu:
+        if (props.title ?? "").isEmpty && childSizes.count >= 2, let labelSize = childSizes.last {
+            natural = LayoutSize(width: labelSize.width + 24.0, height: max(labelSize.height + 12.0, 32.0))
+        } else {
+            let fontSize = Double(props.font?.pointSize ?? 14)
+            let count = Double((props.title ?? "").count)
+            natural = LayoutSize(width: max(44.0, count * (fontSize * 0.55) + 28.0), height: max(32.0, fontSize * 1.8))
+        }
     default:
         natural = DefaultMetricEstimator.estimate(descriptor: widget.descriptor, proposal: .unspecified)
     }

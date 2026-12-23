@@ -3843,6 +3843,36 @@ private fun TepGroupNode(
                 }
             }
         }
+    } else if (node.gestureKind == "proposal") {
+        // ViewThatFits: report the width offered to the view by its parent, not the child's own width.
+        val proposalDensity = LocalDensity.current.density
+        var lastProposedWidth by remember(handle) { mutableStateOf<Double?>(null) }
+        BoxWithConstraints(
+            modifier = modifier,
+            contentAlignment = resolveFrameAlignment(
+                node.frameHorizontalAlignment,
+                node.frameVerticalAlignment,
+            ),
+        ) {
+            val offeredWidth = if (constraints.hasBoundedWidth) {
+                kotlin.math.round(constraints.maxWidth / proposalDensity).toDouble()
+            } else {
+                null
+            }
+            LaunchedEffect(handle, offeredWidth) {
+                if (offeredWidth != null && offeredWidth > 0.0 && lastProposedWidth != offeredWidth) {
+                    lastProposedWidth = offeredWidth
+                    bridge.onSizeChanged(handle, offeredWidth, 0.0)
+                }
+            }
+            if (node.children.size <= 1) {
+                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
+                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                }
+            }
+        }
     } else {
         val groupDensity = LocalDensity.current.density
         var lastGroupSize by remember(handle) { mutableStateOf<Pair<Double, Double>?>(null) }
