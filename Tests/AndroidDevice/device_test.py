@@ -473,6 +473,13 @@ def screens():
     while Picture(places).at("arrives", 0.95, 0.5) != "red" and time.time() < end:
         time.sleep(1)
     Picture(places).shows("a transition ends in place", "arrives", (0.95, 0.5, "red"))
+    tap("Show")
+    time.sleep(2.5)
+    Picture(places).shows("a transition moves a removed view out", "arrives", (0.05, 0.5, "red"), (0.95, 0.5, "white"))
+    end = time.time() + 30
+    while Picture(places).at("arrives", 0.05, 0.5) != "white" and time.time() < end:
+        time.sleep(1)
+    Picture(places).shows("a removed view is gone in the end", "arrives", (0.05, 0.5, "white"))
     tap("Match")
     time.sleep(2.5)
     picture = Picture(places)

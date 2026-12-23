@@ -247,6 +247,7 @@ extension ModifierContext.Values {
         move(\.ignoresTopSafeArea)
         move(\.hidesWindowToolbar)
         move(\.transitionName)
+        move(\.transitionTiming)
         move(\.matchedGeometryID)
         move(\.sidebarWidth)
         move(\.helpText)

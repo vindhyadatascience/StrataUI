@@ -210,6 +210,14 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var shadowY: Double?
         public var animationName: String?
         public var transitionName: String?
+        /// Not for hosts: when the core animates the transition.
+        public var transitionTiming: _TransitionTiming?
+        /// How far from its place the view is drawn, in parts of its own size.
+        public var shiftX: Double?
+        public var shiftY: Double?
+        /// "vertical" or "horizontal" for a view that has been removed and is still shown until its
+        /// transition is over: it takes no room in that direction.
+        public var collapses: String?
         public var opacity: Double?
         public var isDisabled: Bool?
         public var isFocused: Bool?
@@ -497,6 +505,9 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the host clips to a circle in the middle of a view that isn't square. If not, it
     /// gets the circle as a `clipPath`.
     var clipsToCircles: Bool { get }
+    /// Whether the core animates `.transition`, and keeps a removed view until it has left. If not,
+    /// the host does what it can with `transitionName`.
+    var showsTransitionFrames: Bool { get }
 
     func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle
     func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor)
@@ -543,6 +554,7 @@ public extension DesktopBackend {
     var eventLocation: CGPoint? { nil }
     var buildsRowsLazily: Bool { false }
     var clipsToCircles: Bool { true }
+    var showsTransitionFrames: Bool { false }
     func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}

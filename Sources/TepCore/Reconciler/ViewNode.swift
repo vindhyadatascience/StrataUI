@@ -46,6 +46,15 @@ public final class ViewNode {
     /// The children that are shown, if not all: a navigation stack keeps the pages under the top one.
     var presentedChildren: [ViewNode]?
 
+    /// Removed children that are still shown, on their way out.
+    var leaving: [LeavingView] = []
+    /// What goes on of this node's widget coming in or leaving.
+    var passage: Passage?
+    /// For a view that came back while it was leaving: how far out it was.
+    var entersFrom: Double?
+    /// Whether this widget's children were attached before.
+    var hasShownChildren = false
+
     /// Keyed child lookup for O(1) structural / `ForEach` reconciliation.
     var childrenByIdentity: [ViewIdentity: ViewNode] = [:]
 
@@ -141,6 +150,6 @@ public final class ViewNode {
     /// The outermost nodes here that have a widget.
     func collectWidgetNodes() -> [ViewNode] {
         if widgetHandle != nil { return [self] + viewsBesideAttached }
-        return (presentedChildren ?? children).flatMap { $0.collectWidgetNodes() }
+        return shownChildren.flatMap { $0.collectWidgetNodes() }
     }
 }

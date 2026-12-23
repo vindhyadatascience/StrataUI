@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 #if canImport(CGTK4Adwaita)
 import CGTK4Adwaita
 #endif
@@ -4458,6 +4459,54 @@ struct GTK4LiveBackendTests {
             #expect(isRed("circle", 0.5, 0.5) == true && isRed("circle", 0.15, 0.5) == false && isRed("circle", 0.3, 0.5) == true)
             #expect(isRed("ellipse", 0.05, 0.5) == true && isRed("ellipse", 0.05, 0.1) == false)
             #expect(isRed("uneven", 0.03, 0.06) == false && isRed("uneven", 0.97, 0.06) == true && isRed("uneven", 0.03, 0.94) == true)
+        }
+    }
+
+    @Observable @MainActor fileprivate final class Presence { var shows = false }
+
+    private struct Slider: View {
+        let presence: Presence
+        var body: some View {
+            ZStack {
+                Color(red: 0, green: 0, blue: 1)
+                if presence.shows { Color(red: 1, green: 0, blue: 0).transition(.move(edge: .trailing)) }
+            }
+            .frame(width: 200, height: 40)
+        }
+    }
+
+    @Test("A view comes and goes with its transition")
+    func transitionFrames() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        var time = 10.0
+        reconciler.animator.isAutomatic = false
+        reconciler.animator.clock = { time }
+        let presence = Presence()
+        reconciler.mount(VStack { Slider(presence: presence) })
+        let stack = try #require(backend.liveWidgets.first { $0.value.kind == .zStack }?.key)
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            @MainActor func colors(after seconds: Double) async -> [Int?] {
+                time += seconds
+                for _ in 0..<8 {
+                    reconciler.animator.showFrame()
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                return [0.1, 0.9].map { backend.liveColor(of: stack, x: $0, y: 0.5) }
+            }
+            let red = 0xFF0000, blue = 0x0000FF
+            #expect(await colors(after: 0) == [blue, blue])
+            withAnimation(.linear(duration: 1)) { presence.shows.toggle() }
+            reconciler.flushIfNeeded()
+            #expect(await colors(after: 0.5) == [blue, red])
+            #expect(await colors(after: 1) == [red, red])
+            withAnimation(.linear(duration: 1)) { presence.shows.toggle() }
+            reconciler.flushIfNeeded()
+            #expect(await colors(after: 0.5) == [blue, red], "on its way out")
+            #expect(await colors(after: 1) == [blue, blue])
         }
     }
 

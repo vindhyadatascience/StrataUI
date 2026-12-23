@@ -191,8 +191,6 @@ public enum GTK4StyleRenderer {
             let ms = animationDurationMs(for: animName)
             let timing = animName.hasPrefix("linear") ? "linear" : "ease-in-out"
             declarations.append("transition: opacity \(ms)ms \(timing), background-color \(ms)ms \(timing), color \(ms)ms \(timing);")
-        } else if let trans = properties.transitionName, !trans.isEmpty {
-            declarations.append("transition: opacity 250ms ease-in-out;")
         }
 
         var transformParts: [String] = []
@@ -489,6 +487,7 @@ private final class GTKCallbackContext {
 public final class GTK4AdwaitaBackend: TepBackend {
     public let backendName = "GTK4+libadwaita"
     public var clipsToCircles: Bool { false }
+    public var showsTransitionFrames: Bool { true }
 
     /// Whether a live GTK4 display server is initialized and backing widget handles.
     public private(set) var isLiveDisplayActive: Bool = false
@@ -6428,7 +6427,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_clip_box_take_path(box, nil)
             }
         }
-        if effectiveProps.animationName == nil, let batchAnim = activeBatchAnimationName {
+        // The frames of a transition come from the core.
+        if effectiveProps.animationName == nil, effectiveProps.transitionName == nil, let batchAnim = activeBatchAnimationName {
             effectiveProps.animationName = batchAnim
         }
         if let slotHandle = customLayoutSlotAncestor(for: handle),
@@ -6442,6 +6442,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
             // Margins, which place the slot, cannot be negative.
             effectiveProps.offsetX = min(0, x.rounded())
             effectiveProps.offsetY = min(0, y.rounded())
+        }
+        if let x = effectiveProps.shiftX, let y = effectiveProps.shiftY, x != 0 || y != 0 {
+            let size = liveSize(of: handle)
+            if size == .zero, isLiveDisplayActive {
+                // It isn't laid out yet, and would show in its place for a frame.
+                effectiveProps.opacity = 0
+            } else {
+                effectiveProps.offsetX = (effectiveProps.offsetX ?? 0) + x * size.width
+                effectiveProps.offsetY = (effectiveProps.offsetY ?? 0) + y * size.height
+            }
         }
 
         // Sync native libadwaita typography & semantic CSS classes cleanly (removing stale classes on update).

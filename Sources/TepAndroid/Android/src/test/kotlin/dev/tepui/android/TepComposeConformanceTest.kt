@@ -2302,12 +2302,26 @@ class TepComposeConformanceTest {
     }
 
     @Test
-    fun transitionsAreReadFromTheirNames() {
-        assertEquals(TepEntrance(fromX = -1f), tepEntrance("move(leading)"))
-        assertEquals(TepEntrance(fromY = 1f, fades = true), tepEntrance("move(bottom)+opacity"))
-        assertEquals(TepEntrance(scale = 0.5f), tepEntrance("scale(0.5,0.5,0.5)"))
-        assertEquals(TepEntrance(byX = 10f, byY = -4f), tepEntrance("asymmetric(offset(10.0,-4.0),move(top)+opacity)"))
-        assertEquals(TepEntrance(), tepEntrance("identity"))
+    fun aLeavingViewTakesNoRoomInItsStack() {
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 0 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "leaving" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "stays" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun top(text: String) = composeRule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+        val before = top("leaving")
+        assertTrue(top("stays") > before)
+        composeRule.runOnIdle {
+            store.applyMutationBatchJson(
+                """{ "abiVersion": 1, "mutations": [ { "op": "update", "handle": 2,
+                    "widget": { "kind": "text", "text": "leaving", "collapses": "vertical" } } ] }""",
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(before, top("stays"), 0.5f)
+        composeRule.onNodeWithText("leaving").assertExists()
     }
 
     @Test

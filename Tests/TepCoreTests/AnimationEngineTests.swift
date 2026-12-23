@@ -38,6 +38,18 @@ private final class Stage {
 
 private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.01) -> Bool { a.map { abs($0 - b) < tolerance } ?? false }
 
+private struct Comes: View {
+    var transition: AnyTransition
+    @State private var shows = true
+    var body: some View {
+        VStack {
+            Button("Switch") { withAnimation(.linear(duration: 1)) { shows.toggle() } }
+            if shows { Text("guest").transition(transition) }
+            Text("host")
+        }
+    }
+}
+
 @Observable private final class Model { var x = 0.0 }
 
 private struct Bar: Shape {
@@ -333,5 +345,58 @@ struct AnimationEngineTests {
         }
         #expect(x() == 100 && isDone() && seen.count > 3, "\(seen.count) places")
         #expect(!reconciler.animator.isRunning)
+    }
+
+    private func shown(_ stage: Stage) -> [String] {
+        guard let stack = stage.backend.findWidgets(where: { $0.descriptor.kind == .vStack }).first else { return [] }
+        return stack.children.compactMap { stage.backend.widgets[$0]?.descriptor.properties.text }
+    }
+
+    @Test("A removed view leaves with its transition, in its place, and is then gone")
+    func removal() {
+        let stage = Stage(Comes(transition: .asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .scale(scale: 0.5)))))
+        #expect(stage.text("guest").opacity == nil, "it was there from the start")
+        stage.tap("Switch")
+        #expect(shown(stage) == ["guest", "host"])
+        #expect(stage.text("guest").collapses == "vertical" && stage.text("guest").allowsHitTesting == false)
+        stage.wait(0.5)
+        #expect(near(stage.text("guest").shiftX, 0.5) && near(stage.text("guest").scaleX, 0.75))
+        stage.wait(0.6)
+        #expect(shown(stage) == ["host"])
+        #expect(!stage.reconciler.animator.isRunning)
+
+        stage.tap("Switch")
+        #expect(stage.text("guest").opacity == 0)
+        stage.wait(0.5)
+        #expect(near(stage.text("guest").opacity, 0.5))
+        stage.wait(0.6)
+        #expect(stage.text("guest").opacity == nil && stage.text("guest").shiftX == nil)
+    }
+
+    @Test("A view that comes back before it has left starts from where it was")
+    func turnsBack() {
+        let stage = Stage(Comes(transition: .opacity))
+        stage.tap("Switch")
+        stage.wait(0.25)
+        stage.tap("Switch")
+        #expect(shown(stage) == ["guest", "host"])
+        #expect(near(stage.text("guest").opacity, 0.75))
+        stage.wait(0.5)
+        #expect(near(stage.text("guest").opacity, 0.875))
+        stage.tap("Switch")
+        #expect(near(stage.text("guest").opacity, 0.875))
+        stage.reconciler.unmount()
+        #expect(stage.backend.widgets.isEmpty && !stage.reconciler.animator.isRunning)
+    }
+
+    @Test("A transition can have its own animation, and .identity goes at once")
+    func ownAnimation() {
+        let slow = Stage(Comes(transition: .opacity.animation(.linear(duration: 4))))
+        slow.tap("Switch")
+        slow.wait(2)
+        #expect(near(slow.text("guest").opacity, 0.5))
+        let none = Stage(Comes(transition: .identity))
+        none.tap("Switch")
+        #expect(shown(none) == ["host"])
     }
 }

@@ -112,9 +112,16 @@ public struct AnyTransition: Equatable, Hashable, Sendable {
     public static let scale = AnyTransition(name: "scale")
     public static let identity = AnyTransition(name: "identity")
 
+    var timing: _TransitionTiming?
+
+    nonisolated init(name: String, timing: _TransitionTiming? = nil) {
+        self.name = name
+        self.timing = timing
+    }
+
+    /// Animates the transition with this and not with the animation of the update.
     nonisolated public func animation(_ animation: Animation?) -> AnyTransition {
-        _ = animation
-        return self
+        AnyTransition(name: name, timing: animation.map { _TransitionTiming(insertion: $0, removal: $0) })
     }
 }
 

@@ -26,7 +26,7 @@ public final class Reconciler {
     /// The states of rows that are too far away to be built.
     private var waitingStates: [ViewIdentity: (viewTypeID: ObjectIdentifier, states: [Int: AnyObject])] = [:]
     /// While such rows are unmounted: the views whose state was kept.
-    private var keptIdentities: [ViewIdentity]?
+    private(set) var keptIdentities: [ViewIdentity]?
     private var flushAfterBatch = false
     private var isFlushing: Bool = false
     private var lastRootHandle: WidgetHandle?
@@ -651,10 +651,13 @@ public final class Reconciler {
                 if isMoved { propagateChildAttachmentUpward(from: node) }
             }
         } else {
-            if descriptor.properties.transitionName != nil, descriptor.properties.animationName == nil, !transaction.disablesAnimations {
+            if backend.showsTransitionFrames {
+                if let entrance = entrance(of: node, descriptor) { animator.start(entrance, of: node) }
+            } else if descriptor.properties.transitionName != nil, descriptor.properties.animationName == nil,
+                      !transaction.disablesAnimations {
                 descriptor.properties.animationName = transaction.animation?.name
             }
-            handle = backend.createWidget(descriptor)
+            handle = backend.createWidget(animator.passing(node, descriptor))
             node.widgetHandle = handle
             node.lastDescriptor = descriptor
         }
@@ -710,7 +713,8 @@ public final class Reconciler {
 
     func syncNativeChildren(of containerNode: ViewNode) {
         guard let handle = containerNode.widgetHandle else { return }
-        let childNodes = containerNode.presentedChildren ?? containerNode.children
+        containerNode.hasShownChildren = true
+        let childNodes = containerNode.shownChildren
         var childHandles = childNodes.flatMap { $0.collectWidgetHandles() }
         if containerNode.isAttachedPresentation, let attached = childNodes.first {
             // Only the first view is inside it; the others are beside it (ViewNode).
@@ -746,7 +750,7 @@ public final class Reconciler {
     func replaceChildren(of node: ViewNode, with newChildren: [ViewNode]) {
         let newIdentitySet = Set(newChildren.map(\.identity))
         for oldChild in node.children where !newIdentitySet.contains(oldChild.identity) {
-            unmountNode(oldChild)
+            if !letLeave(oldChild, from: node) { unmountNode(oldChild) }
         }
         node.children = newChildren
         var map: [ViewIdentity: ViewNode] = [:]
@@ -763,6 +767,9 @@ public final class Reconciler {
         let node = ViewNode(nodeID: id, identity: identity, viewTypeID: viewTypeID, reconciler: self)
         node.parent = parent
         nodesByID[id] = node
+        if let parent, let same = parent.leaving.first(where: { $0.node.identity == identity }) {
+            node.entersFrom = takeOver(from: same, of: parent)
+        }
         if !waitingStates.isEmpty, let waiting = waitingStates.removeValue(forKey: identity), waiting.viewTypeID == viewTypeID {
             node.stateBackings = waiting.states
             for case let state as any LastingState in waiting.states.values { state.attach(to: node) }
@@ -786,9 +793,10 @@ public final class Reconciler {
         node.activeTask?.cancel()
         node.activeTask = nil
         node.lastTaskID = nil
-        for child in node.children {
+        for child in node.children + node.leaving.map(\.node) {
             unmountNode(child)
         }
+        node.leaving.removeAll()
         if let onDisappear = node.onDisappear {
             node.onDisappear = nil
             onDisappear()
@@ -847,6 +855,7 @@ public struct ModifierContext {
         public var shadowY: Double?
         public var animationName: String?
         public var transitionName: String?
+        public var transitionTiming: _TransitionTiming?
         public var opacity: Double?
         public var isDisabled: Bool?
         public var isFocused: Bool?
@@ -979,6 +988,7 @@ public struct ModifierContext {
             if let shadowY { properties.shadowY = shadowY }
             if let animationName { properties.animationName = animationName }
             if let transitionName { properties.transitionName = transitionName }
+            if let transitionTiming { properties.transitionTiming = transitionTiming }
             if let opacity { properties.opacity = opacity }
             let disabled = isDisabled ?? (!environment.isEnabled)
             if disabled {

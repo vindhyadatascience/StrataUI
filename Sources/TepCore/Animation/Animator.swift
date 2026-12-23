@@ -49,12 +49,13 @@ final class Animator {
     private(set) var time = 0.0
 
     private var moving: [UInt64: ViewNode] = [:]
+    private var passing: [UInt64: ViewNode] = [:]
     private var waiting: [UInt64: ViewNode] = [:]
     private var loop: Task<Void, Never>?
 
     init(reconciler: Reconciler) { self.reconciler = reconciler }
 
-    var isRunning: Bool { !moving.isEmpty || !waiting.isEmpty }
+    var isRunning: Bool { !moving.isEmpty || !passing.isEmpty || !waiting.isEmpty }
 
     func beginUpdate() { time = clock() }
 
@@ -66,8 +67,10 @@ final class Animator {
 
     func forget(_ node: ViewNode) {
         moving.removeValue(forKey: node.nodeID)
+        passing.removeValue(forKey: node.nodeID)
         waiting.removeValue(forKey: node.nodeID)
         node.motion = nil
+        node.passage = nil
         node.dataMotion = nil
     }
 
@@ -75,6 +78,10 @@ final class Animator {
 
     /// What to show of a widget that should change from `old` to `new`.
     func shown(on node: ViewNode, from old: WidgetDescriptor, to new: WidgetDescriptor) -> WidgetDescriptor {
+        passing(node, changed(on: node, from: old, to: new))
+    }
+
+    private func changed(on node: ViewNode, from old: WidgetDescriptor, to new: WidgetDescriptor) -> WidgetDescriptor {
         let animation = reconciler.transaction.disablesAnimations ? nil : reconciler.transaction.animation
         guard animation != nil || node.motion != nil, old.kind == new.kind else {
             stop(node)
@@ -119,6 +126,46 @@ final class Animator {
         node.motion = motion
         if motion.tracks.isEmpty { stop(node) }
         return WidgetDescriptor(kind: target.kind, properties: motion.shown)
+    }
+
+    // MARK: Transitions
+
+    func start(_ passage: Passage, of node: ViewNode) {
+        node.passage = passage
+        passing[node.nodeID] = node
+        runIfNeeded()
+    }
+
+    /// Shows a widget that isn't updated otherwise as it is now.
+    func show(_ node: ViewNode) {
+        guard let handle = node.widgetHandle, let target = node.lastDescriptor else { return }
+        reconciler.backend.updateWidget(handle, descriptor: passing(node, advance(node, to: target)))
+    }
+
+    /// `descriptor` as it looks on its way in or out.
+    func passing(_ node: ViewNode, _ descriptor: WidgetDescriptor) -> WidgetDescriptor {
+        guard let passage = node.passage else { return descriptor }
+        var values = descriptor.properties.values
+        passage.effect.apply(passage.amount(at: time) ?? (passage.leaving == nil ? 0 : 1), to: &values)
+        values.animationName = nil
+        if let view = passage.leaving {
+            values.allowsHitTesting = false
+            values.collapses = view.collapses
+        }
+        return WidgetDescriptor(kind: descriptor.kind, properties: WidgetProperties(values))
+    }
+
+    /// Ends the transition if it is over. Returns the removed view that has left with it, if one has.
+    private func finishPassage(of node: ViewNode) -> LeavingView? {
+        guard let passage = node.passage, passage.amount(at: time) == nil else { return nil }
+        passing.removeValue(forKey: node.nodeID)
+        guard let view = passage.leaving else {
+            node.passage = nil
+            return nil
+        }
+        // It stays out until the others that leave with it are.
+        view.remaining -= 1
+        return view.remaining == 0 ? view : nil
     }
 
     // MARK: Animatable
@@ -168,13 +215,17 @@ final class Animator {
         reconciler.backend.scheduleFlush { [weak self] in
             guard let self else { return }
             self.time = self.clock()
-            for node in Array(self.moving.values) {
-                guard let handle = node.widgetHandle, let target = node.lastDescriptor else {
+            var gone: [LeavingView] = []
+            for node in Array(self.moving.merging(self.passing) { node, _ in node }.values) {
+                guard node.widgetHandle != nil, node.lastDescriptor != nil else {
                     self.stop(node)
+                    self.passing.removeValue(forKey: node.nodeID)
                     continue
                 }
-                self.reconciler.backend.updateWidget(handle, descriptor: self.advance(node, to: target))
+                if let view = self.finishPassage(of: node) { gone.append(view) }
+                self.show(node)
             }
+            for view in gone { self.reconciler.finishLeaving(view) }
             let nodes = Array(self.waiting.values)
             self.waiting.removeAll()
             self.reconciler.update(nodes)

@@ -1688,11 +1688,15 @@ public extension AnyTransition {
     }
 
     static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition {
-        AnyTransition(name: "asymmetric(\(insertion.name),\(removal.name))")
+        AnyTransition(
+            name: "asymmetric(\(insertion.name),\(removal.name))",
+            timing: insertion.timing == nil && removal.timing == nil
+                ? nil : _TransitionTiming(insertion: insertion.timing?.insertion, removal: removal.timing?.removal)
+        )
     }
 
     func combined(with other: AnyTransition) -> AnyTransition {
-        AnyTransition(name: "\(name)+\(other.name)")
+        AnyTransition(name: "\(name)+\(other.name)", timing: timing ?? other.timing)
     }
 }
 

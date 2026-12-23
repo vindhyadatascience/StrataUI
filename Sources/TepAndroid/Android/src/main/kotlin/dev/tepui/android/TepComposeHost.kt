@@ -518,26 +518,15 @@ private fun TepRenderNode(
         return
     }
     val colorScheme = MaterialTheme.colorScheme
-    // TepCore animates what changes about a view, frame by frame. What appears or moves because of
-    // a change is animated here.
-    val transitionAnimation = remember(handle) { node.animationName ?: store.lastBatchAnimationName }
-    val transitionProgress = remember(handle) {
-        Animatable(if (node.transitionName != null && transitionAnimation != null) 0f else 1f)
-    }
-    LaunchedEffect(handle) {
-        if (transitionProgress.value < 1f) {
-            val dur = parseAnimationDurationMs(transitionAnimation).coerceAtLeast(250)
-            transitionProgress.animateTo(1f, animationSpec = tween(durationMillis = dur))
-        }
-    }
+    // TepCore animates what changes about a view, and views that come and go, frame by frame. What
+    // moves because of a change is animated here.
+    val batchAnimation = remember(handle) { node.animationName ?: store.lastBatchAnimationName }
     val hasFixedFrame = node.widthDp != null || node.heightDp != null
     val usesTextGlyphShadow = node.kind == "text" && node.backgroundColor == null && (node.shadowRadiusDp ?: 0f) > 0f
     val skipOffset = handle in LocalTepSuppressedOffsetHandles.current
     var baseModifier = Modifier.applyTepWidgetModifiers(
         node = node,
         colorScheme = colorScheme,
-        transitionName = node.transitionName,
-        transitionProgress = transitionProgress.value,
         skipBoxShadow = usesTextGlyphShadow,
         skipOffset = skipOffset,
         onAccessibilityAction = { action, increments -> bridge.onAccessibilityAction(handle, action, increments) },
@@ -545,8 +534,9 @@ private fun TepRenderNode(
     if (node.ignoresSafeArea && !node.fixedSizeHorizontal && node.kind !in setOf("text", "label", "button", "image")) {
         baseModifier = Modifier.tepIgnoreSafeArea().then(baseModifier)
     }
+    baseModifier = Modifier.tepCollapses(node.collapses).then(baseModifier)
     node.matchedGeometryID?.takeIf { it.isNotEmpty() }?.let { id ->
-        baseModifier = Modifier.tepMatchedGeometry(id, handle, transitionAnimation, store).then(baseModifier)
+        baseModifier = Modifier.tepMatchedGeometry(id, handle, batchAnimation, store).then(baseModifier)
     }
     if (node.tracksFocus && !node.isDisabled && node.kind in setOf("text", "label", "image", "vStack", "hStack", "zStack", "shape", "color", "group")) {
         baseModifier = baseModifier.tepFocus(handle, node.isFocused, bridge)
@@ -4150,46 +4140,10 @@ private fun Modifier.tepShadow(shape: Shape, color: Color, radius: Dp, offset: D
     }
 }
 
-/** Where a view comes from: a part of its own size, some dp, and a scale. */
-internal data class TepEntrance(
-    val fromX: Float = 0f, val fromY: Float = 0f, val byX: Float = 0f, val byY: Float = 0f,
-    val scale: Float = 1f, val fades: Boolean = false,
-)
-
-/** Reads the names that AnyTransition has, such as "move(leading)+opacity". */
-internal fun tepEntrance(name: String): TepEntrance {
-    fun split(text: String, separator: Char): List<String> {
-        val parts = mutableListOf(StringBuilder())
-        var depth = 0
-        for (char in text) {
-            if (char == '(') depth += 1 else if (char == ')') depth -= 1
-            if (char == separator && depth == 0) parts += StringBuilder() else parts.last().append(char)
-        }
-        return parts.map { it.toString() }
-    }
-    return split(name, '+').fold(TepEntrance()) { all, part ->
-        val values = split(part.substringAfter('(', "").removeSuffix(")"), ',')
-        fun number(index: Int, default: Float) = values.getOrNull(index)?.toFloatOrNull() ?: default
-        when (part.substringBefore('(')) {
-            "identity" -> all
-            "slide" -> all.copy(fromX = -1f)
-            "move" -> when (values[0]) {
-                "top" -> all.copy(fromY = -1f)
-                "bottom" -> all.copy(fromY = 1f)
-                "trailing" -> all.copy(fromX = 1f)
-                else -> all.copy(fromX = -1f)
-            }
-            "offset" -> all.copy(byX = number(0, 0f), byY = number(1, 0f))
-            "scale" -> all.copy(scale = number(0, 0f))
-            "asymmetric" -> tepEntrance(values[0]).let { own ->
-                TepEntrance(
-                    all.fromX + own.fromX, all.fromY + own.fromY, all.byX + own.byX, all.byY + own.byY,
-                    all.scale * own.scale, all.fades || own.fades,
-                )
-            }
-            else -> all.copy(fades = true)
-        }
-    }
+/** A removed view on its way out has its size, but in this direction the views after it are laid out as if it were gone. */
+private fun Modifier.tepCollapses(direction: String?): Modifier = if (direction == null) this else layout { measurable, constraints ->
+    val view = measurable.measure(constraints)
+    layout(if (direction == "horizontal") 0 else view.width, if (direction == "vertical") 0 else view.height) { view.place(0, 0) }
 }
 
 /** Reaches out from the edges of the safe area to those of the window, and keeps its place for its siblings. */
@@ -4288,8 +4242,6 @@ private fun Modifier.applyTepWidgetModifiers(
     node: TepWidgetNode,
     colorScheme: ColorScheme,
     effectiveOpacity: Float = node.opacity,
-    transitionName: String? = null,
-    transitionProgress: Float = 1f,
     skipBoxShadow: Boolean = false,
     skipOffset: Boolean = false,
     onAccessibilityAction: (Int, Boolean) -> Unit = { _, _ -> },
@@ -4442,26 +4394,17 @@ private fun Modifier.applyTepWidgetModifiers(
         else -> applySemantics(applyDecorations(applyPadding(mod)))
     }
     val hasExplicitTransform = rotationDegrees != null || scaleX != null || scaleY != null
-    val hasActiveTransition = transitionName != null && transitionProgress < 0.999f
-    if (hasActiveTransition || hasExplicitTransform) {
+    if (hasExplicitTransform || shiftX != 0f || shiftY != 0f) {
         mod = mod.graphicsLayer {
             val baseScaleX = scaleX ?: 1f
             val baseScaleY = scaleY ?: 1f
             rotationZ = rotationDegrees ?: 0f
             if (anchorX != null && anchorY != null) transformOrigin = TransformOrigin(anchorX, anchorY)
-            if (hasActiveTransition) {
-                val entrance = tepEntrance(transitionName.orEmpty())
-                val rest = 1f - transitionProgress
-                this.scaleX = baseScaleX * (1f - rest * (1f - entrance.scale))
-                this.scaleY = baseScaleY * (1f - rest * (1f - entrance.scale))
-                translationX = (entrance.fromX * size.width + entrance.byX * density) * rest
-                translationY = (entrance.fromY * size.height + entrance.byY * density) * rest
-                alpha = if (entrance.fades) effectiveOpacity * transitionProgress else effectiveOpacity
-            } else {
-                this.scaleX = baseScaleX
-                this.scaleY = baseScaleY
-                alpha = effectiveOpacity
-            }
+            this.scaleX = baseScaleX
+            this.scaleY = baseScaleY
+            translationX = shiftX * size.width
+            translationY = shiftY * size.height
+            alpha = effectiveOpacity
         }
     } else if (effectiveOpacity < 1f) {
         mod = mod.alpha(effectiveOpacity)

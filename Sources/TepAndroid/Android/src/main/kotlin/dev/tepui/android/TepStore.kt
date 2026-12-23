@@ -236,6 +236,11 @@ data class TepWidgetNode(
     val allowsHitTesting: Boolean = true,
     val isClipped: Boolean = false,
     val clipPathJson: String? = null,
+    /** How far from its place it is drawn, in parts of its own size. */
+    val shiftX: Float = 0f,
+    val shiftY: Float = 0f,
+    /** "vertical" or "horizontal" for a removed view that is leaving: it takes no room in that direction. */
+    val collapses: String? = null,
     val isMultiline: Boolean = false,
     val rotationDegrees: Float? = null,
     val scaleX: Float? = null,
@@ -656,6 +661,9 @@ class TepStore {
             allowsHitTesting = obj.optBoolean("allowsHitTesting", true),
             isClipped = obj.optBoolean("isClipped", false),
             clipPathJson = obj.optJSONArray("clipPath")?.toString(),
+            shiftX = obj.optDouble("shiftX", 0.0).toFloat(),
+            shiftY = obj.optDouble("shiftY", 0.0).toFloat(),
+            collapses = obj.optStringOrNull("collapses"),
             isMultiline = obj.optBoolean("isMultiline", false),
             rotationDegrees = if (obj.has("rotationDegrees")) obj.optDouble("rotationDegrees").toFloat() else null,
             anchorX = if (obj.has("anchorX")) obj.optDouble("anchorX").toFloat() else null,
