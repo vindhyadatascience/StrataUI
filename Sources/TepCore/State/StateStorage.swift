@@ -193,6 +193,10 @@ public struct EnvironmentValues {
     var navigationCoordinator: NavigationCoordinator? = nil
     /// Set by a `NavigationSplitView` for its leading columns: their `List`'s selection changed.
     var columnSelectionChanged: (@MainActor () -> Void)? = nil
+    /// The detail's pages, for the leading columns: their links start it over.
+    var detailCoordinator: NavigationCoordinator? = nil
+    /// Set by `.navigationViewStyle(.stack)`.
+    var navigationViewIsStack = false
     /// Set by a `List(selection:)` for its rows: a `NavigationLink(value:)` inside one selects
     /// its value (returns true when the value's type matches the selection) instead of pushing.
     var listSelectValue: (@MainActor (AnyHashable) -> Bool)? = nil

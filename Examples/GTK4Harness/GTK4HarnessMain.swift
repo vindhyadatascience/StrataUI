@@ -22,7 +22,7 @@ struct GTK4HarnessMain {
         "split", "navigation", "theme", "unavailable", "decor", "symbols",
         "toolbar", "a11y", "commands", "styles", "motion", "table",
         "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
-        "relaunch", "documents",
+        "relaunch", "documents", "app-menus",
     ]
 
     static func main() {
@@ -128,6 +128,7 @@ struct GTK4HarnessMain {
         case "scenes": runScenes(runner)
         case "relaunch": runRelaunch(runner)
         case "documents": runDocuments(runner)
+        case "app-menus": runAppMenus(runner)
         default:
             runner.check("harness.unknown", false, "Unknown scenario '\(name)'")
         }
@@ -1171,6 +1172,63 @@ struct GTK4HarnessMain {
         host.run(app: DocumentApp())
         driver.cancel()
         r.check("documents.windows", steps == ["2 windows", "Cancel 0", "Don't Save 0", "Don't Save 1"], "\(steps)")
+    }
+
+    /// The menu items that `Settings` and `SidebarCommands` add, in an app with a `NavigationView`.
+    private static func runAppMenus(_ r: ScenarioRunner) {
+        struct GardenApp: App {
+            var body: some Scene {
+                WindowGroup {
+                    NavigationView {
+                        NavigationLink("Rose", destination: Text("Rose page"))
+                        Text("Pick a plant")
+                    }
+                }
+                .commands { SidebarCommands() }
+                Settings { Text("Preferences") }
+            }
+        }
+        let host = GTK4AppHost(applicationID: "dev.tepui.harness.menus", title: "Garden", defaultWidth: 800, defaultHeight: 500)
+        var finished = false
+        func find(_ backend: GTK4AdwaitaBackend?, _ kind: WidgetKind, _ title: String) -> WidgetHandle? {
+            backend.flatMap { backend in
+                backend.currentRoot.flatMap {
+                    r.find(in: backend, root: $0) { $1.kind == kind && ($1.properties.title == title || $1.properties.text == title) }
+                }
+            }
+        }
+        func press(_ kind: WidgetKind, _ title: String) async {
+            if let main = host.backends.first, let handle = find(main, kind, title) { main.emitNativeClick(for: handle) }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        let driver = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            let main = host.backends.first
+            /// Where a text or link is in the window; nil if it isn't shown.
+            @MainActor func x(_ kind: WidgetKind, _ title: String) -> Double? {
+                find(main, kind, title).flatMap { main?.liveLeft(of: $0) }
+            }
+            let link = x(.navigationLink, "Rose"), detail = x(.text, "Pick a plant")
+            await press(.navigationLink, "Rose")
+            let page = x(.text, "Rose page")
+            r.check("menus.navigation-view", link != nil && detail ?? 0 > link! && page ?? 0 > link!, "link \(link as Any), detail \(detail as Any), page \(page as Any)")
+            await press(.button, "Toggle Sidebar")
+            let hidden = find(main, .navigationLink, "Rose") == nil
+            let widerPage = x(.text, "Rose page")
+            await press(.button, "Toggle Sidebar")
+            r.check("menus.toggle-sidebar", hidden && widerPage ?? .infinity < page ?? 0 && find(main, .navigationLink, "Rose") != nil,
+                    "hidden \(hidden), page from \(page as Any) to \(widerPage as Any)")
+            await press(.button, "Settings...")
+            r.check("menus.settings", host.backends.count == 2 && find(host.backends.last, .text, "Preferences") != nil,
+                    "\(host.backends.count) windows")
+            finished = true
+            NSApplication.shared.terminate(nil)
+        }
+        setenv("TEPUI_AUTO_EXIT_MS", "10000", 1)
+        defer { unsetenv("TEPUI_AUTO_EXIT_MS") }
+        host.run(app: GardenApp())
+        driver.cancel()
+        r.check("menus.finished", finished, "the app ended first")
     }
 
     private static func runScenes(_ r: ScenarioRunner) {

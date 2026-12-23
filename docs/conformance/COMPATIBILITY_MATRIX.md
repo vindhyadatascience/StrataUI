@@ -14,8 +14,8 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
-| Shared logic | 113 | 6 | 46 |
-| Linux | 87 | 47 | 31 |
+| Shared logic | 117 | 6 | 42 |
+| Linux | 90 | 47 | 28 |
 | Windows | 91 | 32 | 42 |
 | Android | 115 | 13 | 37 |
 
@@ -81,16 +81,16 @@ Files that import something TepUI has no replacement for are left out, and count
 | --- | --- | --- | --- | --- |
 | `App` | ✅ works | ✅ works | untested | ✅ works |
 | `WindowGroup` | ✅ works | ✅ works | untested | ✅ works |
-| `Settings` | untested | untested | untested | untested |
+| `Settings` | ✅ works | ✅ works | untested | untested |
 | `DocumentGroup` | ✅ works | ✅ works | 🟡 shown (gap) | untested (gap) |
 | `Window` | ✅ works | 🟡 shown | 🟡 shown | untested |
 | `MenuBarExtra` | 🟡 shown | untested | untested | untested |
 | `Commands` | ✅ works | ✅ works | ✅ works | untested |
 | `CommandMenu` | ✅ works | ✅ works | ✅ works | untested |
 | `CommandGroup` | ✅ works | untested | ✅ works | untested |
-| `SidebarCommands` | untested | untested | untested | untested |
+| `SidebarCommands` | ✅ works | ✅ works | untested | untested |
 | `ScenePhase` | ✅ works | 🟡 shown | untested (gap) | ✅ works |
-| `#Preview` | untested | untested | untested | untested |
+| `#Preview` | ✅ works | untested | untested | untested |
 
 ### State & Data Flow
 
@@ -171,7 +171,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | --- | --- | --- | --- | --- |
 | `NavigationStack` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NavigationSplitView` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `NavigationView` | untested | untested | untested | untested |
+| `NavigationView` | ✅ works | ✅ works | untested | untested |
 | `NavigationLink` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NavigationPath` | ✅ works | untested | untested | untested |
 | `.navigationDestination` | ✅ works | untested | ✅ works | untested |

@@ -285,11 +285,12 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
             showContent = hasMiddleColumn
         }
 
-        // Links in any column push onto the detail; a new selection in a leading one starts it over.
+        // Links in the detail push onto it; a link or a new selection in a leading column starts it over.
         let coordinator = node.stateBackings[91] as? NavigationCoordinator ?? NavigationCoordinator()
         node.stateBackings[91] = coordinator
         var leadingEnvironment = environment
         leadingEnvironment.navigationCoordinator = coordinator
+        leadingEnvironment.detailCoordinator = coordinator
         leadingEnvironment.columnSelectionChanged = { [weak coordinator] in coordinator?.popToRoot() }
 
         if showSidebar {

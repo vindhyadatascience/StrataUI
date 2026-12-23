@@ -772,3 +772,15 @@ shared works A direction set for part of an app reaches every widget in it
 gtk works test: Part of an app can go from right to left
 android works device: part of an app can go from right to left
 android works test: partOfAnAppCanHaveTheOtherDirection
+[Settings]
+shared works Window & Settings scenes open as native sheets
+shared works TepPlatformWindowManager delegates openWindow, openSettings
+gtk works menus.settings
+[SidebarCommands]
+shared works SidebarCommands toggles NavigationSplitView live
+gtk works menus.toggle-sidebar
+[#Preview]
+shared works Previews type-check, and nothing of them runs
+[NavigationView]
+shared works NavigationView shows two views as columns
+gtk works menus.navigation-view

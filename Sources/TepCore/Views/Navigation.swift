@@ -393,6 +393,7 @@ struct _ColumnNavigation<Content: View>: _BuiltinView {
         var columnEnvironment = environment
         columnEnvironment.navigationCoordinator = coordinator
         columnEnvironment.columnSelectionChanged = nil
+        columnEnvironment.detailCoordinator = nil
         _NavigationPages.reconcile(
             root: content, coordinator: coordinator, into: node, reconciler: reconciler, environment: columnEnvironment
         ) { [coordinator] page in
@@ -539,6 +540,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
 
         let isDisabled = props.isDisabled ?? false
         let coordinator = environment.navigationCoordinator
+        let startsOver = coordinator != nil && coordinator === environment.detailCoordinator
         let selectInList = environment.listSelectValue
         let linkTarget = target
         let linkTitle = title
@@ -549,11 +551,13 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
             {
                 switch linkTarget {
                 case .destination(let build):
+                    if startsOver { coordinator?.popToRoot() }
                     coordinator?.pushDestination(title: linkTitle, build: build)
                 case .value(let value, let pushValue):
                     // In a List(selection:) (e.g. a NavigationSplitView sidebar) the value is the
                     // row's selection, as in SwiftUI; elsewhere it is pushed onto the stack.
                     if let value, let selectInList, selectInList(value) { return }
+                    if startsOver { coordinator?.popToRoot() }
                     if let coordinator { pushValue(coordinator) }
                 }
             }

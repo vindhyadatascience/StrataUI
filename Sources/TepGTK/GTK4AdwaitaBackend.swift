@@ -2461,6 +2461,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return CGSize(width: Int(gtk_widget_get_width(widget)), height: Int(gtk_widget_get_height(widget)))
     }
 
+    /// How far a widget is from the left edge of its window. Nil if it isn't in one.
+    public func liveLeft(of handle: WidgetHandle) -> Double? {
+        guard let widget = nativePointers[handle], let root = gtk_widget_get_root(widget) else { return nil }
+        var x = 0.0
+        return tepui_widget_compute_bounds_in(widget, UnsafeMutablePointer<GtkWidget>(root), &x, nil, nil, nil) != 0 ? x : nil
+    }
+
     public func liveTextFit(of handle: WidgetHandle) -> (scale: Double, isCut: Bool) {
         (tepui_label_get_scale(nativePointers[handle]), tepui_label_is_cut(nativePointers[handle]) != 0)
     }

@@ -214,6 +214,55 @@ struct WindowAndSplitViewShimTests {
         #expect(hasText("Sidebar Pane", in: backend))
     }
 
+    // MARK: - NavigationView
+
+    private struct Garden: View {
+        var body: some View {
+            NavigationView {
+                VStack {
+                    NavigationLink("Rose", destination: Text("Rose page"))
+                    NavigationLink("Fern", destination: Text("Fern page"))
+                }
+                Text("Pick a plant")
+            }
+        }
+    }
+
+    @Test("NavigationView shows two views as columns, or only the first in a stack or a narrow window")
+    func navigationViewColumns() throws {
+        func mount(_ view: some View, _ size: UserInterfaceSizeClass = .regular) -> (MockBackend, Reconciler) {
+            let backend = MockBackend(autoFlush: true)
+            var environment = EnvironmentValues()
+            environment.horizontalSizeClass = size
+            let reconciler = Reconciler(backend: backend, environment: environment)
+            reconciler.mount(view)
+            return (backend, reconciler)
+        }
+        func press(_ title: String, in backend: MockBackend) throws {
+            backend.tap(try #require(backend.widgets.first {
+                $0.value.descriptor.kind == .navigationLink && $0.value.descriptor.properties.title == title
+            }?.key))
+        }
+        let (columns, reconciler) = mount(Garden())
+        defer { withExtendedLifetime(reconciler) {} }
+        #expect(firstDescriptor(of: .navigationSplitView, in: columns)?.properties.splitColumns == "sidebar+detail")
+        #expect(hasText("Pick a plant", in: columns))
+        // A link in the sidebar takes the place of what the detail showed.
+        try press("Rose", in: columns)
+        #expect(hasText("Rose page", in: columns))
+        try press("Fern", in: columns)
+        #expect(hasText("Fern page", in: columns) && !hasText("Rose page", in: columns))
+        #expect(columns.widgets.values.compactMap(\.descriptor.properties.navigationDepth).max() == 1)
+
+        for (backend, reconciler) in [mount(Garden(), .compact), mount(Garden().navigationViewStyle(.stack))] {
+            defer { withExtendedLifetime(reconciler) {} }
+            #expect(firstDescriptor(of: .navigationSplitView, in: backend) == nil)
+            #expect(!hasText("Pick a plant", in: backend))
+            try press("Rose", in: backend)
+            #expect(hasText("Rose page", in: backend))
+        }
+    }
+
     // MARK: - Three-column split
 
     private struct ThreeColumnView: View {

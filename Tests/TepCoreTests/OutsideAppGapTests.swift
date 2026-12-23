@@ -264,4 +264,19 @@ private extension PreviewTrait where T == Preview.ViewTraits {
 }
 
 #Preview(traits: .sampleGarden) { Text("Plants") }
+
+@MainActor private var previewsMade = 0
+@MainActor private func countPreview() -> some View {
+    previewsMade += 1
+    return Text("Counted")
+}
+
+#Preview("Named", traits: .sizeThatFitsLayout, .landscapeLeft) { countPreview() }
+
+@Suite("Previews")
+@MainActor
+struct PreviewTests {
+    @Test("Previews type-check, and nothing of them runs in the app")
+    func previewsDoNotRun() { #expect(previewsMade == 0) }
+}
 #endif

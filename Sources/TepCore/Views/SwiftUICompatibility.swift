@@ -3133,6 +3133,8 @@ public struct NavigationBarItem: Sendable {
     }
 }
 
+/// Two or three views are columns, the last one the detail. In a narrow window, or with
+/// `.navigationViewStyle(.stack)`, only the first shows, and its links push.
 public struct NavigationView<Content: View>: View {
     nonisolated(unsafe) public let content: Content
 
@@ -3141,8 +3143,24 @@ public struct NavigationView<Content: View>: View {
     }
 
     public var body: some View {
-        NavigationStack {
-            content
+        _NavigationViewColumns(columns: (content as? any _ListedViews)?.listedViews ?? [AnyView(content)])
+    }
+}
+
+private struct _NavigationViewColumns: View {
+    let columns: [AnyView]
+    @Environment(\.navigationViewIsStack) private var isStack
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    var body: some View {
+        if columns.count < 2 {
+            NavigationStack { columns.first ?? AnyView(EmptyView()) }
+        } else if isStack || horizontalSizeClass == .compact {
+            NavigationStack { columns[0] }
+        } else if columns.count == 2 {
+            NavigationSplitView { columns[0] } detail: { columns[1] }
+        } else {
+            NavigationSplitView { columns[0] } content: { columns[1] } detail: { columns[2] }
         }
     }
 }
@@ -3245,9 +3263,8 @@ public extension View {
         }
     }
 
-    nonisolated func navigationViewStyle(_ style: NavigationViewStyleDescriptor) -> Self {
-        _ = style
-        return self
+    func navigationViewStyle(_ style: NavigationViewStyleDescriptor) -> some View {
+        environment(\.navigationViewIsStack, style == .stack)
     }
 
     nonisolated func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> ModifierView<Self> {
@@ -3575,9 +3592,8 @@ public struct LegacyAlertModifierView<Content: View>: _BuiltinView {
 }
 
 public extension View {
-    func navigationViewStyle<S: NavigationViewStyle>(_ style: S) -> Self {
-        _ = style
-        return self
+    func navigationViewStyle<S: NavigationViewStyle>(_ style: S) -> some View {
+        environment(\.navigationViewIsStack, style is StackNavigationViewStyle)
     }
 
     func alert(

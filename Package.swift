@@ -249,7 +249,8 @@ var packageTargets: [Target] = [
     .testTarget(
         name: "TepCoreTests",
         dependencies: testDependencies,
-        path: "Tests/TepCoreTests"
+        path: "Tests/TepCoreTests",
+        swiftSettings: tepCoreSwiftSettings // for the tests of the macros
     ),
 ]
 

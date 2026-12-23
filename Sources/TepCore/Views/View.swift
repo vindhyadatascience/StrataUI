@@ -122,6 +122,20 @@ public struct EmptyView: _BuiltinView {
     }
 }
 
+/// The views that were listed in a view builder.
+@MainActor
+protocol _ListedViews {
+    var listedViews: [AnyView] { get }
+}
+
+extension TupleView: _ListedViews {
+    var listedViews: [AnyView] {
+        var views: [AnyView] = []
+        for view in repeat each value { views.append(AnyView(view)) }
+        return views
+    }
+}
+
 public struct TupleView<each Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
