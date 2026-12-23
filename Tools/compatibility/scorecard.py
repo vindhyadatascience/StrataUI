@@ -175,7 +175,7 @@ def compile_app(app, folder, binaries):
     left_out = "\n".join(f.read_text(errors="replace") for f in files if f not in used)
     plugin = next(p for p in (binaries / "TepPreviewMacros-tool", binaries / "TepPreviewMacros") if p.exists())
     # Without -continue-building-after-errors, files in batches after the first failure go unchecked and look clean.
-    command = ["swiftc", "-typecheck", "-continue-building-after-errors", "-parse-as-library", "-swift-version", "5", "-module-name", own, "-diagnostic-style", "llvm",
+    command = ["swiftc", "-typecheck", "-continue-building-after-errors", "-parse-as-library", "-swift-version", "5", "-enable-bare-slash-regex", "-module-name", own, "-diagnostic-style", "llvm",
                "-I", str(binaries), "-I", str(binaries / "Modules"), "-I", str(ROOT / "Sources/CTepRuntimeShims/include"),
                "-Xcc", f"-fmodule-map-file={ROOT / 'Sources/CTepAppleSubmodules/include/module.modulemap'}",
                "-I", str(ROOT / "Sources/CGTK4Adwaita"), "-load-plugin-executable", f"{plugin}#TepPreviewMacros"]

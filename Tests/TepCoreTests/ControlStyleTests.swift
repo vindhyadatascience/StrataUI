@@ -278,6 +278,13 @@ struct ControlStyleTests {
     func safeAreaInset() {
         #expect(texts(mount(Text("page").safeAreaInset(edge: .top) { Text("bar") })) == ["bar", "page"])
         #expect(texts(mount(Text("page").safeAreaInset(edge: .bottom) { Text("bar") })) == ["page", "bar"])
+        struct Sized: TepCore.View {
+            @TepCore.Environment(\.controlSize) var size
+            var body: some TepCore.View { Text(size.rawValue) }
+        }
+        #expect(texts(mount(HStack { Sized(); Sized().controlSize(.small) })) == ["regular", "small"])
+        let bar = mount(Button("Go") {}.buttonStyle(.accessoryBarAction)).findFirst(kind: .button)?.descriptor.properties
+        #expect(bar?.buttonStyleName == "bordered" && bar?.controlSize == .small)
         #expect(texts(mount(Text("page").safeAreaBar(edge: .top) { Text("bar") })) == ["bar", "page"])
         #expect(texts(mount(Text("page").safeAreaInset(edge: .leading) { Text("bar") })) == ["bar", "page"])
     }

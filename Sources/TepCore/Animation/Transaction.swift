@@ -115,14 +115,13 @@ public func withAnimation<Result>(
 }
 
 /// `completion` runs when the animation is over: at once without one, and never if it repeats forever.
-@MainActor
 public func withAnimation<Result>(
     _ animation: Animation? = .default,
     completionCriteria: AnimationCompletionCriteria = .logicallyComplete,
     _ body: () throws -> Result,
     completion: @escaping @MainActor () -> Void
 ) rethrows -> Result {
-    let result = try AnimationContext.shared.perform(Transaction(animation: animation), body)
+    let result = try withAnimation(animation, body)
     let duration = completionCriteria == .removed ? animation?.duration : animation?.logicalDuration
     if (duration ?? 0).isFinite {
         Task { @MainActor in

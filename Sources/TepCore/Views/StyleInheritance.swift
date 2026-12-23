@@ -342,3 +342,11 @@ struct _StyleBody<Style, Content: View>: _BuiltinView {
         reconciler.replaceChildren(of: node, with: [childNode])
     }
 }
+
+public extension EnvironmentValues {
+    /// The size that `.controlSize(_:)` set for the controls in this view.
+    var controlSize: ControlSize {
+        get { inheritedStyles.controlSize ?? .regular }
+        set { inheritedStyles.controlSize = newValue }
+    }
+}

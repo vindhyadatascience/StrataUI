@@ -175,6 +175,28 @@ public extension NavigationLink {
 }
 
 public extension Picker {
+    /// The symbol isn't shown yet: a picker's label is its title.
+    nonisolated init(
+        _ titleKey: LocalizedStringKey,
+        systemImage: String,
+        selection: Binding<SelectionValue>,
+        @ViewBuilder content: () -> Content
+    ) {
+        _ = systemImage
+        self.init(titleKey.stringValue, selection: selection, content: content)
+    }
+
+    @_disfavoredOverload
+    nonisolated init<S: StringProtocol>(
+        _ title: S,
+        systemImage: String,
+        selection: Binding<SelectionValue>,
+        @ViewBuilder content: () -> Content
+    ) {
+        _ = systemImage
+        self.init(String(title), selection: selection, content: content)
+    }
+
     nonisolated init(
         _ titleKey: LocalizedStringKey,
         selection: Binding<SelectionValue>,
