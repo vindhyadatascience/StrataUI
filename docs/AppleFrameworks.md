@@ -266,7 +266,7 @@ gives in `nativeViewData`, and what it sends arrives in `nativeViewSent(_:contex
 
 ```kotlin
 TepNativeViewRegistry.register("PlaceMap") { node, _, bridge ->
-    MyMap(node.nativeViewData["place"], onTap = { bridge.onTextChanged(node.handle, it) })
+    MyMap(node.nativeViewData["place"], onTap = { bridge.sendToSwift(node.handle, it) })
 }
 ```
 

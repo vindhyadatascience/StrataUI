@@ -104,7 +104,7 @@ class TepDesktopWindowAndInputTest {
                   "widget": {
                     "kind": "nativeHost",
                     "nativeViewType": "CustomSurface",
-                    "nativeViewProps": "{\"theme\":\"slate\"}"
+                    "nativeViewData": { "theme": "slate" }
                   }
                 },
                 { "op": "setRoot", "handle": 1 },
@@ -116,7 +116,7 @@ class TepDesktopWindowAndInputTest {
         )
 
         assertEquals("CustomSurface", store.nodes[1L]?.nativeViewType)
-        assertEquals("{\"theme\":\"slate\"}", store.nodes[1L]?.nativeViewProps)
+        assertEquals(mapOf("theme" to "slate"), store.nodes[1L]?.nativeViewData)
         assertEquals(2, commands.size)
         assertEquals(TepHostCommand.OpenWindow("detail", "doc-9"), commands[0])
         assertEquals(TepHostCommand.SetFullscreen(true), commands[1])

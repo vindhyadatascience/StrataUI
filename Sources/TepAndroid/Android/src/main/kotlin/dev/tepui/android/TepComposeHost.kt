@@ -6095,7 +6095,7 @@ private fun TepSurface(content: Long) = key(content) {
 /**
  * Extensible Android factory registry for SwiftUI `TepNativeViewRepresentable` (`nativeHost`) widgets.
  * A factory reads what to show from `node.nativeViewData`, and sends messages to `nativeViewSent` of
- * the Swift view with `bridge.onTextChanged(node.handle, message)`.
+ * the Swift view with `bridge.sendToSwift(node.handle, message)`.
  * Apps register custom `@Composable` / `AndroidView` factories keyed by `nativeViewTypeName` so
  * platform-specific views embed seamlessly inside any TepUI SwiftUI hierarchy.
  */

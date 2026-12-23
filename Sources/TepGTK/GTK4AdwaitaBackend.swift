@@ -3,22 +3,6 @@ import TepCore
 
 #if os(Linux) && canImport(CGTK4Adwaita)
 import CGTK4Adwaita
-
-/// Reference-counted wrapper around a live `GtkWidget` returned from
-/// `TepNativeViewRepresentable.makeNativeView(context:)` so `GTK4AdwaitaBackend`
-/// can mount, keep alive, and detach custom GTK4 widgets cleanly inside any TepUI tree.
-@MainActor
-public final class TepGTKNativeWidget {
-    public nonisolated(unsafe) let widget: UnsafeMutablePointer<GtkWidget>
-
-    public init(_ widget: UnsafeMutablePointer<GtkWidget>) {
-        self.widget = tepui_ref_sink_widget(widget)
-    }
-
-    deinit {
-        tepui_unref_widget(widget)
-    }
-}
 #endif
 
 /// What `makeNativeView` of a `TepNativeViewRepresentable` returns to show a GTK widget of its own.
@@ -1081,8 +1065,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
-    private var nativeEventHandlers: [WidgetHandle: @MainActor (String, String?) -> Void] = [:]
-    private var mountedNativeViews: [WidgetHandle: AnyObject] = [:]
 
     /// Suppresses GTK signal re-entrancy while programmatically mutating widget properties.
     private var isApplyingProperties: Bool = false
@@ -1320,8 +1302,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
         geometryHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
-        nativeEventHandlers.removeValue(forKey: handle)
-        mountedNativeViews.removeValue(forKey: handle)
         tableFocusedRow.removeValue(forKey: handle)
 
         #if os(Linux) && canImport(CGTK4Adwaita)
@@ -2524,39 +2504,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
     }
 
-    public func setNativeView(_ nativeView: AnyObject?, for handle: WidgetHandle) {
-        let previous = mountedNativeViews[handle]
-        if let nativeView {
-            if previous === nativeView { return }
-            mountedNativeViews[handle] = nativeView
-        } else {
-            mountedNativeViews.removeValue(forKey: handle)
-        }
+    public func setNativeView(_ nativeView: AnyObject, for handle: WidgetHandle) {
         #if os(Linux) && canImport(CGTK4Adwaita)
-        guard isLiveDisplayActive, let container = nativePointers[handle] else { return }
-        if let view = nativeView as? any TepGTKWidget {
-            let widget = view.gtkWidget.assumingMemoryBound(to: GtkWidget.self)
-            guard gtk_widget_get_parent(widget) == nil else { return }
-            gtk_widget_set_hexpand(widget, 1)
-            gtk_widget_set_vexpand(widget, 1)
-            gtk_widget_set_hexpand(container, expandsHorizontally(handle) ? 1 : 0)
-            gtk_widget_set_vexpand(container, expandsVertically(handle) ? 1 : 0)
-            gtk_box_append(UnsafeMutableRawPointer(container).assumingMemoryBound(to: GtkBox.self), widget)
-        } else if let wrapper = nativeView as? TepGTKNativeWidget {
-            var child: UnsafeMutablePointer<GtkWidget>? = wrapper.widget
-            tepui_box_clear_and_append(container, &child, 1)
-        } else {
-            tepui_box_clear_and_append(container, nil, 0)
-        }
+        guard isLiveDisplayActive, let host = nativePointers[handle], let view = nativeView as? any TepGTKWidget else { return }
+        let widget = view.gtkWidget.assumingMemoryBound(to: GtkWidget.self)
+        guard gtk_widget_get_parent(widget) == nil else { return }
+        // It fills its place, which is only as large as asked for.
+        gtk_widget_set_hexpand(widget, 1)
+        gtk_widget_set_vexpand(widget, 1)
+        gtk_widget_set_hexpand(host, expandsHorizontally(handle) ? 1 : 0)
+        gtk_widget_set_vexpand(host, expandsVertically(handle) ? 1 : 0)
+        gtk_box_append(UnsafeMutableRawPointer(host).assumingMemoryBound(to: GtkBox.self), widget)
         #endif
-    }
-
-    public func setNativeEvent(_ handler: (@MainActor (String, String?) -> Void)?, for handle: WidgetHandle) {
-        nativeEventHandlers[handle] = handler
-    }
-
-    public func dispatchNativeEvent(handle: WidgetHandle, name: String, payload: String? = nil) {
-        nativeEventHandlers[handle]?(name, payload)
     }
 
     public func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {

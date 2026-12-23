@@ -127,7 +127,6 @@ public final class ComposeBackend: TepBackend {
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
-    private var nativeEventHandlers: [WidgetHandle: @MainActor (String, String?) -> Void] = [:]
     public var onFoldingFeatureChanged: (@MainActor (TepFoldingFeature) -> Void)?
     private var isApplyingEvents = false
     private var deferredFlushes: [@MainActor () -> Void] = []
@@ -167,7 +166,6 @@ public final class ComposeBackend: TepBackend {
         geometryHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         accessibilityHandlers.removeValue(forKey: handle)
-        nativeEventHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
     }
 
@@ -399,14 +397,6 @@ public final class ComposeBackend: TepBackend {
 
     public func dispatchAccessibilityAction(handle: WidgetHandle, index: Int, increments: Bool) {
         accessibilityHandlers[handle]?(index, increments)
-    }
-
-    public func setNativeEvent(_ handler: (@MainActor (String, String?) -> Void)?, for handle: WidgetHandle) {
-        nativeEventHandlers[handle] = handler
-    }
-
-    public func dispatchNativeEvent(handle: WidgetHandle, name: String, payload: String? = nil) {
-        nativeEventHandlers[handle]?(name, payload)
     }
 
     public func dispatchPositionChange(handle: WidgetHandle, origin: CGPoint) {

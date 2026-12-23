@@ -47,8 +47,8 @@ interface TepEventBridge {
     fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
     /** The answer to a [TepFileRequest]; without files or an error, the person cancelled. */
     fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String? = null) {}
-    /** Custom event emitted by an embedded `TepNativeViewRegistry` composable/view. */
-    fun onNativeEvent(handle: Long, name: String, payload: String? = null) {}
+    /** Sends a message from a view of [TepNativeViewRegistry] to `nativeViewSent` of the Swift view. */
+    fun sendToSwift(handle: Long, message: String) = onTextChanged(handle, message)
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
 
@@ -470,12 +470,6 @@ class TepJniBridge(
         if (files.isNotEmpty()) {
             event.put("files", JSONArray(files.map { JSONObject().put("path", it.path).put("uri", it.uri) }))
         }
-        sendEvent(event)
-    }
-
-    override fun onNativeEvent(handle: Long, name: String, payload: String?) {
-        val event = JSONObject().put("type", "nativeEvent").put("handle", handle).put("textValue", name)
-        if (payload != null) event.put("payload", payload)
         sendEvent(event)
     }
 
