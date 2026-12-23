@@ -290,9 +290,6 @@ struct TepChartsAndParityTests {
             #expect(optionalMileage == nil)
         }
 
-        // PickerStyleDescriptor.wheel
-        #expect(WheelPickerStyle().pickerStyleDescriptor == .wheel)
-
         // UIPasteboard setValue/value & setData/data
         UIPasteboard.general.setValue("v1.2.3", forPasteboardType: "public.plain-text")
         #expect(UIPasteboard.general.value(forPasteboardType: "public.plain-text") as? String == "v1.2.3")

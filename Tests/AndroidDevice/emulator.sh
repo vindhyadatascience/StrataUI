@@ -43,4 +43,10 @@ LIMIT=60 adb shell settings put global hide_error_dialogs 1 || true
 # The lock screen can come up after the system says that it has started.
 locked() { LIMIT=60 adb shell 'wm dismiss-keyguard; sleep 1; dumpsys window' | grep -q mDreamingLockscreen=true; }
 for _ in $(seq 20); do locked || break; sleep 2; done
+# A new system is busy for a while after it says that it has started. Android 9's system bars then
+# stopped answering for so long that the system ended them, and the touches of that time were lost.
+busy() { LIMIT=60 adb shell cat /proc/loadavg | awk '{ exit !($1 > 4) }'; }
+settling=$SECONDS
+for _ in $(seq 36); do busy || break; sleep 5; done
+echo "it settled after $((SECONDS - settling)) s more"
 "$@"

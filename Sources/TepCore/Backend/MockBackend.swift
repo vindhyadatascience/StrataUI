@@ -141,6 +141,8 @@ public final class MockBackend: DesktopBackend {
 
     public var reportsPositions = false
     public var showsTransitionFrames = true
+    public var opensRowsOnTap = false
+    public var boxesFramedStacks = false
 
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
 

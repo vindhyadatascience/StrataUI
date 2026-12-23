@@ -6,6 +6,20 @@ public sealed record TepWinUIInsets(double Left, double Top, double Right, doubl
 
 public sealed record TepWinUIGradientStop(string ColorHex, double Location);
 
+/// <summary>A part of a text with its own style; what is null is as on the text itself.</summary>
+public sealed record TepWinUITextRun(
+    string Text,
+    double? FontSize = null,
+    string? FluentFontWeight = null,
+    bool? IsItalic = null,
+    bool IsMonospaced = false,
+    string? ForegroundHex = null,
+    string? BackgroundHex = null,
+    bool IsUnderlined = false,
+    bool IsStruckThrough = false,
+    double? Tracking = null,
+    string? Link = null);
+
 public sealed record TepWinUIWidgetNode(
     ulong Handle,
     string Kind,
@@ -143,6 +157,7 @@ public sealed record TepWinUIWidgetNode(
     string? AlertTitle = null,
     string? AlertMessage = null,
     IReadOnlyList<TepWinUIGradientStop>? GradientStops = null,
+    IReadOnlyList<TepWinUITextRun>? TextRuns = null,
     string? CanvasCommandsJson = null,
     string? ImageDataBase64 = null,
     double? ImagePointWidth = null,
@@ -334,6 +349,23 @@ public sealed class TepWinUIStore
             gradientStops = stops;
         }
 
+        IReadOnlyList<TepWinUITextRun>? textRuns = null;
+        if (el.TryGetProperty("textRuns", out var runsEl) && runsEl.ValueKind == JsonValueKind.Array && runsEl.GetArrayLength() > 0)
+        {
+            textRuns = runsEl.EnumerateArray().Select(run => new TepWinUITextRun(
+                GetString(run, "text") ?? string.Empty,
+                GetDouble(run, "fontSize"),
+                GetString(run, "fluentFontWeight"),
+                GetBool(run, "isItalic"),
+                GetBool(run, "isMonospaced") ?? false,
+                GetString(run, "foregroundHex"),
+                GetString(run, "backgroundHex"),
+                GetBool(run, "isUnderlined") ?? false,
+                GetBool(run, "isStruckThrough") ?? false,
+                GetDouble(run, "tracking"),
+                GetString(run, "link"))).ToList();
+        }
+
         string? canvasCommandsJson = null;
         if (el.TryGetProperty("canvasCommands", out var cmdsEl) && cmdsEl.ValueKind == JsonValueKind.Array)
         {
@@ -477,6 +509,7 @@ public sealed class TepWinUIStore
             AlertTitle: GetString(el, "alertTitle"),
             AlertMessage: GetString(el, "alertMessage"),
             GradientStops: gradientStops,
+            TextRuns: textRuns,
             CanvasCommandsJson: canvasCommandsJson,
             ImageDataBase64: GetString(el, "imageDataBase64"),
             ImagePointWidth: GetDouble(el, "imagePointWidth"),

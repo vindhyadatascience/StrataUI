@@ -28,7 +28,7 @@ final class FocusLocation<Value: Hashable> {
 @propertyWrapper
 @MainActor
 public struct FocusState<Value: Hashable>: StatePropertyInstallable {
-    @MainActor
+    @MainActor @propertyWrapper
     public struct Binding {
         let get: @MainActor () -> Value
         let set: @MainActor (Value) -> Void
@@ -37,6 +37,8 @@ public struct FocusState<Value: Hashable>: StatePropertyInstallable {
             get { get() }
             nonmutating set { set(newValue) }
         }
+
+        public var projectedValue: Self { self }
     }
 
     private let location: FocusLocation<Value>

@@ -60,7 +60,7 @@ public struct NearbyButton: View {
 // [end]
 
 // [guide: adapter]
-#if canImport(CoreLocation)
+#if os(iOS) || os(macOS)
 import CoreLocation
 
 public struct CoreLocationProvider: LocationProviding {
@@ -80,74 +80,6 @@ public struct CoreLocationProvider: LocationProviding {
     }
 }
 #endif
-// [end]
-
-// [guide: map]
-#if canImport(MapKit)
-import MapKit
-#endif
-
-public struct PlaceMap: View {
-    private let name: String
-    private let place: Coordinate
-
-    public init(name: String, place: Coordinate) {
-        self.name = name
-        self.place = place
-    }
-
-    public var body: some View {
-        #if canImport(MapKit)
-        Map(initialPosition: .region(MKCoordinateRegion(center: center, latitudinalMeters: 1000, longitudinalMeters: 1000))) {
-            Marker(name, coordinate: center)
-        }
-        #else
-        Link("Show \(name) on a map", destination: place.mapPage)
-        #endif
-    }
-
-    #if canImport(MapKit)
-    private var center: CLLocationCoordinate2D {
-        CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
-    }
-    #endif
-}
-
-public extension Coordinate {
-    /// A web page with this place in the middle of a map.
-    var mapPage: URL {
-        URL(string: "https://www.openstreetmap.org/?mlat=\(latitude)&mlon=\(longitude)#map=16/\(latitude)/\(longitude)")!
-    }
-}
-// [end]
-
-// [guide: tip]
-/// A tip that stays away once it is closed, in place of TipKit's `TipView`.
-public struct TipCard: View {
-    @AppStorage private var closed: Bool
-    private let title: LocalizedStringKey
-    private let message: LocalizedStringKey
-
-    public init(id: String, title: LocalizedStringKey, message: LocalizedStringKey) {
-        _closed = AppStorage(wrappedValue: false, "tip.\(id).closed")
-        self.title = title
-        self.message = message
-    }
-
-    public var body: some View {
-        if !closed {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading) {
-                    Text(title).font(.headline)
-                    Text(message).font(.subheadline)
-                }
-                Spacer()
-                Button("Close") { closed = true }
-            }
-            .padding()
-        }
-    }
-}
 // [end]
 
 // [guide: email]

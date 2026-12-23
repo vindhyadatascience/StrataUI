@@ -91,6 +91,30 @@ public struct Gauge<LabelView: View>: _BuiltinView {
     public let bounds: ClosedRange<Double>
     public let title: String
     nonisolated(unsafe) private let labelView: LabelView?
+    private var currentValueLabel: _StyleContent?
+    private var minimumValueLabel: _StyleContent?
+    private var maximumValueLabel: _StyleContent?
+
+    nonisolated public init<V: BinaryFloatingPoint, C: View>(
+        value: V, in bounds: ClosedRange<V> = 0...1, @ViewBuilder label: () -> LabelView, @ViewBuilder currentValueLabel: () -> C
+    ) {
+        self.init(value: Double(value), in: Double(bounds.lowerBound)...Double(bounds.upperBound), label: label)
+        self.currentValueLabel = _StyleContent(currentValueLabel())
+    }
+
+    nonisolated public init<V: BinaryFloatingPoint, C: View, B: View>(
+        value: V, in bounds: ClosedRange<V> = 0...1, @ViewBuilder label: () -> LabelView, @ViewBuilder currentValueLabel: () -> C,
+        @ViewBuilder minimumValueLabel: () -> B, @ViewBuilder maximumValueLabel: () -> B
+    ) {
+        self.init(value: value, in: bounds, label: label, currentValueLabel: currentValueLabel)
+        self.minimumValueLabel = _StyleContent(minimumValueLabel())
+        self.maximumValueLabel = _StyleContent(maximumValueLabel())
+    }
+
+    @_disfavoredOverload
+    nonisolated public init<V: BinaryFloatingPoint>(value: V, in bounds: ClosedRange<V> = 0...1, @ViewBuilder label: () -> LabelView) {
+        self.init(value: Double(value), in: Double(bounds.lowerBound)...Double(bounds.upperBound), label: label)
+    }
 
     nonisolated public init(
         value: Double,
@@ -114,6 +138,19 @@ public struct Gauge<LabelView: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let range = bounds.upperBound - bounds.lowerBound
+        let configuration = GaugeStyleConfiguration(
+            value: range > 0 ? min(max((value - bounds.lowerBound) / range, 0), 1) : 0, label: _StyleContent(labelView),
+            currentValueLabel: currentValueLabel, minimumValueLabel: minimumValueLabel, maximumValueLabel: maximumValueLabel)
+        if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: configuration) { return }
+        if !(labelView is EmptyView) || currentValueLabel != nil {
+            let id = node.identity.appending(.slot(91))
+            let child = reconciler.reconcile(
+                view: _LinearGauge(configuration: configuration, title: title), existing: node.childrenByIdentity[id], identity: id,
+                environment: environment, modifiers: modifiers, parent: node)
+            reconciler.releaseWidget(of: node)
+            return reconciler.replaceChildren(of: node, with: [child])
+        }
         var props = WidgetProperties()
         props.title = title
         props.doubleValue = min(max(value, bounds.lowerBound), bounds.upperBound)
@@ -284,14 +321,19 @@ public protocol TepNativeViewRepresentable: View {
     associatedtype NativeViewHandle: AnyObject
     associatedtype Coordinator = Void
 
+    /// The name that the Kotlin or C# factory of the view is registered with.
     var nativeViewTypeName: String { get }
     /// Optional serialized props (for example JSON) forwarded to out-of-process / JNI native hosts.
     var nativeViewProps: String? { get }
+    /// What the factory gets to show. It is told again when this changes.
+    var nativeViewData: [String: String] { get }
 
     func makeCoordinator() -> Coordinator
     func makeNativeView(context: TepNativeViewContext<Coordinator>) -> NativeViewHandle
     func updateNativeView(_ nativeView: NativeViewHandle, context: TepNativeViewContext<Coordinator>)
     func handleNativeEvent(_ name: String, payload: String?, context: TepNativeViewContext<Coordinator>)
+    /// The Kotlin or C# view sent this, such as what was tapped in it.
+    func nativeViewSent(_ message: String, context: TepNativeViewContext<Coordinator>)
     static func dismantleNativeView(_ nativeView: NativeViewHandle, coordinator: Coordinator)
 }
 
@@ -302,7 +344,9 @@ public extension TepNativeViewRepresentable where Coordinator == Void {
 public extension TepNativeViewRepresentable {
     var nativeViewTypeName: String { String(describing: Self.self) }
     var nativeViewProps: String? { nil }
+    var nativeViewData: [String: String] { [:] }
     func handleNativeEvent(_ name: String, payload: String?, context: TepNativeViewContext<Coordinator>) {}
+    func nativeViewSent(_ message: String, context: TepNativeViewContext<Coordinator>) {}
     static func dismantleNativeView(_ nativeView: NativeViewHandle, coordinator: Coordinator) {}
 
     var body: some View {
@@ -366,10 +410,13 @@ private struct _NativeViewHostWrapper<R: TepNativeViewRepresentable>: _BuiltinVi
         var props = WidgetProperties()
         props.nativeViewType = representable.nativeViewTypeName
         props.nativeViewProps = representable.nativeViewProps
+        let data = representable.nativeViewData
+        if !data.isEmpty { props.nativeViewData = data }
         modifiers.applying(to: &props, environment: environment)
         let handle = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .nativeHost, properties: props)
+            descriptor: WidgetDescriptor(kind: .nativeHost, properties: props),
+            textChanged: { representable.nativeViewSent($0, context: ctx) }
         )
         reconciler.backend.setNativeView(storage.nativeView, for: handle)
         let latestRepresentable = representable

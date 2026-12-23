@@ -24,6 +24,12 @@ private final class CounterModel: ObservableObject {
 
 @Suite("Combine shim")
 struct CombineShimTests {
+    @Test("Plain numbers are seconds")
+    func numbers() {
+        let stride: RunLoop.SchedulerTimeType.Stride = 2, half: DispatchQueue.SchedulerTimeType.Stride = 0.5
+        #expect(stride.timeInterval == 2 && half.timeInterval == 0.5)
+    }
+
     @Test func observableObjectAndPublisherChainsFromCombineOnlyFile() async throws {
         let model = CounterModel()
         nonisolated(unsafe) var changes = 0

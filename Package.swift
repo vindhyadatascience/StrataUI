@@ -62,12 +62,17 @@ var testDependencies: [Target.Dependency] = [
     "TepCharts",
     "TepAVKit",
     "TepPhotosUI",
+    "TepCoreLocation",
+    "TepCoreMedia",
+    "TepTipKit",
+    "TepMapKit",
     "TepSwiftData",
     "TepPreviewMacros", // Xcode 27.2 doesn't find the plugin through TepSwiftData.
     "DropInSwiftUISample",
 ]
 #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
 testDependencies.append("Combine") // the Combine shim; Apple hosts use real Combine
+testDependencies.append("os")
 #endif
 
 var packageTargets: [Target] = [
@@ -139,6 +144,14 @@ var packageTargets: [Target] = [
         dependencies: ["TepCore"],
         path: "Sources/TepPhotosUI"
     ),
+    // Coordinates and distances, and a location manager that says access was denied.
+    .target(name: "TepCoreLocation", path: "Sources/TepCoreLocation"),
+    // MapKit's views, with tiles from OpenStreetMap or another server.
+    .target(name: "TepMapKit", dependencies: ["TepCore", "TepCoreLocation"], path: "Sources/TepMapKit"),
+    // TipKit, drawn with TepCore's views.
+    .target(name: "TepTipKit", dependencies: ["TepCore", "TepPreviewMacros"], path: "Sources/TepTipKit"),
+    // `CMTime` and `CMTimeRange`.
+    .target(name: "TepCoreMedia", path: "Sources/TepCoreMedia"),
     // Platform-agnostic SwiftUI API surface, declarative-to-imperative reconciler,
     // state/observation tracking, layout solver, and headless MockBackend.
     .target(
@@ -284,10 +297,11 @@ if includeSwiftUIShim {
             path: "Sources/OSLogShim"
         )
     )
+    packageTargets.append(.target(name: "CTepAppleSubmodules", path: "Sources/CTepAppleSubmodules"))
     packageTargets.append(
         .target(
             name: "os",
-            dependencies: ["TepOSLog"],
+            dependencies: ["TepOSLog", "CTepAppleSubmodules"],
             path: "Sources/OSShim"
         )
     )
@@ -342,6 +356,34 @@ if includeSwiftUIShim {
     )
     packageTargets.append(
         .target(
+            name: "CoreLocation",
+            dependencies: ["TepCoreLocation"],
+            path: "Sources/CoreLocationShim"
+        )
+    )
+    packageTargets.append(
+        .target(
+            name: "CoreMedia",
+            dependencies: ["TepCoreMedia"],
+            path: "Sources/CoreMediaShim"
+        )
+    )
+    packageTargets.append(
+        .target(
+            name: "TipKit",
+            dependencies: ["TepTipKit"],
+            path: "Sources/TipKitShim"
+        )
+    )
+    packageTargets.append(
+        .target(
+            name: "MapKit",
+            dependencies: ["TepMapKit"],
+            path: "Sources/MapKitShim"
+        )
+    )
+    packageTargets.append(
+        .target(
             name: "SwiftData",
             dependencies: ["TepSwiftData"],
             path: "Sources/SwiftDataShim"
@@ -389,6 +431,10 @@ var packageProducts: [Product] = [
     .library(name: "TepCharts", targets: ["TepCharts"]),
     .library(name: "TepAVKit", targets: ["TepAVKit"]),
     .library(name: "TepPhotosUI", targets: ["TepPhotosUI"]),
+    .library(name: "TepCoreLocation", targets: ["TepCoreLocation"]),
+    .library(name: "TepCoreMedia", targets: ["TepCoreMedia"]),
+    .library(name: "TepMapKit", targets: ["TepMapKit"]),
+    .library(name: "TepTipKit", targets: ["TepTipKit"]),
     .library(name: "TepSwiftData", targets: ["TepSwiftData"]),
     .library(name: "TepCore", targets: ["TepCore"]),
     .library(name: "TepAdaptive", targets: ["TepAdaptive"]),
@@ -406,6 +452,7 @@ var packageProducts: [Product] = [
 let shimProducts = [
     "SwiftUI", "Combine", "UniformTypeIdentifiers", "OSLog", "os", "CoreGraphics",
     "CoreTransferable", "Accessibility", "StoreKit", "Charts", "AVKit", "PhotosUI", "SwiftData",
+    "CoreLocation", "CoreMedia", "TipKit", "MapKit",
 ]
 if !includeSwiftUIShim {
     packageTargets.append(.target(name: "TepAppleSDKStub", path: "Sources/TepAppleSDKStub"))

@@ -152,6 +152,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var nativeViewType: String?
         /// Opaque UTF-8 payload (e.g. JSON) passed from Swift to an out-of-process/JNI native host.
         public var nativeViewProps: String?
+        /// For `nativeHost`: what its factory gets to show.
+        public var nativeViewData: [String: String]?
         /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".
         /// Backends need it because all three share `.group` and an action.
         public var gestureKind: String?
@@ -302,6 +304,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var hidesColumnHeaders: Bool?
         /// Between the sections of a list or form.
         public var listSectionSpacing: Double?
+        /// The least height of a list's rows, instead of the host's own.
+        public var minListRowHeight: Double?
         /// Of a list or table: every other row has a tint.
         public var alternatesRows: Bool?
         /// Of a table.
@@ -312,6 +316,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var menuIndicatorHidden: Bool?
         /// `ScrollView(showsIndicators: false)` / `.scrollIndicators(.hidden)`: scrolls without visible scroll bars.
         public var scrollIndicatorsHidden: Bool?
+        /// The person can't scroll it, but the app still can.
+        public var scrollDisabled: Bool?
         /// `.defaultScrollAnchor(_:)`: where a scroll view starts, and stays as its content or its own
         /// size changes, until someone scrolls away from there.
         public var scrollAnchor: UnitPoint?
@@ -326,6 +332,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var searchText: String?
         public var searchPrompt: String?
         public var badgeText: String?
+        /// The raw value of a `BadgeProminence`, for a view with a badge.
+        public var badgeProminence: String?
         public var navigationTitle: String?
         public var keyboardShortcut: KeyboardShortcutDescriptor?
         public var accessibilityLabel: String?
@@ -586,6 +594,12 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the core animates `.transition`, and keeps a removed view until it has left. If not,
     /// the host does what it can with `transitionName`.
     var showsTransitionFrames: Bool { get }
+    /// Whether one tap on a row does the primary action of its menu, as on a phone. Elsewhere it
+    /// takes two clicks, as one selects the row.
+    var opensRowsOnTap: Bool { get }
+    /// Whether a stack in a frame needs a group around it that has the frame, as the host's stacks
+    /// can't place all their children together in a larger room.
+    var boxesFramedStacks: Bool { get }
 
     func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle
     func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor)
@@ -597,6 +611,8 @@ public protocol DesktopBackend: AnyObject {
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle)
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle)
+    /// What a `nativeHost` shows, where Swift makes the widgets. Called again with the same view.
+    func setNativeView(_ view: AnyObject, for handle: WidgetHandle)
     func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle)
     func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle)
@@ -637,10 +653,13 @@ public extension DesktopBackend {
     var buildsRowsLazily: Bool { false }
     var clipsToCircles: Bool { true }
     var showsTransitionFrames: Bool { false }
+    var opensRowsOnTap: Bool { false }
+    var boxesFramedStacks: Bool { false }
     func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {}
+    func setNativeView(_ view: AnyObject, for handle: WidgetHandle) {}
     func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {}
     func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {}
@@ -665,6 +684,14 @@ public enum DefaultMetricEstimator {
         if let width = descriptor.properties.frame?.width, width.isFinite { size.width = width }
         if let height = descriptor.properties.frame?.height, height.isFinite { size.height = height }
         return size
+    }
+
+    /// A title on one line, with an image before it.
+    static func estimateLabel(title: String?, hasImage: Bool, font: Font?) -> LayoutSize {
+        let fontSize = font?.pointSize ?? Font.body.pointSize
+        let text = Double((title ?? "").count) * (fontSize * 0.55)
+        let image = hasImage ? fontSize * 1.2 + (text > 0 ? 8 : 0) : 0
+        return LayoutSize(width: text + image, height: fontSize * 1.35)
     }
 
     private static func estimateContent(descriptor: WidgetDescriptor, proposal: ProposedViewSize) -> LayoutSize {

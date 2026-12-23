@@ -153,6 +153,7 @@ public sealed partial class TepWinUIRenderer
 
     // Level with the content of a tappable row: its margin and padding below.
     private static readonly TepWinUIInsets DefaultRowInsets = new(16, 4, 16, 4);
+    private static readonly TepWinUIInsets SwitchRowInsets = new(16, 0, 16, 0);
 
     private sealed record RowInset(Thickness Own, Thickness Applied);
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, RowInset> _rowInsets = new();
@@ -243,7 +244,8 @@ public sealed partial class TepWinUIRenderer
             // A wrapped row (background, badge) keeps its content leading, as rows do.
             if (ContentElementOf(childHandle, row) is FrameworkElement inner && !ReferenceEquals(inner, row) && !child.FillMaxWidth)
                 inner.HorizontalAlignment = HorizontalAlignment.Left;
-            if (row is not Button) InsetRow(row, child.ListRowInsets);
+            // A switch is 40 high with the room its template keeps around it, which is inset enough.
+            if (row is not Button) InsetRow(row, child.ListRowInsets ?? (child is { Kind: "toggle", ToggleStyle: not ("checkbox" or "button") } ? SwitchRowInsets : null));
             if (row is Button button && child.Kind is "navigationLink" or "button")
             {
                 button.HorizontalContentAlignment = HorizontalAlignment.Left;

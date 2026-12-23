@@ -15,6 +15,7 @@ struct _ShapeDrawing {
     var stroke: ColorValue?
     var lineWidth = 0.0
     var dash: [Double] = []
+    var ends: StrokeEnds?
 
     @MainActor
     func reconcile(
@@ -48,9 +49,29 @@ struct _ShapeDrawing {
             result.append(.fill(path: outline, color: fill))
         }
         if let stroke, lineWidth > 0 {
-            result.append(.stroke(path: outline, color: stroke, lineWidth: lineWidth, dash: dash))
+            result.append(.stroke(path: outline, color: stroke, lineWidth: lineWidth, dash: dash, ends: ends))
         }
         return result
+    }
+}
+
+extension CanvasDrawCommand {
+    var usesTint: Bool {
+        switch self {
+        case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _): color.isTint
+        default: false
+        }
+    }
+
+    /// Itself in the real colors.
+    func tinted(_ tint: ColorValue?) -> CanvasDrawCommand {
+        switch self {
+        case .fill(let path, let color): .fill(path: path, color: color.tinted(tint))
+        case .stroke(let path, let color, let lineWidth, let dash, let ends):
+            .stroke(path: path, color: color.tinted(tint), lineWidth: lineWidth, dash: dash, ends: ends)
+        case .drawText(let text, let at, let color, let fontSize): .drawText(text: text, at: at, color: color.tinted(tint), fontSize: fontSize)
+        default: self
+        }
     }
 }
 

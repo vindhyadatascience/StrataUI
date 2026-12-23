@@ -116,14 +116,17 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let isTextSelectable: Bool?
     public let interactiveDismissDisabled: Bool?
     public let scrollDismissesKeyboard: String?
+    public let scrollDisabled: Bool?
     public let textContentType: String?
     public let listRowBackground: WireRGBA?
+    public let listRowInsets: WireInsets?
     public let listRowIndex: Int?
     public let listRowIsSelected: Bool?
     public let navigationBarHidden: Bool?
     public let hidesBackButton: Bool?
     public let hidesColumnHeaders: Bool?
     public let listSectionSpacing: Double?
+    public let minListRowHeight: Double?
     public let alternatesRows: Bool?
     public let isBordered: Bool?
     public let hasLargeTitle: Bool?
@@ -137,6 +140,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let gestureKind: String?
     public let nativeViewType: String?
     public let nativeViewProps: String?
+    public let nativeViewData: [String: String]?
     public let spacing: Double?
     public let minLength: Double?
     public let padding: WireInsets?
@@ -196,6 +200,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityIdentifier: String?
     public let helpText: String?
     public let pointerStyle: String?
+    public let badgeProminence: String?
     public let navigationTitle: String?
     public let canGoBack: Bool?
     public let navigationDepth: Int?
@@ -345,14 +350,17 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.isTextSelectable = p.isTextSelectable
         self.interactiveDismissDisabled = p.interactiveDismissDisabled
         self.scrollDismissesKeyboard = p.scrollDismissesKeyboard?.rawValue
+        self.scrollDisabled = p.scrollDisabled
         self.textContentType = p.textContentType
         self.listRowBackground = p.listRowBackground.map(WireRGBA.init)
+        self.listRowInsets = p.listRowInsets.map(WireInsets.init)
         self.listRowIndex = p.listRowIndex
         self.listRowIsSelected = p.listRowIsSelected
         self.navigationBarHidden = p.navigationBarHidden
         self.hidesBackButton = p.hidesBackButton
         self.hidesColumnHeaders = p.hidesColumnHeaders
         self.listSectionSpacing = p.listSectionSpacing
+        self.minListRowHeight = p.minListRowHeight
         self.alternatesRows = p.alternatesRows
         self.isBordered = p.isBordered
         self.hasLargeTitle = p.hasLargeTitle
@@ -369,6 +377,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.gestureKind = p.gestureKind
         self.nativeViewType = p.nativeViewType
         self.nativeViewProps = p.nativeViewProps
+        self.nativeViewData = p.nativeViewData
         self.spacing = p.spacing
         self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
         self.padding = p.padding.map(WireInsets.init)
@@ -440,6 +449,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityIdentifier = p.accessibilityIdentifier
         self.helpText = p.helpText
         self.pointerStyle = p.pointerStyle
+        self.badgeProminence = p.badgeProminence
         self.navigationTitle = p.navigationTitle
         self.canGoBack = p.canGoBack
         self.navigationDepth = p.navigationDepth

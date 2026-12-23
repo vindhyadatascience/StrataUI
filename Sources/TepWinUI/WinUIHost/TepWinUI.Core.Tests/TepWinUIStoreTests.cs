@@ -465,4 +465,26 @@ public sealed class TepWinUIStoreTests
         Assert.Equal("copyClipboard", clipCmd!.Action);
         Assert.Equal("hello", clipCmd.ClipboardText);
     }
+
+    [Fact]
+    public void TextRuns_KeepTheirOrderAndStyles_AndAreAbsentForOneStyle()
+    {
+        var store = new TepWinUIStore();
+        store.ApplyMutationBatchJson("""
+        { "mutations": [
+          { "op": "create", "handle": 1, "widget": { "kind": "text", "text": "a bold link", "textRuns": [
+            { "text": "a " },
+            { "text": "bold ", "fluentFontWeight": "Bold", "isItalic": true, "fontSize": 20, "tracking": 1.5 },
+            { "text": "link", "link": "https://example.com", "isUnderlined": true, "backgroundHex": "#FFFFFF00" } ] } },
+          { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "plain" } }
+        ] }
+        """);
+
+        var runs = store.Nodes[1].TextRuns!;
+        Assert.Equal(new[] { "a ", "bold ", "link" }, runs.Select(r => r.Text));
+        Assert.Equal(new TepWinUITextRun("a "), runs[0]);
+        Assert.Equal(new TepWinUITextRun("bold ", 20, "Bold", true, Tracking: 1.5), runs[1]);
+        Assert.Equal(new TepWinUITextRun("link", BackgroundHex: "#FFFFFF00", IsUnderlined: true, Link: "https://example.com"), runs[2]);
+        Assert.Null(store.Nodes[2].TextRuns);
+    }
 }

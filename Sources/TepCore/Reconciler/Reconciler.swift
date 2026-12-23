@@ -31,6 +31,13 @@ public final class Reconciler {
     private var isFlushing: Bool = false
     private var lastRootHandle: WidgetHandle?
     private let observationQueue = ObservationDirtyQueue()
+    private let windowSize: WindowSize
+    /// The views that read the window's size when they were last evaluated, or before that.
+    private var windowSizeReaders: Set<UInt64> = []
+    /// The ones to evaluate again only because it changed.
+    private var resizedNodes: Set<UInt64> = []
+    private var evaluationCount: UInt64 = 0
+    private var evaluationCountAtResize: UInt64 = 0
 
     /// Root environment values inherited by the entire view tree.
     public var rootEnvironment: EnvironmentValues
@@ -41,6 +48,8 @@ public final class Reconciler {
         if !env.hasCustomSceneStorageStore {
             env.sceneStorageStore = InMemoryPreferencesStore()
         }
+        windowSize = WindowSize(env.viewportSize)
+        env.follow(windowSize)
         self.rootEnvironment = env
     }
 
@@ -118,18 +127,32 @@ public final class Reconciler {
             || rootEnvironment.verticalSizeClass != vertical
         guard sizeChanged || classChanged else { return }
 
-        rootEnvironment.viewportSize = size
+        // A host or an app can have given the root a size of its own.
+        let followsWindow = rootEnvironment.follows(windowSize)
+        windowSize.size = size
+        rootEnvironment.follow(windowSize)
         rootEnvironment.horizontalSizeClass = horizontal
         rootEnvironment.verticalSizeClass = vertical
         var frame = TepPlatformWindowBridge.shared.frame
         frame.size = size
         TepPlatformWindowBridge.shared.frame = frame
 
-        if let rootNode {
-            rootNode.environment = rootEnvironment
+        guard let rootNode else { return }
+        rootNode.environment = rootEnvironment
+        if classChanged || !followsWindow {
             rootNode.markDirty()
-            flushIfNeeded()
+        } else {
+            // A window sends a size for every step of a drag: evaluate only what reads it.
+            evaluationCountAtResize = evaluationCount
+            for id in windowSizeReaders {
+                guard let node = nodesByID[id], dirtyNodes[id] == nil else { continue }
+                resizedNodes.insert(id)
+                // Not markDirty(), which can update each one at once.
+                node.isDirty = true
+                dirtyNodes[id] = node
+            }
         }
+        flushIfNeeded()
     }
 
     /// Dynamically updates `@Environment(\.foldingFeature)` when a foldable host transitions
@@ -251,7 +274,11 @@ public final class Reconciler {
                 guard let node = dirtyNodes.removeValue(forKey: id) else { continue }
                 guard nodesByID[id] != nil else { continue } // Already unmounted
                 node.isDirty = false
+                // One around it that also reads the window's size has just evaluated it.
+                if resizedNodes.remove(id) != nil, node.lastEvaluation > evaluationCountAtResize { continue }
+                let outerWasRead = beginReadingWindowSize()
                 updating(with: transaction) { node.reevaluateSelf?() }
+                endReadingWindowSize(node, outerWasRead)
                 var ancestor = node.parent
                 while let current = ancestor {
                     if current.preferencesMayHaveChanged != nil { readers[current.nodeID] = current }
@@ -409,7 +436,11 @@ public final class Reconciler {
     func tracked<T>(_ node: ViewNode, _ read: @MainActor () -> T) -> T {
         let outer = Self.bindingReader
         Self.bindingReader = nil
-        defer { Self.bindingReader = outer }
+        let outerWasRead = beginReadingWindowSize()
+        defer {
+            Self.bindingReader = outer
+            endReadingWindowSize(node, outerWasRead)
+        }
         let nodeID = node.nodeID
         let queue = observationQueue
         let locale = node.environment.locale == Localization.locale ? nil : node.environment.locale
@@ -475,7 +506,38 @@ public final class Reconciler {
         return node
     }
 
+    /// These two go around whatever evaluates `node`. (Not a function taking a closure: that
+    /// would add to the stack for every level of the tree.)
+    private func beginReadingWindowSize() -> Bool {
+        let outer = WindowSize.wasRead
+        WindowSize.wasRead = false
+        return outer
+    }
+
+    private func endReadingWindowSize(_ node: ViewNode, _ outer: Bool) {
+        let wasRead = WindowSize.wasRead
+        if wasRead { windowSizeReaders.insert(node.nodeID) }
+        // What a probe measures decides about the view that is measuring.
+        WindowSize.wasRead = outer || (wasRead && isMeasurementProbe)
+    }
+
     private func render<V: View>(_ target: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
+        evaluationCount += 1
+        node.lastEvaluation = evaluationCount
+        let outerWasRead = beginReadingWindowSize()
+        defer { endReadingWindowSize(node, outerWasRead) }
+        if let background = environment.rowBackground, (target as? any _RowsWrapper)?._holdsRows != true {
+            let row = _RowWithBackground(
+                content: AnyView(target), background: background,
+                ownModifiers: (target as? any _RowsWrapper)?._rowModifiers() ?? ModifierContext())
+            reconcileBuiltin(row, into: node, environment: environment, modifiers: modifiers)
+            node.reevaluateSelf = { [weak self, weak node] in
+                guard let self, let node else { return }
+                self.render(target, on: node, environment: node.environment, modifiers: modifiers)
+                self.propagateChildAttachmentUpward(from: node)
+            }
+            return
+        }
         let view = animator.shown(target, on: node)
         if let builtin = view as? any _BuiltinView {
             reconcileBuiltin(builtin, into: node, environment: environment, modifiers: modifiers)
@@ -655,6 +717,7 @@ public final class Reconciler {
     ) -> WidgetHandle {
         var descriptor = descriptor
         node.environment.inheritedStyles.apply(to: &descriptor)
+        if descriptor.properties.lineLimit == 0 { descriptor.properties.lineLimit = nil }
         if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
         if descriptor.kind == .shape {
             let own = descriptor.properties
@@ -665,11 +728,13 @@ public final class Reconciler {
         if descriptor.kind == .list || descriptor.kind == .form, let spacing = node.environment.listSectionSpacing {
             descriptor.properties.listSectionSpacing = spacing
         }
+        if descriptor.kind == .list { descriptor.properties.minListRowHeight = node.environment.minListRowHeight }
         if descriptor.kind == .list || descriptor.kind == .table {
             let style = node.environment.rowStyle
             if let alternates = style.alternates { descriptor.properties.alternatesRows = alternates }
             if descriptor.kind == .table, style.isBordered { descriptor.properties.isBordered = true }
         }
+        if descriptor.properties.badgeText != nil { descriptor.properties.badgeProminence = node.environment.badgeProminence?.rawValue }
         if let style = node.environment.backgroundStyleColor {
             // `.background` as a style means the one that was set.
             func styled(_ color: ColorValue?) -> ColorValue? {
@@ -680,6 +745,13 @@ public final class Reconciler {
             }
             descriptor.properties.backgroundColor = styled(descriptor.properties.backgroundColor)
             if descriptor.kind == .shape { descriptor.properties.color = styled(descriptor.properties.color) }
+        }
+        let tint = node.environment.tintColor
+        for property in [\WidgetProperties.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor] {
+            if let color = descriptor.properties[keyPath: property], color.isTint { descriptor.properties[keyPath: property] = color.tinted(tint) }
+        }
+        if let commands = descriptor.properties.canvasCommands, commands.contains(where: \.usesTint) {
+            descriptor.properties.canvasCommands = commands.map { $0.tinted(tint) }
         }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
@@ -891,6 +963,8 @@ public final class Reconciler {
         for cleanup in cleanups {
             cleanup()
         }
+        windowSizeReaders.remove(node.nodeID)
+        resizedNodes.remove(node.nodeID)
         node.children.removeAll()
         node.presentedChildren = nil
         node.childrenByIdentity.removeAll()
@@ -963,6 +1037,7 @@ public struct ModifierContext {
         public var isMonospacedDigit: Bool?
         public var isUnderlined: Bool?
         public var isStruckThrough: Bool?
+        /// 0 is without a limit, whatever a container says.
         public var lineLimit: Int?
         public var truncationMode: Text.TruncationMode?
         public var minimumScaleFactor: Double?
@@ -1004,6 +1079,7 @@ public struct ModifierContext {
         var customToggleStyle: _CustomToggleStyle?
         public var menuIndicatorHidden: Bool?
         public var scrollIndicatorsHidden: Bool?
+        public var scrollDisabled: Bool?
         var scrollAnchor: UnitPoint??
         var scrollSnap: String??
         var blendMode: String?
@@ -1147,6 +1223,7 @@ public struct ModifierContext {
             if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
             if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
             if let scrollIndicatorsHidden { properties.scrollIndicatorsHidden = scrollIndicatorsHidden }
+            if let scrollDisabled { properties.scrollDisabled = scrollDisabled }
             if let toggleStyleName { properties.toggleStyleName = toggleStyleName }
             if let textFieldStyleName { properties.textFieldStyleName = textFieldStyleName }
             if let pickerStyleName { properties.pickerStyleName = pickerStyleName }

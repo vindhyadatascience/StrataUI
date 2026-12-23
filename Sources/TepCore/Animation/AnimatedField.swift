@@ -105,9 +105,9 @@ final class AnimatedField {
             case (.fill(let path, let old), .fill(let same, let new)):
                 guard path == same, let color = blend(old, new, progress) else { return false }
                 commands.append(.fill(path: path, color: color))
-            case (.stroke(let path, let old, let thin, _), .stroke(let same, let new, let thick, let dash)):
+            case (.stroke(let path, let old, let thin, _, _), .stroke(let same, let new, let thick, let dash, let ends)):
                 guard path == same, let color = blend(old, new, progress) else { return false }
-                commands.append(.stroke(path: path, color: color, lineWidth: max(thin + (thick - thin) * progress, 0), dash: dash))
+                commands.append(.stroke(path: path, color: color, lineWidth: max(thin + (thick - thin) * progress, 0), dash: dash, ends: ends))
             case (.fillLinearGradient(let path, let old, _, _), .fillLinearGradient(let same, let new, let start, let end)):
                 guard path == same, let stops = blend(old, new, progress) else { return false }
                 commands.append(.fillLinearGradient(path: path, stops: stops, start: start, end: end))

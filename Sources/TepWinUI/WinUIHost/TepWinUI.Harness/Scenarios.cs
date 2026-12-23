@@ -1,6 +1,9 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using TepWinUI.Host;
@@ -87,6 +90,10 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_layoutlabels_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_styledtext_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_resize_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_form_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scrollto_session();
@@ -129,6 +136,8 @@ public static class Scenarios
         ["scrollto"] = new Scenario("scrollto", tepui_demo_create_winui_scrollto_session, CheckScrollToAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
+        ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
+        ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
@@ -1511,6 +1520,7 @@ public static class Scenarios
             {
                 var area = ctx.BoundsOf(nested);
                 ctx.Expect(area.Width >= ctx.Root.XamlRoot.Size.Width - 1, $"present.nested: the alert should cover the window (was {area.Width:F0} wide)");
+                ctx.Expect(VisualTreeHelper.GetParent(nested) is Panel { Background: SolidColorBrush { Color.A: > 40 } }, "present.nested: the sheet under the alert should be dimmed");
                 ctx.Expect(VisualTreeDump.Walk(nested).OfType<Control>().Any(c => c.FocusState != FocusState.Unfocused), "present.nested: the alert should have the focus");
                 await ctx.CaptureAsync("nested");
             }
@@ -1922,6 +1932,24 @@ public static class Scenarios
 
         ctx.Expect(ctx.Find<CheckBox>(_ => true) is not null, "stateflow.checkbox-toggle: expected native CheckBox");
         ctx.Expect(ctx.Find<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>(_ => true) is not null, "stateflow.button-toggle: expected native ToggleButton");
+
+        // stateflow.toggle-label: a Toggle with its own label view keeps its switch or box beside
+        // the label, also after a change, and is read out by the label's text.
+        foreach (var state in new[] { "on", "off" })
+        {
+            var toggleSwitch = ctx.Find<ToggleSwitch>(s => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(s) == $"Switch {state}");
+            var labeledBox = ctx.Find<CheckBox>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == $"Box {state}");
+            ctx.Expect(toggleSwitch is not null && labeledBox is not null, $"stateflow.toggle-label: the switch and box should be there, named by their labels ({state})");
+            if (toggleSwitch is null || labeledBox is null) return;
+            ctx.Expect(toggleSwitch.IsOn == (state == "on") && labeledBox.IsChecked == toggleSwitch.IsOn, $"stateflow.toggle-label: both should show {state}");
+            ctx.Expect(ctx.BoundsOfText($"Switch {state}") is { } label && label.Right <= ctx.BoundsOf(toggleSwitch).Left, "stateflow.toggle-label: the label should be before the switch");
+            ctx.ExpectText($"Box {state}");
+            if (state == "on")
+            {
+                toggleSwitch.IsOn = false;
+                await Task.Delay(300);
+            }
+        }
     }
 
     /// <summary>A Form scrolls and insets its rows (TepFormDemoView, docs/conformance/containers.md).</summary>
@@ -2089,6 +2117,95 @@ public static class Scenarios
         ctx.Expect(cut.Count == 0, $"containers.layout-labels: no label should be cut short, but {string.Join(", ", cut)}");
     }
 
+    /// <summary>TepStyledTextDemoView: the parts of a text have their own styles, and a link is the view's to open.</summary>
+    private static async Task CheckStyledTextAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        await ctx.CaptureAsync("before");
+        static List<Run> Runs(TextBlock block) => block.Inlines
+            .SelectMany(i => i is Hyperlink link ? link.Inlines : (IEnumerable<Inline>)new[] { i }).OfType<Run>().ToList();
+        static string Joined(TextBlock block) => string.Concat(Runs(block).Select(r => r.Text));
+        TextBlock? Block(string start) => ctx.Find<TextBlock>(t => Joined(t).StartsWith(start) || t.Text.StartsWith(start));
+
+        var mixed = Block("Plain, ");
+        ctx.Expect(mixed is not null, "text.runs: the text with parts should be shown");
+        if (mixed is null) return;
+        Run? Part(string text) => Runs(mixed).FirstOrDefault(r => r.Text == text);
+        ctx.Expect(Part("bold")?.FontWeight.Weight == 700 && Part("Plain, ")?.FontWeight.Weight == mixed.FontWeight.Weight, "text.runs: only the bold part is bold");
+        ctx.Expect(Part("italic")?.FontStyle == Windows.UI.Text.FontStyle.Italic, "text.runs: the italic part");
+        ctx.Expect(Part("large")?.FontSize > mixed.FontSize, "text.runs: a part with its own size");
+        ctx.Expect(Part("struck")?.TextDecorations == Windows.UI.Text.TextDecorations.Strikethrough, "text.runs: the struck part");
+        ctx.Expect(Part("under")?.TextDecorations == Windows.UI.Text.TextDecorations.Underline, "text.runs: the underlined part");
+        ctx.Expect(Part("code")?.FontFamily.Source != mixed.FontFamily.Source, "text.runs: the monospaced part");
+        ctx.Expect(mixed.Text == Joined(mixed), $"text.runs: the whole text is read as one ('{mixed.Text}')");
+        var spoken = FrameworkElementAutomationPeer.CreatePeerForElement(mixed).GetName();
+        ctx.Expect(spoken == Joined(mixed), $"text.runs: a screen reader is given the whole text ('{spoken}')");
+        ctx.Expect(mixed.ActualHeight > mixed.FontSize * 2.5, $"text.runs: a text with parts wraps ({mixed.ActualHeight:F0} high)");
+
+        // text.link: the press goes to the view's openURL, not straight to the browser.
+        var linked = Block("Read ");
+        var link = linked?.Inlines.OfType<Hyperlink>().FirstOrDefault();
+        ctx.Expect(link is { NavigateUri: null }, "text.link: the link is a link the view opens");
+        if (linked is null || link is null) return;
+        ctx.Expect(Joined(linked) == "Read the guide first.", $"text.link: Markdown's marks aren't shown ('{Joined(linked)}')");
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(linked).GetChildren()?
+            .FirstOrDefault(p => p.GetPattern(PatternInterface.Invoke) is IInvokeProvider);
+        ctx.Expect(peer is not null, "text.link: assistive technology can reach the link");
+        (peer?.GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
+        await Task.Delay(300);
+        ctx.Expect(ctx.TextBlockWith("Opened https://example.com/guide") is not null, "text.link: a press should reach openURL");
+        ctx.Expect(linked.Inlines.Contains(link), "text.link: the link stays the same one when the view updates");
+
+        // The same words, in one style and back.
+        ctx.Expect(Runs(Block("Same words")!).Count == 2, "text.runs: two parts at first");
+        await ctx.InvokeButtonAsync("Switch");
+        await Task.Delay(200);
+        var same = Block("Same words")!;
+        ctx.Expect(same.Text == "Same words" && Runs(same).All(r => r.FontWeight.Weight == same.FontWeight.Weight), $"text.runs: the style goes when its part does ('{same.Text}')");
+        await ctx.InvokeButtonAsync("Switch");
+        await Task.Delay(200);
+        same = Block("Same words")!;
+        ctx.Expect(Runs(same).Count == 2 && Runs(same)[1].FontWeight.Weight == 700, "text.runs: and comes back with it");
+    }
+
+    /// <summary>TepResizeDemoView: a quick view follows a drag, a slow one waits for it to rest, and both end at the right size.</summary>
+    private static async Task CheckResizeAsync(HarnessContext ctx)
+    {
+        await Task.Delay(400);
+        var root = (FrameworkElement)ctx.Window.Content;
+        (int Width, int Count) Reader()
+        {
+            var words = ctx.Find<TextBlock>(t => t.Text.StartsWith("Reader "))!.Text.Split(' ');
+            return (int.Parse(words[1]), int.Parse(words[3]));
+        }
+        async Task<int> DragAsync()
+        {
+            var before = Reader().Count;
+            var size = ctx.Window.AppWindow.Size;
+            for (var step = 1; step <= 20; step++)
+            {
+                ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(size.Width - 10 * step, size.Height));
+                await Task.Delay(16);
+            }
+            var during = Reader().Count - before;
+            await Task.Delay(800);
+            var expected = (int)Math.Round(root.ActualWidth);
+            ctx.Expect(ctx.Find<TextBlock>(t => t.Text.StartsWith("Window ")) is { } window && Math.Abs(int.Parse(window.Text.Split(' ')[1]) - expected) <= 1,
+                $"resize: the app should have the window's last width, {expected}");
+            ctx.Expect(Math.Abs(Reader().Width - expected) <= 1, $"resize: the reader should have its last width, {expected}, not {Reader().Width}");
+            return during;
+        }
+        // Making the window took the app long, so the first drag waits for a rest whatever is in it.
+        await DragAsync();
+        var quick = await DragAsync();
+        ctx.Expect(quick >= 5, $"resize.quick: a quick view should follow the drag, not change {quick} times");
+        await ctx.InvokeButtonAsync("Slow");
+        await Task.Delay(300);
+        await DragAsync(); // the host finds out how long the view takes
+        var slow = await DragAsync();
+        ctx.Expect(slow <= 2, $"resize.slow: a slow view should wait for the drag to rest, not hold it up {slow} times");
+    }
+
     private static async Task CheckChangesAsync(HarnessContext ctx)
     {
         // modifiers.reset: a view goes back to how it was when its modifiers stop setting a value.
@@ -2244,6 +2361,14 @@ public static class Scenarios
         foreach (var text in new[] { "Short section", "Button row", "Plain row", "Short row 0" })
             ctx.Expect(Math.Abs(LeftOf(text) - 16) <= 1, $"longlists.insets: '{text}' should start 16 in, got {LeftOf(text):0.0}");
         ctx.Expect(Math.Abs(LeftOf("Inset row") - 40) <= 1, $"longlists.insets: .listRowInsets(leading: 40) gave {LeftOf("Inset row"):0.0}");
+        // longlists.switch-row: a switch row is about as high as a tappable one, not a switch in a row's own room.
+        if (ctx.Find<ToggleSwitch>(_ => true) is { } listSwitch && VisualTreeHelper.GetParent(listSwitch) is FrameworkElement switchRow)
+        {
+            var taken = switchRow.ActualHeight + switchRow.Margin.Top + switchRow.Margin.Bottom;
+            ctx.Expect(taken <= 42, $"longlists.switch-row: a switch row should take 40, took {taken:0}");
+            ctx.Expect(Math.Abs(LeftOf("Switch in a list") - 16) <= 1, $"longlists.switch-row: its label should start 16 in, got {LeftOf("Switch in a list"):0.0}");
+        }
+        else ctx.Expect(false, "longlists.switch-row: no switch in the list");
         ctx.Expect(ctx.BoundsOfText("End") is { } end && Math.Abs(ctx.BoundsOf(shortList!).Right - end.Right - 16) <= 1,
             "longlists.insets: a row's trailing content should end 16 from the edge");
 

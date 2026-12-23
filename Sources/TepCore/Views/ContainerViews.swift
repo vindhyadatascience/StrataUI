@@ -28,6 +28,7 @@ public struct VStack<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.boxesFrame(of: self, on: node, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.horizontalAlignment = alignment
         props.spacing = spacing ?? 8
@@ -79,6 +80,7 @@ public struct HStack<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.boxesFrame(of: self, on: node, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.verticalAlignment = alignment
         props.spacing = spacing ?? 8
@@ -137,6 +139,7 @@ public struct ZStack<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.boxesFrame(of: self, on: node, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.alignment = alignment
         props.stackSizedBy = sizedBy
@@ -482,6 +485,18 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             }
         }
 
+        rowEnvironment.selectionMenu = nil
+        rowEnvironment.rowMenu = nil
+        if let menu = environment.selectionMenu {
+            let isEditing = environment.editMode?.wrappedValue.isEditing == true
+            let selection: Set<AnyHashable> = switch selectionMode {
+            case .none: []
+            case .single(let binding): Set(binding.wrappedValue.map { [AnyHashable($0)] } ?? [])
+            case .multiple(let binding): Set(binding.wrappedValue.map { AnyHashable($0) })
+            }
+            rowEnvironment.rowMenu = { menu.row($0, selection: selection, isEditing: isEditing) }
+        }
+
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .list, properties: props),
@@ -660,13 +675,15 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         )
         node.laysOutRowsLazily = node.parent?.nearestWidgetNode?.laysOutRowsLazily == true
         var attached: [ViewNode] = []
+        var edgeEnvironment = environment
+        edgeEnvironment.rowBackground = nil // headers and footers aren't rows
         if let headerView {
             let headerID = node.identity.appending(.slot(1))
             let headerNode = reconciler.reconcile(
                 view: headerView,
                 existing: node.childrenByIdentity[headerID],
                 identity: headerID,
-                environment: environment,
+                environment: edgeEnvironment,
                 modifiers: ModifierContext(),
                 parent: node
             )
@@ -692,7 +709,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
                 view: node.isInListOrForm ? AnyView(footerView.font(.footnote).foregroundStyle(.secondary)) : AnyView(footerView),
                 existing: node.childrenByIdentity[footerID],
                 identity: footerID,
-                environment: environment,
+                environment: edgeEnvironment,
                 modifiers: ModifierContext(),
                 parent: node
             )
@@ -730,5 +747,23 @@ public struct Group<Content: View>: _BuiltinView {
             parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+extension Reconciler {
+    /// Gives `node` a group with the frame, and what is drawn around it, with `stack` in it.
+    fileprivate func boxesFrame(of stack: some View, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
+        guard backend.boxesFramedStacks, modifiers.frame != nil else { return false }
+        let (box, rest) = modifiers.splitForBox()
+        var props = WidgetProperties()
+        box.applying(to: &props, environment: environment)
+        props.font = nil
+        props.foregroundColor = nil
+        _ = upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+        let identity = node.identity.appending(.slot(0))
+        let child = reconcile(
+            view: stack, existing: node.childrenByIdentity[identity], identity: identity, environment: environment, modifiers: rest, parent: node)
+        attachChildren([child], to: node)
+        return true
     }
 }

@@ -135,6 +135,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
     public let gradientStart: UnitPoint?
     public let gradientEnd: UnitPoint?
     var dash: [Double] = []
+    var ends: StrokeEnds?
 
     public init(
         shape: S,
@@ -166,6 +167,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             gradientEnd: linear?.endPoint
         )
         view.dash = dash
+        view.ends = ends
         return view
     }
 
@@ -179,7 +181,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             _ShapeDrawing(
                 path: { shape.path(in: $0) }, fill: fillColor, stops: gradientStops ?? [],
                 start: gradientStart ?? .top, end: gradientEnd ?? .bottom,
-                stroke: strokeColor, lineWidth: lineWidth, dash: dash
+                stroke: strokeColor, lineWidth: lineWidth, dash: dash, ends: ends
             )
             .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
@@ -192,7 +194,7 @@ public struct StrokedShapeView<S: Shape>: _BuiltinView, Animatable {
             if let fillColor {
                 commands.append(.fill(path: path.elements, color: fillColor))
             }
-            commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: lineWidth, dash: []))
+            commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: lineWidth, dash: dash, ends: ends))
             props.canvasCommands = commands
             modifiers.applying(to: &props, environment: environment)
             _ = reconciler.upsertWidget(
@@ -238,7 +240,8 @@ public extension Shape {
         var view = StrokedShapeView(
             shape: self, strokeColor: content.resolvedColorValue ?? .primary, lineWidth: Double(style.lineWidth)
         )
-        view.dash = style.dash.map { Double($0) }
+        view.dash = style.dash
+        view.ends = StrokeEnds(style)
         return view
     }
 

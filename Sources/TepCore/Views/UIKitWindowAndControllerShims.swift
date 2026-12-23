@@ -326,7 +326,10 @@ open class UIWindow: UIView {
     }
 
     public override var frame: CGRect {
-        get { TepPlatformWindowBridge.shared.frame }
+        get {
+            WindowSize.wasRead = true
+            return TepPlatformWindowBridge.shared.frame
+        }
         set {
             super.frame = newValue
             TepPlatformWindowBridge.shared.frame = newValue

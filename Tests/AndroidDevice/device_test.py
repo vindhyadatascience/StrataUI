@@ -280,6 +280,10 @@ def run():
     expect("settings outlive a forced stop", r"saved \d 2 2 2 2")
 
     shell(f"am force-stop {PACKAGE}")
+    follow("tepuitest://screen/tips")
+    expect("a closed tip stays away after a forced stop", "tips closed none")
+
+    shell(f"am force-stop {PACKAGE}")
     follow("tepuitest://cold")
     expect("a link starts the app", "links tepuitest://cold")
     # Android recreates the activity for a new language, which isn't in its configChanges.
@@ -309,7 +313,12 @@ def screens():
     shell("input text abc")
     shell("input keyevent ENTER")
     expect("a secure field takes text, and Return submits it", "values Pear Week 1 3 yes")
-    check("a secure field hides what it has", any(node.get("password") == "true" for node in nodes()))
+    hidden = []
+    for _ in range(10):  # A reading is empty while the screen still changes.
+        hidden = [node for node in nodes() if node.get("password") == "true"]
+        if hidden:
+            break
+    check("a secure field hides what it has", hidden)
     if "mInputShown=true" in shell("dumpsys input_method"):
         back()
     tap("Notes")
@@ -342,6 +351,16 @@ def screens():
     expect("@EnvironmentObject updates the views", "environment 1")
     tap("Remove part")
     expect("onDisappear runs", "log appeared disappeared")
+
+    show("rowMenus", "chosen none")
+    tap("pick Ben")
+    expect("a row with a menu is selected by a tap", "chosen Ben")
+    touch(find("pick Ada"), hold=900)
+    tap("Remove")
+    expect("a selection menu is about the row it was opened on", "did remove Ada")
+    check("holding a row doesn't select it", find("chosen Ben") is not None)
+    tap("open Di")
+    expect("a tap does the primary action", "did open Di")
 
     show("lists", "rows Ada,Ben,Cy")
     expect("a badge is shown", "7")
@@ -540,6 +559,7 @@ def screens():
     expect("a representation is read instead of a view", "three of five stars")
     check("and the view isn't", find("stars", seconds=1) is None)
     shell("input swipe 500 1500 500 700 600")
+    expect("onScrollPhaseChange tells when scrolling starts and ends", "phase idle after [2468]")
     _, top, _, bottom = bounds(find("tile 1"))
     end = bounds(find("tile 2"))[2]
     shell(f"input swipe {end} {(top + bottom) // 2} {end * 2 // 5} {(top + bottom) // 2} 900")
@@ -581,6 +601,55 @@ def screens():
     cells, lines = ([picture.color(f"{what} {row}", 1.2, 0.5) for row in range(4)] for what in ("cell", "line"))
     check("every other row of a table has a tint", cells[0] == cells[2] != cells[1] == cells[3], cells)
     check("every other row of a list has a tint", lines[0] == lines[2] != lines[1] == lines[3], lines)
+
+    lefts = [picture.places.get(text, [0])[0] for text in ("at the edge", "line 0", "far in")]
+    check("listRowInsets replaces the list's own", lefts[0] == 0 < lefts[1] < lefts[2], lefts)
+
+    for text in ("backed 0", "backed 1"):
+        left, top, right, bottom = picture.places.get(text, [0, 0, 0, 0])
+        picture.places[f"row of {text}"] = [0, top, picture.width, bottom]
+        picture.shows("a view is behind each row, from edge to edge", f"row of {text}", (0.01, 0.5, "red"), (0.99, 0.5, "blue"))
+
+    show("backgrounds", "in front")
+    picture = Picture({node.get("text"): bounds(node) for node in nodes()})
+    left, top, right, bottom = picture.places.get("in front", [0, 0, 0, 0])
+    picture.places["line of in front"] = [0, top, picture.width, bottom]
+    picture.shows("containerBackground is behind the whole page", "line of in front", (0.01, 0.5, "blue"), (0.99, 0.5, "blue"))
+    for badge, is_loud in (("41", True), ("42", False)):
+        left, top, right, bottom = picture.places.get(badge, [0, 0, 0, 0])
+        picture.places["beside " + badge] = [left - 5, top, left, bottom]
+        red, green, blue = picture.color("beside " + badge, 0, 0.5)
+        check("badgeProminence chooses between a red badge and plain text", (red - green > 80) == is_loud and left > 0, (red, green, blue))
+
+    show("tips", "tips open none")
+    check("a tip waits for its rule", find("Hold to sort", seconds=1) is None)
+    tap("Get ready")
+    expect("a tip shows when its rule is met", "Then drag")
+    tap("Close")
+    expect("a popover tip opens by itself", "There is more")
+    tap("Learn")  # The page can be read again once the popover is gone.
+    expect("a tip closes, and the action of another is told", "tips closed learn")
+
+    show("map", "map none still start")
+    find("Falls")
+    time.sleep(1)  # The tiles come after the marker.
+    left, top, right, bottom = bounds(find("Falls", seconds=20))
+    dp = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    middle = (left + right) / 2
+    # The balloon is 30 dp wide and ends just above the title.
+    picture = Picture({"marker": [middle - 100 * dp, top - 40 * dp, middle + 100 * dp, top]})
+    picture.shows("a map shows its tiles and a marker", "marker", (0.45, 0.35, "blue"), (0.5, 0.45, "white"), (0.2, 0.5, "cyan"), (0.8, 0.5, "cyan"))
+    # The map is 300 dp wide and high, and its tiles are larger.
+    whole = Picture({"map": [middle - 150 * dp, top - 150 * dp, middle + 150 * dp, top + 150 * dp]})
+    whole.shows("map tiles larger than the map meet", "map", *[
+        (x, y, "cyan") for step in range(1, 24) for x, y in ((0.03, step / 25), (step / 25, 0.03), (0.97, step / 25 * 0.9), (step / 25, 0.8))])
+    shell(f"input tap {int(middle)} {int(top - 22 * dp)}")
+    expect("a marker can be chosen", "map falls still start")
+    shell(f"input swipe {int(middle + 80 * dp)} {int(top + 60 * dp)} {int(middle - 80 * dp)} {int(top + 60 * dp)} 400")
+    expect("dragging moves the map", "map falls moved east")
+    credit = find("© Test maps", seconds=5)
+    check("the credit of the map's makers is on it", credit is not None)
+    check("a link is as large as its label", credit is not None and bounds(credit)[3] - bounds(credit)[1] < 30 * dp)
 
     show("files", "folder none")
     if int(shell("getprop ro.build.version.sdk")) >= 30:
@@ -694,6 +763,38 @@ def screens():
     touch(pulse)
     colors = {Picture(places).at("pulses", 0.5, 0.5) for _ in range(12)}
     check("repeatForever goes back and forth", colors == {"red", "white"}, colors)
+
+    show("locked", "Unlock")
+    def places_after_a_swipe():
+        for text in ("line 2", "row 2"):
+            left, top, right, bottom = bounds(find(text))
+            x, y = (left + right) // 2, (top + bottom) // 2
+            shell(f"input swipe {x} {y} {x} {y - (bottom - top)} 500")
+        time.sleep(1)
+        return [bounds(find(text, seconds=2))[1] for text in ("line 2", "row 2")]
+    before = [bounds(find(text))[1] for text in ("line 2", "row 2")]
+    after = places_after_a_swipe()
+    check("scrollDisabled keeps a scroll view and a list still", before == after and 0 not in before, (before, after))
+    tap("Unlock")
+    after = places_after_a_swipe()
+    check("they scroll again without it", all(new < old for new, old in zip(after, before)), (before, after))
+    check("a LabeledContentStyle draws the content", find("styled") is not None)
+    tap("Break")
+    expect("alert(item:) shows the alert of its item", "Broken disk")
+    tap("OK")
+
+    show("ownStyles", "in the card")
+    above, below = bounds(find("above it")), bounds(find("typed ?"))
+    check("safeAreaInset puts a bar at the top", 0 < above[1] < below[1], (above, below))
+    check("a group box style draws the box", find("Carded") is not None)
+    tap("Fold")
+    expect("a disclosure group style opens the group", "unfolded")
+    lines = Picture({cap: bounds(find(f"line {cap}")) for cap in ("butt", "round", "square")})
+    ends = {cap: [lines.at(cap, 16 / 60, y) for y in (0.5, 0.25)] for cap in lines.places}
+    check("lines end as their style says", ends == {"butt": ["white", "white"], "round": ["red", "white"], "square": ["red", "red"]}, ends)
+    check("round gauges show their values", find("41") is not None and find("71") is not None)
+    ends = [bounds(find(text)) for text in ("0", "9")]
+    check("a gauge leaves room for the labels of its ends", ends[1][2] - ends[1][0] > 10 and ends[0][2] < ends[1][0], ends)
 
     show("layout", "first")
     (_, y1, _, _), (_, y2, _, _) = bounds(find("first")), bounds(find("second"))

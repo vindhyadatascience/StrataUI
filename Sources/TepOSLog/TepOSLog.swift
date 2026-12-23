@@ -301,6 +301,18 @@ nonisolated public func os_log(
     Logger(log).log(level: type, OSLogMessage(stringLiteral: rendered))
 }
 
+/// `os_log("Loaded %d items", log: log, type: .info, count)`, with C's format specifiers.
+@_disfavoredOverload
+nonisolated public func os_log(
+    _ message: String,
+    log: OSLog = .default,
+    type: OSLogType = .default,
+    _ arguments: any CVarArg...
+) {
+    let rendered = arguments.isEmpty ? message : _formatOSLogMessage(message, args: arguments)
+    Logger(log).log(level: type, OSLogMessage(stringLiteral: rendered))
+}
+
 /// Safe pure-Swift formatter for Apple `os_log` format strings (`%{public}@`, `%{private}d`, `%@`, `%d`, etc.).
 nonisolated private func _formatOSLogMessage(_ format: String, args: [CVarArg]) -> String {
     var result = ""

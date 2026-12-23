@@ -191,6 +191,10 @@ public struct EnvironmentValues {
     public var openWindow: OpenWindowAction = OpenWindowAction()
     public var openURL: OpenURLAction = OpenURLAction()
     var navigationCoordinator: NavigationCoordinator? = nil
+    /// The size of the window this is in, and the sides that a container has set for its content.
+    var windowSize: WindowSize? = nil
+    var ownViewportWidth: CGFloat? = nil
+    var ownViewportHeight: CGFloat? = nil
     /// The leading column of a `NavigationSplitView` this is in, for its links.
     var leadingColumn: _LeadingColumn? = nil
     /// The same for its `List`, but not for lists in that list's rows.
@@ -208,6 +212,9 @@ public struct EnvironmentValues {
     var sectionRowIndex: (@MainActor (AnyHashable) -> Int?)? = nil
     /// Whether a value is the current selection of the enclosing `List(selection:)`.
     var listIsSelected: (@MainActor (AnyHashable) -> Bool)? = nil
+    /// Set by `.contextMenu(forSelectionType:)` for the list in it, and by that list for its rows.
+    var selectionMenu: _SelectionMenu? = nil
+    var rowMenu: (@MainActor (AnyHashable) -> _RowMenu?)? = nil
     /// Styles a container passes to the controls and text inside it.
     var inheritedStyles = _InheritedStyles()
     /// The window this is in, if the host has windows.

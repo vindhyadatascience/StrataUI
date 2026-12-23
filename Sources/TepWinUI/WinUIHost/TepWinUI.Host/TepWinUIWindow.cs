@@ -74,7 +74,8 @@ public sealed partial class TepWinUIWindow : Window
         RootHost.ActualThemeChanged += (sender, _) => Renderer.ApplyTheme(sender.ActualTheme);
         RootHost.Loaded += (_, _) => Renderer.ApplyTheme(RootHost.ActualTheme);
         // Report live window dimensions into Swift (@Environment(\.viewportSize) & size classes).
-        RootHost.SizeChanged += (_, e) => _nativeBridge?.SetViewportSize(e.NewSize.Width, e.NewSize.Height);
+        RootHost.SizeChanged += (_, e) => Renderer.QueueWindowSize(
+            DispatcherQueue, e.NewSize, size => _nativeBridge?.SetViewportSize(size.Width, size.Height));
         RootHost.Loaded += (_, _) =>
         {
             if (RootHost.ActualWidth > 0 && RootHost.ActualHeight > 0)

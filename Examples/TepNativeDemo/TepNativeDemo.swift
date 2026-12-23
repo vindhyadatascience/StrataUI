@@ -2309,6 +2309,9 @@ public struct TepStateFlowDemoView: View {
                     Toggle("Chip Style", isOn: $chipOn)
                         .toggleStyle(.button)
                 }
+                Toggle(isOn: $checkboxOn) { Text("Switch \(checkboxOn ? "on" : "off")").font(.caption) }
+                Toggle(isOn: $checkboxOn) { Text("Box \(checkboxOn ? "on" : "off")").font(.caption) }
+                    .toggleStyle(.checkbox)
             }
             .padding(16)
             .focusedValue(\.conformanceFocusedTitle, "ActiveDoc")
@@ -2400,6 +2403,76 @@ public struct TepLayoutLabelsDemoView: View {
 public func tepui_demo_create_winui_layoutlabels_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession { TepLayoutLabelsDemoView() }
+    } ?? 0
+}
+
+/// Texts whose parts have their own styles, and a link (`text.runs`, `text.link`).
+public struct TepStyledTextDemoView: View {
+    @State private var opened = "nothing"
+    @State private var isPlain = false
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            (Text("Plain, ") + Text("bold").bold() + Text(", ") + Text("italic").italic() + Text(", ")
+                + Text("large").font(.title) + Text(", ") + Text("struck").strikethrough() + Text(", ")
+                + Text("under").underline() + Text(", ") + Text("code").monospaced() + Text(" and ")
+                + Text("red").foregroundColor(.red) + Text(" in one text, long enough to wrap."))
+                .frame(width: 260, alignment: .leading)
+            Text("Read [the guide](https://example.com/guide) **first**.")
+            Text("Opened \(opened)")
+            isPlain ? Text("Same words") : Text("Same ") + Text("words").bold()
+            Button("Switch") { isPlain.toggle() }
+        }
+        .padding(16)
+        .environment(\.openURL, OpenURLAction { url in
+            opened = url.absoluteString
+            return .handled
+        })
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_styledtext_session")
+public func tepui_demo_create_winui_styledtext_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepStyledTextDemoView() }
+    } ?? 0
+}
+
+/// Views that follow the size of their window, quickly or slowly (`resize.quick`, `resize.slow`).
+public struct TepResizeDemoView: View {
+    @Environment(\.viewportSize) private var window
+    @State private var isSlow = false
+    @State private var evaluations = Evaluations()
+
+    @MainActor
+    private final class Evaluations {
+        var count = 0
+        func add(slowly: Bool) -> Int {
+            if slowly { Thread.sleep(forTimeInterval: 0.08) }
+            count += 1
+            return count
+        }
+    }
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: "Window \(Int(window.width))")
+            Button("Slow") { isSlow = true }
+            GeometryReader { geometry in
+                Text(verbatim: "Reader \(Int(geometry.size.width)) count \(evaluations.add(slowly: isSlow))")
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_resize_session")
+public func tepui_demo_create_winui_resize_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepResizeDemoView() }
     } ?? 0
 }
 
@@ -2582,6 +2655,7 @@ public struct TepContainersDemoView: View {
 public struct TepLongListsDemoView: View {
     @State private var opened = "none"
     @State private var filtered = false
+    @State private var switched = true
 
     public init() {}
 
@@ -2623,6 +2697,7 @@ public struct TepLongListsDemoView: View {
                             Spacer()
                             Text("End")
                         }
+                        Toggle("Switch in a list", isOn: $switched)
                         Text("Inset row").listRowInsets(EdgeInsets(top: 0, leading: 40, bottom: 0, trailing: 0))
                     }
                     Section {

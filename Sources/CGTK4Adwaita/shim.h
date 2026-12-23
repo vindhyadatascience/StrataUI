@@ -784,7 +784,104 @@ static inline void tepui_box_clear_and_append(GtkWidget *box, GtkWidget *const *
     }
 }
 
+// GTK's boxes can't have negative spacing, so a stack whose views overlap has a layout of its own.
+// (Its orientation is kept apart, as a box asks its box layout for it.)
+static inline GtkOrientation tepui_overlap_axis(GtkWidget *w) {
+    return (GtkOrientation)GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-overlap-axis"));
+}
+
+/// The lengths of the visible children in `room`, or the ones they want if it is negative. To be freed.
+static inline GtkRequestedSize *tepui_overlap_lengths(GtkWidget *w, int across, int room, int *count, int *least, int *wanted) {
+    GtkOrientation axis = tepui_overlap_axis(w);
+    int spacing = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-overlap"));
+    int n = 0, expanding = 0;
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) if (gtk_widget_should_layout(c)) n++;
+    GtkRequestedSize *sizes = g_new0(GtkRequestedSize, n + 1);
+    int between = n > 1 ? spacing * (n - 1) : 0, i = 0;
+    *least = between;
+    *wanted = between;
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c)) {
+        if (!gtk_widget_should_layout(c)) continue;
+        gtk_widget_measure(c, axis, across, &sizes[i].minimum_size, &sizes[i].natural_size, NULL, NULL);
+        sizes[i].data = c;
+        *least += sizes[i].minimum_size;
+        *wanted += sizes[i].natural_size;
+        if (gtk_widget_compute_expand(c, axis)) expanding++;
+        i++;
+    }
+    int spare = room < 0 ? *wanted - *least : MAX(room - *least, 0);
+    spare = gtk_distribute_natural_allocation(spare, (guint)n, sizes);
+    for (i = 0; i < n && room >= 0 && expanding > 0; i++) {
+        if (!gtk_widget_compute_expand(GTK_WIDGET(sizes[i].data), axis)) continue;
+        int share = spare / expanding--;
+        sizes[i].minimum_size += share;
+        spare -= share;
+    }
+    *least = MAX(*least, 0);
+    *wanted = MAX(*wanted, *least);
+    *count = n;
+    return sizes;
+}
+
+static inline GtkSizeRequestMode tepui_overlap_mode(GtkWidget *w) {
+    (void)w;
+    return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+}
+
+static inline void tepui_overlap_measure(
+    GtkWidget *w, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline
+) {
+    GtkOrientation axis = tepui_overlap_axis(w);
+    int n = 0;
+    if (minimum_baseline) *minimum_baseline = -1;
+    if (natural_baseline) *natural_baseline = -1;
+    if (orientation == axis) {
+        g_free(tepui_overlap_lengths(w, for_size, -1, &n, minimum, natural));
+        return;
+    }
+    int least = 0, wanted = 0;
+    GtkRequestedSize *sizes = tepui_overlap_lengths(w, -1, for_size, &n, &least, &wanted);
+    *minimum = 0;
+    *natural = 0;
+    for (int i = 0; i < n; i++) {
+        int low = 0, high = 0;
+        gtk_widget_measure(GTK_WIDGET(sizes[i].data), orientation, for_size < 0 ? -1 : sizes[i].minimum_size, &low, &high, NULL, NULL);
+        *minimum = MAX(*minimum, low);
+        *natural = MAX(*natural, high);
+    }
+    g_free(sizes);
+}
+
+static inline void tepui_overlap_allocate(GtkWidget *w, int width, int height, int baseline) {
+    (void)baseline;
+    gboolean across = tepui_overlap_axis(w) == GTK_ORIENTATION_HORIZONTAL;
+    gboolean mirrored = across && gtk_widget_get_direction(w) == GTK_TEXT_DIR_RTL;
+    int spacing = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "tepui-overlap"));
+    int n = 0, least = 0, wanted = 0, place = 0;
+    GtkRequestedSize *sizes = tepui_overlap_lengths(w, across ? height : width, across ? width : height, &n, &least, &wanted);
+    for (int i = 0; i < n; i++) {
+        int length = sizes[i].minimum_size;
+        GtkAllocation frame = across ? (GtkAllocation){ mirrored ? width - place - length : place, 0, length, height } : (GtkAllocation){ 0, place, width, length };
+        gtk_widget_size_allocate(GTK_WIDGET(sizes[i].data), &frame, -1);
+        place += length + spacing;
+    }
+    g_free(sizes);
+}
+
 static inline void tepui_box_set_spacing(GtkWidget *box, int spacing) {
+    if (!box || !GTK_IS_BOX(box)) return;
+    gboolean overlaps = g_object_get_data(G_OBJECT(box), "tepui-overlap") != NULL;
+    g_object_set_data(G_OBJECT(box), "tepui-overlap", spacing < 0 ? GINT_TO_POINTER(spacing) : NULL);
+    if (spacing < 0) {
+        if (overlaps) {
+            gtk_widget_queue_resize(box);
+            return;
+        }
+        g_object_set_data(G_OBJECT(box), "tepui-overlap-axis", GINT_TO_POINTER(gtk_orientable_get_orientation(GTK_ORIENTABLE(box))));
+        gtk_widget_set_layout_manager(box, gtk_custom_layout_new(tepui_overlap_mode, tepui_overlap_measure, tepui_overlap_allocate));
+        return;
+    }
+    if (overlaps) gtk_widget_set_layout_manager(box, gtk_box_layout_new(tepui_overlap_axis(box)));
     gtk_box_set_spacing(GTK_BOX(box), spacing);
 }
 
@@ -796,6 +893,7 @@ static inline void tepui_box_set_orientation(GtkWidget *box, gboolean horizontal
 }
 
 static inline gboolean tepui_box_is_horizontal(GtkWidget *box) {
+    if (g_object_get_data(G_OBJECT(box), "tepui-overlap")) return tepui_overlap_axis(box) == GTK_ORIENTATION_HORIZONTAL;
     return gtk_orientable_get_orientation(GTK_ORIENTABLE(box)) == GTK_ORIENTATION_HORIZONTAL ? TRUE : FALSE;
 }
 
@@ -2865,7 +2963,7 @@ static inline void tepui_on_context_menu_pressed(
     (void)gesture;
     (void)n_press;
     GtkWidget *pop = (GtkWidget *)user_data;
-    if (!pop) return;
+    if (!pop || !gtk_popover_get_child(GTK_POPOVER(pop))) return;
     GdkRectangle rect = { (int)x, (int)y, 1, 1 };
     gtk_popover_set_pointing_to(GTK_POPOVER(pop), &rect);
     tepui_popover_popup(pop);
@@ -6578,6 +6676,14 @@ static inline void tepui_cairo_draw_pango_text(
     g_object_unref(layout);
 }
 
+/// The numbers of the ends and corners are cairo's own.
+static inline void tepui_cairo_set_line_ends(cairo_t *cr, int cap, int join, double miter_limit) {
+    if (!cr) return;
+    cairo_set_line_cap(cr, (cairo_line_cap_t)cap);
+    cairo_set_line_join(cr, (cairo_line_join_t)join);
+    cairo_set_miter_limit(cr, miter_limit);
+}
+
 static inline void tepui_cairo_set_dash(cairo_t *cr, const double *dashes, int count, double offset) {
     if (!cr) return;
     if (dashes && count > 0) {
@@ -6788,6 +6894,96 @@ static inline void tepui_widget_set_layout_position(GtkWidget *w, int x, int y) 
     gtk_widget_set_margin_start(w, x > 0 ? x : 0);
     gtk_widget_set_margin_top(w, y > 0 ? y : 0);
     gtk_widget_set_overflow(w, GTK_OVERFLOW_VISIBLE);
+}
+
+static inline GtkWidget *tepui_find_scrolled_window(GtkWidget *w) {
+    if (!w || GTK_IS_SCROLLED_WINDOW(w)) return w;
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        GtkWidget *found = tepui_find_scrolled_window(child);
+        if (found) return found;
+    }
+    return NULL;
+}
+
+/// Stops or allows the person's scrolling with the wheel, touch and the scrollbars. The app's still works.
+static inline void tepui_set_scroll_disabled(GtkWidget *w, gboolean disabled) {
+    GtkWidget *scroller = tepui_find_scrolled_window(w);
+    if (!scroller || (g_object_get_data(G_OBJECT(scroller), "tepui-scroll-off") != NULL) == disabled) return;
+    g_object_set_data(G_OBJECT(scroller), "tepui-scroll-off", GINT_TO_POINTER(disabled));
+    GListModel *controllers = gtk_widget_observe_controllers(scroller);
+    for (guint i = 0; i < g_list_model_get_n_items(controllers); i++) {
+        GtkEventController *controller = GTK_EVENT_CONTROLLER(g_list_model_get_item(controllers, i));
+        if (GTK_IS_EVENT_CONTROLLER_SCROLL(controller) || GTK_IS_GESTURE(controller)) {
+            // Stored one higher, as the first phase is 0.
+            if (disabled) {
+                g_object_set_data(G_OBJECT(controller), "tepui-phase", GINT_TO_POINTER(gtk_event_controller_get_propagation_phase(controller) + 1));
+                gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_NONE);
+            } else {
+                int phase = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(controller), "tepui-phase"));
+                if (phase > 0) gtk_event_controller_set_propagation_phase(controller, (GtkPropagationPhase)(phase - 1));
+            }
+        }
+        g_object_unref(controller);
+    }
+    g_object_unref(controllers);
+    GtkWidget *bars[] = { gtk_scrolled_window_get_vscrollbar(GTK_SCROLLED_WINDOW(scroller)), gtk_scrolled_window_get_hscrollbar(GTK_SCROLLED_WINDOW(scroller)) };
+    for (int i = 0; i < 2; i++) if (bars[i]) gtk_widget_set_can_target(bars[i], !disabled);
+}
+
+/// Whether the wheel scrolls. For tests.
+static inline gboolean tepui_test_wheel_scrolls(GtkWidget *w) {
+    GtkWidget *scroller = tepui_find_scrolled_window(w);
+    if (!scroller) return FALSE;
+    gboolean scrolls = FALSE;
+    GListModel *controllers = gtk_widget_observe_controllers(scroller);
+    for (guint i = 0; i < g_list_model_get_n_items(controllers); i++) {
+        GtkEventController *controller = GTK_EVENT_CONTROLLER(g_list_model_get_item(controllers, i));
+        if (GTK_IS_EVENT_CONTROLLER_SCROLL(controller) && gtk_event_controller_get_propagation_phase(controller) != GTK_PHASE_NONE) scrolls = TRUE;
+        g_object_unref(controller);
+    }
+    g_object_unref(controllers);
+    return scrolls;
+}
+
+/// Whether a click on the empty room of a stack is for the stack. If nothing is drawn there or
+/// listens, it goes to what is behind.
+static inline gboolean tepui_stack_contains(GtkWidget *w, double x, double y) {
+    if (x < 0 || y < 0 || x >= gtk_widget_get_width(w) || y >= gtk_widget_get_height(w)) return FALSE;
+    // GTK looks for children in a widget that clips only where it contains the point.
+    if (g_object_get_data(G_OBJECT(w), "tepui-solid") || gtk_widget_get_overflow(w) == GTK_OVERFLOW_HIDDEN
+        || gtk_widget_get_cursor(w) || gtk_widget_get_has_tooltip(w)) return TRUE;
+    GListModel *controllers = gtk_widget_observe_controllers(w);
+    gboolean listens = g_list_model_get_n_items(controllers) > 0;
+    g_object_unref(controllers);
+    return listens;
+}
+
+static inline void tepui_stack_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    GTK_WIDGET_CLASS(klass)->contains = tepui_stack_contains;
+}
+
+static inline GType tepui_stack_type(GType base, const char *name) {
+    GType type = g_type_from_name(name);
+    if (type) return type;
+    GTypeQuery query;
+    g_type_query(base, &query);
+    return g_type_register_static_simple(base, name, query.class_size, tepui_stack_class_init, query.instance_size, NULL, (GTypeFlags)0);
+}
+
+/// A box, and an overlay, whose empty room lets clicks through.
+static inline GtkWidget *tepui_stack_box_new(GtkOrientation orientation, int spacing) {
+    GtkWidget *box = GTK_WIDGET(g_object_new(tepui_stack_type(GTK_TYPE_BOX, "TepuiStackBox"), "orientation", orientation, NULL));
+    tepui_box_set_spacing(box, spacing);
+    return box;
+}
+
+static inline GtkWidget *tepui_stack_overlay_new(void) {
+    return GTK_WIDGET(g_object_new(tepui_stack_type(GTK_TYPE_OVERLAY, "TepuiStackOverlay"), NULL));
+}
+
+static inline void tepui_stack_set_solid(GtkWidget *w, gboolean solid) {
+    if (w) g_object_set_data(G_OBJECT(w), "tepui-solid", GINT_TO_POINTER(solid));
 }
 
 // A box that draws its children inside an outline, if it has one.
@@ -7028,7 +7224,7 @@ static inline double tepui_slot_measure(GtkWidget *w, double width) {
 static inline double tepui_slot_get_spacing(GtkWidget *w) {
     GtkWidget *slot = tepui_slot(w);
     GtkWidget *panel = slot ? gtk_widget_get_parent(slot) : NULL;
-    return panel && GTK_IS_BOX(panel) ? gtk_box_get_spacing(GTK_BOX(panel)) : 0;
+    return panel && GTK_IS_BOX(panel) && !g_object_get_data(G_OBJECT(panel), "tepui-overlap") ? gtk_box_get_spacing(GTK_BOX(panel)) : 0;
 }
 
 static inline GtkWidget *tepui_slot_get_panel(GtkWidget *w) {

@@ -711,7 +711,7 @@ public protocol SchedulerTimeIntervalConvertible {
     static func nanoseconds(_ ns: Int) -> Self
 }
 
-public struct TepSchedulerStride: SchedulerTimeIntervalConvertible, SignedNumeric, Comparable, Hashable, Sendable {
+public struct TepSchedulerStride: SchedulerTimeIntervalConvertible, ExpressibleByFloatLiteral, SignedNumeric, Comparable, Hashable, Sendable {
     public typealias IntegerLiteralType = Int64
     public typealias Magnitude = UInt64
 
@@ -721,8 +721,13 @@ public struct TepSchedulerStride: SchedulerTimeIntervalConvertible, SignedNumeri
         self.nanoseconds = nanoseconds
     }
 
+    /// Plain numbers are seconds, as in Combine: `.debounce(for: 1, scheduler: RunLoop.main)`.
     public init(integerLiteral value: Int64) {
-        self.nanoseconds = value
+        self.nanoseconds = value * 1_000_000_000
+    }
+
+    public init(floatLiteral value: Double) {
+        self = .seconds(value)
     }
 
     public init?<T: BinaryInteger>(exactly source: T) {
@@ -933,7 +938,7 @@ private func scheduleMainActorTask(
     }
 }
 
-#if !canImport(Combine)
+#if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
 #if canImport(Dispatch)
 extension DispatchQueue: Scheduler {
     public typealias SchedulerTimeType = TepSchedulerTimeType
@@ -2688,7 +2693,7 @@ public struct TepNotificationCenterPublisher: Publisher, @unchecked Sendable {
     }
 }
 
-#if !canImport(Combine)
+#if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
 public extension Timer {
     typealias TimerPublisher = TepTimerPublisher
 

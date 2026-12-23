@@ -1,6 +1,8 @@
 import Combine
 import PhotosUI
 import SwiftUI
+import MapKit
+import TipKit
 
 /// Screens that device_test.py opens with links, such as tepuitest://screen/controls.
 /// Each `Text` that it reads is "name value"; what it measures has an accessibility label.
@@ -12,6 +14,7 @@ struct Screens: View {
         case "controls": ControlsScreen()
         case "dates": DatesScreen()
         case "state": StateScreen()
+        case "rowMenus": RowMenusScreen()
         case "lists": ListsScreen()
         case "picks": PicksScreen()
         case "places": PlacesScreen()
@@ -22,6 +25,9 @@ struct Screens: View {
         case "files": FilesScreen()
         case "rows": RowsScreen()
         case "covers": CoversScreen()
+        case "backgrounds": BackgroundsScreen()
+        case "tips": TipsScreen()
+        case "map": MapScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
         case "menus": AppSceneView(GardenApp())
@@ -33,6 +39,8 @@ struct Screens: View {
         case "drawing": DrawingScreen()
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
+        case "locked": LockedScreen()
+        case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
         default: Text(verbatim: "no screen \(name)")
         }
@@ -186,9 +194,90 @@ private struct RowsScreen: View {
             }
             .tableStyle(.bordered)
             .frame(height: 260)
-            List(0..<4, id: \.self) { Text(verbatim: "line \($0)") }
+            List {
+                ForEach(0..<4, id: \.self) { Text(verbatim: "line \($0)") }
+                Text(verbatim: "at the edge").listRowInsets(EdgeInsets())
+                ForEach(0..<2, id: \.self) { Text(verbatim: "backed \($0)") }
+                    .listRowBackground(HStack(spacing: 0) { Color(red: 1, green: 0, blue: 0); Color(red: 0, green: 0, blue: 1) })
+                HStack { Text(verbatim: "far in") }.listRowInsets(EdgeInsets(top: 0, leading: 100, bottom: 0, trailing: 0))
+            }
         }
         .alternatingRowBackgrounds()
+    }
+}
+
+/// With tiles of its own, all of one color, so that no server is asked.
+private struct MapScreen: View {
+    @State private var position = MapCameraPosition.region(MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: 10, longitude: 20), latitudinalMeters: 130_000, longitudinalMeters: 130_000))
+    @State private var chosen: String?
+    @State private var east = 0.0
+    @State private var tiles: MapTileSource?
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "map \(chosen ?? "none") \(position.positionedByUser ? "moved" : "still") \(east > 20.1 ? "east" : "start")")
+            if let tiles {
+                Map(position: $position, selection: $chosen) {
+                    Marker("Falls", coordinate: CLLocationCoordinate2D(latitude: 10, longitude: 20)).tint(Color(red: 0, green: 0, blue: 1)).tag("falls")
+                }
+                .onMapCameraChange { east = $0.camera.centerCoordinate.longitude }
+                .mapTileSource(tiles)
+                .frame(width: 300, height: 300)
+            }
+        }
+        .task {
+            let cyan = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+P8fAAMBAf+2EqLVAAAAAElFTkSuQmCC"
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("tile.png")
+            try? Data(base64Encoded: cyan)?.write(to: file)
+            tiles = MapTileSource(urlTemplate: file.absoluteString, credit: "© Test maps", creditURL: URL(string: "https://example.com"))
+        }
+    }
+}
+
+private struct SortTip: Tip {
+    @Parameter static var isReady: Bool = false
+    var title: Text { Text(verbatim: "Hold to sort") }
+    var message: Text? { Text(verbatim: "Then drag") }
+    var image: Image? { Image(systemName: "star") }
+    var rules: [Rule] { #Rule(Self.$isReady) { $0 } }
+}
+
+private struct MoreTip: Tip {
+    var title: Text { Text(verbatim: "There is more") }
+    var actions: [Action] { Action(id: "learn", title: "Learn") }
+}
+
+private struct TipsScreen: View {
+    @State private var action = "none"
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text(verbatim: "tips \(SortTip().status == .invalidated(.tipClosed) ? "closed" : "open") \(action)")
+            TipView(SortTip(), arrowEdge: .bottom)
+            Button("Get ready") { SortTip.isReady = true }
+            Text(verbatim: "anchor").popoverTip(SortTip().shouldDisplay || !SortTip.isReady ? nil : MoreTip()) {
+                action = $0.id
+                MoreTip().invalidate(reason: .actionPerformed)
+            }
+        }
+        .task { try? Tips.configure() }
+    }
+}
+
+private struct BackgroundsScreen: View {
+    var body: some View {
+        NavigationStack {
+            VStack {
+                Text(verbatim: "in front")
+                List {
+                    Text(verbatim: "loud").badge(41)
+                    Text(verbatim: "quiet").badge(42).badgeProminence(.decreased)
+                }
+            }
+            .containerBackground(Color(red: 0, green: 0, blue: 1), for: .navigation)
+            .navigationTitle("Backed")
+        }
     }
 }
 
@@ -308,6 +397,26 @@ private struct PicksScreen: View {
                 Text("Two").tag(2)
                 Section("More") { Text("Three").tag(3) }
             }
+        }
+    }
+}
+
+private struct RowMenusScreen: View {
+    @State private var selection: String?
+    @State private var action = "none"
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "chosen \(selection ?? "none")")
+            Text(verbatim: "did \(action)")
+            List(["Ada", "Ben"], id: \.self, selection: $selection) { Text(verbatim: "pick \($0)") }
+                .contextMenu(forSelectionType: String.self) { items in
+                    Button("Remove") { action = "remove \(items.joined())" }
+                }
+            List(["Cy", "Di"], id: \.self, selection: $selection) { Text(verbatim: "open \($0)") }
+                .contextMenu(forSelectionType: String.self) { _ in
+                    Button("Rename") {}
+                } primaryAction: { action = "open \($0.joined())" }
         }
     }
 }
@@ -609,6 +718,8 @@ private struct ScrollingScreen: View {
     @State private var height = 0
     @State private var across = 0
     @State private var isTopVisible = false
+    @State private var phases = 0
+    @State private var phase = ScrollPhase.idle
 
     var body: some View {
         VStack {
@@ -619,6 +730,7 @@ private struct ScrollingScreen: View {
             .scrollTargetBehavior(.viewAligned)
             .onScrollGeometryChange(for: Int.self, of: { Int($0.contentOffset.x.rounded()) }) { _, new in across = new }
             Text(verbatim: "across \(across) top \(isTopVisible)")
+            Text(verbatim: "phase \(phase.rawValue) after \(phases)")
             Text("stars").accessibilityRepresentation { Text("three of five stars") }
             ScrollView {
                 LazyVStack(spacing: 0) { ForEach(0..<100) { line in
@@ -630,6 +742,10 @@ private struct ScrollingScreen: View {
             .onScrollGeometryChange(for: CGRect.self, of: { CGRect(origin: $0.contentOffset, size: $0.contentSize) }) { _, new in
                 offset = Int(new.minY)
                 height = Int(new.height)
+            }
+            .onScrollPhaseChange { _, new in
+                phase = new
+                phases += 1
             }
         }
     }
@@ -716,6 +832,85 @@ private struct DrawingScreen: View {
 private extension View {
     func swatch(_ name: String) -> some View {
         frame(width: 60, height: 40).accessibilityElement().accessibilityLabel(name)
+    }
+}
+
+/// Styles that an app writes, and gauges.
+private struct OwnStylesScreen: View {
+    private struct Card: GroupBoxStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            VStack { configuration.label; configuration.content }.padding(8).background(Color.yellow)
+        }
+    }
+
+    private struct Folding: DisclosureGroupStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            VStack {
+                Button { configuration.isExpanded.toggle() } label: { configuration.label }
+                if configuration.isExpanded { configuration.content }
+            }
+        }
+    }
+
+    private struct Underlined: TextFieldStyle {
+        func _body(configuration: TextField<Self._Label>) -> some View {
+            VStack(spacing: 2) { configuration; Color.red.frame(height: 3) }
+        }
+    }
+
+    @State private var name = ""
+    @State private var size = 12
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("typed \(name)").safeAreaInset(edge: .top) { Text("above it") }
+            TextField("Styled", text: $name).textFieldStyle(Underlined())
+            GroupBox("Carded") { Text("in the card") }.groupBoxStyle(Card())
+            DisclosureGroup("Fold") { Text("unfolded") }.disclosureGroupStyle(Folding())
+            Gauge(value: 0.4) { Text("Heat") } currentValueLabel: { Text("40%") } minimumValueLabel: { Text("0") } maximumValueLabel: { Text("9") }
+            HStack(spacing: 30) {
+                Gauge(value: 0.4) { Text("Heat") } currentValueLabel: { Text("41") }.gaugeStyle(.accessoryCircular)
+                Gauge(value: 0.7) { Text("Heat") } currentValueLabel: { Text("71") }.gaugeStyle(.accessoryCircularCapacity).tint(.red)
+            }
+            HStack(spacing: 20) {
+                ForEach([LineCap.butt, .round, .square], id: \.self) { cap in
+                    Path { $0.move(to: CGPoint(x: 20, y: 10)); $0.addLine(to: CGPoint(x: 40, y: 10)) }
+                        .stroke(Color.red, style: StrokeStyle(lineWidth: 12, lineCap: cap))
+                        .frame(width: 60, height: 20).background(Color.white)
+                        .accessibilityElement().accessibilityLabel("line \(cap)")
+                }
+            }
+            Stepper("Size", value: $size, in: 1...20, format: .number)
+        }
+        .padding()
+    }
+}
+
+/// `scrollDisabled` on a scroll view and a list, a style of labeled contents, and `alert(item:)`.
+private struct LockedScreen: View {
+    private struct Problem: Identifiable { let id: String }
+
+    private struct Boxed: LabeledContentStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack { Text("styled"); configuration.label; configuration.content }
+        }
+    }
+
+    @State private var isLocked = true
+    @State private var problem: Problem?
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Button(isLocked ? "Unlock" : "Lock") { isLocked.toggle() }
+            Button("Break") { problem = Problem(id: "disk") }
+            LabeledContent("Name", value: "Ada").labeledContentStyle(Boxed())
+            Group {
+                ScrollView { VStack { ForEach(0..<40, id: \.self) { Text("line \($0)").frame(height: 30) } } }.frame(height: 180)
+                List(0..<40, id: \.self) { Text("row \($0)") }.frame(height: 180)
+            }
+            .scrollDisabled(isLocked)
+        }
+        .alert(item: $problem) { Alert(title: Text("Broken " + $0.id)) }
     }
 }
 

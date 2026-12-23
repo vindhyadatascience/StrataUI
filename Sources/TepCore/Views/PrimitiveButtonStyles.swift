@@ -83,6 +83,36 @@ public extension PrimitiveButtonStyle where Self == DefaultButtonStyle {
     nonisolated static var automatic: DefaultButtonStyle { DefaultButtonStyle() }
 }
 
+/// A button that looks like a link.
+public struct LinkButtonStyle: PrimitiveButtonStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { Button(configuration).buttonStyle(.borderless) }
+}
+
+/// For the bar above a list or an editor, where it narrows what is shown. Drawn as a borderless button.
+public struct AccessoryBarButtonStyle: PrimitiveButtonStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { Button(configuration).buttonStyle(.borderless) }
+}
+
+/// For an action in such a bar. Drawn as a small bordered button.
+public struct AccessoryBarActionButtonStyle: PrimitiveButtonStyle, Sendable {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { Button(configuration).buttonStyle(.bordered).controlSize(.small) }
+}
+
+public extension PrimitiveButtonStyle where Self == LinkButtonStyle {
+    nonisolated static var link: LinkButtonStyle { LinkButtonStyle() }
+}
+
+public extension PrimitiveButtonStyle where Self == AccessoryBarButtonStyle {
+    nonisolated static var accessoryBar: AccessoryBarButtonStyle { AccessoryBarButtonStyle() }
+}
+
+public extension PrimitiveButtonStyle where Self == AccessoryBarActionButtonStyle {
+    nonisolated static var accessoryBarAction: AccessoryBarActionButtonStyle { AccessoryBarActionButtonStyle() }
+}
+
 struct _CustomPrimitiveButtonStyle {
     let body: @MainActor (PrimitiveButtonStyleConfiguration) -> AnyView
 

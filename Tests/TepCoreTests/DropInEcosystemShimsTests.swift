@@ -9,7 +9,7 @@ import TepCoreGraphics
 struct DropInEcosystemShimsTests {
 
     @Test("TepUniformTypeIdentifiers supports canonical types, extension/MIME lookups, and conformance hierarchy")
-    func uniformTypeIdentifiersParity() {
+    func uniformTypeIdentifiersParity() throws {
         let png = TepUniformTypeIdentifiers.UTType.png
         #expect(png.identifier == "public.png")
         #expect(png.preferredFilenameExtension == "png")
@@ -19,7 +19,9 @@ struct DropInEcosystemShimsTests {
         #expect(png.isSubtype(of: .image))
         #expect(!png.conforms(to: .plainText))
 
-        let csv = TepUniformTypeIdentifiers.UTType(filenameExtension: "CSV")
+        let known = TepUniformTypeIdentifiers.UTType(filenameExtension: "CSV"), none = TepUniformTypeIdentifiers.UTType(filenameExtension: "")
+        let csv = try #require(known)
+        #expect(none == nil)
         #expect(csv == .commaSeparatedText)
         #expect(csv.conforms(to: .plainText))
 

@@ -2,9 +2,18 @@
 
 import Foundation
 
+private struct AllowsTighteningKey: EnvironmentKey {
+    static var defaultValue: Bool { false }
+}
+
 public extension EnvironmentValues {
+    var allowsTightening: Bool {
+        get { self[AllowsTighteningKey.self] }
+        set { self[AllowsTighteningKey.self] = newValue }
+    }
+
     var lineLimit: Int? {
-        get { inheritedStyles.lineLimit }
+        get { inheritedStyles.lineLimit == 0 ? nil : inheritedStyles.lineLimit }
         set { inheritedStyles.lineLimit = newValue }
     }
 

@@ -322,6 +322,7 @@ public struct Table<RowValue: Identifiable>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if environment.selectionMenu != nil { _hasNoEffectYet("contextMenu(forSelectionType:menu:primaryAction:) of a Table") }
         let orderedRows = effectiveRows
         let window = (node.stateBackings[tableWindowSlot] as? TableWindowState) ?? {
             let state = TableWindowState()

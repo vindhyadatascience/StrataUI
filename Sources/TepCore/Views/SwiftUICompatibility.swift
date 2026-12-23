@@ -140,7 +140,7 @@ public extension ShapeStyle where Self == HierarchicalShapeStyle {
 
 public struct TintShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? { .accentColor }
+    public var resolvedColorValue: ColorValue? { .tint }
 }
 
 public struct BackgroundStyle: ShapeStyle, Equatable, Hashable, Sendable {
@@ -605,12 +605,12 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             if let w = modifiers.frame?.width, w.isFinite { return w }
             if let mw = modifiers.frame?.maxWidth, mw.isFinite { return mw }
             if let reported = state.containerWidth { return reported }
-            return Double(environment.viewportSize.width)
+            return Double(environment.viewportWidth)
         }()
         let availH: Double? = {
             if let h = modifiers.frame?.height, h.isFinite { return h }
             if let mh = modifiers.frame?.maxHeight, mh.isFinite { return mh }
-            return Double(environment.viewportSize.height)
+            return Double(environment.viewportHeight)
         }()
         let proposalW: CGFloat? = availW.map { CGFloat($0) }
         let proposalH: CGFloat? = availH.map { CGFloat($0) }
@@ -872,7 +872,7 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
         )
         var childEnvironment = environment
         if let width, width.isFinite, width > 0 {
-            childEnvironment.viewportSize.width = CGFloat(width)
+            childEnvironment.viewportWidth = CGFloat(width)
         }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
@@ -1318,24 +1318,6 @@ public extension View {
         ModifierView(content: self) { $0.textCase = .some(textCase) }
     }
 
-    func progressViewStyle(_ style: ProgressViewStyleDescriptor) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.progressViewStyleName = style.name }
-    }
-
-    func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> ModifierView<Self> {
-        let styleName: String
-        if let desc = style as? ProgressViewStyleDescriptor {
-            styleName = desc.name
-        } else if style is LinearProgressViewStyle {
-            styleName = "linear"
-        } else if style is CircularProgressViewStyle {
-            styleName = "circular"
-        } else {
-            styleName = "automatic"
-        }
-        return ModifierView(content: self) { $0.progressViewStyleName = styleName }
-    }
-
     /// Draws the view over its siblings in a `ZStack` with a lower value.
     func zIndex(_ value: Double) -> ModifierView<Self> {
         ModifierView(content: self) { $0.zIndex = value }
@@ -1423,15 +1405,18 @@ public extension View {
         ModifierView(content: self) { $0.listRowInsets = insets }
     }
 
-    /// Only colors are drawn, on Android and Linux.
-    func listRowBackground<V: View>(_ view: V?) -> ModifierView<Self> {
-        let color = (view as? Color)?.value
+    func listRowBackground(_ color: Color?) -> ModifierView<Self> {
         #if os(Windows)
         _hasNoEffectYet()
-        #else
-        if view != nil, color == nil { _hasNoEffectYet() }
         #endif
-        return ModifierView(content: self) { $0.listRowBackground = color }
+        return ModifierView(content: self) { $0.listRowBackground = color?.value }
+    }
+
+    /// Behind each of the rows that this view is.
+    func listRowBackground<V: View>(_ view: V?) -> some View {
+        // Also without one, so that the row stays the same view when it changes.
+        nonisolated(unsafe) let background = view.map { AnyView($0) } ?? AnyView(EmptyView())
+        return transformEnvironment(\.rowBackground) { $0 = background }
     }
 
     /// A screen reader offers the action by name. On Android; GTK has no such actions.
@@ -1693,7 +1678,7 @@ public extension Toggle where LabelView == Text {
     }
 }
 
-public extension TextField {
+public extension TextField where Label == Text {
     nonisolated init(_ titleKey: LocalizedStringKey, text: Binding<String>) {
         self.init(titleKey.stringValue, text: text)
     }
@@ -1823,38 +1808,6 @@ public extension Gesture {
     func onEnded(_ action: @escaping @MainActor (Self.Value) -> Void) -> GestureCallbackWrapper<Self> {
         GestureCallbackWrapper(base: self, onChangedHandler: nil, onEndedHandler: action)
     }
-}
-
-public protocol ProgressViewStyle: Sendable {}
-
-public struct ProgressViewStyleDescriptor: ProgressViewStyle, Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = ProgressViewStyleDescriptor(name: "automatic")
-    public static let linear = ProgressViewStyleDescriptor(name: "linear")
-    public static let circular = ProgressViewStyleDescriptor(name: "circular")
-}
-
-public struct DefaultProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
-    nonisolated public init() {}
-}
-
-public struct LinearProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
-    public let tint: Color?
-    nonisolated public init() { self.tint = nil }
-    nonisolated public init(tint: Color) { self.tint = tint }
-}
-
-public struct CircularProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
-    public let tint: Color?
-    nonisolated public init() { self.tint = nil }
-    nonisolated public init(tint: Color) { self.tint = tint }
-}
-
-public struct FormStyleDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = FormStyleDescriptor(name: "automatic")
-    public static let grouped = FormStyleDescriptor(name: "grouped")
-    public static let columns = FormStyleDescriptor(name: "columns")
 }
 
 public enum ScrollDismissesKeyboardMode: String, Equatable, Hashable, Sendable {
@@ -2175,13 +2128,6 @@ public struct ButtonBorderShape: Equatable, Hashable, Sendable {
     public static func roundedRectangle(radius: CGFloat) -> ButtonBorderShape {
         ButtonBorderShape(name: "roundedRectangle(\(radius))")
     }
-}
-
-public struct MenuStyleDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = MenuStyleDescriptor(name: "automatic")
-    public static let button = MenuStyleDescriptor(name: "button")
-    public static let borderlessButton = MenuStyleDescriptor(name: "borderlessButton")
 }
 
 public struct PresentationDetent: Equatable, Hashable, Sendable {
@@ -2693,11 +2639,6 @@ public extension View {
         ModifierView(content: self) { $0.textContentType = textContentType?.name }
     }
 
-    /// Menus also follow `buttonStyle`, unless this says that they have no border.
-    func menuStyle(_ style: MenuStyleDescriptor) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.menuStyleName = style.name }
-    }
-
     func menuIndicator(_ visibility: Visibility) -> ModifierView<Self> {
         ModifierView(content: self) { $0.menuIndicatorHidden = visibility == .hidden ? true : nil }
     }
@@ -2759,11 +2700,12 @@ public extension View {
         alignment: HorizontalAlignment = .center,
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> V
-    ) -> VStack<TupleView<Self, V>> {
+    ) -> some View {
         let insetContent = content()
         return VStack(alignment: alignment, spacing: spacing ?? 0) {
+            if edge == .top { insetContent }
             self
-            insetContent
+            if edge == .bottom { insetContent }
         }
     }
 
@@ -2772,11 +2714,41 @@ public extension View {
         alignment: VerticalAlignment = .center,
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> V
-    ) -> HStack<TupleView<Self, V>> {
+    ) -> some View {
         let insetContent = content()
         return HStack(alignment: alignment, spacing: spacing ?? 0) {
+            if edge == .leading { insetContent }
             self
-            insetContent
+            if edge == .trailing { insetContent }
+        }
+    }
+
+    /// The same as `safeAreaInset`: what scrolls ends at the bar here, so there is nothing to blur behind it.
+    func safeAreaBar<V: View>(
+        edge: VerticalEdge,
+        alignment: HorizontalAlignment = .center,
+        spacing: CGFloat? = nil,
+        @ViewBuilder content: () -> V
+    ) -> some View {
+        let insetContent = content()
+        return VStack(alignment: alignment, spacing: spacing ?? 0) {
+            if edge == .top { insetContent }
+            self
+            if edge == .bottom { insetContent }
+        }
+    }
+
+    func safeAreaBar<V: View>(
+        edge: HorizontalEdge,
+        alignment: VerticalAlignment = .center,
+        spacing: CGFloat? = nil,
+        @ViewBuilder content: () -> V
+    ) -> some View {
+        let insetContent = content()
+        return HStack(alignment: alignment, spacing: spacing ?? 0) {
+            if edge == .leading { insetContent }
+            self
+            if edge == .trailing { insetContent }
         }
     }
 

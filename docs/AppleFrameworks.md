@@ -115,7 +115,7 @@ The Apple adapter is the only code that knows about the framework:
 
 <!-- sample: adapter -->
 ```swift
-#if canImport(CoreLocation)
+#if os(iOS) || os(macOS)
 import CoreLocation
 
 public struct CoreLocationProvider: LocationProviding {
@@ -161,7 +161,7 @@ adapter; TepUI doesn't wrap them.
 | Apple | Shared code | Android | Windows | Linux |
 | --- | --- | --- | --- | --- |
 | **CoreLocation** | own `Coordinate` type and a service (above) | `LocationManager`, or Google's fused provider | `Windows.Devices.Geolocation` | GeoClue; the location portal in Flatpak |
-| **MapKit** | a view that shows a map or a link ([below](#maps)) | link or web map | link or web map | link or web map |
+| **MapKit** | TepUI's stand-in with OpenStreetMap or a server you choose ([below](#maps)) | same, or a provider's control | same, or a provider's control | same |
 | **CoreBluetooth** | service | `BluetoothLeScanner` | `Windows.Devices.Bluetooth` | BlueZ over D-Bus |
 | **CoreMotion** | service | `SensorManager` | `Windows.Devices.Sensors` | leave out |
 | **HealthKit** | service | Health Connect | leave out | leave out |
@@ -186,7 +186,7 @@ for the Secure Enclave.
 | **UserNotifications**, push | the same service passes your server a token | Firebase Cloud Messaging | Windows Push Notification Services | leave out |
 | **WidgetKit**, **ActivityKit** | share the models only | Jetpack Glance, in Kotlin | leave out at first | leave out |
 | **AppIntents** | plain functions that the intent calls | app shortcuts | leave out | leave out |
-| **TipKit** | a small SwiftUI view ([below](#tips)) | same | same | same |
+| **TipKit** | TepUI's stand-in ([below](#tips)) | same | same | same |
 | **BackgroundTasks** | service | WorkManager | leave out at first | leave out |
 | **CoreSpotlight**, **Handoff** | leave out | | | |
 
@@ -256,58 +256,60 @@ On Android and Windows, start from the `App` for this, as `tepui init` does: `cr
 `registerForRemoteNotifications()` reports a failure to the delegate, as there is no push service behind it. Quick actions,
 background fetches and `applicationShouldTerminate` aren't called. Changing the app's icon throws an error.
 
-`TepNativeViewRepresentable` can show your own Compose or WinUI control. The control isn't told anything by the Swift
-side yet, and on Linux the space stays empty (`strata-jnd`), so treat it as a last resort.
+`TepNativeViewRepresentable` shows a control of your own. On Linux, `makeNativeView` returns an object that conforms to
+`TepGTKWidget` and holds a `GtkWidget`, which `updateNativeView` keeps up to date. Give it a `frame`.
+
+On Android the control is a composable, registered under the view's `nativeViewTypeName`. It shows what the Swift view
+gives in `nativeViewData`, and what it sends arrives in `nativeViewSent(_:context:)`:
+
+```kotlin
+TepNativeViewRegistry.register("PlaceMap") { node, _, bridge ->
+    MyMap(node.nativeViewData["place"], onTap = { bridge.onTextChanged(node.handle, it) })
+}
+```
+
+On Windows a factory in `NativeViewFactories` makes the control, but doesn't get the data yet (`strata-jnd`).
 
 ## Recipes
 
 ### Maps
 
-Many apps use a map only to show where one place is. A link does that everywhere, and opens a page the person can
-search and get directions from:
+`import MapKit` can stay: add the `MapKit` product, and TepUI draws `Map` with tiles from
+[OpenStreetMap](https://www.openstreetmap.org), which is free and needs no key. `Marker`, `Annotation`, `MapCircle`,
+`MapPolyline`, `MapPolygon`, `MapCameraPosition`, selection, `MapReader`, `onMapCameraChange` and the older
+`Map(coordinateRegion:)` work. People drag and pinch, double-tap to zoom in, or use the zoom buttons on Linux and Windows.
 
-<!-- sample: map -->
+**Which maps you use is up to you.** OpenStreetMap is only what you get if you don't choose. Its public server is
+[run on donations](https://operations.osmfoundation.org/policies/tiles/), promises nothing, and may refuse an app that uses it
+a lot, so choose a server before you have many users. Any server with tiles in the usual `z/x/y` numbering will do:
+
 ```swift
-#if canImport(MapKit)
+#if !os(iOS) && !os(macOS)
 import MapKit
+
+extension View {
+    func ourMaps() -> some View {
+        mapTileSource(MapTileSource(
+            urlTemplate: "https://tiles.example.com/{z}/{x}/{y}.png?key=…",
+            credit: "© Example Maps, © OpenStreetMap contributors",
+            creditURL: URL(string: "https://example.com/copyright")))
+    }
+}
 #endif
-
-public struct PlaceMap: View {
-    private let name: String
-    private let place: Coordinate
-
-    public init(name: String, place: Coordinate) {
-        self.name = name
-        self.place = place
-    }
-
-    public var body: some View {
-        #if canImport(MapKit)
-        Map(initialPosition: .region(MKCoordinateRegion(center: center, latitudinalMeters: 1000, longitudinalMeters: 1000))) {
-            Marker(name, coordinate: center)
-        }
-        #else
-        Link("Show \(name) on a map", destination: place.mapPage)
-        #endif
-    }
-
-    #if canImport(MapKit)
-    private var center: CLLocationCoordinate2D {
-        CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
-    }
-    #endif
-}
-
-public extension Coordinate {
-    /// A web page with this place in the middle of a map.
-    var mapPage: URL {
-        URL(string: "https://www.openstreetmap.org/?mlat=\(latitude)&mlon=\(longitude)#map=16/\(latitude)/\(longitude)")!
-    }
-}
 ```
 
-To keep the map inside the app, show a web map in a `WebView` from `TepWebKit`. On Linux that needs WebKitGTK 6.0
-installed; without it a plain label is shown. Check the terms of the map service you use, which usually ask for credit and may need a key.
+If the address comes from your own server, you can change it without an update of the app. A provider's own Android or Windows
+control fits in a [`TepNativeViewRepresentable`](#uikit-and-appkit).
+
+What is different:
+
+- The credit is always on the map, as providers ask. Tiles are kept on the device for as long as their server says, or a week.
+- Maps are flat, with north up. `heading`, `pitch` and `mapStyle` have no effect, and a new position is jumped to.
+- Nothing shows where the device is: `UserAnnotation` and `MapUserLocationButton` are empty, and `.userLocation(fallback:)` is
+  its fallback.
+- Search, directions, Look Around and the details of places are Apple's services. `MKLocalSearch`, `MKDirections` and
+  `MKMapView` aren't there, and `MKMapItemRequest` always fails.
+- `openInMaps()` opens OpenStreetMap's website.
 
 ### Signing in
 
@@ -328,35 +330,14 @@ Tell each system which links are yours. For `myapp://…`:
 
 ### Tips
 
-<!-- sample: tip -->
-```swift
-/// A tip that stays away once it is closed, in place of TipKit's `TipView`.
-public struct TipCard: View {
-    @AppStorage private var closed: Bool
-    private let title: LocalizedStringKey
-    private let message: LocalizedStringKey
+`import TipKit` can stay: add the `TipKit` product, and TepUI draws the tips. `TipView`, `popoverTip`, `TipGroup`, rules with
+`@Parameter` and events, actions, options and styles work, and what people have closed is kept with the app's preferences.
 
-    public init(id: String, title: LocalizedStringKey, message: LocalizedStringKey) {
-        _closed = AppStorage(wrappedValue: false, "tip.\(id).closed")
-        self.title = title
-        self.message = message
-    }
+Call `Tips.configure()` when the app starts, as on Apple platforms; no tip shows before that. A few things differ:
 
-    public var body: some View {
-        if !closed {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading) {
-                    Text(title).font(.headline)
-                    Text(message).font(.subheadline)
-                }
-                Spacer()
-                Button("Close") { closed = true }
-            }
-            .padding()
-        }
-    }
-}
-```
+- No arrow points from a tip to what it is about, so `arrowEdge` and `tipAnchor` have no effect.
+- Tips stay on the device: `cloudKitContainer` has no effect, and App Groups throw an error.
+- An event keeps its last 1000 donations, unless you give it a `donationLimit`.
 
 ### Checking text without `NSPredicate`
 
@@ -388,7 +369,12 @@ public extension String {
 
 These products let the import stay as it is: `SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`,
 `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `StoreKit` (`requestReview`
-only) and `SwiftData`. `TepWebKit`, `TepUIKit` and `TepAppKit` have names of their own.
+only), `CoreLocation` (coordinates and distances), `CoreMedia` (`CMTime`), `TipKit`, `MapKit` (maps, not search) and `SwiftData`. `TepWebKit`, `TepUIKit` and `TepAppKit` have names of their own.
 [Getting Started](GettingStarted.md#3-choosing-your-import-strategy) shows how to add them.
+
+The `CoreLocation` stand-in is for models that hold a `CLLocation` or a `CLLocationCoordinate2D`. Its `CLLocationManager`
+always says that access was denied, so the app does what it does when someone says no. To get real locations, use
+[a service](#services-one-protocol-an-adapter-per-platform). With a stand-in, `canImport` of its name is true on every
+platform, so put `#if os(iOS) || os(macOS)` around code that needs Apple's own framework.
 
 If your app needs a framework that isn't here, or a path that turned out differently, please open an issue.

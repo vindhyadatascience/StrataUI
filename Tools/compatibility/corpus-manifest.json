@@ -1,147 +1,285 @@
 {
-  "schema_version": 1,
-  "description": "Sample and open-source SwiftUI apps that scorecard.py compiles to see how much of their source works unchanged.",
-  "apps": [
-    {
-      "id": "apple-composing-custom-layouts",
-      "name": "ComposingCustomLayouts (Apple)",
-      "tier": "A-Apple",
-      "source_type": "apple_sample",
-      "slug": "composing-custom-layouts-with-swiftui",
-      "subdir": "CustomLayoutSample",
-      "category": "Layout, Grid & Custom Layout Protocol",
-      "notes": "Official Apple WWDC sample exercising Layout protocol, AnyLayout, Grid/GridRow, CGAffineTransform, and ForEach(Range<Int>)."
-    },
-    {
-      "id": "apple-focus-cookbook",
-      "name": "FocusCookbook (Apple)",
-      "tier": "A-Apple",
-      "source_type": "apple_sample",
-      "slug": "focus-cookbook-sample",
-      "subdir": "FocusCookbook",
-      "category": "Focus, Keyboard, Commands & NavigationSplitView",
-      "notes": "Official Apple WWDC sample exercising NavigationSplitView, CommandMenu, ToggleStyle, FocusState, KeyPress, LayoutDirection, and SceneStorage<Data?>."
-    },
-    {
-      "id": "apple-navigation-cookbook",
-      "name": "NavigationCookbook (Apple)",
-      "tier": "A-Apple",
-      "source_type": "apple_sample",
-      "slug": "bringing-robust-navigation-structure-to-your-swiftui-app",
-      "subdir": "NavigationCookbook",
-      "category": "NavigationStack, SplitView & Codable Paths",
-      "notes": "Official Apple WWDC sample exercising 2-col/3-col NavigationSplitView, NavigationPath Codable persistence, and NavigationStack routing."
-    },
-    {
-      "id": "apple-building-mac-app",
-      "name": "BuildingAGreatMacApp / GardenApp (Apple)",
-      "tier": "A-Apple",
-      "source_type": "apple_sample",
-      "slug": "building-a-great-mac-app-with-swiftui",
-      "subdir": "Session2/Part2-End/GardenApp",
-      "category": "macOS Desktop Table, Sidebar, Commands & Settings",
-      "notes": "Official Apple desktop SwiftUI sample with Table, OutlineGroup/DisclosureGroup, Settings scene, Commands, and FocusedValues."
-    },
-    {
-      "id": "apple-managing-model-data",
-      "name": "ManagingModelData (Apple)",
-      "tier": "A-Apple",
-      "source_type": "apple_sample",
-      "slug": "managing-model-data-in-your-app",
-      "subdir": "",
-      "category": "@Observable, @Bindable & @Environment",
-      "notes": "Official Apple Observation framework sample."
-    },
-    {
-      "id": "apple-food-truck",
-      "name": "FoodTruckKit (Apple)",
-      "tier": "A-Apple",
-      "source_type": "git",
-      "repo": "https://github.com/apple/sample-food-truck.git",
-      "subdir": "FoodTruckKit/Sources",
-      "category": "Canvas, TimelineView, Custom Layout & .xcassets",
-      "notes": "Official Apple multiplatform flagship kit exercising TimelineView, Canvas transforms/gradients, .xcassets, and DiagonalDonutStackLayout."
-    },
-    {
-      "id": "apple-destination-video",
-      "name": "DestinationVideo (Apple)",
-      "tier": "A-Apple",
-      "source_type": "apple_sample",
-      "slug": "enhancing-your-app-content-with-tab-navigation",
-      "subdir": "",
-      "category": "Modern Tab / TabSection & SidebarAdaptable",
-      "notes": "Official Apple iOS 18/macOS 15 Tab navigation sample."
-    },
-    {
-      "id": "apple-landmarks-liquid-glass",
-      "name": "Landmarks Liquid Glass (Apple)",
-      "tier": "A-Apple",
-      "source_type": "apple_sample",
-      "slug": "landmarks-building-an-app-with-liquid-glass",
-      "subdir": "",
-      "category": "Modern SwiftUI Glass, Badges & Navigation",
-      "notes": "Official Apple modern SwiftUI styling & navigation sample."
-    },
-    {
-      "id": "community-todo-mvvm",
-      "name": "TodoListMVVM (SwiftfulThinking)",
-      "tier": "B-Community",
-      "source_type": "git",
-      "repo": "https://github.com/SwiftfulThinking/SwiftUI-Todo-List-MVVM-UserDefaults.git",
-      "subdir": "TodoList",
-      "category": "Classic MVVM, EditButton, onDelete/onMove & Alert",
-      "notes": "Widely taught SwiftUI MVVM app with ObservableObject, UserDefaults, EditButton, onDelete, onMove, legacy Alert, and presentationMode."
-    },
-    {
-      "id": "community-hacker-news",
-      "name": "HackerNews (matteom)",
-      "tier": "B-Community",
-      "source_type": "git",
-      "repo": "https://github.com/matteom/HackerNews.git",
-      "subdir": "HackerNews",
-      "category": "@Observable Async Networking & List",
-      "notes": "Modern @Observable + URLSession .task news reader with ZStack badges and Date relative formatting."
-    },
-    {
-      "id": "community-nav-multiplatform",
-      "name": "NavMultiplatform (tunds)",
-      "tier": "B-Community",
-      "source_type": "git",
-      "repo": "https://github.com/tunds/SwiftUI-Navigation-Multiplatform-Example.git",
-      "subdir": "Project/Introduction to NavigationStack",
-      "category": "Multi-Screen SplitView, LazyVGrid & Router",
-      "notes": "32-file multiplatform food ordering app with 2-col/3-col NavigationSplitView, LazyVGrid cards, NavigationRouter, and cart sheet."
-    },
-    {
-      "id": "community-github-users",
-      "name": "GithubUsers (meetAhmed)",
-      "tier": "B-Community",
-      "source_type": "git",
-      "repo": "https://github.com/meetAhmed/GithubUsers-iOS-SwiftUI.git",
-      "subdir": "GithubUsers App/GithubUsers App",
-      "category": "REST Client, AsyncImage & Search",
-      "notes": "19-file GitHub REST client using AsyncImage, CircularProgressViewStyle, topBarLeading toolbar, and detail navigation."
-    },
-    {
-      "id": "community-basic-car-maintenance",
-      "catalogs": "..",
-      "name": "Basic-Car-Maintenance (mikaelacaron)",
-      "tier": "B-Community",
-      "source_type": "git",
-      "repo": "https://github.com/mikaelacaron/Basic-Car-Maintenance.git",
-      "subdir": "Basic-Car-Maintenance/Shared",
-      "category": "Localized Forms, Pickers & Firebase Boundary",
-      "notes": "Real open-source App Store app exercising localized Text(..., comment:), TextField(text:prompt:label:), Form/Picker, and Firebase/WidgetKit boundaries."
-    },
-    {
-      "id": "community-native-app-template", "module": "NativeAppTemplate",
-      "name": "NativeAppTemplate-Free-iOS",
-      "tier": "B-Community",
-      "source_type": "git",
-      "repo": "https://github.com/nativeapptemplate/NativeAppTemplate-Free-iOS.git",
-      "subdir": "NativeAppTemplate",
-      "category": "Large Production @Observable App (130+ Portable Files)",
-      "notes": "Large production template app using @Observable, localized strings, TabView, forms, networking, and clean repository layering."
-    }
-  ]
+ "schema_version": 1,
+ "description": "Sample and open-source SwiftUI apps that scorecard.py compiles to see how much of their source works unchanged. Apps of the set 'reference' have guided the work on TepUI, so their results are better than those of an app nobody has looked at. The others were chosen on 2026-12-23, before any of them was compiled: the 12 with the most stars in GitHub searches for SwiftUI apps with an open-source license, more than 100 stars and changes since June 2025, leaving out libraries, tools that manage the system or other apps, and unofficial clients of video and music services. In the order of their stars they are, by turns, 'open' (used to find gaps) and 'measured' (only the score is looked at, so that it stays an honest sample).",
+ "apps": [
+  {
+   "id": "apple-composing-custom-layouts",
+   "name": "ComposingCustomLayouts (Apple)",
+   "tier": "A-Apple",
+   "source_type": "apple_sample",
+   "slug": "composing-custom-layouts-with-swiftui",
+   "subdir": "CustomLayoutSample",
+   "category": "Layout, Grid & Custom Layout Protocol",
+   "notes": "Official Apple WWDC sample exercising Layout protocol, AnyLayout, Grid/GridRow, CGAffineTransform, and ForEach(Range<Int>).",
+   "set": "reference"
+  },
+  {
+   "id": "apple-focus-cookbook",
+   "name": "FocusCookbook (Apple)",
+   "tier": "A-Apple",
+   "source_type": "apple_sample",
+   "slug": "focus-cookbook-sample",
+   "subdir": "FocusCookbook",
+   "category": "Focus, Keyboard, Commands & NavigationSplitView",
+   "notes": "Official Apple WWDC sample exercising NavigationSplitView, CommandMenu, ToggleStyle, FocusState, KeyPress, LayoutDirection, and SceneStorage<Data?>.",
+   "set": "reference"
+  },
+  {
+   "id": "apple-navigation-cookbook",
+   "name": "NavigationCookbook (Apple)",
+   "tier": "A-Apple",
+   "source_type": "apple_sample",
+   "slug": "bringing-robust-navigation-structure-to-your-swiftui-app",
+   "subdir": "NavigationCookbook",
+   "category": "NavigationStack, SplitView & Codable Paths",
+   "notes": "Official Apple WWDC sample exercising 2-col/3-col NavigationSplitView, NavigationPath Codable persistence, and NavigationStack routing.",
+   "set": "reference"
+  },
+  {
+   "id": "apple-building-mac-app",
+   "name": "BuildingAGreatMacApp / GardenApp (Apple)",
+   "tier": "A-Apple",
+   "source_type": "apple_sample",
+   "slug": "building-a-great-mac-app-with-swiftui",
+   "subdir": "Session2/Part2-End/GardenApp",
+   "category": "macOS Desktop Table, Sidebar, Commands & Settings",
+   "notes": "Official Apple desktop SwiftUI sample with Table, OutlineGroup/DisclosureGroup, Settings scene, Commands, and FocusedValues.",
+   "set": "reference"
+  },
+  {
+   "id": "apple-managing-model-data",
+   "name": "ManagingModelData (Apple)",
+   "tier": "A-Apple",
+   "source_type": "apple_sample",
+   "slug": "managing-model-data-in-your-app",
+   "subdir": "",
+   "category": "@Observable, @Bindable & @Environment",
+   "notes": "Official Apple Observation framework sample.",
+   "set": "reference"
+  },
+  {
+   "id": "apple-food-truck",
+   "name": "FoodTruckKit (Apple)",
+   "tier": "A-Apple",
+   "source_type": "git",
+   "repo": "https://github.com/apple/sample-food-truck.git",
+   "subdir": "FoodTruckKit/Sources",
+   "category": "Canvas, TimelineView, Custom Layout & .xcassets",
+   "notes": "Official Apple multiplatform flagship kit exercising TimelineView, Canvas transforms/gradients, .xcassets, and DiagonalDonutStackLayout.",
+   "set": "reference"
+  },
+  {
+   "id": "apple-destination-video",
+   "name": "DestinationVideo (Apple)",
+   "tier": "A-Apple",
+   "source_type": "apple_sample",
+   "slug": "enhancing-your-app-content-with-tab-navigation",
+   "subdir": "",
+   "category": "Modern Tab / TabSection & SidebarAdaptable",
+   "notes": "Official Apple iOS 18/macOS 15 Tab navigation sample.",
+   "set": "reference"
+  },
+  {
+   "id": "apple-landmarks-liquid-glass",
+   "name": "Landmarks Liquid Glass (Apple)",
+   "tier": "A-Apple",
+   "source_type": "apple_sample",
+   "slug": "landmarks-building-an-app-with-liquid-glass",
+   "subdir": "",
+   "category": "Modern SwiftUI Glass, Badges & Navigation",
+   "notes": "Official Apple modern SwiftUI styling & navigation sample.",
+   "set": "reference"
+  },
+  {
+   "id": "community-todo-mvvm",
+   "name": "TodoListMVVM (SwiftfulThinking)",
+   "tier": "B-Community",
+   "source_type": "git",
+   "repo": "https://github.com/SwiftfulThinking/SwiftUI-Todo-List-MVVM-UserDefaults.git",
+   "subdir": "TodoList",
+   "category": "Classic MVVM, EditButton, onDelete/onMove & Alert",
+   "notes": "Widely taught SwiftUI MVVM app with ObservableObject, UserDefaults, EditButton, onDelete, onMove, legacy Alert, and presentationMode.",
+   "set": "reference"
+  },
+  {
+   "id": "community-hacker-news",
+   "name": "HackerNews (matteom)",
+   "tier": "B-Community",
+   "source_type": "git",
+   "repo": "https://github.com/matteom/HackerNews.git",
+   "subdir": "HackerNews",
+   "category": "@Observable Async Networking & List",
+   "notes": "Modern @Observable + URLSession .task news reader with ZStack badges and Date relative formatting.",
+   "set": "reference"
+  },
+  {
+   "id": "community-nav-multiplatform",
+   "name": "NavMultiplatform (tunds)",
+   "tier": "B-Community",
+   "source_type": "git",
+   "repo": "https://github.com/tunds/SwiftUI-Navigation-Multiplatform-Example.git",
+   "subdir": "Project/Introduction to NavigationStack",
+   "category": "Multi-Screen SplitView, LazyVGrid & Router",
+   "notes": "32-file multiplatform food ordering app with 2-col/3-col NavigationSplitView, LazyVGrid cards, NavigationRouter, and cart sheet.",
+   "set": "reference"
+  },
+  {
+   "id": "community-github-users",
+   "name": "GithubUsers (meetAhmed)",
+   "tier": "B-Community",
+   "source_type": "git",
+   "repo": "https://github.com/meetAhmed/GithubUsers-iOS-SwiftUI.git",
+   "subdir": "GithubUsers App/GithubUsers App",
+   "category": "REST Client, AsyncImage & Search",
+   "notes": "19-file GitHub REST client using AsyncImage, CircularProgressViewStyle, topBarLeading toolbar, and detail navigation.",
+   "set": "reference"
+  },
+  {
+   "id": "community-basic-car-maintenance",
+   "catalogs": "..",
+   "name": "Basic-Car-Maintenance (mikaelacaron)",
+   "tier": "B-Community",
+   "source_type": "git",
+   "repo": "https://github.com/mikaelacaron/Basic-Car-Maintenance.git",
+   "subdir": "Basic-Car-Maintenance/Shared",
+   "category": "Localized Forms, Pickers & Firebase Boundary",
+   "notes": "Real open-source App Store app exercising localized Text(..., comment:), TextField(text:prompt:label:), Form/Picker, and Firebase/WidgetKit boundaries.",
+   "set": "reference"
+  },
+  {
+   "id": "community-native-app-template",
+   "module": "NativeAppTemplate",
+   "name": "NativeAppTemplate-Free-iOS",
+   "tier": "B-Community",
+   "source_type": "git",
+   "repo": "https://github.com/nativeapptemplate/NativeAppTemplate-Free-iOS.git",
+   "subdir": "NativeAppTemplate",
+   "category": "Large Production @Observable App (130+ Portable Files)",
+   "notes": "Large production template app using @Observable, localized strings, TabView, forms, networking, and clean repository layering.",
+   "set": "reference"
+  },
+  {
+   "id": "open-codeedit",
+   "name": "CodeEdit",
+   "set": "open",
+   "source_type": "git",
+   "repo": "https://github.com/CodeEditApp/CodeEdit.git",
+   "commit": "fa2aebd86373211c78626074b53ab75010767575",
+   "subdir": "CodeEdit",
+   "first": 273
+  },
+  {
+   "id": "open-clean-architecture",
+   "name": "CountriesSwiftUI (nalexn)",
+   "set": "measured",
+   "source_type": "git",
+   "repo": "https://github.com/nalexn/clean-architecture-swiftui.git",
+   "commit": "9eca97b8cfff96a14084b564b1fefd949c93d232",
+   "subdir": "CountriesSwiftUI",
+   "first": 23
+  },
+  {
+   "id": "open-queryable",
+   "name": "Queryable (mazzzystar)",
+   "set": "open",
+   "source_type": "git",
+   "repo": "https://github.com/mazzzystar/Queryable.git",
+   "commit": "19825faac5d1ea6da7a65fc4d6255ce785a09e2c",
+   "subdir": "Queryable/Queryable",
+   "first": 4
+  },
+  {
+   "id": "open-edhita",
+   "name": "Edhita (tnantoka)",
+   "set": "measured",
+   "source_type": "git",
+   "repo": "https://github.com/tnantoka/edhita.git",
+   "commit": "7a56507585544f9fc787b2bc905d9a5175c64772",
+   "subdir": "Edhita",
+   "first": 8
+  },
+  {
+   "id": "open-swift-paperless",
+   "name": "swift-paperless (paulgessinger)",
+   "set": "open",
+   "source_type": "git",
+   "repo": "https://github.com/paulgessinger/swift-paperless.git",
+   "commit": "38fb9c69dc1b47c7b16a9928a8ef8816a28dc4cc",
+   "subdir": "swift-paperless",
+   "first": 1
+  },
+  {
+   "id": "open-macai",
+   "name": "macai (Renset)",
+   "set": "measured",
+   "source_type": "git",
+   "repo": "https://github.com/Renset/macai.git",
+   "commit": "99300f753172e82bae0d70919c16897b2fea9a5b",
+   "subdir": "macai",
+   "first": 13
+  },
+  {
+   "id": "open-harbour",
+   "name": "Harbour (rrroyal)",
+   "set": "open",
+   "source_type": "git",
+   "repo": "https://github.com/rrroyal/Harbour.git",
+   "commit": "e56c10cb376baaa3ada49b29b8396e1ab9293942",
+   "subdir": "Harbour",
+   "also": [
+    "Shared"
+   ],
+   "first": 32
+  },
+  {
+   "id": "open-v2exos",
+   "name": "V2exOS (isaced)",
+   "set": "measured",
+   "source_type": "git",
+   "repo": "https://github.com/isaced/V2exOS.git",
+   "commit": "e6a659eaf228fd3b2b185b4eb60cc757c72644de",
+   "subdir": "V2exOS",
+   "first": 4
+  },
+  {
+   "id": "open-legado",
+   "name": "legado-ios (Aminark)",
+   "set": "open",
+   "source_type": "git",
+   "repo": "https://github.com/Aminark/legado-ios.git",
+   "commit": "72126b61a9f88686b370cfbbd841e81ee91d3a0f",
+   "subdir": "App",
+   "first": 1
+  },
+  {
+   "id": "open-hacker-news-mac",
+   "name": "Hacker News (IronsideXXVI)",
+   "set": "measured",
+   "source_type": "git",
+   "repo": "https://github.com/IronsideXXVI/Hacker-News.git",
+   "commit": "eae9490309a34d7dbc56f1c649aa2f887e7f7e6b",
+   "subdir": "Hacker News",
+   "first": 6
+  },
+  {
+   "id": "open-grocy",
+   "name": "Grocy-SwiftUI (supergeorg)",
+   "set": "open",
+   "source_type": "git",
+   "repo": "https://github.com/supergeorg/Grocy-SwiftUI.git",
+   "commit": "7229825720492c01a4084a67c2781830605a45e3",
+   "subdir": "Grocy Mobile",
+   "first": 213
+  },
+  {
+   "id": "open-cronica",
+   "name": "Cronica (eggerco)",
+   "set": "measured",
+   "source_type": "git",
+   "repo": "https://github.com/eggerco/cronica.git",
+   "commit": "e6ec943383c7e1d41567eff03f4a960cc12b0990",
+   "subdir": "Shared",
+   "first": 60
+  }
+ ]
 }

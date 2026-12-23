@@ -164,11 +164,26 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
             rowEnvironment.listSelectValue = nil
             rowEnvironment.listIsSelected = nil
             let childID = node.identity.appending(.slot(0))
-            let childNode = reconciler.reconcile(
-                view: content, existing: node.childrenByIdentity[childID], identity: childID,
-                environment: rowEnvironment, modifiers: rowModifiers, parent: node
-            )
+            let childNode: ViewNode
+            if let menu = environment.rowMenu?(AnyHashable(tagValue)) {
+                rowEnvironment.rowMenu = nil
+                childNode = reconciler.reconcile(
+                    view: menu.around(content), existing: node.childrenByIdentity[childID], identity: childID,
+                    environment: rowEnvironment, modifiers: rowModifiers, parent: node
+                )
+            } else {
+                childNode = reconciler.reconcile(
+                    view: content, existing: node.childrenByIdentity[childID], identity: childID,
+                    environment: rowEnvironment, modifiers: rowModifiers, parent: node
+                )
+            }
             reconciler.replaceChildren(of: node, with: [childNode])
+            return
+        }
+        if let menu = environment.rowMenu?(AnyHashable(tagValue)) {
+            var rowEnvironment = environment
+            rowEnvironment.rowMenu = nil
+            menu.around(self)._reconcile(into: node, reconciler: reconciler, environment: rowEnvironment, modifiers: modifiers)
             return
         }
         // A tagged row of a List(selection:) selects its tag when clicked and shows whether it is
