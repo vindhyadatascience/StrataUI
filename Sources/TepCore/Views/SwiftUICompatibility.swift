@@ -570,19 +570,21 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let extracted = _extractSubviewsCollection(from: content)
         var childNodes: [ViewNode] = []
         childNodes.reserveCapacity(extracted.count)
-        for (idx, subview) in extracted.enumerated() {
-            let childID = node.identity.appending(.slot(idx))
-            let slotWidth = state.slotWidths[idx] ?? nil
+        let ids = extracted.map(\.id)
+        state.forget(allBut: Set(ids))
+        for (id, subview) in zip(ids, extracted) {
+            let childID = node.identity.appending(.explicit(AnyHashableSendable(id)))
+            let slotWidth = state.slotWidths[id] ?? nil
             let childNode = reconciler.reconcile(
                 view: _LayoutMeasureSlot(content: subview, width: slotWidth) { [weak node, weak state] size in
                     guard let node, let state else { return }
                     let measured = _LayoutMeasureState.Measured(size: size, width: slotWidth)
                     if slotWidth == nil {
-                        state.natural[idx] = _LayoutMeasureState.Natural(size: size, limit: nil)
-                        state.remeasuring.remove(idx)
+                        state.natural[id] = _LayoutMeasureState.Natural(size: size, limit: nil)
+                        state.remeasuring.remove(id)
                     }
-                    if let previous = state.measured[idx], previous.isClose(to: measured) { return }
-                    state.measured[idx] = measured
+                    if let previous = state.measured[id], previous.isClose(to: measured) { return }
+                    state.measured[id] = measured
                     node.markDirty()
                 },
                 existing: node.childrenByIdentity[childID],
@@ -594,10 +596,10 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             childNodes.append(childNode)
             // New text has a new natural size, which a slot held at the old one cannot show.
             let texts = childNode.layoutTexts()
-            if let previous = state.texts[idx], previous != texts, slotWidth != nil {
-                state.remeasuring.insert(idx)
+            if let previous = state.texts[id], previous != texts, slotWidth != nil {
+                state.remeasuring.insert(id)
             }
-            state.texts[idx] = texts
+            state.texts[id] = texts
         }
         state.resolveNaturalLimits()
 
@@ -617,15 +619,15 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         let proposal = ProposedViewSize(width: proposalW, height: proposalH)
 
         var placedOrigins: [Int: (origin: CGPoint, size: CGSize)] = [:]
-        var proposedWidths: [Int: Double?] = [:]
+        var proposedWidths: [Subview.ID: Double?] = [:]
         var layoutProxies: [LayoutSubview] = []
         layoutProxies.reserveCapacity(childNodes.count)
 
         for (idx, childNode) in childNodes.enumerated() {
             let handles = (childNode.children.first ?? childNode).collectWidgetHandles()
             let subviewValues = extracted[idx].containerValues
-            let reported = state.measured[idx]
-            let natural = state.natural[idx]
+            let reported = state.measured[ids[idx]]
+            let natural = state.natural[ids[idx]]
             let measure: (ProposedViewSize) -> CGSize = { subProposal in
                 if let reported {
                     // Asked for its ideal, a view that stretches is not as wide as the room it
@@ -649,7 +651,7 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
                 measure: measure,
                 place: { point, anchor, subProposal in
                     let measuredSize = measure(subProposal)
-                    proposedWidths[idx] = subProposal.width.flatMap { $0.isFinite ? Double($0) : nil }
+                    proposedWidths[ids[idx]] = subProposal.width.flatMap { $0.isFinite ? Double($0) : nil }
                     let origin = CGPoint(
                         x: point.x - measuredSize.width * CGFloat(anchor.x),
                         y: point.y - measuredSize.height * CGFloat(anchor.y)
@@ -669,8 +671,8 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
         // A slot takes the width its child was proposed, so its next report is at that width. Not
         // before the child has reported its natural size: a slot held at an estimate never would.
         if reconciler.backend.reportsLaidOutSizes {
-            for idx in proposedWidths.keys where state.natural[idx] == nil || state.remeasuring.contains(idx) {
-                proposedWidths[idx] = .some(nil)
+            for id in proposedWidths.keys where state.natural[id] == nil || state.remeasuring.contains(id) {
+                proposedWidths[id] = .some(nil)
             }
         }
         var settles = true
@@ -788,13 +790,22 @@ final class _LayoutMeasureState {
     /// Whether the layout has been shown, which it is from its first pass with measured sizes.
     var hasShown = false
     var passes = 0
-    var measured: [Int: Measured] = [:]
-    var natural: [Int: Natural] = [:]
+    var measured: [Subview.ID: Measured] = [:]
+    var natural: [Subview.ID: Natural] = [:]
     /// Children whose text changed, laid out without a width until they report again.
-    var remeasuring: Set<Int> = []
-    var texts: [Int: [String]] = [:]
-    var slotWidths: [Int: Double?] = [:]
+    var remeasuring: Set<Subview.ID> = []
+    var texts: [Subview.ID: [String]] = [:]
+    var slotWidths: [Subview.ID: Double?] = [:]
     var containerWidth: Double?
+
+    func forget(allBut ids: Set<Subview.ID>) {
+        guard texts.keys.contains(where: { !ids.contains($0) }) else { return }
+        measured = measured.filter { ids.contains($0.key) }
+        natural = natural.filter { ids.contains($0.key) }
+        texts = texts.filter { ids.contains($0.key) }
+        slotWidths = slotWidths.filter { ids.contains($0.key) }
+        remeasuring.formIntersection(ids)
+    }
 }
 
 private extension ViewNode {
