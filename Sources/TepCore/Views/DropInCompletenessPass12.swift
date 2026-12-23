@@ -288,23 +288,46 @@ public extension Gesture {
 
 // MARK: - ListSectionSpacing
 
+private struct ListSectionSpacingKey: EnvironmentKey {
+    static var defaultValue: Double? { nil }
+}
+
+extension EnvironmentValues {
+    /// Between the sections of lists and forms, if not the platform's.
+    var listSectionSpacing: Double? {
+        get { self[ListSectionSpacingKey.self] }
+        set { self[ListSectionSpacingKey.self] = newValue }
+    }
+}
+
 public enum ListSectionSpacing: Equatable, Hashable, Sendable {
     case `default`
     case compact
     case custom(Double)
+
+    var points: Double? {
+        switch self {
+        case .default: nil
+        case .compact: 8
+        case .custom(let spacing): max(0, spacing)
+        }
+    }
 }
 
 public extension View {
-    func listSectionSpacing(_ spacing: ListSectionSpacing) -> Self {
-        _ = spacing
-        _hasNoEffectYet()
-        return self
+    func listSectionSpacing(_ spacing: ListSectionSpacing) -> some View {
+        sectionSpacing(spacing.points)
     }
 
-    func listSectionSpacing(_ spacing: CGFloat) -> Self {
-        _ = spacing
-        _hasNoEffectYet()
-        return self
+    func listSectionSpacing(_ spacing: CGFloat) -> some View {
+        sectionSpacing(max(0, Double(spacing)))
+    }
+
+    private func sectionSpacing(_ spacing: Double?) -> some View {
+        #if os(Windows)
+        _hasNoEffectYet("listSectionSpacing")
+        #endif
+        return transformEnvironment(\.listSectionSpacing) { $0 = spacing }
     }
 }
 

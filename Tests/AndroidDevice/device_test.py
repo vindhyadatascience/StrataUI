@@ -561,6 +561,14 @@ def screens():
     tap("Toggle more")
     check("one of them goes away again", find("second view", seconds=1) is None and find("Toggle more") is not None)
 
+    show("search", r"query \[\]")
+    check("suggestions wait for the search field", find("try pear", seconds=1) is None)
+    tap("Find fruit")
+    expect("a search field in use shows its suggestions", "try apple")
+    tap("try pear")
+    expect("a suggestion completes the search", r"query \[pear\]")
+    check("and the suggestions go away", find("try apple", seconds=1) is None)
+
     show("layers", "typed ")
     touch(find("Layered"))
     time.sleep(1)

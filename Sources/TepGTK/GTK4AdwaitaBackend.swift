@@ -1885,6 +1885,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             syncRowSeparators(in: parent)
             colorRows(children)
+            spaceSections(of: parent)
             for child in children where liveWidgets[child]?.kind == .section { tepui_list_row_ignore(nativePointers[child]) }
             showListSelection(of: parent)
         case .scrollView:
@@ -2377,8 +2378,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
         focusHandlers[handle] = handler
         #if os(Linux) && canImport(CGTK4Adwaita)
         guard isLiveDisplayActive,
-              let ptr = nativePointers[handle],
+              var ptr = nativePointers[handle],
               let ctx = callbackContexts[handle] else { return }
+        if liveWidgets[handle]?.kind == .searchBar {
+            // Its content is in it too.
+            ensureSearchBarStructure(for: handle, outerBox: ptr)
+            ptr = searchBarEntries[handle] ?? ptr
+        }
         if handler != nil {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
             tepui_attach_focus_controller(ptr, { raw, focused in
@@ -2543,6 +2549,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
               let window = tepui_test_window_present(ptr, width, height) else { return }
         await body()
         tepui_test_window_close(window)
+    }
+
+    public func focusLiveSearchField(_ handle: WidgetHandle) {
+        if let entry = searchBarEntries[handle] { gtk_widget_grab_focus(entry) }
     }
 
     public func focusLiveText(_ handle: WidgetHandle, at position: Int) {
@@ -5133,6 +5143,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
         navStackContentBoxes[handle] = contentBox
     }
 
+    /// The sections of a list are rows of it, which has no spacing of its own.
+    private func spaceSections(of list: WidgetHandle) {
+        let spacing = liveWidgets[list]?.properties.listSectionSpacing ?? 0
+        let sections = (childMap[list] ?? []).filter { liveWidgets[$0]?.kind == .section }
+        for section in sections {
+            guard let row = nativePointers[section].flatMap({ gtk_widget_get_parent($0) }) else { continue }
+            gtk_widget_set_margin_bottom(row, section == sections.last ? 0 : Int32(spacing))
+        }
+    }
+
     private func updateNavigationStackHeader(for handle: WidgetHandle) {
         guard let headerBar = navStackHeaderBars[handle],
               let windowTitle = navStackWindowTitles[handle],
@@ -6401,6 +6421,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
             tepui_list_box_set_selection_mode(ptr, listSelectionMode(handle))
+            spaceSections(of: handle)
+        case .form:
+            if let box = tepui_form_get_box(ptr) { tepui_box_set_spacing(box, Int32(props.listSectionSpacing ?? 18)) }
         case .vStack, .hStack:
             if let spacing = props.spacing {
                 tepui_box_set_spacing(ptr, Int32(spacing))

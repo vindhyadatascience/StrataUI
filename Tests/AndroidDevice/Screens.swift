@@ -17,6 +17,7 @@ struct Screens: View {
         case "layers": LayersScreen()
         case "form": FormScreen()
         case "several": SeveralScreen()
+        case "search": SearchScreen()
         case "covers": CoversScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
@@ -169,6 +170,20 @@ private struct SeveralScreen: View {
             Text(verbatim: "second view")
             Button("Open sheet") { showsSheet = true }
         }
+    }
+}
+
+private struct SearchScreen: View {
+    @State private var query = ""
+
+    var body: some View {
+        Text(verbatim: "query [\(query)]")
+            .searchable(text: $query, prompt: "Find fruit")
+            .searchSuggestions {
+                ForEach(["apple", "pear"], id: \.self) { fruit in
+                    Text(verbatim: "try \(fruit)").searchCompletion(fruit)
+                }
+            }
     }
 }
 

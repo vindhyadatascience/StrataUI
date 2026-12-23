@@ -601,12 +601,27 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         modifiers.applying(to: &barProps, environment: environment)
 
         let binding = text
+        let suggestions = environment.searchSuggestions
+        let suggesting = node.stateBackings[90] as? StateBacking<_SearchSuggesting> ?? StateBacking(initialValue: _SearchSuggesting())
+        node.stateBackings[90] = suggesting
+        let shown = suggesting.value
+        shown.changed = { [weak node] in node?.markDirty() }
+        var focusChanged = modifiers.focusChanged
+        if suggestions != nil {
+            let own = focusChanged
+            focusChanged = { isFocused in
+                if isFocused { shown.set(true) } else { shown.fieldLostFocus() }
+                own?(isFocused)
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .searchBar, properties: barProps),
             textChanged: { newQuery in
+                if suggestions != nil, newQuery != binding.wrappedValue { shown.set(true) }
                 binding.wrappedValue = newQuery
-            }
+            },
+            focusChanged: focusChanged
         )
 
         var childMods = ModifierContext()
@@ -618,6 +633,26 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         childEnv.dismissSearch = DismissSearchAction {
             binding.wrappedValue = ""
         }
+        childEnv.searchSuggestions = nil
+
+        var children: [ViewNode] = []
+        if let suggestions, shown.isShown {
+            var suggestionsEnvironment = childEnv
+            suggestionsEnvironment.completeSearch = { completion in
+                binding.wrappedValue = completion
+                shown.set(false)
+            }
+            let id = node.identity.appending(.slot(1))
+            let list = VStack(alignment: .leading, spacing: 12) { suggestions }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(BackgroundStyle(level: 2))
+            let suggestionsNode = reconciler.reconcile(
+                view: list, existing: node.childrenByIdentity[id], identity: id,
+                environment: suggestionsEnvironment, modifiers: ModifierContext(), parent: node
+            )
+            children.append(suggestionsNode)
+        }
 
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
@@ -628,7 +663,12 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
             modifiers: childMods,
             parent: node
         )
-        reconciler.attachChildren([childNode], to: node)
+        #if os(Windows)
+        children.insert(childNode, at: 0) // the last is drawn over the others there
+        #else
+        children.append(childNode)
+        #endif
+        reconciler.attachChildren(children, to: node)
     }
 }
 

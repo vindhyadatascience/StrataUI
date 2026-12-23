@@ -4763,6 +4763,74 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Suggestions show while the search field has the focus, and not its content")
+    func searchSuggestionsFollowTheField() async throws {
+        struct Root: View {
+            var body: some View {
+                TextField("Inside", text: .constant(""))
+                    .searchable(text: .constant(""))
+                    .searchSuggestions { Text(verbatim: "try this") }
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Root())
+        @MainActor func settle(_ rounds: Int = 40) async {
+            for _ in 0..<rounds {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        @MainActor func suggests() -> Bool { backend.liveWidgets.values.contains { $0.properties.text == "try this" } }
+        let bar = try #require(backend.liveWidgets.first { $0.value.kind == .searchBar }?.key)
+        let field = try #require(backend.liveWidgets.first { $0.value.kind == .textField }?.key)
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            backend.focusLiveText(field, at: 0)
+            await settle()
+            #expect(!suggests())
+            backend.focusLiveSearchField(bar)
+            await settle()
+            #expect(suggests())
+            backend.focusLiveText(field, at: 0)
+            await settle()
+            #expect(!suggests())
+        }
+    }
+
+    @Test("Sections of lists and forms are as far apart as asked", arguments: [true, false])
+    func sectionSpacing(inList: Bool) throws {
+        struct Root: View {
+            let inList: Bool
+            let spacing: CGFloat
+            var body: some View {
+                Group {
+                    if inList {
+                        List { Section("A") { Text(verbatim: "a") }; Section("B") { Text(verbatim: "b") } }
+                    } else {
+                        Form { Section("A") { Text(verbatim: "a") }; Section("B") { Text(verbatim: "b") } }
+                    }
+                }
+                .listSectionSpacing(spacing)
+            }
+        }
+        guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
+        func distance(_ spacing: CGFloat) throws -> Double {
+            let session = GTK4HarnessSession(title: "sections", width: 400, height: 500)
+            session.mountAndPresent(Root(inList: inList, spacing: 5))
+            session.reconciler.update(Root(inList: inList, spacing: spacing))
+            session.pump()
+            func top(_ text: String) throws -> Double {
+                let label = try #require(session.backend.liveWidgets.first { $0.value.properties.text == text }?.key)
+                return try #require(session.bounds(of: label)).origin.y
+            }
+            return try top("b") - top("a")
+        }
+        let near = try distance(0), far = try distance(40)
+        #expect(abs(far - near - 40) <= 1, "\(near) \(far)")
+    }
+
     @Test("End, Home and the page keys reach rows of a list that aren't built")
     func keysReachUnbuiltRows() async throws {
         final class Seen { var row: Int? }

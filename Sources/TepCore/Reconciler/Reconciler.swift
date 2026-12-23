@@ -650,6 +650,9 @@ public final class Reconciler {
                 descriptor.properties.color = own.foregroundColor ?? .primary
             }
         }
+        if descriptor.kind == .list || descriptor.kind == .form, let spacing = node.environment.listSectionSpacing {
+            descriptor.properties.listSectionSpacing = spacing
+        }
         if let style = node.environment.backgroundStyleColor {
             // `.background` as a style means the one that was set.
             func styled(_ color: ColorValue?) -> ColorValue? {
@@ -767,7 +770,7 @@ public final class Reconciler {
     /// apart by their places.
     private func childrenWithSeveralWidgets(in container: ViewNode) -> Int {
         switch container.lastDescriptor?.kind {
-        case .navigationStack, .navigationSplitView, .inspector: 0
+        case .navigationStack, .navigationSplitView, .inspector, .searchBar: 0
         case .tabView: container.presentedChildren == nil ? .max : 0 // without tabs, each view is a page
         case .sheet, .popover: 1
         default: .max

@@ -1245,12 +1245,6 @@ public extension View {
         return ModifierView(content: self) { $0.interactiveDismissDisabled = isDisabled }
     }
 
-    func searchSuggestions<S: View>(@ViewBuilder _ suggestions: () -> S) -> Self {
-        _ = suggestions()
-        _hasNoEffectYet()
-        return self
-    }
-
     func handlesExternalEvents(preferring: Set<String>, allowing: Set<String>) -> Self {
         _ = (preferring, allowing)
         return self
@@ -2663,12 +2657,6 @@ public extension View {
 
     func hidden() -> ModifierView<Self> {
         ModifierView(content: self) { $0.opacity = 0 }
-    }
-
-    func searchCompletion(_ completion: String) -> Self {
-        _ = completion
-        _hasNoEffectYet()
-        return self
     }
 
     func textContentType(_ textContentType: TextContentType?) -> ModifierView<Self> {

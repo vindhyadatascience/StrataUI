@@ -123,6 +123,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let navigationBarHidden: Bool?
     public let hidesBackButton: Bool?
     public let hidesColumnHeaders: Bool?
+    public let listSectionSpacing: Double?
     public let hasLargeTitle: Bool?
     public let sensoryFeedback: String?
     public let minimumScaleFactor: Double?
@@ -347,6 +348,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.navigationBarHidden = p.navigationBarHidden
         self.hidesBackButton = p.hidesBackButton
         self.hidesColumnHeaders = p.hidesColumnHeaders
+        self.listSectionSpacing = p.listSectionSpacing
         self.hasLargeTitle = p.hasLargeTitle
         self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
         self.sectionHasHeaderView = p.sectionHasHeaderView

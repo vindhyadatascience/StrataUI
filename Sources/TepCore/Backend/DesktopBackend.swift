@@ -295,6 +295,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var hidesBackButton: Bool?
         /// For tables.
         public var hidesColumnHeaders: Bool?
+        /// Between the sections of a list or form.
+        public var listSectionSpacing: Double?
         public var hasLargeTitle: Bool?
         public var sensoryFeedback: SensoryFeedbackRequest?
         /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).

@@ -1648,7 +1648,7 @@ private fun TepRenderNode(
                             .then(if (isDesktop) Modifier.widthIn(max = 680.dp) else Modifier)
                             .fillMaxWidth()
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(node.listSectionSpacing?.dp ?: 16.dp),
                     ) {
                         node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                     }
@@ -2138,7 +2138,9 @@ private fun TepRenderNode(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxWidth().unboundedHeightToWindow().onSizeChanged { viewport.value = it },
-                        verticalArrangement = Arrangement.spacedBy(if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp),
+                        verticalArrangement = Arrangement.spacedBy(
+                            node.listSectionSpacing?.dp?.takeIf { hasSections } ?: if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp,
+                        ),
                     ) {
                         itemsIndexed(node.children, key = { _, id -> id }) { rowIdx, child ->
                             if (store.nodes[child]?.kind == "section") {
