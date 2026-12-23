@@ -15,7 +15,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 119 | 6 | 40 |
-| Linux | 90 | 47 | 28 |
+| Linux | 93 | 45 | 27 |
 | Windows | 91 | 32 | 42 |
 | Android | 142 | 13 | 10 |
 
@@ -51,8 +51,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.transition / AnyTransition` | Android | views that go away do so at once (strata-8st) |
 | `.visualEffect / .scrollTransition` | all | .scrollTransition does nothing (strata-auz) |
 | `ImageRenderer` | all | the image is blank (strata-q94) |
-| `.clipShape / .cornerRadius` | all | an app's own shape doesn't clip (strata-4tg) |
-| `.clipShape / .cornerRadius` | Linux | Circle() clips to a pill unless the view is square (strata-4tg) |
+| `.clipShape / .cornerRadius` | Windows | an app's own shape doesn't clip (strata-4tg) |
 | `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-4tg) |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
 | `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
@@ -240,8 +239,8 @@ Files that import something TepUI has no replacement for are left out, and count
 | --- | --- | --- | --- | --- |
 | `Image` | ✅ works | ✅ works (gap) | ✅ works | ✅ works |
 | `AsyncImage` | ✅ works | 🟡 shown | 🟡 shown | 🟡 shown |
-| `Color` | untested | 🟡 shown | ✅ works | ✅ works |
-| `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | 🟡 shown | ✅ works | ✅ works |
+| `Color` | untested | ✅ works | ✅ works | ✅ works |
+| `Shape (Rect/Circle/Capsule/RoundedRect)` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `LinearGradient` | untested | 🟡 shown | ✅ works | ✅ works |
 | `RadialGradient` | untested | 🟡 shown | ✅ works | ✅ works |
 | `AngularGradient` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
@@ -263,7 +262,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.foregroundStyle / .foregroundColor` | untested | 🟡 shown | ✅ works | ✅ works |
 | `.tint` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.opacity` | ✅ works | 🟡 shown | ✅ works | ✅ works |
-| `.clipShape / .cornerRadius` | ✅ works (gap) | untested (gap) | ✅ works (gap) | ✅ works (gap) |
+| `.clipShape / .cornerRadius` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `.border` | 🟡 shown | untested | untested | ✅ works |
 | `.shadow` | untested | 🟡 shown | ✅ works | ✅ works |
 | `.buttonStyle / ButtonStyle` | ✅ works | untested | ✅ works | ✅ works |

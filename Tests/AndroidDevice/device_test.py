@@ -517,6 +517,7 @@ def screens():
     picture.shows("a mesh gradient has its corners' colors", "mesh", (0.03, 0.5, "red"), (0.97, 0.5, "blue"))
     picture.shows("a canvas draws", "canvas", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
     picture.shows("clipShape cuts to a circle", "clip", (0.5, 0.5, "red"), (0.1, 0.5, "white"), (0.2, 0.05, "white"))
+    picture.shows("clipShape cuts to an app's own shape", "cut", (0.5, 0.6, "red"), (0.1, 0.2, "white"), (0.9, 0.2, "white"))
     picture.shows("a border lies at the edge", "border", (0.04, 0.5, "blue"), (0.5, 0.5, "white"))
     picture.shows("an overlay is on top, where it is aligned", "overlay", (0.9, 0.5, "blue"), (0.3, 0.5, "white"))
     (_, top, _, bottom), (_, moved, _, _) = picture.places["shadow"], picture.places["transform"]

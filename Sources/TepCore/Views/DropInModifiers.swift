@@ -357,11 +357,8 @@ public extension View {
         ModifierView(content: self) { $0.cornerRadius = Double(radius) }
     }
 
-    func clipShape<S: Shape>(_ shape: S) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            $0.cornerRadius = shape.shapeCornerRadius
-            if ["circle", "ellipse"].contains(shape.shapeKind) { $0.clipShapeKind = shape.shapeKind }
-        }
+    func clipShape<S: Shape>(_ shape: S) -> _ClipShapeView<Self, S> {
+        _ClipShapeView(content: self, shape: shape)
     }
 
     func overlay<Overlay: View>(

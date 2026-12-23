@@ -4557,14 +4557,15 @@ static inline gboolean tepui_widget_compute_bounds_in(
     return TRUE;
 }
 
-static inline gboolean tepui_harness_snapshot_png(GtkWidget *widget, const char *path) {
-    if (!widget || !path) return FALSE;
+/// A picture of the widget as it looks now, or NULL.
+static inline cairo_surface_t *tepui_harness_picture(GtkWidget *widget) {
+    if (!widget) return NULL;
     int w = gtk_widget_get_width(widget);
     int h = gtk_widget_get_height(widget);
-    if (w <= 0 || h <= 0) return FALSE;
+    if (w <= 0 || h <= 0) return NULL;
 
     GdkPaintable *paintable = gtk_widget_paintable_new(widget);
-    if (!paintable) return FALSE;
+    if (!paintable) return NULL;
     GtkSnapshot *snapshot = gtk_snapshot_new();
     gdk_paintable_snapshot(paintable, snapshot, (double)w, (double)h);
     GskRenderNode *node = gtk_snapshot_free_to_node(snapshot);
@@ -4582,10 +4583,29 @@ static inline gboolean tepui_harness_snapshot_png(GtkWidget *widget, const char 
         gsk_render_node_draw(node, cr);
         gsk_render_node_unref(node);
     }
-    cairo_status_t st = cairo_surface_write_to_png(surface, path);
     cairo_destroy(cr);
+    cairo_surface_flush(surface);
+    return surface;
+}
+
+static inline gboolean tepui_harness_snapshot_png(GtkWidget *widget, const char *path) {
+    cairo_surface_t *surface = path ? tepui_harness_picture(widget) : NULL;
+    if (!surface) return FALSE;
+    cairo_status_t st = cairo_surface_write_to_png(surface, path);
     cairo_surface_destroy(surface);
     return st == CAIRO_STATUS_SUCCESS ? TRUE : FALSE;
+}
+
+/// The color, 0xRRGGBB, at a place in the widget given as fractions of its size; -1 if it isn't shown.
+static inline int tepui_harness_color_at(GtkWidget *widget, double x, double y) {
+    cairo_surface_t *surface = tepui_harness_picture(widget);
+    if (!surface) return -1;
+    int px = CLAMP((int)(x * cairo_image_surface_get_width(surface)), 0, cairo_image_surface_get_width(surface) - 1);
+    int py = CLAMP((int)(y * cairo_image_surface_get_height(surface)), 0, cairo_image_surface_get_height(surface) - 1);
+    unsigned char *row = cairo_image_surface_get_data(surface) + py * cairo_image_surface_get_stride(surface);
+    int color = (int)(((guint32 *)(void *)row)[px] & 0xFFFFFF);
+    cairo_surface_destroy(surface);
+    return color;
 }
 
 static inline GtkWidget *tepui_widget_first_child(GtkWidget *w) {
@@ -6197,10 +6217,68 @@ static inline void tepui_widget_set_layout_position(GtkWidget *w, int x, int y) 
     gtk_widget_set_overflow(w, GTK_OVERFLOW_VISIBLE);
 }
 
+// A box that draws its children inside an outline, if it has one.
+static inline void tepui_clip_box_snapshot(GtkWidget *w, GtkSnapshot *snapshot) {
+    GtkWidgetClass *base = GTK_WIDGET_CLASS(g_type_class_peek(GTK_TYPE_BOX));
+#if GTK_CHECK_VERSION(4, 14, 0)
+    GskPath *path = (GskPath *)g_object_get_data(G_OBJECT(w), "tepui-clip-path");
+    if (path) {
+        gtk_snapshot_push_fill(snapshot, path, GSK_FILL_RULE_WINDING);
+        base->snapshot(w, snapshot);
+        gtk_snapshot_pop(snapshot);
+        return;
+    }
+#endif
+    base->snapshot(w, snapshot);
+}
+
+static inline void tepui_clip_box_class_init(gpointer klass, gpointer data) {
+    (void)data;
+    GTK_WIDGET_CLASS(klass)->snapshot = tepui_clip_box_snapshot;
+}
+
+static inline GtkWidget *tepui_clip_box_new(void) {
+    // Each module that includes this has its own copy of a static variable, so look the type up.
+    GType type = g_type_from_name("TepuiClipBox");
+    if (!type) {
+        type = g_type_register_static_simple(
+            GTK_TYPE_BOX, "TepuiClipBox", sizeof(GtkBoxClass), tepui_clip_box_class_init, sizeof(GtkBox), NULL, (GTypeFlags)0
+        );
+    }
+    return GTK_WIDGET(g_object_new(type, "orientation", GTK_ORIENTATION_VERTICAL, NULL));
+}
+
+/// A context to trace an outline with, for `tepui_clip_box_take_path`.
+static inline cairo_t *tepui_path_context_new(void) {
+    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_A8, 1, 1);
+    cairo_t *cr = cairo_create(surface);
+    cairo_surface_destroy(surface);
+    return cr;
+}
+
+/// Clips to the outline traced in `cr`, which this frees. NULL ends the clipping.
+static inline void tepui_clip_box_take_path(GtkWidget *w, cairo_t *cr) {
+#if GTK_CHECK_VERSION(4, 14, 0)
+    if (w && (cr || g_object_get_data(G_OBJECT(w), "tepui-clip-path"))) {
+        GskPath *path = NULL;
+        if (cr) {
+            cairo_path_t *traced = cairo_copy_path(cr);
+            GskPathBuilder *builder = gsk_path_builder_new();
+            gsk_path_builder_add_cairo_path(builder, traced);
+            path = gsk_path_builder_free_to_path(builder);
+            cairo_path_destroy(traced);
+        }
+        g_object_set_data_full(G_OBJECT(w), "tepui-clip-path", path, path ? (GDestroyNotify)gsk_path_unref : NULL);
+        gtk_widget_queue_draw(w);
+    }
+#endif
+    if (cr) cairo_destroy(cr);
+}
+
 static inline GtkWidget *tepui_geometry_clamp_new(void) {
     GtkWidget *clamp = adw_clamp_new();
     gtk_widget_set_layout_manager(clamp, gtk_bin_layout_new());
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    GtkWidget *box = tepui_clip_box_new();
     gtk_widget_set_hexpand(box, TRUE);
     adw_clamp_set_child(ADW_CLAMP(clamp), box);
     return clamp;

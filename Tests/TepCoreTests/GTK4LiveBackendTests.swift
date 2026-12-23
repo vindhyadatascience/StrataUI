@@ -4417,5 +4417,94 @@ struct GTK4LiveBackendTests {
             }
         }
     }
+
+    @Test("clipShape cuts to the outline of any shape")
+    func clipsToOutlines() async throws {
+        struct Triangle: Shape {
+            nonisolated func path(in rect: CGRect) -> Path {
+                var path = Path()
+                path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+                path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+                path.closeSubpath()
+                return path
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        let red = Color(red: 1, green: 0, blue: 0)
+        func swatch(_ view: some View, _ name: String) -> some View {
+            view.frame(width: 120, height: 60).accessibilityIdentifier(name)
+        }
+        reconciler.mount(VStack {
+            swatch(red.clipShape(Triangle()), "triangle")
+            swatch(red.clipShape(Circle()), "circle")
+            swatch(red.clipShape(Ellipse()), "ellipse")
+            swatch(red.clipShape(UnevenRoundedRectangle(topLeadingRadius: 40)), "uneven")
+        })
+        await backend.withLiveTestWindow(width: 300, height: 400) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            @MainActor func isRed(_ name: String, _ x: Double, _ y: Double) -> Bool? {
+                guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == name })?.key
+                else { return nil }
+                return backend.liveColor(of: handle, x: x, y: y) == 0xFF0000
+            }
+            #expect(isRed("triangle", 0.5, 0.6) == true && isRed("triangle", 0.1, 0.2) == false && isRed("triangle", 0.9, 0.2) == false)
+            #expect(isRed("circle", 0.5, 0.5) == true && isRed("circle", 0.15, 0.5) == false && isRed("circle", 0.3, 0.5) == true)
+            #expect(isRed("ellipse", 0.05, 0.5) == true && isRed("ellipse", 0.05, 0.1) == false)
+            #expect(isRed("uneven", 0.03, 0.06) == false && isRed("uneven", 0.97, 0.06) == true && isRed("uneven", 0.03, 0.94) == true)
+        }
+    }
+
+    @Test("Colors, shapes and gradients fill the room that stacks have for them")
+    func fillingViews() async {
+        func named(_ view: some View, _ name: String) -> some View { view.accessibilityIdentifier(name) }
+        /// The sizes in a window of 300 x 200.
+        func sizes(_ view: some View) async -> [String: CGSize]? {
+            let backend = GTK4AdwaitaBackend()
+            guard backend.isLiveDisplayActive else { return nil }
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            var result: [String: CGSize] = [:]
+            await backend.withLiveTestWindow(width: 300, height: 200) {
+                for _ in 0..<12 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                for (handle, descriptor) in backend.liveWidgets {
+                    if let name = descriptor.properties.accessibilityIdentifier { result[name] = backend.liveSize(of: handle) }
+                }
+            }
+            return result
+        }
+        let gradient = LinearGradient(colors: [.red, .blue], startPoint: .top, endPoint: .bottom)
+        guard let column = await sizes(VStack(spacing: 0) { named(Color.red, "a"); named(gradient, "b") }) else { return }
+        #expect(column == ["a": CGSize(width: 300, height: 100), "b": CGSize(width: 300, height: 100)])
+
+        let row = await sizes(HStack(spacing: 0) { named(Color.red, "a"); named(Rectangle().fill(.blue), "b") })
+        #expect(row == ["a": CGSize(width: 150, height: 200), "b": CGSize(width: 150, height: 200)])
+
+        let lines = await sizes(HStack(spacing: 0) {
+            named(Color.red.frame(width: 4), "vertical")
+            VStack(spacing: 0) { named(Color.red.frame(height: 4), "horizontal"); named(Color.blue, "rest") }
+        })
+        #expect(lines == [
+            "vertical": CGSize(width: 4, height: 200), "horizontal": CGSize(width: 296, height: 4), "rest": CGSize(width: 296, height: 196),
+        ])
+
+        // What is behind or in front of a view doesn't make it larger.
+        let backdrops = await sizes(VStack {
+            named(Text("x").background { Color.red }, "background")
+            named(Text("x").overlay { Rectangle().stroke(.red) }, "overlay")
+            named(Text("x"), "text")
+        })
+        #expect(backdrops?["background"] == backdrops?["text"] && backdrops?["overlay"] == backdrops?["text"])
+    }
     #endif
 }

@@ -294,6 +294,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var transformAnchor: UnitPoint?
         /// `.clipped()`: nothing is drawn outside the view's bounds.
         public var isClipped: Bool?
+        /// `.clipShape` with an outline that isn't a box with round corners: nothing is drawn outside
+        /// it. In points from the view's top left corner. Hosts that show it ignore `cornerRadius`.
+        public var clipPath: [Path.Element]?
         /// The order of siblings in a `ZStack`; TepCore attaches them in that order.
         public var zIndex: Double?
         public var autocorrectionDisabled: Bool?
@@ -491,6 +494,9 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the host shows `lazyRows` placeholders and calls the `setRowsNeeded` handler. If
     /// not, a `List` or `LazyVStack` builds all its rows.
     var buildsRowsLazily: Bool { get }
+    /// Whether the host clips to a circle in the middle of a view that isn't square. If not, it
+    /// gets the circle as a `clipPath`.
+    var clipsToCircles: Bool { get }
 
     func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle
     func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor)
@@ -536,6 +542,7 @@ public extension DesktopBackend {
     var reportsPositions: Bool { false }
     var eventLocation: CGPoint? { nil }
     var buildsRowsLazily: Bool { false }
+    var clipsToCircles: Bool { true }
     func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}

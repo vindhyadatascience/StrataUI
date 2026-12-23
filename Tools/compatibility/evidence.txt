@@ -578,7 +578,7 @@ winui shown scenes: Async Placeholder
 android shown test: scenesAndMediaConformanceLiveRendering
 [Color]
 winui works theme: theme.named-colors: .blue text
-gtk shown test: GTK4StyleRenderer maps theme-dependent semantic colors
+gtk works test: Colors, shapes and gradients fill the room
 android works device: colors and foreground styles fill
 [Shape (Rect/Circle/Capsule/RoundedRect)]
 shared works An app's own shape is drawn from its path
@@ -586,7 +586,7 @@ shared works Rings, dashes and circles in wide frames keep their form
 android works device: an app's own shape is drawn
 android works device: a trimmed ring is part of a circle
 shared works FilledShapeView.stroke and StrokedShapeView.fill
-gtk shown theme.backgrounds
+gtk works test: Colors, shapes and gradients fill the room
 winui works drawing: drawn[1].Stroke
 android works test: overlayShapeFillsPrimaryAndFlexibleVStackKeepsFooterVisible
 [LinearGradient]
@@ -681,12 +681,14 @@ winui works motion: Math.Abs(settled - 0.3) < 0.01
 gtk shown motion.animation-modifier
 android works device: opacity lets the background through
 [.clipShape / .cornerRadius]
-gap all an app's own shape doesn't clip (strata-4tg)
-gap gtk Circle() clips to a pill unless the view is square (strata-4tg)
+gap winui an app's own shape doesn't clip (strata-4tg)
 gap winui Circle() clips to a pill unless the view is square (strata-4tg)
 shared works Padding outside clipped() is not clipped
 winui works decor: decor.chip: corners should be rounded 8
+shared works clipShape sends the outline of an app's own shape
+gtk works test: clipShape cuts to the outline of any shape
 android works device: clipShape cuts to a circle
+android works device: clipShape cuts to an app's own shape
 [.border]
 shared shown Gradients, Shape.stroke, border, shadow
 android works device: a border lies at the edge

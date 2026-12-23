@@ -190,6 +190,11 @@ extension ModifierContext.Values {
         let scales = scaleX != nil || scaleY != nil
         if own.rotationDegrees != nil, rotationDegrees != nil || scales { return true }
         if own.scaleX != nil || own.scaleY != nil, scales || (rotationDegrees != nil && transformAnchor != own.transformAnchor) { return true }
+        // What is outside of an outline isn't clipped to it.
+        if own.clipShapeKind == "custom" {
+            if frame != nil || padding != nil || backgroundColor != nil || borderColor != nil { return true }
+            if shadowColor != nil || cornerRadius != nil || clipShapeKind != nil { return true }
+        }
         // What is outside the clipping keeps its room and its color.
         if own.isClipped == true, frame != nil || padding != nil || backgroundColor != nil { return true }
         return false

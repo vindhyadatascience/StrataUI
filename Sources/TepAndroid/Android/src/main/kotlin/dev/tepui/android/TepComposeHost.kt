@@ -4373,7 +4373,9 @@ private fun Modifier.applyTepWidgetModifiers(
                 offset = DpOffset((shadowXDp ?: 0f).dp, (shadowYDp ?: 0f).dp),
             )
         }
-        if (shapeKind == "circle" || shapeKind == "capsule" || shapeKind == "ellipse" || cornerRadiusDp != null || isClipped) {
+        if (clipPathJson != null) {
+            decorated = decorated.clip(TepPathShape(clipPathJson))
+        } else if (shapeKind == "circle" || shapeKind == "capsule" || shapeKind == "ellipse" || cornerRadiusDp != null || isClipped) {
             decorated = decorated.clip(decorationShape)
         }
         backgroundColor?.let { bg ->
@@ -5656,6 +5658,14 @@ internal fun resolveTepKeyboardOptions(
         keyboardType = kbType,
         imeAction = if (isMultiline) ImeAction.Default else ImeAction.Done,
     )
+}
+
+/** An outline in points from the top left corner. */
+internal data class TepPathShape(private val json: String) : androidx.compose.ui.graphics.Shape {
+    private val elements by lazy(LazyThreadSafetyMode.NONE) { runCatching { JSONArray(json) }.getOrDefault(JSONArray()) }
+
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline =
+        androidx.compose.ui.graphics.Outline.Generic(buildComposeCanvasPath(elements, density.density))
 }
 
 internal fun resolveTepShape(

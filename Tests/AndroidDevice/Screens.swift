@@ -481,7 +481,7 @@ private struct DrawingScreen: View {
                 .fill(red).swatch("slice")
                 red.frame(width: 30, height: 10).rotationEffect(.degrees(90), anchor: .topLeading).swatch("turned")
                 Circle().fill(blue).swatch("circle")
-                Color.white.swatch("blank")
+                red.clipShape(Triangle()).swatch("cut")
             }
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(verbatim: "tenths \(Int(context.date.timeIntervalSince1970 * 10) % 10000)")

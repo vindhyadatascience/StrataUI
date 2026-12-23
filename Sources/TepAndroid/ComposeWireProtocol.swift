@@ -256,6 +256,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityActions: [String]?
     public let allowsHitTesting: Bool?
     public let isClipped: Bool?
+    public let clipPath: [Path.Element]?
     public let autocorrectionDisabled: Bool?
     public let offsetX: Double?
     public let offsetY: Double?
@@ -472,6 +473,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityChildren = p.accessibilityChildren?.rawValue
         self.allowsHitTesting = p.allowsHitTesting
         self.isClipped = p.isClipped
+        self.clipPath = p.clipPath
         self.autocorrectionDisabled = p.autocorrectionDisabled
         self.offsetX = p.offsetX
         self.offsetY = p.offsetY
