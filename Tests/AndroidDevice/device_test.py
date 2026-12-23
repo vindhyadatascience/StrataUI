@@ -623,11 +623,17 @@ def screens():
     # The balloon is 30 dp wide and ends just above the title.
     picture = Picture({"marker": [middle - 100 * dp, top - 40 * dp, middle + 100 * dp, top]})
     picture.shows("a map shows its tiles and a marker", "marker", (0.45, 0.35, "blue"), (0.5, 0.45, "white"), (0.2, 0.5, "cyan"), (0.8, 0.5, "cyan"))
+    # The map is 300 dp wide and high, and its tiles are larger.
+    whole = Picture({"map": [middle - 150 * dp, top - 150 * dp, middle + 150 * dp, top + 150 * dp]})
+    whole.shows("map tiles larger than the map meet", "map", *[
+        (x, y, "cyan") for step in range(1, 24) for x, y in ((0.03, step / 25), (step / 25, 0.03), (0.97, step / 25 * 0.9), (step / 25, 0.8))])
     shell(f"input tap {int(middle)} {int(top - 22 * dp)}")
     expect("a marker can be chosen", "map falls still start")
     shell(f"input swipe {int(middle + 80 * dp)} {int(top + 60 * dp)} {int(middle - 80 * dp)} {int(top + 60 * dp)} 400")
     expect("dragging moves the map", "map falls moved east")
-    check("the credit of the map's makers is on it", find("© Test maps", seconds=5) is not None)
+    credit = find("© Test maps", seconds=5)
+    check("the credit of the map's makers is on it", credit is not None)
+    check("a link is as large as its label", credit is not None and bounds(credit)[3] - bounds(credit)[1] < 30 * dp)
 
     show("files", "folder none")
     if int(shell("getprop ro.build.version.sdk")) >= 30:

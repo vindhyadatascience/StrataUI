@@ -4597,11 +4597,11 @@ struct GTK4LiveBackendTests {
         defer { try? FileManager.default.removeItem(at: file) }
         let middle = CLLocationCoordinate2D(latitude: 10, longitude: 20)
         reconciler.mount(
-            Map(initialPosition: .region(MKCoordinateRegion(center: middle, latitudinalMeters: 100_000, longitudinalMeters: 100_000))) {
-                MapCircle(center: middle, radius: 20_000).foregroundStyle(Color(red: 1, green: 0, blue: 0))
+            Map(initialPosition: .region(MKCoordinateRegion(center: middle, latitudinalMeters: 144_000, longitudinalMeters: 144_000))) {
+                MapCircle(center: middle, radius: 28_800).foregroundStyle(Color(red: 1, green: 0, blue: 0))
                 Marker("Falls", coordinate: middle).tint(Color(red: 0, green: 0, blue: 1))
             }
-            .mapTileSource(MapTileSource(urlTemplate: file.absoluteString, credit: "© Test maps"))
+            .mapTileSource(MapTileSource(urlTemplate: file.absoluteString, credit: "© Test maps", creditURL: URL(string: "https://example.com")))
             .frame(width: 400, height: 400).accessibilityIdentifier("map"))
         await backend.withLiveTestWindow(width: 400, height: 400) {
             @MainActor func color(_ x: Double, _ y: Double) -> Int? {
@@ -4616,6 +4616,17 @@ struct GTK4LiveBackendTests {
             // The tiles, the circle of 80 points around the middle, and the balloon above it.
             let found = [color(40, 40), color(360, 330), color(200, 262), color(145, 200), color(189, 178)]
             #expect(found == [0x00FFFF, 0x00FFFF, 0xFF0000, 0xFF0000, 0x0000FF], "\(found.map { $0.map { String($0, radix: 16) } ?? "nil" })")
+            // The tiles are larger than the map here, and still meet. The zoom buttons are at the top right.
+            var gaps: [String] = []
+            for along in stride(from: 10.0, to: 350, by: 20) {
+                let places: [(x: Double, y: Double)] = [(10, along), (along, 10), (along, 340), (390, along)]
+                for place in places where !(place.x > 340 && place.y < 90) {
+                    if color(place.x, place.y) != 0x00FFFF { gaps.append("\(place)") }
+                }
+            }
+            #expect(gaps.isEmpty, "\(gaps)")
+            let credit = try? #require(backend.liveWidgets.first { $0.value.kind == .link }?.key)
+            #expect(credit.map { backend.liveSize(of: $0).height } ?? 99 <= 24)
         }
     }
 

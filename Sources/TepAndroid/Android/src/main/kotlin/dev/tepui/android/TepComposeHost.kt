@@ -205,6 +205,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -229,6 +232,11 @@ private val LocalTepTextInputFocused = compositionLocalOf<MutableState<Boolean>>
     mutableStateOf(false)
 }
 private val LocalTepInToolbar = compositionLocalOf { false }
+
+/** The room that `children` are in: a child with a larger fixed frame sticks out of it by the alignment. */
+private data class TepRoom(val children: List<Long>, val alignment: Alignment)
+
+private val LocalTepRoom = compositionLocalOf<TepRoom?> { null }
 private val LocalTepHoistedToolbarHandles = compositionLocalOf<Set<Long>> { emptySet() }
 private val LocalTepInHorizontalRow = compositionLocalOf { false }
 private val LocalTepInList = compositionLocalOf { false }
@@ -541,7 +549,9 @@ internal fun TepRenderNode(
     val hasFixedFrame = node.widthDp != null || node.heightDp != null
     val usesTextGlyphShadow = node.kind == "text" && node.backgroundColor == null && (node.shadowRadiusDp ?: 0f) > 0f
     val skipOffset = handle in LocalTepSuppressedOffsetHandles.current
+    val roomAlignment = LocalTepRoom.current?.takeIf { handle in it.children }?.alignment
     var baseModifier = Modifier.applyTepWidgetModifiers(
+        roomAlignment = roomAlignment,
         node = node,
         colorScheme = colorScheme,
         skipBoxShadow = usesTextGlyphShadow,
@@ -1502,18 +1512,19 @@ internal fun TepRenderNode(
             modifier = baseModifier,
         )
 
-        "link" -> TextButton(
-            onClick = { bridge.onClick(handle) },
-            modifier = baseModifier,
-        ) {
-            if (node.children.isNotEmpty()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+        "link" -> if (node.children.isNotEmpty()) {
+            // The label is the app's own, with nothing around it.
+            Row(
+                modifier = baseModifier.clickable(enabled = !node.isDisabled, role = Role.Button) { bridge.onClick(handle) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                CompositionLocalProvider(LocalContentColor provides (node.tintColor?.resolve(colorScheme) ?: colorScheme.primary)) {
                     node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
-            } else {
+            }
+        } else {
+            TextButton(onClick = { bridge.onClick(handle) }, modifier = baseModifier) {
                 Text(node.title ?: node.urlString.orEmpty())
             }
         }
@@ -1872,13 +1883,17 @@ internal fun TepRenderNode(
             }
         }
 
-        "zStack" -> TepZStackNode(
-            handle = handle,
-            node = node,
-            store = store,
-            bridge = bridge,
-            modifier = baseModifier,
-        )
+        "zStack" -> CompositionLocalProvider(
+            LocalTepRoom provides if (node.gestureKind == "geometry") null else TepRoom(node.children, tepStackAlignment(node)),
+        ) {
+            TepZStackNode(
+                handle = handle,
+                node = node,
+                store = store,
+                bridge = bridge,
+                modifier = baseModifier,
+            )
+        }
 
         "hSplitView" -> {
             val first = node.children.getOrNull(0)
@@ -3304,15 +3319,8 @@ private fun TepButtonOrNavLinkNode(
     }
 }
 
-@Composable
-private fun TepZStackNode(
-    handle: Long,
-    node: TepWidgetNode,
-    store: TepStore,
-    bridge: TepEventBridge,
-    modifier: Modifier,
-) {
-    val zAlignment = when (node.alignment) {
+private fun tepStackAlignment(node: TepWidgetNode): Alignment {
+    return when (node.alignment) {
         "top_leading" -> Alignment.TopStart
         "top_center" -> Alignment.TopCenter
         "top_trailing" -> Alignment.TopEnd
@@ -3323,6 +3331,33 @@ private fun TepZStackNode(
         "bottom_trailing" -> Alignment.BottomEnd
         else -> Alignment.Center
     }
+}
+
+/** `.frame(width:height:)`, which is as large as it says even where there is less room. */
+private fun Modifier.tepFixedFrame(width: Dp?, height: Dp?, alignment: Alignment): Modifier = layout { measurable, constraints ->
+    val w = width?.roundToPx()?.coerceAtLeast(constraints.minWidth)
+    val h = height?.roundToPx()?.coerceAtLeast(constraints.minHeight)
+    val placeable = measurable.measure(
+        Constraints(
+            minWidth = w ?: constraints.minWidth, maxWidth = w ?: constraints.maxWidth,
+            minHeight = h ?: constraints.minHeight, maxHeight = h ?: constraints.maxHeight,
+        ),
+    )
+    val room = IntSize(constraints.constrainWidth(placeable.width), constraints.constrainHeight(placeable.height))
+    layout(room.width, room.height) {
+        placeable.place(alignment.align(IntSize(placeable.width, placeable.height), room, layoutDirection))
+    }
+}
+
+@Composable
+private fun TepZStackNode(
+    handle: Long,
+    node: TepWidgetNode,
+    store: TepStore,
+    bridge: TepEventBridge,
+    modifier: Modifier,
+) {
+    val zAlignment = tepStackAlignment(node)
     val zDensity = LocalDensity.current.density
     var lastZSize by remember(handle) { mutableStateOf<Pair<Double, Double>?>(null) }
     val zModifier = if (node.gestureKind == "geometry") {
@@ -3902,7 +3937,15 @@ private fun TepGroupNode(
         } else {
             LocalTepOuterTap.current
         }
-        CompositionLocalProvider(LocalTepOuterTap provides outerTap) {
+        // A group without a frame is only as large as its child, which is in the room around both.
+        val outerRoom = LocalTepRoom.current?.takeIf { handle in it.children }
+        val room = when {
+            node.children.size != 1 || node.gestureKind == "geometry" -> null
+            node.widthDp != null || node.heightDp != null ->
+                TepRoom(node.children, resolveFrameAlignment(node.frameHorizontalAlignment, node.frameVerticalAlignment))
+            else -> outerRoom?.let { TepRoom(node.children, it.alignment) }
+        }
+        CompositionLocalProvider(LocalTepOuterTap provides outerTap, LocalTepRoom provides room) {
             if (node.children.size <= 1) {
                 Box(
                     modifier = gestureMod,
@@ -4472,6 +4515,7 @@ private fun Modifier.tepFocus(handle: Long, isFocused: Boolean, bridge: TepEvent
 }
 
 private fun Modifier.applyTepWidgetModifiers(
+    roomAlignment: Alignment?,
     node: TepWidgetNode,
     colorScheme: ColorScheme,
     effectiveOpacity: Float = node.opacity,
@@ -4507,7 +4551,9 @@ private fun Modifier.applyTepWidgetModifiers(
     if (fillMaxHeight) {
         mod = mod.fillMaxHeight()
     }
-    if (widthDp != null && heightDp != null) {
+    if (roomAlignment != null && (widthDp != null || heightDp != null)) {
+        mod = mod.tepFixedFrame(widthDp?.dp, heightDp?.dp, roomAlignment)
+    } else if (widthDp != null && heightDp != null) {
         mod = mod.size(widthDp.dp, heightDp.dp)
     } else {
         widthDp?.let { mod = mod.width(it.dp) }

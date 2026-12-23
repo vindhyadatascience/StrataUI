@@ -1391,6 +1391,47 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aFixedFrameLargerThanItsStackSticksOut() {
+        val (_, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "zStack", "alignment": "top_leading", "width": 100.0, "height": 100.0, "accessibilityIdentifier": "room" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "group" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "hStack", "width": 160.0, "height": 140.0 } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "spacer" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "color", "width": 10.0, "height": 140.0, "accessibilityIdentifier": "end" } }""",
+            """{ "op": "setChildren", "handle": 4, "children": [5, 6] }""",
+            """{ "op": "setChildren", "handle": 3, "children": [4] }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val room = composeRule.onNodeWithTag("room").getUnclippedBoundsInRoot()
+        val end = composeRule.onNodeWithTag("end", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(100f, (room.right - room.left).value, 1f)
+        assertEquals("from the top leading corner of the stack", 160f, (end.right - room.left).value, 1f)
+        assertEquals(0f, (end.top - room.top).value, 1f)
+        assertEquals(140f, (end.bottom - end.top).value, 1f)
+    }
+
+    @Test
+    fun aLinkIsAsLargeAsItsLabel() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "link", "urlString": "https://example.com", "accessibilityIdentifier": "link" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "color", "width": 50.0, "height": 12.0 } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val link = composeRule.onNodeWithTag("link").getUnclippedBoundsInRoot()
+        assertEquals(50f, (link.right - link.left).value, 1f)
+        assertEquals(12f, (link.bottom - link.top).value, 1f)
+        composeRule.onNodeWithTag("link").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(2L), bridge.clicks)
+    }
+
+    @Test
     fun emptyRoomOfAStackLetsTouchesThrough() {
         val store = TepStore()
         val bridge = RecordingBridge()

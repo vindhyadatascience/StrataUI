@@ -206,7 +206,7 @@ private struct RowsScreen: View {
 /// With tiles of its own, all of one color, so that no server is asked.
 private struct MapScreen: View {
     @State private var position = MapCameraPosition.region(MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 10, longitude: 20), latitudinalMeters: 100_000, longitudinalMeters: 100_000))
+        center: CLLocationCoordinate2D(latitude: 10, longitude: 20), latitudinalMeters: 130_000, longitudinalMeters: 130_000))
     @State private var chosen: String?
     @State private var east = 0.0
     @State private var tiles: MapTileSource?
@@ -227,7 +227,7 @@ private struct MapScreen: View {
             let cyan = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+P8fAAMBAf+2EqLVAAAAAElFTkSuQmCC"
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("tile.png")
             try? Data(base64Encoded: cyan)?.write(to: file)
-            tiles = MapTileSource(urlTemplate: file.absoluteString, credit: "© Test maps")
+            tiles = MapTileSource(urlTemplate: file.absoluteString, credit: "© Test maps", creditURL: URL(string: "https://example.com"))
         }
     }
 }
