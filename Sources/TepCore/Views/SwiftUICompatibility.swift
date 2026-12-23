@@ -1168,13 +1168,15 @@ public extension View {
     /// Hosts announce headers, buttons, images and what is selected; other traits have no
     /// counterpart there.
     func accessibilityAddTraits(_ traits: AccessibilityTraits) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityTraits = ($0.accessibilityTraits ?? []).union(traits) }
+        // Modifiers are applied from the outermost in, and an outer one wins.
+        ModifierView(content: self) {
+            $0.accessibilityTraits = ($0.accessibilityTraits ?? []).union(traits.subtracting($0.removedAccessibilityTraits))
+        }
     }
 
-    func accessibilityRemoveTraits(_ traits: AccessibilityTraits) -> Self {
-        _ = traits
-        _hasNoEffectYet()
-        return self
+    /// Takes away traits that were added, not those that a control has by itself.
+    func accessibilityRemoveTraits(_ traits: AccessibilityTraits) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.removedAccessibilityTraits.formUnion(traits) }
     }
 
     /// `.combine` reads the views inside as one; `.ignore` reads only the label given to this one.
@@ -1182,10 +1184,9 @@ public extension View {
         ModifierView(content: self) { $0.accessibilityChildren = children }
     }
 
-    func accessibilitySortPriority(_ priority: Double) -> Self {
-        _ = priority
-        _hasNoEffectYet()
-        return self
+    /// Android's screen reader reads what has a higher priority first. Others go by the layout.
+    func accessibilitySortPriority(_ priority: Double) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.accessibilitySortPriority = priority }
     }
 
     func onDelete(perform action: (@MainActor (IndexSet) -> Void)?) -> OnDeleteModifierView<Self> {
@@ -1341,6 +1342,7 @@ public extension View {
         return ModifierView(content: self) { $0.progressViewStyleName = styleName }
     }
 
+    /// Forms are always grouped: `.columns` looks like `.grouped`.
     nonisolated func formStyle(_ style: FormStyleDescriptor) -> Self {
         _ = style
         return self
@@ -1352,18 +1354,32 @@ public extension View {
     }
 
     func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> ModifierView<Self> {
-        _ = anchor
-        return ModifierView(content: self) {
+        ModifierView(content: self) {
             $0.scaleX = Double(s)
             $0.scaleY = Double(s)
+            $0.transformAnchor = anchor
         }
     }
 
     func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> ModifierView<Self> {
-        _ = anchor
-        return ModifierView(content: self) {
+        ModifierView(content: self) {
             $0.scaleX = Double(x)
             $0.scaleY = Double(y)
+            $0.transformAnchor = anchor
+        }
+    }
+
+    /// Moves, turns and scales the drawn view from its top left corner. Shear is left out.
+    func transformEffect(_ transform: CGAffineTransform) -> ModifierView<Self> {
+        let (a, b, c, d) = (Double(transform.a), Double(transform.b), Double(transform.c), Double(transform.d))
+        let scaleX = (a * a + b * b).squareRoot()
+        return ModifierView(content: self) {
+            $0.offsetX = Double(transform.tx)
+            $0.offsetY = Double(transform.ty)
+            $0.rotationDegrees = Angle(radians: atan2(b, a)).degrees
+            $0.scaleX = scaleX
+            $0.scaleY = scaleX == 0 ? 0 : (a * d - b * c) / scaleX
+            $0.transformAnchor = .topLeading
         }
     }
 
@@ -2119,8 +2135,8 @@ public extension EnvironmentValues {
     }
 
     var layoutDirection: LayoutDirection {
-        get { self[LayoutDirectionEnvironmentKey.self] }
-        set { self[LayoutDirectionEnvironmentKey.self] = newValue }
+        get { ownLayoutDirection ?? (Localization.isRightToLeft ? .rightToLeft : .leftToRight) }
+        set { ownLayoutDirection = newValue }
     }
 
     var isFocused: Bool {
@@ -2132,10 +2148,6 @@ public extension EnvironmentValues {
 public enum LayoutDirection: String, Equatable, Hashable, Sendable, CaseIterable {
     case leftToRight
     case rightToLeft
-}
-
-private struct LayoutDirectionEnvironmentKey: EnvironmentKey {
-    static var defaultValue: LayoutDirection { Localization.isRightToLeft ? .rightToLeft : .leftToRight }
 }
 
 private struct IsFocusedEnvironmentKey: EnvironmentKey {
@@ -2808,10 +2820,9 @@ public extension View {
         ModifierView(content: self) { $0.textContentType = textContentType?.name }
     }
 
-    func menuStyle(_ style: MenuStyleDescriptor) -> Self {
-        _ = style
-        _hasNoEffectYet()
-        return self
+    /// Menus also follow `buttonStyle`, unless this says that they have no border.
+    func menuStyle(_ style: MenuStyleDescriptor) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.menuStyleName = style.name }
     }
 
     func menuIndicator(_ visibility: Visibility) -> ModifierView<Self> {
@@ -3032,10 +3043,8 @@ public extension View {
         return ModifierView(content: self) { $0.matchedGeometryID = key }
     }
 
-    func transaction(_ transform: @escaping (inout Transaction) -> Void) -> Self {
-        _ = transform
-        _hasNoEffectYet()
-        return self
+    func transaction(_ transform: @escaping (inout Transaction) -> Void) -> _TransactionView<Self> {
+        _TransactionView(content: self, transform: transform)
     }
 }
 
@@ -3124,6 +3133,8 @@ public struct NavigationBarItem: Sendable {
     }
 }
 
+/// Two or three views are columns, the last one the detail. In a narrow window, or with
+/// `.navigationViewStyle(.stack)`, only the first shows, and its links push.
 public struct NavigationView<Content: View>: View {
     nonisolated(unsafe) public let content: Content
 
@@ -3132,8 +3143,24 @@ public struct NavigationView<Content: View>: View {
     }
 
     public var body: some View {
-        NavigationStack {
-            content
+        _NavigationViewColumns(columns: (content as? any _ListedViews)?.listedViews ?? [AnyView(content)])
+    }
+}
+
+private struct _NavigationViewColumns: View {
+    let columns: [AnyView]
+    @Environment(\.navigationViewIsStack) private var isStack
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    var body: some View {
+        if columns.count < 2 {
+            NavigationStack { columns.first ?? AnyView(EmptyView()) }
+        } else if isStack || horizontalSizeClass == .compact {
+            NavigationStack { columns[0] }
+        } else if columns.count == 2 {
+            NavigationSplitView { columns[0] } detail: { columns[1] }
+        } else {
+            NavigationSplitView { columns[0] } content: { columns[1] } detail: { columns[2] }
         }
     }
 }
@@ -3198,22 +3225,20 @@ public extension View {
     func navigationBarTitle(
         _ title: String,
         displayMode: NavigationBarItem.TitleDisplayMode
-    ) -> ModifierView<Self> {
-        _ = displayMode
-        return navigationTitle(title)
+    ) -> ModifierView<ModifierView<Self>> {
+        navigationTitle(title).navigationBarTitleDisplayMode(displayMode)
     }
 
     func navigationBarTitle(
         _ title: Text,
         displayMode: NavigationBarItem.TitleDisplayMode
-    ) -> ModifierView<Self> {
-        _ = displayMode
-        return navigationTitle(title.content)
+    ) -> ModifierView<ModifierView<Self>> {
+        navigationTitle(title.content).navigationBarTitleDisplayMode(displayMode)
     }
 
-    nonisolated func navigationBarTitleDisplayMode(_ displayMode: NavigationBarItem.TitleDisplayMode) -> Self {
-        _ = displayMode
-        return self
+    /// Android has large titles, for pages that ask for one. Elsewhere titles are in the window's bar.
+    nonisolated func navigationBarTitleDisplayMode(_ displayMode: NavigationBarItem.TitleDisplayMode) -> ModifierView<Self> {
+        ModifierView(content: self) { if displayMode != .automatic { $0.hasLargeTitle = displayMode == .large } }
     }
 
     func navigationBarItems<L: View>(leading: L) -> ToolbarModifierView<Self, ToolbarItem<L>> {
@@ -3238,9 +3263,8 @@ public extension View {
         }
     }
 
-    nonisolated func navigationViewStyle(_ style: NavigationViewStyleDescriptor) -> Self {
-        _ = style
-        return self
+    func navigationViewStyle(_ style: NavigationViewStyleDescriptor) -> some View {
+        environment(\.navigationViewIsStack, style == .stack)
     }
 
     nonisolated func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> ModifierView<Self> {
@@ -3568,9 +3592,8 @@ public struct LegacyAlertModifierView<Content: View>: _BuiltinView {
 }
 
 public extension View {
-    func navigationViewStyle<S: NavigationViewStyle>(_ style: S) -> Self {
-        _ = style
-        return self
+    func navigationViewStyle<S: NavigationViewStyle>(_ style: S) -> some View {
+        environment(\.navigationViewIsStack, style is StackNavigationViewStyle)
     }
 
     func alert(

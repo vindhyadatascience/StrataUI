@@ -229,7 +229,7 @@ public enum UIUserInterfaceIdiom: Int, Equatable, Hashable, Sendable {
     case vision = 6
 }
 
-@MainActor
+@MainActor @preconcurrency
 public final class UIDevice {
     public static let current = UIDevice()
 
@@ -266,7 +266,7 @@ public final class UIDevice {
     }
 }
 
-@MainActor
+@MainActor @preconcurrency
 public final class UIScreen {
     public static let main = UIScreen()
 
@@ -957,12 +957,10 @@ public final class UIBezierPath: Equatable, Hashable {
         endAngle: CGFloat,
         clockwise: Bool
     ) {
-        path.addArc(
-            center: LayoutPoint(x: Double(center.x), y: Double(center.y)),
-            radius: Double(radius),
-            startAngle: .radians(Double(startAngle)),
-            endAngle: .radians(Double(endAngle)),
-            clockwise: clockwise
+        // Unlike SwiftUI's, UIKit's "clockwise" is as seen on screen.
+        path.appendArc(
+            center: LayoutPoint(x: Double(center.x), y: Double(center.y)), radius: Double(radius),
+            start: Double(startAngle), end: Double(endAngle), turnsRight: clockwise
         )
     }
 
@@ -975,20 +973,7 @@ public final class UIBezierPath: Equatable, Hashable {
     }
 
     nonisolated public func append(_ bezierPath: UIBezierPath) {
-        for element in bezierPath.path.elements {
-            switch element {
-            case .move(let pt): path.move(to: pt)
-            case .line(let pt): path.addLine(to: pt)
-            case .quadCurve(let pt, let c): path.addQuadCurve(to: pt, control: c)
-            case .curve(let pt, let c1, let c2): path.addCurve(to: pt, control1: c1, control2: c2)
-            case .rect(let r): path.addRect(r)
-            case .roundedRect(let r, let cr): path.addRoundedRect(in: r, cornerSize: LayoutSize(width: cr, height: cr))
-            case .ellipse(let r): path.addEllipse(in: r)
-            case .arc(let center, let radius, let s, let e, let cw):
-                path.addArc(center: center, radius: radius, startAngle: .radians(s), endAngle: .radians(e), clockwise: cw)
-            case .closeSubpath: path.closeSubpath()
-            }
-        }
+        path.addPath(bezierPath.path)
     }
 
     nonisolated public static func == (lhs: UIBezierPath, rhs: UIBezierPath) -> Bool {
@@ -1009,13 +994,13 @@ public extension Path {
 
 // MARK: - UIFeedbackGenerator Family
 
-@MainActor
+@MainActor @preconcurrency
 open class UIFeedbackGenerator {
     public init() {}
     open func prepare() {}
 }
 
-@MainActor
+@MainActor @preconcurrency
 public final class UIImpactFeedbackGenerator: UIFeedbackGenerator {
     public enum FeedbackStyle: Int, Equatable, Hashable, Sendable {
         case light = 0
@@ -1051,7 +1036,7 @@ public final class UIImpactFeedbackGenerator: UIFeedbackGenerator {
     }
 }
 
-@MainActor
+@MainActor @preconcurrency
 public final class UINotificationFeedbackGenerator: UIFeedbackGenerator {
     public enum FeedbackType: Int, Equatable, Hashable, Sendable {
         case success = 0
@@ -1076,7 +1061,7 @@ public final class UINotificationFeedbackGenerator: UIFeedbackGenerator {
     }
 }
 
-@MainActor
+@MainActor @preconcurrency
 public final class UISelectionFeedbackGenerator: UIFeedbackGenerator {
     public override init() {
         super.init()
@@ -1120,7 +1105,7 @@ public enum UIAccessibility {
 
 // MARK: - UIApplication
 
-@MainActor
+@MainActor @preconcurrency
 public final class UIApplication {
     public struct OpenExternalURLOptionsKey: RawRepresentable, Equatable, Hashable, Sendable {
         public let rawValue: String
@@ -1133,6 +1118,7 @@ public final class UIApplication {
 
     /// Optional platform URL opener hook (overrides `TepPlatformURLOpener.handler` when set).
     public var urlOpener: (@MainActor (URL) -> Bool)?
+    public var delegate: (any UIApplicationDelegate)?
     public var isIdleTimerDisabled: Bool = false
     public var applicationIconBadgeNumber: Int = 0
 
@@ -1163,7 +1149,7 @@ public final class UIApplication {
 
 /// Lightweight cross-platform `UIPasteboard` shim (exposed through `TepCore` without creating
 /// a `UIKit` module so `#if canImport(UIKit)` remains `false` on non-Apple targets).
-@MainActor
+@MainActor @preconcurrency
 public final class UIPasteboard {
     public static let general = UIPasteboard()
 

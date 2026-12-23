@@ -490,3 +490,11 @@ int32_t tepui_runtime_bootstrap_default_launcher(void) {
     return 0;
 }
 #endif
+
+// MARK: - Creating an Object from its Class
+
+typedef __attribute__((swiftcall)) const void *(*tepui_class_init_t)(__attribute__((swift_context)) const void *type);
+
+const void *tepui_runtime_call_class_init(const void *initializer, const void *type) {
+    return ((tepui_class_init_t)initializer)(type);
+}

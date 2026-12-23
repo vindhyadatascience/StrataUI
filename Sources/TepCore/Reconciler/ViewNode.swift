@@ -82,6 +82,11 @@ public final class ViewNode {
     var lastTaskID: Any?
     var lastTaskIDEquals: ((Any) -> Bool)?
 
+    /// What is being animated of this node's widget.
+    var motion: WidgetMotion?
+    /// A `DataMotion` for the `animatableData` of this node's view.
+    var dataMotion: AnyObject?
+
     /// Whether this node is currently marked dirty for the next flush.
     var isDirty: Bool = false
 

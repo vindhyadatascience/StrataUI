@@ -4,7 +4,8 @@ import Foundation
 /// a `List`, one of its `Section`s, or a `LazyVStack`, and the host supports it. Placeholders
 /// stand in for the rows before and after; the host asks for others as they scroll into view.
 ///
-/// A row that scrolls far out of view is unmounted: its `@State` starts over when it returns.
+/// A row that scrolls far out of view is unmounted. Its `@State` and `@StateObject`s wait for its
+/// return, for as long as it is in the data.
 @MainActor
 enum _LazyRows {
     /// Lists up to this long build every row.
@@ -16,6 +17,8 @@ enum _LazyRows {
 
     private final class Window {
         var rows = 0..<_LazyRows.initialCount
+        /// The views with a state that waits, by the id of their row.
+        var waiting: [AnyHashableSendable: [ViewIdentity]] = [:]
     }
 
     private struct Placeholder {}
@@ -24,11 +27,15 @@ enum _LazyRows {
     static func builtRows(of total: Int, in node: ViewNode, reconciler: Reconciler) -> Range<Int> {
         guard total > threshold, reconciler.backend.buildsRowsLazily,
               node.parent?.nearestWidgetNode?.laysOutRowsLazily == true else {
-            node.stateBackings[stateSlot] = nil
+            (node.stateBackings[stateSlot] as? Window)?.rows = 0..<initialCount
             return 0..<total
         }
-        let window = node.stateBackings[stateSlot] as? Window ?? Window()
+        if let window = node.stateBackings[stateSlot] as? Window { return clamped(window.rows, to: total) }
+        let window = Window()
         node.stateBackings[stateSlot] = window
+        node.cleanupActions.append { [weak reconciler] in
+            window.waiting.values.forEach { reconciler?.forgetStates(of: $0) }
+        }
         return clamped(window.rows, to: total)
     }
 
@@ -44,6 +51,45 @@ enum _LazyRows {
         let count = min(rows.count, total)
         let first = min(max(0, rows.lowerBound), total - count)
         return first..<(first + count)
+    }
+
+    /// Unmounts the rows that aren't in `rows` any more, and keeps the state of those that are in
+    /// the data. `ids` are those of the data; they are read only if there is a state to keep.
+    static func unmountRows(
+        notIn rows: [ViewNode],
+        of node: ViewNode,
+        ids: () -> Set<AnyHashableSendable>,
+        reconciler: Reconciler
+    ) {
+        guard let window = node.stateBackings[stateSlot] as? Window else { return }
+        let depth = node.identity.components.count
+        func id(of row: ViewNode) -> AnyHashableSendable? {
+            guard row.identity.components.count > depth, case .explicit(let id) = row.identity.components[depth] else { return nil }
+            return id
+        }
+        // What a row that is back did not take, it no longer has.
+        if !window.waiting.isEmpty {
+            for case let id? in rows.map(id(of:)) {
+                if let views = window.waiting.removeValue(forKey: id) { reconciler.forgetStates(of: views) }
+            }
+        }
+        let staying = Set(rows.map(\.identity))
+        var others: [ViewNode] = []
+        for row in node.children {
+            guard !staying.contains(row.identity), let id = id(of: row) else {
+                others.append(row)
+                continue
+            }
+            let views = reconciler.unmountKeepingState(row)
+            if !views.isEmpty { window.waiting[id, default: []] += views }
+        }
+        node.children = others
+        guard !window.waiting.isEmpty else { return }
+        let ids = ids()
+        for (id, views) in window.waiting where !ids.contains(id) {
+            reconciler.forgetStates(of: views)
+            window.waiting[id] = nil
+        }
     }
 
     static func addingPlaceholders(

@@ -21,7 +21,8 @@ TepUI's implementation (the `SwiftData` product, or `-module-alias SwiftData=Tep
   thousands of records, not millions. `#Index` has no effect.
 - **One process at a time** can open a store. A second one gets an error from `ModelContainer`.
 - `persistentModelID` does not change when a model is first saved.
-- `#Predicate` on these platforms does not accept `localizedStandardContains`. Use `contains`.
+- `#Predicate` accepts `localizedStandardContains` in files that import SwiftData. The other text functions, such as
+  `localizedCompare`, work in it only on Apple platforms.
 
 ## Not supported
 

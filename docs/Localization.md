@@ -21,6 +21,9 @@ executable, so code from an Xcode project finds its strings after the move to a 
   formatted as SwiftUI does: `Text("\(1234.5)")` shows `1,234.500000`; use `format:` or `specifier:`.
 - **Right to left.** `layoutDirection` follows the app's language, and GTK mirrors its widgets.
 
+- **Generated names.** For `String(localized: .welcomeTitle)`, add the `TepResourceSymbols` plugin; see
+  [Getting started](GettingStarted.md#colorsearchbox-imagetruck-and-stringlocalized-welcometitle).
+
 ## Limits
 
 - `.environment(\.locale, _)` translates `Text`, not titles given as strings to controls and modifiers.

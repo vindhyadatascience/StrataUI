@@ -191,15 +191,29 @@ public struct EnvironmentValues {
     public var openWindow: OpenWindowAction = OpenWindowAction()
     public var openURL: OpenURLAction = OpenURLAction()
     var navigationCoordinator: NavigationCoordinator? = nil
-    /// Set by a `NavigationSplitView` for its leading columns: their `List`'s selection changed.
-    var columnSelectionChanged: (@MainActor () -> Void)? = nil
+    /// The leading column of a `NavigationSplitView` this is in, for its links.
+    var leadingColumn: _LeadingColumn? = nil
+    /// The same for its `List`, but not for lists in that list's rows.
+    var selectingColumn: _LeadingColumn? = nil
+    /// Set by `.navigationViewStyle(.stack)`.
+    var navigationViewIsStack = false
     /// Set by a `List(selection:)` for its rows: a `NavigationLink(value:)` inside one selects
     /// its value (returns true when the value's type matches the selection) instead of pushing.
     var listSelectValue: (@MainActor (AnyHashable) -> Bool)? = nil
+    /// Where the row with an id is in the enclosing `List(selection:)`, if its id can be selected.
+    var listRowIndex: (@MainActor (AnyHashable) -> Int?)? = nil
+    /// The same, for the rows of a section that is itself made for an id.
+    var sectionRowIndex: (@MainActor (AnyHashable) -> Int?)? = nil
     /// Whether a value is the current selection of the enclosing `List(selection:)`.
     var listIsSelected: (@MainActor (AnyHashable) -> Bool)? = nil
     /// Styles a container passes to the controls and text inside it.
     var inheritedStyles = _InheritedStyles()
+    /// The window this is in, if the host has windows.
+    public var hostWindow: TepHostWindow? = nil
+    /// Shows a document in a window of its own. False if there can't be one.
+    var openDocumentWindow: (@MainActor (AnyView) -> Bool)? = nil
+    /// A direction that a view set for what is in it, if it isn't the app's.
+    var ownLayoutDirection: LayoutDirection? = nil
     /// The `.coordinateSpace`s this is in.
     var coordinateSpaces: [String: PositionSource] = [:]
     /// A Label in a ContentUnavailableView's label slot shows a large icon above its title.
@@ -323,8 +337,14 @@ protocol EnvironmentPropertyInstallable {
 
 // MARK: - @State
 
+/// State that a view can have back after it was unmounted.
 @MainActor
-final class StateBacking<Value> {
+protocol LastingState: AnyObject {
+    func attach(to node: ViewNode)
+}
+
+@MainActor
+final class StateBacking<Value>: LastingState {
     var value: Value
     var onDidSet: (@MainActor () -> Void)?
 
@@ -335,6 +355,10 @@ final class StateBacking<Value> {
     func set(_ newValue: Value) {
         value = newValue
         onDidSet?()
+    }
+
+    func attach(to node: ViewNode) {
+        onDidSet = { [weak node] in node?.markDirty() }
     }
 }
 
@@ -378,9 +402,7 @@ public struct State<Value>: StatePropertyInstallable {
             location.backing = existing
         } else {
             let backing = location.backing
-            backing.onDidSet = { [weak node] in
-                node?.markDirty()
-            }
+            backing.attach(to: node)
             node.stateBackings[slot] = backing
         }
     }

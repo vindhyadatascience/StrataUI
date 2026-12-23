@@ -112,6 +112,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let rotationDegrees: Double?
     public let scaleX: Double?
     public let scaleY: Double?
+    public let anchorX: Double?
+    public let anchorY: Double?
     public let offsetX: Double?
     public let offsetY: Double?
     public let webHTML: String?
@@ -179,6 +181,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let controlSize: String?
     public let isTextSelectable: Bool?
     public let isHeading: Bool?
+    public let headingLevel: Int?
+    public let layoutDirection: String?
     public let readsOnlyItsLabel: Bool?
     public let isFocused: Bool?
     public let isSelected: Bool?
@@ -347,6 +351,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.isTextSelectable = p.isTextSelectable
         self.controlSize = p.controlSize?.rawValue
         self.isHeading = p.accessibilityTraits.map { $0.contains(.isHeader) }
+        self.headingLevel = p.headingLevel
+        self.layoutDirection = p.layoutDirection?.rawValue
         self.readsOnlyItsLabel = p.readsOnlyItsLabel ? true : nil
         self.isFocused = p.isFocused
         self.isSelected = p.isSelected
@@ -399,6 +405,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.rotationDegrees = p.rotationDegrees
         self.scaleX = p.scaleX
         self.scaleY = p.scaleY
+        self.anchorX = p.transformAnchor.map { Double($0.x) }
+        self.anchorY = p.transformAnchor.map { Double($0.y) }
         self.offsetX = p.offsetX
         self.offsetY = p.offsetY
         self.webHTML = p.webHTML

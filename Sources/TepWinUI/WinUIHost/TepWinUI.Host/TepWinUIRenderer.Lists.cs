@@ -183,7 +183,11 @@ public sealed partial class TepWinUIRenderer
         {
             if (node.Kind == "form") StyleFormRows(node, depth: 0);
             if (node.Kind != "list") continue;
-            if (TryGetContentElement(node.Handle, out var list) && list is ScrollViewer scroller) ApplyListStyle(node, ListRowsOf(scroller));
+            if (TryGetContentElement(node.Handle, out var list) && list is ScrollViewer scroller)
+            {
+                ApplyListStyle(node, ListRowsOf(scroller));
+                HoldScroll(scroller, null, node.ScrollAnchorY);
+            }
             StyleListRows(node, depth: 0);
         }
     }

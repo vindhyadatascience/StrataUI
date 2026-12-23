@@ -22,6 +22,7 @@ struct GTK4HarnessMain {
         "split", "navigation", "theme", "unavailable", "decor", "symbols",
         "toolbar", "a11y", "commands", "styles", "motion", "table",
         "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
+        "relaunch", "documents", "app-menus",
     ]
 
     static func main() {
@@ -125,6 +126,9 @@ struct GTK4HarnessMain {
         case "stateflow": runStateFlow(runner)
         case "containers": runContainers(runner)
         case "scenes": runScenes(runner)
+        case "relaunch": runRelaunch(runner)
+        case "documents": runDocuments(runner)
+        case "app-menus": runAppMenus(runner)
         default:
             runner.check("harness.unknown", false, "Unknown scenario '\(name)'")
         }
@@ -828,10 +832,15 @@ struct GTK4HarnessMain {
 
         if let dimBtn, let fading {
             s.backend.emitNativeClick(for: dimBtn)
-            s.pump(ticks: 4)
-            r.check("motion.animation-modifier", s.backend.descriptor(for: fading)?.properties.opacity == 0.3 &&
-                    s.backend.descriptor(for: fading)?.properties.animationName != nil,
-                    "opacity=\(s.backend.descriptor(for: fading)?.properties.opacity ?? -1)")
+            var seen: [Double] = []
+            let end = Date().addingTimeInterval(3)
+            while Date() < end, seen.last != 0.3 {
+                s.pump(ticks: 1)
+                let opacity = s.backend.descriptor(for: fading)?.properties.opacity ?? -1
+                if seen.last != opacity { seen.append(opacity) }
+            }
+            r.check("motion.animation-modifier", seen.last == 0.3 && seen.filter { $0 > 0.35 && $0 < 0.95 }.count > 5,
+                    "\(seen.count) frames, last \(seen.last ?? -1)")
         } else {
             r.check("motion.animation-modifier", false, "Missing Dim/Fading text")
         }
@@ -1069,6 +1078,159 @@ struct GTK4HarnessMain {
     }
 
     // MARK: - 25. scenes (`scenes.*`)
+    /// An app that is started, quits, and is started again.
+    private static func runRelaunch(_ r: ScenarioRunner) {
+        struct Probe: View {
+            static var seen: [String] = []
+            let window: String
+            @SceneStorage("launches") private var launches = 0
+            @Environment(\.openWindow) private var openWindow
+            var body: some View {
+                Text("Launches \(launches)").onAppear {
+                    Self.seen.append("\(window) \(launches)")
+                    launches += 1
+                    if window == "main" { openWindow(id: "other") }
+                }
+            }
+        }
+        struct RelaunchApp: App {
+            var body: some Scene {
+                WindowGroup { Probe(window: "main") }
+                Window("Other", id: "other") { Probe(window: "other") }
+            }
+        }
+        let state = FileManager.default.temporaryDirectory.appendingPathComponent("tepui-relaunch-\(ProcessInfo.processInfo.processIdentifier)")
+        setenv("XDG_STATE_HOME", state.path, 1)
+        setenv("TEPUI_AUTO_EXIT_MS", "500", 1)
+        defer {
+            unsetenv("XDG_STATE_HOME")
+            unsetenv("TEPUI_AUTO_EXIT_MS")
+            try? FileManager.default.removeItem(at: state)
+        }
+        for _ in 0..<2 {
+            GTK4AppHost(applicationID: "dev.tepui.harness.relaunch", title: "Relaunch").run(app: RelaunchApp())
+        }
+        r.check("relaunch.scene-storage", Probe.seen == ["main 0", "other 0", "main 1", "other 1"], "\(Probe.seen)")
+    }
+
+    /// The window of a document with unsaved changes is closed.
+    private static func runDocuments(_ r: ScenarioRunner) {
+        struct Note: FileDocument {
+            static let readableContentTypes: [UTType] = [.plainText]
+            var text = "New"
+            init() {}
+            init(configuration: ReadConfiguration) throws {}
+            func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+                FileWrapper(regularFileWithContents: Data(text.utf8))
+            }
+        }
+        struct DocumentApp: App {
+            var body: some Scene {
+                DocumentGroup(newDocument: Note()) { file in
+                    Text(file.document.text).onAppear { file.document.text = "Changed" }
+                }
+            }
+        }
+        let host = GTK4AppHost(applicationID: "dev.tepui.harness.documents", title: "Documents")
+        var steps: [String] = []
+        func pause() async { try? await Task.sleep(for: .milliseconds(400)) }
+        func handle(_ backend: GTK4AdwaitaBackend, _ matches: @escaping (WidgetHandle, WidgetDescriptor) -> Bool) -> WidgetHandle? {
+            backend.currentRoot.flatMap { r.find(in: backend, root: $0, matching: matches) }
+        }
+        func answer(_ label: String, window: Int) async {
+            await pause()
+            guard host.backends.indices.contains(window) else { return steps.append("no window \(window)") }
+            let backend = host.backends[window]
+            let alert = handle(backend) { handle, _ in
+                backend.liveAlertHeading(for: handle)?.hasPrefix("Do you want to save") == true && backend.livePresentationIsDialogOpen(for: handle)
+            }
+            guard let alert else { return steps.append("no question in \(window)") }
+            steps.append("\(label) \(window)")
+            backend.emitNativeAlertChoice(for: alert, label: label)
+            await pause()
+        }
+        let driver = Task { @MainActor in
+            await pause()
+            guard let main = host.backends.first, let new = handle(main, { $1.kind == .button && $1.properties.title == "New" }) else {
+                return steps.append("no menu")
+            }
+            main.emitNativeClick(for: new)
+            await pause()
+            steps.append("\(host.backends.count) windows")
+            TepPlatformWindowBridge.shared.requestClose()
+            await answer("Cancel", window: 0)
+            TepPlatformWindowBridge.shared.requestClose()
+            await answer("Don't Save", window: 0)
+            // The other document keeps the app going.
+            NSApplication.shared.terminate(nil)
+            await answer("Don't Save", window: 1)
+            await pause()
+            if !Task.isCancelled { steps.append("still open") }
+        }
+        setenv("TEPUI_AUTO_EXIT_MS", "10000", 1)
+        defer { unsetenv("TEPUI_AUTO_EXIT_MS") }
+        host.run(app: DocumentApp())
+        driver.cancel()
+        r.check("documents.windows", steps == ["2 windows", "Cancel 0", "Don't Save 0", "Don't Save 1"], "\(steps)")
+    }
+
+    /// The menu items that `Settings` and `SidebarCommands` add, in an app with a `NavigationView`.
+    private static func runAppMenus(_ r: ScenarioRunner) {
+        struct GardenApp: App {
+            var body: some Scene {
+                WindowGroup {
+                    NavigationView {
+                        NavigationLink("Rose", destination: Text("Rose page"))
+                        Text("Pick a plant")
+                    }
+                }
+                .commands { SidebarCommands() }
+                Settings { Text("Preferences") }
+            }
+        }
+        let host = GTK4AppHost(applicationID: "dev.tepui.harness.menus", title: "Garden", defaultWidth: 800, defaultHeight: 500)
+        var finished = false
+        func find(_ backend: GTK4AdwaitaBackend?, _ kind: WidgetKind, _ title: String) -> WidgetHandle? {
+            backend.flatMap { backend in
+                backend.currentRoot.flatMap {
+                    r.find(in: backend, root: $0) { $1.kind == kind && ($1.properties.title == title || $1.properties.text == title) }
+                }
+            }
+        }
+        func press(_ kind: WidgetKind, _ title: String) async {
+            if let main = host.backends.first, let handle = find(main, kind, title) { main.emitNativeClick(for: handle) }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        let driver = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            let main = host.backends.first
+            /// Where a text or link is in the window; nil if it isn't shown.
+            @MainActor func x(_ kind: WidgetKind, _ title: String) -> Double? {
+                find(main, kind, title).flatMap { main?.liveLeft(of: $0) }
+            }
+            let link = x(.navigationLink, "Rose"), detail = x(.text, "Pick a plant")
+            await press(.navigationLink, "Rose")
+            let page = x(.text, "Rose page")
+            r.check("menus.navigation-view", link != nil && detail ?? 0 > link! && page ?? 0 > link!, "link \(link as Any), detail \(detail as Any), page \(page as Any)")
+            await press(.button, "Toggle Sidebar")
+            let hidden = find(main, .navigationLink, "Rose") == nil
+            let widerPage = x(.text, "Rose page")
+            await press(.button, "Toggle Sidebar")
+            r.check("menus.toggle-sidebar", hidden && widerPage ?? .infinity < page ?? 0 && find(main, .navigationLink, "Rose") != nil,
+                    "hidden \(hidden), page from \(page as Any) to \(widerPage as Any)")
+            await press(.button, "Settings...")
+            r.check("menus.settings", host.backends.count == 2 && find(host.backends.last, .text, "Preferences") != nil,
+                    "\(host.backends.count) windows")
+            finished = true
+            NSApplication.shared.terminate(nil)
+        }
+        setenv("TEPUI_AUTO_EXIT_MS", "10000", 1)
+        defer { unsetenv("TEPUI_AUTO_EXIT_MS") }
+        host.run(app: GardenApp())
+        driver.cancel()
+        r.check("menus.finished", finished, "the app ended first")
+    }
+
     private static func runScenes(_ r: ScenarioRunner) {
         let s = GTK4HarnessSession(title: "scenes", width: 820, height: 680)
         defer { s.close() }
@@ -1091,7 +1253,7 @@ struct GTK4HarnessMain {
         }
         r.check("scenes.rename-and-multidate",
                 r.findText(s, "Renamed: 1 | Pasted: none") != nil &&
-                r.findText(s, "0 selected") != nil,
+                r.findText(s, "28") != nil,
                 "RenameButton or MultiDatePicker did not render/update")
     }
 }
@@ -1162,7 +1324,7 @@ final class ScenarioRunner {
         find(s) { $0.kind == .text && $0.properties.text == text }
     }
 
-    private func find(
+    func find(
         in backend: GTK4AdwaitaBackend,
         root: WidgetHandle,
         matching predicate: (WidgetHandle, WidgetDescriptor) -> Bool

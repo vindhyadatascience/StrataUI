@@ -83,10 +83,8 @@ public extension View {
     }
 
     /// Classic 1-argument SwiftUI `.animation(_:)` modifier.
-    nonisolated func animation(_ animation: Animation?) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            $0.animationName = animation?.name
-        }
+    nonisolated func animation(_ animation: Animation?) -> _TransactionView<Self> {
+        _TransactionView(content: self) { if !$0.disablesAnimations { $0.animation = animation } }
     }
 
     /// Classic SwiftUI `.accessibility(identifier:)` alias.
@@ -1114,10 +1112,12 @@ public extension View {
         return self
     }
 
-    nonisolated func accessibilityHeading(_ level: AccessibilityHeadingLevel) -> Self {
-        _ = level
-        _hasNoEffectYet()
-        return self
+    /// Android's screen reader has headings, but no levels of them.
+    nonisolated func accessibilityHeading(_ level: AccessibilityHeadingLevel) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.accessibilityTraits = ($0.accessibilityTraits ?? []).union(.isHeader)
+            $0.headingLevel = level == .unspecified ? nil : Int(level.rawValue)
+        }
     }
 }
 
@@ -1291,9 +1291,8 @@ public extension View {
     func animation<V: View>(
         _ animation: Animation?,
         @ViewBuilder body: (PlaceholderContentView<Self>) -> V
-    ) -> ModifierView<V> {
-        let content = body(PlaceholderContentView(self))
-        return ModifierView(content: content) { $0.animationName = animation?.name }
+    ) -> _TransactionView<V> {
+        _TransactionView(content: body(PlaceholderContentView(self))) { if !$0.disablesAnimations { $0.animation = animation } }
     }
 
     nonisolated func fontWidth(_ width: Font.Width?) -> Self {
@@ -1338,6 +1337,11 @@ public struct _CustomShapeView<S: Shape>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if shape.isDrawn(in: modifiers.frame) {
+            _ShapeDrawing(path: { shape.path(in: $0) }, fill: modifiers.foregroundColor ?? environment.foregroundColor ?? .primary)
+                .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            return
+        }
         var props = WidgetProperties()
         props.shapeKind = shape.shapeKind
         props.cornerRadius = shape.shapeCornerRadius
@@ -1346,23 +1350,6 @@ public struct _CustomShapeView<S: Shape>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .shape, properties: props)
         )
-    }
-}
-
-public struct EmptyAnimatableData: Equatable, Hashable, Sendable {
-    nonisolated public init() {}
-    nonisolated public static var zero: EmptyAnimatableData { EmptyAnimatableData() }
-}
-
-public protocol Animatable {
-    associatedtype AnimatableData = EmptyAnimatableData
-    var animatableData: AnimatableData { get set }
-}
-
-public extension Animatable where AnimatableData == EmptyAnimatableData {
-    var animatableData: EmptyAnimatableData {
-        get { EmptyAnimatableData() }
-        set {}
     }
 }
 
@@ -1855,14 +1842,6 @@ public struct ScrollTransitionConfiguration: Sendable {
     }
 }
 
-public struct UnitCurve: Sendable {
-    nonisolated public static let linear = UnitCurve()
-    nonisolated public static let easeInOut = UnitCurve()
-    nonisolated public static let easeIn = UnitCurve()
-    nonisolated public static let easeOut = UnitCurve()
-    nonisolated public static let circularEaseInOut = UnitCurve()
-}
-
 public protocol ScrollTargetBehavior: Sendable {}
 
 public struct PagingScrollTargetBehavior: ScrollTargetBehavior, Sendable {
@@ -2209,49 +2188,6 @@ public extension EnvironmentValues {
 
 // MARK: - Spring, PhaseAnimator & KeyframeAnimator (SwiftUI iOS 17+)
 
-public struct Spring: Equatable, Hashable, Sendable {
-    public let duration: Double
-    public let bounce: Double
-    public let response: Double
-    public let dampingRatio: Double
-
-    nonisolated public init(duration: TimeInterval = 0.5, bounce: Double = 0.0) {
-        self.duration = duration
-        self.bounce = bounce
-        self.response = duration
-        self.dampingRatio = max(0.0, 1.0 - bounce)
-    }
-
-    nonisolated public init(response: Double, dampingRatio: Double = 0.825) {
-        self.duration = response
-        self.bounce = max(-1.0, 1.0 - dampingRatio)
-        self.response = response
-        self.dampingRatio = dampingRatio
-    }
-
-    nonisolated public static var smooth: Spring { Spring(duration: 0.5, bounce: 0.0) }
-    nonisolated public static var snappy: Spring { Spring(duration: 0.5, bounce: 0.15) }
-    nonisolated public static var bouncy: Spring { Spring(duration: 0.5, bounce: 0.3) }
-
-    nonisolated public static func smooth(duration: TimeInterval = 0.5, extraBounce: Double = 0.0) -> Spring {
-        Spring(duration: duration, bounce: extraBounce)
-    }
-
-    nonisolated public static func snappy(duration: TimeInterval = 0.5, extraBounce: Double = 0.0) -> Spring {
-        Spring(duration: duration, bounce: 0.15 + extraBounce)
-    }
-
-    nonisolated public static func bouncy(duration: TimeInterval = 0.5, extraBounce: Double = 0.0) -> Spring {
-        Spring(duration: duration, bounce: 0.3 + extraBounce)
-    }
-}
-
-public extension Animation {
-    nonisolated static func spring(_ spring: Spring, blendDuration: TimeInterval = 0.0) -> Animation {
-        Animation(name: "spring(\(spring.duration),\(spring.bounce),\(blendDuration))")
-    }
-}
-
 @MainActor
 private final class _PhaseAnimatorState {
     var phaseIndex: Int = 0
@@ -2309,6 +2245,10 @@ public struct PhaseAnimator<Phase: Equatable, Content: View>: _BuiltinView {
 
         let phaseCount = phases.count
         if phaseCount > 1 {
+            /// How long the animation into each phase takes.
+            let waits = phases.map { phase -> UInt64 in
+                UInt64(min(max(animationBuilder(phase)?.logicalDuration ?? 0, 0.016), 86_400) * 1_000_000_000)
+            }
             if let triggerKey {
                 if state.lastTriggerKey != triggerKey {
                     state.lastTriggerKey = triggerKey
@@ -2316,7 +2256,7 @@ public struct PhaseAnimator<Phase: Equatable, Content: View>: _BuiltinView {
                     node.activeTask?.cancel()
                     node.activeTask = Task { @MainActor [weak node, weak reconciler, weak state] in
                         for step in 2...phaseCount {
-                            try? await Task.sleep(nanoseconds: 120_000_000)
+                            try? await Task.sleep(nanoseconds: waits[step - 1])
                             guard !Task.isCancelled, let node, let reconciler, let state else { return }
                             state.phaseIndex = step % phaseCount
                             node.markDirty()
@@ -2328,9 +2268,12 @@ public struct PhaseAnimator<Phase: Equatable, Content: View>: _BuiltinView {
                 state.hasScheduledCycle = true
                 node.activeTask?.cancel()
                 node.activeTask = Task { @MainActor [weak node, weak reconciler, weak state] in
+                    // The first phase is only where it starts.
+                    var wait: UInt64 = 16_000_000
                     while !Task.isCancelled {
-                        try? await Task.sleep(nanoseconds: 350_000_000)
+                        try? await Task.sleep(nanoseconds: wait)
                         guard !Task.isCancelled, let node, let reconciler, let state else { return }
+                        wait = waits[(state.phaseIndex + 1) % phaseCount]
                         state.phaseIndex = (state.phaseIndex + 1) % phaseCount
                         node.markDirty()
                         reconciler.flushIfNeeded()
@@ -2373,6 +2316,7 @@ public struct PhaseAnimator<Phase: Equatable, Content: View>: _BuiltinView {
 
 public protocol KeyframeTrackContent<Value> {
     associatedtype Value
+    nonisolated func _add(to segments: inout [_KeyframeSegment<Value>])
 }
 
 public struct LinearKeyframe<Value>: KeyframeTrackContent {
@@ -2388,6 +2332,10 @@ public struct LinearKeyframe<Value>: KeyframeTrackContent {
         self.to = to
         self.duration = duration
         self.timingCurve = timingCurve
+    }
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) {
+        segments.append(.init(to: to, duration: duration, motion: .curve(timingCurve)))
     }
 }
 
@@ -2408,6 +2356,10 @@ public struct SpringKeyframe<Value>: KeyframeTrackContent {
         self.spring = spring
         self.startVelocity = startVelocity
     }
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) {
+        segments.append(.init(to: to, duration: duration ?? spring.settlingDuration, motion: .spring(spring)))
+    }
 }
 
 public struct CubicKeyframe<Value>: KeyframeTrackContent {
@@ -2427,6 +2379,10 @@ public struct CubicKeyframe<Value>: KeyframeTrackContent {
         self.startVelocity = startVelocity
         self.endVelocity = endVelocity
     }
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) {
+        segments.append(.init(to: to, duration: duration, motion: .cubic(startVelocity, endVelocity)))
+    }
 }
 
 public struct MoveKeyframe<Value>: KeyframeTrackContent {
@@ -2434,6 +2390,10 @@ public struct MoveKeyframe<Value>: KeyframeTrackContent {
 
     nonisolated public init(_ to: Value) {
         self.to = to
+    }
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) {
+        segments.append(.init(to: to, duration: 0, motion: .curve(.linear)))
     }
 }
 
@@ -2446,6 +2406,11 @@ public struct _CombinedKeyframeTrackContent<First: KeyframeTrackContent, Second:
         self.first = first
         self.second = second
     }
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) {
+        first._add(to: &segments)
+        second._add(to: &segments)
+    }
 }
 
 public struct _OptionalKeyframeTrackContent<Wrapped: KeyframeTrackContent, Value>: KeyframeTrackContent where Wrapped.Value == Value {
@@ -2454,12 +2419,21 @@ public struct _OptionalKeyframeTrackContent<Wrapped: KeyframeTrackContent, Value
     nonisolated public init(_ wrapped: Wrapped?) {
         self.wrapped = wrapped
     }
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) { wrapped?._add(to: &segments) }
 }
 
 public enum _ConditionalKeyframeTrackContent<First: KeyframeTrackContent, Second: KeyframeTrackContent>: KeyframeTrackContent where First.Value == Second.Value {
     public typealias Value = First.Value
     case first(First)
     case second(Second)
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) {
+        switch self {
+        case .first(let content): content._add(to: &segments)
+        case .second(let content): content._add(to: &segments)
+        }
+    }
 }
 
 @resultBuilder
@@ -2504,6 +2478,9 @@ public struct KeyframeTrackContentBuilder<Value> {
 
 public protocol Keyframes {
     associatedtype Value
+    nonisolated var _duration: Double { get }
+    /// Changes `value` from what it is at the start to what it is at `time`.
+    nonisolated func _apply(at time: Double, to value: inout Value)
 }
 
 public struct KeyframeTrack<Root, TrackValue, Content: KeyframeTrackContent>: Keyframes where Content.Value == TrackValue {
@@ -2526,6 +2503,23 @@ public struct KeyframeTrack<Root, TrackValue, Content: KeyframeTrackContent>: Ke
         self.keyPath = nil
         self.content = content()
     }
+
+    nonisolated private var segments: [_KeyframeSegment<TrackValue>] {
+        var result: [_KeyframeSegment<TrackValue>] = []
+        content._add(to: &result)
+        return result
+    }
+
+    nonisolated public var _duration: Double { segments.reduce(0) { $0 + $1.duration } }
+
+    nonisolated public func _apply(at time: Double, to value: inout Root) {
+        if let keyPath {
+            value[keyPath: keyPath] = _KeyframeSegment.value(of: segments, from: value[keyPath: keyPath], at: time)
+        } else if let whole = value as? TrackValue,
+                  let result = _KeyframeSegment.value(of: segments, from: whole, at: time) as? Root {
+            value = result
+        }
+    }
 }
 
 public struct _CombinedKeyframes<First: Keyframes, Second: Keyframes>: Keyframes where First.Value == Second.Value {
@@ -2537,10 +2531,47 @@ public struct _CombinedKeyframes<First: Keyframes, Second: Keyframes>: Keyframes
         self.first = first
         self.second = second
     }
+
+    nonisolated public var _duration: Double { max(first._duration, second._duration) }
+
+    nonisolated public func _apply(at time: Double, to value: inout Value) {
+        first._apply(at: time, to: &value)
+        second._apply(at: time, to: &value)
+    }
 }
 
 @resultBuilder
 public struct KeyframesBuilder<Value> {
+    /// Keyframes without a track are for the whole value.
+    nonisolated public static func buildExpression<K: KeyframeTrackContent>(
+        _ expression: K
+    ) -> K where K.Value == Value {
+        expression
+    }
+
+    nonisolated public static func buildPartialBlock<K: KeyframeTrackContent>(
+        first: K
+    ) -> K where K.Value == Value {
+        first
+    }
+
+    nonisolated public static func buildPartialBlock<K0: KeyframeTrackContent, K1: KeyframeTrackContent>(
+        accumulated: K0,
+        next: K1
+    ) -> _CombinedKeyframeTrackContent<K0, K1> where K0.Value == Value, K1.Value == Value {
+        _CombinedKeyframeTrackContent(accumulated, next)
+    }
+
+    nonisolated public static func buildFinalResult<K: KeyframeTrackContent>(
+        _ component: K
+    ) -> KeyframeTrack<Value, Value, K> where K.Value == Value {
+        KeyframeTrack { component }
+    }
+
+    nonisolated public static func buildFinalResult<K: Keyframes>(_ component: K) -> K where K.Value == Value {
+        component
+    }
+
     nonisolated public static func buildExpression<K: Keyframes>(
         _ expression: K
     ) -> K where K.Value == Value {
@@ -2563,9 +2594,10 @@ public struct KeyframesBuilder<Value> {
 
 @MainActor
 private final class _KeyframeAnimatorState {
-    var step: Int = 0
     var lastTriggerKey: String?
-    var started: Bool = false
+    /// When this round started. Nil while nothing moves.
+    var start: Double?
+    var isDone = false
 }
 
 public struct KeyframeAnimator<Value, KeyframePath: Keyframes, Content: View>: _BuiltinView where KeyframePath.Value == Value {
@@ -2620,38 +2652,35 @@ public struct KeyframeAnimator<Value, KeyframePath: Keyframes, Content: View>: _
             state = created
         }
 
-        _ = keyframesBuilder(initialValue)
-
+        let animator = reconciler.animator
         if let triggerKey {
             if state.lastTriggerKey != triggerKey {
                 state.lastTriggerKey = triggerKey
-                state.step += 1
-                node.activeTask?.cancel()
-                node.activeTask = Task { @MainActor [weak node, weak reconciler, weak state] in
-                    try? await Task.sleep(nanoseconds: 120_000_000)
-                    guard !Task.isCancelled, let node, let reconciler, let state else { return }
-                    state.step += 1
-                    node.markDirty()
-                    reconciler.flushIfNeeded()
-                }
+                state.start = animator.time
             }
-        } else if repeating && !state.started {
-            state.started = true
-            node.activeTask?.cancel()
-            node.activeTask = Task { @MainActor [weak node, weak reconciler, weak state] in
-                while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 350_000_000)
-                    guard !Task.isCancelled, let node, let reconciler, let state else { return }
-                    state.step += 1
-                    node.markDirty()
-                    reconciler.flushIfNeeded()
-                }
+        } else if state.start == nil, !state.isDone {
+            state.start = animator.time
+        }
+
+        var value = initialValue
+        if let start = state.start {
+            let keyframes = keyframesBuilder(initialValue)
+            let duration = keyframes._duration
+            var time = animator.time - start
+            if triggerKey == nil, repeating, duration > 0 {
+                time = time.truncatingRemainder(dividingBy: duration)
+            } else if time >= duration {
+                // It stays at its last keyframes.
+                time = duration
+                if triggerKey == nil { state.isDone = true }
             }
+            keyframes._apply(at: time, to: &value)
+            if time < duration { animator.requestFrame(for: node) }
         }
 
         let childID = node.identity.appending(.slot(0))
         let child = reconciler.reconcile(
-            view: contentBuilder(initialValue),
+            view: contentBuilder(value),
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: environment,
@@ -2876,20 +2905,33 @@ public struct UnevenRoundedRectangle: Shape, InsettableShape, _BuiltinView, Equa
         )
     }
 
+    nonisolated public func path(in rect: CGRect) -> Path {
+        let limit = min(rect.width, rect.height) / 2
+        func radius(_ value: CGFloat) -> CGFloat { min(max(value, 0), limit) }
+        let corners: [(x: CGFloat, y: CGFloat, radius: CGFloat)] = [
+            (rect.maxX, rect.minY, radius(cornerRadii.topTrailing)), (rect.maxX, rect.maxY, radius(cornerRadii.bottomTrailing)),
+            (rect.minX, rect.maxY, radius(cornerRadii.bottomLeading)), (rect.minX, rect.minY, radius(cornerRadii.topLeading)),
+        ]
+        var path = Path()
+        for (i, corner) in corners.enumerated() {
+            let center = CGPoint(
+                x: corner.x + (corner.x == rect.minX ? corner.radius : -corner.radius),
+                y: corner.y + (corner.y == rect.minY ? corner.radius : -corner.radius)
+            )
+            let start = Angle(degrees: Double(i - 1) * 90)
+            path.addArc(center: center, radius: corner.radius, startAngle: start, endAngle: start + .degrees(90), clockwise: false)
+        }
+        path.closeSubpath()
+        return path
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        var props = WidgetProperties()
-        props.shapeKind = shapeKind
-        props.cornerRadius = shapeCornerRadius
-        modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .shape, properties: props)
-        )
+        _CustomShapeView(shape: self)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
     }
 }
 

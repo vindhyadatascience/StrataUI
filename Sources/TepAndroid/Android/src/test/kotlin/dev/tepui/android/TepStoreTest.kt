@@ -836,7 +836,7 @@ class TepStoreTest {
         assertEquals(6f, circle.shadowRadiusDp)
         assertEquals(2.5f, circle.shadowXDp)
         assertEquals(4f, circle.shadowYDp)
-        assertEquals(androidx.compose.foundation.shape.CircleShape, resolveTepShape("circle", null))
+        assertNotEquals("a pill unless square", androidx.compose.foundation.shape.CircleShape, resolveTepShape("circle", null))
         assertEquals(androidx.compose.foundation.shape.CircleShape, resolveTepShape("capsule", null))
         assertEquals(androidx.compose.ui.graphics.RectangleShape, resolveTepShape("rectangle", null))
         assertNotEquals(androidx.compose.foundation.shape.CircleShape, resolveTepShape("ellipse", null))

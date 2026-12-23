@@ -765,16 +765,21 @@ public struct GridRow<Content: View>: _BuiltinView {
 
 // MARK: - Shapes
 
-public protocol Shape: View {
+public protocol Shape: View, Animatable {
     nonisolated var shapeKind: String { get }
     nonisolated var shapeCornerRadius: Double? { get }
+    nonisolated func path(in rect: CGRect) -> Path
 }
 
-public struct FilledShapeView<S: Shape>: _BuiltinView {
+public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let shape: S
+    nonisolated(unsafe) public private(set) var shape: S
+    nonisolated public var animatableData: S.AnimatableData {
+        get { shape.animatableData }
+        set { shape.animatableData = newValue }
+    }
     public let fillColor: ColorValue
     public let strokeColor: ColorValue?
     public let strokeWidth: Double?
@@ -782,6 +787,8 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
     public let gradientStart: UnitPoint?
     public let gradientEnd: UnitPoint?
     public let isRadialGradient: Bool
+    var gradientRadii: ClosedRange<Double>?
+    var dash: [Double] = []
 
     public init(
         shape: S,
@@ -804,29 +811,23 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
     }
 
     public func stroke<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1) -> FilledShapeView<S> {
-        FilledShapeView(
-            shape: shape,
-            fillColor: fillColor,
-            strokeColor: content.resolvedColorValue ?? .primary,
-            strokeWidth: Double(lineWidth),
-            gradientStops: gradientStops,
-            gradientStart: gradientStart,
-            gradientEnd: gradientEnd,
-            isRadialGradient: isRadialGradient
-        )
+        stroke(content, style: StrokeStyle(lineWidth: lineWidth))
     }
 
     public func stroke<ST: ShapeStyle>(_ content: ST, style: StrokeStyle) -> FilledShapeView<S> {
-        FilledShapeView(
+        var view = FilledShapeView(
             shape: shape,
             fillColor: fillColor,
             strokeColor: content.resolvedColorValue ?? .primary,
-            strokeWidth: style.lineWidth,
+            strokeWidth: Double(style.lineWidth),
             gradientStops: gradientStops,
             gradientStart: gradientStart,
             gradientEnd: gradientEnd,
             isRadialGradient: isRadialGradient
         )
+        view.gradientRadii = gradientRadii
+        view.dash = style.dash.map { Double($0) }
+        return view
     }
 
     public func strokeBorder<ST: ShapeStyle>(_ content: ST, lineWidth: CGFloat = 1, antialiased: Bool = true) -> FilledShapeView<S> {
@@ -858,6 +859,16 @@ public struct FilledShapeView<S: Shape>: _BuiltinView {
             props.canvasCommands = commands
             modifiers.applying(to: &props, environment: environment)
             _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .canvas, properties: props))
+            return
+        }
+        if shape.isDrawn(in: modifiers.frame) || isRadialGradient || !dash.isEmpty {
+            _ShapeDrawing(
+                path: { shape.path(in: $0) }, fill: fillColor, stops: gradientStops ?? [],
+                start: gradientStart ?? .top, end: gradientEnd ?? .bottom,
+                radii: isRadialGradient ? gradientRadii ?? 0...100 : nil,
+                stroke: strokeColor, lineWidth: strokeWidth ?? 1, dash: dash
+            )
+            .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
         }
         props.shapeKind = shape.shapeKind
@@ -969,7 +980,7 @@ public extension Shape {
         }
         if let radial = content as? RadialGradient {
             let stops = radial.gradient.stops
-            return FilledShapeView(
+            var view = FilledShapeView(
                 shape: self,
                 fillColor: stops.first?.color ?? .primary,
                 gradientStops: stops,
@@ -977,13 +988,18 @@ public extension Shape {
                 gradientEnd: nil,
                 isRadialGradient: true
             )
+            view.gradientRadii = min(radial.startRadius, radial.endRadius)...max(radial.startRadius, radial.endRadius)
+            return view
         }
         return FilledShapeView(shape: self, fillColor: content.resolvedColorValue ?? .primary)
     }
 
     nonisolated func path(in rect: CGRect) -> Path {
         switch shapeKind {
-        case "circle", "ellipse":
+        case "circle":
+            let side = min(rect.width, rect.height)
+            return Path(ellipseIn: CGRect(x: rect.midX - side / 2, y: rect.midY - side / 2, width: side, height: side))
+        case "ellipse":
             return Path(ellipseIn: rect)
         case "roundedRectangle":
             return Path(roundedRect: rect, cornerRadius: CGFloat(shapeCornerRadius ?? 0))
@@ -1063,6 +1079,10 @@ public struct Circle: Shape, _BuiltinView, Equatable, Sendable {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if isDrawn(in: modifiers.frame) {
+            _CustomShapeView(shape: self)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            return
+        }
         var props = WidgetProperties()
         props.shapeKind = shapeKind
         props.cornerRadius = shapeCornerRadius

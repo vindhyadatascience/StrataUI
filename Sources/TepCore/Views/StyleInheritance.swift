@@ -5,6 +5,7 @@
 /// have environment values of their own.
 struct _InheritedStyles {
     var buttonStyleName: String?
+    var menuStyleName: String?
     var customButtonStyle: _CustomButtonStyle?
     var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
     var controlSize: ControlSize?
@@ -44,6 +45,12 @@ struct _InheritedStyles {
         case .button:
             fill(buttonStyleName, \.buttonStyleName)
             fill(controlSize, \.controlSize)
+        case .menu:
+            if menuStyleName == "borderlessButton" {
+                descriptor.properties.buttonStyleName = "borderless"
+            } else {
+                fill(buttonStyleName, \.buttonStyleName)
+            }
         case .toggle:
             fill(toggleStyleName, \.toggleStyleName)
             fill(labelsHidden, \.labelsHidden)
@@ -89,6 +96,7 @@ extension EnvironmentValues {
             inheritedStyles.customButtonStyle = own.customButtonStyle
             inheritedStyles.customPrimitiveButtonStyle = own.customPrimitiveButtonStyle
         }
+        if let value = own.menuStyleName { inheritedStyles.menuStyleName = value }
         if own.toggleStyleName != nil {
             inheritedStyles.toggleStyleName = own.toggleStyleName
             inheritedStyles.customToggleStyle = own.customToggleStyle
@@ -150,6 +158,15 @@ extension ModifierContext {
         if own.shadowColor != nil, shadowColor != nil { return true }
         // A coordinate space around padding begins at the padding.
         if own.padding != nil, positionSources != nil { return true }
+        // What is outside of a moved, turned or scaled view stays where it is, and as it is.
+        let isTransformed = own.rotationDegrees != nil || own.scaleX != nil || own.scaleY != nil
+        if isTransformed || own.offsetX != nil || own.offsetY != nil {
+            if frame != nil || backgroundColor != nil || borderColor != nil { return true }
+        }
+        // One widget scales, then turns, both around one point.
+        let scales = scaleX != nil || scaleY != nil
+        if own.rotationDegrees != nil, rotationDegrees != nil || scales { return true }
+        if own.scaleX != nil || own.scaleY != nil, scales || (rotationDegrees != nil && transformAnchor != own.transformAnchor) { return true }
         // What is outside the clipping keeps its room and its color.
         if own.isClipped == true, frame != nil || padding != nil || backgroundColor != nil { return true }
         return false
@@ -180,10 +197,14 @@ extension ModifierContext {
         move(\.rotationDegrees)
         move(\.scaleX)
         move(\.scaleY)
+        move(\.transformAnchor)
+        move(\.clipShapeKind)
         move(\.presentationDetents)
         move(\.listRowInsets)
         move(\.positionSources)
         move(\.listRowBackground)
+        move(\.listRowIndex)
+        move(\.listRowIsSelected)
         move(\.hidesSeparatorAbove)
         move(\.hidesSeparatorBelow)
         move(\.isClipped)

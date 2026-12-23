@@ -209,6 +209,9 @@ public enum GTK4StyleRenderer {
         }
         if !transformParts.isEmpty {
             declarations.append("transform: \(transformParts.joined(separator: " "));")
+            if let anchor = properties.transformAnchor {
+                declarations.append("transform-origin: \(anchor.x * 100)% \(anchor.y * 100)%;")
+            }
         }
         if let blur = properties.blurRadius, blur > 0.01 {
             filterParts.append("blur(\(blur)px)")
@@ -565,49 +568,261 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
-    /// Verified Adwaita 48+ fallback replacements for Freedesktop icon names not shipped in
-    /// standard Adwaita symbolic themes (prevents `image-missing` broken-icon placeholders).
-    private static let adwaitaIconFallbacks: [String: String] = [
-        "applications-development-symbolic": "applications-engineering-symbolic",
-        "applications-office-symbolic": "x-office-document-symbolic",
-        "bank-symbolic": "emoji-objects-symbolic",
-        "bicycle-symbolic": "emoji-travel-symbolic",
-        "bus-symbolic": "emoji-travel-symbolic",
-        "cafe-symbolic": "emoji-food-symbolic",
-        "cake-symbolic": "emoji-food-symbolic",
-        "car-symbolic": "emoji-travel-symbolic",
-        "chat-symbolic": "user-available-symbolic",
-        "credit-card-symbolic": "emoji-objects-symbolic",
-        "emblem-default-symbolic": "object-select-symbolic",
-        "emblem-favorite-symbolic": "starred-symbolic",
-        "emblem-money-symbolic": "emoji-objects-symbolic",
-        "emblem-ok-symbolic": "object-select-symbolic",
-        "emblem-synchronizing-symbolic": "view-refresh-symbolic",
-        "emblem-system-symbolic": "preferences-system-symbolic",
-        "ferry-symbolic": "emoji-travel-symbolic",
-        "flag-symbolic": "emoji-flags-symbolic",
-        "format-text-symbolic": "format-text-bold-symbolic",
-        "gas-station-symbolic": "emoji-travel-symbolic",
-        "heart-symbolic": "starred-symbolic",
-        "internet-news-reader-symbolic": "x-office-document-symbolic",
-        "mail-inbox-symbolic": "mail-unread-symbolic",
-        "mail-outbox-symbolic": "mail-send-symbolic",
-        "map-symbolic": "mark-location-symbolic",
-        "qr-code-symbolic": "view-grid-symbolic",
-        "restaurant-symbolic": "emoji-food-symbolic",
-        "sensors-temperature-symbolic": "weather-clear-symbolic",
-        "shopping-bag-symbolic": "package-x-generic-symbolic",
-        "shopping-cart-symbolic": "package-x-generic-symbolic",
-        "system-log-in-symbolic": "go-next-symbolic",
-        "tag-symbolic": "user-bookmarks-symbolic",
-        "text-x-script-symbolic": "text-x-generic-symbolic",
-        "timer-symbolic": "alarm-symbolic",
-        "train-symbolic": "emoji-travel-symbolic",
-        "utilities-system-monitor-symbolic": "applications-utilities-symbolic",
-        "view-column-symbolic": "view-dual-symbolic",
-        "view-filter-symbolic": "system-search-symbolic",
-        "image-missing-symbolic": "dialog-information-symbolic",
+    /// Directories already registered with the display's `GtkIconTheme`.
+    private static var registeredIconSearchPaths: Set<String> = []
+
+    /// Registers app-bundled Freedesktop icon theme directories (such as
+    /// `<executableDir>/share/icons` containing `hicolor/symbolic/apps/*.svg`) with GTK4's
+    /// active `GtkIconTheme` so symbolic icons resolve seamlessly even in minimal containers
+    /// or environments without `adwaita-icon-theme` installed.
+    public static func registerBundledIconSearchPaths(additionalPaths: [String] = []) {
+        var candidates: [String] = additionalPaths
+        if let envPaths = ProcessInfo.processInfo.environment["TEPUI_ICON_SEARCH_PATH"], !envPaths.isEmpty {
+            candidates.append(contentsOf: envPaths.split(separator: ":").map(String.init))
+        }
+        if let execURL = Bundle.main.executableURL?.resolvingSymlinksInPath() {
+            let execDir = execURL.deletingLastPathComponent()
+            candidates.append(execDir.appendingPathComponent("share/icons").path)
+            candidates.append(execDir.deletingLastPathComponent().appendingPathComponent("share/icons").path)
+            candidates.append(execDir.appendingPathComponent("icons").path)
+        } else if let arg0 = CommandLine.arguments.first, !arg0.isEmpty {
+            let execDir = URL(fileURLWithPath: arg0).resolvingSymlinksInPath().deletingLastPathComponent()
+            candidates.append(execDir.appendingPathComponent("share/icons").path)
+            candidates.append(execDir.deletingLastPathComponent().appendingPathComponent("share/icons").path)
+            candidates.append(execDir.appendingPathComponent("icons").path)
+        }
+        if let resIcons = Bundle.main.resourceURL?.appendingPathComponent("icons").path {
+            candidates.append(resIcons)
+        }
+
+        let fm = FileManager.default
+        for raw in candidates where !raw.isEmpty {
+            let normalized = URL(fileURLWithPath: raw).standardizedFileURL.path
+            guard !registeredIconSearchPaths.contains(normalized) else { continue }
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: normalized, isDirectory: &isDir), isDir.boolValue else { continue }
+            #if os(Linux) && canImport(CGTK4Adwaita)
+            normalized.withCString { tepui_icon_theme_add_search_path($0) }
+            #endif
+            registeredIconSearchPaths.insert(normalized)
+        }
+    }
+
+    /// Multi-step fallback chains for Freedesktop symbolic icon names.
+    /// Each chain first tries Adwaita 48+ aliases when applicable and terminates in an icon
+    /// embedded in `libgtk-4` / `libadwaita-1` GResources so minimal Linux environments
+    /// without external icon themes still render semantically distinct symbolic icons.
+    internal static let adwaitaIconFallbacks: [String: [String]] = [
+        "accessories-calculator-symbolic": ["emoji-symbols-symbolic", "function-linear-symbolic"],
+        "accessories-character-map-symbolic": ["emoji-symbols-symbolic", "text-x-generic-symbolic"],
+        "accessories-dictionary-symbolic": ["x-office-document-symbolic", "folder-documents-symbolic", "text-x-generic-symbolic"],
+        "accessories-text-editor-symbolic": ["text-x-generic-symbolic", "document-open-symbolic"],
+        "action-unavailable-symbolic": ["dialog-error-symbolic", "changes-prevent-symbolic"],
+        "airplane-mode-symbolic": ["emoji-travel-symbolic"],
+        "alarm-symbolic": ["emoji-recent-symbolic", "document-open-recent-symbolic"],
+        "application-exit-symbolic": ["window-close-symbolic"],
+        "applications-development-symbolic": ["applications-engineering-symbolic", "system-run-symbolic"],
+        "applications-engineering-symbolic": ["system-run-symbolic", "emblem-system-symbolic"],
+        "applications-games-symbolic": ["emoji-activities-symbolic"],
+        "applications-graphics-symbolic": ["color-select-symbolic", "emoji-objects-symbolic"],
+        "applications-multimedia-symbolic": ["media-playback-start-symbolic", "folder-videos-symbolic"],
+        "applications-office-symbolic": ["x-office-document-symbolic", "folder-documents-symbolic", "text-x-generic-symbolic"],
+        "applications-science-symbolic": ["emoji-objects-symbolic", "system-run-symbolic"],
+        "audio-headphones-symbolic": ["audio-volume-high-symbolic", "folder-music-symbolic"],
+        "audio-input-microphone-symbolic": ["media-record-symbolic", "audio-volume-high-symbolic"],
+        "audio-speakers-symbolic": ["audio-volume-high-symbolic"],
+        "audio-x-generic-symbolic": ["folder-music-symbolic", "audio-volume-high-symbolic"],
+        "auth-fingerprint-symbolic": ["dialog-password-symbolic", "changes-prevent-symbolic"],
+        "bank-symbolic": ["emoji-objects-symbolic"],
+        "battery-caution-symbolic": ["dialog-warning-symbolic"],
+        "battery-empty-symbolic": ["dialog-warning-symbolic"],
+        "battery-full-charging-symbolic": ["display-brightness-symbolic", "emblem-important-symbolic"],
+        "battery-full-symbolic": ["object-select-symbolic", "display-brightness-symbolic"],
+        "battery-good-symbolic": ["object-select-symbolic", "display-brightness-symbolic"],
+        "battery-low-symbolic": ["dialog-warning-symbolic"],
+        "bicycle-symbolic": ["emoji-travel-symbolic"],
+        "bus-symbolic": ["emoji-travel-symbolic"],
+        "cafe-symbolic": ["emoji-food-symbolic"],
+        "cake-symbolic": ["emoji-food-symbolic"],
+        "call-start-symbolic": ["media-playback-start-symbolic", "avatar-default-symbolic"],
+        "call-stop-symbolic": ["media-playback-stop-symbolic", "window-close-symbolic"],
+        "camera-disabled-symbolic": ["view-conceal-symbolic", "insert-image-symbolic"],
+        "camera-photo-symbolic": ["insert-image-symbolic", "folder-pictures-symbolic"],
+        "camera-video-symbolic": ["folder-videos-symbolic", "insert-image-symbolic"],
+        "car-symbolic": ["emoji-travel-symbolic"],
+        "chat-message-new-symbolic": ["adw-mail-send-symbolic", "face-smile-symbolic"],
+        "chat-symbolic": ["user-available-symbolic", "face-smile-symbolic"],
+        "checkbox-checked-symbolic": ["object-select-symbolic", "switch-on-symbolic"],
+        "checkbox-symbolic": ["switch-off-symbolic"],
+        "computer-symbolic": ["user-desktop-symbolic"],
+        "contact-new-symbolic": ["avatar-default-symbolic", "list-add-symbolic"],
+        "credit-card-symbolic": ["emoji-objects-symbolic"],
+        "document-edit-symbolic": ["document-open-symbolic", "text-x-generic-symbolic"],
+        "document-new-symbolic": ["list-add-symbolic", "text-x-generic-symbolic"],
+        "document-send-symbolic": ["adw-mail-send-symbolic", "go-next-symbolic"],
+        "drive-removable-media-symbolic": ["drive-harddisk-symbolic"],
+        "edit-redo-symbolic": ["go-next-symbolic", "view-refresh-symbolic"],
+        "edit-undo-symbolic": ["go-previous-symbolic", "view-refresh-symbolic"],
+        "emblem-default-symbolic": ["object-select-symbolic"],
+        "emblem-favorite-symbolic": ["starred-symbolic", "bookmark-new-symbolic"],
+        "emblem-money-symbolic": ["emoji-objects-symbolic"],
+        "emblem-ok-symbolic": ["object-select-symbolic"],
+        "emblem-synchronizing-symbolic": ["view-refresh-symbolic"],
+        "ferry-symbolic": ["emoji-travel-symbolic"],
+        "flag-symbolic": ["emoji-flags-symbolic"],
+        "format-indent-less-symbolic": ["pan-start-symbolic", "view-list-symbolic"],
+        "format-indent-more-symbolic": ["pan-end-symbolic", "view-list-symbolic"],
+        "format-justify-center-symbolic": ["view-list-symbolic"],
+        "format-justify-fill-symbolic": ["view-list-symbolic"],
+        "format-justify-left-symbolic": ["view-list-symbolic"],
+        "format-justify-right-symbolic": ["view-list-symbolic"],
+        "format-text-bold-symbolic": ["text-x-generic-symbolic"],
+        "format-text-italic-symbolic": ["text-x-generic-symbolic"],
+        "format-text-strikethrough-symbolic": ["text-x-generic-symbolic"],
+        "format-text-symbolic": ["format-text-bold-symbolic", "text-x-generic-symbolic"],
+        "format-text-underline-symbolic": ["text-x-generic-symbolic"],
+        "gas-station-symbolic": ["emoji-travel-symbolic"],
+        "go-bottom-symbolic": ["pan-down-symbolic"],
+        "go-down-symbolic": ["pan-down-symbolic"],
+        "go-first-symbolic": ["go-previous-symbolic", "pan-start-symbolic"],
+        "go-home-symbolic": ["user-home-symbolic"],
+        "go-jump-symbolic": ["adw-external-link-symbolic", "go-next-symbolic"],
+        "go-last-symbolic": ["go-next-symbolic", "pan-end-symbolic"],
+        "go-top-symbolic": ["pan-up-symbolic"],
+        "go-up-symbolic": ["pan-up-symbolic"],
+        "heart-symbolic": ["starred-symbolic", "bookmark-new-symbolic"],
+        "help-about-symbolic": ["dialog-information-symbolic"],
+        "image-missing-symbolic": ["dialog-information-symbolic"],
+        "image-x-generic-symbolic": ["insert-image-symbolic", "folder-pictures-symbolic"],
+        "input-gaming-symbolic": ["emoji-activities-symbolic"],
+        "input-keyboard-symbolic": ["caps-lock-symbolic", "emoji-symbols-symbolic"],
+        "input-mouse-symbolic": ["emoji-objects-symbolic"],
+        "input-touchpad-symbolic": ["gesture-swipe-right-symbolic", "emoji-objects-symbolic"],
+        "insert-link-symbolic": ["adw-external-link-symbolic", "insert-object-symbolic"],
+        "insert-text-symbolic": ["text-x-generic-symbolic", "insert-object-symbolic"],
+        "internet-news-reader-symbolic": ["x-office-document-symbolic", "folder-documents-symbolic", "text-x-generic-symbolic"],
+        "location-services-disabled-symbolic": ["find-location-symbolic", "view-conceal-symbolic"],
+        "mail-attachment-symbolic": ["insert-object-symbolic", "document-open-symbolic"],
+        "mail-forward-symbolic": ["adw-mail-send-symbolic", "go-next-symbolic"],
+        "mail-inbox-symbolic": ["mail-unread-symbolic", "folder-download-symbolic", "adw-mail-send-symbolic"],
+        "mail-mark-important-symbolic": ["emblem-important-symbolic", "adw-mail-send-symbolic"],
+        "mail-message-new-symbolic": ["adw-mail-send-symbolic"],
+        "mail-outbox-symbolic": ["mail-send-symbolic", "adw-mail-send-symbolic"],
+        "mail-read-symbolic": ["adw-mail-send-symbolic", "text-x-generic-symbolic"],
+        "mail-reply-sender-symbolic": ["go-previous-symbolic", "adw-mail-send-symbolic"],
+        "mail-send-symbolic": ["adw-mail-send-symbolic"],
+        "mail-unread-symbolic": ["adw-mail-send-symbolic"],
+        "map-symbolic": ["mark-location-symbolic", "find-location-symbolic"],
+        "mark-location-symbolic": ["find-location-symbolic"],
+        "media-optical-symbolic": ["drive-harddisk-symbolic", "media-eject-symbolic"],
+        "media-playlist-repeat-song-symbolic": ["media-playlist-repeat-symbolic"],
+        "media-playlist-shuffle-symbolic": ["media-playlist-repeat-symbolic", "view-refresh-symbolic"],
+        "media-seek-backward-symbolic": ["go-previous-symbolic"],
+        "media-seek-forward-symbolic": ["go-next-symbolic"],
+        "media-skip-backward-symbolic": ["go-previous-symbolic"],
+        "media-skip-forward-symbolic": ["go-next-symbolic"],
+        "media-view-subtitles-symbolic": ["text-x-generic-symbolic"],
+        "microphone-disabled-symbolic": ["audio-volume-muted-symbolic"],
+        "network-cellular-signal-excellent-symbolic": ["network-workgroup-symbolic", "network-server-symbolic"],
+        "network-cellular-symbolic": ["network-workgroup-symbolic", "network-server-symbolic"],
+        "network-offline-symbolic": ["dialog-warning-symbolic", "network-workgroup-symbolic"],
+        "network-receive-symbolic": ["folder-download-symbolic", "pan-down-symbolic"],
+        "network-transmit-symbolic": ["adw-mail-send-symbolic", "pan-up-symbolic"],
+        "network-wired-symbolic": ["network-server-symbolic", "network-workgroup-symbolic"],
+        "network-wireless-acquiring-symbolic": ["process-working-symbolic", "network-workgroup-symbolic"],
+        "network-wireless-offline-symbolic": ["dialog-warning-symbolic", "network-workgroup-symbolic"],
+        "network-wireless-symbolic": ["network-workgroup-symbolic", "network-server-symbolic"],
+        "night-light-symbolic": ["display-brightness-symbolic"],
+        "non-starred-symbolic": ["bookmark-new-symbolic"],
+        "notifications-disabled-symbolic": ["audio-volume-muted-symbolic", "emblem-important-symbolic"],
+        "object-flip-horizontal-symbolic": ["view-refresh-symbolic", "orientation-landscape-symbolic"],
+        "object-rotate-left-symbolic": ["gesture-rotate-anticlockwise-symbolic", "view-refresh-symbolic"],
+        "object-rotate-right-symbolic": ["gesture-rotate-clockwise-symbolic", "view-refresh-symbolic"],
+        "orientation-portrait-left-symbolic": ["orientation-portrait-symbolic"],
+        "package-x-generic-symbolic": ["insert-object-symbolic", "folder-symbolic"],
+        "phone-symbolic": ["orientation-portrait-symbolic", "emoji-objects-symbolic"],
+        "power-profile-performance-symbolic": ["display-brightness-symbolic", "system-run-symbolic"],
+        "preferences-desktop-accessibility-symbolic": ["emoji-body-symbolic", "emblem-system-symbolic"],
+        "preferences-desktop-locale-symbolic": ["emoji-flags-symbolic", "network-workgroup-symbolic"],
+        "preferences-other-symbolic": ["emblem-system-symbolic"],
+        "preferences-system-network-symbolic": ["network-workgroup-symbolic", "emblem-system-symbolic"],
+        "preferences-system-notifications-symbolic": ["emblem-important-symbolic", "emblem-system-symbolic"],
+        "preferences-system-symbolic": ["emblem-system-symbolic"],
+        "preferences-system-time-symbolic": ["emoji-recent-symbolic", "document-open-recent-symbolic"],
+        "process-stop-symbolic": ["window-close-symbolic", "media-playback-stop-symbolic"],
+        "qr-code-symbolic": ["view-grid-symbolic"],
+        "radio-checked-symbolic": ["object-select-symbolic", "switch-on-symbolic"],
+        "radio-symbolic": ["switch-off-symbolic"],
+        "restaurant-symbolic": ["emoji-food-symbolic"],
+        "scanner-symbolic": ["printer-symbolic", "document-open-symbolic"],
+        "security-high-symbolic": ["changes-prevent-symbolic", "dialog-password-symbolic"],
+        "security-low-symbolic": ["dialog-warning-symbolic", "changes-allow-symbolic"],
+        "semi-starred-symbolic": ["bookmark-new-symbolic"],
+        "send-to-symbolic": ["adw-mail-send-symbolic", "adw-external-link-symbolic"],
+        "sensors-temperature-symbolic": ["weather-clear-symbolic", "display-brightness-symbolic"],
+        "shopping-bag-symbolic": ["package-x-generic-symbolic", "insert-object-symbolic"],
+        "shopping-cart-symbolic": ["package-x-generic-symbolic", "insert-object-symbolic"],
+        "sidebar-show-right-symbolic": ["open-menu-symbolic", "view-list-symbolic"],
+        "sidebar-show-symbolic": ["open-menu-symbolic", "view-list-symbolic"],
+        "starred-symbolic": ["bookmark-new-symbolic", "emoji-symbols-symbolic"],
+        "system-log-in-symbolic": ["go-next-symbolic"],
+        "system-log-out-symbolic": ["go-previous-symbolic", "window-close-symbolic"],
+        "system-shutdown-symbolic": ["window-close-symbolic"],
+        "system-users-symbolic": ["avatar-default-symbolic", "emoji-people-symbolic"],
+        "tablet-symbolic": ["orientation-landscape-symbolic", "user-desktop-symbolic"],
+        "tag-symbolic": ["user-bookmarks-symbolic", "bookmark-new-symbolic"],
+        "text-x-script-symbolic": ["text-x-generic-symbolic"],
+        "thunderbolt-symbolic": ["display-brightness-symbolic", "system-run-symbolic"],
+        "timer-symbolic": ["alarm-symbolic", "emoji-recent-symbolic", "document-open-recent-symbolic"],
+        "train-symbolic": ["emoji-travel-symbolic"],
+        "user-bookmarks-symbolic": ["bookmark-new-symbolic"],
+        "utilities-system-monitor-symbolic": ["applications-utilities-symbolic", "function-linear-symbolic", "system-run-symbolic"],
+        "utilities-terminal-symbolic": ["application-x-executable-symbolic", "system-run-symbolic"],
+        "video-display-symbolic": ["user-desktop-symbolic"],
+        "video-x-generic-symbolic": ["folder-videos-symbolic", "media-playback-start-symbolic"],
+        "view-app-grid-symbolic": ["view-grid-symbolic"],
+        "view-column-symbolic": ["view-dual-symbolic", "view-grid-symbolic"],
+        "view-dual-symbolic": ["view-grid-symbolic"],
+        "view-filter-symbolic": ["system-search-symbolic"],
+        "view-fullscreen-symbolic": ["window-maximize-symbolic"],
+        "view-list-bullet-symbolic": ["view-list-symbolic"],
+        "view-list-ordered-symbolic": ["view-list-symbolic"],
+        "view-more-horizontal-symbolic": ["view-more-symbolic", "open-menu-symbolic"],
+        "view-paged-symbolic": ["folder-documents-symbolic", "view-grid-symbolic"],
+        "view-pin-symbolic": ["bookmark-new-symbolic", "adw-tab-unpin-symbolic"],
+        "view-restore-symbolic": ["window-restore-symbolic"],
+        "view-sort-ascending-symbolic": ["pan-up-symbolic", "view-list-symbolic"],
+        "weather-clear-night-symbolic": ["display-brightness-symbolic", "emoji-nature-symbolic"],
+        "weather-clear-symbolic": ["display-brightness-symbolic", "emoji-nature-symbolic"],
+        "weather-few-clouds-night-symbolic": ["emoji-nature-symbolic", "display-brightness-symbolic"],
+        "weather-few-clouds-symbolic": ["emoji-nature-symbolic", "display-brightness-symbolic"],
+        "weather-fog-symbolic": ["emoji-nature-symbolic"],
+        "weather-overcast-symbolic": ["emoji-nature-symbolic"],
+        "weather-severe-alert-symbolic": ["dialog-warning-symbolic"],
+        "weather-showers-scattered-symbolic": ["emoji-nature-symbolic"],
+        "weather-showers-symbolic": ["emoji-nature-symbolic"],
+        "weather-snow-symbolic": ["emoji-nature-symbolic"],
+        "weather-storm-symbolic": ["dialog-warning-symbolic", "emoji-nature-symbolic"],
+        "weather-windy-symbolic": ["emoji-nature-symbolic"],
+        "web-browser-symbolic": ["adw-external-link-symbolic", "network-workgroup-symbolic"],
+        "window-new-symbolic": ["adw-external-link-symbolic", "window-maximize-symbolic"],
+        "x-office-address-book-symbolic": ["avatar-default-symbolic", "folder-documents-symbolic"],
+        "x-office-calendar-symbolic": ["emoji-recent-symbolic", "document-open-recent-symbolic"],
+        "x-office-document-symbolic": ["folder-documents-symbolic", "text-x-generic-symbolic"],
+        "x-office-spreadsheet-symbolic": ["view-grid-symbolic", "text-x-generic-symbolic"],
+        "zoom-fit-best-symbolic": ["window-maximize-symbolic"],
+        "zoom-in-symbolic": ["value-increase-symbolic", "list-add-symbolic"],
+        "zoom-out-symbolic": ["value-decrease-symbolic", "list-remove-symbolic"],
     ]
+
+    /// Returns true if the active GTK4 `GtkIconTheme` contains `iconName`.
+    internal static func hasThemeIcon(_ iconName: String) -> Bool {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        return tepui_icon_theme_has_icon(iconName) != 0
+        #else
+        return false
+        #endif
+    }
 
     /// Maps a semantic SF Symbol name to its Freedesktop / GNOME icon-theme name.
     public static func freedesktopIconName(for systemName: String) -> String {
@@ -616,8 +831,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if tepui_icon_theme_has_icon(raw) != 0 {
             return raw
         }
-        if let mapped = adwaitaIconFallbacks[raw], tepui_icon_theme_has_icon(mapped) != 0 {
-            return mapped
+        if let fallbacks = adwaitaIconFallbacks[raw] {
+            for candidate in fallbacks where tepui_icon_theme_has_icon(candidate) != 0 {
+                return candidate
+            }
         }
         if tepui_icon_theme_has_icon("dialog-information-symbolic") != 0 {
             return "dialog-information-symbolic"
@@ -770,7 +987,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private var nextID: UInt64 = 1
-    private var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
+    private(set) var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
     private var parentMap: [WidgetHandle: WidgetHandle] = [:]
     private var rootHandle: WidgetHandle?
@@ -794,6 +1011,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var isApplyingProperties: Bool = false
     /// Active `withAnimation` batch animation name during a reconciler flush.
     private var activeBatchAnimationName: String?
+    /// Those with a direction of their own.
+    private var directedWidgets: Set<WidgetHandle> = []
     private var tableFocusedRow: [WidgetHandle: Int] = [:]
 
     #if os(Linux) && canImport(CGTK4Adwaita)
@@ -950,6 +1169,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func destroyWidget(_ handle: WidgetHandle) {
         let destroyedDescriptor = liveWidgets.removeValue(forKey: handle)
+        directedWidgets.remove(handle)
         let kind = destroyedDescriptor?.kind
         let hadNavigationTitle = !(destroyedDescriptor?.properties.navigationTitle?.isEmpty ?? true)
         let formerParent = parentMap[handle]
@@ -1662,11 +1882,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
             break
         }
         for child in children where liveWidgets[child]?.properties.lazyRows != nil { settleLazyRows(around: child) }
-        // Also ensure native `GtkPicture` assets and constrained single-line text respect fixed-size ancestor frames once attached.
+        // Also ensure native `GtkPicture` assets and descendant text respect fixed-size ancestor frames once attached.
         if descriptor.properties.frame?.width != nil || descriptor.properties.frame?.height != nil {
             for child in children {
                 refreshScaledPicturesRecursively(under: child)
             }
+        }
+        if hasFiniteWidthConstraint(atOrAbove: parent) {
             refreshConstrainedTextFit(in: parent)
         }
         // Children arriving under a container marked accessibilityHidden(true) inherit hidden state.
@@ -2237,6 +2459,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func liveSize(of handle: WidgetHandle) -> CGSize {
         guard let widget = nativePointers[handle] else { return .zero }
         return CGSize(width: Int(gtk_widget_get_width(widget)), height: Int(gtk_widget_get_height(widget)))
+    }
+
+    /// How far a widget is from the left edge of its window. Nil if it isn't in one.
+    public func liveLeft(of handle: WidgetHandle) -> Double? {
+        guard let widget = nativePointers[handle], let root = gtk_widget_get_root(widget) else { return nil }
+        var x = 0.0
+        return tepui_widget_compute_bounds_in(widget, UnsafeMutablePointer<GtkWidget>(root), &x, nil, nil, nil) != 0 ? x : nil
     }
 
     public func liveTextFit(of handle: WidgetHandle) -> (scale: Double, isCut: Bool) {
@@ -4653,69 +4882,136 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
-    /// Computes the horizontal width cap for a `.text` widget, inheriting the remaining space
-    /// of a fixed-width parent `.hStack` when the label uses single-line `.minimumScaleFactor`.
+    /// Computes the horizontal width cap for a `.text` widget, either from its own finite
+    /// `.frame(width:/maxWidth:)` or by walking up enclosing layout containers (such as fixed-width
+    /// cards, buttons, stacks, or custom layout columns) and subtracting intermediate padding,
+    /// borders, and horizontal-stack sibling reservations.
     private func resolvedTextWidthLimit(for handle: WidgetHandle, props: WidgetProperties) -> Double {
         guard props.fixedSizeHorizontal != true else { return 0 }
-        if let limit = props.frame?.width ?? props.frame?.maxWidth, limit.isFinite {
+        if let limit = props.frame?.width ?? props.frame?.maxWidth, limit.isFinite, limit > 0 {
             let padding = props.paddingInsideFrame == true ? (props.padding?.leading ?? 0) + (props.padding?.trailing ?? 0) : 0
-            return max(1, limit - Double(padding))
+            return max(1, (limit - Double(padding)).rounded(.down))
         }
-        guard props.lineLimit == 1,
-              let minScale = props.minimumScaleFactor, minScale > 0, minScale < 1,
-              let parentHandle = parentMap[handle],
-              let parentDesc = liveWidgets[parentHandle],
-              parentDesc.kind == .hStack,
-              let parentLimit = parentDesc.properties.frame?.width ?? parentDesc.properties.frame?.maxWidth,
-              parentLimit.isFinite, parentLimit > 0 else {
-            return 0
+
+        let isShrinkableSingleLine = props.lineLimit == 1
+            && (props.minimumScaleFactor.map { $0 > 0 && $0 < 1 } ?? false)
+        var inset = Double((props.padding?.leading ?? 0) + (props.padding?.trailing ?? 0))
+        if let bw = props.borderWidth, bw > 0 {
+            inset += 2.0 * bw
         }
-        let parentPad: Double = if (parentDesc.properties.paddingInsideFrame == true || parentDesc.properties.paddingInsideBackground == true),
-                                   let pad = parentDesc.properties.padding {
-            Double(pad.leading + pad.trailing)
-        } else {
-            0
-        }
-        let siblings = childMap[parentHandle] ?? []
-        let spacing = Double(parentDesc.properties.spacing ?? 8) * Double(max(0, siblings.count - 1))
-        var siblingReserved = 0.0
-        for sibling in siblings where sibling != handle {
-            guard let sibDesc = liveWidgets[sibling] else { continue }
-            if let sw = sibDesc.properties.frame?.width ?? sibDesc.properties.frame?.minWidth, sw.isFinite, sw > 0 {
-                siblingReserved += Double(sw).rounded(.up)
+
+        var child = handle
+        var current = parentMap[handle]
+        while let ancestor = current, let ancDesc = liveWidgets[ancestor] {
+            let ancProps = ancDesc.properties
+            switch ancDesc.kind {
+            case .scrollView:
+                // Never clamp text inside a horizontal ScrollView, and do not climb above a ScrollView.
+                return 0
+            case .hStack:
+                let siblings = childMap[ancestor] ?? []
+                let spacing = Double(ancProps.spacing ?? 8) * Double(max(0, siblings.count - 1))
+                var siblingReserved = 0.0
+                var hasFlexibleSibling = false
+                for sibling in siblings where sibling != child {
+                    guard let sibDesc = liveWidgets[sibling] else { continue }
+                    let sibProps = sibDesc.properties
+                    if sibDesc.kind == .spacer {
+                        if let minW = sibProps.frame?.minWidth, minW.isFinite, minW > 0 {
+                            siblingReserved += Double(minW).rounded(.up)
+                        }
+                        continue
+                    }
+                    if let sw = sibProps.frame?.width ?? sibProps.frame?.minWidth, sw.isFinite, sw > 0 {
+                        siblingReserved += Double(sw).rounded(.up)
+                        if sibProps.paddingInsideFrame != true,
+                           sibProps.paddingInsideBackground != true,
+                           let sibPad = sibProps.padding {
+                            siblingReserved += Double(sibPad.leading + sibPad.trailing)
+                        }
+                        continue
+                    }
+                    if sibDesc.kind == .image {
+                        siblingReserved += 16.0
+                        if let sibPad = sibProps.padding {
+                            siblingReserved += Double(sibPad.leading + sibPad.trailing)
+                        }
+                        continue
+                    }
+                    if !isShrinkableSingleLine {
+                        hasFlexibleSibling = true
+                        break
+                    }
+                    if sibProps.paddingInsideFrame != true,
+                       sibProps.paddingInsideBackground != true,
+                       let sibPad = sibProps.padding {
+                        siblingReserved += Double(sibPad.leading + sibPad.trailing)
+                    }
+                }
+                if hasFlexibleSibling {
+                    return 0
+                }
+                inset += spacing + siblingReserved
+            case .vStack, .zStack, .button, .navigationLink, .link, .group, .groupBox:
+                break
+            default:
+                return 0
             }
-            if sibDesc.properties.paddingInsideFrame != true,
-               sibDesc.properties.paddingInsideBackground != true,
-               let sibPad = sibDesc.properties.padding {
-                siblingReserved += Double(sibPad.leading + sibPad.trailing)
+
+            if let limit = ancProps.frame?.width ?? ancProps.frame?.maxWidth, limit.isFinite, limit > 0 {
+                if ancProps.paddingInsideFrame == true || ancProps.paddingInsideBackground == true,
+                   let pad = ancProps.padding {
+                    inset += Double(pad.leading + pad.trailing)
+                }
+                if let bw = ancProps.borderWidth, bw > 0 {
+                    inset += 2.0 * bw
+                }
+                return max(1, (limit - inset).rounded(.down))
+            }
+
+            if let pad = ancProps.padding {
+                inset += Double(pad.leading + pad.trailing)
+            }
+            if let bw = ancProps.borderWidth, bw > 0 {
+                inset += 2.0 * bw
+            }
+            child = ancestor
+            current = parentMap[ancestor]
+        }
+        return 0
+    }
+
+    private func hasFiniteWidthConstraint(atOrAbove handle: WidgetHandle) -> Bool {
+        var current: WidgetHandle? = handle
+        while let node = current, let desc = liveWidgets[node] {
+            if desc.kind == .scrollView { return false }
+            if let limit = desc.properties.frame?.width ?? desc.properties.frame?.maxWidth,
+               limit.isFinite, limit > 0 {
+                return true
+            }
+            switch desc.kind {
+            case .vStack, .hStack, .zStack, .button, .navigationLink, .link, .group, .groupBox:
+                current = parentMap[node]
+            default:
+                return false
             }
         }
-        let ownPad: Double = if let pad = props.padding {
-            Double(pad.leading + pad.trailing)
-        } else {
-            0
-        }
-        return max(1, (parentLimit - parentPad - spacing - siblingReserved - ownPad).rounded(.down))
+        return false
     }
 
     private func refreshConstrainedTextFit(in parent: WidgetHandle) {
-        guard let parentDesc = liveWidgets[parent],
-              parentDesc.kind == .hStack,
-              let limit = parentDesc.properties.frame?.width ?? parentDesc.properties.frame?.maxWidth,
-              limit.isFinite, limit > 0 else {
-            return
-        }
         for child in childMap[parent] ?? [] {
-            guard let childDesc = liveWidgets[child],
-                  childDesc.kind == .text,
-                  childDesc.properties.lineLimit == 1,
-                  let minScale = childDesc.properties.minimumScaleFactor, minScale > 0, minScale < 1,
-                  let childPtr = nativePointers[child] else {
-                continue
-            }
-            let widest = resolvedTextWidthLimit(for: child, props: childDesc.properties)
-            if widest > 0 {
+            guard let childDesc = liveWidgets[child] else { continue }
+            switch childDesc.kind {
+            case .text:
+                guard let childPtr = nativePointers[child] else { continue }
+                let widest = resolvedTextWidthLimit(for: child, props: childDesc.properties)
+                let minScale = childDesc.properties.lineLimit == 1 ? (childDesc.properties.minimumScaleFactor ?? 1) : 1
                 tepui_label_set_fit(childPtr, minScale, Int32(widest.rounded(.down)))
+            case .vStack, .hStack, .zStack, .button, .navigationLink, .link, .group, .groupBox:
+                refreshConstrainedTextFit(in: child)
+            default:
+                break
             }
         }
     }
@@ -5583,10 +5879,18 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if props.frame?.maxWidth != .infinity {
                 gtk_widget_set_hexpand(ptr, 0)
             }
-            if props.isCommandMenu == true {
+            if props.isCommandMenu == true || props.buttonStyleName == "borderless" || props.buttonStyleName == "plain" {
                 tepui_widget_add_css_class(ptr, "flat")
+            } else {
+                tepui_widget_remove_css_class(ptr, "flat")
+            }
+            if props.buttonStyleName == "borderedProminent" || props.buttonStyleName == "glassProminent" {
+                tepui_widget_add_css_class(ptr, "suggested-action")
+            } else {
+                tepui_widget_remove_css_class(ptr, "suggested-action")
             }
         case .list:
+            tepui_scrolled_window_hold(ptr, -1, props.scrollAnchor.map { Double($0.y) } ?? -1)
             let listPtr = tepui_list_box_unwrap(ptr) ?? ptr
             let styleName = props.listStyleName
             if styleName == "sidebar" {
@@ -5605,9 +5909,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .vStack, .hStack:
             if let spacing = props.spacing {
                 tepui_box_set_spacing(ptr, Int32(spacing))
-            }
-            if descriptor.kind == .hStack, props.frame?.width != nil || props.frame?.maxWidth != nil {
-                refreshConstrainedTextFit(in: handle)
             }
         case .tabView:
             let useTopBar = props.tabViewStyleName == "tabBarOnly" || props.tabViewStyleName == "page"
@@ -5792,6 +6093,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             tepui_widget_set_align(ptr, hCode, vCode)
         }
+        if descriptor.kind != .text,
+           let frame = props.frame,
+           (frame.width?.isFinite == true && (frame.width ?? 0) > 0)
+            || (frame.maxWidth?.isFinite == true && (frame.maxWidth ?? 0) > 0) {
+            refreshConstrainedTextFit(in: handle)
+        }
         if props.fixedSizeHorizontal == true {
             gtk_widget_set_hexpand(ptr, 0)
         }
@@ -5827,7 +6134,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         let hidden = (props.accessibilityHidden == true) || isAccessibilityHidden(handle)
         if props.interactiveDismissDisabled != nil, let sheet = presentingSheet(of: handle) { syncSheetClosing(for: sheet) }
+        if props.layoutDirection != nil || directedWidgets.contains(handle) {
+            tepui_widget_set_direction(ptr, props.layoutDirection == nil ? 0 : props.layoutDirection == .leftToRight ? 1 : 2)
+            if props.layoutDirection == nil { directedWidgets.remove(handle) } else { directedWidgets.insert(handle) }
+        }
         if let traits = props.accessibilityTraits {
+            if traits.contains(.isHeader) { tepui_accessible_set_level(ptr, Int32(props.headingLevel ?? 0)) }
             tepui_accessible_set_role(
                 ptr, traits.contains(.isHeader) ? 1 : 0, traits.contains(.isButton) ? 1 : 0, traits.contains(.isImage) ? 1 : 0
             )

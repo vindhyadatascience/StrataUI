@@ -1645,6 +1645,7 @@ static inline void tepui_adw_window_set_managed_content(
     adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), wt);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), content);
+    g_object_set_data(G_OBJECT(tv), "tepui-window-title", wt);
     adw_application_window_set_content(ADW_APPLICATION_WINDOW(win), tv);
 }
 
@@ -1656,9 +1657,12 @@ static inline void tepui_window_present(GtkWidget *win) {
 
 typedef void (*tepui_window_size_fn)(void *ctx, int width, int height);
 
+/// Whether the window can close.
+typedef int (*tepui_window_close_fn)(void *ctx);
+
 typedef struct {
     void *ctx;
-    tepui_void_fn on_close;
+    tepui_window_close_fn on_close;
     tepui_window_size_fn on_resize;
     tepui_void_fn on_phase;
     tepui_void_fn release;
@@ -1679,8 +1683,8 @@ static inline void tepui_window_events_free(gpointer data) {
 static inline gboolean tepui_on_window_close_request(GtkWindow *win, gpointer data) {
     (void)win;
     tepui_window_events *e = (tepui_window_events *)data;
-    if (e->on_close) e->on_close(e->ctx);
-    return FALSE; // GTK destroys the window
+    // GTK destroys the window if this is FALSE.
+    return e->on_close && !e->on_close(e->ctx) ? TRUE : FALSE;
 }
 
 static inline gboolean tepui_on_window_resize_idle(gpointer data) {
@@ -1737,11 +1741,11 @@ static inline int tepui_window_is_suspended(GtkWidget *win) {
     return suspended ? 1 : 0;
 }
 
-/// Tells when the user or the app closes a window, before it goes, and each size it gets, and when
+/// Asks when the user or the app closes a window, before it goes, and tells each size it gets, and when
 /// it may have come to the front or left it.
 /// `release` is called with `ctx` when the window is gone.
 static inline void tepui_window_connect_events(
-    GtkWidget *win, void *ctx, tepui_void_fn on_close, tepui_window_size_fn on_resize, tepui_void_fn on_phase,
+    GtkWidget *win, void *ctx, tepui_window_close_fn on_close, tepui_window_size_fn on_resize, tepui_void_fn on_phase,
     tepui_void_fn release
 ) {
     if (!win) return;
@@ -1766,6 +1770,9 @@ static inline gboolean tepui_app_id_is_valid(const char *app_id) {
 static inline void tepui_window_set_title(GtkWidget *win, const char *title) {
     if (win && title) {
         gtk_window_set_title(GTK_WINDOW(win), title);
+        GtkWidget *content = ADW_IS_APPLICATION_WINDOW(win) ? adw_application_window_get_content(ADW_APPLICATION_WINDOW(win)) : NULL;
+        gpointer shown = content ? g_object_get_data(G_OBJECT(content), "tepui-window-title") : NULL;
+        if (shown) adw_window_title_set_title(ADW_WINDOW_TITLE(shown), title);
     }
 }
 
@@ -2911,6 +2918,17 @@ static inline void tepui_accessible_set_role(GtkWidget *w, gboolean header, gboo
     if (!w || gtk_widget_get_root(w)) return;
     GtkAccessibleRole role = header ? GTK_ACCESSIBLE_ROLE_HEADING : button ? GTK_ACCESSIBLE_ROLE_BUTTON : GTK_ACCESSIBLE_ROLE_IMG;
     if (header || button || image) g_object_set(w, "accessible-role", role, NULL);
+}
+
+static inline void tepui_accessible_set_level(GtkWidget *w, int level) {
+    if (!w) return;
+    if (level > 0) gtk_accessible_update_property(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_PROPERTY_LEVEL, level, -1);
+    else gtk_accessible_reset_property(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_PROPERTY_LEVEL);
+}
+
+/// 0 is the app's direction.
+static inline void tepui_widget_set_direction(GtkWidget *w, int direction) {
+    if (w) gtk_widget_set_direction(w, direction == 0 ? GTK_TEXT_DIR_NONE : direction == 1 ? GTK_TEXT_DIR_LTR : GTK_TEXT_DIR_RTL);
 }
 
 static inline int tepui_accessible_is_heading(GtkWidget *w) {
@@ -5902,7 +5920,7 @@ static inline void tepui_orientable_set_vertical(GtkWidget *w, gboolean is_verti
     );
 }
 
-// 14. Freedesktop Icon Theme probe
+// 14. Freedesktop Icon Theme probe & search path registration
 static inline gboolean tepui_icon_theme_has_icon(const char *icon_name) {
     if (!icon_name || icon_name[0] == '\0') return FALSE;
     GdkDisplay *display = gdk_display_get_default();
@@ -5910,6 +5928,15 @@ static inline gboolean tepui_icon_theme_has_icon(const char *icon_name) {
     GtkIconTheme *theme = gtk_icon_theme_get_for_display(display);
     if (!theme) return FALSE;
     return gtk_icon_theme_has_icon(theme, icon_name);
+}
+
+static inline void tepui_icon_theme_add_search_path(const char *path) {
+    if (!path || path[0] == '\0') return;
+    GdkDisplay *display = gdk_display_get_default();
+    if (!display) return;
+    GtkIconTheme *theme = gtk_icon_theme_get_for_display(display);
+    if (!theme) return;
+    gtk_icon_theme_add_search_path(theme, path);
 }
 
 // 15. Dark-Mode & PangoCairo Canvas helpers

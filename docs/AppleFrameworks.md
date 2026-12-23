@@ -142,7 +142,7 @@ Set it where the app starts:
 | Platform | Where |
 | --- | --- |
 | Apple, Linux | in your `App`: `ContentView().environment(\.locationProvider, CoreLocationProvider())` |
-| Android, Windows | on the root view inside `createSession { … }`, in the bridge target |
+| Android, Windows | in your `App` too, if the bridge target starts from it with `createAppSession(MyApp())`; otherwise on the root view inside `createSession { … }` |
 
 How an adapter reaches the system:
 
@@ -236,8 +236,25 @@ Colors, images, fonts, paths, the clipboard and haptics have stand-ins that come
 | `UIImagePickerController` | `PhotosPicker` |
 | `SFSafariViewController` | `Link` or `@Environment(\.openURL)` |
 | `MFMailComposeViewController` | a `mailto:` link |
-| `UIApplicationDelegate` | `App.init` for work at launch, `scenePhase` for coming and going, `.onOpenURL` for links (not on Windows yet) |
+| `UIApplicationDelegate`, `NSApplicationDelegate` | keep it with its adaptor, see below; links go to `.onOpenURL` |
+| `UIHostingController` | works inside a representable, which then shows its SwiftUI view |
+| `sendAction(#selector(UIResponder.resignFirstResponder), …)` to hide the keyboard | `@FocusState`, set to `false` or `nil`. `#selector` needs Objective-C |
 | `UIViewRepresentable`, `NSViewRepresentable` | rebuild it in SwiftUI if you can, with `Canvas` for custom drawing |
+
+**App delegates.** `@UIApplicationDelegateAdaptor(AppDelegate.self) var delegate` and the AppKit one compile as they are,
+if the class is based on `NSObject` or `UIResponder`. TepUI creates it once and calls:
+
+| Called | Where |
+| --- | --- |
+| `willFinishLaunching`, `didFinishLaunching` (without options), `configurationForConnecting` and the scene delegate's `willConnectTo` | everywhere |
+| becoming active, resigning, entering the background and foreground, for the app and its scene | Linux and Android |
+| `applicationWillTerminate` | Linux |
+
+On Android and Windows, start from the `App` for this, as `tepui init` does: `createAppSession(MyApp())` rather than
+`createSession { ContentView() }`, which shows only that view.
+
+`registerForRemoteNotifications()` reports a failure to the delegate, as there is no push service behind it. Quick actions,
+background fetches and `applicationShouldTerminate` aren't called. Changing the app's icon throws an error.
 
 `TepNativeViewRepresentable` can show your own Compose or WinUI control. The control isn't told anything by the Swift
 side yet, and on Linux the space stays empty (`strata-jnd`), so treat it as a last resort.
@@ -307,7 +324,7 @@ Tell each system which links are yours. For `myapp://…`:
 | --- | --- |
 | Android | `tepui init` or `tepui add android` with `--url-scheme myapp`, or add the [intent filter](Packaging.md#links-that-open-the-app) yourself |
 | macOS, Linux | `tepui package --url-scheme myapp`; in an Xcode project, add it under URL Types |
-| Windows | **not yet** (`strata-8ke`): have the page show a short code to type in |
+| Windows | `linkSchemes` in `tepui-app.json`, and a scheme that your installer or manifest [registers](Packaging.md#links-that-open-the-app) |
 
 ### Tips
 

@@ -130,14 +130,11 @@ extension DocumentGroup: _SceneContentProvider, _PrimaryWindowScene, _SceneTitle
             collected.primaryView = makeRoot()
             collected.primaryIsWindowGroup = true
         }
-        let commands = TepDocumentCommandBridge.shared
-        var items: [(title: String, key: Character, modifiers: EventModifiers, run: @MainActor () -> Void)] = [
-            ("Open...", "o", .command, { commands.onOpen?() })
-        ]
+        var items: [_DocumentMenuItems.Item] = [("Open...", "o", .command, { $0.onOpen?() })]
         if isEditable {
-            items.insert(("New", "n", .command, { commands.onNew?() }), at: 0)
-            items.append(("Save", "s", .command, { commands.onSave?() }))
-            items.append(("Save As...", "s", [.command, .shift], { commands.onSaveAs?() }))
+            items.insert(("New", "n", .command, { $0.onNew?() }), at: 0)
+            items.append(("Save", "s", .command, { $0.onSave?() }))
+            items.append(("Save As...", "s", [.command, .shift], { $0.onSaveAs?() }))
         }
         collected.primaryCommandMenus.append(CommandMenuDescriptor(
             title: CommandGroupPlacement.newItem.menuTitle,
@@ -145,25 +142,38 @@ extension DocumentGroup: _SceneContentProvider, _PrimaryWindowScene, _SceneTitle
                 MenuCommandItem(title: $0.title, shortcut: KeyboardShortcutDescriptor(key: String($0.key), modifiers: $0.modifiers))
             },
             placement: .saveItem,
-            content: AnyView(VStack {
-                ForEach(items, id: \.title) { item in
-                    Button(item.title) { item.run() }
-                        .keyboardShortcut(KeyEquivalent(item.key), modifiers: item.modifiers)
-                }
-            })
+            content: AnyView(_DocumentMenuItems(items: items))
         ))
     }
 }
 
-/// Connects the menu's commands to the document window.
+/// Commands for the document of the window that the menu is in.
+private struct _DocumentMenuItems: View {
+    typealias Item = (title: String, key: Character, modifiers: EventModifiers, run: @MainActor (TepDocumentCommandBridge) -> Void)
+    let items: [Item]
+    @Environment(\.hostWindow) private var hostWindow
+
+    var body: some View {
+        let commands = (hostWindow ?? .shared).documentCommands
+        VStack {
+            ForEach(items, id: \.title) { item in
+                Button(item.title) { item.run(commands) }
+                    .keyboardShortcut(KeyEquivalent(item.key), modifiers: item.modifiers)
+            }
+        }
+    }
+}
+
+/// Connects a menu's commands to the document in its window.
 @MainActor
 final class TepDocumentCommandBridge {
-    static let shared = TepDocumentCommandBridge()
+    static var shared: TepDocumentCommandBridge { TepHostWindow.shared.documentCommands }
     var onNew: (@MainActor () -> Void)?
     var onOpen: (@MainActor () -> Void)?
     var onSave: (@MainActor () -> Void)?
     var onSaveAs: (@MainActor () -> Void)?
-    private init() {}
+
+    func reset() { (onNew, onOpen, onSave, onSaveAs) = (nil, nil, nil, nil) }
 }
 
 /// How a kind of document is read and written.
@@ -220,6 +230,10 @@ private struct _DocumentGroupHostView<Document>: View {
     @State private var asksToSave = false
     @State private var failure: String?
     @Environment(\.fileDialogHandler) private var dialogs
+    @Environment(\.hostWindow) private var hostWindow
+    @Environment(\.openDocumentWindow) private var openDocumentWindow
+    /// The file to start with, instead of a new document.
+    var opened: (document: Document, url: URL)?
     let new: (@Sendable () -> Document)?
     let access: _DocumentAccess<Document>
     let editor: @MainActor (Binding<Document>, URL?) -> AnyView
@@ -239,7 +253,12 @@ private struct _DocumentGroupHostView<Document>: View {
 
     private func prepare() {
         _ = version
-        if session.document == nil, let new { start(new(), at: nil) }
+        guard session.document == nil else { return }
+        if let opened {
+            start(opened.document, at: opened.url)
+        } else if let new {
+            start(new(), at: nil)
+        }
     }
 
     var body: some View {
@@ -261,15 +280,52 @@ private struct _DocumentGroupHostView<Document>: View {
     }
 
     private func connect() {
-        let commands = TepDocumentCommandBridge.shared
+        let window = hostWindow ?? .shared
+        let commands = window.documentCommands
         if let new {
-            commands.onNew = { afterSaving { start(new(), at: nil); version += 1 } }
+            commands.onNew = { if !showInOwnWindow(nil) { afterSaving { startOver(with: new()) } } }
+            window.onStartOver = { startOver(with: new()) }
         } else {
             commands.onNew = nil
+            window.onStartOver = { startOver(with: nil) }
         }
-        commands.onOpen = { afterSaving { open() } }
+        commands.onOpen = { if hasOwnWindows { open() } else { afterSaving { open() } } }
         commands.onSave = { save() }
         commands.onSaveAs = { save(elsewhere: true) }
+        window.onCloses = { proceed in
+            guard hasUnsavedChanges else { return true }
+            afterSaving(proceed)
+            return false
+        }
+    }
+
+    private var hasOwnWindows: Bool { hostWindow != nil && openDocumentWindow != nil }
+
+    /// Shows a file, or else a new document, in another window, if there can be more than one.
+    private func showInOwnWindow(_ opened: (document: Document, url: URL)?) -> Bool {
+        guard hasOwnWindows, let openDocumentWindow else { return false }
+        return openDocumentWindow(AnyView(_DocumentGroupHostView(opened: opened, new: new, access: access, editor: editor)))
+    }
+
+    private func startOver(with document: Document?) {
+        if let document {
+            start(document, at: nil)
+        } else {
+            session.document = nil
+            session.fileURL = nil
+        }
+        version += 1
+    }
+
+    private func tellWindow() {
+        guard let hostWindow, session.document != nil else { return }
+        hostWindow.documentURL = session.fileURL?.standardizedFileURL
+        hostWindow.title = session.fileURL?.lastPathComponent ?? "Untitled"
+    }
+
+    private var hasUnsavedChanges: Bool {
+        guard new != nil, let document = session.document else { return false }
+        return (try? data(of: document, as: contentType(for: session.fileURL), existing: nil)) != session.savedData
     }
 
     private var hasFailed: Binding<Bool> {
@@ -281,12 +337,11 @@ private struct _DocumentGroupHostView<Document>: View {
         session.fileURL = url
         session.number += 1
         session.savedData = new == nil ? nil : try? data(of: document, as: contentType(for: url), existing: nil)
+        tellWindow()
     }
 
     private func afterSaving(_ next: @escaping @MainActor () -> Void) {
-        guard new != nil, let document = session.document,
-              (try? data(of: document, as: contentType(for: session.fileURL), existing: nil)) != session.savedData
-        else { return next() }
+        guard hasUnsavedChanges else { return next() }
         session.next = next
         asksToSave = true
     }
@@ -296,11 +351,18 @@ private struct _DocumentGroupHostView<Document>: View {
         dialogs.present(FileDialogRequest(mode: .open, allowedContentTypes: access.readable())) { result in
             do {
                 guard let url = try result.get().first else { return }
+                if let window = TepHostWindow.open.first(where: { $0.documentURL == url.standardizedFileURL }) {
+                    return window.present()
+                }
                 let file = FileWrapper(regularFileWithContents: try Data(contentsOf: url))
                 file.preferredFilename = url.lastPathComponent
                 let contentType: UTType? = UTType(filenameExtension: url.pathExtension)
                 let type = contentType ?? access.readable().first ?? .data
-                start(try access.read(FileDocumentReadConfiguration(contentType: type, file: file)), at: url)
+                let document = try access.read(FileDocumentReadConfiguration(contentType: type, file: file))
+                // A new document that nothing was done with gives way to the file.
+                let isUntouched = session.document == nil || (session.fileURL == nil && new != nil && !hasUnsavedChanges)
+                if !isUntouched, showInOwnWindow((document, url)) { return }
+                start(document, at: url)
                 version += 1
             } catch {
                 fail(error)
@@ -337,6 +399,7 @@ private struct _DocumentGroupHostView<Document>: View {
                 case .success(let url):
                     session.fileURL = url
                     session.savedData = data
+                    tellWindow()
                     version += 1
                     next()
                 case .failure(let error):

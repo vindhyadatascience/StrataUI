@@ -1350,7 +1350,7 @@ public sealed partial class TepWinUIRenderer
                     }
                 }
                 var transformed = node.RotationDegrees is not null || node.ScaleX is not null || node.ScaleY is not null || node.OffsetX is not null || node.OffsetY is not null;
-                SetOptional(fe, UIElement.RenderTransformOriginProperty, transformed ? new Point(0.5, 0.5) : null);
+                SetOptional(fe, UIElement.RenderTransformOriginProperty, transformed ? new Point(node.AnchorX ?? 0.5, node.AnchorY ?? 0.5) : null);
                 SetOptional(fe, UIElement.RenderTransformProperty, !transformed ? null : new CompositeTransform
                 {
                     Rotation = node.RotationDegrees ?? 0,
@@ -1370,7 +1370,11 @@ public sealed partial class TepWinUIRenderer
                 ApplyTint(fe, node.TintHex);
                 SyncDragAndDrop(node, fe);
                 SyncClip(node.IsClipped, fe);
-                SetOptional(fe, AutomationProperties.HeadingLevelProperty, node.IsHeading ? Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2 : null);
+                SetOptional(fe, AutomationProperties.HeadingLevelProperty, !node.IsHeading ? null
+                    : node.HeadingLevel is >= 1 and <= 6 ? (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)node.HeadingLevel.Value
+                    : Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+                SetOptional(fe, FrameworkElement.FlowDirectionProperty, node.LayoutDirection is null ? null
+                    : node.LayoutDirection == "rightToLeft" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight);
             }
 
             if (element is Control control)
@@ -1431,6 +1435,11 @@ public sealed partial class TepWinUIRenderer
 
                 case DropDownButton menuBtn:
                     SetMenuIndicatorHidden(menuBtn, node.MenuIndicatorHidden);
+                    if (node.FluentButtonStyle == PlainButtonStyleKey)
+                    {
+                        SetOptional(menuBtn, Control.BackgroundProperty, new SolidColorBrush(Microsoft.UI.Colors.Transparent));
+                        SetOptional(menuBtn, Control.BorderBrushProperty, new SolidColorBrush(Microsoft.UI.Colors.Transparent));
+                    }
                     if (!string.IsNullOrEmpty(node.Title) || node.SafeChildren.Count < 2)
                     {
                         menuBtn.Content = node.Title ?? "Menu"; // else slot 1 is a custom label view

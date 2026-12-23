@@ -82,7 +82,10 @@ data class TepWidgetNode(
     val scrollDismissesKeyboard: String? = null,
     val textContentType: String? = null,
     val listRowBackground: TepColor? = null,
+    val listRowIndex: Int? = null,
+    val listRowIsSelected: Boolean = false,
     val navigationBarHidden: Boolean? = null,
+    val hasLargeTitle: Boolean? = null,
     /** What to vibrate as, and a number that changes for each time: "success#3". */
     val sensoryFeedback: String? = null,
     val minimumScaleFactor: Float = 1f,
@@ -153,6 +156,7 @@ data class TepWidgetNode(
     val helpText: String? = null,
     val navigationTitle: String? = null,
     val canGoBack: Boolean = false,
+    val compactColumn: Int = 0,
     val navigationDepth: Int = 0,
     val gridColumnCount: Int? = null,
     val gridColumnSpecs: List<String> = emptyList(),
@@ -205,6 +209,8 @@ data class TepWidgetNode(
     val hidesSeparatorAbove: Boolean = false,
     val hidesSeparatorBelow: Boolean = false,
     val accessibilityTraits: Set<String> = emptySet(),
+    val accessibilitySortPriority: Float? = null,
+    val layoutDirection: String? = null,
     val accessibilityChildren: String? = null,
     val accessibilityActions: List<String> = emptyList(),
     val allowsHitTesting: Boolean = true,
@@ -212,6 +218,8 @@ data class TepWidgetNode(
     val isMultiline: Boolean = false,
     val rotationDegrees: Float? = null,
     val scaleX: Float? = null,
+    val anchorX: Float? = null,
+    val anchorY: Float? = null,
     val scaleY: Float? = null,
     val offsetXDp: Float? = null,
     val offsetYDp: Float? = null,
@@ -249,6 +257,10 @@ class TepStore {
     val nodes = mutableStateMapOf<Long, TepWidgetNode>()
     var rootHandle by mutableStateOf<Long?>(null)
     var lastBatchAnimationName by mutableStateOf<String?>(null)
+
+    /** The same, until it is over: the batches after it hold the frames of what TepCore animates. */
+    var layoutAnimationName by mutableStateOf<String?>(null)
+    private var layoutAnimationEnd = 0L
 
     /** The widget last scrolled to, for lists, which may first have to compose its row. */
     var scrollTarget by mutableStateOf<Pair<Long, TepScrollRequest>?>(null)
@@ -300,6 +312,11 @@ class TepStore {
         if (json.isBlank()) return
         val batch = JSONObject(json)
         lastBatchAnimationName = batch.optStringOrNull("animationName")
+        val now = System.nanoTime() / 1_000_000
+        lastBatchAnimationName?.let {
+            layoutAnimationName = it
+            layoutAnimationEnd = now + parseAnimationDurationMs(it).coerceAtLeast(250)
+        } ?: run { if (now >= layoutAnimationEnd) layoutAnimationName = null }
         val mutations = batch.optJSONArray("mutations") ?: return
         for (i in 0 until mutations.length()) {
             val item = mutations.getJSONObject(i)
@@ -468,6 +485,9 @@ class TepStore {
             scrollDismissesKeyboard = obj.optStringOrNull("scrollDismissesKeyboard"),
             textContentType = obj.optStringOrNull("textContentType"),
             listRowBackground = parseColor(obj.optJSONObject("listRowBackground")),
+            listRowIndex = if (obj.has("listRowIndex")) obj.optInt("listRowIndex") else null,
+            listRowIsSelected = obj.optBoolean("listRowIsSelected", false),
+            hasLargeTitle = if (obj.has("hasLargeTitle")) obj.optBoolean("hasLargeTitle") else null,
             navigationBarHidden = if (obj.has("navigationBarHidden")) obj.optBoolean("navigationBarHidden") else null,
             sensoryFeedback = obj.optStringOrNull("sensoryFeedback"),
             sectionHasHeaderView = obj.optBoolean("sectionHasHeaderView", false),
@@ -541,6 +561,7 @@ class TepStore {
             helpText = obj.optStringOrNull("helpText"),
             navigationTitle = obj.optStringOrNull("navigationTitle"),
             canGoBack = obj.optBoolean("canGoBack", false),
+            compactColumn = obj.optInt("compactColumn", 0),
             navigationDepth = obj.optInt("navigationDepth", 0),
             gridColumnCount = if (obj.has("gridColumnCount")) obj.optInt("gridColumnCount") else null,
             gridColumnSpecs = gridSpecs,
@@ -594,6 +615,8 @@ class TepStore {
                 ?.let { a -> (0 until a.length()).map(a::getDouble) } ?: emptyList(),
             hidesSeparatorAbove = obj.optBoolean("hidesSeparatorAbove", false),
             hidesSeparatorBelow = obj.optBoolean("hidesSeparatorBelow", false),
+            accessibilitySortPriority = if (obj.has("accessibilitySortPriority")) obj.optDouble("accessibilitySortPriority").toFloat() else null,
+            layoutDirection = obj.optStringOrNull("layoutDirection"),
             accessibilityTraits = obj.optJSONArray("accessibilityTraits")
                 ?.let { a -> (0 until a.length()).map(a::getString).toSet() } ?: emptySet(),
             accessibilityActions = obj.optJSONArray("accessibilityActions")
@@ -603,6 +626,8 @@ class TepStore {
             isClipped = obj.optBoolean("isClipped", false),
             isMultiline = obj.optBoolean("isMultiline", false),
             rotationDegrees = if (obj.has("rotationDegrees")) obj.optDouble("rotationDegrees").toFloat() else null,
+            anchorX = if (obj.has("anchorX")) obj.optDouble("anchorX").toFloat() else null,
+            anchorY = if (obj.has("anchorY")) obj.optDouble("anchorY").toFloat() else null,
             scaleX = if (obj.has("scaleX")) obj.optDouble("scaleX").toFloat() else null,
             scaleY = if (obj.has("scaleY")) obj.optDouble("scaleY").toFloat() else null,
             offsetXDp = if (obj.has("offsetX")) obj.optDouble("offsetX").toFloat() else null,

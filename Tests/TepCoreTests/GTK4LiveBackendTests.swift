@@ -373,7 +373,7 @@ struct GTK4LiveBackendTests {
     }
 
     @Test("Live GTK4 deep controls: GtkDropDown Picker, GtkProgressBar, GtkLevelBar, GtkPaned, GtkSearchEntry, Cairo Canvas")
-    func liveGTK4DeepControls() {
+    func liveGTK4DeepControls() throws {
         struct DeepGTKView: View {
             @State private var env = "dev"
             @State private var search = ""
@@ -427,7 +427,7 @@ struct GTK4LiveBackendTests {
         let pickerHandle = controls[1]
         let progressHandle = controls[2]
         let gaugeHandle = controls[3]
-        let canvasHandle = controls[4]
+        let canvasHandle = try #require(backend.children(of: controls[4]).first)
 
         #expect(backend.liveWidgetTypeName(for: pickerHandle) == "GtkBox")
         #expect(backend.livePickerControlTypeName(for: pickerHandle) == "GtkDropDown")
@@ -2519,7 +2519,9 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveNavStackTitle(for: navStack!) == "Dashboard")
         #expect(backend.liveNavStackHeaderVisible(for: navStack!) == true)
         #expect(canvas != nil)
-        #expect(backend.liveWidgetHExpand(for: canvas!) == true)
+        // Without a width of its own, what holds it takes the width there is.
+        let holder = findFirstWidget(in: backend, root: root) { backend.children(of: $0).contains(canvas!) }
+        #expect(backend.liveWidgetHExpand(for: holder!) == true)
         #expect(link != nil)
         #expect(!(backend.children(of: link!).isEmpty))
     }
@@ -2835,14 +2837,19 @@ struct GTK4LiveBackendTests {
         }
     }
 
-    @Test("GTK4: a scroll view starts at its anchor and stays there until scrolled away")
-    func scrollAnchor() async throws {
+    @Test("GTK4: a scroll view or list starts at its anchor and stays there until scrolled away", arguments: 0..<3)
+    func scrollAnchor(container: Int) async throws {
         struct Chat: View {
+            let container: Int
             @State private var count = 50
             var body: some View {
                 VStack {
                     Button("Add") { count += 5 }
-                    ScrollView { VStack { ForEach(0..<count, id: \.self) { Text("Message \($0)") } } }
+                    switch container {
+                    case 0: ScrollView { VStack { ForEach(0..<count, id: \.self) { Text("Message \($0)") } } }
+                    case 1: List(0..<count, id: \.self) { Text("Message \($0)") }
+                    default: List(0..<(count * 20), id: \.self) { Text("Message \($0)") } // built near the view
+                    }
                 }
                 .defaultScrollAnchor(.bottom)
             }
@@ -2851,9 +2858,9 @@ struct GTK4LiveBackendTests {
         guard backend.isLiveDisplayActive else { return }
         let reconciler = Reconciler(backend: backend)
         defer { reconciler.unmount() }
-        reconciler.mount(Chat())
+        reconciler.mount(Chat(container: container))
         let root = try #require(backend.currentRoot)
-        let scroll = try #require(findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .scrollView })
+        let scroll = try #require(findFirstWidget(in: backend, root: root) { [.scrollView, .list].contains(backend.descriptor(for: $0)?.kind) })
         let add = try #require(findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .button })
         func settled() async -> Double {
             for _ in 0..<15 {
@@ -3944,6 +3951,38 @@ struct GTK4LiveBackendTests {
         #expect(collector.received == ["myapp://launch/first", "myapp://auth/done#token=ok"])
     }
 
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    @Test("Part of an app can go from right to left, and back")
+    @MainActor
+    func liveGTK4LayoutDirection() throws {
+        struct Probe: View {
+            @State private var turned = true
+            var body: some View {
+                HStack { Text("first"); Text("second") }.environment(\.layoutDirection, turned ? .rightToLeft : .leftToRight)
+                HStack { Text("third"); Text("fourth") }
+                Text("Chapter").accessibilityHeading(.h3)
+                Button("Turn") { turned.toggle() }
+            }
+        }
+        let session = GTK4HarnessSession(title: "DirectionProbe", width: 400, height: 300)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(VStack { Probe() })
+        session.pump(ticks: 10)
+        func handle(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle {
+            try #require(session.backend.liveWidgets.first { matches($0.value) }?.key)
+        }
+        func left(_ text: String) throws -> Double {
+            try #require(session.bounds(of: handle { $0.properties.text == text })).origin.x
+        }
+        #expect(try left("second") < left("first") && left("third") < left("fourth"))
+        #expect(try session.backend.liveAccessibility(of: handle { $0.properties.text == "Chapter" }).isHeading)
+        session.backend.emitNativeClick(for: try handle { $0.kind == .button })
+        session.pump(ticks: 10)
+        #expect(try left("first") < left("second"))
+    }
+    #endif
+
     @Test("Path.fill emits vector Canvas, Shape.fill preserves LinearGradient, textCase/tracking apply, image shadow uses drop-shadow, and window bridge toggles titlebar")
     @MainActor
     func splashAndMenuParityPrimitives() {
@@ -4141,4 +4180,164 @@ struct GTK4LiveBackendTests {
         #expect(clicked == true)
         #endif
     }
+
+    @Test("GTK4: bundled icon search path registration discovers hicolor symbolic SVGs")
+    func bundledIconSearchPathDiscoversSymbolicSVG() throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tepui-icon-search-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let iconDir = tempRoot.appendingPathComponent("hicolor/symbolic/apps")
+        try FileManager.default.createDirectory(at: iconDir, withIntermediateDirectories: true)
+
+        let indexTheme = """
+        [Icon Theme]
+        Name=Hicolor
+        Directories=symbolic/apps
+
+        [symbolic/apps]
+        Size=16
+        MinSize=8
+        MaxSize=512
+        Type=Scalable
+        """
+        try indexTheme.write(
+            to: tempRoot.appendingPathComponent("hicolor/index.theme"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let customName = "tepui-test-bundled-\(UUID().uuidString.lowercased())-symbolic"
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+          <rect x="2" y="2" width="12" height="12" fill="#2e3436"/>
+        </svg>
+        """
+        try svg.write(
+            to: iconDir.appendingPathComponent("\(customName).svg"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        #expect(!GTK4AdwaitaBackend.hasThemeIcon(customName))
+        GTK4AdwaitaBackend.registerBundledIconSearchPaths(additionalPaths: [tempRoot.path])
+        #expect(GTK4AdwaitaBackend.hasThemeIcon(customName))
+    }
+
+    @Test("GTK4: every SemanticSymbol Freedesktop icon resolves without falling through to image-missing")
+    func allSemanticSymbolsHaveValidFallbackChains() {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        for (sfName, entry) in SemanticSymbol.table {
+            let resolved = GTK4AdwaitaBackend.freedesktopIconName(for: sfName)
+            #expect(!resolved.isEmpty, "empty icon for \(sfName)")
+            if entry.freedesktopIconName != "image-missing-symbolic" {
+                #expect(resolved != "image-missing-symbolic", "image-missing for \(sfName)")
+            }
+            if entry.freedesktopIconName != "dialog-information-symbolic"
+                && entry.freedesktopIconName != "help-about-symbolic"
+                && entry.freedesktopIconName != "image-missing-symbolic" {
+                #expect(
+                    resolved != "dialog-information-symbolic",
+                    "unexpected info fallback for \(sfName) (raw=\(entry.freedesktopIconName))"
+                )
+            }
+        }
+    }
+
+    #if canImport(CGTK4Adwaita)
+    @Test("GTK4: fixed-width card buttons wrap descendant Text instead of overflowing their frame")
+    func fixedWidthCardButtonsWrapDescendantText() async throws {
+        final class Model: ObservableObject {
+            @Published var cardWidth: CGFloat = 150
+        }
+        struct CardRow: View {
+            @ObservedObject var model: Model
+            let titles = [
+                ("Primary Summary", "Long descriptive subtitle that must wrap inside the card"),
+                ("Comparison View", "Another multi-word caption for horizontal fit"),
+                ("Reference Index", "Catalog browse, search, and compare tools"),
+            ]
+            var body: some View {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(Array(titles.enumerated()), id: \.offset) { item in
+                        Button {} label: {
+                            VStack(spacing: 6) {
+                                Image(systemName: "star")
+                                    .font(.title2)
+                                ZStack(alignment: .top) {
+                                    Text("\n").font(.headline).lineLimit(2, reservesSpace: true).hidden()
+                                    Text(item.element.0).font(.headline)
+                                }
+                                ZStack(alignment: .top) {
+                                    Text("\n").font(.caption).lineLimit(2, reservesSpace: true).hidden()
+                                    Text(item.element.1).font(.caption)
+                                }
+                            }
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, alignment: .top)
+                            .padding(.vertical, 12)
+                            .padding(.horizontal, 10)
+                            .background(Color.accentColor.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.accentColor.opacity(0.3), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .frame(width: model.cardWidth)
+                    }
+                }
+            }
+        }
+
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let model = Model()
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(CardRow(model: model))
+
+        func findButtons(_ node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            var out: [WidgetHandle] = []
+            if node.lastDescriptor?.kind == .button, let handle = node.widgetHandle { out.append(handle) }
+            for c in node.children { out.append(contentsOf: findButtons(c)) }
+            return out
+        }
+
+        @MainActor func settle() async {
+            for _ in 0..<8 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+
+        await backend.withLiveTestWindow(width: 900, height: 400) {
+            await settle()
+            let buttons = findButtons(reconciler.rootNode)
+            #expect(buttons.count == 3)
+            for btn in buttons {
+                let w = backend.liveSize(of: btn).width
+                #expect(abs(w - 150) <= 2, "expected card width ~150, got \(w)")
+            }
+            // Dynamically narrow and widen the card frame and confirm wrapping tracks it.
+            model.cardWidth = 130
+            await settle()
+            for btn in findButtons(reconciler.rootNode) {
+                let w = backend.liveSize(of: btn).width
+                #expect(abs(w - 130) <= 2, "expected resized card width ~130, got \(w)")
+            }
+            model.cardWidth = 220
+            await settle()
+            for btn in findButtons(reconciler.rootNode) {
+                let w = backend.liveSize(of: btn).width
+                #expect(abs(w - 220) <= 2, "expected widened card width ~220, got \(w)")
+            }
+        }
+    }
+    #endif
 }

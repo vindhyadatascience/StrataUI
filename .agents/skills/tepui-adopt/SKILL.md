@@ -125,7 +125,7 @@ Inject the real Keychain implementation on Apple, Android Keystore implementatio
 
 ### C-ABI Entry Points (`MyAppBridge`)
 
-Android (`TepAndroid`) and Windows (`TepWinUI`) host apps load a single dynamic library and invoke a `@_cdecl` session factory:
+Android (`TepAndroid`) and Windows (`TepWinUI`) host apps load a single dynamic library and invoke a `@_cdecl` session factory. Keep the `App` struct public in the shared UI library (`MyAppUI`), so that every platform starts from it; `@main` stays in the Apple and Linux executable, which calls `MyApp.main()`:
 
 ```swift
 #if os(Android)
@@ -136,9 +136,7 @@ import MyAppUI
 @_cdecl("tepui_app_create_android_session")
 public func tepui_app_create_android_session() -> UInt64 {
     TepUIThread.withUIThread {
-        TepAndroidSessionRegistry.shared.createSession {
-            ContentView()
-        }
+        TepAndroidSessionRegistry.shared.createAppSession(MyApp())
     } ?? 0
 }
 #elseif os(Windows)
@@ -149,9 +147,7 @@ import MyAppUI
 @_cdecl("tepui_app_create_winui_session")
 public func tepui_app_create_winui_session() -> UInt64 {
     TepUIThread.withUIThread {
-        TepWinUISessionRegistry.shared.createSession {
-            ContentView()
-        }
+        TepWinUISessionRegistry.shared.createAppSession(MyApp())
     } ?? 0
 }
 #endif
@@ -195,7 +191,7 @@ TepUI provides SwiftUI, not the rest of Apple's SDK. For each framework, take th
 | --- | --- |
 | CoreLocation | 4, and own `Coordinate` type in models. Android `LocationManager`, Windows `Windows.Devices.Geolocation`, Linux GeoClue |
 | MapKit | Map behind `#if canImport(MapKit)`; elsewhere a `Link` to a map page, or a web map in `TepWebKit` |
-| AuthenticationServices | 4. Browser sign-in through `openURL` and `.onOpenURL` with `--url-scheme` for `tepui init`, `add android` and `package` (**not on Windows yet**) |
+| AuthenticationServices | 4. Browser sign-in through `openURL` and `.onOpenURL` with `--url-scheme` for `tepui init`, `add android` and `package`; on Windows, `linkSchemes` in `tepui-app.json` and a scheme that the installer registers |
 | Security, LocalAuthentication | 4 |
 | UserNotifications | 4. Android `NotificationManager`, Windows `AppNotificationManager`, Linux `GNotification`; push has no Linux counterpart |
 | StoreKit purchases | 4. Google Play Billing, `Windows.Services.Store`; none on Linux. `requestReview` has a stand-in |
@@ -321,4 +317,4 @@ Rebuilding all of `UIKit` or `AppKit` cross-platform is neither practical nor de
 | `UIActivityViewController` / `NSSharingServicePicker` | Replace with SwiftUI `ShareLink(item:)`. |
 | `UIViewRepresentable` / `NSViewRepresentable` / `UIWindowScene` / `NSWindow` | Keep behind `#if canImport(UIKit)` / `#if canImport(AppKit)` or extract an `@Environment` service seam (or `TepNativeViewRepresentable` for custom native widgets). |
 
-> **Opt-in `TepUIKit` & `TepAppKit` products (zero `canImport` pollution):** TepUI deliberately names these libraries `TepUIKit` and `TepAppKit` (not `UIKit`/`AppKit`) so SwiftPM's module search path never causes multiplatform `#if canImport(UIKit)` / `#if canImport(AppKit)` guards to flip `true` on Android, Windows, or Linux. For a legacy single-platform target that literally writes `import UIKit` or `import AppKit` only for the high-value subset above, depend on `TepUIKit` / `TepAppKit` and pass per-target `.unsafeFlags(["-module-alias", "UIKit=TepUIKit"], .when(platforms: [.android, .windows, .linux]))` (or `"AppKit=TepAppKit"`), which scopes the alias strictly to that target.
+> **Opt-in `TepUIKit` & `TepAppKit` products (zero `canImport` pollution):** TepUI deliberately names these libraries `TepUIKit` and `TepAppKit` (not `UIKit`/`AppKit`) so SwiftPM's module search path never causes multiplatform `#if canImport(UIKit)` / `#if canImport(AppKit)` guards to flip `true` on Android, Windows, or Linux. For a legacy single-platform target that literally writes `import UIKit` or `import AppKit` only for the high-value subset above, depend on `TepUIKit` / `TepAppKit` and pass per-target `.unsafeFlags(["-module-alias", "UIKit=TepUIKit"], .when(platforms: [.android, .windows, .linux]))` (or `"AppKit=TepAppKit"`), which scopes the alias strictly to that target. In that target `canImport(UIKit)` is then `true` off Apple platforms as well: guard Apple-only code there with `#if os(iOS)`. App delegates keep working with their adaptor; see `docs/AppleFrameworks.md`.

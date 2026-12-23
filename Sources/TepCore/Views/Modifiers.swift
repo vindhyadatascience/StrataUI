@@ -95,19 +95,23 @@ public struct ValueAnimationModifierView<Content: View, Value: Equatable>: _Buil
         node.hasObservedValue = true
         node.previousObservedValue = value
         var nextModifiers = modifiers
-        if let previous, previous != value {
+        var transaction = reconciler.transaction
+        if let previous, previous != value, !transaction.disablesAnimations {
             nextModifiers.animationName = animation?.name
+            transaction.animation = animation
         }
-        let childIdentity = node.identity.appending(.slot(0))
-        let childNode = reconciler.reconcile(
-            view: content,
-            existing: node.childrenByIdentity[childIdentity],
-            identity: childIdentity,
-            environment: environment,
-            modifiers: nextModifiers,
-            parent: node
-        )
-        reconciler.replaceChildren(of: node, with: [childNode])
+        reconciler.updating(with: transaction) {
+            let childIdentity = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: content,
+                existing: node.childrenByIdentity[childIdentity],
+                identity: childIdentity,
+                environment: environment,
+                modifiers: nextModifiers,
+                parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [childNode])
+        }
     }
 }
 

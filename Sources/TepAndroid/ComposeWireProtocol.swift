@@ -83,7 +83,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let scrollDismissesKeyboard: String?
     public let textContentType: String?
     public let listRowBackground: WireRGBA?
+    public let listRowIndex: Int?
+    public let listRowIsSelected: Bool?
     public let navigationBarHidden: Bool?
+    public let hasLargeTitle: Bool?
     public let sensoryFeedback: String?
     public let minimumScaleFactor: Double?
     public let toggleStyle: String?
@@ -204,11 +207,15 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let rotationDegrees: Double?
     public let scaleX: Double?
     public let scaleY: Double?
+    public let anchorX: Double?
+    public let anchorY: Double?
     public let detentFractions: [Double]?
     public let detentHeights: [Double]?
     public let hidesSeparatorAbove: Bool?
     public let hidesSeparatorBelow: Bool?
     public let accessibilityTraits: [String]?
+    public let accessibilitySortPriority: Double?
+    public let layoutDirection: String?
     public let accessibilityChildren: String?
     /// The kind of each action, or its name after "named:".
     public let accessibilityActions: [String]?
@@ -230,6 +237,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let blurRadius: Double?
     public let glassEffect: Bool?
     public let columnVisibility: String?
+    public let compactColumn: Int?
     public let sidebarWidth: Double?
     public let stackSizedBy: String?
     public let windowSceneID: String?
@@ -271,7 +279,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.scrollDismissesKeyboard = p.scrollDismissesKeyboard?.rawValue
         self.textContentType = p.textContentType
         self.listRowBackground = p.listRowBackground.map(WireRGBA.init)
+        self.listRowIndex = p.listRowIndex
+        self.listRowIsSelected = p.listRowIsSelected
         self.navigationBarHidden = p.navigationBarHidden
+        self.hasLargeTitle = p.hasLargeTitle
         self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
         self.sectionHasHeaderView = p.sectionHasHeaderView
         self.sectionHasFooterView = p.sectionHasFooterView
@@ -409,10 +420,14 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.rotationDegrees = p.rotationDegrees
         self.scaleX = p.scaleX
         self.scaleY = p.scaleY
+        self.anchorX = p.transformAnchor.map { Double($0.x) }
+        self.anchorY = p.transformAnchor.map { Double($0.y) }
         self.detentFractions = p.presentationDetents.map { $0.compactMap(\.screenFraction).sorted() }
         self.detentHeights = p.presentationDetents.map { $0.compactMap(\.fixedHeight).sorted() }
         self.hidesSeparatorAbove = p.hidesSeparatorAbove
         self.hidesSeparatorBelow = p.hidesSeparatorBelow
+        self.accessibilitySortPriority = p.accessibilitySortPriority
+        self.layoutDirection = p.layoutDirection?.rawValue
         self.accessibilityTraits = p.accessibilityTraits.map { traits in
             [("header", .isHeader), ("button", .isButton), ("image", .isImage), ("selected", .isSelected)]
                 .filter { (_, trait: AccessibilityTraits) in traits.contains(trait) }.map(\.0)
@@ -437,6 +452,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.blurRadius = p.blurRadius
         self.glassEffect = p.glassEffect
         self.columnVisibility = p.columnVisibility
+        self.compactColumn = p.compactColumn
         self.sidebarWidth = p.sidebarWidth
         self.stackSizedBy = p.stackSizedBy
         self.windowSceneID = p.windowSceneID

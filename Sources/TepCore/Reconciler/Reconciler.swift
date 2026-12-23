@@ -15,9 +15,18 @@ public final class Reconciler {
     private var nextNodeID: UInt64 = 1
     private var nodesByID: [UInt64: ViewNode] = [:]
     private var dirtyNodes: [UInt64: ViewNode] = [:]
+    /// The transactions of the changes that made nodes dirty.
+    private var dirtyTransactions: [UInt64: Transaction] = [:]
+    /// The one of what is being updated now.
+    private(set) var transaction = Transaction()
+    private(set) lazy var animator = Animator(reconciler: self)
     private var flushScheduled: Bool = false
     private var batchDepth = 0
     private var scrollRequests: [ScrollRequest] = []
+    /// The states of rows that are too far away to be built.
+    private var waitingStates: [ViewIdentity: (viewTypeID: ObjectIdentifier, states: [Int: AnyObject])] = [:]
+    /// While such rows are unmounted: the views whose state was kept.
+    private var keptIdentities: [ViewIdentity]?
     private var flushAfterBatch = false
     private var isFlushing: Bool = false
     private var lastRootHandle: WidgetHandle?
@@ -55,6 +64,7 @@ public final class Reconciler {
         defer { if phase != .active { TepDefaultsPersistence.save(.standard) } }
         guard rootEnvironment.scenePhase != phase else { return }
         rootEnvironment.scenePhase = phase
+        animator.isPaused = phase == .background
         if let rootNode {
             rootNode.environment = rootEnvironment
             rootNode.markDirty()
@@ -131,6 +141,7 @@ public final class Reconciler {
         renderPassCount += 1
         let prevFlushing = isFlushing
         isFlushing = true
+        animator.beginUpdate()
         let node = reconcile(
             view: rootView,
             existing: nil,
@@ -153,6 +164,7 @@ public final class Reconciler {
         renderPassCount += 1
         let prevFlushing = isFlushing
         isFlushing = true
+        animator.beginUpdate()
         let node = reconcile(
             view: rootView,
             existing: rootNode,
@@ -187,8 +199,26 @@ public final class Reconciler {
     /// Flushes any dirty nodes invalidated by `@State` mutations or `@Observable` property changes.
     public func flushIfNeeded() {
         guard !isFlushing else { return }
-        updateDirtyNodes()
-        performScrollRequests()
+        isFlushing = true
+        PreferencesChangeHub.shared.noticeDirectWrites()
+        isFlushing = false
+        AnimationContext.shared.outsideTransaction {
+            updateDirtyNodes()
+            performScrollRequests()
+        }
+    }
+
+    /// Updates these at once, for the next frame of what they animate.
+    func update(_ nodes: [ViewNode]) {
+        for node in nodes where nodesByID[node.nodeID] != nil { dirtyNodes[node.nodeID] = node }
+        flushIfNeeded()
+    }
+
+    func updating(with transaction: Transaction, _ body: () -> Void) {
+        let outer = self.transaction
+        self.transaction = transaction
+        defer { self.transaction = outer }
+        body()
     }
 
     private func updateDirtyNodes() {
@@ -199,15 +229,17 @@ public final class Reconciler {
         defer { isFlushing = false }
 
         renderPassCount += 1
+        animator.beginUpdate()
         // Drain in creation/top-down order so parent updates run before child updates.
         while !dirtyNodes.isEmpty {
             let sortedIDs = dirtyNodes.keys.sorted()
             var readers: [UInt64: ViewNode] = [:]
             for id in sortedIDs {
+                let transaction = dirtyTransactions.removeValue(forKey: id) ?? Transaction()
                 guard let node = dirtyNodes.removeValue(forKey: id) else { continue }
                 guard nodesByID[id] != nil else { continue } // Already unmounted
                 node.isDirty = false
-                node.reevaluateSelf?()
+                updating(with: transaction) { node.reevaluateSelf?() }
                 var ancestor = node.parent
                 while let current = ancestor {
                     if current.preferencesMayHaveChanged != nil { readers[current.nodeID] = current }
@@ -270,6 +302,7 @@ public final class Reconciler {
 
     func scheduleDirtyNode(_ node: ViewNode) {
         dirtyNodes[node.nodeID] = node
+        if let transaction = AnimationContext.shared.currentTransaction { dirtyTransactions[node.nodeID] = transaction }
         if !isFlushing {
             scheduleFlushIfNeeded()
         }
@@ -279,7 +312,7 @@ public final class Reconciler {
     /// Enqueues `nodeID` synchronously so both immediate `flushIfNeeded()` calls and async runloops
     /// observe the dirty node reliably on macOS, Linux, Windows, and Android.
     nonisolated func enqueueDirtyNodeFromAnyThread(_ nodeID: UInt64) {
-        observationQueue.markDirty(nodeID)
+        observationQueue.markDirty(nodeID, transaction: AnimationContext.transactionHere)
         Task { @MainActor [weak self] in
             self?.scheduleFlushIfNeeded()
         }
@@ -290,6 +323,7 @@ public final class Reconciler {
     func batched<T>(_ handler: @MainActor () -> T) -> T {
         batchDepth += 1
         defer {
+            if batchDepth == 1 { PreferencesChangeHub.shared.noticeDirectWrites() }
             batchDepth -= 1
             if batchDepth == 0, flushAfterBatch {
                 flushAfterBatch = false
@@ -332,11 +366,11 @@ public final class Reconciler {
     }
 
     private func drainObservationQueue() {
-        let ids = observationQueue.drain()
-        for id in ids {
+        for (id, transaction) in observationQueue.drain() {
             if let node = nodesByID[id] {
                 node.isDirty = true
                 dirtyNodes[id] = node
+                if let transaction { dirtyTransactions[id] = transaction }
             }
         }
     }
@@ -364,7 +398,7 @@ public final class Reconciler {
         let nodeID = node.nodeID
         let queue = observationQueue
         return ObservationBridge.track(read, onChange: { [weak self] in
-            queue.markDirty(nodeID)
+            queue.markDirty(nodeID, transaction: AnimationContext.transactionHere)
             Task { @MainActor [weak self] in
                 self?.scheduleFlushIfNeeded()
             }
@@ -414,7 +448,12 @@ public final class Reconciler {
 
         node.parent = parent
         node.environment = environment
+        render(view, on: node, environment: environment, modifiers: modifiers)
+        return node
+    }
 
+    private func render<V: View>(_ target: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
+        let view = animator.shown(target, on: node)
         if let builtin = view as? any _BuiltinView {
             reconcileBuiltin(builtin, into: node, environment: environment, modifiers: modifiers)
             // Keep reevaluation closure up to date in case a modifier/parent triggers refresh.
@@ -447,8 +486,14 @@ public final class Reconciler {
                 modifiers: modifiers
             )
         }
-
-        return node
+        if node.dataMotion != nil {
+            // From what it should be, not from what is shown of it now.
+            node.reevaluateSelf = { [weak self, weak node] in
+                guard let self, let node else { return }
+                self.render(target, on: node, environment: node.environment, modifiers: modifiers)
+                self.propagateChildAttachmentUpward(from: node)
+            }
+        }
     }
 
     private func reconcileComposite<V: View>(
@@ -495,11 +540,12 @@ public final class Reconciler {
     /// (and so the wrapped content) in place, as in SwiftUI.
     func reconcileModifier<Content: View, Modifier: ViewModifier>(
         content: Content,
-        modifier: Modifier,
+        modifier target: Modifier,
         node: ViewNode,
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let modifier = animator.shown(target, on: node)
         installDynamicProperties(of: modifier, into: node, environment: environment)
 
         let placeholder = _ViewModifier_Content<Modifier> { holderNode, rec, env, mods in
@@ -531,7 +577,7 @@ public final class Reconciler {
             guard let self, let node else { return }
             self.reconcileModifier(
                 content: content,
-                modifier: modifier,
+                modifier: target,
                 node: node,
                 environment: node.environment,
                 modifiers: modifiers
@@ -586,18 +632,28 @@ public final class Reconciler {
     ) -> WidgetHandle {
         var descriptor = descriptor
         node.environment.inheritedStyles.apply(to: &descriptor)
+        if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
+        if descriptor.kind == .shape {
+            let own = descriptor.properties
+            if own.color == nil, own.gradientStops == nil, own.strokeColor == nil {
+                descriptor.properties.color = own.foregroundColor ?? .primary
+            }
+        }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
             handle = existingHandle
-            if node.lastDescriptor != descriptor {
-                backend.updateWidget(handle, descriptor: descriptor)
+            if let last = node.lastDescriptor, last != descriptor {
+                backend.updateWidget(handle, descriptor: animator.shown(on: node, from: last, to: descriptor))
                 let isMoved = node.lastDescriptor?.properties.zIndex != descriptor.properties.zIndex
                 node.lastDescriptor = descriptor
                 if isMoved { propagateChildAttachmentUpward(from: node) }
             }
         } else {
+            if descriptor.properties.transitionName != nil, descriptor.properties.animationName == nil, !transaction.disablesAnimations {
+                descriptor.properties.animationName = transaction.animation?.name
+            }
             handle = backend.createWidget(descriptor)
             node.widgetHandle = handle
             node.lastDescriptor = descriptor
@@ -692,7 +748,23 @@ public final class Reconciler {
         let node = ViewNode(nodeID: id, identity: identity, viewTypeID: viewTypeID, reconciler: self)
         node.parent = parent
         nodesByID[id] = node
+        if !waitingStates.isEmpty, let waiting = waitingStates.removeValue(forKey: identity), waiting.viewTypeID == viewTypeID {
+            node.stateBackings = waiting.states
+            for case let state as any LastingState in waiting.states.values { state.attach(to: node) }
+        }
         return node
+    }
+
+    /// Unmounts a view that will be back, and returns the ones in it whose state waits for that.
+    func unmountKeepingState(_ node: ViewNode) -> [ViewIdentity] {
+        keptIdentities = []
+        unmountNode(node)
+        defer { keptIdentities = nil }
+        return keptIdentities ?? []
+    }
+
+    func forgetStates(of views: [ViewIdentity]) {
+        for view in views { waitingStates[view] = nil }
     }
 
     func unmountNode(_ node: ViewNode) {
@@ -720,9 +792,18 @@ public final class Reconciler {
             node.lastDescriptor = nil
             node.lastAttachedChildHandles.removeAll()
         }
+        if keptIdentities != nil {
+            let states = node.stateBackings.filter { $0.value is any LastingState }
+            if !states.isEmpty {
+                waitingStates[node.identity] = (node.viewTypeID, states)
+                keptIdentities?.append(node.identity)
+            }
+        }
         node.stateBackings.removeAll()
         node.reevaluateSelf = nil
+        animator.forget(node)
         dirtyNodes.removeValue(forKey: node.nodeID)
+        dirtyTransactions.removeValue(forKey: node.nodeID)
         nodesByID.removeValue(forKey: node.nodeID)
     }
 }
@@ -774,7 +855,11 @@ public struct ModifierContext {
     public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
     public var textContentType: String?
     public var listRowBackground: ColorValue?
+    var listRowIndex: Int?
+    var listRowIsSelected: Bool?
     public var navigationBarHidden: Bool?
+    var hasLargeTitle: Bool?
+    var menuStyleName: String?
     public var sensoryFeedback: SensoryFeedbackRequest?
     var customButtonStyle: _CustomButtonStyle?
     var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
@@ -805,6 +890,9 @@ public struct ModifierContext {
     public var rotationDegrees: Double?
     public var scaleX: Double?
     public var scaleY: Double?
+    public var transformAnchor: UnitPoint?
+    /// Set to clip to a circle or ellipse, which no corner radius describes.
+    public var clipShapeKind: String?
     public var isClipped: Bool?
     public var zIndex: Double?
     public var autocorrectionDisabled: Bool?
@@ -826,6 +914,9 @@ public struct ModifierContext {
     public var hidesSeparatorAbove: Bool?
     public var hidesSeparatorBelow: Bool?
     public var accessibilityTraits: AccessibilityTraits?
+    var removedAccessibilityTraits: AccessibilityTraits = []
+    var headingLevel: Int?
+    var accessibilitySortPriority: Double?
     public var accessibilityChildren: AccessibilityChildBehavior?
     public var accessibilityActions: [AccessibilityActionEntry]?
     public var matchedGeometryID: String?
@@ -890,7 +981,10 @@ public struct ModifierContext {
         if let scrollDismissesKeyboard { properties.scrollDismissesKeyboard = scrollDismissesKeyboard }
         if let textContentType { properties.textContentType = textContentType }
         if let listRowBackground { properties.listRowBackground = listRowBackground }
+        if let listRowIndex { properties.listRowIndex = listRowIndex }
+        if let listRowIsSelected { properties.listRowIsSelected = listRowIsSelected }
         if let navigationBarHidden { properties.navigationBarHidden = navigationBarHidden }
+        if let hasLargeTitle { properties.hasLargeTitle = hasLargeTitle }
         if let sensoryFeedback { properties.sensoryFeedback = sensoryFeedback }
         if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }
         if let controlSize { properties.controlSize = controlSize }
@@ -920,6 +1014,8 @@ public struct ModifierContext {
         if let rotationDegrees { properties.rotationDegrees = rotationDegrees }
         if let scaleX { properties.scaleX = scaleX }
         if let scaleY { properties.scaleY = scaleY }
+        if let clipShapeKind { properties.shapeKind = clipShapeKind }
+        if let transformAnchor { properties.transformAnchor = transformAnchor }
         if let isClipped { properties.isClipped = isClipped }
         if let zIndex { properties.zIndex = zIndex }
         if let autocorrectionDisabled { properties.autocorrectionDisabled = autocorrectionDisabled }
@@ -941,6 +1037,8 @@ public struct ModifierContext {
         if let hidesSeparatorAbove { properties.hidesSeparatorAbove = hidesSeparatorAbove }
         if let hidesSeparatorBelow { properties.hidesSeparatorBelow = hidesSeparatorBelow }
         if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
+        if let headingLevel { properties.headingLevel = headingLevel }
+        if let accessibilitySortPriority { properties.accessibilitySortPriority = accessibilitySortPriority }
         if let accessibilityActions { properties.accessibilityActions = accessibilityActions }
         if let accessibilityChildren { properties.accessibilityChildren = accessibilityChildren }
         if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }

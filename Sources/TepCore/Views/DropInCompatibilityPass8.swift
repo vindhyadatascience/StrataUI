@@ -137,9 +137,9 @@ public extension View {
     }
 
     nonisolated func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> ModifierView<Self> {
-        _ = anchor
-        return ModifierView(content: self) {
+        ModifierView(content: self) {
             $0.rotationDegrees = angle.degrees
+            $0.transformAnchor = anchor
         }
     }
 
@@ -169,9 +169,8 @@ public extension View {
         ModifierView(content: self) { $0.navigationBarHidden = hidden }
     }
 
-    nonisolated func toolbarTitleDisplayMode(_ mode: ToolbarTitleDisplayMode) -> Self {
-        _ = mode
-        return self
+    nonisolated func toolbarTitleDisplayMode(_ mode: ToolbarTitleDisplayMode) -> ModifierView<Self> {
+        ModifierView(content: self) { if mode != .automatic { $0.hasLargeTitle = mode == .large } }
     }
 
     nonisolated func imageScale(_ scale: Image.Scale) -> Self {

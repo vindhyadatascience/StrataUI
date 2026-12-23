@@ -247,7 +247,11 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
         public var textContentType: String?
         public var listRowBackground: ColorValue?
+        /// A row that is selected by its id: what its `List` calls it, and whether it is selected.
+        public var listRowIndex: Int?
+        public var listRowIsSelected: Bool?
         public var navigationBarHidden: Bool?
+        public var hasLargeTitle: Bool?
         public var sensoryFeedback: SensoryFeedbackRequest?
         /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).
         public var menuIndicatorHidden: Bool?
@@ -284,6 +288,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var rotationDegrees: Double?
         public var scaleX: Double?
         public var scaleY: Double?
+        /// What rotation and scale leave in place; nil is the center.
+        public var transformAnchor: UnitPoint?
         /// `.clipped()`: nothing is drawn outside the view's bounds.
         public var isClipped: Bool?
         /// The order of siblings in a `ZStack`; TepCore attaches them in that order.
@@ -313,6 +319,12 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var hidesSeparatorAbove: Bool?
         public var hidesSeparatorBelow: Bool?
         public var accessibilityTraits: AccessibilityTraits?
+        /// 1 to 6, for a header.
+        public var headingLevel: Int?
+        /// Higher ones are read first.
+        public var accessibilitySortPriority: Double?
+        /// The direction of this widget and what is in it, if not the app's.
+        public var layoutDirection: LayoutDirection?
         public var accessibilityChildren: AccessibilityChildBehavior?
         public var accessibilityActions: [AccessibilityActionEntry]?
         /// `.listRowInsets`: the space around a List row's content, instead of the host's own.
@@ -322,6 +334,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var splitColumns: String?
         /// Width of a three-column split's content column (its `.navigationSplitViewColumnWidth`).
         public var contentColumnWidth: Double?
+        /// Which child of a split view shows where there is room for one. Its action goes back.
+        public var compactColumn: Int?
         /// A ZStack standing for `.overlay` ("first": the modified view comes first) or
         /// `.background` ("last"): that child alone decides the stack's size, as in SwiftUI.
         public var stackSizedBy: String?

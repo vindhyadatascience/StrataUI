@@ -122,6 +122,20 @@ public struct EmptyView: _BuiltinView {
     }
 }
 
+/// The views that were listed in a view builder.
+@MainActor
+protocol _ListedViews {
+    var listedViews: [AnyView] { get }
+}
+
+extension TupleView: _ListedViews {
+    var listedViews: [AnyView] {
+        var views: [AnyView] = []
+        for view in repeat each value { views.append(AnyView(view)) }
+        return views
+    }
+}
+
 public struct TupleView<each Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -382,6 +396,13 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             }
             let existing = node.childrenByIdentity[childIdentity]
             let childNode: ViewNode
+            var modifiers = modifiers
+            var childEnv = childEnv
+            if let index = environment.listRowIndex?(AnyHashable(id)) {
+                modifiers.listRowIndex = index
+                modifiers.listRowIsSelected = environment.listIsSelected?(AnyHashable(id)) ?? false
+                childEnv.listRowIndex = nil // what is in the row isn't a row
+            }
             if isEditing && hasEditActions {
                 let rowIdx = idx
                 let editableRow = HStack(spacing: 8) {
@@ -427,6 +448,12 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             }
             newChildren.append(childNode)
         }
+        _LazyRows.unmountRows(
+            notIn: newChildren,
+            of: node,
+            ids: { Set(data.map { AnyHashableSendable(idProvider($0)) }) },
+            reconciler: reconciler
+        )
         newChildren = _LazyRows.addingPlaceholders(to: newChildren, built: built, total: total, in: node, reconciler: reconciler)
         reconciler.replaceChildren(of: node, with: newChildren)
     }

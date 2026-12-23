@@ -59,6 +59,9 @@ final class NavigationCoordinator {
     var pageDepths: [ViewIdentity: Int] = [:]
     var coveredPages: Set<UInt64> = []
 
+    /// The first page came from a link in another column, which shows again when the page goes.
+    var onLastPop: (@MainActor () -> Void)?
+
     /// Invalidates the owning `NavigationStack` node when internal stack state changes.
     var onStackChanged: (@MainActor () -> Void)?
 
@@ -112,6 +115,10 @@ final class NavigationCoordinator {
         guard !internalEntries.isEmpty else { return }
         internalEntries.removeLast()
         onStackChanged?()
+        if internalEntries.isEmpty {
+            onLastPop?()
+            onLastPop = nil
+        }
     }
 
     func popToRoot() {
@@ -123,6 +130,7 @@ final class NavigationCoordinator {
             onStackChanged?()
             return
         }
+        onLastPop = nil
         guard !internalEntries.isEmpty else { return }
         internalEntries.removeAll()
         onStackChanged?()
@@ -392,7 +400,8 @@ struct _ColumnNavigation<Content: View>: _BuiltinView {
         coordinator.onStackChanged = { [weak node] in node?.markDirty() }
         var columnEnvironment = environment
         columnEnvironment.navigationCoordinator = coordinator
-        columnEnvironment.columnSelectionChanged = nil
+        columnEnvironment.leadingColumn = nil
+        columnEnvironment.selectingColumn = nil
         _NavigationPages.reconcile(
             root: content, coordinator: coordinator, into: node, reconciler: reconciler, environment: columnEnvironment
         ) { [coordinator] page in
@@ -539,6 +548,7 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
 
         let isDisabled = props.isDisabled ?? false
         let coordinator = environment.navigationCoordinator
+        let column = environment.leadingColumn.flatMap { $0.detail === coordinator ? $0 : nil }
         let selectInList = environment.listSelectValue
         let linkTarget = target
         let linkTitle = title
@@ -549,12 +559,14 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
             {
                 switch linkTarget {
                 case .destination(let build):
-                    coordinator?.pushDestination(title: linkTitle, build: build)
+                    let push = { @MainActor in coordinator?.pushDestination(title: linkTitle, build: build) ?? () }
+                    if let column { column.link(push) } else { push() }
                 case .value(let value, let pushValue):
                     // In a List(selection:) (e.g. a NavigationSplitView sidebar) the value is the
                     // row's selection, as in SwiftUI; elsewhere it is pushed onto the stack.
                     if let value, let selectInList, selectInList(value) { return }
-                    if let coordinator { pushValue(coordinator) }
+                    guard let coordinator else { return }
+                    if let column { column.link { pushValue(coordinator) } } else { pushValue(coordinator) }
                 }
             }
         }

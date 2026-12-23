@@ -99,7 +99,8 @@ var packageTargets: [Target] = [
     // (NOT `UIKit` / `AppKit`) so SwiftPM's shared build output directory never causes
     // `#if canImport(UIKit)` / `#if canImport(AppKit)` to flip `true` on Linux, Windows, or Android.
     // Legacy single-platform targets that literally `import UIKit` / `import AppKit` for the
-    // supported subset can opt in per-target via `-module-alias UIKit=TepUIKit` or `AppKit=TepAppKit`.
+    // supported subset can opt in per-target via `-module-alias UIKit=TepUIKit` or `AppKit=TepAppKit`,
+    // which makes `canImport` true in that target.
     .target(
         name: "TepUIKit",
         dependencies: ["TepCore", "TepCoreGraphics"],
@@ -221,6 +222,8 @@ var packageTargets: [Target] = [
         dependencies: ["TepCLICore"],
         path: "Sources/TepCLI"
     ),
+    // Color.searchBox and the like, from an app's asset and string catalogs.
+    .plugin(name: "TepResourceSymbols", capability: .buildTool(), dependencies: ["TepCLI"]),
     // Live dynamic-library demo exporting C-ABI symbols (`tepui_winui_*`, `tepui_android_*`,
     // and `tepui_demo_create_*`) for end-to-end P/Invoke (Windows) and JNI (Linux/Android) tests.
     .target(
@@ -246,7 +249,8 @@ var packageTargets: [Target] = [
     .testTarget(
         name: "TepCoreTests",
         dependencies: testDependencies,
-        path: "Tests/TepCoreTests"
+        path: "Tests/TepCoreTests",
+        swiftSettings: tepCoreSwiftSettings // for the tests of the macros
     ),
 ]
 
@@ -393,6 +397,7 @@ var packageProducts: [Product] = [
     .library(name: "TepAndroid", targets: ["TepAndroid"]),
     .library(name: "TepApp", type: .dynamic, targets: ["TepApp", "TepWinUI", "TepAndroid"]),
     .executable(name: "tepui", targets: ["TepCLI"]),
+    .plugin(name: "TepResourceSymbols", targets: ["TepResourceSymbols"]),
 ]
 
 // Apple's own frameworks serve these imports on Apple platforms. The products still exist when a

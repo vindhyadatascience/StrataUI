@@ -337,25 +337,41 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
+        // For this list, not for scroll views inside it.
+        props.scrollAnchor = modifiers.scrollAnchor ?? environment.inheritedStyles.scrollAnchor
+        var environment = environment
+        environment.inheritedStyles.scrollAnchor = nil
         modifiers.applying(to: &props, environment: environment)
 
         let entries: [_SelectionEntry]
         let selectionHandler: (@MainActor (Int) -> Void)?
         var rowEnvironment = environment
-        rowEnvironment.columnSelectionChanged = nil
+        let column = environment.selectingColumn
+        rowEnvironment.selectingColumn = nil
         let selected: AnyHashable? = switch selectionMode {
         case .none: nil
         case .single(let binding): binding.wrappedValue.map(AnyHashable.init)
         case .multiple(let binding): AnyHashable(binding.wrappedValue)
         }
-        if let last = node.stateBackings[102] as? LastSelection {
-            if last.value != selected {
-                last.value = selected
-                environment.columnSelectionChanged?()
-            }
-        } else {
+        let last = node.stateBackings[102] as? LastSelection
+        if last == nil || last?.value != selected {
             node.stateBackings[102] = LastSelection(selected)
+            switch selectionMode {
+            case .none: break
+            case .single(let binding):
+                column?.select(selected == nil ? 0 : 1, isNew: last == nil) { binding.wrappedValue = nil }
+            case .multiple(let binding):
+                column?.select(binding.wrappedValue.count, isNew: last == nil) { binding.wrappedValue = [] }
+            }
         }
+        let rows = node.stateBackings[103] as? _SelectableRows ?? _SelectableRows()
+        node.stateBackings[103] = rows
+        if case .none = selectionMode {
+            rowEnvironment.listRowIndex = nil
+        } else {
+            rowEnvironment.listRowIndex = { $0.base is SelectionValue ? rows.index(of: $0) : nil }
+        }
+        rowEnvironment.sectionRowIndex = rowEnvironment.listRowIndex
         switch selectionMode {
         case .none:
             entries = []
@@ -366,6 +382,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             rowEnvironment.listSelectValue = { value in
                 guard let selected = value.base as? SelectionValue else { return false }
                 binding.wrappedValue = selected
+                column?.advance() // also when it was selected already
                 return true
             }
             rowEnvironment.listIsSelected = { value in binding.wrappedValue.map(AnyHashable.init) == value }
@@ -375,9 +392,9 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
                 props.selectedIndex = entries.firstIndex(where: { $0.tag == boxed })
             }
             selectionHandler = { idx in
-                guard idx >= 0 && idx < entries.count,
-                      let value = entries[idx].tag?.base as? SelectionValue else { return }
+                guard let value = rows.value(at: idx, in: entries)?.base as? SelectionValue else { return }
                 binding.wrappedValue = value
+                column?.advance()
             }
         case .multiple(let binding):
             rowEnvironment.listSelectValue = { value in
@@ -390,8 +407,7 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             }
             entries = _extractEntries(from: content)
             selectionHandler = { idx in
-                guard idx >= 0 && idx < entries.count,
-                      let value = entries[idx].tag?.base as? SelectionValue else { return }
+                guard let value = rows.value(at: idx, in: entries)?.base as? SelectionValue else { return }
                 var next = binding.wrappedValue
                 if next.contains(value) {
                     next.remove(value)
@@ -419,6 +435,28 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             parent: node
         )
         reconciler.attachChildren([childNode], to: node)
+    }
+}
+
+/// The rows of a `List(selection:)` that said which value they stand for. They are numbered from
+/// `first`, apart from the positions that hosts with a list of their own report.
+@MainActor
+private final class _SelectableRows {
+    static let first = 1_000_000
+    private(set) var values: [AnyHashable] = []
+    private var indexes: [AnyHashable: Int] = [:]
+
+    func index(of value: AnyHashable) -> Int {
+        if let index = indexes[value] { return index }
+        let index = Self.first + values.count
+        values.append(value)
+        indexes[value] = index
+        return index
+    }
+
+    func value(at index: Int, in entries: [_SelectionEntry]) -> AnyHashable? {
+        if index >= Self.first { return values.indices.contains(index - Self.first) ? values[index - Self.first] : nil }
+        return entries.indices.contains(index) ? entries[index].tag : nil
     }
 }
 
@@ -521,6 +559,8 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        var environment = environment
+        environment.listRowIndex = environment.sectionRowIndex
         let isExpanded = isExpandedBinding?.wrappedValue ?? true
         var props = WidgetProperties()
         props.title = header
