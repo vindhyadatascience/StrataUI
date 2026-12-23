@@ -494,6 +494,7 @@ public struct TepPresentationDemoView: View {
     @State private var showPopover = false
     @State private var showForm = false
     @State private var showOptions = false
+    @State private var showUntitled = false
     @State private var showRename = false
     @State private var newName = ""
     @State private var sheetDismissals = 0
@@ -546,7 +547,9 @@ public struct TepPresentationDemoView: View {
 
             // present.sheet.fit
             Button("Show Options") { showOptions = true }
-                .sheet(isPresented: $showOptions) { TepPresentationOptions() }
+                .sheet(isPresented: $showOptions) { TepPresentationOptions(title: "Fitted") }
+            Button("Show Untitled") { showUntitled = true }
+                .sheet(isPresented: $showUntitled) { TepPresentationOptions(title: "") }
 
             // present.popover.anchor
             Button("Show Popover") { showPopover = true }
@@ -599,6 +602,7 @@ private struct TepPresentationForm: View {
 }
 
 private struct TepPresentationOptions: View {
+    let title: String
     @Environment(\.dismiss) private var dismiss
     @State private var showsMore = false
 
@@ -615,8 +619,9 @@ private struct TepPresentationOptions: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
             }
-            .navigationTitle("Fitted")
+            .navigationTitle(title)
             .toolbar {
+                ToolbarItem { Button("Fewer lines") { showsMore = false } }
                 ToolbarItem(placement: .confirmationAction) { Button("Close Options") { dismiss() } }
             }
         }

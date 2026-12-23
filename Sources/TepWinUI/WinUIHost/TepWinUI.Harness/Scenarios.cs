@@ -1587,6 +1587,20 @@ public static class Scenarios
         }
         else ctx.Expect(false, "sheet.fit: the content and its button should show");
 
+        // Without a title, a toolbar item that doesn't end the sheet is its first row, clear of the edge.
+        await ctx.InvokeButtonAsync("Show Untitled");
+        await Task.Delay(500);
+        if (PopupButton("Fewer lines") is { } fewer && VisualTreeDump.Walk(ctx.OpenDialog()!).OfType<FrameworkElement>()
+                .FirstOrDefault(e => e.Name == "BackgroundElement") is { } panel)
+        {
+            var above = ctx.BoundsOf(fewer).Top - ctx.BoundsOf(panel).Top;
+            ctx.Expect(above is >= 14 and < 24, $"sheet.fit: an untitled sheet's toolbar should be 16 from its edge (it is {above:F0} below it)");
+            await ctx.CaptureAsync("sheet-untitled");
+            await ctx.InvokePopupButtonAsync("Close Options");
+            await Task.Delay(500);
+        }
+        else ctx.Expect(false, "sheet.fit: the untitled sheet's toolbar item should show");
+
         // present.popover.anchor: a flyout next to its button; light dismiss resets the binding.
         await ctx.InvokeButtonAsync("Show Popover");
         await Task.Delay(500);
