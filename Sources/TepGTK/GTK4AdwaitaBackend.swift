@@ -528,6 +528,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public let backendName = "GTK4+libadwaita"
     public var clipsToCircles: Bool { false }
     public var showsTransitionFrames: Bool { true }
+    public var boxesFramedStacks: Bool { true }
 
     /// Whether a live GTK4 display server is initialized and backing widget handles.
     public private(set) var isLiveDisplayActive: Bool = false
@@ -1042,6 +1043,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var surfaceClasses: [WidgetHandle: String] = [:]
     /// Where stacks and grids put their children, as `tepui_widget_set_align` takes it; -1 along the stack.
     private var stackPlaces: [WidgetHandle: (horizontal: Int32, vertical: Int32)] = [:]
+    /// Views that get all the height of the group they are in, to be placed in it.
+    private var placedInHeight: Set<WidgetHandle> = []
     private var rootHandle: WidgetHandle?
 
     private var actions: [WidgetHandle: @MainActor () -> Void] = [:]
@@ -1279,6 +1282,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         parentMap.removeValue(forKey: handle)
         stackPlaces.removeValue(forKey: handle)
+        placedInHeight.remove(handle)
         surfaceClasses.removeValue(forKey: handle)
         actions.removeValue(forKey: handle)
         boolHandlers.removeValue(forKey: handle)
@@ -1418,6 +1422,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             for child in oldChildren where parentMap[child] == parent {
                 parentMap.removeValue(forKey: child)
                 stackPlaces.removeValue(forKey: child)
+                placedInHeight.remove(child)
             }
         }
         childMap[parent] = children
@@ -1769,6 +1774,28 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let childExpV = childDesc.properties.frame?.height == nil && expandsVertically(childHandle)
                 if childExpH { anyChildExpandsH = true }
                 if childExpV { anyChildExpandsV = true }
+                if !isGeometry, children.count == 1, let frame = descriptor.properties.frame {
+                    let childExpV = childExpV || pushesApart(childHandle)
+                    // The frame's alignment places what is smaller than it.
+                    let fillsH = childExpH || shouldFillHorizontallyInVStack(childHandle)
+                    let hCode: Int32 = switch frame.alignment.horizontal {
+                    case .leading, .listRowSeparatorLeading: 1
+                    case .center: 2
+                    case .trailing, .listRowSeparatorTrailing: 3
+                    }
+                    let vCode: Int32 = switch frame.alignment.vertical {
+                    case .top, .firstTextBaseline: 1
+                    case .center: 2
+                    case .bottom, .lastTextBaseline: 3
+                    }
+                    if fillsH { gtk_widget_set_hexpand(childPtr, 1) }
+                    gtk_widget_set_vexpand(childPtr, 1)
+                    if !childExpV { placedInHeight.insert(childHandle) }
+                    stackPlaces[childHandle] = (fillsH ? 0 : hCode, childExpV ? 0 : vCode)
+                    tepui_widget_set_align(childPtr, fillsH ? 0 : hCode, childExpV ? 0 : vCode)
+                    if !parentFillsV, !childExpV { gtk_widget_set_vexpand(parentPtr, 0) }
+                    continue
+                }
                 if childDesc.properties.frame?.width == nil && (parentFillsH || childExpH) {
                     gtk_widget_set_hexpand(childPtr, 1)
                     tepui_widget_set_align(childPtr, 0, -1)
@@ -4114,6 +4141,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return false
         default:
             return false
+        }
+    }
+
+    /// Whether a `Spacer` in this column takes the height that is left.
+    private func pushesApart(_ handle: WidgetHandle, depth: Int = 0) -> Bool {
+        guard depth < 12, let desc = liveWidgets[handle], desc.properties.fixedSizeVertical != true, desc.properties.frame?.height == nil else { return false }
+        let children = childMap[handle] ?? []
+        return switch desc.kind {
+        case .vStack: children.contains { liveWidgets[$0]?.kind == .spacer || pushesApart($0, depth: depth + 1) }
+        case .hStack, .zStack, .group: sizingChildren(of: handle).contains { pushesApart($0, depth: depth + 1) }
+        default: false
         }
     }
 
@@ -6707,6 +6745,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         if props.fixedSizeVertical == true {
             gtk_widget_set_vexpand(ptr, 0)
         }
+        if placedInHeight.contains(handle) { gtk_widget_set_vexpand(ptr, 1) }
         if let priority = props.layoutPriority, priority > 0 {
             if props.fixedSizeHorizontal != true {
                 gtk_widget_set_hexpand(ptr, 1)

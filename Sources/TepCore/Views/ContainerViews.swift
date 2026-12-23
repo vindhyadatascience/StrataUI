@@ -28,6 +28,7 @@ public struct VStack<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.boxesFrame(of: self, on: node, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.horizontalAlignment = alignment
         props.spacing = spacing ?? 8
@@ -79,6 +80,7 @@ public struct HStack<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.boxesFrame(of: self, on: node, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.verticalAlignment = alignment
         props.spacing = spacing ?? 8
@@ -137,6 +139,7 @@ public struct ZStack<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.boxesFrame(of: self, on: node, environment: environment, modifiers: modifiers) { return }
         var props = WidgetProperties()
         props.alignment = alignment
         props.stackSizedBy = sizedBy
@@ -732,5 +735,23 @@ public struct Group<Content: View>: _BuiltinView {
             parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+extension Reconciler {
+    /// Gives `node` a group with the frame, and what is drawn around it, with `stack` in it.
+    fileprivate func boxesFrame(of stack: some View, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) -> Bool {
+        guard backend.boxesFramedStacks, modifiers.frame != nil else { return false }
+        let (box, rest) = modifiers.splitForBox()
+        var props = WidgetProperties()
+        box.applying(to: &props, environment: environment)
+        props.font = nil
+        props.foregroundColor = nil
+        _ = upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .group, properties: props))
+        let identity = node.identity.appending(.slot(0))
+        let child = reconcile(
+            view: stack, existing: node.childrenByIdentity[identity], identity: identity, environment: environment, modifiers: rest, parent: node)
+        attachChildren([child], to: node)
+        return true
     }
 }
