@@ -38,6 +38,23 @@ private final class Stage {
 
 private func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.01) -> Bool { a.map { abs($0 - b) < tolerance } ?? false }
 
+#if TEPUI_PREVIEW_MACROS
+@Animatable private struct Slice: Shape {
+    var start: Angle
+    var end: Angle = .degrees(0)
+    var inset = 0.0
+    @AnimatableIgnored var isClockwise: Bool
+    static var count = 0
+    func path(in rect: CGRect) -> Path { Path(CGRect(x: inset, y: start.degrees, width: end.degrees, height: isClockwise ? 1 : 0)) }
+}
+
+@Animatable private struct Counter: View {
+    var number: Double
+    @State private var other = 0
+    var body: some View { Text("at \(Int(number.rounded()))") }
+}
+#endif
+
 private struct Comes: View {
     var transition: AnyTransition
     @State private var shows = true
@@ -115,6 +132,71 @@ struct AnimationEngineTests {
         }
         #expect(Animation.spring(duration: 0.4).logicalDuration == 0.4)
     }
+
+    @Test("A spring that is interrupted goes on at its speed")
+    func springsKeepTheirSpeed() {
+        struct Probe: View {
+            @State private var x = 0.0
+            var body: some View {
+                VStack {
+                    Text("a").offset(x: x)
+                    Odometer(value: x)
+                    Button("There") { withAnimation(.spring(duration: 1)) { x = 100 } }
+                    Button("Back") { withAnimation(.spring(duration: 1)) { x = 0 } }
+                    Button("Jump") { withAnimation(.linear(duration: 1)) { x = 0 } }
+                }
+            }
+        }
+        let stage = Stage(Probe())
+        stage.tap("There")
+        stage.wait(0.2)
+        let there = stage.text("a").offsetX ?? 0
+        stage.wait(0.01)
+        let next = stage.text("a").offsetX ?? 0
+        #expect(next > there + 1)
+        stage.tap("Back")
+        stage.wait(0.01)
+        let turned = stage.text("a").offsetX ?? 0
+        #expect(abs((turned - next) - (next - there)) < 0.4, "it goes on for a moment")
+        #expect(stage.text("at \(Int(turned.rounded()))").text != nil, "animatableData does the same")
+        stage.wait(0.5)
+        #expect((stage.text("a").offsetX ?? 0) < turned)
+        stage.wait(5)
+        #expect(near(stage.text("a").offsetX, 0) && !stage.reconciler.animator.isRunning)
+
+        stage.tap("There")
+        stage.wait(0.2)
+        let fast = stage.text("a").offsetX ?? 0
+        stage.tap("Jump")
+        stage.wait(0.1)
+        #expect(near(stage.text("a").offsetX, fast * 0.9, 0.1), "curves start anew")
+    }
+
+    #if TEPUI_PREVIEW_MACROS
+    @Test("@Animatable makes animatableData from the stored variables")
+    func animatableMacro() {
+        var slice = Slice(start: .degrees(10), end: .degrees(20), inset: 3, isClockwise: true)
+        var data = slice.animatableData
+        #expect(data.second.second == 3)
+        data.scale(by: 2)
+        slice.animatableData = data
+        #expect(near(slice.start.degrees, 20) && near(slice.end.degrees, 40) && slice.inset == 6 && slice.isClockwise)
+
+        struct Probe: View {
+            @State private var number = 0.0
+            var body: some View {
+                VStack {
+                    Counter(number: number)
+                    Button("Go") { withAnimation(.linear(duration: 1)) { number = 100 } }
+                }
+            }
+        }
+        let stage = Stage(Probe())
+        stage.tap("Go")
+        stage.wait(0.5)
+        #expect(stage.backend.findFirst(kind: .text)?.descriptor.properties.text == "at 50")
+    }
+    #endif
 
     @Test("withAnimation moves, turns, scales, fades, colors and resizes, and other changes jump")
     func withAnimationMovesEverything() {

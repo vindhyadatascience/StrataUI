@@ -403,3 +403,43 @@ func expandModelActorMacro(role: String, attribute: String, declaration: String,
         """,
     ]
 }
+
+// MARK: - @Animatable
+
+func expandAnimatableMacro(declaration: String, extendedType: String) -> String {
+    guard let type = parseType(declaration), !type.members.contains(where: { $0.name == "animatableData" }) else {
+        return "extension \(extendedType): Animatable {}"
+    }
+    // Attributes are property wrappers, such as `@State`, or `@AnimatableIgnored`.
+    let properties = type.members.filter { $0.isPersisted && $0.attributes.isEmpty }
+    guard !properties.isEmpty else { return "extension \(extendedType): Animatable {}" }
+    var types: [String] = []
+    for property in properties {
+        if let written = property.type {
+            types.append("\(written.trimmingCharacters(in: .whitespacesAndNewlines)).AnimatableData")
+        } else if let value = property.initialValue.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }), value.contains("."), Double(value) != nil {
+            types.append("Double.AnimatableData")
+        } else {
+            return "#error(\"@Animatable needs the type of '\(property.name)'. Write it, or mark the property @AnimatableIgnored.\")"
+        }
+    }
+    let names = properties.map(\.name)
+    // x, y and z are AnimatablePair(x, AnimatablePair(y, z)).
+    let last = names.count - 1
+    let pairType = types.dropLast().reversed().reduce(types[last]) { "AnimatablePair<\($1), \($0)>" }
+    let pair = names.dropLast().reversed().reduce("\(names[last]).animatableData") { "AnimatablePair(\($1).animatableData, \($0))" }
+    let setters = names.enumerated().map { index, name in
+        let path = String(repeating: ".second", count: index) + (index < last ? ".first" : "")
+        return "            \(name).animatableData = newValue\(path)"
+    }
+    return """
+    extension \(extendedType): Animatable {
+        \(type.access)var animatableData: \(pairType) {
+            get { \(pair) }
+            set {
+    \(setters.joined(separator: "\n"))
+            }
+        }
+    }
+    """
+}

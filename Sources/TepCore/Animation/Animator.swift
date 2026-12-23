@@ -11,6 +11,10 @@ struct WidgetMotion {
         let from: WidgetProperties
         let animation: Animation
         let start: Double
+        /// How fast it moved already, in parts of the way a second.
+        var speed = 0.0
+
+        func progress(at time: Double) -> Double? { animation.progress(at: time - start, speed: speed) }
     }
     var tracks: [Track]
     /// What the host shows.
@@ -20,19 +24,43 @@ struct WidgetMotion {
 /// The same for `animatableData`.
 final class DataMotion<Value: VectorArithmetic> {
     var target: Value
-    var running: (from: Value, animation: Animation, start: Double)?
+    private var running: (from: Value, animation: Animation, start: Double, speed: Value)?
 
     init(_ target: Value) { self.target = target }
 
     /// Nil when it is where it should be.
     func value(at time: Double) -> Value? {
-        guard let running, let progress = running.animation.progress(at: time - running.start) else {
-            running = nil
-            return nil
+        guard let running else { return nil }
+        let way = target - running.from
+        let progress = running.animation.progress(at: time - running.start)
+        let push = running.speed == .zero ? nil : running.animation.push(at: time - running.start)
+        if progress == nil {
+            let left = (push?.bound ?? 0) * running.speed.magnitudeSquared.squareRoot()
+            if left <= 0.001 * way.magnitudeSquared.squareRoot() || (push?.bound ?? 0) < 1e-5 {
+                self.running = nil
+                return nil
+            }
         }
-        var change = target - running.from
-        change.scale(by: progress)
-        return running.from + change
+        var result = way
+        result.scale(by: progress ?? 1)
+        result = running.from + result
+        if let push {
+            var moved = running.speed
+            moved.scale(by: push.value)
+            result += moved
+        }
+        return result
+    }
+
+    func change(to target: Value, with animation: Animation?, at time: Double) {
+        let from = value(at: time) ?? self.target
+        var speed = Value.zero
+        if running != nil, let next = value(at: time + 1e-4) {
+            speed = next - from
+            speed.scale(by: 1e4)
+        }
+        self.target = target
+        running = animation.map { (from, $0, time, speed) }
     }
 }
 
@@ -90,10 +118,17 @@ final class Animator {
         let before = node.motion?.shown ?? old.properties
         var tracks = node.motion?.tracks ?? []
         for field in AnimatedField.all(for: new.kind) where !field.isSame(old.properties.values, new.properties.values) {
+            let interrupted = tracks.first { $0.field === field }
             tracks.removeAll { $0.field === field }
             var probe = new.properties.values
             if let animation, field.blend(before.values, new.properties.values, 0, &probe) {
-                tracks.append(.init(field: field, from: before, animation: animation, start: time))
+                var track = WidgetMotion.Track(field: field, from: before, animation: animation, start: time)
+                if let interrupted, let read = field.read, let from = read(before.values), let to = read(new.properties.values), to != from,
+                   let oldFrom = read(interrupted.from.values), let oldTo = read(old.properties.values) {
+                    let speed = interrupted.animation.speed(at: time - interrupted.start, speed: interrupted.speed)
+                    track.speed = speed * (oldTo - oldFrom) / (to - from)
+                }
+                tracks.append(track)
             }
         }
         guard !tracks.isEmpty else {
@@ -116,7 +151,7 @@ final class Animator {
         guard var motion = node.motion else { return target }
         var values = target.properties.values
         motion.tracks.removeAll { track in
-            guard let progress = track.animation.progress(at: time - track.start) else { return true }
+            guard let progress = track.progress(at: time) else { return true }
             _ = track.field.blend(track.from.values, target.properties.values, progress, &values)
             return false
         }
@@ -184,10 +219,8 @@ final class Animator {
             return view
         }
         if motion.target != target {
-            let from = motion.value(at: time) ?? motion.target
-            motion.target = target
             let transaction = reconciler.transaction
-            motion.running = transaction.disablesAnimations ? nil : transaction.animation.map { (from, $0, time) }
+            motion.change(to: target, with: transaction.disablesAnimations ? nil : transaction.animation, at: time)
         }
         guard let value = motion.value(at: time) else { return view }
         requestFrame(for: node)

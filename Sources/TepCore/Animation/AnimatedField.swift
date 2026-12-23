@@ -9,11 +9,15 @@ final class AnimatedField {
     let isSame: (Values, Values) -> Bool
     /// Puts what is `progress` of the way from one to the other into the last. False if there is nothing in between.
     let blend: (Values, Values, Double, inout Values) -> Bool
+    /// The value, if it is a number.
+    let read: ((Values) -> Double?)?
 
     init(
+        read: ((Values) -> Double?)? = nil,
         isSame: @escaping (Values, Values) -> Bool,
         blend: @escaping (Values, Values, Double, inout Values) -> Bool
     ) {
+        self.read = read
         self.isSame = isSame
         self.blend = blend
     }
@@ -44,7 +48,9 @@ final class AnimatedField {
     private static func number(
         _ path: WritableKeyPath<Values, Double?>, _ missing: Double?, _ range: ClosedRange<Double> = -Double.infinity...(.infinity)
     ) -> AnimatedField {
-        AnimatedField(isSame: { ($0[keyPath: path] ?? missing) == ($1[keyPath: path] ?? missing) }) { from, to, progress, result in
+        AnimatedField(
+            read: { $0[keyPath: path] ?? missing }, isSame: { ($0[keyPath: path] ?? missing) == ($1[keyPath: path] ?? missing) }
+        ) { from, to, progress, result in
             guard let a = from[keyPath: path] ?? missing, let b = to[keyPath: path] ?? missing else { return false }
             result[keyPath: path] = min(max(a + (b - a) * progress, range.lowerBound), range.upperBound)
             return true
@@ -52,7 +58,9 @@ final class AnimatedField {
     }
 
     private static func length(_ path: WritableKeyPath<FrameConstraints, Double?>) -> AnimatedField {
-        AnimatedField(isSame: { $0.frame?[keyPath: path] == $1.frame?[keyPath: path] }) { from, to, progress, result in
+        AnimatedField(
+            read: { $0.frame?[keyPath: path] }, isSame: { $0.frame?[keyPath: path] == $1.frame?[keyPath: path] }
+        ) { from, to, progress, result in
             guard let a = from.frame?[keyPath: path], let b = to.frame?[keyPath: path], a.isFinite, b.isFinite else { return false }
             result.frame?[keyPath: path] = max(a + (b - a) * progress, 0)
             return true

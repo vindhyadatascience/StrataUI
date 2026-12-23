@@ -120,6 +120,50 @@ extension Animation {
     /// springs go beyond. Nil once it is over.
     func progress(at time: Double) -> Double? { progress(at: time, steps: steps[...]) }
 
+    /// The same for a spring that took over something moving: `speed` is how fast it went, in changes a second.
+    func progress(at time: Double, speed: Double) -> Double? {
+        let rest = progress(at: time)
+        guard speed != 0, let push = push(at: time, steps: steps[...]) else { return rest }
+        if rest == nil, abs(speed) * push.bound < 0.001 { return nil }
+        return (rest ?? 1) + speed * push.value
+    }
+
+    func speed(at time: Double, speed: Double) -> Double {
+        let step = 1e-4
+        guard let now = progress(at: time, speed: speed), let next = progress(at: time + step, speed: speed) else { return 0 }
+        return (next - now) / step
+    }
+
+    /// Where a spring at rest is, `time` after it got a speed of 1, and how far it still goes at
+    /// most. Nil for what isn't a spring: that starts anew.
+    func push(at time: Double) -> (value: Double, bound: Double)? { push(at: time, steps: steps[...]) }
+
+    private func push(at time: Double, steps: ArraySlice<Step>) -> (value: Double, bound: Double)? {
+        guard case .spring(let response, let damping) = curve, response > 0 else { return nil }
+        guard let step = steps.last else {
+            let time = max(time, 0), frequency = 2 * .pi / response
+            let decay = max(damping, 0) * frequency
+            if damping < 0.9999 {
+                let swing = frequency * (1 - max(damping, 0) * max(damping, 0)).squareRoot()
+                return (exp(-decay * time) * sin(swing * time) / swing, exp(-decay * time) / swing)
+            }
+            if damping < 1.0001 {
+                let value = time * exp(-frequency * time)
+                return (value, time * frequency < 1 ? 1 / frequency : value)
+            }
+            let root = frequency * (damping * damping - 1).squareRoot()
+            let slow = exp((-decay + root) * time), fast = exp((-decay - root) * time)
+            return ((slow - fast) / (2 * root), slow / (2 * root))
+        }
+        switch step {
+        case .delay(let delay): return time < delay ? (0, .infinity) : push(at: time - delay, steps: steps.dropLast())
+        case .speed(let speed):
+            guard speed > 0 else { return nil }
+            return push(at: time * speed, steps: steps.dropLast()).map { ($0.value / speed, $0.bound / speed) }
+        case .repeats: return nil
+        }
+    }
+
     /// Until nothing moves any more.
     var duration: Double { duration(settled: true, steps: steps[...]) }
 
