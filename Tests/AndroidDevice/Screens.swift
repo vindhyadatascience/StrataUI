@@ -15,6 +15,11 @@ struct Screens: View {
         case "covers": CoversScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
+        case "menus": AppSceneView(GardenApp())
+        case "paths": PathsScreen()
+        case "tree": TreeScreen()
+        case "services": ServicesScreen()
+        case "effects": EffectsScreen()
         case "drawing": DrawingScreen()
         case "layout": LayoutScreen()
         case "motion": MotionScreen()
@@ -179,6 +184,189 @@ private struct ColumnsScreen: View {
                 NavigationLink("More", destination: Text("more about it"))
             }
         }
+    }
+}
+
+/// The scenes of an app besides its main window, and the commands of its menus.
+private struct GardenApp: App {
+    var body: some Scene {
+        WindowGroup { GardenView() }
+            .commands {
+                SidebarCommands()
+                CommandMenu("Garden") { Button("Water") { Garden.shared.log += " watered" } }
+                CommandGroup(after: .newItem) { Button("Plant") { Garden.shared.log += " planted" } }
+            }
+        Window("Almanac", id: "almanac") { Text("moon phases") }
+        Settings { Text("watering times") }
+    }
+}
+
+@Observable private final class Garden {
+    @MainActor static let shared = Garden()
+    var log = ""
+}
+
+private struct GardenView: View {
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        NavigationView {
+            VStack {
+                Text(verbatim: "garden\(Garden.shared.log)")
+                Button("Open almanac") { openWindow(id: "almanac") }
+                Button("Open settings") { openSettings() }
+                NavigationLink("Beds", destination: Text("four beds"))
+            }
+            Text("the second column")
+        }
+    }
+}
+
+private struct PathsScreen: View {
+    @State private var path = NavigationPath()
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            VStack {
+                Text(verbatim: "depth \(path.count)")
+                Button("Go deep") { path.append(1); path.append("two") }
+                NavigationLink("By value", value: 3)
+            }
+            .navigationDestination(for: Int.self) { Text(verbatim: "number \($0)") }
+            .navigationDestination(for: String.self) { word in
+                VStack {
+                    Text(verbatim: "word \(word)")
+                    Button("To the root") { path = NavigationPath() }
+                }
+            }
+        }
+    }
+}
+
+private struct Branch: Identifiable {
+    let id: String
+    var children: [Branch]?
+}
+
+private struct Shout: ViewModifier {
+    @State private var times = 0
+    func body(content: Content) -> some View {
+        HStack {
+            content
+            Button(times == 0 ? "Shout" : "shouted \(times)") { times += 1 }
+        }
+    }
+}
+
+private struct WideButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.frame(width: 200, height: 60).background(Color(red: 1, green: 0, blue: 0))
+    }
+}
+
+private struct TreeScreen: View {
+    @State private var refreshed = 0
+    @State private var pressed = 0
+
+    var body: some View {
+        List {
+            Text(verbatim: "refreshed \(refreshed) pressed \(pressed)")
+            OutlineGroup([Branch(id: "root", children: [Branch(id: "leaf")])], children: \.children) { Text(verbatim: $0.id) }
+            Group {
+                Text("in a group")
+                Text("also in it")
+            }
+            .foregroundStyle(.red)
+            Text("quiet").modifier(Shout())
+            Button { pressed += 1 } label: { Text("wide") }.buttonStyle(WideButton()).accessibilityLabel("wide button")
+        }
+        .refreshable { refreshed += 1 }
+    }
+}
+
+private struct NoteKey: FocusedValueKey { typealias Value = String }
+private struct NoteBindingKey: FocusedValueKey { typealias Value = Binding<String> }
+
+private extension FocusedValues {
+    var note: String? {
+        get { self[NoteKey.self] }
+        set { self[NoteKey.self] = newValue }
+    }
+    var noteBinding: Binding<String>? {
+        get { self[NoteBindingKey.self] }
+        set { self[NoteBindingKey.self] = newValue }
+    }
+}
+
+private struct FocusReader: View {
+    @FocusedValue(\.note) private var note
+    @FocusedBinding(\.noteBinding) private var text
+    var body: some View {
+        Text(verbatim: "focused \(note ?? "nothing")")
+        Button("Change focused") { text = "changed" }
+    }
+}
+
+private struct ServicesScreen: View {
+    @State private var note = "draft"
+    @State private var keys = ""
+    @FocusState private var hasKeys: Bool
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "keys\(keys)")
+            FocusReader()
+            Text(verbatim: "note \(note)")
+            TextField("Note", text: $note).textFieldStyle(.plain)
+                .focusedValue(\.note, "the note").focusedValue(\.noteBinding, $note)
+            Text("Press keys here").focusable().focused($hasKeys)
+                .onKeyPress(.downArrow) { keys += " down"; return .handled }
+            Button("Take keys") { hasKeys = true }
+            ShareLink("Send it", item: "words to share")
+            Button("Explained") {}.help("what it is for")
+        }
+    }
+}
+
+private struct EffectsScreen: View {
+    @State private var shows = false
+    @State private var moved = false
+    @State private var page = 0
+    @Namespace private var space
+    private let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(verbatim: "page \(page)")
+            Button("Show") { withAnimation(.linear(duration: 3)) { shows = true } }
+            Button("Match") { withAnimation(.linear(duration: 3)) { moved = true } }
+            Color.white.frame(width: 300, height: 30).overlay(alignment: .leading) {
+                if shows { red.frame(width: 300, height: 30).transition(.move(edge: .leading)) }
+            }
+            .clipped().accessibilityLabel("arrives")
+            Color.white.frame(width: 300, height: 30).overlay(alignment: moved ? .trailing : .leading) {
+                if moved {
+                    blue.matchedGeometryEffect(id: "box", in: space).frame(width: 30, height: 30)
+                } else {
+                    blue.matchedGeometryEffect(id: "box", in: space).frame(width: 30, height: 30)
+                }
+            }
+            .accessibilityLabel("matched")
+            Color.white.frame(width: 300, height: 30).overlay(alignment: .leading) {
+                red.frame(width: 30, height: 30).visualEffect { content, proxy in content.offset(x: proxy.size.width * 4) }
+            }
+            .accessibilityLabel("effect")
+            ProgressView().progressViewStyle(.circular).accessibilityLabel("circular")
+            ProgressView(value: 0.5).progressViewStyle(.linear).accessibilityLabel("linear")
+            TabView(selection: $page) {
+                Text("first page").tag(0)
+                Text("second page").tag(1)
+            }
+            .tabViewStyle(.page).frame(height: 160)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { Color.white.ignoresSafeArea().accessibilityElement().accessibilityLabel("everywhere") }
     }
 }
 

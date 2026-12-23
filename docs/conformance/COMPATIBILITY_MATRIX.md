@@ -14,10 +14,10 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
-| Shared logic | 117 | 6 | 42 |
+| Shared logic | 118 | 6 | 41 |
 | Linux | 90 | 47 | 28 |
 | Windows | 91 | 32 | 42 |
-| Android | 115 | 13 | 37 |
+| Android | 142 | 13 | 10 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -31,6 +31,8 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `DocumentGroup` | Windows | can't open or save, for lack of file dialogs (strata-33m) |
 | `ScenePhase` | Windows | always .active (strata-czz) |
 | `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
+| `@FocusedValue` | all | a value is there even when its view has no focus (strata-y3n) |
+| `@FocusedBinding` | all | a value is there even when its view has no focus (strata-y3n) |
 | `ZStack` | all | a view put before the others replaces the native views behind it (state is kept) |
 | `List` | Linux | End and Page Down can't reach rows that aren't built yet |
 | `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
@@ -39,8 +41,15 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `Menu` | Windows | .buttonStyle(.borderedProminent) changes nothing for menus |
 | `.fileImporter / .fileExporter` | Windows | always fails, for lack of file dialogs (strata-33m) |
 | `.fileImporter / .fileExporter` | Android | can't choose a folder (strata-05p) |
+| `ShareLink` | Linux | does nothing (strata-as2) |
+| `ShareLink` | Windows | does nothing (strata-as2) |
 | `Text` | Windows | .minimumScaleFactor changes nothing (strata-roi.9) |
 | `Image` | Linux | images over 256 points shrink when they don't fit |
+| `.transition / AnyTransition` | Linux | only fades (strata-8st) |
+| `.transition / AnyTransition` | Windows | moves and offsets only fade (strata-8st) |
+| `.transition / AnyTransition` | Android | views that go away do so at once (strata-8st) |
+| `.visualEffect / .scrollTransition` | all | .scrollTransition does nothing (strata-auz) |
+| `ImageRenderer` | all | the image is blank (strata-q94) |
 | `.clipShape / .cornerRadius` | all | an app's own shape doesn't clip (strata-4tg) |
 | `.clipShape / .cornerRadius` | Linux | Circle() clips to a pill unless the view is square (strata-4tg) |
 | `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-4tg) |
@@ -81,13 +90,13 @@ Files that import something TepUI has no replacement for are left out, and count
 | --- | --- | --- | --- | --- |
 | `App` | ✅ works | ✅ works | untested | ✅ works |
 | `WindowGroup` | ✅ works | ✅ works | untested | ✅ works |
-| `Settings` | ✅ works | ✅ works | untested | untested |
+| `Settings` | ✅ works | ✅ works | untested | ✅ works |
 | `DocumentGroup` | ✅ works | ✅ works | 🟡 shown (gap) | untested (gap) |
-| `Window` | ✅ works | 🟡 shown | 🟡 shown | untested |
+| `Window` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `MenuBarExtra` | 🟡 shown | untested | untested | untested |
-| `Commands` | ✅ works | ✅ works | ✅ works | untested |
-| `CommandMenu` | ✅ works | ✅ works | ✅ works | untested |
-| `CommandGroup` | ✅ works | untested | ✅ works | untested |
+| `Commands` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `CommandMenu` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `CommandGroup` | ✅ works | untested | ✅ works | ✅ works |
 | `SidebarCommands` | ✅ works | ✅ works | untested | untested |
 | `ScenePhase` | ✅ works | 🟡 shown | untested (gap) | ✅ works |
 | `#Preview` | ✅ works | untested | untested | untested |
@@ -101,14 +110,14 @@ Files that import something TepUI has no replacement for are left out, and count
 | `@Environment` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@Observable / @Bindable` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@StateObject` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `@ObservedObject` | ✅ works | ✅ works | ✅ works | untested |
+| `@ObservedObject` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@EnvironmentObject` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@AppStorage` | ✅ works | untested | 🟡 shown | ✅ works |
 | `@SceneStorage` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `@FocusState` | ✅ works | ✅ works | untested | ✅ works |
-| `@FocusedValue` | ✅ works | 🟡 shown | 🟡 shown | untested |
-| `@FocusedBinding` | ✅ works | 🟡 shown | 🟡 shown | untested |
-| `@Namespace` | untested | 🟡 shown | 🟡 shown | untested |
+| `@FocusedValue` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
+| `@FocusedBinding` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
+| `@Namespace` | untested | 🟡 shown | 🟡 shown | ✅ works |
 | `PreferenceKey` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.task` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onAppear` | ✅ works | ✅ works | ✅ works | ✅ works |
@@ -143,7 +152,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.aspectRatio` | ✅ works | untested | ✅ works | ✅ works |
 | `.fixedSize` | untested | untested | untested | ✅ works |
 | `.layoutPriority` | 🟡 shown | 🟡 shown | 🟡 shown | 🟡 shown |
-| `.ignoresSafeArea` | 🟡 shown | untested | untested | untested |
+| `.ignoresSafeArea` | 🟡 shown | untested | untested | ✅ works |
 | `.containerRelativeFrame` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 
 ### Structural Containers
@@ -156,14 +165,14 @@ Files that import something TepUI has no replacement for are left out, and count
 | `ScrollViewReader` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Form` | untested (gap) | 🟡 shown (gap) | ✅ works (gap) | ✅ works (gap) |
 | `Section` | ✅ works | 🟡 shown | ✅ works | ✅ works |
-| `Group` | ✅ works | untested | untested | untested |
+| `Group` | ✅ works | untested | untested | ✅ works |
 | `GroupBox` | untested | 🟡 shown | ✅ works | 🟡 shown |
 | `DisclosureGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `OutlineGroup` | ✅ works | untested | untested | untested |
+| `OutlineGroup` | ✅ works | untested | untested | ✅ works |
 | `Table` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ContentUnavailableView` | untested | ✅ works | ✅ works | 🟡 shown |
 | `HSplitView / VSplitView` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
-| `EditButton / .onDelete / .onMove` | untested | ✅ works | untested | untested |
+| `EditButton / .onDelete / .onMove` | untested | ✅ works | untested | ✅ works |
 
 ### Navigation & Chrome
 
@@ -171,10 +180,10 @@ Files that import something TepUI has no replacement for are left out, and count
 | --- | --- | --- | --- | --- |
 | `NavigationStack` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NavigationSplitView` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `NavigationView` | ✅ works | ✅ works | untested | untested |
+| `NavigationView` | ✅ works | ✅ works | untested | ✅ works |
 | `NavigationLink` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `NavigationPath` | ✅ works | untested | untested | untested |
-| `.navigationDestination` | ✅ works | untested | ✅ works | untested |
+| `NavigationPath` | ✅ works | untested | untested | ✅ works |
+| `.navigationDestination` | ✅ works | untested | ✅ works | ✅ works |
 | `.navigationTitle` | untested | ✅ works | ✅ works | ✅ works |
 | `TabView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Tab / TabSection` | ✅ works (gap) | untested (gap) | untested (gap) | untested (gap) |
@@ -182,7 +191,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `ToolbarItem` | untested | ✅ works | ✅ works | ✅ works |
 | `.searchable` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.inspector` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.refreshable` | ✅ works | untested | untested | untested |
+| `.refreshable` | ✅ works | untested | untested | ✅ works |
 | `.swipeActions` | ✅ works | untested | untested | 🟡 shown |
 | `.badge` | untested | ✅ works | ✅ works | 🟡 shown |
 
@@ -198,7 +207,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.contextMenu` | ✅ works | ✅ works | untested | ✅ works |
 | `Menu` | ✅ works | 🟡 shown | 🟡 shown (gap) | ✅ works |
 | `.fileImporter / .fileExporter` | ✅ works | ✅ works | untested (gap) | ✅ works (gap) |
-| `ShareLink` | 🟡 shown | untested | untested | untested |
+| `ShareLink` | 🟡 shown | untested (gap) | untested (gap) | ✅ works |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | ✅ works |
 
 ### Controls & Inputs
@@ -218,7 +227,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `Slider` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `Stepper` | ✅ works | 🟡 shown | untested | ✅ works |
 | `ProgressView` | untested | ✅ works | ✅ works | 🟡 shown |
-| `Gauge` | ✅ works | ✅ works | untested | untested |
+| `Gauge` | ✅ works | ✅ works | untested | 🟡 shown |
 | `Link` | ✅ works | ✅ works | 🟡 shown | ✅ works |
 | `MultiDatePicker` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `PasteButton` | ✅ works | untested | untested | ✅ works |
@@ -239,11 +248,11 @@ Files that import something TepUI has no replacement for are left out, and count
 | `Canvas / GraphicsContext / Path` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `TimelineView` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `withAnimation / .animation` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `.transition / AnyTransition` | 🟡 shown | 🟡 shown | 🟡 shown | untested |
+| `.transition / AnyTransition` | 🟡 shown | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
 | `PhaseAnimator / KeyframeAnimator` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
-| `.matchedGeometryEffect` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
-| `.visualEffect / .scrollTransition` | untested | 🟡 shown | 🟡 shown | untested |
-| `ImageRenderer` | ✅ works | untested | untested | untested |
+| `.matchedGeometryEffect` | untested | 🟡 shown | 🟡 shown | ✅ works |
+| `.visualEffect / .scrollTransition` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
+| `ImageRenderer` | ✅ works (gap) | untested (gap) | untested (gap) | untested (gap) |
 
 ### Styling & Modifiers
 
@@ -256,14 +265,14 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.clipShape / .cornerRadius` | ✅ works (gap) | untested (gap) | ✅ works (gap) | ✅ works (gap) |
 | `.border` | 🟡 shown | untested | untested | ✅ works |
 | `.shadow` | untested | 🟡 shown | ✅ works | ✅ works |
-| `.buttonStyle / ButtonStyle` | ✅ works | untested | ✅ works | untested |
+| `.buttonStyle / ButtonStyle` | ✅ works | untested | ✅ works | ✅ works |
 | `.pickerStyle` | untested | ✅ works | ✅ works | ✅ works |
 | `.textFieldStyle` | untested | ✅ works | ✅ works | untested |
 | `.listStyle` | untested | ✅ works | ✅ works | untested |
 | `.toggleStyle / ToggleStyle` | ✅ works | ✅ works | 🟡 shown | ✅ works |
-| `.progressViewStyle / ProgressViewStyle` | untested | ✅ works | ✅ works | untested |
-| `.tabViewStyle` | ✅ works | ✅ works | ✅ works | untested |
-| `ViewModifier` | ✅ works | untested | untested | untested |
+| `.progressViewStyle / ProgressViewStyle` | untested | ✅ works | ✅ works | ✅ works |
+| `.tabViewStyle` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `ViewModifier` | ✅ works | untested | untested | ✅ works |
 | `Material (.ultraThinMaterial, etc.)` | untested | 🟡 shown | ✅ works | 🟡 shown |
 | `.scaleEffect / .rotationEffect / .offset` | ✅ works | 🟡 shown | 🟡 shown | ✅ works |
 | `.blur / .blendMode / .mask` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
@@ -278,10 +287,10 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.onLongPressGesture` | ✅ works | ✅ works | untested | ✅ works |
 | `DragGesture / MagnificationGesture` | ✅ works | ✅ works | untested | ✅ works |
 | `.onHover` | ✅ works | ✅ works | untested | ✅ works |
-| `.onKeyPress / KeyPress` | ✅ works | ✅ works | untested | untested |
+| `.onKeyPress / KeyPress` | ✅ works | ✅ works | untested | ✅ works |
 | `.keyboardShortcut` | untested | ✅ works | ✅ works | ✅ works |
 | `.draggable / .dropDestination` | ✅ works | 🟡 shown | ✅ works | 🟡 shown |
-| `.help (Tooltip)` | untested | 🟡 shown | untested | untested |
+| `.help (Tooltip)` | untested | 🟡 shown | untested | ✅ works |
 | `.disabled` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `.onSubmit` | ✅ works | untested | untested | ✅ works |
 | `@Environment(\.openURL)` | ✅ works | ✅ works | untested | ✅ works |

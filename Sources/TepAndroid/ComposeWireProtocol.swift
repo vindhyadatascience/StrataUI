@@ -498,7 +498,7 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     /// For `scrollIntoView`; absent to scroll as little as it takes.
     public var anchorX: Double?
     public var anchorY: Double?
-    /// For `openURL`, `copyText` and `sceneState`.
+    /// For `openURL`, `copyText`, `shareText` and `sceneState`.
     public var text: String?
     /// For `requestFiles`.
     public var files: WireFileRequest?
@@ -537,16 +537,22 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.anchorX = anchor.map { Double($0.x) }
             self.anchorY = anchor.map { Double($0.y) }
-        case .openURL(let text), .copyText(let text), .sceneState(let text):
+        case .openURL(let text), .copyText(let text), .shareText(let text), .sceneState(let text):
             self.op = switch mutation {
             case .openURL: "openURL"
             case .copyText: "copyText"
+            case .shareText: "shareText"
             default: "sceneState"
             }
             self.handle = nil
             self.widget = nil
             self.children = nil
             self.text = text
+        case .keyHandled:
+            self.op = "keyHandled"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
         case .requestFiles(let request):
             self.op = "requestFiles"
             self.handle = nil

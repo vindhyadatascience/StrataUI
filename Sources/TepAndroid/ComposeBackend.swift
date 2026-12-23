@@ -14,6 +14,9 @@ public enum ComposeMutation: Equatable, Sendable {
     case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
     case openURL(String)
     case copyText(String)
+    case shareText(String)
+    /// The key press that was just sent goes no further.
+    case keyHandled
     case sceneState(String)
     case requestFiles(WireFileRequest)
 }
@@ -185,6 +188,11 @@ public final class ComposeBackend: TepBackend {
         pendingMutations.append(.copyText(text))
     }
 
+    /// Has the host show the system's share sheet.
+    func shareText(_ text: String) {
+        pendingMutations.append(.shareText(text))
+    }
+
     /// What `copyText` was given and the host doesn't have yet.
     var pendingCopy: String? {
         for case .copyText(let text) in pendingMutations.reversed() { return text }
@@ -352,7 +360,9 @@ public final class ComposeBackend: TepBackend {
 
     @discardableResult
     public func dispatchKeyPress(handle: WidgetHandle, event: KeyPressEvent) -> KeyPressResult {
-        keyPressHandlers[handle]?(event) ?? .ignored
+        let result = keyPressHandlers[handle]?(event) ?? .ignored
+        if result == .handled { pendingMutations.append(.keyHandled) }
+        return result
     }
 
     public func dispatchGestureEvent(handle: WidgetHandle, event: GestureEvent) {

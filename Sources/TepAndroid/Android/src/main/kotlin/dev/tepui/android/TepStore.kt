@@ -1,5 +1,6 @@
 package dev.tepui.android
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -147,6 +148,7 @@ data class TepWidgetNode(
     val opacity: Float = 1f,
     val isDisabled: Boolean = false,
     val isFocused: Boolean = false,
+    val tracksFocus: Boolean = false,
     val isSelected: Boolean = false,
     val accessibilityLabel: String? = null,
     val accessibilityHint: String? = null,
@@ -256,6 +258,12 @@ data class TepScrollRequest(val id: Long, val anchorX: Float?, val anchorY: Floa
 class TepStore {
     val nodes = mutableStateMapOf<Long, TepWidgetNode>()
     var rootHandle by mutableStateOf<Long?>(null)
+    /** Whether Swift took the key press that was last sent. */
+    internal var keyWasHandled = false
+
+    /** Where each `matchedGeometryEffect` was last shown, in the window, and by which widget. */
+    internal val matchedPlaces = mutableMapOf<String, Pair<Long, Rect>>()
+
     var lastBatchAnimationName by mutableStateOf<String?>(null)
 
     /** The same, until it is over: the batches after it hold the frames of what TepCore animates. */
@@ -368,7 +376,9 @@ class TepStore {
                 "sceneState" -> sceneState = item.getString("text").ifEmpty { null }
                 "requestFiles" -> send(TepHostCommand.RequestFiles(TepFileRequest(item.getJSONObject("files"))))
 
+                "keyHandled" -> keyWasHandled = true
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text")))
+                "shareText" -> send(TepHostCommand.ShareText(item.getString("text")))
                 "setRoot" -> {
                     rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
                 }
@@ -552,6 +562,7 @@ class TepStore {
             opacity = obj.optDouble("opacity", 1.0).toFloat(),
             isDisabled = obj.optBoolean("isDisabled", false),
             isFocused = obj.optBoolean("isFocused", false),
+            tracksFocus = obj.has("isFocused"),
             isSelected = obj.optBoolean("isSelected", false),
             accessibilityLabel = obj.optStringOrNull("accessibilityLabel"),
             accessibilityHint = obj.optStringOrNull("accessibilityHint"),

@@ -1,5 +1,13 @@
 package dev.tepui.android
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.size
+import kotlin.math.roundToInt
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CancellationException
@@ -297,10 +305,6 @@ fun TepComposeHost(
                 modifier = Modifier
                     .fillMaxSize()
                     .imePadding()
-                    .then(
-                        if (applyRootSafeInsets) Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
-                        else Modifier,
-                    )
                     .onPreviewKeyEvent { keyEvent ->
                         if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         val wireKey = normalizeComposeKeyToWire(keyEvent.key)
@@ -339,7 +343,13 @@ fun TepComposeHost(
                     },
             ) {
                 if (root != null) {
-                    TepRenderNode(handle = root, store = store, bridge = bridge)
+                    // The surface clips, so what ignores the safe area has to be able to leave it in there.
+                    Box(
+                        modifier = if (applyRootSafeInsets) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier,
+                        propagateMinConstraints = true,
+                    ) {
+                        TepRenderNode(handle = root, store = store, bridge = bridge)
+                    }
                 }
             }
         }
@@ -522,6 +532,15 @@ private fun TepRenderNode(
         skipOffset = skipOffset,
         onAccessibilityAction = { action, increments -> bridge.onAccessibilityAction(handle, action, increments) },
     )
+    if (node.ignoresSafeArea && !node.fixedSizeHorizontal && node.kind !in setOf("text", "label", "button", "image")) {
+        baseModifier = Modifier.tepIgnoreSafeArea().then(baseModifier)
+    }
+    node.matchedGeometryID?.takeIf { it.isNotEmpty() }?.let { id ->
+        baseModifier = Modifier.tepMatchedGeometry(id, handle, transitionAnimation, store).then(baseModifier)
+    }
+    if (node.tracksFocus && !node.isDisabled && node.kind in setOf("text", "label", "image", "vStack", "hStack", "zStack", "shape", "color", "group")) {
+        baseModifier = baseModifier.tepFocus(handle, node.isFocused, bridge)
+    }
     baseModifier = baseModifier.tepScrollTarget(node, store)
     // Priorities are among siblings.
     if (node.children.any { store.nodes[it]?.accessibilitySortPriority != null }) {
@@ -2426,18 +2445,45 @@ private fun TepRenderNode(
                 val selectedIdx = node.selectedIndex.coerceIn(0, node.options.lastIndex)
                 val style = node.tabViewStyle ?: "automatic"
                 if (style == "page") {
-                    Column(modifier = baseModifier.fillMaxSize()) {
-                        PrimaryTabRow(selectedTabIndex = selectedIdx) {
+                    // A swipe goes to the next page. Only the page that shows is there to be drawn.
+                    val select by rememberUpdatedState { by: Int ->
+                        val page = selectedIdx + by
+                        if (page in node.options.indices) bridge.onSelectionChanged(handle, page)
+                    }
+                    val direction = LocalLayoutDirection.current
+                    Column(
+                        modifier = baseModifier.fillMaxSize().pointerInput(handle, direction) {
+                            var moved = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { moved = 0f },
+                                onDragEnd = {
+                                    if (kotlin.math.abs(moved) > 48.dp.toPx()) {
+                                        select(if ((moved < 0) == (direction == LayoutDirection.Ltr)) 1 else -1)
+                                    }
+                                },
+                            ) { change, amount ->
+                                change.consume()
+                                moved += amount
+                            }
+                        },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                        }
+                        Row {
                             node.options.forEachIndexed { idx, tabTitle ->
-                                Tab(
-                                    selected = idx == selectedIdx,
-                                    onClick = { bridge.onSelectionChanged(handle, idx) },
-                                    text = { Text(tabTitle) },
+                                Box(
+                                    modifier = Modifier
+                                        .selectable(selected = idx == selectedIdx, role = Role.Tab) { bridge.onSelectionChanged(handle, idx) }
+                                        .semantics { contentDescription = tabTitle.ifEmpty { "Page ${idx + 1}" } }
+                                        .padding(8.dp)
+                                        .size(8.dp)
+                                        .background(
+                                            if (idx == selectedIdx) colorScheme.primary else colorScheme.outlineVariant, CircleShape,
+                                        ),
                                 )
                             }
-                        }
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
                     }
                 } else {
@@ -3717,7 +3763,7 @@ private fun TepGroupNode(
                 onLongClick = { bridge.onLongPress(handle) },
             )
             node.gestureKind == "keyPress" -> modifier
-                .focusable()
+                .then(if (node.tracksFocus) Modifier else Modifier.focusable())
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type == KeyEventType.KeyDown) {
                         val wireKey = mapComposeKeyToWireName(keyEvent.key)
@@ -3727,7 +3773,9 @@ private fun TepGroupNode(
                             if (keyEvent.isCtrlPressed) mods = mods or (1 shl 1)
                             if (keyEvent.isAltPressed) mods = mods or (1 shl 2)
                             if (keyEvent.isMetaPressed) mods = mods or (1 shl 3)
+                            store.keyWasHandled = false
                             bridge.onKeyPress(handle, wireKey, mods)
+                            return@onPreviewKeyEvent store.keyWasHandled
                         }
                     }
                     false
@@ -4087,6 +4135,140 @@ private fun Modifier.tepShadow(shape: Shape, color: Color, radius: Dp, offset: D
     }
 }
 
+/** Where a view comes from: a part of its own size, some dp, and a scale. */
+internal data class TepEntrance(
+    val fromX: Float = 0f, val fromY: Float = 0f, val byX: Float = 0f, val byY: Float = 0f,
+    val scale: Float = 1f, val fades: Boolean = false,
+)
+
+/** Reads the names that AnyTransition has, such as "move(leading)+opacity". */
+internal fun tepEntrance(name: String): TepEntrance {
+    fun split(text: String, separator: Char): List<String> {
+        val parts = mutableListOf(StringBuilder())
+        var depth = 0
+        for (char in text) {
+            if (char == '(') depth += 1 else if (char == ')') depth -= 1
+            if (char == separator && depth == 0) parts += StringBuilder() else parts.last().append(char)
+        }
+        return parts.map { it.toString() }
+    }
+    return split(name, '+').fold(TepEntrance()) { all, part ->
+        val values = split(part.substringAfter('(', "").removeSuffix(")"), ',')
+        fun number(index: Int, default: Float) = values.getOrNull(index)?.toFloatOrNull() ?: default
+        when (part.substringBefore('(')) {
+            "identity" -> all
+            "slide" -> all.copy(fromX = -1f)
+            "move" -> when (values[0]) {
+                "top" -> all.copy(fromY = -1f)
+                "bottom" -> all.copy(fromY = 1f)
+                "trailing" -> all.copy(fromX = 1f)
+                else -> all.copy(fromX = -1f)
+            }
+            "offset" -> all.copy(byX = number(0, 0f), byY = number(1, 0f))
+            "scale" -> all.copy(scale = number(0, 0f))
+            "asymmetric" -> tepEntrance(values[0]).let { own ->
+                TepEntrance(
+                    all.fromX + own.fromX, all.fromY + own.fromY, all.byX + own.byX, all.byY + own.byY,
+                    all.scale * own.scale, all.fades || own.fades,
+                )
+            }
+            else -> all.copy(fades = true)
+        }
+    }
+}
+
+/** Reaches out from the edges of the safe area to those of the window, and keeps its place for its siblings. */
+@Composable
+private fun Modifier.tepIgnoreSafeArea(): Modifier {
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    var reach by remember { mutableStateOf(androidx.compose.ui.unit.IntRect.Zero) }
+    return this
+        .onGloballyPositioned { place ->
+            val root = place.findRootCoordinates().size
+            val at = place.positionInRoot()
+            val left = at.x.roundToInt()
+            val top = at.y.roundToInt()
+            val right = root.width - left - place.size.width
+            val bottom = root.height - top - place.size.height
+            fun toEdge(distance: Int, inset: Int) = if (distance in 1..(inset + 1)) distance else 0
+            reach = androidx.compose.ui.unit.IntRect(
+                toEdge(left, insets.getLeft(density, direction)), toEdge(top, insets.getTop(density)),
+                toEdge(right, insets.getRight(density, direction)), toEdge(bottom, insets.getBottom(density)),
+            )
+        }
+        .layout { measurable, constraints ->
+            val across = reach.left + reach.right
+            val down = reach.top + reach.bottom
+            fun grow(size: Int, by: Int) = if (size == Constraints.Infinity) size else size + by
+            val placeable = measurable.measure(
+                Constraints(
+                    if (constraints.hasFixedWidth) constraints.minWidth + across else constraints.minWidth,
+                    grow(constraints.maxWidth, across),
+                    if (constraints.hasFixedHeight) constraints.minHeight + down else constraints.minHeight,
+                    grow(constraints.maxHeight, down),
+                ),
+            )
+            layout(maxOf(0, placeable.width - across), maxOf(0, placeable.height - down)) {
+                placeable.place(-reach.left, -reach.top)
+            }
+        }
+}
+
+/** Moves and grows a new view from where the one with the same `matchedGeometryEffect` was. */
+@Composable
+private fun Modifier.tepMatchedGeometry(id: String, handle: Long, animation: String?, store: TepStore): Modifier {
+    // Read before the old view goes, which is after the new one is composed.
+    val from = remember(handle, id) { if (animation == null) null else store.matchedPlaces[id]?.takeIf { it.first != handle }?.second }
+    val progress = remember(handle, id) { Animatable(if (from == null) 1f else 0f) }
+    LaunchedEffect(handle, id) {
+        if (progress.value < 1f) progress.animateTo(1f, tween(durationMillis = parseAnimationDurationMs(animation)))
+    }
+    DisposableEffect(handle, id) {
+        onDispose { if (store.matchedPlaces[id]?.first == handle) store.matchedPlaces.remove(id) }
+    }
+    return this
+        .onGloballyPositioned { place ->
+            store.matchedPlaces[id] = handle to Rect(place.positionInWindow(), Size(place.size.width.toFloat(), place.size.height.toFloat()))
+        }
+        .layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            layout(placeable.width, placeable.height) {
+                val own = coordinates?.positionInWindow()
+                placeable.placeWithLayer(0, 0) {
+                    val rest = 1f - progress.value
+                    if (from != null && own != null && rest > 0f && placeable.width > 0 && placeable.height > 0) {
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        translationX = (from.left - own.x) * rest
+                        translationY = (from.top - own.y) * rest
+                        scaleX = 1f + (from.width / placeable.width - 1f) * rest
+                        scaleY = 1f + (from.height / placeable.height - 1f) * rest
+                    }
+                }
+            }
+        }
+}
+
+/** `.focused` on something that isn't a control: it takes the focus when asked, and tells of it. */
+@Composable
+private fun Modifier.tepFocus(handle: Long, isFocused: Boolean, bridge: TepEventBridge): Modifier {
+    val requester = remember(handle) { FocusRequester() }
+    var hasFocus by remember(handle) { mutableStateOf(false) }
+    LaunchedEffect(handle, isFocused) {
+        if (isFocused && !hasFocus) runCatching { requester.requestFocus() }
+    }
+    return this
+        .focusRequester(requester)
+        .onFocusChanged {
+            if (it.isFocused != hasFocus) {
+                hasFocus = it.isFocused
+                bridge.onFocusChanged(handle, hasFocus)
+            }
+        }
+        .focusable()
+}
+
 private fun Modifier.applyTepWidgetModifiers(
     node: TepWidgetNode,
     colorScheme: ColorScheme,
@@ -4191,9 +4373,6 @@ private fun Modifier.applyTepWidgetModifiers(
                 decorated = decorated.border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f), glassShape)
             }
         }
-        if (!matchedGeometryID.isNullOrEmpty()) {
-            decorated = decorated.animateContentSize(animationSpec = tween(durationMillis = 220))
-        }
         if (borderColor != null && borderWidthDp != null && borderWidthDp > 0f) {
             decorated = decorated.border(borderWidthDp.dp, borderColor.resolve(colorScheme), decorationShape)
         }
@@ -4254,24 +4433,13 @@ private fun Modifier.applyTepWidgetModifiers(
             rotationZ = rotationDegrees ?: 0f
             if (anchorX != null && anchorY != null) transformOrigin = TransformOrigin(anchorX, anchorY)
             if (hasActiveTransition) {
-                when (transitionName) {
-                    "scale" -> {
-                        this.scaleX = baseScaleX * transitionProgress
-                        this.scaleY = baseScaleY * transitionProgress
-                        alpha = effectiveOpacity * transitionProgress
-                    }
-                    "slide" -> {
-                        this.scaleX = baseScaleX
-                        this.scaleY = baseScaleY
-                        translationX = -48f * (1f - transitionProgress)
-                        alpha = effectiveOpacity * transitionProgress
-                    }
-                    else -> {
-                        this.scaleX = baseScaleX
-                        this.scaleY = baseScaleY
-                        alpha = effectiveOpacity * transitionProgress
-                    }
-                }
+                val entrance = tepEntrance(transitionName.orEmpty())
+                val rest = 1f - transitionProgress
+                this.scaleX = baseScaleX * (1f - rest * (1f - entrance.scale))
+                this.scaleY = baseScaleY * (1f - rest * (1f - entrance.scale))
+                translationX = (entrance.fromX * size.width + entrance.byX * density) * rest
+                translationY = (entrance.fromY * size.height + entrance.byY * density) * rest
+                alpha = if (entrance.fades) effectiveOpacity * transitionProgress else effectiveOpacity
             } else {
                 this.scaleX = baseScaleX
                 this.scaleY = baseScaleY

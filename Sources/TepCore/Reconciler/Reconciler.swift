@@ -663,6 +663,11 @@ public final class Reconciler {
         backend.setBoolChanged(batching(boolChanged), for: handle)
         backend.setTextChanged(batching(textChanged), for: handle)
         backend.setDoubleChanged(batching(doubleChanged), for: handle)
+        var focusChanged = focusChanged
+        if focusChanged == nil, descriptor.properties.isFocused != nil {
+            // Any view can be `.focused`, not only a text field.
+            focusChanged = sequence(first: node, next: \.parent).lazy.compactMap(\.focusHandler).first
+        }
         backend.setFocusChanged(batching(focusChanged), for: handle)
         backend.setSelectionChanged(batching(selectionChanged), for: handle)
         backend.setHoverChanged(batching(hoverChanged), for: handle)

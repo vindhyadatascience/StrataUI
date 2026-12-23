@@ -2272,6 +2272,23 @@ class TepComposeConformanceTest {
         assertEquals(android.content.Intent.ACTION_VIEW, started.action)
         assertEquals("https://example.com/a", started.dataString)
         assertEquals("x", clipboard.primaryClip!!.getItemAt(0).text)
+        composeRule.runOnIdle {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "shareText", "text": "words" } ] }""")
+        }
+        val chooser = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        assertEquals(android.content.Intent.ACTION_CHOOSER, chooser.action)
+        @Suppress("DEPRECATION")
+        val sent = chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
+        assertEquals("words", sent.getStringExtra(android.content.Intent.EXTRA_TEXT))
+    }
+
+    @Test
+    fun transitionsAreReadFromTheirNames() {
+        assertEquals(TepEntrance(fromX = -1f), tepEntrance("move(leading)"))
+        assertEquals(TepEntrance(fromY = 1f, fades = true), tepEntrance("move(bottom)+opacity"))
+        assertEquals(TepEntrance(scale = 0.5f), tepEntrance("scale(0.5,0.5,0.5)"))
+        assertEquals(TepEntrance(byX = 10f, byY = -4f), tepEntrance("asymmetric(offset(10.0,-4.0),move(top)+opacity)"))
+        assertEquals(TepEntrance(), tepEntrance("identity"))
     }
 
     @Test

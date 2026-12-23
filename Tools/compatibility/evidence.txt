@@ -39,19 +39,23 @@ winui shown scenes: conformance-aux
 shared works The main window's size is its scene's
 gtk shown scenes.descriptors-and-media
 winui shown scenes: conformance-aux
+android works device: openWindow shows a Window
 [MenuBarExtra]
 shared shown OutlineGroup, MultiDatePicker, RenameButton, DocumentGroup
 [Commands]
 shared works CommandGroup placements go to their standard menus
 gtk works commands.invoke
 winui works commands: commands.invoke: Tools
+android works device: a CommandMenu's button acts
 [CommandMenu]
 shared works Menus merge by title
 gtk works commands.menubar
 winui works commands: commands.invoke: Tools
+android works device: a CommandMenu's button acts
 [CommandGroup]
 shared works CommandGroup placements go to their standard menus
 winui works commands: commands.invoke: File
+android works device: a CommandGroup's button acts
 [ScenePhase]
 shared works The phase reaches views
 gtk shown test: The scene phase is that of all windows together
@@ -90,6 +94,7 @@ android works device: @StateObject and @ObservedObject update the views
 shared works @ObservedObject and @EnvironmentObject re-render
 gtk works stateflow.object-receive-scene
 winui works stateflow: Observed: 1 | EnvObj: 1
+android works device: @StateObject and @ObservedObject update the views
 [@EnvironmentObject]
 shared works @ObservedObject and @EnvironmentObject re-render
 gtk works stateflow.object-receive-scene
@@ -116,13 +121,18 @@ android works test: hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD
 shared works @FocusedValue and @FocusedBinding read and mutate
 gtk shown stateflow.initial-objects
 winui shown stateflow: Focused: ActiveDoc | Flag: on
+android works device: @FocusedValue reads what a view offers
+gap all a value is there even when its view has no focus (strata-y3n)
 [@FocusedBinding]
 shared works @FocusedValue and @FocusedBinding read and mutate
 gtk shown stateflow.initial-objects
 winui shown stateflow: Focused: ActiveDoc | Flag: on
+android works device: @FocusedBinding changes the focused view's value
+gap all a value is there even when its view has no focus (strata-y3n)
 [@Namespace]
 gtk shown gestures.namespace-timeline
 winui shown gestures: Hero Badge
+android works device: matchedGeometryEffect moves from the old view
 [PreferenceKey]
 shared works PreferenceKey bubbles upward
 shared works A preference changed by a descendant's own state
@@ -255,6 +265,7 @@ winui shown drawing: Priority High
 android shown test: drawingAndEffectsConformanceLiveRendering
 [.ignoresSafeArea]
 shared shown layoutPriority, ignoresSafeArea
+android works device: ignoresSafeArea reaches the edge of the screen
 [.containerRelativeFrame]
 shared works containerRelativeFrame computes real
 gtk shown drawing.layout-modifiers
@@ -304,6 +315,7 @@ android works test: rowsInASectionAreAsTallAsOtherRows
 gtk shown test: Harmony Wave 2: AdwPreferencesGroup
 [Group]
 shared works Two backgrounds nest
+android works device: a group's views are rows
 [GroupBox]
 gtk shown controls.groupbox
 winui works controls: Grouped metrics
@@ -315,6 +327,8 @@ winui works controls: controls.disclosure: should start collapsed
 android works test: controlsConformanceLiveRenderingAndDisclosure
 [OutlineGroup]
 shared works OutlineGroup, MultiDatePicker, RenameButton
+android works device: an outline starts closed
+android works device: an outline opens
 [Table]
 shared works window:<start> moves the materialized rows
 gtk works table.keyboard
@@ -330,7 +344,7 @@ winui shown containers: Left Split
 android shown test: containersAndSplitConformanceLiveInteraction
 [EditButton / .onDelete / .onMove]
 gtk works test: Live GTK4 drop-in runtime: App.main()
-
+android works device: EditButton and onDelete take a row out
 [NavigationStack]
 shared works NavigationStack(path:) supports value NavigationLink
 gtk works nav.push
@@ -354,9 +368,13 @@ winui works navigation: Message: Hello
 android works device: a link opens a list
 [NavigationPath]
 shared works NavigationStack(path:) supports value NavigationLink
+android works device: appending to a NavigationPath pushes
+android works device: Back takes the last value off the path
+android works device: an empty path goes to the root
 [.navigationDestination]
 shared works NavigationStack(path:) supports value NavigationLink
 winui works split: Inside Drinks
+android works device: a value finds its navigationDestination
 [.navigationTitle]
 gtk works nav.title
 winui works navigation: nav.title: 'Inbox' should sit above
@@ -392,6 +410,7 @@ winui works containers: Inspector Panel
 android works device: an inspector opens
 [.refreshable]
 shared works List(selection: Set), .swipeActions, and .refreshable
+android works device: pulling down refreshes
 [.swipeActions]
 shared works List(selection: Set), .swipeActions, and .refreshable
 android shown test: harmonyWave4CanvasChartsColorDialogDateTimeSecureFieldStepperAndSwipeActions
@@ -447,6 +466,9 @@ android works test: filesAreOpenedSavedAndWrittenBack
 gap android can't choose a folder (strata-05p)
 [ShareLink]
 shared shown PasteButton, TepClipboard, Gauge, ShareLink
+android works device: ShareLink opens the share sheet
+gap gtk does nothing (strata-as2)
+gap winui does nothing (strata-as2)
 [@Environment(\.dismiss)]
 shared works Sheet presentation mounts modal content and wires
 gtk works present.sheet.dismiss
@@ -513,6 +535,7 @@ android shown device: progress and gauges are shown
 [Gauge]
 shared works PasteButton, TepClipboard, Gauge
 gtk works test: Live GTK4 deep controls: GtkDropDown
+android shown device: progress and gauges are shown
 [Link]
 shared works A link goes through the environment's openURL
 gtk works test: GTK4: a link goes through
@@ -603,6 +626,11 @@ winui works motion: motion.with-animation: the footer should slide
 shared shown Node payload carries .animation, .transition
 gtk shown motion.transition
 winui shown motion: motion.transition: toggling again
+android works device: a transition moves the view in
+android works device: a transition ends in place
+gap gtk only fades (strata-8st)
+gap winui moves and offsets only fade (strata-8st)
+gap android views that go away do so at once (strata-8st)
 [PhaseAnimator / KeyframeAnimator]
 shared works Keyframe tracks move on their own times
 android works device: keyframes move
@@ -614,12 +642,16 @@ android shown test: scenesAndMediaConformanceLiveRendering
 gtk shown gestures.namespace-timeline
 winui shown gestures: Hero Badge
 android shown test: gesturesAndLifecycleConformanceLiveInteraction
+android works device: matchedGeometryEffect moves from the old view
 [.visualEffect / .scrollTransition]
 gtk shown scenes.descriptors-and-media
 winui shown scenes: Visual Effect
+android works device: visualEffect moves by the view's own size
+shared works visualEffect gets the size and place
+gap all .scrollTransition does nothing (strata-auz)
 [ImageRenderer]
 shared works BlendMode modifier and ImageRenderer
-
+gap all the image is blank (strata-q94)
 [.font / Font]
 shared works Text styles on a container reach its children
 gtk shown test: GTK4StyleRenderer emits scoped CSS
@@ -657,6 +689,8 @@ android works device: a shadow is outside of its view, where it was moved to
 [.buttonStyle / ButtonStyle]
 shared works A custom ButtonStyle draws the button
 winui works styles: styles.button-height: a plain button
+android works device: an app's ButtonStyle draws the button
+android works device: a button with a style of the app acts
 [.pickerStyle]
 gtk works styles.picker-inline
 winui works styles: styles.picker-inline: choosing Mint
@@ -675,12 +709,16 @@ android works test: stateFlowAndInputConformanceLiveInteraction
 [.progressViewStyle / ProgressViewStyle]
 gtk works test: GTK4 ProgressView with title allocates
 winui works controls: controls.progress-circular
+android works device: a circular progress view is round
+android works device: a linear progress view is wide
 [.tabViewStyle]
 shared works TabView(selection:) extracts
 gtk works test: Live GTK4 TabView honors .tabViewStyle
 winui works showcase: navView.PaneDisplayMode == expected
+android works device: pages of a TabView can be swiped
 [ViewModifier]
 shared works ViewModifier, Color.opacity, Font.weight
+android works device: a ViewModifier has state
 [Material (.ultraThinMaterial, etc.)]
 gtk shown theme.material
 winui works theme: AcrylicInAppFillColorDefaultBrush
@@ -732,6 +770,8 @@ android works test: continuousHoverSaysWhereThePointerIs
 [.onKeyPress / KeyPress]
 shared works onTapGesture, onLongPressGesture, onHover
 gtk works test: Live GTK4 shortcuts, drag/drop controllers
+android works device: onKeyPress gets a key
+android works device: a key that was handled doesn't move the focus
 [.keyboardShortcut]
 gtk works commands.shortcut
 winui works changes: shortcuts: .defaultAction is Enter
@@ -743,6 +783,7 @@ winui works motion: Dropped: hello,world
 android shown test: hardwareShortcutsFocusGuardTouchTargetsThemeAndDnD
 [.help (Tooltip)]
 gtk shown controls.disabled-help
+android works device: help shows as a tooltip
 [.disabled]
 shared works @Environment propagates custom keys and .disabled()
 gtk shown controls.disabled-help
@@ -781,6 +822,7 @@ android works test: partOfAnAppCanHaveTheOtherDirection
 shared works Window & Settings scenes open as native sheets
 shared works TepPlatformWindowManager delegates openWindow, openSettings
 gtk works menus.settings
+android works device: openSettings shows Settings
 [SidebarCommands]
 shared works SidebarCommands toggles NavigationSplitView live
 gtk works menus.toggle-sidebar
@@ -789,3 +831,5 @@ shared works Previews type-check, and nothing of them runs
 [NavigationView]
 shared works NavigationView shows two views as columns
 gtk works menus.navigation-view
+android works device: a NavigationView shows its first view on a phone
+android works device: a link in a NavigationView pushes
