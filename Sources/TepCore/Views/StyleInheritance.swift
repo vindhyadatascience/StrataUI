@@ -12,6 +12,7 @@ struct _InheritedStyles {
     var submitLabel: SubmitLabel?
     var isTextSelectable: Bool?
     var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
+    var scrollDisabled: Bool?
     var scrollAnchor: UnitPoint?
     var scrollSnap: String?
     var textContentType: String?
@@ -77,6 +78,9 @@ struct _InheritedStyles {
             fill(textContentType, \.textContentType)
         case .scrollView, .list, .form:
             fill(scrollDismissesKeyboard, \.scrollDismissesKeyboard)
+            fill(scrollDisabled, \.scrollDisabled)
+        case .table:
+            fill(scrollDisabled, \.scrollDisabled)
         case .picker:
             fill(pickerStyleName, \.pickerStyleName)
             fill(labelsHidden, \.labelsHidden)
@@ -115,6 +119,7 @@ extension EnvironmentValues {
         if let value = own.submitLabel { inheritedStyles.submitLabel = value }
         if let value = own.isTextSelectable { inheritedStyles.isTextSelectable = value }
         if let value = own.scrollDismissesKeyboard { inheritedStyles.scrollDismissesKeyboard = value }
+        if let value = own.scrollDisabled { inheritedStyles.scrollDisabled = value }
         if let value = own.scrollAnchor { inheritedStyles.scrollAnchor = value }
         if let value = own.scrollSnap { inheritedStyles.scrollSnap = value }
         if let value = own.textContentType { inheritedStyles.textContentType = value }

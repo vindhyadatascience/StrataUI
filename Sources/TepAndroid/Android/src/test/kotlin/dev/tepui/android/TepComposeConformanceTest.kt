@@ -29,6 +29,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -1430,6 +1431,36 @@ class TepComposeConformanceTest {
         composeRule.waitForIdle()
         assertEquals(listOf(2L), bridge.clicks)
     }
+
+    private fun placeAfterSwipe(kind: String, disabled: Boolean): Float {
+        val rows = (10..60).toList()
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "height": 300.0 } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "$kind", "height": 200.0, "accessibilityIdentifier": "area", "scrollDisabled": $disabled } }""",
+            *rows.map { """{ "op": "create", "handle": $it, "widget": { "kind": "text", "text": "row $it" } }""" }.toTypedArray(),
+            """{ "op": "setChildren", "handle": 2, "children": $rows }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithTag("area").performTouchInput { swipe(Offset(20f, 150f), Offset(20f, 100f), 300) }
+        composeRule.waitForIdle()
+        return composeRule.onNodeWithText("row 12", useUnmergedTree = true).getUnclippedBoundsInRoot().top.value
+    }
+
+    @Test
+    fun aSwipeScrolls() = assertTrue(placeAfterSwipe("scrollView", disabled = false) < 30f)
+
+    @Test
+    fun scrollDisabledKeepsAScrollViewStill() = assertTrue(placeAfterSwipe("scrollView", disabled = true) > 30f)
+
+    @Test
+    fun aSwipeScrollsAForm() = assertTrue(placeAfterSwipe("form", disabled = false) < 100f)
+
+    @Test
+    fun scrollDisabledKeepsAFormStill() = assertTrue(placeAfterSwipe("form", disabled = true) > 100f)
+
+    @Test
+    fun scrollDisabledKeepsAListStill() = assertTrue(placeAfterSwipe("list", disabled = true) > 30f)
 
     @Test
     fun emptyRoomOfAStackLetsTouchesThrough() {

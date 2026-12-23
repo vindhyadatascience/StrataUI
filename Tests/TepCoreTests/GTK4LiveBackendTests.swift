@@ -4504,6 +4504,38 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    private struct Lockable: View {
+        @TepCore.State private var isLocked = true
+        var body: some View {
+            VStack {
+                Button("Lock") { isLocked.toggle() }
+                VStack {
+                    ScrollView { Text("a") }
+                    List { Text("b") }
+                }
+                .scrollDisabled(isLocked)
+                ScrollView { Text("c") }.accessibilityIdentifier("free")
+            }
+        }
+    }
+
+    @Test("scrollDisabled stops the wheel in every scroll view below it, until it is taken back")
+    func scrollDisabled() throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Lockable())
+        func scrolls() -> [String: Bool] {
+            Dictionary(uniqueKeysWithValues: backend.liveWidgets.filter { [.scrollView, .list].contains($0.value.kind) }.map {
+                ($0.value.properties.accessibilityIdentifier ?? "\($0.value.kind)", backend.liveWheelScrolls($0.key))
+            })
+        }
+        #expect(scrolls() == ["scrollView": false, "list": false, "free": true])
+        backend.emitNativeClick(for: try #require(backend.liveWidgets.first { $0.value.kind == .button }?.key))
+        reconciler.flushIfNeeded()
+        #expect(scrolls() == ["scrollView": true, "list": true, "free": true])
+    }
+
     @Test("A click on the empty room of a stack goes to what is behind it")
     func emptyRoomLetsClicksThrough() async throws {
         let backend = GTK4AdwaitaBackend()

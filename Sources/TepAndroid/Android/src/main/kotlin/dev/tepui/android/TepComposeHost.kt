@@ -1660,7 +1660,7 @@ internal fun TepRenderNode(
             Box(
                 modifier = baseModifier
                     .fillMaxSize()
-                    .unboundedHeightToContent().verticalScroll(rememberScrollState()),
+                    .unboundedHeightToContent().verticalScroll(rememberScrollState(), enabled = !node.scrollDisabled),
                 contentAlignment = if (isDesktop) Alignment.TopCenter else Alignment.TopStart,
             ) {
                 CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
@@ -2101,7 +2101,7 @@ internal fun TepRenderNode(
                     Row(
                         modifier = Modifier
                             .unboundedWidthToContent()
-                            .horizontalScroll(hScroll, flingBehavior = tepSnapFling(node, hScroll, false, snapTargets, store))
+                            .horizontalScroll(hScroll, enabled = !node.scrollDisabled, flingBehavior = tepSnapFling(node, hScroll, false, snapTargets, store))
                             .onPlaced { snapTargets.content = it }
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
@@ -2123,8 +2123,8 @@ internal fun TepRenderNode(
                 Box(modifier = baseModifier) {
                     Box(
                         modifier = Modifier
-                            .unboundedHeightToContent().verticalScroll(vScroll)
-                            .unboundedWidthToContent().horizontalScroll(hScroll)
+                            .unboundedHeightToContent().verticalScroll(vScroll, enabled = !node.scrollDisabled)
+                            .unboundedWidthToContent().horizontalScroll(hScroll, enabled = !node.scrollDisabled)
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
                         CompositionLocalProvider(LocalTepInVerticalScroll provides true, LocalTepInHorizontalScroll provides true) {
@@ -2150,7 +2150,7 @@ internal fun TepRenderNode(
                     CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
                         Column(
                             modifier = Modifier.fillMaxWidth().unboundedHeightToContent()
-                                .verticalScroll(vScroll, flingBehavior = tepSnapFling(node, vScroll, true, snapTargets, store))
+                                .verticalScroll(vScroll, enabled = !node.scrollDisabled, flingBehavior = tepSnapFling(node, vScroll, true, snapTargets, store))
                                 .onPlaced { snapTargets.content = it },
                         ) {
                             node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
@@ -2188,6 +2188,7 @@ internal fun TepRenderNode(
                 Box(modifier = listMod.fillMaxWidth().then(border)) {
                     LazyColumn(
                         state = listState,
+                        userScrollEnabled = !node.scrollDisabled,
                         modifier = Modifier.fillMaxWidth().unboundedHeightToWindow().onSizeChanged { viewport.value = it },
                         verticalArrangement = Arrangement.spacedBy(
                             node.listSectionSpacing?.dp?.takeIf { hasSections } ?: if (!isInsetCard) 4.dp else if (hasSections) 16.dp else 0.dp,
@@ -3813,6 +3814,7 @@ private fun TepTableNode(
         Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
             LazyColumn(
                 state = listState,
+                userScrollEnabled = !node.scrollDisabled,
                 modifier = Modifier.fillMaxWidth().unboundedHeightToWindow(),
             ) {
                 if (isVirtualized) {

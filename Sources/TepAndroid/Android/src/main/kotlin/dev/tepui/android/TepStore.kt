@@ -98,6 +98,7 @@ data class TepWidgetNode(
     val isTextSelectable: Boolean = false,
     val interactiveDismissDisabled: Boolean = false,
     val scrollDismissesKeyboard: String? = null,
+    val scrollDisabled: Boolean = false,
     val textContentType: String? = null,
     val listRowBackground: TepColor? = null,
     val listRowInsets: TepInsets? = null,
@@ -551,6 +552,7 @@ class TepStore {
             isTextSelectable = obj.optBoolean("isTextSelectable", false),
             interactiveDismissDisabled = obj.optBoolean("interactiveDismissDisabled", false),
             scrollDismissesKeyboard = obj.optStringOrNull("scrollDismissesKeyboard"),
+            scrollDisabled = obj.optBoolean("scrollDisabled", false),
             textContentType = obj.optStringOrNull("textContentType"),
             listRowInsets = obj.optJSONObject("listRowInsets")?.let {
                 TepInsets(

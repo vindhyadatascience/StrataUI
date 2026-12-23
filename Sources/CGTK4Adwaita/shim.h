@@ -6689,6 +6689,55 @@ static inline void tepui_widget_set_layout_position(GtkWidget *w, int x, int y) 
     gtk_widget_set_overflow(w, GTK_OVERFLOW_VISIBLE);
 }
 
+static inline GtkWidget *tepui_find_scrolled_window(GtkWidget *w) {
+    if (!w || GTK_IS_SCROLLED_WINDOW(w)) return w;
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        GtkWidget *found = tepui_find_scrolled_window(child);
+        if (found) return found;
+    }
+    return NULL;
+}
+
+/// Stops or allows the person's scrolling with the wheel, touch and the scrollbars. The app's still works.
+static inline void tepui_set_scroll_disabled(GtkWidget *w, gboolean disabled) {
+    GtkWidget *scroller = tepui_find_scrolled_window(w);
+    if (!scroller || (g_object_get_data(G_OBJECT(scroller), "tepui-scroll-off") != NULL) == disabled) return;
+    g_object_set_data(G_OBJECT(scroller), "tepui-scroll-off", GINT_TO_POINTER(disabled));
+    GListModel *controllers = gtk_widget_observe_controllers(scroller);
+    for (guint i = 0; i < g_list_model_get_n_items(controllers); i++) {
+        GtkEventController *controller = GTK_EVENT_CONTROLLER(g_list_model_get_item(controllers, i));
+        if (GTK_IS_EVENT_CONTROLLER_SCROLL(controller) || GTK_IS_GESTURE(controller)) {
+            // Stored one higher, as the first phase is 0.
+            if (disabled) {
+                g_object_set_data(G_OBJECT(controller), "tepui-phase", GINT_TO_POINTER(gtk_event_controller_get_propagation_phase(controller) + 1));
+                gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_NONE);
+            } else {
+                int phase = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(controller), "tepui-phase"));
+                if (phase > 0) gtk_event_controller_set_propagation_phase(controller, (GtkPropagationPhase)(phase - 1));
+            }
+        }
+        g_object_unref(controller);
+    }
+    g_object_unref(controllers);
+    GtkWidget *bars[] = { gtk_scrolled_window_get_vscrollbar(GTK_SCROLLED_WINDOW(scroller)), gtk_scrolled_window_get_hscrollbar(GTK_SCROLLED_WINDOW(scroller)) };
+    for (int i = 0; i < 2; i++) if (bars[i]) gtk_widget_set_can_target(bars[i], !disabled);
+}
+
+/// Whether the wheel scrolls. For tests.
+static inline gboolean tepui_test_wheel_scrolls(GtkWidget *w) {
+    GtkWidget *scroller = tepui_find_scrolled_window(w);
+    if (!scroller) return FALSE;
+    gboolean scrolls = FALSE;
+    GListModel *controllers = gtk_widget_observe_controllers(scroller);
+    for (guint i = 0; i < g_list_model_get_n_items(controllers); i++) {
+        GtkEventController *controller = GTK_EVENT_CONTROLLER(g_list_model_get_item(controllers, i));
+        if (GTK_IS_EVENT_CONTROLLER_SCROLL(controller) && gtk_event_controller_get_propagation_phase(controller) != GTK_PHASE_NONE) scrolls = TRUE;
+        g_object_unref(controller);
+    }
+    g_object_unref(controllers);
+    return scrolls;
+}
+
 /// Whether a click on the empty room of a stack is for the stack. If nothing is drawn there or
 /// listens, it goes to what is behind.
 static inline gboolean tepui_stack_contains(GtkWidget *w, double x, double y) {

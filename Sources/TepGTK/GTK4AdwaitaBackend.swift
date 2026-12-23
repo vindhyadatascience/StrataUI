@@ -2716,6 +2716,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func liveDialogCanClose(of handle: WidgetHandle) -> Bool { tepui_adw_dialog_can_close(presentedDialogs[handle]) != 0 }
 
+    public func liveWheelScrolls(_ handle: WidgetHandle) -> Bool { tepui_test_wheel_scrolls(nativePointers[handle]) != 0 }
+
     public func liveIsSelectable(_ handle: WidgetHandle) -> Bool { tepui_label_is_selectable(nativePointers[handle]) != 0 }
 
     public func liveRowHidesSeparator(_ handle: WidgetHandle) -> Bool {
@@ -6874,6 +6876,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_widget_set_overflow_hidden(ptr, shouldClipOverflow || props.isClipped == true ? 1 : 0)
         gtk_widget_set_can_target(ptr, props.allowsHitTesting == false ? 0 : 1)
         tepui_stack_set_solid(ptr, props.backgroundColor != nil ? 1 : 0)
+        if [.scrollView, .list, .form, .table].contains(descriptor.kind) { tepui_set_scroll_disabled(ptr, props.scrollDisabled == true ? 1 : 0) }
     }
 
     private func updateWidgetSharedCSS(

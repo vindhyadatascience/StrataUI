@@ -117,6 +117,14 @@ extension View {
         }
     }
 
+    /// Keeps the person from scrolling what is in this view. The app can still scroll it.
+    public func scrollDisabled(_ disabled: Bool) -> ModifierView<Self> {
+        #if os(Windows)
+        if disabled { _hasNoEffectYet() }
+        #endif
+        return ModifierView(content: self) { $0.scrollDisabled = disabled }
+    }
+
     public func onDeleteCommand(perform action: (@MainActor () -> Void)?) -> some View {
         onKeyPress { event in
             guard let action, event.key == .delete || event.key == .deleteForward else { return .ignored }
@@ -154,6 +162,13 @@ public enum MoveCommandDirection: Sendable { case up, down, left, right }
 extension GeometryProxy {
     /// Zero, as the hosts keep a window's content clear of the system's bars.
     public var safeAreaInsets: EdgeInsets { EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0) }
+}
+
+extension EnvironmentValues {
+    public var isScrollEnabled: Bool {
+        get { inheritedStyles.scrollDisabled != true }
+        set { inheritedStyles.scrollDisabled = !newValue }
+    }
 }
 
 // MARK: Text size

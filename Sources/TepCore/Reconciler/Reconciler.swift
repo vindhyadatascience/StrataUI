@@ -1007,6 +1007,7 @@ public struct ModifierContext {
         var customToggleStyle: _CustomToggleStyle?
         public var menuIndicatorHidden: Bool?
         public var scrollIndicatorsHidden: Bool?
+        public var scrollDisabled: Bool?
         var scrollAnchor: UnitPoint??
         var scrollSnap: String??
         var blendMode: String?
@@ -1150,6 +1151,7 @@ public struct ModifierContext {
             if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
             if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
             if let scrollIndicatorsHidden { properties.scrollIndicatorsHidden = scrollIndicatorsHidden }
+            if let scrollDisabled { properties.scrollDisabled = scrollDisabled }
             if let toggleStyleName { properties.toggleStyleName = toggleStyleName }
             if let textFieldStyleName { properties.textFieldStyleName = textFieldStyleName }
             if let pickerStyleName { properties.pickerStyleName = pickerStyleName }
