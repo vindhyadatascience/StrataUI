@@ -22,6 +22,7 @@ struct Screens: View {
         case "effects": EffectsScreen()
         case "styles": StylesScreen()
         case "drawing": DrawingScreen()
+        case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
         case "motion": MotionScreen()
         default: Text(verbatim: "no screen \(name)")
@@ -433,6 +434,24 @@ private struct Triangle: Shape {
         path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
         path.closeSubpath()
         return path
+    }
+}
+
+private struct ScrollingScreen: View {
+    @State private var offset = 0
+    @State private var height = 0
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "scrolled \(offset) of \(height)")
+            ScrollView {
+                LazyVStack(spacing: 0) { ForEach(0..<100) { Text(verbatim: "line \($0)").frame(height: 40) } }
+            }
+            .onScrollGeometryChange(for: CGRect.self, of: { CGRect(origin: $0.contentOffset, size: $0.contentSize) }) { _, new in
+                offset = Int(new.minY)
+                height = Int(new.height)
+            }
+        }
     }
 }
 

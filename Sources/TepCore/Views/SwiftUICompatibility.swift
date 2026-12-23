@@ -2814,15 +2814,6 @@ public extension View {
         }
     }
 
-    func onScrollGeometryChange<T: Equatable>(
-        for type: T.Type,
-        of transform: @escaping (ScrollGeometry) -> T,
-        action: @escaping @MainActor (_ oldValue: T, _ newValue: T) -> Void
-    ) -> Self {
-        _ = (type, transform, action)
-        _hasNoEffectYet()
-        return self
-    }
 
     func accessibilityChartDescriptor<R: AXChartDescriptorRepresentable>(_ representable: R) -> Self {
         _ = representable

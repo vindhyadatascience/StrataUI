@@ -182,6 +182,21 @@ public struct ScrollView<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if !environment.scrollGeometrySinks.isEmpty {
+            var childEnvironment = environment
+            childEnvironment.scrollGeometrySinks = []
+            let id = node.identity.appending(.slot(1))
+            let tracked = reconciler.reconcile(
+                view: _TrackedScrollView(scrollView: self, sinks: environment.scrollGeometrySinks),
+                existing: node.childrenByIdentity[id],
+                identity: id,
+                environment: childEnvironment,
+                modifiers: modifiers,
+                parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [tracked])
+            return
+        }
         var props = WidgetProperties()
         props.scrollAxes = axes
         if !showsIndicators { props.scrollIndicatorsHidden = true }

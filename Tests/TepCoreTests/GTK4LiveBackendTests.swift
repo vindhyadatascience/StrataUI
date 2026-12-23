@@ -4536,6 +4536,42 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("onScrollGeometryChange follows a scroll view", arguments: [false, true])
+    func scrollGeometry(isLazy: Bool) async throws {
+        final class Seen { var last: ScrollGeometry?; var count = 0 }
+        let seen = Seen()
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ScrollView {
+            if isLazy {
+                LazyVStack(spacing: 0) { ForEach(0..<100, id: \.self) { _ in Color.red.frame(height: 20) } }
+            } else {
+                VStack(spacing: 0) { ForEach(0..<100, id: \.self) { _ in Color.red.frame(height: 20) } }
+            }
+        }
+        .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, new in seen.last = new; seen.count += 1 })
+        @MainActor func settle() async {
+            for _ in 0..<12 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            await settle()
+            #expect(seen.last?.contentOffset == .zero && seen.last?.containerSize == CGSize(width: 300, height: 200), "\(seen.last as Any)")
+            #expect(abs((seen.last?.contentSize.height ?? 0) - 2000) < (isLazy ? 400 : 1))
+            let scroller = backend.liveWidgets.first { $0.value.kind == .scrollView }!.key
+            backend.scrollLive(scroller, to: 150)
+            await settle()
+            #expect(seen.last?.contentOffset.y == 150 && seen.last?.visibleRect.minY == 150, "\(seen.last as Any)")
+            let count = seen.count
+            await settle()
+            #expect(seen.count == count, "nothing moved")
+        }
+    }
+
     @Test("A style of the app shows a pressed button")
     func pressedButton() async throws {
         struct Pressing: ButtonStyle {

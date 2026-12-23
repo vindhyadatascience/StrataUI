@@ -518,6 +518,11 @@ def screens():
     tap("Inspect")
     expect("an inspector opens", "in the inspector")
 
+    show("scrolling", "scrolled 0 of [1-9][0-9]*")
+    expect("a scroll view starts at its top", "line 0")
+    shell("input swipe 500 1500 500 700 600")
+    expect("onScrollGeometryChange follows the finger", "scrolled [1-9][0-9]+ of [1-9][0-9]*")
+
     show("drawing", "tenths .*")
     time.sleep(1)
     picture = Picture()
