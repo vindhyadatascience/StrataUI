@@ -400,7 +400,11 @@ public final class Reconciler {
         defer { Self.bindingReader = outer }
         let nodeID = node.nodeID
         let queue = observationQueue
-        return ObservationBridge.track(read, onChange: { [weak self] in
+        let locale = node.environment.locale == Localization.locale ? nil : node.environment.locale
+        let localized = { @MainActor in
+            locale == Localization.viewLocale ? read() : Localization.$viewLocale.withValue(locale) { read() }
+        }
+        return ObservationBridge.track(localized, onChange: { [weak self] in
             queue.markDirty(nodeID, transaction: AnimationContext.transactionHere)
             Task { @MainActor [weak self] in
                 self?.scheduleFlushIfNeeded()

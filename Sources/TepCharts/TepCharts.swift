@@ -541,12 +541,22 @@ public struct Chart<Content: ChartContent>: View {
         return copy
     }
 
+    public func chartXAxisLabel(_ labelKey: TepCore.LocalizedStringKey) -> Chart<Content> {
+        chartXAxisLabel(labelKey.stringValue)
+    }
+
+    @_disfavoredOverload
     public func chartXAxisLabel(_ label: String) -> Chart<Content> {
         var copy = self
         copy.configuration.xAxisLabel = label
         return copy
     }
 
+    public func chartYAxisLabel(_ labelKey: TepCore.LocalizedStringKey) -> Chart<Content> {
+        chartYAxisLabel(labelKey.stringValue)
+    }
+
+    @_disfavoredOverload
     public func chartYAxisLabel(_ label: String) -> Chart<Content> {
         var copy = self
         copy.configuration.yAxisLabel = label

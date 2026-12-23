@@ -307,4 +307,13 @@ struct TepChartsAndParityTests {
             #expect(sym.materialIconName != "help_outline")
         }
     }
+
+    @Test("Labels of plotted values are keys if they are literals")
+    func plottedLabels() {
+        let grouped = TepCore.LocalizedStringKey("\(1234) files").stringValue, variable = "5% off"
+        #expect(grouped != "1234 files")
+        #expect(TepPlottableValue.value("\(1234) files", 1).label == grouped)
+        #expect(TepPlottableValue.value(variable, 1).label == variable)
+        #expect(TepPlottableValue.value("\(1234) files", Date(), unit: .day).label == grouped)
+    }
 }

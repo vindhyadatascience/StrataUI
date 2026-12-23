@@ -555,3 +555,21 @@ public extension WindowGroup {
         self.init(titleKey.stringValue, id: id, content: content)
     }
 }
+
+public extension SharePreview {
+    nonisolated init(_ titleKey: LocalizedStringKey, image: PreviewImage, icon: PreviewIcon) {
+        self.init(titleKey.stringValue, image: image, icon: icon)
+    }
+
+    nonisolated init(_ titleKey: LocalizedStringKey, image: PreviewImage) where PreviewIcon == Never {
+        self.init(titleKey.stringValue, image: image)
+    }
+
+    nonisolated init(_ titleKey: LocalizedStringKey, icon: PreviewIcon) where PreviewImage == Never {
+        self.init(titleKey.stringValue, icon: icon)
+    }
+
+    nonisolated init(_ titleKey: LocalizedStringKey) where PreviewImage == Never, PreviewIcon == Never {
+        self.init(titleKey.stringValue)
+    }
+}

@@ -83,10 +83,22 @@ public struct TepPlottableValue<Value: TepPlottable>: Sendable where Value: Send
         self.value = value
     }
 
+    nonisolated public static func value(_ labelKey: TepCore.LocalizedStringKey, _ value: Value) -> TepPlottableValue<Value> {
+        TepPlottableValue(labelKey.stringValue, value)
+    }
+
+    nonisolated public static func value(
+        _ labelKey: TepCore.LocalizedStringKey, _ value: Date, unit: Calendar.Component
+    ) -> TepPlottableValue<Date> where Value == Date {
+        self.value(labelKey.stringValue, value, unit: unit)
+    }
+
+    @_disfavoredOverload
     nonisolated public static func value<L: StringProtocol>(_ label: L, _ value: Value) -> TepPlottableValue<Value> {
         TepPlottableValue(String(label), value)
     }
 
+    @_disfavoredOverload
     nonisolated public static func value<L: StringProtocol>(
         _ label: L,
         _ value: Date,

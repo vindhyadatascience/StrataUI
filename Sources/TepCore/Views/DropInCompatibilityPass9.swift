@@ -1460,21 +1460,25 @@ public extension Text {
 public struct SharePreview<PreviewImage, PreviewIcon> {
     public let title: String
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, image: PreviewImage, icon: PreviewIcon) {
         _ = (image, icon)
         self.title = title
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, image: PreviewImage) where PreviewIcon == Never {
         _ = image
         self.title = title
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, icon: PreviewIcon) where PreviewImage == Never {
         _ = icon
         self.title = title
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String) where PreviewImage == Never, PreviewIcon == Never {
         self.title = title
     }
