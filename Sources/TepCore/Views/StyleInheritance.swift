@@ -243,6 +243,8 @@ extension ModifierContext.Values {
         move(\.transformAnchor)
         move(\.clipShapeKind)
         move(\.presentationDetents)
+        move(\.presentationSizing)
+        move(\.hidesFocusEffect)
         move(\.listRowInsets)
         move(\.positionSources)
         move(\.listRowBackground)
@@ -272,6 +274,7 @@ extension ModifierContext.Values {
         move(\.matchedGeometryID)
         move(\.sidebarWidth)
         move(\.helpText)
+        move(\.pointerStyle)
         move(\.dragPayload)
         box.animationName = animationName
         return (box, rest)

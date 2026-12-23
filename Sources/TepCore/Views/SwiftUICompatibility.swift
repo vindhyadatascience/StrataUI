@@ -2692,10 +2692,12 @@ public extension View {
         return self
     }
 
-    func presentationSizing(_ sizing: PresentationSizing) -> Self {
-        _ = sizing
+    /// Of sheets on Linux. On Android a sheet is as wide as the screen, or as Material allows.
+    func presentationSizing(_ sizing: PresentationSizing) -> ModifierView<Self> {
+        #if !os(Linux)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.presentationSizing = sizing }
     }
 
     func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Self {

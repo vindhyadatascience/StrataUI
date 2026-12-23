@@ -880,6 +880,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     list.tepui-list > row.tepui-list-row.tepui-lazy-rows { padding: 0; min-height: 0; border: none; }
     .tepui-group-box { padding: 12px; }
     .tepui-focusable:focus:focus-visible { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: 1px; border-radius: 6px; }
+    .tepui-no-focus-effect:focus-visible, .tepui-no-focus-effect *:focus-visible,
+    .tepui-no-focus-effect:focus-within, .tepui-no-focus-effect *:focus-within { outline-color: transparent; }
     .tepui-tab-badge { border-radius: 9999px; padding: 1px 7px; background-color: alpha(@window_fg_color, 0.14); }
     .tepui-alternating row.tepui-list-row:nth-child(even):not(:selected) { background-color: alpha(@window_fg_color, 0.05); }
     .tepui-table-row { padding: 6px 12px; border-radius: 6px; }
@@ -1068,6 +1070,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var lazyGroups: [UInt64: LazyGroup] = [:]
     private var tableBodies: [WidgetHandle: TableBody] = [:]
     private var appliedFocus: [WidgetHandle: Bool] = [:]
+    private var appliedPointers: [WidgetHandle: String] = [:]
     private var positionTickIDs: [WidgetHandle: guint] = [:]
     private var lastDropdownOptions: [WidgetHandle: [String]] = [:]
     private var pickerKinds: [WidgetHandle: String] = [:]
@@ -1320,6 +1323,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             for sg in groups { tepui_size_group_unref(sg) }
         }
         appliedFocus.removeValue(forKey: handle)
+        appliedPointers.removeValue(forKey: handle)
         if let body = tableBodies.removeValue(forKey: handle) {
             tepui_lazy_unwatch(body.rows)
             for widget in [body.above, body.below, body.scroller] { tepui_unref_widget(widget) }
@@ -4142,11 +4146,25 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return nil
     }
 
-    /// The largest `.height` detent set in a sheet's content, or the usual height.
-    private func sheetHeight(for content: WidgetHandle) -> Int32 {
+    /// What `.presentationSizing` in a sheet's content asks for, as high as the largest `.height` detent.
+    /// 0 is the size of the content.
+    private func sheetSize(for content: WidgetHandle) -> (width: Int32, height: Int32) {
+        let sizing = properties(inside: content) { $0.presentationSizing != nil }?.presentationSizing
+        var size: (width: Int32, height: Int32) = switch sizing {
+        case .fitted?: (0, 0)
+        case .page?: (840, 760)
+        default: (520, 560)
+        }
         let detents = properties(inside: content) { $0.presentationDetents != nil }?.presentationDetents ?? []
-        return detents.compactMap(\.fixedHeight).max().map { Int32(max(1, min($0, 10_000))) } ?? 560
+        if let height = detents.compactMap(\.fixedHeight).max() { size.height = Int32(max(1, min(height, 10_000))) }
+        return size
     }
+
+    private static let cursorNames = [
+        "default": "default", "link": "pointer", "horizontalText": "text", "verticalText": "vertical-text",
+        "grabIdle": "grab", "grabActive": "grabbing", "rowResize": "row-resize", "columnResize": "col-resize",
+        "frameResize": "nwse-resize", "zoomIn": "zoom-in", "zoomOut": "zoom-out", "rectSelection": "crosshair",
+    ]
 
     /// `.interactiveDismissDisabled`: whether Escape and the close button close a sheet.
     private func syncSheetClosing(for sheet: WidgetHandle) {
@@ -5524,7 +5542,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 syncSheetClosing(for: handle)
                 return
             }
-            guard let dialog = title.withCString({ tepui_adw_dialog_new($0, 520, sheetHeight(for: children[1])) }) else { return }
+            let size = sheetSize(for: children[1])
+            guard let dialog = title.withCString({ tepui_adw_dialog_new($0, size.width, size.height) }) else { return }
             title.withCString { tepui_adw_dialog_set_chrome_child(dialog, $0, sheetPtr, hasOwnHeader ? 1 : 0) }
             if let ctx = callbackContexts[handle] {
                 let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
@@ -6546,7 +6565,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         if let help = props.helpText, !help.isEmpty {
             gtk_widget_set_tooltip_text(ptr, help)
+        } else if props.helpText != nil {
+            gtk_widget_set_tooltip_text(ptr, nil)
         }
+        if props.pointerStyle != appliedPointers[handle] {
+            appliedPointers[handle] = props.pointerStyle
+            gtk_widget_set_cursor_from_name(ptr, props.pointerStyle.flatMap { Self.cursorNames[$0] })
+        }
+        setCSSClass("tepui-no-focus-effect", props.hidesFocusEffect == true, on: ptr)
         if let padding = props.padding, props.paddingInsideBackground != true && props.paddingInsideFrame != true {
             tepui_apply_margins(
                 ptr,

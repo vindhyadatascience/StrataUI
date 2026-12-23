@@ -3844,6 +3844,19 @@ struct GTK4LiveBackendTests {
         #expect(backend.livePresentedDialogHeight(of: try find(root) { $0.kind == .sheet }) == 240)
     }
 
+    @Test("GTK4: a sheet has the size its content asks for", arguments: [
+        (PresentationSizing.automatic, 560...560), (.form, 560...560), (.page, 760...760), (.fitted, 20...150),
+    ])
+    func sheetSizes(sizing: PresentationSizing, heights: ClosedRange<Int>) throws {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Text("A").sheet(isPresented: .constant(true)) { VStack { Text("D") }.presentationSizing(sizing) })
+        let sheet = try #require(backend.liveWidgets.first { $0.value.kind == .sheet }?.key)
+        #expect(heights.contains(backend.livePresentedDialogHeight(of: sheet)))
+    }
+
     @Test("GTK4: headings, labels that stand for what is inside, and rows without separators")
     func accessibilityElementsAndSeparators() throws {
         let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
@@ -4764,6 +4777,23 @@ struct GTK4LiveBackendTests {
             reconciler.flushIfNeeded()
             #expect(backend.liveNavStackBackButtonVisible(for: stack) == !hides)
             #expect(backend.liveTableHeaderCount(for: table) == (hides ? nil : 2))
+        }
+    }
+
+    @Test("A pointer style, a tooltip and a hidden focus effect come and go")
+    func pointerStyles() throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        for style in [PointerStyle.link, .columnResize(directions: .leading), nil, .rectSelection] {
+            let expected = style.map { $0 == .link ? "pointer" : $0 == .columnResize ? "col-resize" : "crosshair" }
+            reconciler.update(Text(verbatim: "a").pointerStyle(style).focusEffectDisabled(style != nil).help(style == nil ? "" : "why"))
+            reconciler.flushIfNeeded()
+            let text = try #require(backend.liveWidgets.first { $0.value.kind == .text }.flatMap { backend.nativePointers[$0.key] })
+            #expect(tepui_widget_cursor_name(text).map { String(cString: $0) } == expected)
+            #expect((gtk_widget_get_tooltip_text(text) != nil) == (style != nil))
+            #expect((tepui_widget_has_css_class_named(text, "tepui-no-focus-effect") != 0) == (style != nil))
         }
     }
 

@@ -955,6 +955,8 @@ public struct ModifierContext {
         public var truncationMode: Text.TruncationMode?
         public var minimumScaleFactor: Double?
         public var presentationDetents: Set<PresentationDetent>?
+        var presentationSizing: PresentationSizing?
+        var hidesFocusEffect: Bool?
         public var lineSpacing: Double?
         public var tracking: Double?
         public var labelsHidden: Bool?
@@ -1012,6 +1014,7 @@ public struct ModifierContext {
         public var allowsHitTesting: Bool?
         public var accessibilityIdentifier: String?
         public var helpText: String?
+        var pointerStyle: String?
         public var dragPayload: String?
         public var keyboardType: String?
         public var autocapitalization: String?
@@ -1099,6 +1102,8 @@ public struct ModifierContext {
             if let minimumScaleFactor { properties.minimumScaleFactor = minimumScaleFactor }
             if let truncationMode { properties.truncationMode = truncationMode }
             if let presentationDetents { properties.presentationDetents = presentationDetents }
+            if let presentationSizing { properties.presentationSizing = presentationSizing }
+            if let hidesFocusEffect { properties.hidesFocusEffect = hidesFocusEffect }
             if let lineSpacing { properties.lineSpacing = lineSpacing }
             if let tracking { properties.tracking = tracking }
             if let labelsHidden { properties.labelsHidden = labelsHidden }
@@ -1148,6 +1153,7 @@ public struct ModifierContext {
             if let allowsHitTesting { properties.allowsHitTesting = allowsHitTesting }
             if let accessibilityIdentifier { properties.accessibilityIdentifier = accessibilityIdentifier }
             if let helpText { properties.helpText = helpText }
+            if let pointerStyle { properties.pointerStyle = pointerStyle }
             if let dragPayload { properties.dragPayload = dragPayload }
             if let keyboardType { properties.keyboardType = keyboardType }
             if let autocapitalization { properties.autocapitalization = autocapitalization }

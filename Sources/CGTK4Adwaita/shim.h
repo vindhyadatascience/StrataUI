@@ -5186,6 +5186,12 @@ static inline GtkWidget *tepui_gtk_open_file_chooser(void) {
     return found;
 }
 
+/// For tests: the pointer that was set for the widget.
+static inline const char *tepui_widget_cursor_name(GtkWidget *widget) {
+    GdkCursor *cursor = gtk_widget_get_cursor(widget);
+    return cursor ? gdk_cursor_get_name(cursor) : NULL;
+}
+
 /// For tests.
 static inline const char *tepui_window_title(GtkWidget *window) { return gtk_window_get_title(GTK_WINDOW(window)); }
 

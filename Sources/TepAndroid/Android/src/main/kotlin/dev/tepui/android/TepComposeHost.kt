@@ -591,7 +591,7 @@ private fun TepRenderNode(
     // Either of these alone would keep touches from what is behind.
     if (node.allowsHitTesting) baseModifier = baseModifier.hoverable(hoverSource)
     if (!node.isDisabled && node.allowsHitTesting) {
-        val hoverCursor = when (node.kind) {
+        val hoverCursor = tepPointerIcon(node.pointerStyle) ?: when (node.kind) {
             "button", "link", "toggle", "picker", "menu", "navigationLink", "disclosureGroup", "datePicker" -> PointerIcon.Hand
             "textField", "secureField", "textEditor", "searchBar" -> PointerIcon.Text
             "group" -> when (node.gestureKind) {
@@ -601,7 +601,7 @@ private fun TepRenderNode(
             else -> null
         }
         if (hoverCursor != null) {
-            baseModifier = baseModifier.pointerHoverIcon(hoverCursor)
+            baseModifier = baseModifier.pointerHoverIcon(hoverCursor, overrideDescendants = node.pointerStyle != null)
         }
     }
     node.dragPayload?.takeIf { it.isNotEmpty() }?.let { payload ->
@@ -4388,6 +4388,22 @@ private fun Modifier.tepMatchedGeometry(id: String, handle: Long, animation: Str
             }
         }
 }
+
+private fun tepPointerIcon(style: String?): PointerIcon? = when (style) {
+    "default" -> android.view.PointerIcon.TYPE_ARROW
+    "link" -> android.view.PointerIcon.TYPE_HAND
+    "horizontalText" -> android.view.PointerIcon.TYPE_TEXT
+    "verticalText" -> android.view.PointerIcon.TYPE_VERTICAL_TEXT
+    "grabIdle" -> android.view.PointerIcon.TYPE_GRAB
+    "grabActive" -> android.view.PointerIcon.TYPE_GRABBING
+    "rowResize" -> android.view.PointerIcon.TYPE_VERTICAL_DOUBLE_ARROW
+    "columnResize" -> android.view.PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW
+    "frameResize" -> android.view.PointerIcon.TYPE_TOP_LEFT_DIAGONAL_DOUBLE_ARROW
+    "zoomIn" -> android.view.PointerIcon.TYPE_ZOOM_IN
+    "zoomOut" -> android.view.PointerIcon.TYPE_ZOOM_OUT
+    "rectSelection" -> android.view.PointerIcon.TYPE_CROSSHAIR
+    else -> null
+}?.let { PointerIcon(it) }
 
 /** `.focused` on something that isn't a control: it takes the focus when asked, and tells of it. */
 @Composable

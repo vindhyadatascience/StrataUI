@@ -173,10 +173,11 @@ public extension View {
         )
     }
 
-    nonisolated func focusEffectDisabled(_ disabled: Bool = true) -> Self {
-        _ = disabled
+    nonisolated func focusEffectDisabled(_ disabled: Bool = true) -> ModifierView<Self> {
+        #if !os(Linux)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.hidesFocusEffect = $0.hidesFocusEffect ?? disabled }
     }
 
     func focused<Value: Hashable>(

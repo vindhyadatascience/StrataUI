@@ -271,6 +271,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var minimumScaleFactor: Double?
         /// On a sheet's content: the heights the sheet can have.
         public var presentationDetents: Set<PresentationDetent>?
+        public var presentationSizing: PresentationSizing?
+        /// Controls inside don't show that they have the focus.
+        public var hidesFocusEffect: Bool?
         public var lineSpacing: Double?
         /// `.tracking` / `.kerning`: extra space after each character, in points.
         public var tracking: Double?
@@ -332,6 +335,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var allowsHitTesting: Bool?
         public var accessibilityIdentifier: String?
         public var helpText: String?
+        /// The raw value of a `PointerStyle`: how the pointer looks over the view.
+        public var pointerStyle: String?
         public var isPresented: Bool?
         public var alertTitle: String?
         public var alertMessage: String?

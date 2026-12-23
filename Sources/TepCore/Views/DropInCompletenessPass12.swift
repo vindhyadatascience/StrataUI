@@ -414,6 +414,30 @@ public enum HoverEffect: Equatable, Hashable, Sendable {
     case lift
 }
 
+public enum HorizontalDirection: Int8, CaseIterable, Codable, Sendable {
+    case leading, trailing
+
+    public struct Set: OptionSet, Sendable {
+        public let rawValue: Int8
+        nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }
+        nonisolated public init(_ direction: HorizontalDirection) { rawValue = 1 << direction.rawValue }
+        public static let leading = Set(.leading), trailing = Set(.trailing)
+        public static let all: Set = [.leading, .trailing]
+    }
+}
+
+public enum VerticalDirection: Int8, CaseIterable, Codable, Sendable {
+    case up, down
+
+    public struct Set: OptionSet, Sendable {
+        public let rawValue: Int8
+        nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }
+        nonisolated public init(_ direction: VerticalDirection) { rawValue = 1 << direction.rawValue }
+        public static let up = Set(.up), down = Set(.down)
+        public static let all: Set = [.up, .down]
+    }
+}
+
 public struct PointerStyle: Equatable, Hashable, Sendable {
     public let rawValue: String
     nonisolated public init(_ rawValue: String) { self.rawValue = rawValue }
@@ -429,6 +453,10 @@ public struct PointerStyle: Equatable, Hashable, Sendable {
     public static let frameResize = PointerStyle("frameResize")
     public static let zoomIn = PointerStyle("zoomIn")
     public static let zoomOut = PointerStyle("zoomOut")
+    public static let rectSelection = PointerStyle("rectSelection")
+    /// The arrows say where the column can go; hosts show the ones for both sides.
+    public static func columnResize(directions: HorizontalDirection.Set) -> PointerStyle { .columnResize }
+    public static func rowResize(directions: VerticalDirection.Set) -> PointerStyle { .rowResize }
 }
 
 public enum ScrollBounceBehavior: Equatable, Hashable, Sendable {
@@ -527,10 +555,11 @@ public extension View {
         ModifierView(content: self) { $0.scrollAnchor = .some(anchor) }
     }
 
-    func pointerStyle(_ style: PointerStyle?) -> Self {
-        _ = style
+    func pointerStyle(_ style: PointerStyle?) -> ModifierView<Self> {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.pointerStyle = $0.pointerStyle ?? style?.rawValue }
     }
 
     func scrollBounceBehavior(_ behavior: ScrollBounceBehavior, axes: Axis.Set = .vertical) -> Self {
