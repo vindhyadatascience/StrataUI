@@ -138,6 +138,9 @@ def download(app, folder):
     try:
         if app["source_type"] == "git":
             subprocess.run(["git", "clone", "-q", "--depth", "1", app["repo"], str(part)], check=True, timeout=300)
+            if app.get("commit"):
+                subprocess.run(["git", "-C", str(part), "fetch", "-q", "--depth", "1", "origin", app["commit"]], check=True, timeout=300)
+                subprocess.run(["git", "-C", str(part), "checkout", "-q", app["commit"]], check=True, timeout=60)
         else:
             page = json.load(urllib.request.urlopen(
                 f"https://developer.apple.com/tutorials/data/documentation/swiftui/{app['slug']}.json", timeout=30))
@@ -154,13 +157,15 @@ def compile_app(app, folder, binaries):
     download(app, folder)
     root = folder / app["id"] / (app.get("subdir") or "")
     if not root.exists():
-        return {"name": app["name"], "found": False}
-    files = [f for f in sorted(root.rglob("*.swift")) if f.name != "Package.swift"
-             and not any(part.endswith(("Tests", "Widget")) for part in f.relative_to(root).parts)]
+        return {"name": app["name"], "set": app["set"], "found": False}
+    files = [f for r in (root, *(folder / app["id"] / also for also in app.get("also", []))) for f in sorted(r.rglob("*.swift"))
+             if f.name != "Package.swift" and not any(part.endswith(("Tests", "Widget")) for part in f.relative_to(r).parts)]
     modules = {m.stem for d in (binaries, binaries / "Modules") for m in d.glob("*.swiftmodule")} | {
         "Swift", "Foundation", "FoundationNetworking", "Observation", "Dispatch", "_Concurrency", "Synchronization", "RegexBuilder"}
-    imports = {f: set(re.findall(r"^\s*(?:@\w+\s+)*import\s+(?:(?:struct|class|enum|func|protocol|typealias|let|var) )?(\w+)", f.read_text(errors="replace"), re.M))
-               for f in files}
+    # `import struct A.B` needs the module A, but `import A.B` a submodule, which is only in Apple's SDK.
+    imports = {f: {module if kind else module + sub for kind, module, sub in re.findall(
+        r"^\s*(?:@\w+(?:\(\w+\))?\s+)*(?:(?:public|package|internal|fileprivate|private)\s+)?import\s+(?:(struct|class|enum|func|protocol|typealias|let|var)\s+)?(\w+)((?:\.\w+)*)",
+        f.read_text(errors="replace"), re.M)} for f in files}
     # As docs/GettingStarted.md says, for targets that import these; it also makes canImport(UIKit) true.
     aliases = [m for m in ("UIKit", "AppKit") if f"Tep{m}" in modules and any(m in i for i in imports.values())]
     modules |= set(aliases)
@@ -204,11 +209,14 @@ def compile_app(app, folder, binaries):
     if not errors and "error:" in output:
         ours[next(l for l in output.splitlines() if "error:" in l)[:200]] += 1
         broken = {str(f) for f in used}
+    if any(message.startswith("no such module") for message in ours):
+        broken = {str(f) for f in used}  # The compiler stops there, without looking at the other files.
     return {
-        "name": app["name"], "found": True, "files": len(files), "tried": len(used),
+        "name": app["name"], "set": app["set"], "found": True, "files": len(files), "tried": len(used),
         "clean": len([f for f in used if str(f) not in broken]), "errors": len(errors),
         "absent": [m for m, _ in absent.most_common()],
-        "messages": ours.most_common(12),
+        # The score of these apps stays honest only while nobody fixes TepUI for them.
+        "messages": [] if app["set"] == "measured" else ours.most_common(12),
     }
 
 
@@ -231,6 +239,12 @@ def corpus(options):
 
 
 # MARK: The report
+
+SETS = {
+    "reference": ("Reference apps", "Gaps found in these were fixed."),
+    "open": ("New apps used to find gaps", "Chosen by a rule in `corpus-manifest.json`, before any was compiled."),
+    "measured": ("New apps that are only measured", "Chosen by the same rule. Their errors aren't looked at, so this is the fairest number."),
+}
 
 def level(entry, where):
     levels = {l for w, l, _ in entry["checks"] if w == where}
@@ -271,16 +285,25 @@ def render():
     if path.exists():
         results = json.loads(path.read_text())
         found = [a for a in results["apps"] if a["found"]]
-        files, clean = sum(a["files"] for a in found), sum(a["clean"] for a in found)
-        whole = sum(a["clean"] == a["files"] for a in found)
         out += ["## Do existing apps compile?", "",
-                f"Unchanged source of {len(found)} sample and open-source apps, compiled on Linux on {results['date']} (commit {results['commit']}): "
-                f"**{whole} of {len(found)} compile completely**, and {clean} of {files} files have no errors. Compiling says nothing about how an app looks or behaves.", "",
-                "Files that import something TepUI has no replacement for are left out, and count as not compiling.", "",
-                "| App | Files without errors | Left out, for importing |", "| --- | ---: | --- |"]
-        for a in found:
-            out.append(f"| {a['name']} | {a['clean']} of {a['files']} | {', '.join(f'`{m}`' for m in a['absent'][:8])}{' …' if len(a['absent']) > 8 else ''} |")
-        out.append("")
+                f"Unchanged source of {len(found)} sample and open-source apps, compiled on Linux on {results['date']} (commit {results['commit']}). "
+                "Compiling says nothing about how an app looks or behaves. Files that import something TepUI has no replacement for, such as "
+                "another package, are left out, and count as not compiling.", "",
+                "**For an app of your own, expect something like the last group.** The first has guided the work on TepUI, so it does better.", ""]
+        first = {a["name"]: a["first"] for a in json.loads((HERE / "corpus-manifest.json").read_text())["apps"] if "first" in a}
+        for kind, (title, about) in SETS.items():
+            apps = [a for a in found if a["set"] == kind]
+            if not apps:
+                continue
+            files, tried, clean = (sum(a[key] for a in apps) for key in ("files", "tried", "clean"))
+            whole = sum(a["clean"] == a["files"] for a in apps)
+            if kind != "reference":
+                about += f" When they were first compiled, {sum(first[a['name']] for a in apps)} files had no errors."
+            out += [f"### {title}", "", f"{about} {whole} of {len(apps)} compile completely. {clean} of {files} files have no errors, "
+                    f"which is {clean * 100 // files}%, or {clean * 100 // max(tried, 1)}% of the {tried} that could be tried.", "",
+                    "| App | Files without errors | Tried | Left out, for importing |", "| --- | ---: | ---: | --- |"]
+            out += [f"| {a['name']} | {a['clean']} of {a['files']} | {a['tried']} | {', '.join(f'`{m}`' for m in a['absent'][:8])}{' …' if len(a['absent']) > 8 else ''} |" for a in apps]
+            out.append("")
     out += ["## Everything", ""]
     for domain in all_symbols["domains"]:
         out += [f"### {domain}", "", "| | " + " | ".join(WHERE.values()) + " |", "| --- |" + " --- |" * len(WHERE)]

@@ -61,26 +61,56 @@ Modifiers that TepUI accepts but ignores say so once in the console of a debug b
 
 ## Do existing apps compile?
 
-Unchanged source of 14 sample and open-source apps, compiled on Linux on 2026-12-23 (commit 8a36ed4): **6 of 14 compile completely**, and 372 of 448 files have no errors. Compiling says nothing about how an app looks or behaves.
+Unchanged source of 26 sample and open-source apps, compiled on Linux on 2026-12-23 (commit eeec563). Compiling says nothing about how an app looks or behaves. Files that import something TepUI has no replacement for, such as another package, are left out, and count as not compiling.
 
-Files that import something TepUI has no replacement for are left out, and count as not compiling.
+**For an app of your own, expect something like the last group.** The first has guided the work on TepUI, so it does better.
 
-| App | Files without errors | Left out, for importing |
-| --- | ---: | --- |
-| ComposingCustomLayouts (Apple) | 12 of 12 |  |
-| FocusCookbook (Apple) | 20 of 20 |  |
-| NavigationCookbook (Apple) | 19 of 21 |  |
-| BuildingAGreatMacApp / GardenApp (Apple) | 22 of 22 |  |
-| ManagingModelData (Apple) | 8 of 8 |  |
-| FoodTruckKit (Apple) | 25 of 30 | `AuthenticationServices` |
-| DestinationVideo (Apple) | 24 of 45 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio` |
-| Landmarks Liquid Glass (Apple) | 35 of 37 |  |
-| TodoListMVVM (SwiftfulThinking) | 7 of 7 |  |
-| HackerNews (matteom) | 5 of 5 |  |
-| NavMultiplatform (tunds) | 29 of 32 | `UserNotifications`, `FirebaseCore`, `FirebaseMessaging` |
-| GithubUsers (meetAhmed) | 18 of 19 |  |
-| Basic-Car-Maintenance (mikaelacaron) | 13 of 47 | `FirebaseFirestore`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore`, `WidgetKit`, `CryptoKit` … |
-| NativeAppTemplate-Free-iOS | 135 of 143 | `Security`, `Network` |
+### Reference apps
+
+Gaps found in these were fixed. 6 of 14 compile completely. 372 of 448 files have no errors, which is 83%, or 88% of the 420 that could be tried.
+
+| App | Files without errors | Tried | Left out, for importing |
+| --- | ---: | ---: | --- |
+| ComposingCustomLayouts (Apple) | 12 of 12 | 12 |  |
+| FocusCookbook (Apple) | 20 of 20 | 20 |  |
+| NavigationCookbook (Apple) | 19 of 21 | 21 |  |
+| BuildingAGreatMacApp / GardenApp (Apple) | 22 of 22 | 22 |  |
+| ManagingModelData (Apple) | 8 of 8 | 8 |  |
+| FoodTruckKit (Apple) | 25 of 30 | 29 | `AuthenticationServices` |
+| DestinationVideo (Apple) | 24 of 45 | 38 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio` |
+| Landmarks Liquid Glass (Apple) | 35 of 37 | 37 |  |
+| TodoListMVVM (SwiftfulThinking) | 7 of 7 | 7 |  |
+| HackerNews (matteom) | 5 of 5 | 5 |  |
+| NavMultiplatform (tunds) | 29 of 32 | 30 | `UserNotifications`, `FirebaseCore`, `FirebaseMessaging` |
+| GithubUsers (meetAhmed) | 18 of 19 | 19 |  |
+| Basic-Car-Maintenance (mikaelacaron) | 13 of 47 | 31 | `FirebaseFirestore`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore`, `WidgetKit`, `CryptoKit` … |
+| NativeAppTemplate-Free-iOS | 135 of 143 | 141 | `Security`, `Network` |
+
+### New apps used to find gaps
+
+Chosen by a rule in `corpus-manifest.json`, before any was compiled. When they were first compiled, 524 files had no errors. 0 of 6 compile completely. 524 of 1426 files have no errors, which is 36%, or 51% of the 1009 that could be tried.
+
+| App | Files without errors | Tried | Left out, for importing |
+| --- | ---: | ---: | --- |
+| CodeEdit | 273 of 630 | 513 | `LanguageServerProtocol`, `CodeEditSourceEditor`, `CodeEditTextView`, `CodeEditSymbols`, `SwiftTerm`, `WelcomeWindow`, `CodeEditLanguages`, `CodeEditKit` … |
+| Queryable (mazzzystar) | 4 of 31 | 8 | `Photos`, `os.log`, `CoreML`, `Accelerate`, `CoreImage`, `MetalPerformanceShadersGraph`, `MetalPerformanceShaders`, `Metal` … |
+| swift-paperless (paulgessinger) | 1 of 78 | 2 | `AppShared`, `AppViews`, `DataModel`, `Networking`, `Persistence`, `Common`, `Nuke`, `MarkdownUI` … |
+| Harbour (rrroyal) | 32 of 183 | 65 | `PortainerKit`, `CommonHaptics`, `CommonFoundation`, `CommonOSLog`, `CoreSpotlight`, `IndicatorsKit`, `AppIntents`, `UserNotifications` … |
+| legado-ios (Aminark) | 1 of 77 | 37 | `LegadoCore`, `AVFoundation`, `ImageIO`, `WebKit`, `CryptoKit`, `MediaPlayer`, `Photos`, `ReadiumShared` … |
+| Grocy-SwiftUI (supergeorg) | 213 of 427 | 384 | `AppIntents`, `Vision`, `WebKit`, `AVFoundation`, `FoundationModels`, `Translation`, `ImageIO`, `WidgetKit` … |
+
+### New apps that are only measured
+
+Chosen by the same rule. Their errors aren't looked at, so this is the fairest number. When they were first compiled, 114 files had no errors. 0 of 6 compile completely. 114 of 416 files have no errors, which is 27%, or 45% of the 248 that could be tried.
+
+| App | Files without errors | Tried | Left out, for importing |
+| --- | ---: | ---: | --- |
+| CountriesSwiftUI (nalexn) | 23 of 36 | 32 | `EnvironmentOverrides`, `UserNotifications` |
+| Edhita (tnantoka) | 8 of 20 | 15 | `AppTrackingTransparency`, `GoogleMobileAds`, `UserMessagingPlatform`, `Introspect`, `Ink`, `WebKit`, `SafariServices` |
+| macai (Renset) | 13 of 86 | 40 | `CoreData`, `AttributedText`, `Highlightr`, `PDFKit`, `Sparkle`, `CloudKit`, `UserNotifications`, `SQLite3` … |
+| V2exOS (isaced) | 4 of 20 | 8 | `V2exAPI`, `Kingfisher`, `MarkdownUI`, `KeychainAccess`, `SwiftUIIntrospect`, `RichText` |
+| Hacker News (IronsideXXVI) | 6 of 21 | 16 | `Sparkle`, `WebKit`, `Security` |
+| Cronica (eggerco) | 60 of 233 | 137 | `CronicaCore`, `NukeUI`, `CoreData`, `AppIntents`, `WidgetKit`, `CoreSpotlight`, `ActivityKit`, `EventKit` … |
 
 ## Everything
 

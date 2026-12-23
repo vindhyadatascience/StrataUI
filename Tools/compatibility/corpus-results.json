@@ -1,9 +1,10 @@
 {
  "date": "2026-12-23",
- "commit": "8a36ed4",
+ "commit": "eeec563",
  "apps": [
   {
    "name": "ComposingCustomLayouts (Apple)",
+   "set": "reference",
    "found": true,
    "files": 12,
    "tried": 12,
@@ -14,6 +15,7 @@
   },
   {
    "name": "FocusCookbook (Apple)",
+   "set": "reference",
    "found": true,
    "files": 20,
    "tried": 20,
@@ -24,6 +26,7 @@
   },
   {
    "name": "NavigationCookbook (Apple)",
+   "set": "reference",
    "found": true,
    "files": 21,
    "tried": 21,
@@ -59,6 +62,7 @@
   },
   {
    "name": "BuildingAGreatMacApp / GardenApp (Apple)",
+   "set": "reference",
    "found": true,
    "files": 22,
    "tried": 22,
@@ -69,6 +73,7 @@
   },
   {
    "name": "ManagingModelData (Apple)",
+   "set": "reference",
    "found": true,
    "files": 8,
    "tried": 8,
@@ -79,6 +84,7 @@
   },
   {
    "name": "FoodTruckKit (Apple)",
+   "set": "reference",
    "found": true,
    "files": 30,
    "tried": 29,
@@ -140,6 +146,7 @@
   },
   {
    "name": "DestinationVideo (Apple)",
+   "set": "reference",
    "found": true,
    "files": 45,
    "tried": 38,
@@ -197,13 +204,14 @@
      1
     ],
     [
-     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type 'Value.Type'",
+     "generic parameter 'Value' could not be inferred",
      1
     ]
    ]
   },
   {
    "name": "Landmarks Liquid Glass (Apple)",
+   "set": "reference",
    "found": true,
    "files": 37,
    "tried": 37,
@@ -227,6 +235,7 @@
   },
   {
    "name": "TodoListMVVM (SwiftfulThinking)",
+   "set": "reference",
    "found": true,
    "files": 7,
    "tried": 7,
@@ -237,6 +246,7 @@
   },
   {
    "name": "HackerNews (matteom)",
+   "set": "reference",
    "found": true,
    "files": 5,
    "tried": 5,
@@ -247,6 +257,7 @@
   },
   {
    "name": "NavMultiplatform (tunds)",
+   "set": "reference",
    "found": true,
    "files": 32,
    "tried": 30,
@@ -270,6 +281,7 @@
   },
   {
    "name": "GithubUsers (meetAhmed)",
+   "set": "reference",
    "found": true,
    "files": 19,
    "tried": 19,
@@ -289,6 +301,7 @@
   },
   {
    "name": "Basic-Car-Maintenance (mikaelacaron)",
+   "set": "reference",
    "found": true,
    "files": 47,
    "tried": 31,
@@ -354,6 +367,7 @@
   },
   {
    "name": "NativeAppTemplate-Free-iOS",
+   "set": "reference",
    "found": true,
    "files": 143,
    "tried": 141,
@@ -385,6 +399,547 @@
      1
     ]
    ]
+  },
+  {
+   "name": "CodeEdit",
+   "set": "open",
+   "found": true,
+   "files": 630,
+   "tried": 513,
+   "clean": 273,
+   "errors": 1403,
+   "absent": [
+    "LanguageServerProtocol",
+    "CodeEditSourceEditor",
+    "CodeEditTextView",
+    "CodeEditSymbols",
+    "SwiftTerm",
+    "WelcomeWindow",
+    "CodeEditLanguages",
+    "CodeEditKit",
+    "Cocoa",
+    "ExtensionFoundation",
+    "AboutWindow",
+    "LanguageClient",
+    "CollectionConcurrencyKit",
+    "UserNotifications",
+    "LogStream",
+    "Security",
+    "OrderedCollections",
+    "DequeModule",
+    "GRDB",
+    "ExtensionKit",
+    "JSONRPC",
+    "ZIPFoundation",
+    "Sparkle",
+    "SwiftUIIntrospect",
+    "CryptoKit",
+    "TextStory",
+    "QuickLookUI",
+    "PDFKit.PDFView",
+    "ConcurrencyPlus",
+    "AsyncAlgorithms",
+    "os.log",
+    "Foundation.NSDate"
+   ],
+   "messages": [
+    [
+     "from a file left out",
+     370
+    ],
+    [
+     "cannot find 'NSApp' in scope",
+     37
+    ],
+    [
+     "'#selector' can only be used with the Objective-C runtime",
+     30
+    ],
+    [
+     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
+     25
+    ],
+    [
+     "cannot find type 'NSOutlineView' in scope",
+     25
+    ],
+    [
+     "cannot find 'NSAlert' in scope",
+     22
+    ],
+    [
+     "Objective-C interoperability is disabled",
+     22
+    ],
+    [
+     "cannot find 'textField' in scope",
+     16
+    ],
+    [
+     "cannot infer key path type from context; consider explicitly specifying a root type",
+     14
+    ],
+    [
+     "cannot find 'NSMenuItem' in scope",
+     14
+    ],
+    [
+     "cannot find type 'NSTextField' in scope",
+     13
+    ],
+    [
+     "cannot find type 'CFURL' in scope",
+     11
+    ]
+   ]
+  },
+  {
+   "name": "CountriesSwiftUI (nalexn)",
+   "set": "measured",
+   "found": true,
+   "files": 36,
+   "tried": 32,
+   "clean": 23,
+   "errors": 29,
+   "absent": [
+    "EnvironmentOverrides",
+    "UserNotifications"
+   ],
+   "messages": []
+  },
+  {
+   "name": "Queryable (mazzzystar)",
+   "set": "open",
+   "found": true,
+   "files": 31,
+   "tried": 8,
+   "clean": 4,
+   "errors": 20,
+   "absent": [
+    "Photos",
+    "os.log",
+    "CoreML",
+    "Accelerate",
+    "CoreImage",
+    "MetalPerformanceShadersGraph",
+    "MetalPerformanceShaders",
+    "Metal",
+    "AVFoundation",
+    "MessageUI"
+   ],
+   "messages": [
+    [
+     "from a file left out",
+     14
+    ],
+    [
+     "cannot infer contextual base in reference to member 'MODEL_PREPARED'",
+     3
+    ],
+    [
+     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
+     1
+    ],
+    [
+     "value of type 'ModifierView<Slider>' has no member 'accentColor'",
+     1
+    ],
+    [
+     "value of type 'NavigationStack<Root>' has no member 'accentColor'",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "Edhita (tnantoka)",
+   "set": "measured",
+   "found": true,
+   "files": 20,
+   "tried": 15,
+   "clean": 8,
+   "errors": 20,
+   "absent": [
+    "AppTrackingTransparency",
+    "GoogleMobileAds",
+    "UserMessagingPlatform",
+    "Introspect",
+    "Ink",
+    "WebKit",
+    "SafariServices"
+   ],
+   "messages": []
+  },
+  {
+   "name": "swift-paperless (paulgessinger)",
+   "set": "open",
+   "found": true,
+   "files": 78,
+   "tried": 2,
+   "clean": 1,
+   "errors": 1,
+   "absent": [
+    "AppShared",
+    "AppViews",
+    "DataModel",
+    "Networking",
+    "Persistence",
+    "Common",
+    "Nuke",
+    "MarkdownUI",
+    "PDFKit",
+    "AppIntents",
+    "LocalAuthentication",
+    "AuthenticationServices",
+    "NukeUI",
+    "BackgroundTasks",
+    "SafariServices",
+    "VisionKit",
+    "Scanning"
+   ],
+   "messages": [
+    [
+     "value of type 'GeometryProxy' has no member 'safeAreaInsets'",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "macai (Renset)",
+   "set": "measured",
+   "found": true,
+   "files": 86,
+   "tried": 40,
+   "clean": 13,
+   "errors": 186,
+   "absent": [
+    "CoreData",
+    "AttributedText",
+    "Highlightr",
+    "PDFKit",
+    "Sparkle",
+    "CloudKit",
+    "UserNotifications",
+    "SQLite3",
+    "SwiftMath",
+    "WebKit",
+    "SceneKit",
+    "os.log",
+    "CommonCrypto",
+    "QuickLookUI",
+    "KeychainAccess"
+   ],
+   "messages": []
+  },
+  {
+   "name": "Harbour (rrroyal)",
+   "set": "open",
+   "found": true,
+   "files": 183,
+   "tried": 65,
+   "clean": 32,
+   "errors": 123,
+   "absent": [
+    "PortainerKit",
+    "CommonHaptics",
+    "CommonFoundation",
+    "CommonOSLog",
+    "CoreSpotlight",
+    "IndicatorsKit",
+    "AppIntents",
+    "UserNotifications",
+    "KeychainKit",
+    "Navigation",
+    "WidgetKit",
+    "BackgroundTasks",
+    "AppKit.NSPasteboard",
+    "UIKit.UIPasteboard",
+    "UIKit.UIDevice",
+    "NotificationCenter",
+    "CryptoKit"
+   ],
+   "messages": [
+    [
+     "from a file left out",
+     50
+    ],
+    [
+     "type 'Shape' has no member 'buttonBorder'",
+     5
+    ],
+    [
+     "value of type 'String' has no member 'isReallyEmpty'",
+     4
+    ],
+    [
+     "value of type 'Bundle' has no member 'mainBundleIdentifier'",
+     4
+    ],
+    [
+     "cannot infer key path type from context; consider explicitly specifying a root type",
+     3
+    ],
+    [
+     "type 'Color' has no member 'primaryGray'",
+     3
+    ],
+    [
+     "cannot infer contextual base in reference to member 'single'",
+     2
+    ],
+    [
+     "cannot find 'NSUnderlineStyle' in scope",
+     2
+    ],
+    [
+     "type 'ShapeStyle' has no member 'accent'",
+     2
+    ],
+    [
+     "cannot find type 'LabeledContentStyle' in scope",
+     2
+    ],
+    [
+     "cannot find type 'TextFieldStyle' in scope",
+     2
+    ],
+    [
+     "value of type 'String' has no dynamic member 'isReallyEmpty' using key path from root type 'String'",
+     2
+    ]
+   ]
+  },
+  {
+   "name": "V2exOS (isaced)",
+   "set": "measured",
+   "found": true,
+   "files": 20,
+   "tried": 8,
+   "clean": 4,
+   "errors": 15,
+   "absent": [
+    "V2exAPI",
+    "Kingfisher",
+    "MarkdownUI",
+    "KeychainAccess",
+    "SwiftUIIntrospect",
+    "RichText"
+   ],
+   "messages": []
+  },
+  {
+   "name": "legado-ios (Aminark)",
+   "set": "open",
+   "found": true,
+   "files": 77,
+   "tried": 37,
+   "clean": 1,
+   "errors": 1750,
+   "absent": [
+    "LegadoCore",
+    "AVFoundation",
+    "ImageIO",
+    "WebKit",
+    "CryptoKit",
+    "MediaPlayer",
+    "Photos",
+    "ReadiumShared",
+    "ReadiumStreamer",
+    "ReadiumNavigator",
+    "JavaScriptCore",
+    "SherpaOnnxC",
+    "FoundationModels",
+    "CoreText",
+    "GameController",
+    "CoreImage.CIFilterBuiltins",
+    "MetalKit",
+    "Network",
+    "AVFAudio",
+    "Vision",
+    "VisionKit",
+    "MetricKit",
+    "Security",
+    "SafariServices"
+   ],
+   "messages": [
+    [
+     "from a file left out",
+     597
+    ],
+    [
+     "cannot find type 'BookSource' in scope",
+     51
+    ],
+    [
+     "cannot find type 'UITextView' in scope",
+     51
+    ],
+    [
+     "cannot find type 'Book' in scope",
+     48
+    ],
+    [
+     "cannot find type 'UIDocumentPickerViewController' in scope",
+     22
+    ],
+    [
+     "cannot infer key path type from context; consider explicitly specifying a root type",
+     20
+    ],
+    [
+     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
+     18
+    ],
+    [
+     "method does not override any method from its superclass",
+     17
+    ],
+    [
+     "cannot find type 'BookChapter' in scope",
+     15
+    ],
+    [
+     "cannot find type 'TxtTocRule' in scope",
+     15
+    ],
+    [
+     "'#selector' can only be used with the Objective-C runtime",
+     14
+    ],
+    [
+     "cannot find type 'Bookmark' in scope",
+     14
+    ]
+   ]
+  },
+  {
+   "name": "Hacker News (IronsideXXVI)",
+   "set": "measured",
+   "found": true,
+   "files": 21,
+   "tried": 16,
+   "clean": 6,
+   "errors": 40,
+   "absent": [
+    "Sparkle",
+    "WebKit",
+    "Security"
+   ],
+   "messages": []
+  },
+  {
+   "name": "Grocy-SwiftUI (supergeorg)",
+   "set": "open",
+   "found": true,
+   "files": 427,
+   "tried": 384,
+   "clean": 213,
+   "errors": 704,
+   "absent": [
+    "AppIntents",
+    "Vision",
+    "WebKit",
+    "AVFoundation",
+    "FoundationModels",
+    "Translation",
+    "ImageIO",
+    "WidgetKit",
+    "EventKit",
+    "ActivityKit",
+    "AlarmKit",
+    "NaturalLanguage",
+    "Network",
+    "UserNotifications",
+    "Speech",
+    "BackgroundTasks",
+    "Security",
+    "CryptoKit",
+    "WatchConnectivity",
+    "PDFKit",
+    "QuickLook",
+    "InfomaniakRichHTMLEditor",
+    "VisionKit"
+   ],
+   "messages": [
+    [
+     "from a file left out",
+     341
+    ],
+    [
+     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
+     144
+    ],
+    [
+     "referencing subscript 'subscript(dynamicMember:)' requires wrapper 'Binding<TableUserfieldColumns>'",
+     17
+    ],
+    [
+     "argument 'content' must precede argument 'label'",
+     11
+    ],
+    [
+     "generic parameter 'LabelView' could not be inferred",
+     11
+    ],
+    [
+     "cannot infer key path type from context; consider explicitly specifying a root type",
+     8
+    ],
+    [
+     "the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions",
+     7
+    ],
+    [
+     "extra argument 'systemImage' in call",
+     7
+    ],
+    [
+     "type 'AnyTransition' has no member 'blurReplace'",
+     6
+    ],
+    [
+     "referencing subscript 'subscript(dynamicMember:)' requires wrapper 'Binding<CalendarItemActions>'",
+     6
+    ],
+    [
+     "cannot call value of non-function type 'Binding<Subject>'",
+     6
+    ],
+    [
+     "'DateComponentsFormatter' is unavailable: Not supported in swift-corelibs-foundation",
+     4
+    ]
+   ]
+  },
+  {
+   "name": "Cronica (eggerco)",
+   "set": "measured",
+   "found": true,
+   "files": 233,
+   "tried": 137,
+   "clean": 60,
+   "errors": 509,
+   "absent": [
+    "CronicaCore",
+    "NukeUI",
+    "CoreData",
+    "AppIntents",
+    "WidgetKit",
+    "CoreSpotlight",
+    "ActivityKit",
+    "EventKit",
+    "AuthenticationServices",
+    "Security",
+    "Nuke",
+    "BackgroundTasks",
+    "NotificationCenter",
+    "CloudKit",
+    "UserNotifications",
+    "Sentry",
+    "CryptoKit",
+    "Pow",
+    "YouTubePlayerKit"
+   ],
+   "messages": []
   }
  ]
 }
