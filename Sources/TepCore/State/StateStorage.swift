@@ -200,6 +200,8 @@ public struct EnvironmentValues {
     var listIsSelected: (@MainActor (AnyHashable) -> Bool)? = nil
     /// Styles a container passes to the controls and text inside it.
     var inheritedStyles = _InheritedStyles()
+    /// A direction that a view set for what is in it, if it isn't the app's.
+    var ownLayoutDirection: LayoutDirection? = nil
     /// The `.coordinateSpace`s this is in.
     var coordinateSpaces: [String: PositionSource] = [:]
     /// A Label in a ContentUnavailableView's label slot shows a large icon above its title.

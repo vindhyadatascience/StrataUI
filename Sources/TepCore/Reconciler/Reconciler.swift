@@ -624,6 +624,7 @@ public final class Reconciler {
     ) -> WidgetHandle {
         var descriptor = descriptor
         node.environment.inheritedStyles.apply(to: &descriptor)
+        if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
         if descriptor.kind == .shape {
             let own = descriptor.properties
             if own.color == nil, own.gradientStops == nil, own.strokeColor == nil {
@@ -878,6 +879,9 @@ public struct ModifierContext {
     public var hidesSeparatorAbove: Bool?
     public var hidesSeparatorBelow: Bool?
     public var accessibilityTraits: AccessibilityTraits?
+    var removedAccessibilityTraits: AccessibilityTraits = []
+    var headingLevel: Int?
+    var accessibilitySortPriority: Double?
     public var accessibilityChildren: AccessibilityChildBehavior?
     public var accessibilityActions: [AccessibilityActionEntry]?
     public var matchedGeometryID: String?
@@ -995,6 +999,8 @@ public struct ModifierContext {
         if let hidesSeparatorAbove { properties.hidesSeparatorAbove = hidesSeparatorAbove }
         if let hidesSeparatorBelow { properties.hidesSeparatorBelow = hidesSeparatorBelow }
         if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
+        if let headingLevel { properties.headingLevel = headingLevel }
+        if let accessibilitySortPriority { properties.accessibilitySortPriority = accessibilitySortPriority }
         if let accessibilityActions { properties.accessibilityActions = accessibilityActions }
         if let accessibilityChildren { properties.accessibilityChildren = accessibilityChildren }
         if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }

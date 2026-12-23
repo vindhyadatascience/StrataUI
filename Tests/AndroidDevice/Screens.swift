@@ -291,6 +291,12 @@ private struct LayoutScreen: View {
             .frame(height: 80)
             Text("a long text that keeps to its own width").fixedSize().frame(width: 40).accessibilityLabel("fixed")
             Text("under the bars").ignoresSafeArea()
+            HStack {
+                Text("starts")
+                Spacer()
+                Text("ends")
+            }
+            .environment(\.layoutDirection, .rightToLeft)
         }
     }
 }

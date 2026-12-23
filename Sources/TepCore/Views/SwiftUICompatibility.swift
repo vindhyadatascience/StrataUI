@@ -1168,13 +1168,15 @@ public extension View {
     /// Hosts announce headers, buttons, images and what is selected; other traits have no
     /// counterpart there.
     func accessibilityAddTraits(_ traits: AccessibilityTraits) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.accessibilityTraits = ($0.accessibilityTraits ?? []).union(traits) }
+        // Modifiers are applied from the outermost in, and an outer one wins.
+        ModifierView(content: self) {
+            $0.accessibilityTraits = ($0.accessibilityTraits ?? []).union(traits.subtracting($0.removedAccessibilityTraits))
+        }
     }
 
-    func accessibilityRemoveTraits(_ traits: AccessibilityTraits) -> Self {
-        _ = traits
-        _hasNoEffectYet()
-        return self
+    /// Takes away traits that were added, not those that a control has by itself.
+    func accessibilityRemoveTraits(_ traits: AccessibilityTraits) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.removedAccessibilityTraits.formUnion(traits) }
     }
 
     /// `.combine` reads the views inside as one; `.ignore` reads only the label given to this one.
@@ -1182,10 +1184,9 @@ public extension View {
         ModifierView(content: self) { $0.accessibilityChildren = children }
     }
 
-    func accessibilitySortPriority(_ priority: Double) -> Self {
-        _ = priority
-        _hasNoEffectYet()
-        return self
+    /// Android's screen reader reads what has a higher priority first. Others go by the layout.
+    func accessibilitySortPriority(_ priority: Double) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.accessibilitySortPriority = priority }
     }
 
     func onDelete(perform action: (@MainActor (IndexSet) -> Void)?) -> OnDeleteModifierView<Self> {
@@ -2133,8 +2134,8 @@ public extension EnvironmentValues {
     }
 
     var layoutDirection: LayoutDirection {
-        get { self[LayoutDirectionEnvironmentKey.self] }
-        set { self[LayoutDirectionEnvironmentKey.self] = newValue }
+        get { ownLayoutDirection ?? (Localization.isRightToLeft ? .rightToLeft : .leftToRight) }
+        set { ownLayoutDirection = newValue }
     }
 
     var isFocused: Bool {
@@ -2146,10 +2147,6 @@ public extension EnvironmentValues {
 public enum LayoutDirection: String, Equatable, Hashable, Sendable, CaseIterable {
     case leftToRight
     case rightToLeft
-}
-
-private struct LayoutDirectionEnvironmentKey: EnvironmentKey {
-    static var defaultValue: LayoutDirection { Localization.isRightToLeft ? .rightToLeft : .leftToRight }
 }
 
 private struct IsFocusedEnvironmentKey: EnvironmentKey {

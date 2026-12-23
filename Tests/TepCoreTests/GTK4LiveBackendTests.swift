@@ -3946,6 +3946,38 @@ struct GTK4LiveBackendTests {
         #expect(collector.received == ["myapp://launch/first", "myapp://auth/done#token=ok"])
     }
 
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    @Test("Part of an app can go from right to left, and back")
+    @MainActor
+    func liveGTK4LayoutDirection() throws {
+        struct Probe: View {
+            @State private var turned = true
+            var body: some View {
+                HStack { Text("first"); Text("second") }.environment(\.layoutDirection, turned ? .rightToLeft : .leftToRight)
+                HStack { Text("third"); Text("fourth") }
+                Text("Chapter").accessibilityHeading(.h3)
+                Button("Turn") { turned.toggle() }
+            }
+        }
+        let session = GTK4HarnessSession(title: "DirectionProbe", width: 400, height: 300)
+        defer { session.close() }
+        guard session.backend.isLiveDisplayActive else { return }
+        session.mountAndPresent(VStack { Probe() })
+        session.pump(ticks: 10)
+        func handle(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle {
+            try #require(session.backend.liveWidgets.first { matches($0.value) }?.key)
+        }
+        func left(_ text: String) throws -> Double {
+            try #require(session.bounds(of: handle { $0.properties.text == text })).origin.x
+        }
+        #expect(try left("second") < left("first") && left("third") < left("fourth"))
+        #expect(try session.backend.liveAccessibility(of: handle { $0.properties.text == "Chapter" }).isHeading)
+        session.backend.emitNativeClick(for: try handle { $0.kind == .button })
+        session.pump(ticks: 10)
+        #expect(try left("first") < left("second"))
+    }
+    #endif
+
     @Test("Path.fill emits vector Canvas, Shape.fill preserves LinearGradient, textCase/tracking apply, image shadow uses drop-shadow, and window bridge toggles titlebar")
     @MainActor
     func splashAndMenuParityPrimitives() {

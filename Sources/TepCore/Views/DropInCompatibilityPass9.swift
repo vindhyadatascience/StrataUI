@@ -1112,10 +1112,12 @@ public extension View {
         return self
     }
 
-    nonisolated func accessibilityHeading(_ level: AccessibilityHeadingLevel) -> Self {
-        _ = level
-        _hasNoEffectYet()
-        return self
+    /// Android's screen reader has headings, but no levels of them.
+    nonisolated func accessibilityHeading(_ level: AccessibilityHeadingLevel) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.accessibilityTraits = ($0.accessibilityTraits ?? []).union(.isHeader)
+            $0.headingLevel = level == .unspecified ? nil : Int(level.rawValue)
+        }
     }
 }
 

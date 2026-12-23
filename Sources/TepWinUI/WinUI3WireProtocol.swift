@@ -181,6 +181,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let controlSize: String?
     public let isTextSelectable: Bool?
     public let isHeading: Bool?
+    public let headingLevel: Int?
+    public let layoutDirection: String?
     public let readsOnlyItsLabel: Bool?
     public let isFocused: Bool?
     public let isSelected: Bool?
@@ -349,6 +351,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.isTextSelectable = p.isTextSelectable
         self.controlSize = p.controlSize?.rawValue
         self.isHeading = p.accessibilityTraits.map { $0.contains(.isHeader) }
+        self.headingLevel = p.headingLevel
+        self.layoutDirection = p.layoutDirection?.rawValue
         self.readsOnlyItsLabel = p.readsOnlyItsLabel ? true : nil
         self.isFocused = p.isFocused
         self.isSelected = p.isSelected

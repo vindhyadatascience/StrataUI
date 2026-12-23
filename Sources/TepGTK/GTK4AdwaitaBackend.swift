@@ -987,7 +987,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     private var nextID: UInt64 = 1
-    private var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
+    private(set) var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
     private var parentMap: [WidgetHandle: WidgetHandle] = [:]
     private var rootHandle: WidgetHandle?
@@ -1011,6 +1011,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var isApplyingProperties: Bool = false
     /// Active `withAnimation` batch animation name during a reconciler flush.
     private var activeBatchAnimationName: String?
+    /// Those with a direction of their own.
+    private var directedWidgets: Set<WidgetHandle> = []
     private var tableFocusedRow: [WidgetHandle: Int] = [:]
 
     #if os(Linux) && canImport(CGTK4Adwaita)
@@ -1167,6 +1169,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func destroyWidget(_ handle: WidgetHandle) {
         let destroyedDescriptor = liveWidgets.removeValue(forKey: handle)
+        directedWidgets.remove(handle)
         let kind = destroyedDescriptor?.kind
         let hadNavigationTitle = !(destroyedDescriptor?.properties.navigationTitle?.isEmpty ?? true)
         let formerParent = parentMap[handle]
@@ -6116,7 +6119,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         let hidden = (props.accessibilityHidden == true) || isAccessibilityHidden(handle)
         if props.interactiveDismissDisabled != nil, let sheet = presentingSheet(of: handle) { syncSheetClosing(for: sheet) }
+        if props.layoutDirection != nil || directedWidgets.contains(handle) {
+            tepui_widget_set_direction(ptr, props.layoutDirection == nil ? 0 : props.layoutDirection == .leftToRight ? 1 : 2)
+            if props.layoutDirection == nil { directedWidgets.remove(handle) } else { directedWidgets.insert(handle) }
+        }
         if let traits = props.accessibilityTraits {
+            if traits.contains(.isHeader) { tepui_accessible_set_level(ptr, Int32(props.headingLevel ?? 0)) }
             tepui_accessible_set_role(
                 ptr, traits.contains(.isHeader) ? 1 : 0, traits.contains(.isButton) ? 1 : 0, traits.contains(.isImage) ? 1 : 0
             )

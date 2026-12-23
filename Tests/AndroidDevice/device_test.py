@@ -430,6 +430,7 @@ def screens():
     check("a divider lies between", below[1] > above[3], (above, below))
     cells = [bounds(find(f"cell {i}")) for i in range(4)]
     check("a lazy grid fills its rows first", cells[0][0] == cells[1][0] < cells[2][0] and cells[0][1] == cells[2][1] < cells[1][1], cells)
+    check("part of an app can go from right to left", bounds(find("starts"))[0] > width * 0.7 > bounds(find("ends"))[2])
     left, _, right, _ = bounds(find("fixed"))
     check("fixedSize text keeps its width, in the middle", right - left > width / 2 and abs(left + right - width) < 12, (left, right))
 

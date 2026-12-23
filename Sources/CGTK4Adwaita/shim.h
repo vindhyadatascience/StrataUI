@@ -2913,6 +2913,17 @@ static inline void tepui_accessible_set_role(GtkWidget *w, gboolean header, gboo
     if (header || button || image) g_object_set(w, "accessible-role", role, NULL);
 }
 
+static inline void tepui_accessible_set_level(GtkWidget *w, int level) {
+    if (!w) return;
+    if (level > 0) gtk_accessible_update_property(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_PROPERTY_LEVEL, level, -1);
+    else gtk_accessible_reset_property(GTK_ACCESSIBLE(w), GTK_ACCESSIBLE_PROPERTY_LEVEL);
+}
+
+/// 0 is the app's direction.
+static inline void tepui_widget_set_direction(GtkWidget *w, int direction) {
+    if (w) gtk_widget_set_direction(w, direction == 0 ? GTK_TEXT_DIR_NONE : direction == 1 ? GTK_TEXT_DIR_LTR : GTK_TEXT_DIR_RTL);
+}
+
 static inline int tepui_accessible_is_heading(GtkWidget *w) {
     return w && gtk_accessible_get_accessible_role(GTK_ACCESSIBLE(w)) == GTK_ACCESSIBLE_ROLE_HEADING;
 }

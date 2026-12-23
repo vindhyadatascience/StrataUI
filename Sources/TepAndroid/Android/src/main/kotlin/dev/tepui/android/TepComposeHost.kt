@@ -1,5 +1,10 @@
 package dev.tepui.android
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
@@ -432,6 +437,15 @@ private fun TepRenderNode(
     bridge: TepEventBridge,
 ) {
     val node = store.nodes[handle] ?: return
+    val direction = when (node.layoutDirection) {
+        "rightToLeft" -> LayoutDirection.Rtl
+        "leftToRight" -> LayoutDirection.Ltr
+        else -> LocalLayoutDirection.current
+    }
+    if (direction != LocalLayoutDirection.current) {
+        CompositionLocalProvider(LocalLayoutDirection provides direction) { TepRenderNode(handle, store, bridge) }
+        return
+    }
     val colorScheme = MaterialTheme.colorScheme
     // TepCore animates what changes about a view, frame by frame. What appears or moves because of
     // a change is animated here.
@@ -458,6 +472,10 @@ private fun TepRenderNode(
         onAccessibilityAction = { action, increments -> bridge.onAccessibilityAction(handle, action, increments) },
     )
     baseModifier = baseModifier.tepScrollTarget(node, store)
+    // Priorities are among siblings.
+    if (node.children.any { store.nodes[it]?.accessibilitySortPriority != null }) {
+        baseModifier = baseModifier.semantics { isTraversalGroup = true }
+    }
     if (node.reportsPosition) {
         val density = LocalDensity.current.density
         baseModifier = baseModifier.onGloballyPositioned { coordinates ->
@@ -4130,7 +4148,7 @@ private fun Modifier.applyTepWidgetModifiers(
     fun applySemantics(m: Modifier): Modifier = when {
         accessibilityHidden -> m.clearAndSetSemantics {}
         accessibilityLabel != null || accessibilityHint != null || accessibilityValue != null || accessibilityIdentifier != null ||
-            accessibilityTraits.isNotEmpty() || accessibilityChildren == "combine" || accessibilityActions.isNotEmpty() -> {
+            accessibilitySortPriority != null || accessibilityTraits.isNotEmpty() || accessibilityChildren == "combine" || accessibilityActions.isNotEmpty() -> {
             val describe: SemanticsPropertyReceiver.() -> Unit = {
                 accessibilityLabel?.let { contentDescription = it }
                 val defaultAction = accessibilityActions.indexOf("default")
@@ -4157,6 +4175,7 @@ private fun Modifier.applyTepWidgetModifiers(
                 }
                 accessibilityValue?.let { stateDescription = it }
                 accessibilityIdentifier?.let { testTag = it }
+                accessibilitySortPriority?.let { traversalIndex = -it }
                 if ("header" in accessibilityTraits) heading()
                 if ("selected" in accessibilityTraits) selected = true
                 if ("button" in accessibilityTraits) role = Role.Button

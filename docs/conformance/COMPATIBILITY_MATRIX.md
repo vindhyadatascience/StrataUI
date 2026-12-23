@@ -14,10 +14,10 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
-| Shared logic | 111 | 6 | 48 |
+| Shared logic | 112 | 6 | 47 |
 | Linux | 85 | 48 | 32 |
 | Windows | 91 | 32 | 42 |
-| Android | 114 | 13 | 38 |
+| Android | 115 | 13 | 37 |
 
 On Android most checks use the real Compose toolkit with a stand-in for the Swift side; those marked `device` in `evidence.txt` run a release app with the real Swift library on emulators.
 
@@ -46,6 +46,9 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.clipShape / .cornerRadius` | all | an app's own shape doesn't clip (strata-4tg) |
 | `.clipShape / .cornerRadius` | Linux | Circle() clips to a pill unless the view is square (strata-4tg) |
 | `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-4tg) |
+| `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
+| `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
+| `.accessibilityLabel / Hint / Value / Hidden` | all | .accessibilityFocused, .accessibilityRotor and .accessibilityRepresentation have no effect (strata-akh.15) |
 
 Modifiers that TepUI accepts but ignores say so once in the console of a debug build.
 
@@ -272,7 +275,7 @@ Files that import something TepUI has no replacement for are left out, and count
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `.accessibilityLabel / Hint / Value / Hidden` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `.accessibilityLabel / Hint / Value / Hidden` | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
 | `.onTapGesture` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.onLongPressGesture` | ✅ works | ✅ works | untested | ✅ works |
 | `DragGesture / MagnificationGesture` | ✅ works | ✅ works | untested | ✅ works |
@@ -285,7 +288,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.onSubmit` | ✅ works | untested | untested | ✅ works |
 | `@Environment(\.openURL)` | ✅ works | ✅ works | untested | ✅ works |
 | `@Environment(\.colorScheme)` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `@Environment(\.layoutDirection)` | untested | untested | untested | untested |
+| `@Environment(\.layoutDirection)` | ✅ works | untested | untested | ✅ works |
 | `Asset Catalog (.xcassets)` | ✅ works | untested | untested | untested |
 | `NativeRepresentable Escape Hatch` | ✅ works | 🟡 shown | 🟡 shown | untested |
 

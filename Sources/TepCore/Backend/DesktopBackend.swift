@@ -315,6 +315,12 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var hidesSeparatorAbove: Bool?
         public var hidesSeparatorBelow: Bool?
         public var accessibilityTraits: AccessibilityTraits?
+        /// 1 to 6, for a header.
+        public var headingLevel: Int?
+        /// Higher ones are read first.
+        public var accessibilitySortPriority: Double?
+        /// The direction of this widget and what is in it, if not the app's.
+        public var layoutDirection: LayoutDirection?
         public var accessibilityChildren: AccessibilityChildBehavior?
         public var accessibilityActions: [AccessibilityActionEntry]?
         /// `.listRowInsets`: the space around a List row's content, instead of the host's own.

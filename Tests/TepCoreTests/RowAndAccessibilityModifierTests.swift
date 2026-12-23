@@ -20,6 +20,34 @@ struct RowAndAccessibilityModifierTests {
         #expect(try properties(of: ignored.accessibilityLabel("B"), .hStack).readsOnlyItsLabel)
     }
 
+    @Test("Outer modifiers win over inner ones about traits; headings have levels; priorities are sent")
+    func removedTraits() throws {
+        #expect(try properties(of: Text("A").accessibilityAddTraits([.isHeader, .isSelected]).accessibilityRemoveTraits(.isHeader), .text)
+            .accessibilityTraits == .isSelected)
+        #expect(try properties(of: Text("A").accessibilityRemoveTraits(.isHeader).accessibilityAddTraits(.isHeader), .text)
+            .accessibilityTraits == .isHeader)
+        let heading = try properties(of: Text("A").accessibilityHeading(.h3).accessibilitySortPriority(2), .text)
+        #expect(heading.accessibilityTraits == .isHeader && heading.headingLevel == 3 && heading.accessibilitySortPriority == 2)
+    }
+
+    @Test("A direction set for part of an app reaches every widget in it, and no others")
+    func layoutDirection() {
+        struct Direction: View {
+            @Environment(\.layoutDirection) private var direction
+            var body: some View { Text(verbatim: direction.rawValue) }
+        }
+        let backend = MockBackend()
+        Reconciler(backend: backend).mount(VStack {
+            Text("outside")
+            HStack { Text("inside"); Direction() }.environment(\.layoutDirection, .rightToLeft)
+        })
+        func direction(_ kind: WidgetKind, _ text: String? = nil) -> LayoutDirection? {
+            backend.findWidgets { $0.descriptor.kind == kind && $0.descriptor.properties.text == text }.first?.descriptor.properties.layoutDirection
+        }
+        #expect(direction(.vStack) == nil && direction(.text, "outside") == nil)
+        #expect(direction(.hStack) == .rightToLeft && direction(.text, "inside") == .rightToLeft && direction(.text, "rightToLeft") == .rightToLeft)
+    }
+
     @Test("listRowSeparator applies to the edges given, on the row's outermost widget")
     func separators() throws {
         let both = try properties(of: Text("A").listRowSeparator(.hidden), .text)

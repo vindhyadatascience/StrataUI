@@ -1359,7 +1359,11 @@ public sealed partial class TepWinUIRenderer
                 ApplyTint(fe, node.TintHex);
                 SyncDragAndDrop(node, fe);
                 SyncClip(node.IsClipped, fe);
-                SetOptional(fe, AutomationProperties.HeadingLevelProperty, node.IsHeading ? Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2 : null);
+                SetOptional(fe, AutomationProperties.HeadingLevelProperty, !node.IsHeading ? null
+                    : node.HeadingLevel is >= 1 and <= 6 ? (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)node.HeadingLevel.Value
+                    : Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+                SetOptional(fe, FrameworkElement.FlowDirectionProperty, node.LayoutDirection is null ? null
+                    : node.LayoutDirection == "rightToLeft" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight);
             }
 
             if (element is Control control)

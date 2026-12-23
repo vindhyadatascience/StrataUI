@@ -211,6 +211,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let hidesSeparatorAbove: Bool?
     public let hidesSeparatorBelow: Bool?
     public let accessibilityTraits: [String]?
+    public let accessibilitySortPriority: Double?
+    public let layoutDirection: String?
     public let accessibilityChildren: String?
     /// The kind of each action, or its name after "named:".
     public let accessibilityActions: [String]?
@@ -417,6 +419,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.detentHeights = p.presentationDetents.map { $0.compactMap(\.fixedHeight).sorted() }
         self.hidesSeparatorAbove = p.hidesSeparatorAbove
         self.hidesSeparatorBelow = p.hidesSeparatorBelow
+        self.accessibilitySortPriority = p.accessibilitySortPriority
+        self.layoutDirection = p.layoutDirection?.rawValue
         self.accessibilityTraits = p.accessibilityTraits.map { traits in
             [("header", .isHeader), ("button", .isButton), ("image", .isImage), ("selected", .isSelected)]
                 .filter { (_, trait: AccessibilityTraits) in traits.contains(trait) }.map(\.0)

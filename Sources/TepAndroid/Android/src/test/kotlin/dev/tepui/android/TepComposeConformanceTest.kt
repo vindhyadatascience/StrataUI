@@ -1726,6 +1726,31 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun partOfAnAppCanHaveTheOtherDirection() {
+        val store = TepStore()
+        val rtl = """"layoutDirection": "rightToLeft""""
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+              { "op": "create", "handle": 2, "widget": { "kind": "hStack" } },
+              { "op": "create", "handle": 3, "widget": { "kind": "text", "text": "A" } },
+              { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "B" } },
+              { "op": "create", "handle": 5, "widget": { "kind": "hStack", $rtl } },
+              { "op": "create", "handle": 6, "widget": { "kind": "text", "text": "C", $rtl } },
+              { "op": "create", "handle": 7, "widget": { "kind": "text", "text": "D", $rtl, "accessibilitySortPriority": 3 } },
+              { "op": "setChildren", "handle": 2, "children": [3, 4] },
+              { "op": "setChildren", "handle": 5, "children": [6, 7] },
+              { "op": "setChildren", "handle": 1, "children": [2, 5] },
+              { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent { TepComposeHost(store = store, bridge = RecordingBridge()) }
+        fun left(text: String) = composeRule.onNodeWithText(text).getUnclippedBoundsInRoot().left
+        assertTrue(left("A") < left("B"))
+        assertTrue(left("D") < left("C"))
+        assertEquals(-3f, composeRule.onNodeWithText("D").fetchSemanticsNode().config[SemanticsProperties.TraversalIndex])
+    }
+
+    @Test
     @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
     fun sheetIsAsTallAsItsDetent() {
         val bounds = sheetBounds(""""detentHeights": [180]""")

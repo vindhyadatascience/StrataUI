@@ -687,6 +687,10 @@ winui shown drawing: Glass Card
 android shown test: drawingAndEffectsConformanceLiveRendering
 
 [.accessibilityLabel / Hint / Value / Hidden]
+shared works Outer modifiers win over inner ones about traits
+gap gtk .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15)
+gap winui .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15)
+gap all .accessibilityFocused, .accessibilityRotor and .accessibilityRepresentation have no effect (strata-akh.15)
 shared works Traits add up; an ignored element keeps its text
 gtk works a11y.value
 winui works a11y: a11y.hidden: the hidden star image
@@ -752,3 +756,8 @@ winui shown scenes: WinUI Native Host
 android works device: a lazy grid fills its rows first
 [.fixedSize]
 android works device: fixedSize text keeps its width, in the middle
+[@Environment(\.layoutDirection)]
+shared works A direction set for part of an app reaches every widget in it
+shared works Part of an app can go from right to left
+android works device: part of an app can go from right to left
+android works test: partOfAnAppCanHaveTheOtherDirection
