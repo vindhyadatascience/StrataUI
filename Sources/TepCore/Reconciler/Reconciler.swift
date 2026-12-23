@@ -199,6 +199,9 @@ public final class Reconciler {
     /// Flushes any dirty nodes invalidated by `@State` mutations or `@Observable` property changes.
     public func flushIfNeeded() {
         guard !isFlushing else { return }
+        isFlushing = true
+        PreferencesChangeHub.shared.noticeDirectWrites()
+        isFlushing = false
         AnimationContext.shared.outsideTransaction {
             updateDirtyNodes()
             performScrollRequests()
@@ -320,6 +323,7 @@ public final class Reconciler {
     func batched<T>(_ handler: @MainActor () -> T) -> T {
         batchDepth += 1
         defer {
+            if batchDepth == 1 { PreferencesChangeHub.shared.noticeDirectWrites() }
             batchDepth -= 1
             if batchDepth == 0, flushAfterBatch {
                 flushAfterBatch = false

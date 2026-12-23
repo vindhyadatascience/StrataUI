@@ -95,7 +95,7 @@ shared works @AppStorage takes UserDefaults
 shared works @AppStorage persists across FilePreferencesStore reloads
 android works device: settings outlive a forced stop
 winui shown gestures: gestures.appstorage-toggle
-gap all doesn't notice values written to UserDefaults directly (strata-977)
+shared works @AppStorage follows what an app writes to UserDefaults itself
 [@SceneStorage]
 shared works @SceneStorage isolates per-window state
 gtk works stateflow.object-receive-scene

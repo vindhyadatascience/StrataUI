@@ -67,6 +67,52 @@ struct UserDefaultsPreferencesStoreTests {
         }
     }
 
+    private struct Reader: View {
+        @AppStorage("direct") private var value = "none"
+        let round: Int
+        var body: some View { Text("read \(value)") }
+    }
+
+    private struct Writer: View {
+        let defaults: UserDefaults
+        @State private var round = 0
+        var body: some View {
+            VStack {
+                Reader(round: round)
+                Button("Write") { defaults.set("written", forKey: "direct") }
+                Button("Remove") { defaults.removeObject(forKey: "direct") }
+                Button("Again") { round += 1 }
+            }
+        }
+    }
+
+    @Test("@AppStorage follows what an app writes to UserDefaults itself")
+    func directWrites() throws {
+        let suite = "tep.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Writer(defaults: defaults).defaultAppStorage(defaults))
+        defer { reconciler.unmount() }
+        func press(_ title: String) throws {
+            backend.tap(try #require(backend.findWidgets(where: { $0.descriptor.properties.title == title }).first).handle)
+            reconciler.flushIfNeeded()
+        }
+        func text() -> String? { backend.findWidgets(where: { $0.descriptor.kind == .text }).first?.descriptor.properties.text }
+        #expect(text() == "read none")
+        try press("Write")
+        #expect(text() == "read written")
+        // Also after the view was made anew by the one around it.
+        try press("Again")
+        try press("Remove")
+        #expect(text() == "read none")
+        // Outside an event it is seen at the next update.
+        defaults.set("later", forKey: "direct")
+        reconciler.flushIfNeeded()
+        #expect(text() == "read later")
+    }
+
     @Test("@AppStorage takes UserDefaults, as in SwiftUI, and views with the same ones see each other's changes")
     func appStorageWithDefaults() throws {
         let suite = "tep.tests.\(UUID().uuidString)"

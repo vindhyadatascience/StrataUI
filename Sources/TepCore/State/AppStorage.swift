@@ -264,7 +264,7 @@ public extension EnvironmentValues {
 // MARK: - @AppStorage
 
 @MainActor
-private final class PreferencesChangeHub {
+final class PreferencesChangeHub {
     static let shared = PreferencesChangeHub()
 
     private struct Subscription {
@@ -277,15 +277,42 @@ private final class PreferencesChangeHub {
         let prefKey: String
     }
 
-    private var subscribers: [Key: [Subscription]] = [:]
+    private struct Seen {
+        let store: UserDefaultsPreferencesStore
+        var value: AnyHashable?
+    }
 
-    func subscribe(store: any PreferencesStore, key: String, node: ViewNode) -> UUID {
+    private var subscribers: [Key: [Subscription]] = [:]
+    /// What the views that use `UserDefaults` were last told of.
+    private var seen: [Key: Seen] = [:]
+
+    /// Foundation off Apple platforms doesn't tell when an app writes to `UserDefaults` itself, so
+    /// this looks at what views use. Called after each event, and before views are updated.
+    func noticeDirectWrites() {
+        guard !seen.isEmpty else { return }
+        var changed: [(Key, UserDefaultsPreferencesStore)] = []
+        for (key, last) in seen {
+            let value = last.store.defaults.object(forKey: key.prefKey) as? AnyHashable
+            if value != last.value { changed.append((key, last.store)) }
+        }
+        for (key, store) in changed { notify(store: store, key: key.prefKey) }
+        for store in Dictionary(changed.map { (ObjectIdentifier($0.1), $0.1) }, uniquingKeysWith: { first, _ in first }).values {
+            TepDefaultsPersistence.save(store.defaults)
+        }
+    }
+
+    /// Nil if the node is subscribed already.
+    func subscribe(store: any PreferencesStore, key: String, node: ViewNode) -> UUID? {
         let mapKey = Key(storeID: ObjectIdentifier(store), prefKey: key)
-        let token = UUID()
         var list = subscribers[mapKey] ?? []
+        guard !list.contains(where: { $0.node === node }) else { return nil }
+        let token = UUID()
         list.removeAll { $0.node == nil }
         list.append(Subscription(token: token, node: node))
         subscribers[mapKey] = list
+        if seen[mapKey] == nil, let store = store as? UserDefaultsPreferencesStore {
+            seen[mapKey] = Seen(store: store, value: store.defaults.object(forKey: key) as? AnyHashable)
+        }
         return token
     }
 
@@ -295,6 +322,7 @@ private final class PreferencesChangeHub {
         list.removeAll { $0.token == token || $0.node == nil }
         if list.isEmpty {
             subscribers.removeValue(forKey: mapKey)
+            seen.removeValue(forKey: mapKey)
         } else {
             subscribers[mapKey] = list
         }
@@ -306,7 +334,11 @@ private final class PreferencesChangeHub {
         list.removeAll { $0.node == nil }
         if list.isEmpty {
             subscribers.removeValue(forKey: mapKey)
+            seen.removeValue(forKey: mapKey)
             return
+        }
+        if let store = seen[mapKey]?.store {
+            seen[mapKey]?.value = store.defaults.object(forKey: key) as? AnyHashable
         }
         subscribers[mapKey] = list
         for sub in list {
@@ -386,7 +418,7 @@ private final class AppStorageLocation<Value> {
         }
         guard let node = _ownerNode else { return }
         let activeStore = resolvedStore
-        let token = PreferencesChangeHub.shared.subscribe(store: activeStore, key: key, node: node)
+        guard let token = PreferencesChangeHub.shared.subscribe(store: activeStore, key: key, node: node) else { return }
         _subscriptionToken = token
         _subscribedStore = activeStore
         let prefKey = key

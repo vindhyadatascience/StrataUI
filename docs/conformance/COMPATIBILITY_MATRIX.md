@@ -28,7 +28,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `DocumentGroup` | all | shows one document at a time; closing the window doesn't ask to save (strata-ogi) |
 | `DocumentGroup` | Windows | can't open or save, for lack of file dialogs (strata-33m) |
 | `ScenePhase` | Windows | always .active (strata-czz) |
-| `@AppStorage` | all | doesn't notice values written to UserDefaults directly (strata-977) |
 | `@SceneStorage` | Linux | lost when the app quits (strata-0dt) |
 | `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
 | `ZStack` | all | a view put before the others replaces the native views behind it (state is kept) |
@@ -104,7 +103,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `@StateObject` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `@ObservedObject` | ✅ works | ✅ works | ✅ works | untested |
 | `@EnvironmentObject` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `@AppStorage` | ✅ works (gap) | untested (gap) | 🟡 shown (gap) | ✅ works (gap) |
+| `@AppStorage` | ✅ works | untested | 🟡 shown | ✅ works |
 | `@SceneStorage` | ✅ works | ✅ works (gap) | ✅ works (gap) | ✅ works |
 | `@FocusState` | ✅ works | ✅ works | untested | ✅ works |
 | `@FocusedValue` | ✅ works | 🟡 shown | 🟡 shown | untested |

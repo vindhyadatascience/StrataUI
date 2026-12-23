@@ -279,6 +279,7 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
             let taskAction = action
             node.activeTask = Task { @MainActor in
                 await taskAction()
+                PreferencesChangeHub.shared.noticeDirectWrites()
             }
         }
     }
