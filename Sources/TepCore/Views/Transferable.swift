@@ -242,6 +242,39 @@ extension _CombinedTransferRepresentation: _ReadingRepresentation {
     }
 }
 
+public struct _SuggestedFileNameTransferRepresentation<Base: TransferRepresentation>: TransferRepresentation {
+    public typealias Item = Base.Item
+    public let base: Base
+    private let fileNameProvider: @Sendable (Item) -> String?
+
+    nonisolated public init(base: Base, fileName: @escaping @Sendable (Item) -> String?) {
+        self.base = base
+        self.fileNameProvider = fileName
+    }
+
+    nonisolated public func suggestedFileName(for item: Item) -> String? {
+        fileNameProvider(item)
+    }
+}
+
+extension _SuggestedFileNameTransferRepresentation: _ReadingRepresentation {
+    func item(from source: _TransferSource) async throws -> Any? {
+        try await (base as? any _ReadingRepresentation)?.item(from: source)
+    }
+}
+
+public extension TransferRepresentation {
+    nonisolated func suggestedFileName(_ fileName: String?) -> _SuggestedFileNameTransferRepresentation<Self> {
+        _SuggestedFileNameTransferRepresentation(base: self) { _ in fileName }
+    }
+
+    nonisolated func suggestedFileName(
+        _ fileName: @escaping @Sendable (Item) -> String?
+    ) -> _SuggestedFileNameTransferRepresentation<Self> {
+        _SuggestedFileNameTransferRepresentation(base: self, fileName: fileName)
+    }
+}
+
 @resultBuilder
 public struct TransferRepresentationBuilder<Item> {
     nonisolated public static func buildExpression<R: TransferRepresentation>(

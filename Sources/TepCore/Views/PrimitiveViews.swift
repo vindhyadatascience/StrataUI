@@ -92,6 +92,15 @@ public struct Text: Sendable {
             self.content = "\(seconds)s"
         }
     }
+
+    nonisolated public init(_ image: Image) {
+        switch image.source {
+        case .systemSymbol(let name), .named(let name):
+            self.content = name.isEmpty ? "" : "•"
+        case .filePath, .url, .data:
+            self.content = ""
+        }
+    }
 }
 
 extension Text: _BuiltinView {

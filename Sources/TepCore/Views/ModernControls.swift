@@ -19,6 +19,8 @@ public struct DatePicker: _BuiltinView {
     public let title: String
     private let selection: Binding<Date>
     public let range: ClosedRange<Date>?
+    public let lowerBound: Date?
+    public let upperBound: Date?
     public let displayedComponents: DatePickerComponents
 
     @_disfavoredOverload
@@ -31,6 +33,38 @@ public struct DatePicker: _BuiltinView {
         self.title = title
         self.selection = selection
         self.range = range
+        self.lowerBound = range?.lowerBound
+        self.upperBound = range?.upperBound
+        self.displayedComponents = displayedComponents
+    }
+
+    @_disfavoredOverload
+    nonisolated public init(
+        _ title: String,
+        selection: Binding<Date>,
+        in range: PartialRangeFrom<Date>,
+        displayedComponents: DatePickerComponents = [.date, .hourAndMinute]
+    ) {
+        self.title = title
+        self.selection = selection
+        self.range = nil
+        self.lowerBound = range.lowerBound
+        self.upperBound = nil
+        self.displayedComponents = displayedComponents
+    }
+
+    @_disfavoredOverload
+    nonisolated public init(
+        _ title: String,
+        selection: Binding<Date>,
+        in range: PartialRangeThrough<Date>,
+        displayedComponents: DatePickerComponents = [.date, .hourAndMinute]
+    ) {
+        self.title = title
+        self.selection = selection
+        self.range = nil
+        self.lowerBound = nil
+        self.upperBound = range.upperBound
         self.displayedComponents = displayedComponents
     }
 
@@ -38,6 +72,34 @@ public struct DatePicker: _BuiltinView {
         _ titleKey: LocalizedStringKey,
         selection: Binding<Date>,
         in range: ClosedRange<Date>? = nil,
+        displayedComponents: DatePickerComponents = [.date, .hourAndMinute]
+    ) {
+        self.init(
+            titleKey.stringValue,
+            selection: selection,
+            in: range,
+            displayedComponents: displayedComponents
+        )
+    }
+
+    nonisolated public init(
+        _ titleKey: LocalizedStringKey,
+        selection: Binding<Date>,
+        in range: PartialRangeFrom<Date>,
+        displayedComponents: DatePickerComponents = [.date, .hourAndMinute]
+    ) {
+        self.init(
+            titleKey.stringValue,
+            selection: selection,
+            in: range,
+            displayedComponents: displayedComponents
+        )
+    }
+
+    nonisolated public init(
+        _ titleKey: LocalizedStringKey,
+        selection: Binding<Date>,
+        in range: PartialRangeThrough<Date>,
         displayedComponents: DatePickerComponents = [.date, .hourAndMinute]
     ) {
         self.init(
@@ -69,6 +131,38 @@ public struct DatePicker: _BuiltinView {
         )
     }
 
+    nonisolated public init<Label: View>(
+        selection: Binding<Date>,
+        in range: PartialRangeFrom<Date>,
+        displayedComponents: DatePickerComponents = [.date, .hourAndMinute],
+        @ViewBuilder label: () -> Label
+    ) {
+        let built = label()
+        let extracted = (built as? Text)?.content ?? ""
+        self.init(
+            extracted,
+            selection: selection,
+            in: range,
+            displayedComponents: displayedComponents
+        )
+    }
+
+    nonisolated public init<Label: View>(
+        selection: Binding<Date>,
+        in range: PartialRangeThrough<Date>,
+        displayedComponents: DatePickerComponents = [.date, .hourAndMinute],
+        @ViewBuilder label: () -> Label
+    ) {
+        let built = label()
+        let extracted = (built as? Text)?.content ?? ""
+        self.init(
+            extracted,
+            selection: selection,
+            in: range,
+            displayedComponents: displayedComponents
+        )
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
@@ -78,8 +172,8 @@ public struct DatePicker: _BuiltinView {
         var props = WidgetProperties()
         props.title = title
         props.doubleValue = selection.wrappedValue.timeIntervalSince1970
-        props.rangeLower = range?.lowerBound.timeIntervalSince1970
-        props.rangeUpper = range?.upperBound.timeIntervalSince1970
+        props.rangeLower = lowerBound?.timeIntervalSince1970
+        props.rangeUpper = upperBound?.timeIntervalSince1970
 
         var componentNames: [String] = []
         if displayedComponents.contains(.date) { componentNames.append("date") }
@@ -89,16 +183,15 @@ public struct DatePicker: _BuiltinView {
         modifiers.applying(to: &props, environment: environment)
 
         let binding = selection
-        let bounds = range
+        let minBound = lowerBound
+        let maxBound = upperBound
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .datePicker, properties: props),
             doubleChanged: { timestamp in
                 var nextDate = Date(timeIntervalSince1970: timestamp)
-                if let bounds {
-                    if nextDate < bounds.lowerBound { nextDate = bounds.lowerBound }
-                    if nextDate > bounds.upperBound { nextDate = bounds.upperBound }
-                }
+                if let minBound, nextDate < minBound { nextDate = minBound }
+                if let maxBound, nextDate > maxBound { nextDate = maxBound }
                 binding.wrappedValue = nextDate
             }
         )

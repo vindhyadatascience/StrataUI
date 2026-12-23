@@ -689,6 +689,13 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     nonisolated(unsafe) let gesture: G
+    let isEnabled: Bool
+
+    nonisolated init(content: Content, gesture: G, isEnabled: Bool = true) {
+        self.content = content
+        self.gesture = gesture
+        self.isEnabled = isEnabled
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -705,7 +712,7 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
         modifiers.applying(to: &props, environment: environment)
         let source = node.positionSource(for: box?.dispatchable._spaces ?? [], environment: environment, props: &props)
 
-        let disabled = props.isDisabled ?? false
+        let disabled = (props.isDisabled ?? false) || !isEnabled
         let tapHandler: (@MainActor () -> Void)? = (!disabled && wireKind == "tap") ? { @MainActor [weak reconciler] in
             let at = reconciler?.backend.eventLocation ?? .zero
             box?.dispatchable._dispatchGestureEvent(

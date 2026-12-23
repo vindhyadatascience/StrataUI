@@ -834,6 +834,10 @@ public struct Tab<Value: Hashable, Content: View, LabelView: View>: _BuiltinView
         badge(count > 0 ? "\(count)" : nil)
     }
 
+    nonisolated public func badge(_ label: Text?) -> Tab<Value, Content, LabelView> {
+        badge(label?.content)
+    }
+
     func _collectSelectionEntries() -> [_SelectionEntry] {
         let boxedTag: AnyHashable? = if let value { AnyHashable(value) } else { nil }
         let builtContent = content
