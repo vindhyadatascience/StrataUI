@@ -33,6 +33,12 @@ public final class PositionSource: Hashable, @unchecked Sendable {
         for reader in readers.values { reader.source?.onChange?() }
     }
 
+    /// Has everyone who read a position in this space look again.
+    @MainActor
+    func notifyReaders() {
+        for reader in readers.values { reader.source?.onChange?() }
+    }
+
     /// The view's origin in its window or, with a name, in that space. A name no view around this
     /// one has means the window, as in SwiftUI.
     func origin(inSpaceNamed name: String?) -> CGPoint {

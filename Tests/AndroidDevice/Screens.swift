@@ -441,6 +441,7 @@ private struct ScrollingScreen: View {
     @State private var offset = 0
     @State private var height = 0
     @State private var across = 0
+    @State private var isTopVisible = false
 
     var body: some View {
         VStack {
@@ -450,10 +451,14 @@ private struct ScrollingScreen: View {
             }
             .scrollTargetBehavior(.viewAligned)
             .onScrollGeometryChange(for: Int.self, of: { Int($0.contentOffset.x.rounded()) }) { _, new in across = new }
-            Text(verbatim: "across \(across)")
+            Text(verbatim: "across \(across) top \(isTopVisible)")
             Text("stars").accessibilityRepresentation { Text("three of five stars") }
             ScrollView {
-                LazyVStack(spacing: 0) { ForEach(0..<100) { Text(verbatim: "line \($0)").frame(height: 40) } }
+                LazyVStack(spacing: 0) { ForEach(0..<100) { line in
+                        Text(verbatim: "line \(line)").frame(height: 40)
+                            .scrollTransition { effect, phase in effect.scaleEffect(phase.isIdentity ? 1 : 0.5) }
+                            .onScrollVisibilityChange { if line == 0 { isTopVisible = $0 } }
+                    } }
             }
             .onScrollGeometryChange(for: CGRect.self, of: { CGRect(origin: $0.contentOffset, size: $0.contentSize) }) { _, new in
                 offset = Int(new.minY)

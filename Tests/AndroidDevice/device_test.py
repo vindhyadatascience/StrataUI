@@ -520,6 +520,7 @@ def screens():
 
     show("scrolling", "scrolled 0 of [1-9][0-9]*")
     expect("a scroll view starts at its top", "line 0")
+    expect("onScrollVisibilityChange tells that a view is there", ".* top true")
     expect("a representation is read instead of a view", "three of five stars")
     check("and the view isn't", find("stars", seconds=1) is None)
     shell("input swipe 500 1500 500 700 600")
@@ -527,7 +528,8 @@ def screens():
     end = bounds(find("tile 2"))[2]
     shell(f"input swipe {end} {(top + bottom) // 2} {end * 2 // 5} {(top + bottom) // 2} 900")
     time.sleep(1)
-    expect("a scroll view stops at a view", "across [1-9]00")
+    expect("a scroll view stops at a view", "across [1-9]00 .*")
+    expect("onScrollVisibilityChange tells that a view has left", ".* top false")
     expect("onScrollGeometryChange follows the finger", "scrolled [1-9][0-9]+ of [1-9][0-9]*")
 
     show("drawing", "tenths .*")

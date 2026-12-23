@@ -19,6 +19,7 @@ public final class ViewNode {
     var isGeometryReportScheduled = false
     /// Where this node's widget is in its window.
     var positionSource: PositionSource?
+    var scrollContainer: _ScrollContainer?
     /// What `.focused` does when the widget in it gets or loses the focus.
     var focusHandler: (@MainActor (Bool) -> Void)?
     /// For a button with a style of the app.

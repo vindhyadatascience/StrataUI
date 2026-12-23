@@ -4597,6 +4597,44 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Views in a scroll view know how much of them shows")
+    func scrollTransitions() async throws {
+        final class Seen { var visible = Set<Int>() }
+        let seen = Seen()
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ScrollView {
+            VStack(spacing: 0) {
+                ForEach(0..<10, id: \.self) { row in
+                    Text(verbatim: "\(row)").frame(width: 100, height: 100)
+                        .scrollTransition { effect, phase in effect.opacity(phase.isIdentity ? 1 : 0).offset(x: phase.value * 40) }
+                        .onScrollVisibilityChange { isVisible in if isVisible { seen.visible.insert(row) } else { seen.visible.remove(row) } }
+                }
+            }
+        })
+        @MainActor func settle() async {
+            for _ in 0..<14 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        @MainActor func opacity(_ row: Int) -> Double {
+            backend.liveWidgets.values.first { $0.properties.text == "\(row)" }?.properties.opacity ?? 1
+        }
+        await backend.withLiveTestWindow(width: 300, height: 250) {
+            await settle()
+            #expect(seen.visible == [0, 1, 2], "\(seen.visible)")
+            #expect(opacity(0) == 1 && abs(opacity(2) - 0.5) < 0.02 && opacity(5) == 0, "\((0..<6).map(opacity))")
+            let scroller = backend.liveWidgets.first { $0.value.kind == .scrollView }!.key
+            backend.scrollLive(scroller, to: 175)
+            await settle()
+            #expect(seen.visible == [2, 3], "\(seen.visible)")
+            #expect(abs(opacity(1) - 0.25) < 0.02 && opacity(2) == 1 && abs(opacity(4) - 0.25) < 0.02, "\((0..<6).map(opacity))")
+        }
+    }
+
     @Test("onScrollGeometryChange follows a scroll view", arguments: [false, true])
     func scrollGeometry(isLazy: Bool) async throws {
         final class Seen { var last: ScrollGeometry?; var count = 0 }

@@ -2034,6 +2034,12 @@ private fun TepRenderNode(
         "scrollView" -> {
             val viewport = remember { mutableStateOf(IntSize.Zero) }
             baseModifier = baseModifier.onSizeChanged { viewport.value = it }
+            if (node.reportsPosition) {
+                val density = LocalDensity.current.density
+                LaunchedEffect(viewport.value) {
+                    bridge.onSizeChanged(handle, (viewport.value.width / density).toDouble(), (viewport.value.height / density).toDouble())
+                }
+            }
             val snapTargets = remember { TepSnapTargets() }
             CompositionLocalProvider(LocalTepScrollViewport provides viewport, LocalTepSnapTargets provides snapTargets.takeIf { node.scrollSnap == "aligned" }) {
             when (node.scrollAxes) {

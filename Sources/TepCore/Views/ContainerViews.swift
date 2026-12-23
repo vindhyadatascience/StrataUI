@@ -215,9 +215,19 @@ public struct ScrollView<Content: View>: _BuiltinView {
         var contentModifiers = ModifierContext()
         contentModifiers.padding = environment.inheritedStyles.contentMargins
         modifiers.applying(to: &props, environment: environment)
+
+        let isHorizontal = axes == .horizontal
+        let container = node.scrollContainer.flatMap { $0.isHorizontal == isHorizontal ? $0 : nil } ?? _ScrollContainer(isHorizontal: isHorizontal)
+        node.scrollContainer = container
+        container.onFirstUse = { [weak node] in node?.markDirty() }
+        let sizeChanged: @MainActor (CGSize) -> Void = { [weak container] size in container?.size = size }
+        environment.scrollContainer = container
+        environment.coordinateSpaces[_ScrollContainer.space] = container.source
+        if container.isUsed { props.positionSources = (props.positionSources ?? []) + [container.source] }
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .scrollView, properties: props)
+            descriptor: WidgetDescriptor(kind: .scrollView, properties: props),
+            geometryChanged: container.isUsed ? sizeChanged : nil
         )
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
@@ -230,6 +240,11 @@ public struct ScrollView<Content: View>: _BuiltinView {
             parent: node
         )
         reconciler.attachChildren([childNode], to: node)
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
     }
 }
 

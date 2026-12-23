@@ -1643,6 +1643,9 @@ public protocol VisualEffect: Sendable {
     var _recordedOffsetY: Double? { get }
     var _recordedBlurRadius: Double? { get }
     var _recordedRotationDegrees: Double? { get }
+    var _recordedRotationX: Double? { get }
+    var _recordedRotationY: Double? { get }
+    var _recordedColorEffects: [_ColorEffect] { get }
 }
 
 public extension VisualEffect {
@@ -1653,6 +1656,9 @@ public extension VisualEffect {
     var _recordedOffsetY: Double? { nil }
     var _recordedBlurRadius: Double? { nil }
     var _recordedRotationDegrees: Double? { nil }
+    var _recordedRotationX: Double? { nil }
+    var _recordedRotationY: Double? { nil }
+    var _recordedColorEffects: [_ColorEffect] { [] }
 }
 
 public struct EmptyVisualEffect: VisualEffect, Sendable {
@@ -1663,8 +1669,33 @@ public struct EmptyVisualEffect: VisualEffect, Sendable {
     public var _recordedOffsetY: Double?
     public var _recordedBlurRadius: Double?
     public var _recordedRotationDegrees: Double?
+    public var _recordedRotationX: Double?
+    public var _recordedRotationY: Double?
+    public var _recordedColorEffects: [_ColorEffect] = []
 
     nonisolated public init() {}
+
+    /// Part of the way from one effect to another.
+    init(from: any VisualEffect, to: any VisualEffect, part: Double) {
+        func mixed(_ a: Double?, _ b: Double?, _ usual: Double) -> Double? {
+            a == nil && b == nil ? nil : (a ?? usual) + ((b ?? usual) - (a ?? usual)) * part
+        }
+        _recordedOpacity = mixed(from._recordedOpacity, to._recordedOpacity, 1)
+        _recordedScaleX = mixed(from._recordedScaleX, to._recordedScaleX, 1)
+        _recordedScaleY = mixed(from._recordedScaleY, to._recordedScaleY, 1)
+        _recordedOffsetX = mixed(from._recordedOffsetX, to._recordedOffsetX, 0)
+        _recordedOffsetY = mixed(from._recordedOffsetY, to._recordedOffsetY, 0)
+        _recordedBlurRadius = mixed(from._recordedBlurRadius, to._recordedBlurRadius, 0)
+        _recordedRotationDegrees = mixed(from._recordedRotationDegrees, to._recordedRotationDegrees, 0)
+        _recordedRotationX = mixed(from._recordedRotationX, to._recordedRotationX, 0)
+        _recordedRotationY = mixed(from._recordedRotationY, to._recordedRotationY, 0)
+        let a = from._recordedColorEffects, b = to._recordedColorEffects
+        if a.map(\.kind) == b.map(\.kind) {
+            _recordedColorEffects = zip(a, b).map { _ColorEffect(kind: $0.kind, amount: $0.amount + ($1.amount - $0.amount) * part) }
+        } else {
+            _recordedColorEffects = part < 0.5 ? a : b
+        }
+    }
 
     nonisolated public func opacity(_ opacity: Double) -> EmptyVisualEffect {
         var copy = self
@@ -1728,35 +1759,29 @@ public struct EmptyVisualEffect: VisualEffect, Sendable {
         anchorZ: CGFloat = 0,
         perspective: CGFloat = 1
     ) -> EmptyVisualEffect {
-        _ = (axis, anchor, anchorZ, perspective)
+        let length = (axis.x * axis.x + axis.y * axis.y + axis.z * axis.z).squareRoot()
+        let degrees = length == 0 ? 0 : angle.degrees / Double(length)
         var copy = self
-        copy._recordedRotationDegrees = angle.degrees
+        copy._recordedRotationX = degrees * Double(axis.x)
+        copy._recordedRotationY = degrees * Double(axis.y)
+        if axis.z != 0 { copy._recordedRotationDegrees = degrees * Double(axis.z) }
         return copy
     }
 
-    nonisolated public func saturation(_ amount: Double) -> EmptyVisualEffect {
-        _ = amount
-        return self
-    }
+    nonisolated public func saturation(_ amount: Double) -> EmptyVisualEffect { adding(.saturation, amount) }
 
-    nonisolated public func brightness(_ amount: Double) -> EmptyVisualEffect {
-        _ = amount
-        return self
-    }
+    nonisolated public func brightness(_ amount: Double) -> EmptyVisualEffect { adding(.brightness, amount) }
 
-    nonisolated public func contrast(_ amount: Double) -> EmptyVisualEffect {
-        _ = amount
-        return self
-    }
+    nonisolated public func contrast(_ amount: Double) -> EmptyVisualEffect { adding(.contrast, amount) }
 
-    nonisolated public func grayscale(_ amount: Double) -> EmptyVisualEffect {
-        _ = amount
-        return self
-    }
+    nonisolated public func grayscale(_ amount: Double) -> EmptyVisualEffect { adding(.saturation, 1 - amount) }
 
-    nonisolated public func hueRotation(_ angle: Angle) -> EmptyVisualEffect {
-        _ = angle
-        return self
+    nonisolated public func hueRotation(_ angle: Angle) -> EmptyVisualEffect { adding(.hueRotation, angle.degrees) }
+
+    nonisolated private func adding(_ kind: _ColorEffect.Kind, _ amount: Double) -> EmptyVisualEffect {
+        var copy = self
+        copy._recordedColorEffects.append(_ColorEffect(kind: kind, amount: amount))
+        return copy
     }
 }
 
@@ -1862,6 +1887,21 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     let evaluate: @Sendable (GeometryProxy) -> any VisualEffect
+    /// For `.scrollTransition`: the effect at a phase, and the axis if it isn't the scroll view's.
+    var scrollEffect: (@Sendable (ScrollTransitionPhase) -> any VisualEffect)?
+    var scrollAxis: Axis?
+
+    /// Fades between the effects with how much of the view is hidden.
+    private func effect(in container: _ScrollContainer?, _ proxy: GeometryProxy) -> any VisualEffect {
+        guard let scrollEffect else { return evaluate(proxy) }
+        container?.use()
+        let frame = proxy.frame(in: .named(_ScrollContainer.space))
+        guard let container, let size = container.size, proxy.source?.isComplete == true else { return scrollEffect(.identity) }
+        let isHorizontal = scrollAxis.map { $0 == .horizontal } ?? container.isHorizontal
+        let hidden = _ScrollContainer.hiddenPart(of: frame, in: size, isHorizontal: isHorizontal)
+        guard hidden != 0 else { return scrollEffect(.identity) }
+        return EmptyVisualEffect(from: scrollEffect(.identity), to: scrollEffect(hidden < 0 ? .topLeading : .bottomTrailing), part: abs(hidden))
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -1876,7 +1916,7 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
         source.onChange = { [weak node] in node?.markDirty() }
         source.onFirstUse = { [weak node] in node?.markDirty() }
         source.isBuilding = true
-        let resolved = evaluate(GeometryProxy(size: node.laidOutSize ?? environment.viewportSize, source: source))
+        let resolved = effect(in: environment.scrollContainer, GeometryProxy(size: node.laidOutSize ?? environment.viewportSize, source: source))
         source.isBuilding = false
 
         var props = WidgetProperties()
@@ -1901,6 +1941,9 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
         effects.offsetY = resolved._recordedOffsetY
         effects.blurRadius = resolved._recordedBlurRadius
         effects.rotationDegrees = resolved._recordedRotationDegrees
+        effects.rotationX = resolved._recordedRotationX
+        effects.rotationY = resolved._recordedRotationY
+        if !resolved._recordedColorEffects.isEmpty { effects.colorEffects = resolved._recordedColorEffects }
 
         let childID = node.identity.appending(.slot(0))
         let child = reconciler.reconcile(
@@ -1948,15 +1991,20 @@ public extension View {
         }
     }
 
+    /// The effect grows as the view leaves the visible part of the `ScrollView` around it, whatever
+    /// the configuration, except `.identity`.
     nonisolated func scrollTransition(
         _ configuration: ScrollTransitionConfiguration = .interactive,
         axis: Axis? = nil,
         transition: @escaping @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> some VisualEffect
     ) -> _VisualEffectModifierView<Self> {
-        _ = (configuration, axis)
-        return _VisualEffectModifierView(content: self) { _ in
-            transition(EmptyVisualEffect(), .identity)
-        }
+        #if os(Windows)
+        _hasNoEffectYet()
+        #endif
+        var view = _VisualEffectModifierView(content: self) { _ in transition(EmptyVisualEffect(), .identity) }
+        if configuration.name != "identity" { view.scrollEffect = { transition(EmptyVisualEffect(), $0) } }
+        view.scrollAxis = axis
+        return view
     }
 
     /// The views directly in this stack are where a `.viewAligned` scroll view stops.
