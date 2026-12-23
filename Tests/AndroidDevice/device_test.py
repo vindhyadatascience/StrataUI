@@ -538,6 +538,7 @@ def screens():
     picture.shows("a redacted text is a bar", "redacted", (0.5, 0.5, "gray"))
     picture.shows("a grid's columns are as wide as their widest cell", "grid", (0.75, 0.17, "red"), (0.5, 0.5, "white"))
     picture.shows("grid cells are aligned and span columns", "grid", (0.95, 0.5, "blue"), (0.85, 0.5, "white"), (0.9, 0.83, "blue"))
+    picture.shows("rotation3DEffect turns a view edge on", "spun", (0.5, 0.5, "red"), (0.12, 0.5, "white"), (0.88, 0.5, "white"))
     picture.shows("a border lies at the edge", "border", (0.04, 0.5, "blue"), (0.5, 0.5, "white"))
     picture.shows("an overlay is on top, where it is aligned", "overlay", (0.9, 0.5, "blue"), (0.3, 0.5, "white"))
     (_, top, _, bottom), (_, moved, _, _) = picture.places["shadow"], picture.places["transform"]

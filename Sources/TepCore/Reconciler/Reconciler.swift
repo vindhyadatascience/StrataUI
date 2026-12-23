@@ -893,6 +893,13 @@ public struct ModifierContext {
         public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
         public var textContentType: String?
         public var listRowBackground: ColorValue?
+        public var navigationSubtitle: String?
+        public var barBackground: ColorValue?
+        public var sheetBackground: ColorValue?
+        public var sheetCornerRadius: Double?
+        public var hidesScrollBackground: Bool?
+        public var rotationX: Double?
+        public var rotationY: Double?
         var listRowIndex: Int?
         var listRowIsSelected: Bool?
         public var navigationBarHidden: Bool?
@@ -1020,6 +1027,13 @@ public struct ModifierContext {
             if let scrollDismissesKeyboard { properties.scrollDismissesKeyboard = scrollDismissesKeyboard }
             if let textContentType { properties.textContentType = textContentType }
             if let listRowBackground { properties.listRowBackground = listRowBackground }
+            if let navigationSubtitle { properties.navigationSubtitle = navigationSubtitle }
+            if let barBackground { properties.barBackground = barBackground }
+            if let sheetBackground { properties.sheetBackground = sheetBackground }
+            if let sheetCornerRadius { properties.sheetCornerRadius = sheetCornerRadius }
+            if let hidesScrollBackground { properties.hidesScrollBackground = hidesScrollBackground }
+            if let rotationX { properties.rotationX = rotationX }
+            if let rotationY { properties.rotationY = rotationY }
             if let listRowIndex { properties.listRowIndex = listRowIndex }
             if let listRowIsSelected { properties.listRowIsSelected = listRowIsSelected }
             if let navigationBarHidden { properties.navigationBarHidden = navigationBarHidden }

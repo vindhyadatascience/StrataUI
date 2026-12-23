@@ -260,6 +260,14 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let clipPath: [Path.Element]?
     public let colorMatrix: [Double]?
     public let imageScale: Double?
+    public let navigationSubtitle: String?
+    public let barBackground: WireRGBA?
+    public let sheetBackground: WireRGBA?
+    public let sheetCornerRadius: Double?
+    public let hidesScrollBackground: Bool?
+    public let rotationX: Double?
+    public let rotationY: Double?
+    public let buttonBorderShape: String?
     public let gridCellColumns: Int?
     public let gridColumnAlignment: String?
     public let gridCellAnchorX: Double?
@@ -490,6 +498,14 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.clipPath = p.clipPath
         self.colorMatrix = p.colorEffects.map(_ColorEffect.matrix(of:))
         self.imageScale = p.imageScale
+        self.navigationSubtitle = p.navigationSubtitle
+        self.barBackground = p.barBackground.map(WireRGBA.init)
+        self.sheetBackground = p.sheetBackground.map(WireRGBA.init)
+        self.sheetCornerRadius = p.sheetCornerRadius
+        self.hidesScrollBackground = p.hidesScrollBackground
+        self.rotationX = p.rotationX
+        self.rotationY = p.rotationY
+        self.buttonBorderShape = p.buttonBorderShape
         self.gridCellColumns = p.gridCellColumns
         self.gridColumnAlignment = p.gridColumnAlignment?.rawValue
         self.gridCellAnchorX = p.gridCellAnchor?.x

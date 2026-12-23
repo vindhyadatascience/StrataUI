@@ -177,12 +177,6 @@ public extension View {
         ModifierView(content: self) { $0.layoutPriority = value }
     }
 
-    nonisolated func selectionDisabled(_ isDisabled: Bool = true) -> Self {
-        _ = isDisabled
-        _hasNoEffectYet()
-        return self
-    }
-
     nonisolated func tableColumnHeaders(_ visibility: Visibility) -> Self {
         _ = visibility
         _hasNoEffectYet()
@@ -267,12 +261,6 @@ public extension View {
         return self
     }
 
-    nonisolated func defaultFocus<Value: Hashable>(_ binding: FocusState<Value>.Binding, _ value: Value) -> Self {
-        _ = (binding, value)
-        _hasNoEffectYet()
-        return self
-    }
-
     nonisolated func focusSection() -> Self {
         _hasNoEffectYet()
         return self
@@ -284,17 +272,6 @@ public extension View {
         return self
     }
 
-    nonisolated func presentationBackground<S: ShapeStyle>(_ style: S) -> Self {
-        _ = style
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func presentationCornerRadius(_ radius: CGFloat?) -> Self {
-        _ = radius
-        _hasNoEffectYet()
-        return self
-    }
 }
 
 public extension Scene {

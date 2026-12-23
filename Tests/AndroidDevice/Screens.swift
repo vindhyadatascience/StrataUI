@@ -489,6 +489,7 @@ private struct DrawingScreen: View {
                 red.colorInvert().swatch("inverted")
                 red.grayscale(1).swatch("gray")
                 Text(verbatim: "XXXXXXXX").redacted(reason: .placeholder).swatch("redacted")
+                red.frame(width: 60, height: 30).rotation3DEffect(.degrees(70), axis: (x: 0, y: 1, z: 0)).swatch("spun")
             }
             Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                 GridRow { red.frame(width: 160, height: 12); red.frame(width: 40, height: 12) }

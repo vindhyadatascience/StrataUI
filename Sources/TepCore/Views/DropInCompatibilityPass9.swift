@@ -1992,18 +1992,6 @@ public extension View {
         _hasNoEffectYet()
         return self
     }
-
-    nonisolated func rotation3DEffect(
-        _ angle: Angle,
-        axis: (x: CGFloat, y: CGFloat, z: CGFloat),
-        anchor: UnitPoint = .center,
-        anchorZ: CGFloat = 0,
-        perspective: CGFloat = 1
-    ) -> Self {
-        _ = (angle, axis, anchor, anchorZ, perspective)
-        _hasNoEffectYet()
-        return self
-    }
 }
 
 // MARK: - Transition / SymbolEffectTransition

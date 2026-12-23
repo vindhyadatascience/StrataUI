@@ -105,6 +105,69 @@ struct CommonAPITests {
         return (backend, reconciler)
     }
 
+    @Test("Rows say whether they can be deleted, moved and selected")
+    func rowEdits() throws {
+        final class Model: TepCore.ObservableObject { @TepCore.Published var isLocked = true; var deleted: IndexSet? }
+        struct Row: View {
+            @ObservedObject var model: Model
+            let number: Int
+            var body: some View { Text(verbatim: "\(number)").deleteDisabled(number == 1 && model.isLocked).moveDisabled(number == 0) }
+        }
+        struct Screen: View {
+            @ObservedObject var model: Model
+            @State private var mode = EditMode.active
+            var body: some View {
+                List { ForEach(0..<3) { Row(model: model, number: $0) }.onDelete { model.deleted = $0 }.onMove { _, _ in } }
+                    .environment(\.editMode, $mode)
+            }
+        }
+        let model = Model()
+        let (backend, reconciler) = mounted(Screen(model: model))
+        func count(_ title: String) -> Int { backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == title }.count }
+        backend.drainFlushes()
+        reconciler.flushIfNeeded()
+        #expect(count("Delete") == 2 && count("↑") == 2 && count("↓") == 2)
+        model.isLocked = false
+        backend.drainFlushes()
+        reconciler.flushIfNeeded()
+        #expect(count("Delete") == 3)
+
+        let (list, _) = mounted(List(0..<3, id: \.self, selection: .constant(Set<Int>())) { Text(verbatim: "\($0)").selectionDisabled($0 == 1) })
+        #expect(list.findWidgets { $0.descriptor.kind == .text }.map { $0.descriptor.properties.listRowIndex != nil } == [true, false, true])
+    }
+
+    @Test("defaultFocus focuses when the view appears")
+    func defaultFocus() {
+        struct Screen: View {
+            @FocusState var field: Int?
+            var body: some View {
+                VStack {
+                    TextField("a", text: .constant("")).focused($field, equals: 1)
+                    TextField("b", text: .constant("")).focused($field, equals: 2)
+                }
+                .defaultFocus($field, 2)
+            }
+        }
+        let (backend, reconciler) = mounted(Screen())
+        backend.drainFlushes()
+        reconciler.flushIfNeeded()
+        #expect(backend.findWidgets { $0.descriptor.kind == .textField }.map { $0.descriptor.properties.isFocused == true } == [false, true])
+    }
+
+    @Test("Bars, sheets, lists and buttons are told their looks")
+    func surfaces() throws {
+        let (backend, _) = mounted(VStack {
+            List { Text("row") }.scrollContentBackground(.hidden).navigationSubtitle("sub").toolbarBackground(Color.red, for: .navigationBar)
+            VStack { Button("a") {}; Button("b") {}.buttonBorderShape(.roundedRectangle(radius: 3)) }.buttonBorderShape(.capsule)
+            Text("c").presentationBackground(Color.blue).presentationCornerRadius(5).rotation3DEffect(.degrees(40), axis: (x: 0, y: 2, z: 0))
+        })
+        let list = try #require(backend.findFirst(kind: .list)).descriptor.properties
+        #expect(list.hidesScrollBackground == true && list.navigationSubtitle == "sub" && list.barBackground == Color.red.value)
+        #expect(backend.findWidgets { $0.descriptor.kind == .button }.map(\.descriptor.properties.buttonBorderShape) == ["capsule", "roundedRectangle(3.0)"])
+        let text = try #require(backend.findWidgets { $0.descriptor.properties.text == "c" }.first).descriptor.properties
+        #expect(text.sheetBackground == Color.blue.value && text.sheetCornerRadius == 5 && text.rotationY == 40 && text.rotationX == 0)
+    }
+
     @Test("Color effects add up, from the inside out")
     func colorEffects() throws {
         let (backend, _) = mounted(VStack {

@@ -164,7 +164,10 @@ public enum GTK4StyleRenderer {
             declarations.append("border: \(Int(borderWidth.rounded()))px solid \(cssColor(borderColor));")
         }
 
-        if properties.shapeKind == "circle" || properties.shapeKind == "capsule" {
+        if let shape = properties.buttonBorderShape {
+            let radius = shape == "capsule" || shape == "circle" ? 9999 : Int(shape.split(separator: "(").last.flatMap { Double($0.dropLast()) } ?? 8)
+            declarations.append("border-radius: \(radius)px;")
+        } else if properties.shapeKind == "circle" || properties.shapeKind == "capsule" {
             declarations.append("border-radius: 9999px;")
         } else if properties.shapeKind == "ellipse" {
             declarations.append("border-radius: 50%;")
@@ -199,6 +202,8 @@ public enum GTK4StyleRenderer {
             let oy = properties.offsetY ?? 0
             transformParts.append("translate(\(ox)px, \(oy)px)")
         }
+        if let x = properties.rotationX, abs(x) > 0.0001 { transformParts.append("perspective(600px) rotateX(\(x)deg)") }
+        if let y = properties.rotationY, abs(y) > 0.0001 { transformParts.append("perspective(600px) rotateY(\(y)deg)") }
         if let deg = properties.rotationDegrees, abs(deg) > 0.0001 {
             transformParts.append("rotate(\(deg)deg)")
         }
@@ -258,6 +263,20 @@ public enum GTK4StyleRenderer {
         if let tint = properties.tintColor {
             let tintCSS = cssColor(tint, role: .background)
             blocks.append(".\(cls):checked, .\(cls) switch:checked, .\(cls) highlight, .\(cls) progress { background-color: \(tintCSS); }")
+        }
+        // The bar above, the sheet around and the row of a view get a class of the view's own.
+        if let color = properties.barBackground { blocks.append("headerbar.\(cls)-bar { background: \(cssColor(color, role: .background)); }") }
+        if properties.sheetBackground != nil || properties.sheetCornerRadius != nil {
+            let color = properties.sheetBackground.map { "background-color: \(cssColor($0, role: .background)); " } ?? ""
+            let radius = properties.sheetCornerRadius.map { "border-radius: \(Int($0.rounded()))px; " } ?? ""
+            blocks.append(".\(cls)-sheet sheet { \(color)\(radius)} .\(cls)-sheet sheet toolbarview, .\(cls)-sheet sheet headerbar { background: none; }")
+        }
+        if let color = properties.listRowBackground {
+            blocks.append("row.tepui-list-row.\(cls)-row { background-color: \(cssColor(color, role: .background)); }")
+        }
+        if properties.hidesScrollBackground == true {
+            let own = properties.backgroundColor == nil ? ".\(cls), " : ""
+            blocks.append("\(own).\(cls) list, .\(cls) row, .\(cls) textview, .\(cls) text { background-color: transparent; box-shadow: none; }")
         }
         return blocks.joined(separator: " ")
     }
@@ -1002,6 +1021,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private(set) var liveWidgets: [WidgetHandle: WidgetDescriptor] = [:]
     private var childMap: [WidgetHandle: [WidgetHandle]] = [:]
     private var parentMap: [WidgetHandle: WidgetHandle] = [:]
+    /// The class a stack's header bar or a sheet has from a view inside it.
+    private var surfaceClasses: [WidgetHandle: String] = [:]
     /// Where stacks and grids put their children, as `tepui_widget_set_align` takes it; -1 along the stack.
     private var stackPlaces: [WidgetHandle: (horizontal: Int32, vertical: Int32)] = [:]
     private var rootHandle: WidgetHandle?
@@ -1188,6 +1209,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
         let oldNavTitle = liveWidgets[handle]?.properties.navigationTitle
+        let oldSubtitle = liveWidgets[handle]?.properties.navigationSubtitle, oldBar = liveWidgets[handle]?.properties.barBackground
         let oldOpacityHidden = (liveWidgets[handle]?.properties.opacity ?? 1.0) <= 0.001
         let wasSelectedRow = liveWidgets[handle]?.properties.listRowIsSelected
         let oldHidesToolbar = liveWidgets[handle]?.properties.hidesWindowToolbar == true
@@ -1204,7 +1226,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 layoutTable(parent: handle, parentPtr: ptr, descriptor: descriptor, rowHandles: childMap[handle] ?? [], hasNewRows: false)
             }
             let nowOpacityHidden = (descriptor.properties.opacity ?? 1.0) <= 0.001
-            if descriptor.properties.navigationTitle != oldNavTitle || oldOpacityHidden != nowOpacityHidden {
+            if descriptor.properties.navigationTitle != oldNavTitle || descriptor.properties.navigationSubtitle != oldSubtitle
+                || descriptor.properties.barBackground != oldBar || oldOpacityHidden != nowOpacityHidden {
                 refreshAncestorNavigationChrome(from: handle)
             }
             let nowHidesToolbar = descriptor.properties.hidesWindowToolbar == true
@@ -1232,6 +1255,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         parentMap.removeValue(forKey: handle)
         stackPlaces.removeValue(forKey: handle)
+        surfaceClasses.removeValue(forKey: handle)
         actions.removeValue(forKey: handle)
         boolHandlers.removeValue(forKey: handle)
         textHandlers.removeValue(forKey: handle)
@@ -1762,6 +1786,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_list_box_clear_and_append(rowBox, buf.baseAddress, Int32(buf.count))
                 }
                 if !rows.isEmpty { shown.replaceSubrange(rows, with: [rowBox]) }
+                colorRows(children)
             }
             shown.withUnsafeBufferPointer { buf in
                 tepui_preferences_group_set_children(parentPtr, buf.baseAddress, Int32(buf.count))
@@ -1853,6 +1878,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_list_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
             syncRowSeparators(in: parent)
+            colorRows(children)
             for child in children where liveWidgets[child]?.kind == .section { tepui_list_row_ignore(nativePointers[child]) }
             showListSelection(of: parent)
         case .scrollView:
@@ -3973,11 +3999,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
         depth: Int = 0,
         where matches: (WidgetProperties) -> Bool
     ) -> WidgetProperties? {
+        self.handle(inside: handle, depth: depth, where: matches).flatMap { liveWidgets[$0]?.properties }
+    }
+
+    private func handle(inside handle: WidgetHandle, depth: Int = 0, where matches: (WidgetProperties) -> Bool) -> WidgetHandle? {
         guard depth < 9, let descriptor = liveWidgets[handle] else { return nil }
-        if matches(descriptor.properties) { return descriptor.properties }
+        if matches(descriptor.properties) { return handle }
         let isPresenter = descriptor.kind == .sheet || descriptor.kind == .popover
         for child in (childMap[handle] ?? []).prefix(isPresenter ? 1 : .max) {
-            if let found = properties(inside: child, depth: depth + 1, where: matches) { return found }
+            if let found = self.handle(inside: child, depth: depth + 1, where: matches) { return found }
         }
         return nil
     }
@@ -3993,6 +4023,24 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard let dialog = presentedDialogs[sheet], let content = childMap[sheet]?.dropFirst().first else { return }
         let isLocked = properties(inside: content) { $0.interactiveDismissDisabled == true } != nil
         tepui_adw_dialog_set_can_close(dialog, isLocked ? 0 : 1)
+        setSurfaceClass(
+            self.handle(inside: content) { $0.sheetBackground != nil || $0.sheetCornerRadius != nil }, "sheet", on: dialog, of: sheet
+        )
+    }
+
+    /// `.listRowBackground`: the color is in the view's CSS, for the row's class.
+    private func colorRows(_ rows: [WidgetHandle]) {
+        for row in rows where liveWidgets[row]?.properties.listRowBackground != nil {
+            tepui_row_add_css_class(nativePointers[row], GTK4StyleRenderer.cssClass(for: row, inWindow: windowNumber) + "-row")
+        }
+    }
+
+    /// Gives a bar or a sheet, which belongs to `owner`, the class that `view`'s CSS colors.
+    private func setSurfaceClass(_ view: WidgetHandle?, _ part: String, on ptr: UnsafeMutablePointer<GtkWidget>, of owner: WidgetHandle) {
+        let name = view.map { GTK4StyleRenderer.cssClass(for: $0, inWindow: windowNumber) + "-" + part }
+        if let old = surfaceClasses[owner], old != name { tepui_widget_remove_css_class(ptr, old) }
+        if let name { tepui_widget_add_css_class(ptr, name) }
+        surfaceClasses[owner] = name
     }
 
     /// The sheet that shows `handle`.
@@ -4986,6 +5034,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let childTitle = (childMap[handle] ?? []).lazy.compactMap { self.resolvedNavigationTitle(for: $0) }.first
         let title = (props?.navigationTitle?.isEmpty == false ? props?.navigationTitle : nil) ?? childTitle ?? ""
         tepui_window_title_set_title(windowTitle, title)
+        func below(_ matches: @escaping (WidgetProperties) -> Bool) -> WidgetHandle? {
+            (childMap[handle] ?? []).lazy.compactMap { self.handle(inside: $0, where: matches) }.first
+        }
+        let subtitle = below { $0.navigationSubtitle?.isEmpty == false }.flatMap { liveWidgets[$0]?.properties.navigationSubtitle }
+        tepui_window_title_set_subtitle(windowTitle, subtitle ?? "")
+        setSurfaceClass(below { $0.barBackground != nil }, "bar", on: headerBar, of: handle)
         tepui_widget_set_visible(backBtn, canGoBack ? 1 : 0)
 
         var hasHoistedTopItems = false
@@ -6466,7 +6520,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_widget_set_name_str(ptr, ident)
         }
         let hidden = (props.accessibilityHidden == true) || isAccessibilityHidden(handle)
-        if props.interactiveDismissDisabled != nil, let sheet = presentingSheet(of: handle) { syncSheetClosing(for: sheet) }
+        colorRows([handle])
+        if props.interactiveDismissDisabled != nil || props.sheetBackground != nil || props.sheetCornerRadius != nil, let sheet = presentingSheet(of: handle) { syncSheetClosing(for: sheet) }
         if props.layoutDirection != nil || directedWidgets.contains(handle) {
             tepui_widget_set_direction(ptr, props.layoutDirection == nil ? 0 : props.layoutDirection == .leftToRight ? 1 : 2)
             if props.layoutDirection == nil { directedWidgets.remove(handle) } else { directedWidgets.insert(handle) }

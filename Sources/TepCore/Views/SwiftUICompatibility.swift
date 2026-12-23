@@ -1435,13 +1435,13 @@ public extension View {
         ModifierView(content: self) { $0.listRowInsets = insets }
     }
 
-    /// Only colors are drawn, and only on Android so far.
+    /// Only colors are drawn, on Android and Linux.
     func listRowBackground<V: View>(_ view: V?) -> ModifierView<Self> {
         let color = (view as? Color)?.value
-        #if os(Android)
-        if view != nil, color == nil { _hasNoEffectYet() }
-        #else
+        #if os(Windows)
         _hasNoEffectYet()
+        #else
+        if view != nil, color == nil { _hasNoEffectYet() }
         #endif
         return ModifierView(content: self) { $0.listRowBackground = color }
     }
@@ -2647,12 +2647,6 @@ public extension View {
         }
     }
 
-    func buttonBorderShape(_ shape: ButtonBorderShape) -> Self {
-        _ = shape
-        _hasNoEffectYet()
-        return self
-    }
-
     func fontWeight(_ weight: Font.Weight?) -> ModifierView<Self> {
         ModifierView(content: self) { ctx in
             if let weight {
@@ -2745,12 +2739,6 @@ public extension View {
 
     nonisolated func contentTransition(_ transition: ContentTransition) -> Self {
         _ = transition
-        return self
-    }
-
-    func scrollContentBackground(_ visibility: Visibility) -> Self {
-        _ = visibility
-        _hasNoEffectYet()
         return self
     }
 
@@ -2878,18 +2866,6 @@ public extension View {
 
     func glassEffectTransition(_ transition: GlassEffectTransition) -> Self {
         _ = transition
-        return self
-    }
-
-    func deleteDisabled(_ isDisabled: Bool) -> Self {
-        _ = isDisabled
-        _hasNoEffectYet()
-        return self
-    }
-
-    func moveDisabled(_ isDisabled: Bool) -> Self {
-        _ = isDisabled
-        _hasNoEffectYet()
         return self
     }
 
@@ -3458,24 +3434,6 @@ public extension View {
         content: @escaping @MainActor () -> Alert
     ) -> LegacyAlertModifierView<Self> {
         LegacyAlertModifierView(content: self, isPresented: isPresented, alertBuilder: content)
-    }
-
-    func toolbarBackground<S: ShapeStyle>(
-        _ style: S,
-        for bars: ToolbarPlacement...
-    ) -> Self {
-        _ = (style, bars)
-        _hasNoEffectYet()
-        return self
-    }
-
-    func toolbarBackground(
-        _ visibility: Visibility,
-        for bars: ToolbarPlacement...
-    ) -> Self {
-        _ = (visibility, bars)
-        _hasNoEffectYet()
-        return self
     }
 
     func toolbarColorScheme(

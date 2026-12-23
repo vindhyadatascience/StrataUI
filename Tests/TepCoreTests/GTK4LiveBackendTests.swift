@@ -4508,6 +4508,34 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Rows, bars and lists have the colors they are given")
+    func surfaceColors() async throws {
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(NavigationStack {
+            List {
+                Text("a").listRowBackground(red)
+                Text("b")
+            }
+            .scrollContentBackground(.hidden).background(blue)
+            .navigationTitle("Title").navigationSubtitle("Below").toolbarBackground(red, for: .navigationBar)
+        })
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            for _ in 0..<12 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let list = backend.liveWidgets.first { $0.value.kind == .list }!.key
+            let stack = backend.liveWidgets.first { $0.value.kind == .navigationStack }!.key
+            let colors = (0..<50).map { backend.liveColor(of: list, x: 0.9, y: Double($0) / 50) }
+            #expect(colors.contains(0xFF0000) && colors.last == 0x0000FF && !colors.contains(0xFFFFFF), "\(colors)")
+            #expect(backend.liveColor(of: stack, x: 0.03, y: 0.03) == 0xFF0000)
+        }
+    }
+
     @Test("A style of the app shows a pressed button")
     func pressedButton() async throws {
         struct Pressing: ButtonStyle {

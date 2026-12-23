@@ -405,28 +405,12 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             }
             if isEditing && hasEditActions {
                 let rowIdx = idx
+                let editing = _RowEditing()
+                childEnv.rowEditing = editing
                 let editableRow = HStack(spacing: 8) {
                     rowContent
                     Spacer()
-                    if let onMove {
-                        Button("↑") {
-                            if rowIdx > 0 {
-                                onMove(IndexSet(integer: rowIdx), rowIdx - 1)
-                            }
-                        }
-                        .disabled(rowIdx == 0)
-                        Button("↓") {
-                            if rowIdx + 1 < total {
-                                onMove(IndexSet(integer: rowIdx), rowIdx + 2)
-                            }
-                        }
-                        .disabled(rowIdx + 1 >= total)
-                    }
-                    if let onDelete {
-                        Button("Delete", role: .destructive) {
-                            onDelete(IndexSet(integer: rowIdx))
-                        }
-                    }
+                    _RowEditButtons(row: editing, index: rowIdx, count: total, onDelete: onDelete, onMove: onMove)
                 }
                 childNode = reconciler.reconcile(
                     view: editableRow,

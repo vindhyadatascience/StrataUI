@@ -2108,6 +2108,18 @@ static inline void tepui_window_title_set_title(GtkWidget *wt, const char *title
     adw_window_title_set_title(ADW_WINDOW_TITLE(wt), title ? title : "");
 }
 
+static inline void tepui_window_title_set_subtitle(GtkWidget *wt, const char *subtitle) {
+    if (!wt || !ADW_IS_WINDOW_TITLE(wt)) return;
+    adw_window_title_set_subtitle(ADW_WINDOW_TITLE(wt), subtitle ? subtitle : "");
+}
+
+/// Gives the list row that `child` is in a class.
+static inline void tepui_row_add_css_class(GtkWidget *child, const char *name) {
+    for (int i = 0; child && i < 4 && !GTK_IS_LIST_BOX(child); i++, child = gtk_widget_get_parent(child)) {
+        if (GTK_IS_LIST_BOX_ROW(child)) { gtk_widget_add_css_class(child, name); return; }
+    }
+}
+
 static inline const char *tepui_window_title_get_title(GtkWidget *wt) {
     if (!wt || !ADW_IS_WINDOW_TITLE(wt)) return "";
     const char *t = adw_window_title_get_title(ADW_WINDOW_TITLE(wt));

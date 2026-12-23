@@ -211,6 +211,18 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var animationName: String?
         /// How large a symbol is, compared to its usual size.
         public var imageScale: Double?
+        public var navigationSubtitle: String?
+        /// The color of the navigation bar above this view, and of the sheet it is in.
+        public var barBackground: ColorValue?
+        public var sheetBackground: ColorValue?
+        public var sheetCornerRadius: Double?
+        /// For a list, form or text editor: it shows what is behind it.
+        public var hidesScrollBackground: Bool?
+        /// A `ButtonBorderShape`'s name.
+        public var buttonBorderShape: String?
+        /// Degrees around the horizontal and the vertical axis, in perspective.
+        public var rotationX: Double?
+        public var rotationY: Double?
         public var colorEffects: [_ColorEffect]?
         /// For a view in a `gridRow`: how many columns it covers, its column's alignment and its own.
         public var gridCellColumns: Int?

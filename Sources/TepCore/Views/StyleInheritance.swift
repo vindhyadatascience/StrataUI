@@ -38,6 +38,7 @@ struct _InheritedStyles {
     var isPrivacySensitive = false
     var symbolVariants: SymbolVariants?
     var imageScale: Image.Scale?
+    var buttonBorderShape: String?
     /// For scroll views.
     var contentMargins: EdgeInsets?
 
@@ -191,6 +192,7 @@ extension ModifierContext.Values {
         if own.padding != nil, positionSources != nil { return true }
         // What is outside of a moved, turned or scaled view stays where it is, and as it is.
         let isTransformed = own.rotationDegrees != nil || own.scaleX != nil || own.scaleY != nil
+            || own.rotationX != nil || own.rotationY != nil
         if isTransformed || own.offsetX != nil || own.offsetY != nil {
             if frame != nil || backgroundColor != nil || borderColor != nil { return true }
         }
@@ -231,6 +233,8 @@ extension ModifierContext.Values {
         move(\.cornerRadius)
         move(\.opacity)
         move(\.rotationDegrees)
+        move(\.rotationX)
+        move(\.rotationY)
         move(\.scaleX)
         move(\.scaleY)
         move(\.transformAnchor)

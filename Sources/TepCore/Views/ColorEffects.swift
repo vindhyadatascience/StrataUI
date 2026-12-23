@@ -181,6 +181,7 @@ extension _InheritedStyles {
         if let symbolVariants, let symbol = descriptor.properties.systemImage {
             descriptor.properties.systemImage = symbolVariants.applied(to: symbol)
         }
+        if let buttonBorderShape, descriptor.kind == .button { descriptor.properties.buttonBorderShape = buttonBorderShape }
         if let imageScale, descriptor.kind == .image, descriptor.properties.systemImage != nil {
             descriptor.properties.imageScale = switch imageScale {
             case .small: 0.79

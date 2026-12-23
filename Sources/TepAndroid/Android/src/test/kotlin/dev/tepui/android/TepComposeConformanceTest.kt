@@ -2302,6 +2302,20 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aBarShowsTheSubtitleOfItsPage() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "page", "navigationTitle": "Title", "navigationSubtitle": "Below" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val title = composeRule.onNodeWithText("Title").getUnclippedBoundsInRoot()
+        val subtitle = composeRule.onNodeWithText("Below").getUnclippedBoundsInRoot()
+        assertTrue("$title $subtitle", subtitle.top >= title.bottom - 1.dp && abs((subtitle.left - title.left).value) < 1f)
+        assertTrue(composeRule.onNodeWithText("page").getUnclippedBoundsInRoot().top >= subtitle.bottom)
+    }
+
+    @Test
     fun columnsShareTheRoomThatNarrowOnesLeave() {
         assertEquals(listOf(50, 100), tepShareWidth(listOf(50, 100), 300))
         assertEquals(listOf(50, 125, 125), tepShareWidth(listOf(50, null, null), 300))
