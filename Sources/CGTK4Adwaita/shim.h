@@ -1656,9 +1656,12 @@ static inline void tepui_window_present(GtkWidget *win) {
 
 typedef void (*tepui_window_size_fn)(void *ctx, int width, int height);
 
+/// Whether the window can close.
+typedef int (*tepui_window_close_fn)(void *ctx);
+
 typedef struct {
     void *ctx;
-    tepui_void_fn on_close;
+    tepui_window_close_fn on_close;
     tepui_window_size_fn on_resize;
     tepui_void_fn on_phase;
     tepui_void_fn release;
@@ -1679,8 +1682,8 @@ static inline void tepui_window_events_free(gpointer data) {
 static inline gboolean tepui_on_window_close_request(GtkWindow *win, gpointer data) {
     (void)win;
     tepui_window_events *e = (tepui_window_events *)data;
-    if (e->on_close) e->on_close(e->ctx);
-    return FALSE; // GTK destroys the window
+    // GTK destroys the window if this is FALSE.
+    return e->on_close && !e->on_close(e->ctx) ? TRUE : FALSE;
 }
 
 static inline gboolean tepui_on_window_resize_idle(gpointer data) {
@@ -1737,11 +1740,11 @@ static inline int tepui_window_is_suspended(GtkWidget *win) {
     return suspended ? 1 : 0;
 }
 
-/// Tells when the user or the app closes a window, before it goes, and each size it gets, and when
+/// Asks when the user or the app closes a window, before it goes, and tells each size it gets, and when
 /// it may have come to the front or left it.
 /// `release` is called with `ctx` when the window is gone.
 static inline void tepui_window_connect_events(
-    GtkWidget *win, void *ctx, tepui_void_fn on_close, tepui_window_size_fn on_resize, tepui_void_fn on_phase,
+    GtkWidget *win, void *ctx, tepui_window_close_fn on_close, tepui_window_size_fn on_resize, tepui_void_fn on_phase,
     tepui_void_fn release
 ) {
     if (!win) return;

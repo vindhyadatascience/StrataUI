@@ -22,7 +22,7 @@ struct GTK4HarnessMain {
         "split", "navigation", "theme", "unavailable", "decor", "symbols",
         "toolbar", "a11y", "commands", "styles", "motion", "table",
         "controls", "drawing", "gestures", "stateflow", "containers", "scenes",
-        "relaunch",
+        "relaunch", "documents",
     ]
 
     static func main() {
@@ -127,6 +127,7 @@ struct GTK4HarnessMain {
         case "containers": runContainers(runner)
         case "scenes": runScenes(runner)
         case "relaunch": runRelaunch(runner)
+        case "documents": runDocuments(runner)
         default:
             runner.check("harness.unknown", false, "Unknown scenario '\(name)'")
         }
@@ -1111,6 +1112,52 @@ struct GTK4HarnessMain {
         r.check("relaunch.scene-storage", Probe.seen == ["main 0", "other 0", "main 1", "other 1"], "\(Probe.seen)")
     }
 
+    /// The window of a document with unsaved changes is closed.
+    private static func runDocuments(_ r: ScenarioRunner) {
+        struct Note: FileDocument {
+            static let readableContentTypes: [UTType] = [.plainText]
+            var text = "New"
+            init() {}
+            init(configuration: ReadConfiguration) throws {}
+            func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+                FileWrapper(regularFileWithContents: Data(text.utf8))
+            }
+        }
+        struct DocumentApp: App {
+            var body: some Scene {
+                DocumentGroup(newDocument: Note()) { file in
+                    Text(file.document.text).onAppear { file.document.text = "Changed" }
+                }
+            }
+        }
+        let host = GTK4AppHost(applicationID: "dev.tepui.harness.documents", title: "Documents")
+        var steps: [String] = []
+        func alert(_ backend: GTK4AdwaitaBackend) -> WidgetHandle? {
+            backend.currentRoot.flatMap { root in
+                r.find(in: backend, root: root) { handle, _ in
+                    backend.liveAlertHeading(for: handle)?.hasPrefix("Do you want to save") == true && backend.livePresentationIsDialogOpen(for: handle)
+                }
+            }
+        }
+        let driver = Task { @MainActor in
+            for answer in ["Cancel", "Don't Save"] {
+                try? await Task.sleep(for: .milliseconds(400))
+                TepPlatformWindowBridge.shared.requestClose()
+                try? await Task.sleep(for: .milliseconds(400))
+                guard let backend = host.mainBackend, let alert = alert(backend) else { return steps.append("no question") }
+                steps.append(answer)
+                backend.emitNativeAlertChoice(for: alert, label: answer)
+            }
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled { steps.append("still open") }
+        }
+        setenv("TEPUI_AUTO_EXIT_MS", "6000", 1)
+        defer { unsetenv("TEPUI_AUTO_EXIT_MS") }
+        host.run(app: DocumentApp())
+        driver.cancel()
+        r.check("documents.close-asks", steps == ["Cancel", "Don't Save"], "\(steps)")
+    }
+
     private static func runScenes(_ r: ScenarioRunner) {
         let s = GTK4HarnessSession(title: "scenes", width: 820, height: 680)
         defer { s.close() }
@@ -1204,7 +1251,7 @@ final class ScenarioRunner {
         find(s) { $0.kind == .text && $0.properties.text == text }
     }
 
-    private func find(
+    func find(
         in backend: GTK4AdwaitaBackend,
         root: WidgetHandle,
         matching predicate: (WidgetHandle, WidgetDescriptor) -> Bool

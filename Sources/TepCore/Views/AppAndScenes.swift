@@ -573,6 +573,14 @@ public final class TepPlatformWindowManager {
     public var onOpenWindow: (@MainActor (TepWindowOpenRequest) -> Bool)?
     /// Return `true` if the platform host closed a native OS window matching `id`.
     public var onDismissWindow: (@MainActor (String) -> Bool)?
+    /// Asks about what isn't saved in the main window. Set by a document scene.
+    var onMainWindowCloses: (@MainActor (_ proceed: @escaping @MainActor () -> Void) -> Bool)?
+
+    /// For a host whose main window is about to close: whether it can. If not, the person is being
+    /// asked about unsaved changes, and `proceed` is called if they let the window go.
+    public func canCloseMainWindow(orLater proceed: @escaping @MainActor () -> Void) -> Bool {
+        onMainWindowCloses?(proceed) ?? true
+    }
 
     private init() {}
 
@@ -589,6 +597,7 @@ public final class TepPlatformWindowManager {
     public func reset() {
         onOpenWindow = nil
         onDismissWindow = nil
+        onMainWindowCloses = nil
     }
 }
 

@@ -270,6 +270,16 @@ private struct _DocumentGroupHostView<Document>: View {
         commands.onOpen = { afterSaving { open() } }
         commands.onSave = { save() }
         commands.onSaveAs = { save(elsewhere: true) }
+        TepPlatformWindowManager.shared.onMainWindowCloses = { proceed in
+            guard hasUnsavedChanges else { return true }
+            afterSaving(proceed)
+            return false
+        }
+    }
+
+    private var hasUnsavedChanges: Bool {
+        guard new != nil, let document = session.document else { return false }
+        return (try? data(of: document, as: contentType(for: session.fileURL), existing: nil)) != session.savedData
     }
 
     private var hasFailed: Binding<Bool> {
@@ -284,9 +294,7 @@ private struct _DocumentGroupHostView<Document>: View {
     }
 
     private func afterSaving(_ next: @escaping @MainActor () -> Void) {
-        guard new != nil, let document = session.document,
-              (try? data(of: document, as: contentType(for: session.fileURL), existing: nil)) != session.savedData
-        else { return next() }
+        guard hasUnsavedChanges else { return next() }
         session.next = next
         asksToSave = true
     }

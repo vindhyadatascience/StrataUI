@@ -168,6 +168,33 @@ struct DocumentTests {
         #expect(try read(url) == "Other")
     }
 
+    @Test("Closing the window asks about unsaved changes, and goes on once they are saved or given up")
+    func closing() throws {
+        let reconciler = mount(notes)
+        defer { withExtendedLifetime(reconciler) {}; TepPlatformWindowManager.shared.reset() }
+        var closed = 0
+        func close() -> Bool {
+            defer { backend.drainFlushes() }
+            return TepPlatformWindowManager.shared.canCloseMainWindow { closed += 1 }
+        }
+        #expect(close() && !asksToSave)
+        try press("Edit")
+        #expect(!close() && asksToSave)
+        try press("Cancel")
+        #expect(closed == 0 && texts.contains("New!"))
+        #expect(!close())
+        try press("Save")
+        #expect(closed == 0)
+        let url = try file("closed.txt")
+        answer(url)
+        #expect(try read(url) == "New!" && closed == 1)
+        #expect(close())
+        try press("Edit")
+        #expect(!close())
+        try press("Don't Save")
+        #expect(try closed == 2 && read(url) == "New!")
+    }
+
     @Test("A file that can't be read leaves the document as it was")
     func unreadable() throws {
         let url = folder.appendingPathComponent("bad.txt")

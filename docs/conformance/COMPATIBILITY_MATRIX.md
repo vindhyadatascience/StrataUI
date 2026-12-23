@@ -15,7 +15,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
 | Shared logic | 113 | 6 | 46 |
-| Linux | 86 | 48 | 31 |
+| Linux | 87 | 47 | 31 |
 | Windows | 91 | 32 | 42 |
 | Android | 115 | 13 | 37 |
 
@@ -25,7 +25,8 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 
 | | Where | What |
 | --- | --- | --- |
-| `DocumentGroup` | all | shows one document at a time; closing the window doesn't ask to save (strata-ogi) |
+| `DocumentGroup` | all | shows one document at a time (strata-ogi) |
+| `DocumentGroup` | Windows | closing the window doesn't ask to save (strata-ogi) |
 | `DocumentGroup` | Windows | can't open or save, for lack of file dialogs (strata-33m) |
 | `ScenePhase` | Windows | always .active (strata-czz) |
 | `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
@@ -80,7 +81,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `App` | ✅ works | ✅ works | untested | ✅ works |
 | `WindowGroup` | ✅ works | ✅ works | untested | ✅ works |
 | `Settings` | untested | untested | untested | untested |
-| `DocumentGroup` | ✅ works (gap) | 🟡 shown (gap) | 🟡 shown (gap) | untested (gap) |
+| `DocumentGroup` | ✅ works (gap) | ✅ works (gap) | 🟡 shown (gap) | untested (gap) |
 | `Window` | ✅ works | 🟡 shown | 🟡 shown | untested |
 | `MenuBarExtra` | 🟡 shown | untested | untested | untested |
 | `Commands` | ✅ works | ✅ works | ✅ works | untested |

@@ -90,7 +90,8 @@ private final class GTK4AuxiliaryWindowSession {
 /// What a window's host does when it closes and when it gets another size.
 @MainActor
 private final class GTK4WindowEvents {
-    var onClose: () -> Void = {}
+    /// Whether the window can close.
+    var onClose: () -> Bool = { true }
     var onResize: (CGSize) -> Void = { _ in }
     var onPhase: () -> Void = {}
 
@@ -99,9 +100,9 @@ private final class GTK4WindowEvents {
         tepui_window_connect_events(
             window, Unmanaged.passRetained(events).toOpaque(),
             { raw in
-                guard let raw else { return }
+                guard let raw else { return 1 }
                 let events = Unmanaged<GTK4WindowEvents>.fromOpaque(raw).takeUnretainedValue()
-                MainActor.assumeIsolated { events.onClose() }
+                return MainActor.assumeIsolated { events.onClose() } ? 1 : 0
             },
             { raw, width, height in
                 guard let raw else { return }
@@ -253,6 +254,10 @@ public final class GTK4AppHost {
     public let title: String
     public let defaultWidth: Int
     public let defaultHeight: Int
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    /// The main window's, while there is one. For tests.
+    public private(set) var mainBackend: GTK4AdwaitaBackend?
+    #endif
 
     public init(
         applicationID: String = "dev.tepui.app",
@@ -379,6 +384,7 @@ public final class GTK4AppHost {
             retainedReconciler?.unmount()
             retainedReconciler = nil
             retainedBackend = nil
+            self.mainBackend = nil
             retainedWakeupBridge = nil
             retainedThemeObserver = nil
         }
@@ -484,10 +490,11 @@ public final class GTK4AppHost {
                 let auxTheme = GTK4ColorSchemeObserver(reconciler: auxReconciler)
                 let events = GTK4WindowEvents.connect(to: auxWin)
                 events.onClose = {
-                    guard let session = auxiliaryWindows.sessions[request.id], session.window == auxWin else { return }
+                    guard let session = auxiliaryWindows.sessions[request.id], session.window == auxWin else { return true }
                     auxiliaryWindows.sessions[request.id] = nil
                     session.tearDown()
                     session.onDidClose()
+                    return true
                 }
                 events.onPhase = updatePhase
                 events.onResize = { [weak auxReconciler] size in
@@ -560,7 +567,21 @@ public final class GTK4AppHost {
             let themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
             let events = GTK4WindowEvents.connect(to: window)
             // The other windows are the app's, whose scenes this one keeps: they go with it.
-            events.onClose = tearDownMainWindow
+            var hasAsked = false
+            events.onClose = {
+                let canClose = hasAsked || TepPlatformWindowManager.shared.canCloseMainWindow {
+                    hasAsked = true
+                    // Not while the answer is still being handled.
+                    Task { @MainActor in if retainedWindow == window { tepui_window_close(window) } }
+                }
+                if canClose {
+                    tearDownMainWindow()
+                } else {
+                    TepPlatformWindowBridge.shared.isVisible = true
+                    TepPlatformWindowBridge.shared.isKeyWindow = true
+                }
+                return canClose
+            }
             events.onPhase = updatePhase
             events.onResize = { [weak reconciler] size in
                 isReportingSize = true
@@ -578,6 +599,7 @@ public final class GTK4AppHost {
             }
 
             retainedBackend = backend
+            self.mainBackend = backend
             retainedReconciler = reconciler
             retainedThemeObserver = themeObserver
             retainedWakeupBridge = wakeupBridge
