@@ -418,6 +418,10 @@ public final class Reconciler {
         let outer = Self.bindingReader
         Self.bindingReader = node
         defer { Self.bindingReader = outer }
+        if environment.isFormRow, let row = view as? any (_FormRow & View) {
+            row.formRow(modifiers)._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
+            return
+        }
         view._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
     }
 

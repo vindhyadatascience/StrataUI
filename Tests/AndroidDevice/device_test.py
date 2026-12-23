@@ -539,6 +539,14 @@ def screens():
     expect("onScrollVisibilityChange tells that a view has left", ".* top false")
     expect("onScrollGeometryChange follows the finger", "scrolled [1-9][0-9]+ of [1-9][0-9]*")
 
+    show("form", "Main color")
+    starts = [bounds(find(control))[0] for control in ("1.2", "Look", "Ada", "Red")]
+    end = bounds(find("Version"))[2]
+    check("the controls of a form with columns start together", max(starts) - min(starts) <= 60 and 0 < min(starts) - end < 60, (starts, end))
+    expect("a toggle shows the label it was given", "Built label")
+    check("a hidden label isn't shown", not {"Hidden toggle", "Hidden stepper"} & {node.get("text") for node in nodes()})
+    check("but it still names the control", None not in (find("Hidden toggle", seconds=2), find("Hidden stepper", seconds=2)))
+
     show("layers", "typed ")
     touch(find("Layered"))
     time.sleep(1)

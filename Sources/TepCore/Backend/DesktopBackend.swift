@@ -682,3 +682,16 @@ extension WidgetProperties {
         self.accessibilityChildren == .ignore && self.accessibilityLabel?.isEmpty == false
     }
 }
+
+public extension WidgetDescriptor {
+    /// For hosts that show the title of every control: under `.labelsHidden()` it is moved to where
+    /// only assistive technologies read it.
+    var hidingLabel: WidgetDescriptor {
+        guard properties.labelsHidden == true, let title = properties.title, !title.isEmpty,
+              [.toggle, .picker, .stepper, .slider, .datePicker, .colorPicker].contains(kind) else { return self }
+        var descriptor = self
+        descriptor.properties.title = ""
+        if properties.accessibilityLabel == nil { descriptor.properties.accessibilityLabel = title }
+        return descriptor
+    }
+}

@@ -4695,6 +4695,50 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("End, Home and the page keys reach rows of a list that aren't built")
+    func keysReachUnbuiltRows() async throws {
+        final class Seen { var row: Int? }
+        struct Rows: View {
+            let seen: Seen
+            @State var row: Int? = 0
+            var body: some View {
+                seen.row = row
+                return List(0..<1000, id: \.self, selection: $row) { Text(verbatim: "row \($0)") }
+            }
+        }
+        let seen = Seen()
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Rows(seen: seen))
+        @MainActor func settle(_ rounds: Int = 30) async {
+            for _ in 0..<rounds {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        let list = try #require(backend.liveWidgets.first { $0.value.kind == .list }?.key)
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            await settle()
+            backend.moveLiveCursor(in: list, pages: false, 1)
+            await settle()
+            #expect(backend.liveFocusedRowText(in: list) == "row 999" && seen.row == 999, "\(String(describing: seen.row))")
+            backend.moveLiveCursor(in: list, pages: false, -1)
+            await settle()
+            #expect(backend.liveFocusedRowText(in: list) == "row 0" && seen.row == 0, "\(String(describing: seen.row))")
+            var last = 0
+            for _ in 0..<12 {
+                backend.moveLiveCursor(in: list, pages: true, 1)
+                await settle(12)
+                let row = seen.row ?? -1
+                #expect(row > last && row - last < 20 && backend.liveFocusedRowText(in: list) == "row \(row)", "\(last) to \(row)")
+                last = row
+            }
+            #expect(last > 60, "\(last)")
+        }
+    }
+
     @Test("A view put under the others in a ZStack leaves their widgets, focus and cursor alone")
     func viewUnderOthers() async throws {
         final class Seen { var toggle: () -> Void = {}; var focus: [Bool] = [] }

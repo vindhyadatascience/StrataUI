@@ -65,7 +65,7 @@ struct _InheritedStyles {
         case .toggle:
             fill(toggleStyleName, \.toggleStyleName)
             fill(labelsHidden, \.labelsHidden)
-        case .stepper, .datePicker, .slider:
+        case .stepper, .datePicker, .slider, .colorPicker:
             fill(labelsHidden, \.labelsHidden)
         case .textField:
             fill(textFieldStyleName, \.textFieldStyleName)

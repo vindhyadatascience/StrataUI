@@ -626,6 +626,20 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         var environment = environment
         environment.listRowIndex = environment.sectionRowIndex
         let isExpanded = isExpandedBinding?.wrappedValue ?? true
+        if environment.isFormRow {
+            let id = node.identity.appending(.slot(3))
+            let rows = Group {
+                if let headerView { headerView } else if let header, !header.isEmpty { Text(verbatim: header).fontWeight(.semibold) }
+                if isExpanded { content }
+                if let footerView { footerView }
+            }
+            let child = reconciler.reconcile(
+                view: rows, existing: node.childrenByIdentity[id], identity: id,
+                environment: environment, modifiers: modifiers, parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [child])
+            return
+        }
         var props = WidgetProperties()
         props.title = header
         props.isExpanded = isExpanded

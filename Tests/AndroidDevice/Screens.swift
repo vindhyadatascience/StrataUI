@@ -15,6 +15,7 @@ struct Screens: View {
         case "picks": PicksScreen()
         case "places": PlacesScreen()
         case "layers": LayersScreen()
+        case "form": FormScreen()
         case "covers": CoversScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
@@ -150,6 +151,34 @@ private struct ObjectControls: View {
 private struct FromEnvironment: View {
     @EnvironmentObject private var old: OldCounter
     var body: some View { Text(verbatim: "environment \(old.count)") }
+}
+
+private struct FormScreen: View {
+    @State private var name = "Ada"
+    @State private var color = "Red"
+    @State private var hasSounds = true
+
+    var body: some View {
+        VStack {
+        Form {
+            TextField("Name", text: $name)
+            Section("Look") {
+                Picker("Main color", selection: $color) { Text("Red").tag("Red"); Text("Blue").tag("Blue") }
+                LabeledContent("Version", value: "1.2")
+                Toggle("Sounds", isOn: $hasSounds)
+                Toggle(isOn: $hasSounds) { Label("Built label", systemImage: "star") }
+            }
+            Button("Save changes") {}
+        }
+        .formStyle(.columns)
+        .padding()
+        HStack {
+            Toggle("Hidden toggle", isOn: $hasSounds)
+            Stepper("Hidden stepper", value: .constant(1))
+        }
+        .labelsHidden()
+        }
+    }
 }
 
 /// Typing puts a view under the field.

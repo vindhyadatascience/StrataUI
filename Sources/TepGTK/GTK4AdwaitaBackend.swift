@@ -1191,6 +1191,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     #endif
 
     public func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle {
+        let descriptor = descriptor.hidingLabel
         let handle = WidgetHandle(rawValue: nextID)
         nextID += 1
         liveWidgets[handle] = descriptor
@@ -1208,6 +1209,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
+        let descriptor = descriptor.hidingLabel
         let oldNavTitle = liveWidgets[handle]?.properties.navigationTitle
         let oldSubtitle = liveWidgets[handle]?.properties.navigationSubtitle, oldBar = liveWidgets[handle]?.properties.barBackground
         let oldOpacityHidden = (liveWidgets[handle]?.properties.opacity ?? 1.0) <= 0.001
@@ -3540,6 +3542,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
         for (index, isSelected) in rows { tepui_list_box_set_row_selected(ptr, Int32(index), isSelected ? 1 : 0) }
         isApplyingProperties = false
         changeSelectedRows(of: list, in: handle, adding: adding)
+    }
+
+    /// Presses End (1) or Home (-1) in a list, or a page key that many times.
+    func moveLiveCursor(in handle: WidgetHandle, pages: Bool, _ count: Int) {
+        tepui_test_move_cursor(nativePointers[handle], pages ? 1 : 0, Int32(count))
+    }
+
+    /// The text of the row of a list that has the focus.
+    func liveFocusedRowText(in handle: WidgetHandle) -> String? {
+        var isUnbuilt: gboolean = 0
+        let index = Int(tepui_test_focused_row(nativePointers[handle], &isUnbuilt))
+        guard isUnbuilt == 0, let row = childMap[handle], row.indices.contains(index) else { return nil }
+        return liveWidgets[row[index]]?.properties.text
     }
 
     public func liveSelectedRows(of handle: WidgetHandle) -> [Int] {

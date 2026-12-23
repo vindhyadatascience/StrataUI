@@ -33,9 +33,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
 | `@FocusedValue` | all | a value is there even when its view has no focus (strata-y3n) |
 | `@FocusedBinding` | all | a value is there even when its view has no focus (strata-y3n) |
-| `List` | Linux | End and Page Down can't reach rows that aren't built yet |
 | `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
-| `Form` | all | forms are always grouped: .formStyle(.columns) looks the same |
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
 | `Menu` | Windows | .buttonStyle(.borderedProminent) changes nothing for menus |
 | `.fileImporter / .fileExporter` | Windows | always fails, for lack of file dialogs (strata-33m) |
@@ -159,11 +157,11 @@ Files that import something TepUI has no replacement for are left out, and count
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `List` | ✅ works | ✅ works (gap) | ✅ works | ✅ works |
+| `List` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `ForEach` | ✅ works | ✅ works | untested | ✅ works |
 | `ScrollView` | untested (gap) | ✅ works (gap) | ✅ works (gap) | ✅ works (gap) |
 | `ScrollViewReader` | ✅ works | ✅ works | ✅ works | ✅ works |
-| `Form` | untested (gap) | 🟡 shown (gap) | ✅ works (gap) | ✅ works (gap) |
+| `Form` | untested | 🟡 shown | ✅ works | ✅ works |
 | `Section` | ✅ works | 🟡 shown | ✅ works | ✅ works |
 | `Group` | ✅ works | untested | untested | ✅ works |
 | `GroupBox` | untested | 🟡 shown | ✅ works | 🟡 shown |

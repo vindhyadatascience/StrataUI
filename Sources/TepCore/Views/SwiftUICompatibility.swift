@@ -1342,12 +1342,6 @@ public extension View {
         return ModifierView(content: self) { $0.progressViewStyleName = styleName }
     }
 
-    /// Forms are always grouped: `.columns` looks like `.grouped`.
-    nonisolated func formStyle(_ style: FormStyleDescriptor) -> Self {
-        _ = style
-        return self
-    }
-
     /// Draws the view over its siblings in a `ZStack` with a lower value.
     func zIndex(_ value: Double) -> ModifierView<Self> {
         ModifierView(content: self) { $0.zIndex = value }
@@ -1890,13 +1884,7 @@ public struct LabeledContent<LabelView: View, Content: View>: View {
         self.content = content()
     }
 
-    public var body: some View {
-        HStack(spacing: 8) {
-            label
-            Spacer()
-            content
-        }
-    }
+    public var body: some View { _LabeledContentBody(label: label, content: content) }
 }
 
 // MARK: - ToolbarContent Protocol

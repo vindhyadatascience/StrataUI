@@ -878,12 +878,122 @@ static inline void tepui_status_page_configure(GtkWidget *page, const char *titl
     adw_status_page_set_icon_name(ADW_STATUS_PAGE(page), icon ? icon : "dialog-information-symbolic");
 }
 
+/// End, Home and the page keys in a list whose far rows aren't built: it scrolls there, which has them
+/// built, and then the row there gets the focus.
+typedef struct {
+    double y;
+    /// -1 to the start, 1 to the end, 0 to `y`.
+    int edge;
+    int ticks;
+    gboolean selects;
+    gboolean extends;
+} tepui_row_jump;
+
+static inline gboolean tepui_list_row_is_unbuilt(GtkListBoxRow *row) {
+    GtkWidget *child = row ? gtk_list_box_row_get_child(row) : NULL;
+    return child && g_object_get_data(G_OBJECT(child), "tepui-lazy-watch") != NULL;
+}
+
+static inline GtkListBoxRow *tepui_list_box_edge_row(GtkListBox *box, int edge) {
+    GtkWidget *row = edge < 0 ? gtk_widget_get_first_child(GTK_WIDGET(box)) : gtk_widget_get_last_child(GTK_WIDGET(box));
+    while (row && !(GTK_IS_LIST_BOX_ROW(row) && gtk_widget_get_child_visible(row))) {
+        row = edge < 0 ? gtk_widget_get_next_sibling(row) : gtk_widget_get_prev_sibling(row);
+    }
+    return row ? GTK_LIST_BOX_ROW(row) : NULL;
+}
+
+static inline GtkAdjustment *tepui_list_box_scroll(GtkWidget *box, double *top) {
+    GtkWidget *scroller = gtk_widget_get_ancestor(box, GTK_TYPE_SCROLLED_WINDOW);
+    GtkWidget *content = scroller ? gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scroller)) : NULL;
+    if (content && GTK_IS_VIEWPORT(content)) content = gtk_viewport_get_child(GTK_VIEWPORT(content));
+    graphene_rect_t bounds;
+    if (!content || !gtk_widget_compute_bounds(box, content, &bounds)) return NULL;
+    *top = bounds.origin.y;
+    return gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroller));
+}
+
+static inline gboolean tepui_on_row_jump_tick(GtkWidget *box, GdkFrameClock *clock, gpointer data) {
+    (void)clock;
+    tepui_row_jump *jump = (tepui_row_jump *)data;
+    double top = 0;
+    GtkAdjustment *scroll = tepui_list_box_scroll(box, &top);
+    if (!scroll || ++jump->ticks > 90) return G_SOURCE_REMOVE;
+    GtkListBoxRow *row = jump->edge ? tepui_list_box_edge_row(GTK_LIST_BOX(box), jump->edge)
+        : gtk_list_box_get_row_at_y(GTK_LIST_BOX(box), (int)jump->y);
+    if (!row) return G_SOURCE_REMOVE;
+    if (tepui_list_row_is_unbuilt(row)) {
+        double page = gtk_adjustment_get_page_size(scroll);
+        double height = gtk_widget_get_height(box);
+        double y = jump->edge < 0 ? 0 : jump->edge > 0 ? height - page : jump->y - page / 2;
+        gtk_adjustment_set_value(scroll, top + MAX(0, y));
+        return G_SOURCE_CONTINUE;
+    }
+    if (jump->selects && gtk_list_box_row_get_selectable(row)) {
+        if (!jump->extends && gtk_list_box_get_selection_mode(GTK_LIST_BOX(box)) == GTK_SELECTION_MULTIPLE) {
+            gtk_list_box_unselect_all(GTK_LIST_BOX(box));
+        }
+        gtk_list_box_select_row(GTK_LIST_BOX(box), row);
+    }
+    gtk_widget_grab_focus(GTK_WIDGET(row));
+    return G_SOURCE_REMOVE;
+}
+
+static inline void tepui_on_list_box_move_cursor(
+    GtkListBox *box, GtkMovementStep step, int count, gboolean extend, gboolean modify, gpointer data
+) {
+    (void)data;
+    if (count == 0 || (step != GTK_MOVEMENT_BUFFER_ENDS && step != GTK_MOVEMENT_PAGES)) return;
+    double top = 0, y = 0;
+    GtkAdjustment *scroll = tepui_list_box_scroll(GTK_WIDGET(box), &top);
+    if (!scroll) return;
+    int edge = count < 0 ? -1 : 1;
+    if (step == GTK_MOVEMENT_PAGES) {
+        GtkWidget *focus = gtk_widget_get_focus_child(GTK_WIDGET(box));
+        graphene_rect_t bounds;
+        if (!focus || !gtk_widget_compute_bounds(focus, GTK_WIDGET(box), &bounds)) return;
+        y = bounds.origin.y + count * gtk_adjustment_get_page_size(scroll);
+        if (y > 0 && y < gtk_widget_get_height(GTK_WIDGET(box))) edge = 0;
+    }
+    GtkListBoxRow *row = edge ? tepui_list_box_edge_row(box, edge) : gtk_list_box_get_row_at_y(box, (int)y);
+    if (!tepui_list_row_is_unbuilt(row)) return; // GTK gets there itself.
+    g_signal_stop_emission_by_name(box, "move-cursor");
+    tepui_row_jump *jump = g_new0(tepui_row_jump, 1);
+    jump->y = y;
+    jump->edge = edge;
+    jump->selects = !modify;
+    jump->extends = extend;
+    gtk_widget_add_tick_callback(GTK_WIDGET(box), tepui_on_row_jump_tick, jump, g_free);
+}
+
+static inline void tepui_list_box_reach_unbuilt_rows(GtkWidget *box) {
+    g_signal_connect(box, "move-cursor", G_CALLBACK(tepui_on_list_box_move_cursor), NULL);
+}
+
+static inline GtkWidget *tepui_list_box_unwrap(GtkWidget *w);
+
+/// Which row of a list has the focus: its place among the rows, and whether it is one that isn't built.
+static inline int tepui_test_focused_row(GtkWidget *lb, gboolean *is_unbuilt) {
+    lb = tepui_list_box_unwrap(lb);
+    GtkWidget *row = lb ? gtk_widget_get_focus_child(lb) : NULL;
+    if (!row || !GTK_IS_LIST_BOX_ROW(row)) return -1;
+    *is_unbuilt = tepui_list_row_is_unbuilt(GTK_LIST_BOX_ROW(row));
+    return gtk_list_box_row_get_index(GTK_LIST_BOX_ROW(row));
+}
+
+static inline void tepui_test_move_cursor(GtkWidget *lb, gboolean pages, int count) {
+    lb = tepui_list_box_unwrap(lb);
+    if (!lb) return;
+    if (!gtk_widget_get_focus_child(lb)) gtk_widget_grab_focus(GTK_WIDGET(gtk_list_box_get_row_at_index(GTK_LIST_BOX(lb), 0)));
+    g_signal_emit_by_name(lb, "move-cursor", pages ? GTK_MOVEMENT_PAGES : GTK_MOVEMENT_BUFFER_ENDS, count, FALSE, FALSE);
+}
+
 static inline GtkWidget *tepui_scrolled_list_new(void) {
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_widget_set_hexpand(sw, TRUE);
     gtk_widget_set_vexpand(sw, TRUE);
     GtkWidget *lb = gtk_list_box_new();
+    tepui_list_box_reach_unbuilt_rows(lb);
     gtk_widget_add_css_class(lb, "tepui-list");
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(lb), GTK_SELECTION_NONE);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), lb);
@@ -1005,6 +1115,7 @@ static inline gboolean tepui_extends_selection(void) {
 /// The list box inside a section, for rows that can be selected. `tepui_list_box_*` find it by the section.
 static inline GtkWidget *tepui_section_make_rows(GtkWidget *section) {
     GtkWidget *rows = gtk_list_box_new();
+    tepui_list_box_reach_unbuilt_rows(rows);
     gtk_widget_add_css_class(rows, "tepui-list");
     gtk_widget_add_css_class(rows, "navigation-sidebar");
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(rows), GTK_SELECTION_SINGLE);

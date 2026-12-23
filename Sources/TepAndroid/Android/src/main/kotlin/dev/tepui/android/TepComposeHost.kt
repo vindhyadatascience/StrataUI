@@ -767,8 +767,10 @@ private fun TepRenderNode(
                             colors = checkboxColors,
                             onCheckedChange = null,
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Text(node.title.orEmpty())
+                        if (node.hasLabel) {
+                            Spacer(Modifier.width(8.dp))
+                            TepControlLabel(node, store, bridge)
+                        }
                     }
                 }
                 "button" -> {
@@ -776,7 +778,7 @@ private fun TepRenderNode(
                         selected = node.isOn,
                         enabled = !node.isDisabled,
                         onClick = { bridge.onBoolChanged(handle, !node.isOn) },
-                        label = { Text(node.title.orEmpty()) },
+                        label = { TepControlLabel(node, store, bridge) },
                         leadingIcon = if (node.isOn) {
                             {
                                 Icon(
@@ -801,7 +803,7 @@ private fun TepRenderNode(
                     } else {
                         SwitchDefaults.colors()
                     }
-                    val rowMod = (if (node.widthDp != null) baseModifier else baseModifier.fillMaxWidth())
+                    val rowMod = (if (node.widthDp != null || !node.hasLabel) baseModifier else baseModifier.fillMaxWidth())
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .pointerHoverIcon(PointerIcon.Hand)
@@ -817,8 +819,10 @@ private fun TepRenderNode(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(node.title.orEmpty(), modifier = Modifier.weight(1f, fill = false))
-                        Spacer(Modifier.width(12.dp))
+                        if (node.hasLabel) {
+                            TepControlLabel(node, store, bridge, Modifier.weight(1f, fill = false))
+                            Spacer(Modifier.width(12.dp))
+                        }
                         Switch(
                             checked = node.isOn,
                             enabled = !node.isDisabled,
@@ -1055,7 +1059,7 @@ private fun TepRenderNode(
                             value = currentLabel,
                             onValueChange = {},
                             readOnly = true,
-                            label = node.title?.let { { Text(it) } },
+                            label = node.title?.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = !node.isDisabled).fillMaxWidth(),
                         )
@@ -1159,7 +1163,7 @@ private fun TepRenderNode(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(node.title.orEmpty(), modifier = Modifier.weight(1f))
+                if (node.hasLabel) TepControlLabel(node, store, bridge, Modifier.weight(1f))
                 FilledTonalIconButton(
                     onClick = {
                         val next = node.doubleValue - step
@@ -4240,6 +4244,20 @@ private fun tepBlendMode(name: String?): BlendMode? = when (name) {
     else -> null
 }
 
+private val TepWidgetNode.hasLabel: Boolean get() = !title.isNullOrEmpty() || children.isNotEmpty()
+
+/** The title of a control, or the views it was given for a label. */
+@Composable
+private fun TepControlLabel(node: TepWidgetNode, store: TepStore, bridge: TepEventBridge, modifier: Modifier = Modifier) {
+    if (!node.title.isNullOrEmpty()) {
+        Text(node.title, modifier = modifier)
+    } else {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+        }
+    }
+}
+
 /**
  * Mixes the view, as a whole, with what was drawn before it. Android 9 can only multiply, screen,
  * overlay, darken, lighten and add; Compose draws the view as usual for the other color modes.
@@ -5055,11 +5073,11 @@ private fun TepDatePickerNode(
     val formattedDate = remember(millis) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis)) }
     val formattedTime = remember(millis) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(millis)) }
     Row(
-        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+        modifier = (if (node.title.isNullOrEmpty()) modifier else modifier.fillMaxWidth()).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(node.title.orEmpty().ifEmpty { "Date" }, modifier = Modifier.weight(1f, fill = false))
+        if (!node.title.isNullOrEmpty()) Text(node.title, modifier = Modifier.weight(1f, fill = false))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showDate) {
                 OutlinedButton(onClick = { showDateDialog = true }, enabled = !node.isDisabled) {
@@ -5152,7 +5170,7 @@ private fun TepColorPickerNode(
         Color(0xFF6366F1), Color(0xFFA855F7), Color(0xFFEC4899), Color(0xFF64748B),
     )
     ListItem(
-        headlineContent = { Text(node.title.orEmpty().ifEmpty { "Color" }) },
+        headlineContent = { Text(node.title.orEmpty()) },
         trailingContent = {
             Box(
                 modifier = Modifier

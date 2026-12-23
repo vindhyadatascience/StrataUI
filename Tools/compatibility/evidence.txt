@@ -284,7 +284,6 @@ gtk works test: GTK4: a long list builds the rows
 winui works longlists: longlists.steady
 android works test: listComposesAndShowsFarRows
 android works device: a link opens a list
-gap gtk End and Page Down can't reach rows that aren't built yet
 [ForEach]
 shared works ForEach preserves widget handles and @State
 gtk works test: GTK4: rows that are added, removed and moved
@@ -305,7 +304,6 @@ android works test: scrollViewScrollsToAnchorsAndAsLittleAsItTakes
 [Form]
 winui works form: containers.form: a form taller than its window
 gtk shown test: Harmony Wave 2: AdwPreferencesGroup
-gap all forms are always grouped: .formStyle(.columns) looks the same
 android works device: a stepper stops at the end of its range
 [Section]
 shared works A section says whether it has a header view
