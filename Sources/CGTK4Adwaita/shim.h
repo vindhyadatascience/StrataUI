@@ -1645,6 +1645,7 @@ static inline void tepui_adw_window_set_managed_content(
     adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), wt);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), content);
+    g_object_set_data(G_OBJECT(tv), "tepui-window-title", wt);
     adw_application_window_set_content(ADW_APPLICATION_WINDOW(win), tv);
 }
 
@@ -1769,6 +1770,9 @@ static inline gboolean tepui_app_id_is_valid(const char *app_id) {
 static inline void tepui_window_set_title(GtkWidget *win, const char *title) {
     if (win && title) {
         gtk_window_set_title(GTK_WINDOW(win), title);
+        GtkWidget *content = ADW_IS_APPLICATION_WINDOW(win) ? adw_application_window_get_content(ADW_APPLICATION_WINDOW(win)) : NULL;
+        gpointer shown = content ? g_object_get_data(G_OBJECT(content), "tepui-window-title") : NULL;
+        if (shown) adw_window_title_set_title(ADW_WINDOW_TITLE(shown), title);
     }
 }
 

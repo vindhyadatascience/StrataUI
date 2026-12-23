@@ -200,6 +200,10 @@ public struct EnvironmentValues {
     var listIsSelected: (@MainActor (AnyHashable) -> Bool)? = nil
     /// Styles a container passes to the controls and text inside it.
     var inheritedStyles = _InheritedStyles()
+    /// The window this is in, if the host has windows.
+    public var hostWindow: TepHostWindow? = nil
+    /// Shows a document in a window of its own. False if there can't be one.
+    var openDocumentWindow: (@MainActor (AnyView) -> Bool)? = nil
     /// A direction that a view set for what is in it, if it isn't the app's.
     var ownLayoutDirection: LayoutDirection? = nil
     /// The `.coordinateSpace`s this is in.

@@ -534,6 +534,9 @@ public extension EnvironmentValues {
 /// or `@Environment(\.openSettings)`.
 @MainActor
 public struct TepWindowOpenRequest {
+    /// The `kind` of a window for one of several documents. It asks before it closes, and the app
+    /// goes on while there is one, also without its main window.
+    public static let documentKind = "document"
     public let id: String
     public let title: String
     public let kind: String
@@ -573,15 +576,6 @@ public final class TepPlatformWindowManager {
     public var onOpenWindow: (@MainActor (TepWindowOpenRequest) -> Bool)?
     /// Return `true` if the platform host closed a native OS window matching `id`.
     public var onDismissWindow: (@MainActor (String) -> Bool)?
-    /// Asks about what isn't saved in the main window. Set by a document scene.
-    var onMainWindowCloses: (@MainActor (_ proceed: @escaping @MainActor () -> Void) -> Bool)?
-
-    /// For a host whose main window is about to close: whether it can. If not, the person is being
-    /// asked about unsaved changes, and `proceed` is called if they let the window go.
-    public func canCloseMainWindow(orLater proceed: @escaping @MainActor () -> Void) -> Bool {
-        onMainWindowCloses?(proceed) ?? true
-    }
-
     private init() {}
 
     @discardableResult
@@ -597,7 +591,60 @@ public final class TepPlatformWindowManager {
     public func reset() {
         onOpenWindow = nil
         onDismissWindow = nil
-        onMainWindowCloses = nil
+    }
+}
+
+/// A window of the host, as what is in it sees it. A host makes one for each window, puts it into
+/// the window's environment, and calls `didClose()` when the window is gone.
+@MainActor
+public final class TepHostWindow {
+    /// What document commands and questions go through where the host has no such windows.
+    static let shared = TepHostWindow()
+    static private(set) var open: [TepHostWindow] = []
+
+    private let setTitle: @MainActor (String) -> Void
+    let present: @MainActor () -> Void
+    let documentCommands = TepDocumentCommandBridge()
+    /// The file it shows.
+    var documentURL: URL?
+    /// Asks about what isn't saved. Set by a document scene, as is `onStartOver`.
+    var onCloses: (@MainActor (_ proceed: @escaping @MainActor () -> Void) -> Bool)?
+    var onStartOver: (@MainActor () -> Void)?
+
+    private init() {
+        setTitle = { _ in }
+        present = {}
+    }
+
+    public init(setTitle: @escaping @MainActor (String) -> Void, present: @escaping @MainActor () -> Void) {
+        self.setTitle = setTitle
+        self.present = present
+        Self.open.append(self)
+    }
+
+    var title = "" {
+        didSet { if title != oldValue { setTitle(title) } }
+    }
+
+    /// For a window that is about to close: whether it can. If not, the person is being asked
+    /// about unsaved changes, and `proceed` is called if they let the window go.
+    public func canClose(orLater proceed: @escaping @MainActor () -> Void) -> Bool {
+        onCloses?(proceed) ?? true
+    }
+
+    /// For a window that was hidden rather than closed, because other documents needed the app:
+    /// it no longer shows its document.
+    public func didHide() { documentURL = nil }
+
+    /// Before such a window is shown again.
+    public func startOver() { onStartOver?() }
+
+    public func didClose() {
+        Self.open.removeAll { $0 === self }
+        documentURL = nil
+        onCloses = nil
+        onStartOver = nil
+        documentCommands.reset()
     }
 }
 
@@ -982,8 +1029,42 @@ private final class _AppSceneWindowState {
     var openSheetSceneIDs: [String] = []
     var nativeOpenWindowIDs: Set<String> = []
     var registrations: [String: _AuxiliarySceneRegistration] = [:]
+    /// What the app's own windows have as well: the menus, a size, and the actions that open windows.
+    var menus: [CommandMenuDescriptor] = []
+    var title = ""
+    var size: (width: Double?, height: Double?)
+    private var documentCount = 0
     weak var reconciler: Reconciler?
     weak var node: ViewNode?
+
+    func addActions(to environment: inout EnvironmentValues) {
+        environment.openWindow = OpenWindowAction { [weak self] id, _ in
+            guard let id else { return }
+            self?.open(id: id)
+        }
+        environment.dismissWindow = DismissWindowAction { [weak self] id, _ in self?.dismiss(id: id) }
+        environment.openSettings = OpenSettingsAction { [weak self] in self?.open(id: TepSceneIDs.settings) }
+        environment.openDocumentWindow = { [weak self] in self?.openDocument($0) ?? false }
+    }
+
+    private func openDocument(_ view: AnyView) -> Bool {
+        documentCount += 1
+        let id = "document-\(documentCount)"
+        let content = menus.isEmpty ? view : AnyView(_CommandMenuHost(menus: menus, content: view))
+        let isOpen = TepPlatformWindowManager.shared.openWindow(TepWindowOpenRequest(
+            id: id, title: title, kind: TepWindowOpenRequest.documentKind,
+            defaultWidth: size.width, defaultHeight: size.height,
+            makeRootView: { [weak self] in
+                AnyView(_AuxiliaryWindowDismissInjector(
+                    sceneID: id,
+                    onDismiss: { _ = TepPlatformWindowManager.shared.dismissWindow(id: id) },
+                    addActions: { self?.addActions(to: &$0) },
+                    content: content
+                ))
+            }
+        ))
+        return isOpen
+    }
 
     func open(id: String) {
         guard let reg = registrations[id] else { return }
@@ -1000,6 +1081,7 @@ private final class _AppSceneWindowState {
                     _AuxiliaryWindowDismissInjector(
                         sceneID: canonicalID,
                         onDismiss: { [weak self] in self?.dismiss(id: canonicalID) },
+                        addActions: { [weak self] in self?.addActions(to: &$0) },
                         content: reg.makeView()
                     )
                 )
@@ -1053,6 +1135,7 @@ private struct _AuxiliaryWindowDismissInjector: _BuiltinView {
 
     let sceneID: String
     let onDismiss: @MainActor () -> Void
+    let addActions: @MainActor (inout EnvironmentValues) -> Void
     let content: AnyView
 
     func _reconcile(
@@ -1062,6 +1145,7 @@ private struct _AuxiliaryWindowDismissInjector: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var childEnv = environment
+        addActions(&childEnv)
         childEnv.dismiss = DismissAction(onDismiss)
         let id = node.identity.appending(.slot(0))
         let child = reconciler.reconcile(
@@ -1186,16 +1270,7 @@ public struct AppSceneView<A: App>: _BuiltinView {
         windowState.registrations = collected.auxiliaryByID
 
         var sceneEnv = environment
-        sceneEnv.openWindow = OpenWindowAction { [weak windowState] id, _ in
-            guard let id else { return }
-            windowState?.open(id: id)
-        }
-        sceneEnv.dismissWindow = DismissWindowAction { [weak windowState] id, _ in
-            windowState?.dismiss(id: id)
-        }
-        sceneEnv.openSettings = OpenSettingsAction { [weak windowState] in
-            windowState?.open(id: TepSceneIDs.settings)
-        }
+        windowState.addActions(to: &sceneEnv)
 
         var menus = collected.primaryCommandMenus
         if collected.settingsScene != nil {
@@ -1221,6 +1296,8 @@ public struct AppSceneView<A: App>: _BuiltinView {
             )
         }
 
+        windowState.menus = menus
+        windowState.size = (collected.primaryWidth, collected.primaryHeight)
         let basePrimary = collected.primaryView ?? AnyView(EmptyView())
         let primaryHost: AnyView = menus.isEmpty
             ? basePrimary

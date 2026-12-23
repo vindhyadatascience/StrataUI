@@ -26,8 +26,10 @@ android works device: the app starts
 shared works Opening a document reads the file, and saving writes it back
 shared works Unsaved changes are not lost by opening another file
 shared works Closing the window asks about unsaved changes
-gtk works documents.close-asks
-gap all shows one document at a time (strata-ogi)
+shared works Each document has a window
+gtk works documents.windows
+gap winui shows one document at a time (strata-ogi)
+gap android shows one document at a time (strata-ogi)
 gap winui closing the window doesn't ask to save (strata-ogi)
 gap winui can't open or save, for lack of file dialogs (strata-33m)
 shared works Android: files are asked for

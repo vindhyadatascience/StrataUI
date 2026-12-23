@@ -171,11 +171,11 @@ struct DocumentTests {
     @Test("Closing the window asks about unsaved changes, and goes on once they are saved or given up")
     func closing() throws {
         let reconciler = mount(notes)
-        defer { withExtendedLifetime(reconciler) {}; TepPlatformWindowManager.shared.reset() }
+        defer { withExtendedLifetime(reconciler) {} }
         var closed = 0
         func close() -> Bool {
             defer { backend.drainFlushes() }
-            return TepPlatformWindowManager.shared.canCloseMainWindow { closed += 1 }
+            return TepHostWindow.shared.canClose { closed += 1 }
         }
         #expect(close() && !asksToSave)
         try press("Edit")
@@ -193,6 +193,73 @@ struct DocumentTests {
         #expect(!close())
         try press("Don't Save")
         #expect(try closed == 2 && read(url) == "New!")
+    }
+
+    @Test("Each document has a window, with commands of its own")
+    func windows() throws {
+        struct Notes: App {
+            var body: some Scene {
+                DocumentGroup(newDocument: Note()) { file in
+                    Text(file.document.text)
+                    Button("Edit") { file.document.text += "!" }
+                }
+            }
+        }
+        @MainActor final class Screen {
+            let backend = MockBackend()
+            var title = "", presented = 0
+            var host: TepHostWindow!
+            var reconciler: Reconciler!
+            var texts: [String] { backend.widgets.values.compactMap { $0.descriptor.properties.text } }
+            init(_ view: some View, _ dialogs: any FileDialogHandler) {
+                host = TepHostWindow(setTitle: { [unowned self] in title = $0 }, present: { [unowned self] in presented += 1 })
+                var environment = EnvironmentValues()
+                environment.hostWindow = host
+                environment.fileDialogHandler = dialogs
+                reconciler = Reconciler(backend: backend, environment: environment)
+                reconciler.mount(view)
+                backend.drainFlushes()
+            }
+            func press(_ title: String) throws {
+                backend.tap(try #require(backend.widgets.first { $0.value.descriptor.properties.title == title && $0.value.descriptor.kind == .button }?.key))
+                backend.drainFlushes()
+            }
+        }
+        var screens: [Screen] = []
+        let dialogs = dialogs
+        TepPlatformWindowManager.shared.onOpenWindow = { request in
+            #expect(request.kind == TepWindowOpenRequest.documentKind)
+            screens.append(Screen(request.makeRootView(), dialogs))
+            return true
+        }
+        defer {
+            screens.forEach { $0.host.didClose() }
+            TepPlatformWindowManager.shared.reset()
+        }
+        func open(_ url: URL, in screen: Int) throws {
+            try screens[screen].press("Open...")
+            dialogs.answer(.success([url]))
+            screens.forEach { $0.backend.drainFlushes() }
+        }
+        screens.append(Screen(AppSceneView(Notes()), dialogs))
+        #expect(screens[0].title == "Untitled")
+        // An untouched new document gives way to a file.
+        let first = try file("first.txt", "One")
+        try open(first, in: 0)
+        #expect(screens.count == 1 && screens[0].texts.contains("One") && screens[0].title == "first.txt")
+        // The next file gets a window; one that is open already is brought forward.
+        try open(try file("second.txt", "Two"), in: 0)
+        #expect(screens.count == 2 && screens[1].texts.contains("Two") && screens[1].title == "second.txt")
+        try open(first, in: 1)
+        #expect(screens.count == 2 && screens[0].presented == 1)
+        // The menu in a window is about its document.
+        try screens[1].press("Edit")
+        try screens[1].press("Save")
+        #expect(try read(folder.appendingPathComponent("second.txt")) == "Two!" && read(first) == "One")
+        try screens[1].press("New")
+        #expect(screens.count == 3 && screens[2].title == "Untitled" && screens[1].texts.contains("Two!"))
+        try screens[2].press("Edit")
+        #expect(screens[0].host.canClose {} && !screens[2].host.canClose {})
     }
 
     @Test("A file that can't be read leaves the document as it was")

@@ -49,6 +49,8 @@ private final class GTK4AuxiliaryWindowSession {
     let themeObserver: GTK4ColorSchemeObserver
     let wakeupBridge: GTK4MainQueueBridge
     let zoomBox: Unmanaged<GTKWindowZoomBox>
+    let hostWindow: TepHostWindow
+    let isDocument: Bool
     let onDidClose: @MainActor () -> Void
 
     init(
@@ -58,6 +60,8 @@ private final class GTK4AuxiliaryWindowSession {
         themeObserver: GTK4ColorSchemeObserver,
         wakeupBridge: GTK4MainQueueBridge,
         zoomBox: Unmanaged<GTKWindowZoomBox>,
+        hostWindow: TepHostWindow,
+        isDocument: Bool,
         onDidClose: @escaping @MainActor () -> Void
     ) {
         self.window = window
@@ -66,6 +70,8 @@ private final class GTK4AuxiliaryWindowSession {
         self.themeObserver = themeObserver
         self.wakeupBridge = wakeupBridge
         self.zoomBox = zoomBox
+        self.hostWindow = hostWindow
+        self.isDocument = isDocument
         self.onDidClose = onDidClose
     }
 
@@ -77,6 +83,7 @@ private final class GTK4AuxiliaryWindowSession {
 
     /// For a window that is closing already.
     func tearDown() {
+        hostWindow.didClose()
         tepui_detach_capture_key_controller(window)
         zoomBox.release()
         wakeupBridge.stop()
@@ -126,6 +133,7 @@ private final class GTK4WindowEvents {
 @MainActor
 private final class GTK4AuxiliaryWindowStore {
     var sessions: [String: GTK4AuxiliaryWindowSession] = [:]
+    var documents: [GTK4AuxiliaryWindowSession] { sessions.values.filter(\.isDocument) }
     init() {}
 }
 
@@ -255,8 +263,12 @@ public final class GTK4AppHost {
     public let defaultWidth: Int
     public let defaultHeight: Int
     #if os(Linux) && canImport(CGTK4Adwaita)
-    /// The main window's, while there is one. For tests.
-    public private(set) var mainBackend: GTK4AdwaitaBackend?
+    private var mainBackend: GTK4AdwaitaBackend?
+    private var otherWindows: GTK4AuxiliaryWindowStore?
+    /// Of the windows there are, the main one first. For tests.
+    public var backends: [GTK4AdwaitaBackend] {
+        [mainBackend].compactMap { $0 } + (otherWindows.map { $0.sessions.sorted { $0.key < $1.key }.map(\.value.backend) } ?? [])
+    }
     #endif
 
     public init(
@@ -347,7 +359,13 @@ public final class GTK4AppHost {
         var retainedWindow: UnsafeMutablePointer<GtkWidget>?
         var retainedZoomBox: Unmanaged<GTKWindowZoomBox>?
 
+        var mainHostWindow: TepHostWindow?
+        // Closed by the person, but still needed: other documents are open, and the app is in it.
+        var isMainWindowHidden = false
+        var closesWithoutAsking = false
+
         let auxiliaryWindows = GTK4AuxiliaryWindowStore()
+        otherWindows = auxiliaryWindows
         // The window bridge's frame follows the main window; that is not a request to resize it.
         var isReportingSize = false
 
@@ -359,7 +377,7 @@ public final class GTK4AppHost {
         }
         let updatePhase: @MainActor () -> Void = {
             guard let retainedWindow else { return }
-            setPhase(phases.update(([retainedWindow] + auxiliaryWindows.sessions.values.map(\.window)).map {
+            setPhase(phases.update(((isMainWindowHidden ? [] : [retainedWindow]) + auxiliaryWindows.sessions.values.map(\.window)).map {
                 (tepui_window_is_active($0) != 0, tepui_window_is_suspended($0) != 0)
             }))
         }
@@ -371,6 +389,9 @@ public final class GTK4AppHost {
             let sessions = auxiliaryWindows.sessions.values
             auxiliaryWindows.sessions.removeAll()
             for session in sessions { session.close() }
+            mainHostWindow?.didClose()
+            mainHostWindow = nil
+            NSApplication.shared.onTerminate = nil
             TepPlatformURLOpener.handler = nil
             TepPlatformWindowManager.shared.reset()
             TepPlatformWindowBridge.shared.reset()
@@ -391,6 +412,12 @@ public final class GTK4AppHost {
 
         let ensureWindowPresented: @MainActor () -> Void = {
             if let existing = retainedWindow {
+                if isMainWindowHidden {
+                    isMainWindowHidden = false
+                    closesWithoutAsking = false
+                    mainHostWindow?.startOver()
+                    retainedReconciler?.flushIfNeeded()
+                }
                 tepui_window_present(existing)
                 return
             }
@@ -415,6 +442,13 @@ public final class GTK4AppHost {
             initialEnv.clipboard = clipboard
             initialEnv.sceneStorageStore = Self.sceneStorage(applicationID: self.applicationID, window: "main")
             initialEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: window)
+            var mainTitle = self.title
+            let hostWindow = TepHostWindow(
+                setTitle: { mainTitle = $0; tepui_window_set_title(window, $0) },
+                present: { tepui_window_present(window) }
+            )
+            mainHostWindow = hostWindow
+            initialEnv.hostWindow = hostWindow
             TepPlatformURLOpener.handler = { url in
                 url.absoluteString.withCString { cURI in
                     tepui_gtk_open_uri(window, cURI)
@@ -430,7 +464,8 @@ public final class GTK4AppHost {
                 height: CGFloat(self.defaultHeight)
             )
             TepPlatformWindowBridge.shared.onTitleChanged = { newTitle in
-                newTitle.withCString { tepui_window_set_title(window, $0) }
+                mainTitle = newTitle
+                tepui_window_set_title(window, newTitle)
             }
             TepPlatformWindowBridge.shared.onFrameChanged = { newFrame in
                 guard !isReportingSize else { return }
@@ -461,7 +496,17 @@ public final class GTK4AppHost {
                 auxBackend.managesWindowChrome = true
                 var auxEnv = initialEnv
                 auxEnv.fileDialogHandler = GTK4FileDialogHandler(parentWindow: auxWin)
-                auxEnv.sceneStorageStore = Self.sceneStorage(applicationID: self.applicationID, window: "window " + request.id)
+                let isDocument = request.kind == TepWindowOpenRequest.documentKind
+                // Documents have no window of their own that would be the same one next time.
+                auxEnv.sceneStorageStore = isDocument
+                    ? InMemoryPreferencesStore()
+                    : Self.sceneStorage(applicationID: self.applicationID, window: "window " + request.id)
+                var auxTitle = request.title
+                let auxHostWindow = TepHostWindow(
+                    setTitle: { auxTitle = $0; tepui_window_set_title(auxWin, $0) },
+                    present: { tepui_window_present(auxWin) }
+                )
+                auxEnv.hostWindow = auxHostWindow
                 auxEnv.viewportSize = CGSize(width: Double(auxWidth), height: Double(auxHeight))
                 auxEnv.horizontalSizeClass = auxWidth >= 600 ? .regular : .compact
                 auxEnv.verticalSizeClass = auxHeight >= 500 ? .regular : .compact
@@ -481,7 +526,7 @@ public final class GTK4AppHost {
                 auxBackend.onRootChanged = { rootPtr in
                     let rootKind = auxBackend.currentRoot.flatMap { auxBackend.descriptor(for: $0)?.kind }
                     let hasOwnHeader = (rootKind == .navigationStack || rootKind == .navigationSplitView)
-                    request.title.withCString { cTitle in
+                    auxTitle.withCString { cTitle in
                         tepui_adw_window_set_managed_content(auxWin, cTitle, rootPtr, hasOwnHeader ? 1 : 0)
                     }
                 }
@@ -489,11 +534,24 @@ public final class GTK4AppHost {
                 auxReconciler.mount(request.makeRootView())
                 let auxTheme = GTK4ColorSchemeObserver(reconciler: auxReconciler)
                 let events = GTK4WindowEvents.connect(to: auxWin)
+                var hasAsked = false
                 events.onClose = {
                     guard let session = auxiliaryWindows.sessions[request.id], session.window == auxWin else { return true }
+                    guard hasAsked || auxHostWindow.canClose(orLater: {
+                        hasAsked = true
+                        // Not while the answer is still being handled.
+                        Task { @MainActor in
+                            if auxiliaryWindows.sessions[request.id]?.window == auxWin { tepui_window_close(auxWin) }
+                        }
+                    }) else { return false }
                     auxiliaryWindows.sessions[request.id] = nil
                     session.tearDown()
                     session.onDidClose()
+                    if isMainWindowHidden, auxiliaryWindows.documents.isEmpty {
+                        Task { @MainActor in
+                            if isMainWindowHidden, let retainedWindow { tepui_window_close(retainedWindow) }
+                        }
+                    }
                     return true
                 }
                 events.onPhase = updatePhase
@@ -512,14 +570,21 @@ public final class GTK4AppHost {
                     themeObserver: auxTheme,
                     wakeupBridge: auxWakeup,
                     zoomBox: auxZoomBox,
+                    hostWindow: auxHostWindow,
+                    isDocument: isDocument,
                     onDidClose: request.onDidClose
                 )
                 return true
             }
 
             TepPlatformWindowManager.shared.onDismissWindow = { id in
-                guard let session = auxiliaryWindows.sessions.removeValue(forKey: id) else { return false }
-                session.close()
+                guard let session = auxiliaryWindows.sessions[id] else { return false }
+                if session.isDocument {
+                    tepui_window_close(session.window) // which may ask first
+                } else {
+                    auxiliaryWindows.sessions[id] = nil
+                    session.close()
+                }
                 return true
             }
 
@@ -548,7 +613,7 @@ public final class GTK4AppHost {
                 let hasOwnHeader = backend.rootContainsNavigationChrome()
                     || backend.rootHidesWindowToolbar()
                     || TepPlatformWindowBridge.shared.isTitleBarHidden
-                self.title.withCString { cTitle in
+                mainTitle.withCString { cTitle in
                     tepui_adw_window_set_managed_content(window, cTitle, rootPtr, hasOwnHeader ? 1 : 0)
                 }
             }
@@ -567,20 +632,29 @@ public final class GTK4AppHost {
             let themeObserver = GTK4ColorSchemeObserver(reconciler: reconciler)
             let events = GTK4WindowEvents.connect(to: window)
             // The other windows are the app's, whose scenes this one keeps: they go with it.
-            var hasAsked = false
             events.onClose = {
-                let canClose = hasAsked || TepPlatformWindowManager.shared.canCloseMainWindow {
-                    hasAsked = true
+                guard closesWithoutAsking || hostWindow.canClose(orLater: {
+                    closesWithoutAsking = true
                     // Not while the answer is still being handled.
                     Task { @MainActor in if retainedWindow == window { tepui_window_close(window) } }
-                }
-                if canClose {
-                    tearDownMainWindow()
-                } else {
+                }) else {
                     TepPlatformWindowBridge.shared.isVisible = true
                     TepPlatformWindowBridge.shared.isKeyWindow = true
+                    return false
                 }
-                return canClose
+                guard auxiliaryWindows.documents.isEmpty else {
+                    isMainWindowHidden = true
+                    closesWithoutAsking = true
+                    hostWindow.didHide()
+                    if let window { gtk_widget_set_visible(window, 0) }
+                    return false
+                }
+                tearDownMainWindow()
+                return true
+            }
+            NSApplication.shared.onTerminate = {
+                for session in auxiliaryWindows.documents { tepui_window_close(session.window) }
+                if let retainedWindow { tepui_window_close(retainedWindow) }
             }
             events.onPhase = updatePhase
             events.onResize = { [weak reconciler] size in

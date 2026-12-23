@@ -1132,30 +1132,45 @@ struct GTK4HarnessMain {
         }
         let host = GTK4AppHost(applicationID: "dev.tepui.harness.documents", title: "Documents")
         var steps: [String] = []
-        func alert(_ backend: GTK4AdwaitaBackend) -> WidgetHandle? {
-            backend.currentRoot.flatMap { root in
-                r.find(in: backend, root: root) { handle, _ in
-                    backend.liveAlertHeading(for: handle)?.hasPrefix("Do you want to save") == true && backend.livePresentationIsDialogOpen(for: handle)
-                }
+        func pause() async { try? await Task.sleep(for: .milliseconds(400)) }
+        func handle(_ backend: GTK4AdwaitaBackend, _ matches: @escaping (WidgetHandle, WidgetDescriptor) -> Bool) -> WidgetHandle? {
+            backend.currentRoot.flatMap { r.find(in: backend, root: $0, matching: matches) }
+        }
+        func answer(_ label: String, window: Int) async {
+            await pause()
+            guard host.backends.indices.contains(window) else { return steps.append("no window \(window)") }
+            let backend = host.backends[window]
+            let alert = handle(backend) { handle, _ in
+                backend.liveAlertHeading(for: handle)?.hasPrefix("Do you want to save") == true && backend.livePresentationIsDialogOpen(for: handle)
             }
+            guard let alert else { return steps.append("no question in \(window)") }
+            steps.append("\(label) \(window)")
+            backend.emitNativeAlertChoice(for: alert, label: label)
+            await pause()
         }
         let driver = Task { @MainActor in
-            for answer in ["Cancel", "Don't Save"] {
-                try? await Task.sleep(for: .milliseconds(400))
-                TepPlatformWindowBridge.shared.requestClose()
-                try? await Task.sleep(for: .milliseconds(400))
-                guard let backend = host.mainBackend, let alert = alert(backend) else { return steps.append("no question") }
-                steps.append(answer)
-                backend.emitNativeAlertChoice(for: alert, label: answer)
+            await pause()
+            guard let main = host.backends.first, let new = handle(main, { $1.kind == .button && $1.properties.title == "New" }) else {
+                return steps.append("no menu")
             }
-            try? await Task.sleep(for: .milliseconds(600))
+            main.emitNativeClick(for: new)
+            await pause()
+            steps.append("\(host.backends.count) windows")
+            TepPlatformWindowBridge.shared.requestClose()
+            await answer("Cancel", window: 0)
+            TepPlatformWindowBridge.shared.requestClose()
+            await answer("Don't Save", window: 0)
+            // The other document keeps the app going.
+            NSApplication.shared.terminate(nil)
+            await answer("Don't Save", window: 1)
+            await pause()
             if !Task.isCancelled { steps.append("still open") }
         }
-        setenv("TEPUI_AUTO_EXIT_MS", "6000", 1)
+        setenv("TEPUI_AUTO_EXIT_MS", "10000", 1)
         defer { unsetenv("TEPUI_AUTO_EXIT_MS") }
         host.run(app: DocumentApp())
         driver.cancel()
-        r.check("documents.close-asks", steps == ["Cancel", "Don't Save"], "\(steps)")
+        r.check("documents.windows", steps == ["2 windows", "Cancel 0", "Don't Save 0", "Don't Save 1"], "\(steps)")
     }
 
     private static func runScenes(_ r: ScenarioRunner) {
