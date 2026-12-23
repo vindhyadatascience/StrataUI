@@ -527,6 +527,41 @@ public extension View {
         )
     }
 
+    /// Hosts choose the place next to the view, and which side it is on.
+    func popover<PopoverContent: View>(
+        isPresented: Binding<Bool>,
+        attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+        arrowEdge: Edge?,
+        @ViewBuilder content: @escaping @MainActor () -> PopoverContent
+    ) -> PopoverPresentationView<Self, PopoverContent> {
+        popover(isPresented: isPresented, content: content)
+    }
+
+    func popover<PopoverContent: View>(
+        isPresented: Binding<Bool>,
+        attachmentAnchor: PopoverAttachmentAnchor,
+        @ViewBuilder content: @escaping @MainActor () -> PopoverContent
+    ) -> PopoverPresentationView<Self, PopoverContent> {
+        popover(isPresented: isPresented, content: content)
+    }
+
+    func popover<Item: Identifiable, PopoverContent: View>(
+        item: Binding<Item?>,
+        attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+        arrowEdge: Edge?,
+        @ViewBuilder content: @escaping @MainActor (Item) -> PopoverContent
+    ) -> PopoverItemPresentationView<Self, Item, PopoverContent> {
+        popover(item: item, content: content)
+    }
+
+    func popover<Item: Identifiable, PopoverContent: View>(
+        item: Binding<Item?>,
+        attachmentAnchor: PopoverAttachmentAnchor,
+        @ViewBuilder content: @escaping @MainActor (Item) -> PopoverContent
+    ) -> PopoverItemPresentationView<Self, Item, PopoverContent> {
+        popover(item: item, content: content)
+    }
+
     func popover<Item: Identifiable, PopoverContent: View>(
         item: Binding<Item?>,
         @ViewBuilder content: @escaping @MainActor (Item) -> PopoverContent
@@ -743,4 +778,10 @@ public extension View {
     ) -> ContextMenuPresentationView<Self, MenuItems> {
         ContextMenuPresentationView(content: self, menuItems: menuItems())
     }
+}
+
+/// Where a popover points. Hosts put it next to the whole view.
+public enum PopoverAttachmentAnchor {
+    case rect(Anchor<CGRect>.Source)
+    case point(UnitPoint)
 }

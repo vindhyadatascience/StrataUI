@@ -345,6 +345,9 @@ while let header = readExactly(8) {
         if (req["macro"] as? [String: Any])?["typeName"] as? String == "TextPredicateMacro" {
             let source = (req["syntax"] as? [String: Any])?["source"] as? String ?? ""
             expansion = expandTextPredicateMacro(source: source.trimmingCharacters(in: .whitespacesAndNewlines))
+        } else if (req["macro"] as? [String: Any])?["typeName"] as? String == "TipRuleMacro" {
+            let source = (req["syntax"] as? [String: Any])?["source"] as? String ?? ""
+            expansion = expandTipRuleMacro(source: source)
         }
         sendJSON([key: ["expandedSource": expansion, "diagnostics": []]])
     } else if let req = root["expandAttachedMacro"] as? [String: Any] {
@@ -374,6 +377,12 @@ while let header = readExactly(8) {
             case "QueryMacro":
                 let attribute = (req["attributeSyntax"] as? [String: Any])?["source"] as? String ?? ""
                 expansions = expandQueryMacro(role: role, attribute: attribute, declaration: declSource)
+            case "TipParameterMacro":
+                let attribute = (req["attributeSyntax"] as? [String: Any])?["source"] as? String ?? ""
+                expansions = expandTipParameterMacro(
+                    role: role, attribute: attribute, declaration: declSource,
+                    types: (lexicalContext ?? []).compactMap { $0["source"] as? String }
+                )
             case "ModelActorMacro":
                 let attribute = (req["attributeSyntax"] as? [String: Any])?["source"] as? String ?? ""
                 expansions = expandModelActorMacro(

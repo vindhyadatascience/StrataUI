@@ -1,6 +1,7 @@
 import Combine
 import PhotosUI
 import SwiftUI
+import TipKit
 
 /// Screens that device_test.py opens with links, such as tepuitest://screen/controls.
 /// Each `Text` that it reads is "name value"; what it measures has an accessibility label.
@@ -23,6 +24,7 @@ struct Screens: View {
         case "rows": RowsScreen()
         case "covers": CoversScreen()
         case "backgrounds": BackgroundsScreen()
+        case "tips": TipsScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
         case "menus": AppSceneView(GardenApp())
@@ -196,6 +198,36 @@ private struct RowsScreen: View {
             }
         }
         .alternatingRowBackgrounds()
+    }
+}
+
+private struct SortTip: Tip {
+    @Parameter static var isReady: Bool = false
+    var title: Text { Text(verbatim: "Hold to sort") }
+    var message: Text? { Text(verbatim: "Then drag") }
+    var image: Image? { Image(systemName: "star") }
+    var rules: [Rule] { #Rule(Self.$isReady) { $0 } }
+}
+
+private struct MoreTip: Tip {
+    var title: Text { Text(verbatim: "There is more") }
+    var actions: [Action] { Action(id: "learn", title: "Learn") }
+}
+
+private struct TipsScreen: View {
+    @State private var action = "none"
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text(verbatim: "tips \(SortTip().status == .invalidated(.tipClosed) ? "closed" : "open") \(action)")
+            TipView(SortTip(), arrowEdge: .bottom)
+            Button("Get ready") { SortTip.isReady = true }
+            Text(verbatim: "anchor").popoverTip(SortTip().shouldDisplay || !SortTip.isReady ? nil : MoreTip()) {
+                action = $0.id
+                MoreTip().invalidate(reason: .actionPerformed)
+            }
+        }
+        .task { try? Tips.configure() }
     }
 }
 

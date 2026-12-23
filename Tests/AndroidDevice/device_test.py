@@ -280,6 +280,10 @@ def run():
     expect("settings outlive a forced stop", r"saved \d 2 2 2 2")
 
     shell(f"am force-stop {PACKAGE}")
+    follow("tepuitest://screen/tips")
+    expect("a closed tip stays away after a forced stop", "tips closed none")
+
+    shell(f"am force-stop {PACKAGE}")
     follow("tepuitest://cold")
     expect("a link starts the app", "links tepuitest://cold")
     # Android recreates the activity for a new language, which isn't in its configChanges.
@@ -600,6 +604,15 @@ def screens():
         picture.places["beside " + badge] = [left - 5, top, left, bottom]
         red, green, blue = picture.color("beside " + badge, 0, 0.5)
         check("badgeProminence chooses between a red badge and plain text", (red - green > 80) == is_loud and left > 0, (red, green, blue))
+
+    show("tips", "tips open none")
+    check("a tip waits for its rule", find("Hold to sort", seconds=1) is None)
+    tap("Get ready")
+    expect("a tip shows when its rule is met", "Then drag")
+    tap("Close")
+    expect("a popover tip opens by itself", "There is more")
+    tap("Learn")  # The page can be read again once the popover is gone.
+    expect("a tip closes, and the action of another is told", "tips closed learn")
 
     show("files", "folder none")
     if int(shell("getprop ro.build.version.sdk")) >= 30:

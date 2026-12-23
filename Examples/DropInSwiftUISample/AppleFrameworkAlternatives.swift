@@ -114,38 +114,9 @@ public struct PlaceMap: View {
 }
 
 public extension Coordinate {
-    /// A web page with this place in the middle of a map.
+    /// A web page with this place in the middle of a map. This is one of several services with such links.
     var mapPage: URL {
         URL(string: "https://www.openstreetmap.org/?mlat=\(latitude)&mlon=\(longitude)#map=16/\(latitude)/\(longitude)")!
-    }
-}
-// [end]
-
-// [guide: tip]
-/// A tip that stays away once it is closed, in place of TipKit's `TipView`.
-public struct TipCard: View {
-    @AppStorage private var closed: Bool
-    private let title: LocalizedStringKey
-    private let message: LocalizedStringKey
-
-    public init(id: String, title: LocalizedStringKey, message: LocalizedStringKey) {
-        _closed = AppStorage(wrappedValue: false, "tip.\(id).closed")
-        self.title = title
-        self.message = message
-    }
-
-    public var body: some View {
-        if !closed {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading) {
-                    Text(title).font(.headline)
-                    Text(message).font(.subheadline)
-                }
-                Spacer()
-                Button("Close") { closed = true }
-            }
-            .padding()
-        }
     }
 }
 // [end]

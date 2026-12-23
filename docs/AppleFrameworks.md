@@ -186,7 +186,7 @@ for the Secure Enclave.
 | **UserNotifications**, push | the same service passes your server a token | Firebase Cloud Messaging | Windows Push Notification Services | leave out |
 | **WidgetKit**, **ActivityKit** | share the models only | Jetpack Glance, in Kotlin | leave out at first | leave out |
 | **AppIntents** | plain functions that the intent calls | app shortcuts | leave out | leave out |
-| **TipKit** | a small SwiftUI view ([below](#tips)) | same | same | same |
+| **TipKit** | TepUI's stand-in ([below](#tips)) | same | same | same |
 | **BackgroundTasks** | service | WorkManager | leave out at first | leave out |
 | **CoreSpotlight**, **Handoff** | leave out | | | |
 
@@ -310,7 +310,7 @@ public struct PlaceMap: View {
 }
 
 public extension Coordinate {
-    /// A web page with this place in the middle of a map.
+    /// A web page with this place in the middle of a map. This is one of several services with such links.
     var mapPage: URL {
         URL(string: "https://www.openstreetmap.org/?mlat=\(latitude)&mlon=\(longitude)#map=16/\(latitude)/\(longitude)")!
     }
@@ -318,7 +318,10 @@ public extension Coordinate {
 ```
 
 To keep the map inside the app, show a web map in a `WebView` from `TepWebKit`. On Linux that needs WebKitGTK 6.0
-installed; without it a plain label is shown. Check the terms of the map service you use, which usually ask for credit and may need a key.
+installed; without it a plain label is shown. TepUI doesn't come with a map or
+favor a provider: choose one for your app, for each platform if you like, and check its terms, which usually ask for credit
+and may need a key. A provider's own Android or Windows control fits in a
+[`TepNativeViewRepresentable`](#uikit-and-appkit).
 
 ### Signing in
 
@@ -339,35 +342,14 @@ Tell each system which links are yours. For `myapp://…`:
 
 ### Tips
 
-<!-- sample: tip -->
-```swift
-/// A tip that stays away once it is closed, in place of TipKit's `TipView`.
-public struct TipCard: View {
-    @AppStorage private var closed: Bool
-    private let title: LocalizedStringKey
-    private let message: LocalizedStringKey
+`import TipKit` can stay: add the `TipKit` product, and TepUI draws the tips. `TipView`, `popoverTip`, `TipGroup`, rules with
+`@Parameter` and events, actions, options and styles work, and what people have closed is kept with the app's preferences.
 
-    public init(id: String, title: LocalizedStringKey, message: LocalizedStringKey) {
-        _closed = AppStorage(wrappedValue: false, "tip.\(id).closed")
-        self.title = title
-        self.message = message
-    }
+Call `Tips.configure()` when the app starts, as on Apple platforms; no tip shows before that. A few things differ:
 
-    public var body: some View {
-        if !closed {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading) {
-                    Text(title).font(.headline)
-                    Text(message).font(.subheadline)
-                }
-                Spacer()
-                Button("Close") { closed = true }
-            }
-            .padding()
-        }
-    }
-}
-```
+- No arrow points from a tip to what it is about, so `arrowEdge` and `tipAnchor` have no effect.
+- Tips stay on the device: `cloudKitContainer` has no effect, and App Groups throw an error.
+- An event keeps its last 1000 donations, unless you give it a `donationLimit`.
 
 ### Checking text without `NSPredicate`
 
@@ -399,7 +381,7 @@ public extension String {
 
 These products let the import stay as it is: `SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`,
 `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `StoreKit` (`requestReview`
-only), `CoreLocation` (coordinates and distances), `CoreMedia` (`CMTime`) and `SwiftData`. `TepWebKit`, `TepUIKit` and `TepAppKit` have names of their own.
+only), `CoreLocation` (coordinates and distances), `CoreMedia` (`CMTime`), `TipKit` and `SwiftData`. `TepWebKit`, `TepUIKit` and `TepAppKit` have names of their own.
 [Getting Started](GettingStarted.md#3-choosing-your-import-strategy) shows how to add them.
 
 The `CoreLocation` stand-in is for models that hold a `CLLocation` or a `CLLocationCoordinate2D`. Its `CLLocationManager`

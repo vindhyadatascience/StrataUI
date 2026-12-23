@@ -53,22 +53,6 @@ struct GuideSampleTests {
         #expect(found == Coordinate(latitude: 5.1, longitude: -60.8))
     }
 
-    @Test("A closed tip goes away and stays away")
-    @MainActor
-    func closedTipStaysAway() throws {
-        let id = UUID().uuidString
-        let backend = MockBackend(autoFlush: true)
-        let reconciler = Reconciler(backend: backend)
-        reconciler.mount(TipCard(id: id, title: "Title", message: "Message"))
-        backend.tap(try #require(button("Close", in: backend)))
-        #expect(button("Close", in: backend) == nil)
-
-        let later = MockBackend(autoFlush: true)
-        let second = Reconciler(backend: later)
-        second.mount(TipCard(id: id, title: "Title", message: "Message"))
-        #expect(button("Close", in: later) == nil)
-    }
-
     @Test("The email check accepts and refuses what the predicate did")
     func emailCheck() {
         #expect("ada@example.com".looksLikeEmail)
