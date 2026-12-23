@@ -583,7 +583,9 @@ def screens():
     check("every other row of a list has a tint", lines[0] == lines[2] != lines[1] == lines[3], lines)
 
     show("files", "folder none")
-    if int(shell("getprop ro.build.version.sdk")) >= 30:  # The dialog says other things before.
+    if int(shell("getprop ro.build.version.sdk")) >= 30:
+        # The dialog says other things before. The scorecard can't name this check: it wants its
+        # checks from every version that CI runs.
         folder = "/sdcard/Download/tepui-folder"
         shell(f"rm -rf {folder}; mkdir -p {folder}/inner; echo a > {folder}/a.txt; echo b > {folder}/inner/b.txt")
         tap("Pick folder")

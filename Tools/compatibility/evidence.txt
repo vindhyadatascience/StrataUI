@@ -463,7 +463,6 @@ gap winui always fails, for lack of file dialogs (strata-33m)
 android works device: fileExporter saves through the system's dialog
 android works device: fileImporter reads what the person chose
 android works test: filesAreOpenedSavedAndWrittenBack
-android works device: fileImporter reads a folder
 [ShareLink]
 shared shown PasteButton, TepClipboard, Gauge, ShareLink
 android works device: ShareLink opens the share sheet
