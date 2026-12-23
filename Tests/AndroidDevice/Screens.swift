@@ -186,7 +186,11 @@ private struct RowsScreen: View {
             }
             .tableStyle(.bordered)
             .frame(height: 260)
-            List(0..<4, id: \.self) { Text(verbatim: "line \($0)") }
+            List {
+                ForEach(0..<4, id: \.self) { Text(verbatim: "line \($0)") }
+                Text(verbatim: "at the edge").listRowInsets(EdgeInsets())
+                HStack { Text(verbatim: "far in") }.listRowInsets(EdgeInsets(top: 0, leading: 100, bottom: 0, trailing: 0))
+            }
         }
         .alternatingRowBackgrounds()
     }

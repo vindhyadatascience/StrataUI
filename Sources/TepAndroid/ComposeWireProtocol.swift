@@ -118,6 +118,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let scrollDismissesKeyboard: String?
     public let textContentType: String?
     public let listRowBackground: WireRGBA?
+    public let listRowInsets: WireInsets?
     public let listRowIndex: Int?
     public let listRowIsSelected: Bool?
     public let navigationBarHidden: Bool?
@@ -346,6 +347,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.scrollDismissesKeyboard = p.scrollDismissesKeyboard?.rawValue
         self.textContentType = p.textContentType
         self.listRowBackground = p.listRowBackground.map(WireRGBA.init)
+        self.listRowInsets = p.listRowInsets.map(WireInsets.init)
         self.listRowIndex = p.listRowIndex
         self.listRowIsSelected = p.listRowIsSelected
         self.navigationBarHidden = p.navigationBarHidden

@@ -274,6 +274,10 @@ public enum GTK4StyleRenderer {
         if let color = properties.listRowBackground {
             blocks.append("row.tepui-list-row.\(cls)-row { background-color: \(cssColor(color, role: .background)); }")
         }
+        if let insets = properties.listRowInsets {
+            let sides = [insets.top, insets.trailing, insets.bottom, insets.leading].map { "\(Int(max(0, $0).rounded()))px" }
+            blocks.append("list.tepui-list > row.tepui-list-row.\(cls)-row { padding: \(sides.joined(separator: " ")); }")
+        }
         if properties.hidesScrollBackground == true {
             let own = properties.backgroundColor == nil ? ".\(cls), " : ""
             blocks.append("\(own).\(cls) list, .\(cls) row, .\(cls) textview, .\(cls) text { background-color: transparent; box-shadow: none; }")
@@ -4176,9 +4180,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
         )
     }
 
-    /// `.listRowBackground`: the color is in the view's CSS, for the row's class.
+    /// `.listRowBackground` and `.listRowInsets`: they are in the view's CSS, for the row's class.
     private func colorRows(_ rows: [WidgetHandle]) {
-        for row in rows where liveWidgets[row]?.properties.listRowBackground != nil {
+        for row in rows where liveWidgets[row]?.properties.listRowBackground != nil || liveWidgets[row]?.properties.listRowInsets != nil {
             tepui_row_add_css_class(nativePointers[row], GTK4StyleRenderer.cssClass(for: row, inWindow: windowNumber) + "-row")
         }
     }

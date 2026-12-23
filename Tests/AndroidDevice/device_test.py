@@ -582,6 +582,9 @@ def screens():
     check("every other row of a table has a tint", cells[0] == cells[2] != cells[1] == cells[3], cells)
     check("every other row of a list has a tint", lines[0] == lines[2] != lines[1] == lines[3], lines)
 
+    lefts = [picture.places.get(text, [0])[0] for text in ("at the edge", "line 0", "far in")]
+    check("listRowInsets replaces the list's own", lefts[0] == 0 < lefts[1] < lefts[2], lefts)
+
     show("files", "folder none")
     if int(shell("getprop ro.build.version.sdk")) >= 30:
         # The dialog says other things before. The scorecard can't name this check: it wants its

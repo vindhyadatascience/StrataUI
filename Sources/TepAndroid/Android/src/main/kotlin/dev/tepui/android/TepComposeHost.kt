@@ -6134,6 +6134,9 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
         childNode?.listRowBackground?.resolve(MaterialTheme.colorScheme)
             ?: if (LocalTepAlternatesRows.current) alternateRowColor(place) else Color.Transparent
     }
+    val insets = childNode?.listRowInsets?.let {
+        PaddingValues(it.leading.coerceAtLeast(0f).dp, it.top.coerceAtLeast(0f).dp, it.trailing.coerceAtLeast(0f).dp, it.bottom.coerceAtLeast(0f).dp)
+    }
     val selects = if (rowIndex == null) {
         Modifier
     } else {
@@ -6160,7 +6163,7 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
                     .background(rowBg)
                     .pointerHoverIcon(PointerIcon.Hand)
                     .clickable(enabled = !childNode.isDisabled) { bridge.onClick(child) }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(insets ?: PaddingValues(horizontal = 12.dp, vertical = 10.dp)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -6177,7 +6180,7 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
                 }
             }
         }
-    } else if (childNode?.kind == "text" && childNode.backgroundColor == null) {
+    } else if (childNode?.kind == "text" && childNode.backgroundColor == null && insets == null) {
         ListItem(
             modifier = selects,
             headlineContent = { TepRenderNode(child, store, bridge) },
@@ -6191,7 +6194,7 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
                 .background(rowColor)
                 .then(selects)
                 .heightIn(min = 48.dp)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(insets ?: PaddingValues(horizontal = 16.dp, vertical = 10.dp)),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -6209,7 +6212,7 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
                 .background(rowColor)
                 .then(selects)
                 .heightIn(min = 48.dp)
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(insets ?: PaddingValues(horizontal = 16.dp, vertical = 6.dp)),
             contentAlignment = Alignment.CenterStart,
         ) {
             TepRenderNode(child, store, bridge)

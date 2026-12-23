@@ -4590,6 +4590,33 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A row's insets replace the list's own")
+    func rowInsets() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(List {
+            Color(red: 1, green: 0, blue: 0).frame(height: 30).listRowInsets(EdgeInsets())
+            Color(red: 0, green: 0, blue: 1).frame(height: 30)
+            Color(red: 0, green: 1, blue: 0).frame(height: 30).listRowInsets(EdgeInsets(top: 0, leading: 100, bottom: 0, trailing: 0))
+        }.listStyle(.plain))
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            for _ in 0..<12 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let list = backend.liveWidgets.first { $0.value.kind == .list }!.key
+            @MainActor func colors(at x: Double) -> Set<Int> {
+                Set((0..<100).compactMap { backend.liveColor(of: list, x: x / 300, y: Double($0) / 100) })
+            }
+            #expect(colors(at: 5).isDisjoint(with: [0x0000FF, 0x00FF00]) && colors(at: 5).contains(0xFF0000))
+            #expect(colors(at: 50).isSuperset(of: [0xFF0000, 0x0000FF]) && !colors(at: 50).contains(0x00FF00))
+            #expect(colors(at: 150).isSuperset(of: [0xFF0000, 0x0000FF, 0x00FF00]))
+        }
+    }
+
     @Test("Rows, bars and lists have the colors they are given")
     func surfaceColors() async throws {
         let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)

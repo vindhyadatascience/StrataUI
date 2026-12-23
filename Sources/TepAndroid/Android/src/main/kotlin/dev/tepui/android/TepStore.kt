@@ -100,6 +100,7 @@ data class TepWidgetNode(
     val scrollDismissesKeyboard: String? = null,
     val textContentType: String? = null,
     val listRowBackground: TepColor? = null,
+    val listRowInsets: TepInsets? = null,
     val listRowIndex: Int? = null,
     val listRowIsSelected: Boolean = false,
     val navigationBarHidden: Boolean? = null,
@@ -548,6 +549,14 @@ class TepStore {
             interactiveDismissDisabled = obj.optBoolean("interactiveDismissDisabled", false),
             scrollDismissesKeyboard = obj.optStringOrNull("scrollDismissesKeyboard"),
             textContentType = obj.optStringOrNull("textContentType"),
+            listRowInsets = obj.optJSONObject("listRowInsets")?.let {
+                TepInsets(
+                    top = it.optDouble("top", 0.0).toFloat(),
+                    leading = it.optDouble("leading", 0.0).toFloat(),
+                    bottom = it.optDouble("bottom", 0.0).toFloat(),
+                    trailing = it.optDouble("trailing", 0.0).toFloat(),
+                )
+            },
             listRowBackground = parseColor(obj.optJSONObject("listRowBackground")),
             listRowIndex = if (obj.has("listRowIndex")) obj.optInt("listRowIndex") else null,
             listRowIsSelected = obj.optBoolean("listRowIsSelected", false),
