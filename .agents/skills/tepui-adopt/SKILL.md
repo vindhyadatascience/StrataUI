@@ -33,7 +33,7 @@ Your goal as an agent adopting TepUI is to keep the **UI layer minimally branche
 Pick **one** strategy per target:
 
 ### Strategy A — Drop-In `SwiftUI` & Ecosystem Shim Products (Recommended for Libraries & Existing Apps)
-Use when targets are reusable SwiftPM libraries (no `.unsafeFlags` required). TepUI vends 12 drop-in non-Apple shims (`SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, and `StoreKit` for `requestReview`), plus cross-platform `TepWebKit` (`WebView`) and `TepUIKit` / `TepAppKit`:
+Use when targets are reusable SwiftPM libraries (no `.unsafeFlags` required). TepUI vends 14 drop-in non-Apple shims (`SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `CoreLocation` for coordinates, `CoreMedia` for `CMTime`, and `StoreKit` for `requestReview`), plus cross-platform `TepWebKit` (`WebView`) and `TepUIKit` / `TepAppKit`:
 
 ```swift
 .target(

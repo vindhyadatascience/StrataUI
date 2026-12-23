@@ -35,7 +35,7 @@ Then choose **one of three import strategies** depending on whether you are brin
 
 ### Option A (Recommended for Existing SwiftUI Apps): Drop-In `SwiftUI` & Ecosystem Shims
 
-TepUI vends conditional non-Apple drop-in library products (`SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `StoreKit`, and `SwiftData`) on Linux, Windows, and Android, and keeps them empty on Apple platforms so Apple targets compile directly against Apple's real SDK frameworks.
+TepUI vends conditional non-Apple drop-in library products (`SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `StoreKit`, `CoreLocation`, `CoreMedia`, and `SwiftData`) on Linux, Windows, and Android, and keeps them empty on Apple platforms so Apple targets compile directly against Apple's real SDK frameworks.
 
 This lets **100% unmodified `import SwiftUI` source files** compile with zero compiler flags:
 

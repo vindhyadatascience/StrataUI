@@ -115,7 +115,7 @@ The Apple adapter is the only code that knows about the framework:
 
 <!-- sample: adapter -->
 ```swift
-#if canImport(CoreLocation)
+#if os(iOS) || os(macOS)
 import CoreLocation
 
 public struct CoreLocationProvider: LocationProviding {
@@ -399,7 +399,12 @@ public extension String {
 
 These products let the import stay as it is: `SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`,
 `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `StoreKit` (`requestReview`
-only) and `SwiftData`. `TepWebKit`, `TepUIKit` and `TepAppKit` have names of their own.
+only), `CoreLocation` (coordinates and distances), `CoreMedia` (`CMTime`) and `SwiftData`. `TepWebKit`, `TepUIKit` and `TepAppKit` have names of their own.
 [Getting Started](GettingStarted.md#3-choosing-your-import-strategy) shows how to add them.
+
+The `CoreLocation` stand-in is for models that hold a `CLLocation` or a `CLLocationCoordinate2D`. Its `CLLocationManager`
+always says that access was denied, so the app does what it does when someone says no. To get real locations, use
+[a service](#services-one-protocol-an-adapter-per-platform). With a stand-in, `canImport` of its name is true on every
+platform, so put `#if os(iOS) || os(macOS)` around code that needs Apple's own framework.
 
 If your app needs a framework that isn't here, or a path that turned out differently, please open an issue.

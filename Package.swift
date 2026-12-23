@@ -62,6 +62,8 @@ var testDependencies: [Target.Dependency] = [
     "TepCharts",
     "TepAVKit",
     "TepPhotosUI",
+    "TepCoreLocation",
+    "TepCoreMedia",
     "TepSwiftData",
     "TepPreviewMacros", // Xcode 27.2 doesn't find the plugin through TepSwiftData.
     "DropInSwiftUISample",
@@ -139,6 +141,10 @@ var packageTargets: [Target] = [
         dependencies: ["TepCore"],
         path: "Sources/TepPhotosUI"
     ),
+    // Coordinates and distances, and a location manager that says access was denied.
+    .target(name: "TepCoreLocation", path: "Sources/TepCoreLocation"),
+    // `CMTime` and `CMTimeRange`.
+    .target(name: "TepCoreMedia", path: "Sources/TepCoreMedia"),
     // Platform-agnostic SwiftUI API surface, declarative-to-imperative reconciler,
     // state/observation tracking, layout solver, and headless MockBackend.
     .target(
@@ -342,6 +348,20 @@ if includeSwiftUIShim {
     )
     packageTargets.append(
         .target(
+            name: "CoreLocation",
+            dependencies: ["TepCoreLocation"],
+            path: "Sources/CoreLocationShim"
+        )
+    )
+    packageTargets.append(
+        .target(
+            name: "CoreMedia",
+            dependencies: ["TepCoreMedia"],
+            path: "Sources/CoreMediaShim"
+        )
+    )
+    packageTargets.append(
+        .target(
             name: "SwiftData",
             dependencies: ["TepSwiftData"],
             path: "Sources/SwiftDataShim"
@@ -389,6 +409,8 @@ var packageProducts: [Product] = [
     .library(name: "TepCharts", targets: ["TepCharts"]),
     .library(name: "TepAVKit", targets: ["TepAVKit"]),
     .library(name: "TepPhotosUI", targets: ["TepPhotosUI"]),
+    .library(name: "TepCoreLocation", targets: ["TepCoreLocation"]),
+    .library(name: "TepCoreMedia", targets: ["TepCoreMedia"]),
     .library(name: "TepSwiftData", targets: ["TepSwiftData"]),
     .library(name: "TepCore", targets: ["TepCore"]),
     .library(name: "TepAdaptive", targets: ["TepAdaptive"]),
@@ -406,6 +428,7 @@ var packageProducts: [Product] = [
 let shimProducts = [
     "SwiftUI", "Combine", "UniformTypeIdentifiers", "OSLog", "os", "CoreGraphics",
     "CoreTransferable", "Accessibility", "StoreKit", "Charts", "AVKit", "PhotosUI", "SwiftData",
+    "CoreLocation", "CoreMedia",
 ]
 if !includeSwiftUIShim {
     packageTargets.append(.target(name: "TepAppleSDKStub", path: "Sources/TepAppleSDKStub"))

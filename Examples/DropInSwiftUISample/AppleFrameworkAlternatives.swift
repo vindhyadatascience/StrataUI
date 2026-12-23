@@ -60,7 +60,7 @@ public struct NearbyButton: View {
 // [end]
 
 // [guide: adapter]
-#if canImport(CoreLocation)
+#if os(iOS) || os(macOS)
 import CoreLocation
 
 public struct CoreLocationProvider: LocationProviding {

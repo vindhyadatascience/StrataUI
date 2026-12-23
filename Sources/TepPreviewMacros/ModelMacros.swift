@@ -368,7 +368,10 @@ func expandQueryMacro(role: String, attribute: String, declaration: String) -> [
     var scanner = MemberScanner(SwiftSource(declaration))
     guard let property = scanner.next(), property.kind == .property else { return [] }
     let name = property.name.filter { $0 != "`" }
-    guard role == "peer" else { return ["get {\n    _\(name).wrappedValue\n}"] }
+    // In a preview it is a local variable, whose getter can't see a variable made next to it.
+    let isLocal = declaration.contains("@Previewable")
+    if role != "peer", !isLocal { return ["get {\n    _\(name).wrappedValue\n}"] }
+    if role == "peer", isLocal { return [] }
     // The attribute alone, read as the start of a declaration.
     var attributeScanner = MemberScanner(SwiftSource(attribute + " var _"))
     let arguments = attributeScanner.next()?.arguments(of: "Query") ?? ""
@@ -383,7 +386,8 @@ func expandQueryMacro(role: String, attribute: String, declaration: String) -> [
         }
         query += "<\(element), \(type)>"
     }
-    return ["private var _\(name) = \(query)(\(arguments))"]
+    let made = "\(query)(\(arguments))"
+    return [isLocal ? "get {\n    \(made).wrappedValue\n}" : "private var _\(name) = \(made)"]
 }
 
 func expandModelActorMacro(role: String, attribute: String, declaration: String, extendedType: String?) -> [String] {
