@@ -3095,6 +3095,37 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: parts of a text have their own style, and links in it open")
+    func styledText() async throws {
+        var opened: [String] = []
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        let small = Text("wide"), large = Text("wide").font(.largeTitle), bold = Text("wide").bold()
+        reconciler.mount(
+            VStack {
+                small + Text(verbatim: " <&> ") + large + bold + Text(" [there](app://a?b=1&c=2)")
+            }
+            .environment(\.openURL, OpenURLAction { url in
+                opened.append(url.absoluteString)
+                return .handled
+            })
+        )
+        let label = try #require(reconciler.rootNode?.collectWidgetHandles().first.flatMap { root in
+            backend.children(of: root).first ?? root
+        })
+        #expect(backend.liveLabelText(for: label) == "wide <&> widewide there")
+        await backend.withLiveTestWindow(width: 800, height: 400) {
+            let plain = backend.liveTextWidth(of: label, bytes: 0..<4)
+            #expect(plain > 5)
+            #expect(backend.liveTextWidth(of: label, bytes: 9..<13) > plain * 1.5)
+            #expect(backend.liveTextWidth(of: label, bytes: 13..<17) > plain)
+        }
+        backend.livePressLink("app://a?b=1&c=2", in: label)
+        #expect(opened == ["app://a?b=1&c=2"])
+    }
+
     @Test("GTK4: rows in the sections of a list are selected by their id")
     func selectsRowsInSections() throws {
         struct Plants: View {

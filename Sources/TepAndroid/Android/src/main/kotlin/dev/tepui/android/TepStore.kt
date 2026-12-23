@@ -14,6 +14,23 @@ import org.json.JSONObject
  * `ColorValue.Semantic` token so Jetpack Compose resolves theme-dependent styles
  * against the active [MaterialTheme.colorScheme] in Light and Dark Mode.
  */
+/** A part of a text with a style of its own; what is null is as in the rest of the text. */
+data class TepTextRun(
+    val text: String,
+    val fontTextStyle: String? = null,
+    val fontSizeSp: Float? = null,
+    val fontWeight: String? = null,
+    val isItalic: Boolean? = null,
+    val isMonospaced: Boolean = false,
+    val foreground: TepColor? = null,
+    val background: TepColor? = null,
+    val isUnderlined: Boolean = false,
+    val isStruckThrough: Boolean = false,
+    val trackingSp: Float? = null,
+    val baselineOffsetSp: Float? = null,
+    val link: String? = null,
+)
+
 data class TepColor(
     val fallback: Color,
     val semantic: String? = null,
@@ -128,6 +145,7 @@ data class TepWidgetNode(
     val isItalic: Boolean = false,
     val isMonospaced: Boolean = false,
     val isMonospacedDigit: Boolean = false,
+    val textRuns: List<TepTextRun> = emptyList(),
     val lineLimit: Int? = null,
     val lineSpacingSp: Float? = null,
     val trackingSp: Float? = null,
@@ -542,6 +560,7 @@ class TepStore {
             isItalic = obj.optBoolean("isItalic", false),
             isMonospaced = obj.optBoolean("isMonospaced", false),
             isMonospacedDigit = obj.optBoolean("isMonospacedDigit", false),
+            textRuns = parseTextRuns(obj.optJSONArray("textRuns")),
             lineLimit = if (obj.has("lineLimit")) obj.optInt("lineLimit") else null,
             lineSpacingSp = if (obj.has("lineSpacing")) obj.optDouble("lineSpacing").toFloat() else null,
             trackingSp = if (obj.has("tracking")) obj.optDouble("tracking").toFloat() else null,
@@ -662,6 +681,29 @@ class TepStore {
             matchedGeometryID = obj.optStringOrNull("matchedGeometryID"),
             children = existingChildren,
         )
+    }
+
+    private fun parseTextRuns(runs: org.json.JSONArray?): List<TepTextRun> {
+        if (runs == null) return emptyList()
+        return List(runs.length()) { index ->
+            val run = runs.getJSONObject(index)
+            fun number(name: String) = if (run.has(name)) run.getDouble(name).toFloat() else null
+            TepTextRun(
+                text = run.getString("text"),
+                fontTextStyle = run.optStringOrNull("fontTextStyle"),
+                fontSizeSp = number("fontSize"),
+                fontWeight = run.optStringOrNull("fontWeight"),
+                isItalic = if (run.has("isItalic")) run.getBoolean("isItalic") else null,
+                isMonospaced = run.optBoolean("isMonospaced", false),
+                foreground = parseColor(run.optJSONObject("foreground")),
+                background = parseColor(run.optJSONObject("background")),
+                isUnderlined = run.optBoolean("isUnderlined", false),
+                isStruckThrough = run.optBoolean("isStruckThrough", false),
+                trackingSp = number("tracking"),
+                baselineOffsetSp = number("baselineOffset"),
+                link = run.optStringOrNull("link"),
+            )
+        }
     }
 
     private fun parseColor(obj: JSONObject?): TepColor? {

@@ -32,6 +32,40 @@ public struct WireRGBA: Codable, Equatable, Sendable {
     }
 }
 
+/// A part of a text with a style of its own; what is absent is as in the rest of the widget.
+/// A press on a `link` is sent back as `textChanged` with the link.
+public struct WireTextRun: Codable, Equatable, Sendable {
+    public let text: String
+    public let fontTextStyle: String?
+    public let fontSize: Double?
+    public let fontWeight: String?
+    public let isItalic: Bool?
+    public let isMonospaced: Bool?
+    public let foreground: WireRGBA?
+    public let background: WireRGBA?
+    public let isUnderlined: Bool?
+    public let isStruckThrough: Bool?
+    public let tracking: Double?
+    public let baselineOffset: Double?
+    public let link: String?
+
+    public init(_ run: TextRun) {
+        text = run.text
+        fontTextStyle = run.textStyle?.rawValue
+        fontSize = run.pointSize
+        fontWeight = run.weight?.rawValue
+        isItalic = run.isItalic
+        isMonospaced = run.isMonospaced
+        foreground = run.foregroundColor.map(WireRGBA.init)
+        background = run.backgroundColor.map(WireRGBA.init)
+        isUnderlined = run.isUnderlined
+        isStruckThrough = run.isStruckThrough
+        tracking = run.tracking
+        baselineOffset = run.baselineOffset
+        link = run.link
+    }
+}
+
 public struct WireInsets: Codable, Equatable, Sendable {
     public let top: Double
     public let leading: Double
@@ -59,6 +93,7 @@ public struct WireGradientStop: Codable, Equatable, Sendable {
 public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let kind: String
     public let text: String?
+    public var textRuns: [WireTextRun]?
     public let title: String?
     public let placeholder: String?
     public let subtitle: String?
@@ -258,6 +293,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         let p = descriptor.properties
         self.kind = descriptor.kind.rawValue
         self.text = p.text
+        self.textRuns = p.textRuns?.map(WireTextRun.init)
         self.title = p.title
         self.placeholder = p.placeholder
         self.subtitle = p.subtitle

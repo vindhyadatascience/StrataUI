@@ -13,11 +13,45 @@ public struct Text: Sendable {
     }
 
     nonisolated public let content: String
-    private var localized: LocalizedText?
+    /// What it shows, if not just `content`.
+    indirect enum Source: Sendable {
+        case localized(LocalizedText)
+        case pieces([TextPiece])
+        case joined([Text])
+    }
+    var source: Source?
+    var style = TextStyle()
 
     nonisolated init(_ localized: LocalizedText) {
-        content = localized.string()
-        self.localized = localized
+        content = localized.pieces().map(\.text).joined()
+        source = .localized(localized)
+    }
+
+    nonisolated init(_ pieces: [TextPiece]) {
+        content = pieces.map(\.text).joined()
+        source = .pieces(pieces)
+    }
+
+    nonisolated init(_ parts: [Text]) {
+        content = parts.map(\.content).joined()
+        source = .joined(parts)
+    }
+
+    /// Its parts with their own styles, without `style`. They are looked up again for `locale`, if given.
+    nonisolated func pieces(for locale: Locale? = nil) -> [TextPiece] {
+        switch source {
+        case nil: [TextPiece(text: content)]
+        case .localized(let text): text.pieces(for: locale)
+        case .pieces(let pieces): pieces
+        case .joined(let parts):
+            TextPiece.merged(parts.flatMap { part in
+                part.pieces(for: locale).map { TextPiece(text: $0.text, style: $0.style.filled(from: part.style)) }
+            })
+        }
+    }
+
+    nonisolated var styledPieces: [TextPiece] {
+        pieces().map { TextPiece(text: $0.text, style: $0.style.filled(from: style)) }
     }
 
     @_disfavoredOverload
@@ -71,17 +105,43 @@ extension Text: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        var content = content
-        if let localized, environment.locale != Localization.locale { content = localized.string(for: environment.locale) }
-        switch modifiers.textCase ?? environment.inheritedStyles.textCase ?? nil {
-        case .uppercase: props.text = content.uppercased()
-        case .lowercase: props.text = content.lowercased()
-        case nil: props.text = content
+        var style = style
+        var pieces = pieces(for: environment.locale == Localization.locale ? nil : environment.locale)
+        if pieces.count == 1 {
+            // One style is that of the whole widget.
+            style = pieces[0].style.filled(from: style)
+            pieces[0].style = TextStyle()
         }
+        switch modifiers.textCase ?? environment.inheritedStyles.textCase ?? nil {
+        case .uppercase: for index in pieces.indices { pieces[index].text = pieces[index].text.uppercased() }
+        case .lowercase: for index in pieces.indices { pieces[index].text = pieces[index].text.lowercased() }
+        case nil: break
+        }
+        props.text = pieces.count == 1 ? pieces[0].text : pieces.map(\.text).joined()
+        var modifiers = modifiers
+        style.apply(to: &modifiers, environment: environment)
         modifiers.applying(to: &props, environment: environment)
+
+        // Widgets have no property for these.
+        var drawn = TextStyle()
+        drawn.isUnderlined = style.isUnderlined ?? modifiers.isUnderlined ?? environment.inheritedStyles.isUnderlined
+        drawn.isStruckThrough = style.isStruckThrough ?? modifiers.isStruckThrough ?? environment.inheritedStyles.isStruckThrough
+        drawn.backgroundColor = style.backgroundColor
+        drawn.baselineOffset = style.baselineOffset
+        drawn.link = style.link
+        if pieces.count > 1 || drawn.needsRun {
+            props.textRuns = pieces.map { TextRun(TextPiece(text: $0.text, style: $0.style.filled(from: drawn))) }
+        }
+        var linkPressed: (@MainActor (String) -> Void)?
+        if props.textRuns?.contains(where: { $0.link != nil }) == true {
+            linkPressed = { link in
+                if let url = URL(string: link) { environment.openURL(url) }
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .text, properties: props)
+            descriptor: WidgetDescriptor(kind: .text, properties: props),
+            textChanged: linkPressed
         )
     }
 }

@@ -840,6 +840,8 @@ public struct ModifierContext {
     public var isBold: Bool?
     public var isItalic: Bool?
     public var isMonospacedDigit: Bool?
+    public var isUnderlined: Bool?
+    public var isStruckThrough: Bool?
     public var lineLimit: Int?
     public var truncationMode: Text.TruncationMode?
     public var minimumScaleFactor: Double?

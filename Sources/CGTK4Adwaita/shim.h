@@ -203,6 +203,21 @@ static inline void tepui_label_set_text(GtkWidget *w, const char *text) {
     gtk_label_set_text(GTK_LABEL(w), text ? text : "");
 }
 
+/// Text with Pango markup, for parts that differ in style, and links.
+static inline void tepui_label_set_markup(GtkWidget *w, const char *markup) {
+    gtk_label_set_markup(GTK_LABEL(w), markup ? markup : "");
+}
+
+/// One of the theme's colors, such as `accent_color`, as #rrggbb.
+static inline gboolean tepui_widget_lookup_color(GtkWidget *w, const char *name, char out[8]) {
+    GdkRGBA color;
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    gboolean found = gtk_style_context_lookup_color(gtk_widget_get_style_context(w), name, &color);
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    if (found) g_snprintf(out, 8, "#%02x%02x%02x", (int)(color.red * 255 + 0.5), (int)(color.green * 255 + 0.5), (int)(color.blue * 255 + 0.5));
+    return found;
+}
+
 static inline void tepui_label_set_letter_spacing(GtkWidget *w, double tracking_pt) {
     if (!w || !GTK_IS_LABEL(w)) return;
     if (tracking_pt > 0.001 || tracking_pt < -0.001) {
@@ -1192,6 +1207,47 @@ static inline gulong tepui_connect_activate_link(GtkWidget *button, tepui_void_f
     c->ctx = ctx;
     return g_signal_connect_data(
         G_OBJECT(button), "activate-link", G_CALLBACK(tepui_on_activate_link), c, tepui_free_closure, (GConnectFlags)0);
+}
+
+typedef struct {
+    tepui_text_fn fn;
+    void *ctx;
+} tepui_link_closure;
+
+static inline void tepui_free_link_closure(gpointer data, GClosure *closure) {
+    (void)closure;
+    free(data);
+}
+
+static inline gboolean tepui_on_label_link(GtkLabel *label, const char *uri, gpointer data) {
+    (void)label;
+    tepui_link_closure *c = (tepui_link_closure *)data;
+    if (c && c->fn) c->fn(c->ctx, uri);
+    return TRUE; // instead of GTK opening it
+}
+
+static inline gulong tepui_label_connect_link(GtkWidget *label, tepui_text_fn fn, void *ctx) {
+    tepui_link_closure *c = (tepui_link_closure *)malloc(sizeof(tepui_link_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(label), "activate-link", G_CALLBACK(tepui_on_label_link), c, tepui_free_link_closure, (GConnectFlags)0);
+}
+
+/// For tests: presses a link as the user would.
+static inline void tepui_label_activate_link(GtkWidget *label, const char *uri) {
+    gboolean handled = FALSE;
+    g_signal_emit_by_name(label, "activate-link", uri, &handled);
+}
+
+/// For tests: how wide the text from byte `start` to `end` is drawn.
+static inline double tepui_label_get_text_width(GtkWidget *label, int start, int end) {
+    PangoLayout *layout = gtk_label_get_layout(GTK_LABEL(label));
+    PangoRectangle a, b;
+    pango_layout_index_to_pos(layout, start, &a);
+    pango_layout_index_to_pos(layout, end, &b);
+    return (double)(b.x - a.x) / PANGO_SCALE;
 }
 
 static inline gulong tepui_connect_clicked(GtkWidget *button, tepui_void_fn fn, void *ctx) {

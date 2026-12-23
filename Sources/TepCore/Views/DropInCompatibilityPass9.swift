@@ -1145,12 +1145,6 @@ public struct AccessibilityTextContentType: Equatable, Hashable, Sendable {
     nonisolated public static let wordProcessing = AccessibilityTextContentType("wordProcessing")
 }
 
-public extension Text {
-    nonisolated init(_ attributedContent: AttributedString) {
-        self.init(String(attributedContent.characters))
-    }
-}
-
 // MARK: - Modern iOS 17-26 Mobile & Multiplatform Modifiers
 
 public struct ScrollEdgeEffectStyle: Equatable, Hashable, Sendable {

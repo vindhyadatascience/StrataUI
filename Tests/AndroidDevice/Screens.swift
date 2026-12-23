@@ -20,6 +20,7 @@ struct Screens: View {
         case "tree": TreeScreen()
         case "services": ServicesScreen()
         case "effects": EffectsScreen()
+        case "styles": StylesScreen()
         case "drawing": DrawingScreen()
         case "layout": LayoutScreen()
         case "motion": MotionScreen()
@@ -329,6 +330,26 @@ private struct ServicesScreen: View {
     }
 }
 
+private struct StylesScreen: View {
+    @State private var opened = "nothing"
+    private let name = "*Ann*"
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text(verbatim: "opened \(opened)")
+            Text("Hi **\(name)**, _read_ `this` ~~now~~")
+            Text("[the whole text is a link](app://whole)")
+            (Text("MM").font(.system(size: 60)).foregroundColor(Color(red: 1, green: 0, blue: 0))
+                + Text("MM").font(.system(size: 60)).foregroundColor(Color(red: 0, green: 0, blue: 1)))
+                .accessibilityLabel("two colors")
+        }
+        .environment(\.openURL, OpenURLAction { url in
+            opened = url.absoluteString
+            return .handled
+        })
+    }
+}
+
 private struct EffectsScreen: View {
     @State private var shows = false
     @State private var moved = false
@@ -339,8 +360,8 @@ private struct EffectsScreen: View {
     var body: some View {
         VStack(spacing: 8) {
             Text(verbatim: "page \(page)")
-            Button("Show") { withAnimation(.linear(duration: 3)) { shows = true } }
-            Button("Match") { withAnimation(.linear(duration: 3)) { moved = true } }
+            Button("Show") { withAnimation(.linear(duration: 14)) { shows = true } }
+            Button("Match") { withAnimation(.linear(duration: 14)) { moved = true } }
             Color.white.frame(width: 300, height: 30).overlay(alignment: .leading) {
                 if shows { red.frame(width: 300, height: 30).transition(.move(edge: .leading)) }
             }

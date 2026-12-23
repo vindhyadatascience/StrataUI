@@ -401,7 +401,7 @@ public enum GTK4StyleRenderer {
         return (menus, content)
     }
 
-    private static func cssFontWeight(_ weight: Font.Weight) -> Int {
+    static func cssFontWeight(_ weight: Font.Weight) -> Int {
         switch weight {
         case .ultraLight: return 100
         case .thin: return 200
@@ -2112,8 +2112,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard isLiveDisplayActive,
               let ptr = nativePointers[handle],
               let kind = liveWidgets[handle]?.kind,
-              kind == .textField || kind == .secureField || kind == .searchBar || kind == .textEditor,
+              kind == .textField || kind == .secureField || kind == .searchBar || kind == .textEditor || kind == .text,
               let ctx = callbackContexts[handle] else {
+            return
+        }
+        if kind == .text {
+            // The links in it.
+            if handler != nil, textSignalIDs[handle] == nil {
+                textSignalIDs[handle] = tepui_label_connect_link(ptr, { raw, link in
+                    guard let raw, let link = link.map({ String(cString: $0) }) else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated { box.backend?.handleNativeTextChange(box.handle, text: link) }
+                }, Unmanaged.passUnretained(ctx).toOpaque())
+            }
             return
         }
         if kind == .textEditor {
@@ -5328,6 +5339,99 @@ public final class GTK4AdwaitaBackend: TepBackend {
     // MARK: - Live Linux GTK4 + libadwaita C Interop
 
     #if os(Linux) && canImport(CGTK4Adwaita)
+    private static func escapedForMarkup(_ text: String) -> String {
+        var escaped = ""
+        for character in text {
+            switch character {
+            case "&": escaped += "&amp;"
+            case "<": escaped += "&lt;"
+            case ">": escaped += "&gt;"
+            case "\"": escaped += "&quot;"
+            case "'": escaped += "&#39;"
+            default: escaped.append(character)
+            }
+        }
+        return escaped
+    }
+
+    /// Pango knows colors, but not the theme's names for them.
+    private func pangoColor(_ color: ColorValue, role: GTK4StyleRenderer.ColorRole, in widget: UnsafeMutablePointer<GtkWidget>) -> (hex: String?, alpha: Double) {
+        let name: String? = switch color.semantic {
+        case .primary, .secondary, .tertiary: role == .foreground ? nil : "window_fg_color"
+        case .accent: role == .background ? "accent_bg_color" : "accent_color"
+        case .background: "window_bg_color"
+        case .secondaryBackground: "view_bg_color"
+        case .tertiaryBackground: "card_bg_color"
+        case .material: "headerbar_bg_color"
+        default: ""
+        }
+        let alpha = switch color.semantic {
+        case .secondary: min(1, 0.55 * (color.opacity / 0.7))
+        case .tertiary: min(color.opacity, 0.38)
+        default: color.opacity
+        }
+        guard let name else { return (nil, alpha) }
+        var buffer = [CChar](repeating: 0, count: 8)
+        if !name.isEmpty, tepui_widget_lookup_color(widget, name, &buffer) != 0 {
+            return (String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self), alpha)
+        }
+        let parts = [color.red, color.green, color.blue].map { Int((min(max($0, 0), 1) * 255).rounded()) }
+        return (String(format: "#%02x%02x%02x", parts[0], parts[1], parts[2]), alpha)
+    }
+
+    private func pangoMarkup(for runs: [TextRun], in widget: UnsafeMutablePointer<GtkWidget>) -> String {
+        runs.map { run in
+            var attributes: [String] = []
+            func points(_ value: Double) -> Int { Int((value * 1024).rounded()) }
+            if let style = run.textStyle {
+                // As in libadwaita's classes for them.
+                let (size, weight) = switch style {
+                case .largeTitle: (181, 800)
+                case .title: (136, 800)
+                case .title2: (136, 700)
+                case .title3: (118, 700)
+                case .headline: (100, 700)
+                case .body, .callout, .subheadline: (100, 400)
+                case .footnote, .caption, .caption2: (82, 400)
+                }
+                if size != 100 { attributes.append("size='\(size)%'") }
+                if run.weight == nil { attributes.append("weight='\(weight)'") }
+            } else if let size = run.pointSize {
+                attributes.append("size='\(points(size * textZoomScale))'")
+            }
+            if let weight = run.weight { attributes.append("weight='\(GTK4StyleRenderer.cssFontWeight(weight))'") }
+            if let isItalic = run.isItalic { attributes.append("style='\(isItalic ? "italic" : "normal")'") }
+            if run.isMonospaced == true { attributes.append("face='monospace'") }
+            if run.isUnderlined == true { attributes.append("underline='single'") }
+            if run.isStruckThrough == true { attributes.append("strikethrough='true'") }
+            if let tracking = run.tracking { attributes.append("letter_spacing='\(points(tracking))'") }
+            if let offset = run.baselineOffset { attributes.append("rise='\(points(offset))'") }
+            if let color = run.foregroundColor {
+                let (hex, alpha) = pangoColor(color, role: .foreground, in: widget)
+                if let hex { attributes.append("fgcolor='\(hex)'") }
+                if alpha < 0.999 { attributes.append("fgalpha='\(max(1, Int(alpha * 100)))%'") }
+            }
+            if let color = run.backgroundColor {
+                let (hex, alpha) = pangoColor(color, role: .background, in: widget)
+                if let hex { attributes.append("bgcolor='\(hex)'") }
+                if alpha < 0.999 { attributes.append("bgalpha='\(max(1, Int(alpha * 100)))%'") }
+            }
+            let text = Self.escapedForMarkup(run.text)
+            let styled = attributes.isEmpty ? text : "<span \(attributes.joined(separator: " "))>\(text)</span>"
+            return run.link.map { "<a href=\"\(Self.escapedForMarkup($0))\">\(styled)</a>" } ?? styled
+        }.joined()
+    }
+
+    /// For tests: presses a link in a text, as the user would.
+    public func livePressLink(_ link: String, in handle: WidgetHandle) {
+        if let ptr = nativePointers[handle] { tepui_label_activate_link(ptr, link) }
+    }
+
+    /// For tests: how wide a part of a text is drawn, by its place in UTF-8.
+    public func liveTextWidth(of handle: WidgetHandle, bytes: Range<Int>) -> Double {
+        nativePointers[handle].map { tepui_label_get_text_width($0, Int32(bytes.lowerBound), Int32(bytes.upperBound)) } ?? 0
+    }
+
     private func allocateNativeWidget(for descriptor: WidgetDescriptor) -> UnsafeMutablePointer<GtkWidget>? {
         switch descriptor.kind {
         case .text:
@@ -5541,7 +5645,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 baseText
             }
-            tepui_label_set_text(ptr, displayText)
+            if let runs = props.textRuns {
+                let badge = displayText.dropFirst(baseText.count)
+                tepui_label_set_markup(ptr, pangoMarkup(for: runs, in: ptr) + Self.escapedForMarkup(String(badge)))
+            } else {
+                tepui_label_set_text(ptr, displayText)
+            }
             tepui_label_set_letter_spacing(ptr, props.tracking ?? 0)
             let isShortTrackedLabel = (props.tracking.map { abs($0) > 0.001 } ?? false)
                 && props.lineLimit == nil

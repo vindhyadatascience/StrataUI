@@ -479,6 +479,14 @@ android works device: a full screen cover opens, and dismiss closes it
 gtk works test: GTK4: text is no wider than its frame
 winui works demo: Count: 1
 android works test: textShrinksToFitDownToItsMinimum
+shared works Text + Text keeps each one's style
+shared works Markdown in a literal is shown
+shared works A literal is looked up in the app's translations
+gtk works test: GTK4: parts of a text have their own style
+android works device: Markdown in a Text is shown
+android works device: a link in a Text goes through openURL
+android works device: Text + Text has the colors of both
+gap winui parts of a text all look the same, and links in it can't be pressed (strata-akh.23)
 gap winui .minimumScaleFactor changes nothing (strata-roi.9)
 [Label]
 shared works titleOnly and iconOnly show one part

@@ -14,7 +14,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
-| Shared logic | 118 | 6 | 41 |
+| Shared logic | 119 | 6 | 40 |
 | Linux | 90 | 47 | 28 |
 | Windows | 91 | 32 | 42 |
 | Android | 142 | 13 | 10 |
@@ -43,6 +43,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.fileImporter / .fileExporter` | Android | can't choose a folder (strata-05p) |
 | `ShareLink` | Linux | does nothing (strata-as2) |
 | `ShareLink` | Windows | does nothing (strata-as2) |
+| `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
 | `Text` | Windows | .minimumScaleFactor changes nothing (strata-roi.9) |
 | `Image` | Linux | images over 256 points shrink when they don't fit |
 | `.transition / AnyTransition` | Linux | only fades (strata-8st) |
@@ -214,7 +215,7 @@ Files that import something TepUI has no replacement for are left out, and count
 
 | | Shared logic | Linux | Windows | Android |
 | --- | --- | --- | --- | --- |
-| `Text` | untested | ✅ works | ✅ works (gap) | ✅ works |
+| `Text` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `Label` | ✅ works | untested | ✅ works | ✅ works |
 | `Button` | untested | ✅ works | ✅ works | ✅ works |
 | `Toggle` | untested | ✅ works | ✅ works | ✅ works |

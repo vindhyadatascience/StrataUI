@@ -171,6 +171,16 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -672,9 +682,14 @@ private fun TepRenderNode(
             // How much smaller the text is so that it fits (.minimumScaleFactor).
             var textScale by remember(handle) { mutableStateOf(1f) }
             val measurer = if (node.minimumScaleFactor < 1f) rememberTextMeasurer() else null
+            val baseSize = if (resolvedFontSize.isSp) resolvedFontSize.value else 16f
+            val typography = MaterialTheme.typography
+            val shownText = remember(node.text, node.textRuns, baseSize, colorScheme, typography) {
+                tepAnnotatedText(node, baseSize, colorScheme, typography) { link -> bridge.onTextChanged(handle, link) }
+            }
             val textBody: @Composable (Modifier) -> Unit = { mod ->
                 val label: @Composable () -> Unit = { Text(
-                    text = node.text.orEmpty(),
+                    text = shownText,
                     modifier = mod,
                     color = node.foregroundColor?.resolve(colorScheme) ?: Color.Unspecified,
                     fontSize = resolvedFontSize.scaledBy(textScale),
@@ -5896,6 +5911,39 @@ private fun Modifier.tepAutofill(contentType: String?, onFill: (String) -> Unit)
 private fun TextUnit.scaledBy(scale: Float): TextUnit = if (this == TextUnit.Unspecified || scale == 1f) this else this * scale
 
 /** The largest scale, down to `minimum`, at which text laid out at `current` fits its room. */
+private fun tepAnnotatedText(
+    node: TepWidgetNode, baseSizeSp: Float, colorScheme: ColorScheme, typography: Typography, onLink: (String) -> Unit,
+): AnnotatedString {
+    if (node.textRuns.isEmpty()) return AnnotatedString(node.text.orEmpty())
+    return buildAnnotatedString {
+        for (run in node.textRuns) {
+            val textStyle = run.fontTextStyle?.let { resolveMaterialTypography(it, typography) }
+            val sizeSp = textStyle?.fontSize?.takeIf { it.isSp }?.value ?: run.fontSizeSp
+            val lines = listOfNotNull(
+                TextDecoration.Underline.takeIf { run.isUnderlined || run.link != null },
+                TextDecoration.LineThrough.takeIf { run.isStruckThrough },
+            )
+            val style = SpanStyle(
+                color = run.foreground?.resolve(colorScheme) ?: if (run.link != null) colorScheme.primary else Color.Unspecified,
+                // As a part of the text's size, so that it shrinks with it.
+                fontSize = sizeSp?.let { (it / baseSizeSp).em } ?: TextUnit.Unspecified,
+                fontWeight = resolveComposeFontWeight(run.fontWeight, false) ?: textStyle?.fontWeight,
+                fontStyle = run.isItalic?.let { if (it) FontStyle.Italic else FontStyle.Normal },
+                fontFamily = if (run.isMonospaced) FontFamily.Monospace else null,
+                letterSpacing = run.trackingSp?.sp ?: TextUnit.Unspecified,
+                baselineShift = run.baselineOffsetSp?.let { BaselineShift(it / (sizeSp ?: baseSizeSp)) },
+                background = run.background?.resolve(colorScheme) ?: Color.Unspecified,
+                textDecoration = if (lines.isEmpty()) null else TextDecoration.combine(lines),
+            )
+            if (run.link != null) {
+                withLink(LinkAnnotation.Clickable(run.link, TextLinkStyles(style)) { onLink(run.link) }) { append(run.text) }
+            } else {
+                withStyle(style) { append(run.text) }
+            }
+        }
+    }
+}
+
 private fun tepTextScale(result: TextLayoutResult, current: Float, minimum: Float, measurer: TextMeasurer): Float {
     if (current == 1f && !result.hasVisualOverflow) return 1f
     val input = result.layoutInput

@@ -21,6 +21,8 @@ struct _InheritedStyles {
     var isBold: Bool?
     var isItalic: Bool?
     var isMonospacedDigit: Bool?
+    var isUnderlined: Bool?
+    var isStruckThrough: Bool?
     var lineLimit: Int?
     var truncationMode: Text.TruncationMode?
     var minimumScaleFactor: Double?
@@ -112,6 +114,8 @@ extension EnvironmentValues {
         if let value = own.isBold { inheritedStyles.isBold = value }
         if let value = own.isItalic { inheritedStyles.isItalic = value }
         if let value = own.isMonospacedDigit { inheritedStyles.isMonospacedDigit = value }
+        if let value = own.isUnderlined { inheritedStyles.isUnderlined = value }
+        if let value = own.isStruckThrough { inheritedStyles.isStruckThrough = value }
         if let value = own.lineLimit { inheritedStyles.lineLimit = value }
         if let value = own.minimumScaleFactor { inheritedStyles.minimumScaleFactor = value }
         if let value = own.truncationMode { inheritedStyles.truncationMode = value }

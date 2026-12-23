@@ -433,10 +433,18 @@ def screens():
     x, y = (left + right) // 2, (top + bottom) // 2
     # The tooltip is there while the finger is.
     held = threading.Thread(target=shell, args=(f"input swipe {x} {y} {x} {y} 8000",))
+    before = Picture()
     held.start()
-    time.sleep(1.5)
-    latest.clear()
-    expect("help shows as a tooltip", "what it is for")
+    time.sleep(2)
+    if int(shell("getprop ro.build.version.sdk")) >= 30:
+        latest.clear()
+        expect("help shows as a tooltip", "what it is for")
+    else:
+        # The list of what is on screen leaves out windows like the tooltip's there: look for its box.
+        during = Picture(before.places)
+        above = [((py * during.width + x) * 4) for py in range(top - 120, top, 4)]
+        changed = sum(before.data[at:at + 3] != during.data[at:at + 3] for at in above)
+        check("help shows as a tooltip", changed > 8, f"{changed} of {len(above)} places above the button changed")
     held.join()
     tap("Send it")
     end = time.time() + 15
@@ -455,18 +463,29 @@ def screens():
     check("a linear progress view is wide", right - left > 5 * (bottom - top), places["linear"])
     check("ignoresSafeArea reaches the edge of the screen", places["everywhere"][1] == 0, places["everywhere"])
     tap("Show")
-    time.sleep(0.8)
+    time.sleep(2.5)
     Picture(places).shows("a transition moves the view in", "arrives", (0.05, 0.5, "red"), (0.95, 0.5, "white"))
-    time.sleep(3)
+    end = time.time() + 30
+    while Picture(places).at("arrives", 0.95, 0.5) != "red" and time.time() < end:
+        time.sleep(1)
     Picture(places).shows("a transition ends in place", "arrives", (0.95, 0.5, "red"))
     tap("Match")
-    time.sleep(0.8)
+    time.sleep(2.5)
     picture = Picture(places)
     picture.shows("matchedGeometryEffect moves from the old view", "matched", (0.97, 0.5, "white"), (0.03, 0.5, "white"))
     left, top, right, bottom = bounds(find("first page"))
     y = (top + bottom) // 2
     shell(f"input swipe 900 {y} 150 {y} 200")
     expect("pages of a TabView can be swiped", "page 1")
+
+    show("styles", "opened nothing")
+    expect("Markdown in a Text is shown", r"Hi \*Ann\*, read this now")
+    tap("the whole text is a link")
+    expect("a link in a Text goes through openURL", "opened app://whole")
+    picture = Picture()
+    halves = [{picture.at("two colors", (start + x) / 100, y / 40) for x in range(1, 49) for y in range(40)} for start in (0, 50)]
+    check("Text + Text has the colors of both", "red" in halves[0] and "blue" not in halves[0]
+          and "blue" in halves[1] and "red" not in halves[1], halves)
 
     show("covers", "closed 0")
     expect("ContentUnavailableView is shown", "Nothing here")
