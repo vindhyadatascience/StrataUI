@@ -46,6 +46,16 @@ struct StyledTextTests {
         if TepCore.Text(string).source != nil { Issue.record("a variable is a key") }
     }
 
+    @Test("The titles of controls don't show the marks of Markdown")
+    func titles() throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        let name = "*x*"
+        reconciler.mount(VStack { Button("**Save** \(name)") {}; Toggle("_On_ 2 * 3", isOn: .constant(true)) })
+        #expect(backend.findFirst(kind: .button)?.descriptor.properties.title == "Save *x*")
+        #expect(backend.findFirst(kind: .toggle)?.descriptor.properties.title == "On 2 * 3")
+    }
+
     @Test("What is put into Markdown has its styles, and is not Markdown itself")
     func insertions() throws {
         let name = "*Rose*", id = 7
