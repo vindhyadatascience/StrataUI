@@ -511,7 +511,7 @@ public extension View {
         return self
     }
 
-    /// Where scroll views start, and stay while they grow: `.bottom` for a chat. Not for a `List` yet.
+    /// Where scroll views and lists start, and stay while they grow: `.bottom` for a chat.
     func defaultScrollAnchor(_ anchor: UnitPoint?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.scrollAnchor = .some(anchor) }
     }

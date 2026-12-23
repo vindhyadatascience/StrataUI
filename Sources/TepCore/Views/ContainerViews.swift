@@ -337,6 +337,10 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
+        // For this list, not for scroll views inside it.
+        props.scrollAnchor = modifiers.scrollAnchor ?? environment.inheritedStyles.scrollAnchor
+        var environment = environment
+        environment.inheritedStyles.scrollAnchor = nil
         modifiers.applying(to: &props, environment: environment)
 
         let entries: [_SelectionEntry]

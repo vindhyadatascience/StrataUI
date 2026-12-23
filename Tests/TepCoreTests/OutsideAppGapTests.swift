@@ -213,11 +213,13 @@ struct OutsideAppGapTests {
             VStack {
                 ScrollView { ScrollView(.horizontal) { Text("Inner") } }
                 ScrollView { Text("Own") }.defaultScrollAnchor(nil)
+                List { ScrollView { Text("Row") } }
             }
             .defaultScrollAnchor(.bottom))
         defer { reconciler.unmount() }
         let anchors = backend.findWidgets { $0.descriptor.kind == .scrollView }.map(\.descriptor.properties.scrollAnchor)
-        #expect(anchors == [.bottom, nil, nil])
+        #expect(anchors == [.bottom, nil, nil, nil])
+        #expect(backend.findWidgets { $0.descriptor.kind == .list }.map(\.descriptor.properties.scrollAnchor) == [.bottom])
     }
 
     @Test("A focused binding can be handed on")

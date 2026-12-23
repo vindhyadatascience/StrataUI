@@ -2055,9 +2055,13 @@ public static class Scenarios
         // scroll.anchor: starts at the bottom, stays there as it grows, and lets go once scrolled away.
         bool AtBottom((double Top, double Bottom, double Height) p) => Visible(p) && p.Height - p.Bottom < 12;
         ExpectPlace("scroll.anchor", "Message 49", AtBottom);
+        // scroll.list-anchor: also a long list, which builds only the rows near the view.
+        bool AtListBottom((double Top, double Bottom, double Height) p) => Visible(p) && p.Height - p.Bottom < 40;
+        ExpectPlace("scroll.list-anchor", "Entry 199", AtListBottom);
         await ctx.InvokeButtonAsync("New message");
         await Task.Delay(500);
         ExpectPlace("scroll.anchor", "Message 50", AtBottom);
+        ExpectPlace("scroll.list-anchor", "Entry 203", AtListBottom);
         DependencyObject? chat = ctx.TextBlockWith("Message 50");
         while (chat is not null and not ScrollViewer) chat = VisualTreeHelper.GetParent(chat);
         (chat as ScrollViewer)?.ChangeView(null, 100, null, disableAnimation: true);

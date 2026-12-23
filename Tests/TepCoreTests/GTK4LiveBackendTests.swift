@@ -2837,14 +2837,19 @@ struct GTK4LiveBackendTests {
         }
     }
 
-    @Test("GTK4: a scroll view starts at its anchor and stays there until scrolled away")
-    func scrollAnchor() async throws {
+    @Test("GTK4: a scroll view or list starts at its anchor and stays there until scrolled away", arguments: 0..<3)
+    func scrollAnchor(container: Int) async throws {
         struct Chat: View {
+            let container: Int
             @State private var count = 50
             var body: some View {
                 VStack {
                     Button("Add") { count += 5 }
-                    ScrollView { VStack { ForEach(0..<count, id: \.self) { Text("Message \($0)") } } }
+                    switch container {
+                    case 0: ScrollView { VStack { ForEach(0..<count, id: \.self) { Text("Message \($0)") } } }
+                    case 1: List(0..<count, id: \.self) { Text("Message \($0)") }
+                    default: List(0..<(count * 20), id: \.self) { Text("Message \($0)") } // built near the view
+                    }
                 }
                 .defaultScrollAnchor(.bottom)
             }
@@ -2853,9 +2858,9 @@ struct GTK4LiveBackendTests {
         guard backend.isLiveDisplayActive else { return }
         let reconciler = Reconciler(backend: backend)
         defer { reconciler.unmount() }
-        reconciler.mount(Chat())
+        reconciler.mount(Chat(container: container))
         let root = try #require(backend.currentRoot)
-        let scroll = try #require(findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .scrollView })
+        let scroll = try #require(findFirstWidget(in: backend, root: root) { [.scrollView, .list].contains(backend.descriptor(for: $0)?.kind) })
         let add = try #require(findFirstWidget(in: backend, root: root) { backend.descriptor(for: $0)?.kind == .button })
         func settled() async -> Double {
             for _ in 0..<15 {

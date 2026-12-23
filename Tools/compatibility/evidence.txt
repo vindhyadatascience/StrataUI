@@ -257,6 +257,9 @@ winui shown drawing: Relative Box
 android works device: containerRelativeFrame divides the container
 
 [List]
+android works device: a list stays at its anchor
+gtk works test: GTK4: a scroll view or list starts at its anchor
+winui works scrollto: scroll.list-anchor
 shared works A row that scrolls far away and back has its state
 shared works A long list builds its first rows
 gtk works test: GTK4: a long list builds the rows
@@ -272,10 +275,10 @@ android works device: a link opens a list
 gtk works test: scrollTo scrolls a real ScrollView
 winui works scrollto: scroll.appear
 android works test: scrollViewScrollsToAnchorsAndAsLittleAsItTakes
-gtk works test: GTK4: a scroll view starts at its anchor
+gtk works test: GTK4: a scroll view or list starts at its anchor
 winui works scrollto: scroll.anchor
 android works test: scrollViewStaysAtItsAnchorUntilScrolledAway
-gap all .defaultScrollAnchor does nothing for a List, and short content isn't moved to the anchor (strata-7vc)
+gap all .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc)
 [ScrollViewReader]
 shared works scrollTo reaches a row added by the same handler
 gtk works test: GTK4: scrollTo gets to a row of a long list

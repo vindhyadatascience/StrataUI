@@ -32,7 +32,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `@SceneStorage` | Windows | lost when the app quits (strata-0dt) |
 | `ZStack` | all | a view put before the others replaces the native views behind it (state is kept) |
 | `List` | Linux | End and Page Down can't reach rows that aren't built yet |
-| `ScrollView` | all | .defaultScrollAnchor does nothing for a List, and short content isn't moved to the anchor (strata-7vc) |
+| `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
 | `Form` | all | forms are always grouped: .formStyle(.columns) looks the same |
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
 | `Menu` | Windows | .buttonStyle(.borderedProminent) changes nothing for menus |

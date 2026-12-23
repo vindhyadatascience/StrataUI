@@ -5883,6 +5883,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_widget_remove_css_class(ptr, "suggested-action")
             }
         case .list:
+            tepui_scrolled_window_hold(ptr, -1, props.scrollAnchor.map { Double($0.y) } ?? -1)
             let listPtr = tepui_list_box_unwrap(ptr) ?? ptr
             let styleName = props.listStyleName
             if styleName == "sidebar" {

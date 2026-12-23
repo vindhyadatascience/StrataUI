@@ -13,6 +13,7 @@ struct Screens: View {
         case "state": StateScreen()
         case "lists": ListsScreen()
         case "covers": CoversScreen()
+        case "chat": ChatScreen()
         case "drawing": DrawingScreen()
         case "layout": LayoutScreen()
         case "motion": MotionScreen()
@@ -161,6 +162,16 @@ private struct ListsScreen: View {
             .toolbar { EditButton() }
             .navigationTitle("Names")
             .navigationBarTitleDisplayMode(.large)
+        }
+    }
+}
+
+private struct ChatScreen: View {
+    @State private var count = 100
+    var body: some View {
+        VStack {
+            Button("Say more") { count += 1 }
+            List(0..<count, id: \.self) { Text(verbatim: "message \($0)") }.defaultScrollAnchor(.bottom)
         }
     }
 }

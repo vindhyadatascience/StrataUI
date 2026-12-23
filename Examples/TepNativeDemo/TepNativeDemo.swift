@@ -2758,6 +2758,8 @@ public struct TepScrollToDemoView: View {
                         }
                     }
                     .scrollPosition($position)
+                    List(0..<(messages * 4), id: \.self) { Text("Entry \($0)") }
+                        .defaultScrollAnchor(.bottom)
                     ScrollView {
                         VStack(alignment: .leading) {
                             ForEach(0..<messages, id: \.self) { Text("Message \($0)") }

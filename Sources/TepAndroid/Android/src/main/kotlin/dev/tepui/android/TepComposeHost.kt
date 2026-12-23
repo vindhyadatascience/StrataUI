@@ -1,5 +1,8 @@
 package dev.tepui.android
 
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -390,6 +393,52 @@ private fun TepHoldScroll(state: ScrollState, anchor: Double?, hold: TepScrollHo
                 if (hold.isAtAnchor) state.scrollTo(target)
             } else {
                 hold.isAtAnchor = kotlin.math.abs(value - target) <= 2
+            }
+        }
+    }
+}
+
+/** What [TepHoldList] knows of a list: whether it is at its anchor, and where that was last. */
+internal class TepListHold {
+    var isAtAnchor = true
+    var place: Pair<Int, Int>? = null
+    var size: Pair<Int, Int>? = null
+}
+
+/** As [TepHoldScroll], for a list. */
+@Composable
+private fun TepHoldList(state: LazyListState, anchor: Double?, hold: TepListHold) {
+    if (anchor == null) return
+    LaunchedEffect(state, anchor) {
+        snapshotFlow {
+            val info = state.layoutInfo
+            val place = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
+            Triple(place, info.totalItemsCount to info.viewportSize.height, state.canScrollForward to state.canScrollBackward)
+        }.collect { (place, size, more) ->
+            if (size.first == 0 || size.second == 0) return@collect
+            val isUnmoved = place == hold.place
+            val isThere = if (anchor >= 1) !more.first else if (anchor <= 0) !more.second else isUnmoved
+            val isResized = size != hold.size
+            hold.size = size
+            // A row that grows moves the end away without moving the list.
+            if (hold.isAtAnchor && !isThere && (isResized || isUnmoved)) {
+                val row = kotlin.math.round((size.first - 1) * anchor).toInt()
+                try {
+                    state.scrollToItem(row)
+                    val shown = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == row }
+                    if (anchor >= 1) {
+                        state.scrollBy(shown?.size?.toFloat() ?: 0f)
+                    } else if (anchor > 0 && shown != null) {
+                        state.scrollBy(shown.offset - ((size.second - shown.size) * anchor).toFloat())
+                    }
+                } catch (_: CancellationException) {
+                    // Someone's finger is on it.
+                    currentCoroutineContext().ensureActive()
+                }
+                hold.place = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
+            } else if (!isResized || isThere) {
+                hold.isAtAnchor = isThere
+                hold.place = place
             }
         }
     }
@@ -2036,6 +2085,7 @@ private fun TepRenderNode(
             val listState = store.kept(handle, "list") { LazyListState() }
             val viewport = remember { mutableStateOf(IntSize.Zero) }
             TepRevealRow(listState, node, store)
+            TepHoldList(listState, node.scrollAnchorY, store.kept(handle, "listAnchor") { TepListHold() })
             val hasSections = node.children.any { store.nodes[it]?.kind == "section" }
             val listContent: @Composable (Modifier) -> Unit = { listMod ->
                 CompositionLocalProvider(

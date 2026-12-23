@@ -1633,27 +1633,32 @@ class TepComposeConformanceTest {
     }
 
     @Test
-    fun scrollViewStaysAtItsAnchorUntilScrolledAway() {
-        val store = scrollFixture("scrollView", """, "scrollAnchorX": 0.5, "scrollAnchorY": 1.0""")
-        assertEquals("starts at the bottom", 400f, rowBounds(159).bottom.value, 2.5f)
+    fun scrollViewStaysAtItsAnchorUntilScrolledAway() = staysAtItsAnchor("scrollView", rows = 2, padding = 2.5f)
+
+    @Test
+    fun listStaysAtItsAnchorUntilScrolledAway() = staysAtItsAnchor("list", rows = 1, padding = 24f)
+
+    private fun staysAtItsAnchor(kind: String, rows: Int, padding: Float) {
+        val store = scrollFixture(kind, """, "scrollAnchorX": 0.5, "scrollAnchorY": 1.0""")
+        assertEquals("starts at the bottom", 400f, rowBounds(159).bottom.value, padding)
         fun add(row: Long) {
             composeRule.runOnIdle {
                 store.applyMutationBatchJson(
                     """{ "abiVersion": 1, "mutations": [
                       { "op": "create", "handle": $row, "widget": { "kind": "text", "text": "row $row", "height": 40.0 } },
-                      { "op": "setChildren", "handle": 2, "children": [${(100L..row).joinToString()}] } ] }""",
+                      { "op": "setChildren", "handle": $rows, "children": [${(100L..row).joinToString()}] } ] }""",
                 )
             }
             composeRule.waitForIdle()
         }
         add(160)
-        assertEquals("follows what is added", 400f, rowBounds(160).bottom.value, 2.5f)
+        assertEquals("follows what is added", 400f, rowBounds(160).bottom.value, padding)
         store.scrollTo(110, 0.0)
         add(161)
-        assertEquals("stays where it was scrolled to", 0f, rowBounds(110).top.value, 2.5f)
+        assertEquals("stays where it was scrolled to", 0f, rowBounds(110).top.value, padding)
         store.scrollTo(161, 1.0)
         add(162)
-        assertEquals("follows again at the bottom", 400f, rowBounds(162).bottom.value, 2.5f)
+        assertEquals("follows again at the bottom", 400f, rowBounds(162).bottom.value, padding)
     }
 
     @Test

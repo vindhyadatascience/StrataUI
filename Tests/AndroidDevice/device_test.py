@@ -349,6 +349,11 @@ def screens():
     touch(find("Press long"), hold=900)
     expect("a long press is recognized", "action pressed")
 
+    show("chat", "Say more")
+    expect("a list starts at its anchor", "message 99")
+    tap("Say more")
+    expect("a list stays at its anchor", "message 100")
+
     show("covers", "closed 0")
     expect("ContentUnavailableView is shown", "Nothing here")
     tap("Cover")
