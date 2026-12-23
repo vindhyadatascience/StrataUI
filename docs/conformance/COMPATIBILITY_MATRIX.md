@@ -14,7 +14,7 @@ A ✅ means that the main use is checked, not every option. **Shared logic** is 
 
 | | ✅ works | 🟡 shown | untested |
 | --- | ---: | ---: | ---: |
-| Shared logic | 112 | 6 | 47 |
+| Shared logic | 113 | 6 | 46 |
 | Linux | 86 | 48 | 31 |
 | Windows | 91 | 32 | 42 |
 | Android | 115 | 13 | 37 |
@@ -33,10 +33,9 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `ZStack` | all | a view put before the others replaces the native views behind it (state is kept) |
 | `List` | Linux | End and Page Down can't reach rows that aren't built yet |
 | `ScrollView` | all | .defaultScrollAnchor does nothing for a List, and short content isn't moved to the anchor (strata-7vc) |
-| `Form` | all | .formStyle(.grouped) changes nothing (strata-roi.9) |
-| `.navigationTitle` | Android | .large isn't a large title (strata-roi.9) |
+| `Form` | all | forms are always grouped: .formStyle(.columns) looks the same |
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
-| `Menu` | all | .menuStyle changes nothing (strata-roi.9) |
+| `Menu` | Windows | .buttonStyle(.borderedProminent) changes nothing for menus |
 | `.fileImporter / .fileExporter` | Windows | always fails, for lack of file dialogs (strata-33m) |
 | `.fileImporter / .fileExporter` | Android | can't choose a folder (strata-05p) |
 | `Text` | Windows | .minimumScaleFactor changes nothing (strata-roi.9) |
@@ -175,7 +174,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `NavigationLink` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `NavigationPath` | ✅ works | untested | untested | untested |
 | `.navigationDestination` | ✅ works | untested | ✅ works | untested |
-| `.navigationTitle` | untested | ✅ works | ✅ works | ✅ works (gap) |
+| `.navigationTitle` | untested | ✅ works | ✅ works | ✅ works |
 | `TabView` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `Tab / TabSection` | ✅ works (gap) | untested (gap) | untested (gap) | untested (gap) |
 | `.toolbar` | untested | ✅ works | ✅ works | ✅ works |
@@ -196,7 +195,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.alert` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.contextMenu` | ✅ works | ✅ works | untested | ✅ works |
-| `Menu` | untested (gap) | 🟡 shown (gap) | 🟡 shown (gap) | ✅ works (gap) |
+| `Menu` | ✅ works | 🟡 shown | 🟡 shown (gap) | ✅ works |
 | `.fileImporter / .fileExporter` | ✅ works | ✅ works | untested (gap) | ✅ works (gap) |
 | `ShareLink` | 🟡 shown | untested | untested | untested |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | ✅ works |

@@ -248,6 +248,7 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var textContentType: String?
         public var listRowBackground: ColorValue?
         public var navigationBarHidden: Bool?
+        public var hasLargeTitle: Bool?
         public var sensoryFeedback: SensoryFeedbackRequest?
         /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).
         public var menuIndicatorHidden: Bool?

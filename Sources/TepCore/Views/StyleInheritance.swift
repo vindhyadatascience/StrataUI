@@ -5,6 +5,7 @@
 /// have environment values of their own.
 struct _InheritedStyles {
     var buttonStyleName: String?
+    var menuStyleName: String?
     var customButtonStyle: _CustomButtonStyle?
     var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
     var controlSize: ControlSize?
@@ -44,6 +45,12 @@ struct _InheritedStyles {
         case .button:
             fill(buttonStyleName, \.buttonStyleName)
             fill(controlSize, \.controlSize)
+        case .menu:
+            if menuStyleName == "borderlessButton" {
+                descriptor.properties.buttonStyleName = "borderless"
+            } else {
+                fill(buttonStyleName, \.buttonStyleName)
+            }
         case .toggle:
             fill(toggleStyleName, \.toggleStyleName)
             fill(labelsHidden, \.labelsHidden)
@@ -89,6 +96,7 @@ extension EnvironmentValues {
             inheritedStyles.customButtonStyle = own.customButtonStyle
             inheritedStyles.customPrimitiveButtonStyle = own.customPrimitiveButtonStyle
         }
+        if let value = own.menuStyleName { inheritedStyles.menuStyleName = value }
         if own.toggleStyleName != nil {
             inheritedStyles.toggleStyleName = own.toggleStyleName
             inheritedStyles.customToggleStyle = own.customToggleStyle

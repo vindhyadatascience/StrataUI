@@ -159,6 +159,8 @@ private struct ListsScreen: View {
             }
             .listStyle(.insetGrouped)
             .toolbar { EditButton() }
+            .navigationTitle("Names")
+            .navigationBarTitleDisplayMode(.large)
         }
     }
 }
@@ -171,6 +173,7 @@ private struct CoversScreen: View {
     var body: some View {
         VStack {
             Text(verbatim: "closed \(closed)")
+            Menu("Bare menu") { Button("Set it") { closed = 10 } }.menuStyle(.borderlessButton)
             Button("Cover") { covers = true }
             Button("Inspect") { inspects.toggle() }
             ContentUnavailableView("Nothing here", systemImage: "tray", description: Text("Add something"))

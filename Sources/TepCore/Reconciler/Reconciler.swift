@@ -856,6 +856,8 @@ public struct ModifierContext {
     public var textContentType: String?
     public var listRowBackground: ColorValue?
     public var navigationBarHidden: Bool?
+    var hasLargeTitle: Bool?
+    var menuStyleName: String?
     public var sensoryFeedback: SensoryFeedbackRequest?
     var customButtonStyle: _CustomButtonStyle?
     var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
@@ -978,6 +980,7 @@ public struct ModifierContext {
         if let textContentType { properties.textContentType = textContentType }
         if let listRowBackground { properties.listRowBackground = listRowBackground }
         if let navigationBarHidden { properties.navigationBarHidden = navigationBarHidden }
+        if let hasLargeTitle { properties.hasLargeTitle = hasLargeTitle }
         if let sensoryFeedback { properties.sensoryFeedback = sensoryFeedback }
         if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }
         if let controlSize { properties.controlSize = controlSize }

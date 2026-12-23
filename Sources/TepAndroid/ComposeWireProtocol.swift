@@ -84,6 +84,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let textContentType: String?
     public let listRowBackground: WireRGBA?
     public let navigationBarHidden: Bool?
+    public let hasLargeTitle: Bool?
     public let sensoryFeedback: String?
     public let minimumScaleFactor: Double?
     public let toggleStyle: String?
@@ -276,6 +277,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.textContentType = p.textContentType
         self.listRowBackground = p.listRowBackground.map(WireRGBA.init)
         self.navigationBarHidden = p.navigationBarHidden
+        self.hasLargeTitle = p.hasLargeTitle
         self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
         self.sectionHasHeaderView = p.sectionHasHeaderView
         self.sectionHasFooterView = p.sectionHasFooterView

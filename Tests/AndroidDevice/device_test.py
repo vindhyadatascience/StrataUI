@@ -340,6 +340,7 @@ def screens():
 
     show("lists", "rows Ada,Ben,Cy")
     expect("a badge is shown", "7")
+    check("a large title is under the bar", bounds(find("Names"))[1] >= bounds(find("Edit"))[3])
     touch(find("Hold me"), hold=900)
     tap("Copy it")
     expect("a context menu opens and acts", "action copied")
@@ -351,6 +352,9 @@ def screens():
     tap("Cover")
     tap("Close cover")
     expect("a full screen cover opens, and dismiss closes it", "closed 1")
+    tap("Bare menu")
+    tap("Set it")
+    expect("a menu without a border opens and acts", "closed 10")
     tap("Inspect")
     expect("an inspector opens", "in the inspector")
 

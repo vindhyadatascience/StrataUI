@@ -5872,8 +5872,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
             if props.frame?.maxWidth != .infinity {
                 gtk_widget_set_hexpand(ptr, 0)
             }
-            if props.isCommandMenu == true {
+            if props.isCommandMenu == true || props.buttonStyleName == "borderless" || props.buttonStyleName == "plain" {
                 tepui_widget_add_css_class(ptr, "flat")
+            } else {
+                tepui_widget_remove_css_class(ptr, "flat")
+            }
+            if props.buttonStyleName == "borderedProminent" || props.buttonStyleName == "glassProminent" {
+                tepui_widget_add_css_class(ptr, "suggested-action")
+            } else {
+                tepui_widget_remove_css_class(ptr, "suggested-action")
             }
         case .list:
             let listPtr = tepui_list_box_unwrap(ptr) ?? ptr

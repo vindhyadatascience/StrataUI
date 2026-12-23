@@ -531,7 +531,7 @@ public extension View {
     func navigationBarTitle(
         _ titleKey: LocalizedStringKey,
         displayMode: NavigationBarItem.TitleDisplayMode
-    ) -> ModifierView<Self> {
+    ) -> ModifierView<ModifierView<Self>> {
         navigationBarTitle(titleKey.stringValue, displayMode: displayMode)
     }
 }

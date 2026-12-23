@@ -48,6 +48,18 @@ struct RowAndAccessibilityModifierTests {
         #expect(direction(.hStack) == .rightToLeft && direction(.text, "inside") == .rightToLeft && direction(.text, "rightToLeft") == .rightToLeft)
     }
 
+    @Test("Menus follow button styles, and menuStyle can take their border; a page can ask for a large title")
+    func menuStylesAndLargeTitles() throws {
+        let menu = Menu("M") { Button("A") {} }
+        #expect(try properties(of: menu, .menu).buttonStyleName == nil)
+        #expect(try properties(of: VStack { menu }.buttonStyle(.borderedProminent), .menu).buttonStyleName == "borderedProminent")
+        #expect(try properties(of: VStack { menu }.buttonStyle(.borderedProminent).menuStyle(.borderlessButton), .menu).buttonStyleName == "borderless")
+        #expect(try properties(of: menu.menuStyle(.button).buttonStyle(.plain), .menu).buttonStyleName == "plain")
+        #expect(try properties(of: Text("A").navigationTitle("T").navigationBarTitleDisplayMode(.large), .text).hasLargeTitle == true)
+        #expect(try properties(of: Text("A").navigationBarTitle("T", displayMode: .inline), .text).hasLargeTitle == false)
+        #expect(try properties(of: Text("A").toolbarTitleDisplayMode(.automatic), .text).hasLargeTitle == nil)
+    }
+
     @Test("listRowSeparator applies to the edges given, on the row's outermost widget")
     func separators() throws {
         let both = try properties(of: Text("A").listRowSeparator(.hidden), .text)

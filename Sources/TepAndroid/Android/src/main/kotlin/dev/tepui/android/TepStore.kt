@@ -83,6 +83,7 @@ data class TepWidgetNode(
     val textContentType: String? = null,
     val listRowBackground: TepColor? = null,
     val navigationBarHidden: Boolean? = null,
+    val hasLargeTitle: Boolean? = null,
     /** What to vibrate as, and a number that changes for each time: "success#3". */
     val sensoryFeedback: String? = null,
     val minimumScaleFactor: Float = 1f,
@@ -481,6 +482,7 @@ class TepStore {
             scrollDismissesKeyboard = obj.optStringOrNull("scrollDismissesKeyboard"),
             textContentType = obj.optStringOrNull("textContentType"),
             listRowBackground = parseColor(obj.optJSONObject("listRowBackground")),
+            hasLargeTitle = if (obj.has("hasLargeTitle")) obj.optBoolean("hasLargeTitle") else null,
             navigationBarHidden = if (obj.has("navigationBarHidden")) obj.optBoolean("navigationBarHidden") else null,
             sensoryFeedback = obj.optStringOrNull("sensoryFeedback"),
             sectionHasHeaderView = obj.optBoolean("sectionHasHeaderView", false),

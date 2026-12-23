@@ -1893,6 +1893,24 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
+    fun aPageCanHaveALargeTitle() {
+        fun page(large: Boolean) =
+            """{ "kind": "text", "text": "Page", "navigationTitle": "Title", "hasLargeTitle": $large }"""
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "navigationStack" } }""",
+            """{ "op": "create", "handle": 2, "widget": ${page(false)} }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun top() = composeRule.onNodeWithText("Page").getUnclippedBoundsInRoot().top
+        val inline = top()
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "update", "handle": 2, "widget": ${page(true)} } ] }""")
+        composeRule.onNodeWithText("Title").assertExists()
+        assertTrue(top() > inline + 40.dp)
+    }
+
+    @Test
     fun rowsInASectionAreAsTallAsOtherRows() {
         fun text(handle: Int, text: String) =
             """{ "op": "create", "handle": $handle, "widget": { "kind": "text", "text": "$text" } }"""

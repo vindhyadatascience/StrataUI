@@ -1342,6 +1342,7 @@ public extension View {
         return ModifierView(content: self) { $0.progressViewStyleName = styleName }
     }
 
+    /// Forms are always grouped: `.columns` looks like `.grouped`.
     nonisolated func formStyle(_ style: FormStyleDescriptor) -> Self {
         _ = style
         return self
@@ -2819,10 +2820,9 @@ public extension View {
         ModifierView(content: self) { $0.textContentType = textContentType?.name }
     }
 
-    func menuStyle(_ style: MenuStyleDescriptor) -> Self {
-        _ = style
-        _hasNoEffectYet()
-        return self
+    /// Menus also follow `buttonStyle`, unless this says that they have no border.
+    func menuStyle(_ style: MenuStyleDescriptor) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.menuStyleName = style.name }
     }
 
     func menuIndicator(_ visibility: Visibility) -> ModifierView<Self> {
@@ -3207,22 +3207,20 @@ public extension View {
     func navigationBarTitle(
         _ title: String,
         displayMode: NavigationBarItem.TitleDisplayMode
-    ) -> ModifierView<Self> {
-        _ = displayMode
-        return navigationTitle(title)
+    ) -> ModifierView<ModifierView<Self>> {
+        navigationTitle(title).navigationBarTitleDisplayMode(displayMode)
     }
 
     func navigationBarTitle(
         _ title: Text,
         displayMode: NavigationBarItem.TitleDisplayMode
-    ) -> ModifierView<Self> {
-        _ = displayMode
-        return navigationTitle(title.content)
+    ) -> ModifierView<ModifierView<Self>> {
+        navigationTitle(title.content).navigationBarTitleDisplayMode(displayMode)
     }
 
-    nonisolated func navigationBarTitleDisplayMode(_ displayMode: NavigationBarItem.TitleDisplayMode) -> Self {
-        _ = displayMode
-        return self
+    /// Android has large titles, for pages that ask for one. Elsewhere titles are in the window's bar.
+    nonisolated func navigationBarTitleDisplayMode(_ displayMode: NavigationBarItem.TitleDisplayMode) -> ModifierView<Self> {
+        ModifierView(content: self) { if displayMode != .automatic { $0.hasLargeTitle = displayMode == .large } }
     }
 
     func navigationBarItems<L: View>(leading: L) -> ToolbarModifierView<Self, ToolbarItem<L>> {

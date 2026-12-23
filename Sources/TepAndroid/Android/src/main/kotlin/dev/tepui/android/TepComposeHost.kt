@@ -1360,11 +1360,23 @@ private fun TepRenderNode(
                 }
             }
             Box(modifier = baseModifier) {
-                if (inToolbar) {
+                if (node.buttonStyle == "borderedProminent" || node.buttonStyle == "glassProminent") {
+                    Button(
+                        onClick = { expanded = true },
+                        enabled = !node.isDisabled,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        content = menuLabelContent,
+                    )
+                } else if (inToolbar || node.buttonStyle == "borderless" || node.buttonStyle == "plain") {
                     TextButton(
                         onClick = { expanded = true },
                         enabled = !node.isDisabled,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        colors = if (node.buttonStyle == "plain") {
+                            ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)
+                        } else {
+                            ButtonDefaults.textButtonColors()
+                        },
                         content = menuLabelContent,
                     )
                 } else {
@@ -2412,6 +2424,14 @@ private fun TepRenderNode(
             val isBarHidden = node.children.firstNotNullOfOrNull { child ->
                 tepFind(child, store, stopAt = "navigationStack") { it.navigationBarHidden != null }
             }?.navigationBarHidden == true
+            val titleScrolling = if (node.children.firstNotNullOfOrNull { child ->
+                    tepFind(child, store, stopAt = "navigationStack") { it.hasLargeTitle != null }
+                }?.hasLargeTitle == true
+            ) {
+                key(title) { TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState()) }
+            } else {
+                null
+            }
             val hasTopBar = !isBarHidden && (title != null || node.canGoBack ||
                 (hoistedParts != null && (hoistedParts.leading.isNotEmpty() || hoistedParts.principal.isNotEmpty() || hoistedParts.trailing.isNotEmpty())))
             val useDesktopPaneShell = LocalTepWindowWidthDp.current >= 840.dp && !LocalTepInModal.current
@@ -2510,64 +2530,80 @@ private fun TepRenderNode(
                 }
             } else {
             Scaffold(
-                modifier = baseModifier,
+                modifier = titleScrolling?.let { baseModifier.nestedScroll(it.nestedScrollConnection) } ?: baseModifier,
                 containerColor = Color.Transparent,
                 topBar = {
                     if (hasTopBar) {
-                        TopAppBar(
-                            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                            title = {
-                                if (hoistedParts != null && hoistedParts.principal.isNotEmpty()) {
-                                    CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            hoistedParts.principal.forEachKeyed { TepRenderNode(it, store, bridge) }
-                                        }
-                                    }
-                                } else {
-                                    Text(
-                                        text = title.orEmpty(),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            },
-                            navigationIcon = {
-                                val hasLeading = node.canGoBack || (hoistedParts != null && hoistedParts.leading.isNotEmpty())
-                                if (hasLeading) {
+                        val barTitle: @Composable () -> Unit = {
+                            if (hoistedParts != null && hoistedParts.principal.isNotEmpty()) {
+                                CompositionLocalProvider(LocalTepInToolbar provides true) {
                                     Row(
-                                        modifier = Modifier.padding(end = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        if (node.canGoBack) {
-                                            IconButton(onClick = { bridge.onClick(handle) }) {
-                                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                                            }
+                                        hoistedParts.principal.forEachKeyed { TepRenderNode(it, store, bridge) }
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = title.orEmpty(),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        val navigationIcon: @Composable () -> Unit = {
+                            val hasLeading = node.canGoBack || (hoistedParts != null && hoistedParts.leading.isNotEmpty())
+                            if (hasLeading) {
+                                Row(
+                                    modifier = Modifier.padding(end = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (node.canGoBack) {
+                                        IconButton(onClick = { bridge.onClick(handle) }) {
+                                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                                         }
-                                        if (hoistedParts != null && hoistedParts.leading.isNotEmpty()) {
-                                            CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                                hoistedParts.leading.forEachKeyed { TepRenderNode(it, store, bridge) }
-                                            }
+                                    }
+                                    if (hoistedParts != null && hoistedParts.leading.isNotEmpty()) {
+                                        CompositionLocalProvider(LocalTepInToolbar provides true) {
+                                            hoistedParts.leading.forEachKeyed { TepRenderNode(it, store, bridge) }
                                         }
                                     }
                                 }
-                            },
-                            actions = {
-                                if (hoistedParts != null && hoistedParts.trailing.isNotEmpty()) {
-                                    CompositionLocalProvider(LocalTepInToolbar provides true) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            hoistedParts.trailing.forEachKeyed { TepRenderNode(it, store, bridge) }
-                                        }
+                            }
+                        }
+                        val actions: @Composable RowScope.() -> Unit = {
+                            if (hoistedParts != null && hoistedParts.trailing.isNotEmpty()) {
+                                CompositionLocalProvider(LocalTepInToolbar provides true) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        hoistedParts.trailing.forEachKeyed { TepRenderNode(it, store, bridge) }
                                     }
                                 }
-                            },
-                        )
+                            }
+                        }
+                        if (titleScrolling != null) {
+                            LargeTopAppBar(
+                                title = barTitle,
+                                navigationIcon = navigationIcon,
+                                actions = actions,
+                                colors = TopAppBarDefaults.topAppBarColors(
+                                    containerColor = Color.Transparent,
+                                    scrolledContainerColor = Color.Transparent,
+                                ),
+                                scrollBehavior = titleScrolling,
+                            )
+                        } else {
+                            TopAppBar(
+                                title = barTitle,
+                                navigationIcon = navigationIcon,
+                                actions = actions,
+                                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                            )
+                        }
                     }
                 },
                 bottomBar = {

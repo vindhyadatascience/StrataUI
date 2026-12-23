@@ -284,7 +284,7 @@ android works test: scrollViewScrollsToAnchorsAndAsLittleAsItTakes
 [Form]
 winui works form: containers.form: a form taller than its window
 gtk shown test: Harmony Wave 2: AdwPreferencesGroup
-gap all .formStyle(.grouped) changes nothing (strata-roi.9)
+gap all forms are always grouped: .formStyle(.columns) looks the same
 android works device: a stepper stops at the end of its range
 [Section]
 shared works A section says whether it has a header view
@@ -348,7 +348,8 @@ winui works split: Inside Drinks
 gtk works nav.title
 winui works navigation: nav.title: 'Inbox' should sit above
 android works test: navigationBarCanBeHidden
-gap android .large isn't a large title (strata-roi.9)
+android works device: a large title is under the bar
+android works test: aPageCanHaveALargeTitle
 [TabView]
 shared works A tab keeps its state while another is shown
 gtk works test: Live GTK4 TabView honors .tabViewStyle
@@ -419,7 +420,9 @@ android works device: a context menu opens and acts
 gtk shown test: Live GTK4 fidelity: Image(data:)
 winui shown layout: Menu should render as a DropDownButton
 android works test: menuExtractsLabelChildrenAndCustomLabelSubmenu
-gap all .menuStyle changes nothing (strata-roi.9)
+shared works Menus follow button styles, and menuStyle
+android works device: a menu without a border opens and acts
+gap winui .buttonStyle(.borderedProminent) changes nothing for menus
 [.fileImporter / .fileExporter]
 shared works .fileImporter and .fileExporter invoke
 shared works An importer can take several files
