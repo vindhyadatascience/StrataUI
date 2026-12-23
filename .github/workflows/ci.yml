@@ -87,14 +87,14 @@ jobs:
           GDK_DEBUG: gl-disable
           GDK_DISABLE: gl,vulkan
         shell: bash
-        run: G_DEBUG=fatal-criticals xvfb-run -a swift test 2>&1 | tee "$RUNNER_TEMP/swift-test.log"
+        run: G_DEBUG=fatal-criticals xvfb-run -a swift test --event-stream-output-path "$RUNNER_TEMP/swift-test.jsonl"
       - name: Live GTK4 + libadwaita conformance harness (25 scenarios under Xvfb)
         run: |
           SWIFT_BACKTRACE=enable=no G_DEBUG=fatal-criticals xvfb-run -a swift run GTK4Harness --scenario all --out "$RUNNER_TEMP/gtk4-harness"
       - name: The scorecard is up to date, and the checks it names for Linux passed
         run: |
           python3 Tools/compatibility/scorecard.py render --check
-          python3 Tools/compatibility/scorecard.py verify --swift "$RUNNER_TEMP/swift-test.log" --gtk "$RUNNER_TEMP/gtk4-harness"
+          python3 Tools/compatibility/scorecard.py verify --swift "$RUNNER_TEMP/swift-test.jsonl" --gtk "$RUNNER_TEMP/gtk4-harness"
       - name: Upload GTK4 harness screenshots and visual trees
         if: always()
         uses: actions/upload-artifact@v4

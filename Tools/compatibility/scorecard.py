@@ -3,7 +3,7 @@
 
   scorecard.py render [--check]      writes docs/conformance/COMPATIBILITY_MATRIX.md from evidence.txt
                                      (--check: fails if it is out of date, or names checks that don't exist)
-  scorecard.py verify [--swift LOG] [--gtk DIR] [--winui DIR] [--android DIR] [--device LOG]
+  scorecard.py verify [--swift EVENTS] [--gtk DIR] [--winui DIR] [--android DIR] [--device LOG]
                                      fails if a check that evidence.txt names did not run and pass; each option
                                      gives one kind of result, and only the kinds given are looked at
   scorecard.py corpus DIR --build BIN [--app ID ...]
@@ -91,7 +91,9 @@ def passed(kind, path):
     """Whether a check passed, from the results at `path`."""
     path = Path(path)
     if kind == "swift":
-        log = path.read_text(errors="replace")
+        # The file of `swift test --event-stream-output-path`: the console can lose lines.
+        events = [json.loads(line)["payload"] for line in path.read_text().splitlines() if line.strip()]
+        log = "\n".join(m["text"] for e in events if e.get("kind") == "testEnded" for m in e["messages"])
         good = re.findall(r'Test "(.*?)"(?: with \d+ test cases?)? passed after', log)
         bad = re.findall(r'Test "(.*?)"(?: with \d+ test cases?)? failed after', log)
         return lambda c: any(n.startswith(c) for n in good) and not any(n.startswith(c) for n in bad)
