@@ -1,6 +1,7 @@
 import Combine
 import PhotosUI
 import SwiftUI
+import MapKit
 import TipKit
 
 /// Screens that device_test.py opens with links, such as tepuitest://screen/controls.
@@ -25,6 +26,7 @@ struct Screens: View {
         case "covers": CoversScreen()
         case "backgrounds": BackgroundsScreen()
         case "tips": TipsScreen()
+        case "map": MapScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
         case "menus": AppSceneView(GardenApp())
@@ -198,6 +200,35 @@ private struct RowsScreen: View {
             }
         }
         .alternatingRowBackgrounds()
+    }
+}
+
+/// With tiles of its own, all of one color, so that no server is asked.
+private struct MapScreen: View {
+    @State private var position = MapCameraPosition.region(MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: 10, longitude: 20), latitudinalMeters: 100_000, longitudinalMeters: 100_000))
+    @State private var chosen: String?
+    @State private var east = 0.0
+    @State private var tiles: MapTileSource?
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "map \(chosen ?? "none") \(position.positionedByUser ? "moved" : "still") \(east > 20.1 ? "east" : "start")")
+            if let tiles {
+                Map(position: $position, selection: $chosen) {
+                    Marker("Falls", coordinate: CLLocationCoordinate2D(latitude: 10, longitude: 20)).tint(Color(red: 0, green: 0, blue: 1)).tag("falls")
+                }
+                .onMapCameraChange { east = $0.camera.centerCoordinate.longitude }
+                .mapTileSource(tiles)
+                .frame(width: 300, height: 300)
+            }
+        }
+        .task {
+            let cyan = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+P8fAAMBAf+2EqLVAAAAAElFTkSuQmCC"
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("tile.png")
+            try? Data(base64Encoded: cyan)?.write(to: file)
+            tiles = MapTileSource(urlTemplate: file.absoluteString, credit: "© Test maps")
+        }
     }
 }
 

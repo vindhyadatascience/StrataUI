@@ -263,7 +263,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
     // reconciling on the main actor. Not Sendable, hence nonisolated(unsafe).
     nonisolated(unsafe) public let data: Data
     nonisolated(unsafe) let idProvider: (Data.Element) -> ID
-    let content: @MainActor (Data.Element) -> Content
+    package let content: @MainActor (Data.Element) -> Content
 
     nonisolated public init(
         _ data: Data,

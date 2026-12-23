@@ -614,6 +614,21 @@ def screens():
     tap("Learn")  # The page can be read again once the popover is gone.
     expect("a tip closes, and the action of another is told", "tips closed learn")
 
+    show("map", "map none still start")
+    find("Falls")
+    time.sleep(1)  # The tiles come after the marker.
+    left, top, right, bottom = bounds(find("Falls", seconds=20))
+    dp = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
+    middle = (left + right) / 2
+    # The balloon is 30 dp wide and ends just above the title.
+    picture = Picture({"marker": [middle - 100 * dp, top - 40 * dp, middle + 100 * dp, top]})
+    picture.shows("a map shows its tiles and a marker", "marker", (0.45, 0.35, "blue"), (0.5, 0.45, "white"), (0.2, 0.5, "cyan"), (0.8, 0.5, "cyan"))
+    shell(f"input tap {int(middle)} {int(top - 22 * dp)}")
+    expect("a marker can be chosen", "map falls still start")
+    shell(f"input swipe {int(middle + 80 * dp)} {int(top + 60 * dp)} {int(middle - 80 * dp)} {int(top + 60 * dp)} 400")
+    expect("dragging moves the map", "map falls moved east")
+    check("the credit of the map's makers is on it", find("© Test maps", seconds=5) is not None)
+
     show("files", "folder none")
     if int(shell("getprop ro.build.version.sdk")) >= 30:
         # The dialog says other things before. The scorecard can't name this check: it wants its

@@ -43,7 +43,7 @@ enum TepDiagnostics {
 
 /// For a modifier that is there so that code compiles and does nothing yet.
 @inline(__always)
-func _hasNoEffectYet(_ modifier: StaticString = #function) {
+package func _hasNoEffectYet(_ modifier: StaticString = #function) {
     #if DEBUG
     TepDiagnostics.report(".\(modifier) has no effect yet in TepUI. The view is shown without it.")
     #endif

@@ -4,6 +4,7 @@ import Observation
 import CGTK4Adwaita
 #endif
 @testable import TepGTK
+import TepMapKit
 import Testing
 @testable import TepCore
 
@@ -4498,6 +4499,85 @@ struct GTK4LiveBackendTests {
                 let w = backend.liveSize(of: btn).width
                 #expect(abs(w - 220) <= 2, "expected widened card width ~220, got \(w)")
             }
+        }
+    }
+
+    @Test("A frame places what is smaller than it, with its own background")
+    func frameAlignment() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+        let names = ["bottom", "top", "center", "text", "shape", "across"]
+        func column(_ name: String, @ViewBuilder _ content: () -> some View) -> some View {
+            content().frame(width: 60, height: 200).background(Color(red: 0, green: 1, blue: 0))
+        }
+        func stack() -> some View { VStack(spacing: 0) { red.frame(width: 20, height: 20); blue.frame(width: 20, height: 20) } }
+        reconciler.mount(HStack(spacing: 0) {
+            column("bottom") { VStack(spacing: 0) { stack().frame(height: 100, alignment: .bottom); Color.clear.frame(height: 100) } }
+            column("top") { VStack(spacing: 0) { Color.clear.frame(height: 100); stack().frame(height: 100, alignment: .top) } }
+            column("center") { stack().frame(height: 200) }
+            column("text") { Text(verbatim: "i").background(red).frame(height: 200, alignment: .top) }
+            column("shape") { Text(verbatim: "i").background(RoundedRectangle(cornerRadius: 1).fill(red)).frame(height: 200, alignment: .bottom) }
+            column("across") { stack().frame(width: 60, alignment: .trailing) }
+        }.accessibilityIdentifier("row"))
+        await backend.withLiveTestWindow(width: 360, height: 200) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            /// The colors from top to bottom, every 10 points, and from side to side.
+            @MainActor func colors(_ name: String, across: Bool = false) -> String {
+                guard let handle = backend.liveWidgets.first(where: { $0.value.properties.accessibilityIdentifier == "row" })?.key,
+                      let column = names.firstIndex(of: name) else { return "gone" }
+                return stride(from: 5.0, to: across ? 60 : 200, by: 10).map { place in
+                    switch backend.liveColor(of: handle, x: (Double(column) + (across ? place / 60 : 0.5)) / 6, y: across ? 0.45 : place / 200) {
+                    case 0xFF0000?: "r"
+                    case 0x0000FF?: "b"
+                    case 0x00FF00?: "."
+                    default: "t"
+                    }
+                }.joined()
+            }
+            #expect(colors("bottom") == "......rrbb..........")
+            #expect(colors("top") == "..........rrbb......")
+            #expect(colors("center") == "........rrbb........")
+            #expect(colors("text").hasSuffix(".................") && !colors("text").hasPrefix("."), "\(colors("text"))")
+            #expect(colors("shape").hasPrefix(".................") && !colors("shape").hasSuffix("."), "\(colors("shape"))")
+            #expect(colors("across", across: true) == "....rr")
+        }
+    }
+
+    @Test("A map shows its tiles, a marker, a shape and the credit")
+    func map() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("tile-\(UUID().uuidString).png")
+        try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+P8fAAMBAf+2EqLVAAAAAElFTkSuQmCC")).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let middle = CLLocationCoordinate2D(latitude: 10, longitude: 20)
+        reconciler.mount(
+            Map(initialPosition: .region(MKCoordinateRegion(center: middle, latitudinalMeters: 100_000, longitudinalMeters: 100_000))) {
+                MapCircle(center: middle, radius: 20_000).foregroundStyle(Color(red: 1, green: 0, blue: 0))
+                Marker("Falls", coordinate: middle).tint(Color(red: 0, green: 0, blue: 1))
+            }
+            .mapTileSource(MapTileSource(urlTemplate: file.absoluteString, credit: "© Test maps"))
+            .frame(width: 400, height: 400).accessibilityIdentifier("map"))
+        await backend.withLiveTestWindow(width: 400, height: 400) {
+            @MainActor func color(_ x: Double, _ y: Double) -> Int? {
+                backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == "map" }
+                    .flatMap { backend.liveColor(of: $0.key, x: x / 400, y: y / 400) }
+            }
+            for _ in 0..<120 where color(40, 40) != 0x00FFFF {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            // The tiles, the circle of 80 points around the middle, and the balloon above it.
+            let found = [color(40, 40), color(360, 330), color(200, 262), color(145, 200), color(189, 178)]
+            #expect(found == [0x00FFFF, 0x00FFFF, 0xFF0000, 0xFF0000, 0x0000FF], "\(found.map { $0.map { String($0, radix: 16) } ?? "nil" })")
         }
     }
 

@@ -10,7 +10,7 @@
 
 On Apple platforms your app uses Apple's own SwiftUI, with nothing in between. Elsewhere TepUI runs the same Swift code and shows it with the system's own controls: no web view, and no imitation of another platform's look.
 
-> **Status: early.** New apps are the best fit today. Existing apps usually need some changes first, mostly around frameworks that only Apple has, such as MapKit and StoreKit. The API can still change, and there are no tagged releases yet.
+> **Status: early.** New apps are the best fit today. Existing apps usually need some changes first, mostly around frameworks that only Apple has, such as StoreKit and HealthKit. The API can still change, and there are no tagged releases yet.
 
 ## Platforms
 
@@ -50,7 +50,7 @@ Cross-platform UI approaches usually force an uncomfortable trade-off:
 3. **Mobile-only bridges** leave desktop apps to be rewritten from scratch or cluttered with hundreds of `#if` platform forks.
 
 **TepUI** keeps SwiftUI on Apple platforms and native controls everywhere else:
-- **`import SwiftUI` stays:** Off Apple platforms, TepUI provides `SwiftUI`, `SwiftData`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `CoreLocation`, `CoreMedia`, `TipKit` and `StoreKit` modules, each covering part of the original, plus `TepWebKit`, `TepUIKit` and `TepAppKit`. See [an example](Examples/DropInSwiftUISample/DropInSampleView.swift).
+- **`import SwiftUI` stays:** Off Apple platforms, TepUI provides `SwiftUI`, `SwiftData`, `Combine`, `Charts`, `PhotosUI`, `AVKit`, `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `CoreLocation`, `CoreMedia`, `TipKit`, `MapKit` and `StoreKit` modules, each covering part of the original, plus `TepWebKit`, `TepUIKit` and `TepAppKit`. See [an example](Examples/DropInSwiftUISample/DropInSampleView.swift).
 - **Layer 1 (`TepCore` + `TepAndroid` + `TepWinUI` + `TepGTK`):** A SwiftUI-source-compatible reconciler with stateful `ViewModifier`s, `@Observable` / `@AppStorage` / `@FocusState` / `@FocusedValue` / `PreferenceKey` state engine, `onGeometryChange`, 3-step stack layout solver, `Canvas`/`Charts`, and virtualized `Table` driving authentic native toolkits on every OS.
 - **Layer 2 (`TepAdaptive`):** A shared adaptive UI foundation (`PlatformCapabilities`, `AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `AdaptiveCommandMenu`) that adapts via runtime capabilities and size classes instead of scattering `#if os(...)` through every screen.
 - **Built-In Toolchain & Packager CLI (`tepui`):** `tepui doctor`, `tepui init`, `tepui sdk`, `tepui build`, `tepui run`, and `tepui package` manage cross-compilation SDKs and produce native `.dmg`, `.apk`/`.aab`, `.deb`/Flatpak/AppImage, and Windows NSIS/ZIP artifacts.

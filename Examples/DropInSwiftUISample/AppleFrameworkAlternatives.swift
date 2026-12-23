@@ -82,45 +82,6 @@ public struct CoreLocationProvider: LocationProviding {
 #endif
 // [end]
 
-// [guide: map]
-#if canImport(MapKit)
-import MapKit
-#endif
-
-public struct PlaceMap: View {
-    private let name: String
-    private let place: Coordinate
-
-    public init(name: String, place: Coordinate) {
-        self.name = name
-        self.place = place
-    }
-
-    public var body: some View {
-        #if canImport(MapKit)
-        Map(initialPosition: .region(MKCoordinateRegion(center: center, latitudinalMeters: 1000, longitudinalMeters: 1000))) {
-            Marker(name, coordinate: center)
-        }
-        #else
-        Link("Show \(name) on a map", destination: place.mapPage)
-        #endif
-    }
-
-    #if canImport(MapKit)
-    private var center: CLLocationCoordinate2D {
-        CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
-    }
-    #endif
-}
-
-public extension Coordinate {
-    /// A web page with this place in the middle of a map. This is one of several services with such links.
-    var mapPage: URL {
-        URL(string: "https://www.openstreetmap.org/?mlat=\(latitude)&mlon=\(longitude)#map=16/\(latitude)/\(longitude)")!
-    }
-}
-// [end]
-
 // [guide: email]
 public extension String {
     /// In place of `NSPredicate(format: "SELF MATCHES %@", ...)`.

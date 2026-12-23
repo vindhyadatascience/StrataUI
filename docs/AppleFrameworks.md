@@ -161,7 +161,7 @@ adapter; TepUI doesn't wrap them.
 | Apple | Shared code | Android | Windows | Linux |
 | --- | --- | --- | --- | --- |
 | **CoreLocation** | own `Coordinate` type and a service (above) | `LocationManager`, or Google's fused provider | `Windows.Devices.Geolocation` | GeoClue; the location portal in Flatpak |
-| **MapKit** | a view that shows a map or a link ([below](#maps)) | link or web map | link or web map | link or web map |
+| **MapKit** | TepUI's stand-in with OpenStreetMap or a server you choose ([below](#maps)) | same, or a provider's control | same, or a provider's control | same |
 | **CoreBluetooth** | service | `BluetoothLeScanner` | `Windows.Devices.Bluetooth` | BlueZ over D-Bus |
 | **CoreMotion** | service | `SensorManager` | `Windows.Devices.Sensors` | leave out |
 | **HealthKit** | service | Health Connect | leave out | leave out |
@@ -274,54 +274,42 @@ On Windows a factory in `NativeViewFactories` makes the control, but doesn't get
 
 ### Maps
 
-Many apps use a map only to show where one place is. A link does that everywhere, and opens a page the person can
-search and get directions from:
+`import MapKit` can stay: add the `MapKit` product, and TepUI draws `Map` with tiles from
+[OpenStreetMap](https://www.openstreetmap.org), which is free and needs no key. `Marker`, `Annotation`, `MapCircle`,
+`MapPolyline`, `MapPolygon`, `MapCameraPosition`, selection, `MapReader`, `onMapCameraChange` and the older
+`Map(coordinateRegion:)` work. People drag and pinch, double-tap to zoom in, or use the zoom buttons on Linux and Windows.
 
-<!-- sample: map -->
+**Which maps you use is up to you.** OpenStreetMap is only what you get if you don't choose. Its public server is
+[run on donations](https://operations.osmfoundation.org/policies/tiles/), promises nothing, and may refuse an app that uses it
+a lot, so choose a server before you have many users. Any server with tiles in the usual `z/x/y` numbering will do:
+
 ```swift
-#if canImport(MapKit)
+#if !os(iOS) && !os(macOS)
 import MapKit
+
+extension View {
+    func ourMaps() -> some View {
+        mapTileSource(MapTileSource(
+            urlTemplate: "https://tiles.example.com/{z}/{x}/{y}.png?key=…",
+            credit: "© Example Maps, © OpenStreetMap contributors",
+            creditURL: URL(string: "https://example.com/copyright")))
+    }
+}
 #endif
-
-public struct PlaceMap: View {
-    private let name: String
-    private let place: Coordinate
-
-    public init(name: String, place: Coordinate) {
-        self.name = name
-        self.place = place
-    }
-
-    public var body: some View {
-        #if canImport(MapKit)
-        Map(initialPosition: .region(MKCoordinateRegion(center: center, latitudinalMeters: 1000, longitudinalMeters: 1000))) {
-            Marker(name, coordinate: center)
-        }
-        #else
-        Link("Show \(name) on a map", destination: place.mapPage)
-        #endif
-    }
-
-    #if canImport(MapKit)
-    private var center: CLLocationCoordinate2D {
-        CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
-    }
-    #endif
-}
-
-public extension Coordinate {
-    /// A web page with this place in the middle of a map. This is one of several services with such links.
-    var mapPage: URL {
-        URL(string: "https://www.openstreetmap.org/?mlat=\(latitude)&mlon=\(longitude)#map=16/\(latitude)/\(longitude)")!
-    }
-}
 ```
 
-To keep the map inside the app, show a web map in a `WebView` from `TepWebKit`. On Linux that needs WebKitGTK 6.0
-installed; without it a plain label is shown. TepUI doesn't come with a map or
-favor a provider: choose one for your app, for each platform if you like, and check its terms, which usually ask for credit
-and may need a key. A provider's own Android or Windows control fits in a
-[`TepNativeViewRepresentable`](#uikit-and-appkit).
+If the address comes from your own server, you can change it without an update of the app. A provider's own Android or Windows
+control fits in a [`TepNativeViewRepresentable`](#uikit-and-appkit).
+
+What is different:
+
+- The credit is always on the map, as providers ask. Tiles are kept on the device for as long as their server says, or a week.
+- Maps are flat, with north up. `heading`, `pitch` and `mapStyle` have no effect, and a new position is jumped to.
+- Nothing shows where the device is: `UserAnnotation` and `MapUserLocationButton` are empty, and `.userLocation(fallback:)` is
+  its fallback.
+- Search, directions, Look Around and the details of places are Apple's services. `MKLocalSearch`, `MKDirections` and
+  `MKMapView` aren't there, and `MKMapItemRequest` always fails.
+- `openInMaps()` opens OpenStreetMap's website.
 
 ### Signing in
 
@@ -381,7 +369,7 @@ public extension String {
 
 These products let the import stay as it is: `SwiftUI`, `Combine`, `Charts`, `PhotosUI`, `AVKit`,
 `UniformTypeIdentifiers`, `OSLog`, `os`, `CoreGraphics`, `CoreTransferable`, `Accessibility`, `StoreKit` (`requestReview`
-only), `CoreLocation` (coordinates and distances), `CoreMedia` (`CMTime`), `TipKit` and `SwiftData`. `TepWebKit`, `TepUIKit` and `TepAppKit` have names of their own.
+only), `CoreLocation` (coordinates and distances), `CoreMedia` (`CMTime`), `TipKit`, `MapKit` (maps, not search) and `SwiftData`. `TepWebKit`, `TepUIKit` and `TepAppKit` have names of their own.
 [Getting Started](GettingStarted.md#3-choosing-your-import-strategy) shows how to add them.
 
 The `CoreLocation` stand-in is for models that hold a `CLLocation` or a `CLLocationCoordinate2D`. Its `CLLocationManager`
