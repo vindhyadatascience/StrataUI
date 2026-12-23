@@ -367,7 +367,7 @@ public extension View {
     }
 
     func lineLimit(_ number: Int?) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.lineLimit = number }
+        ModifierView(content: self) { $0.lineLimit = number ?? 0 } // lifts the limit of a container
     }
 
     func lineLimit(_ number: Int, reservesSpace: Bool) -> ModifierView<Self> {

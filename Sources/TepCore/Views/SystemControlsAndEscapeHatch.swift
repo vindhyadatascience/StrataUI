@@ -278,11 +278,16 @@ public protocol TepNativeViewRepresentable: View {
     associatedtype NativeViewHandle: AnyObject
     associatedtype Coordinator = Void
 
+    /// The name that the Kotlin or C# factory of the view is registered with.
     var nativeViewTypeName: String { get }
+    /// What the factory gets to show. It is told again when this changes.
+    var nativeViewData: [String: String] { get }
 
     func makeCoordinator() -> Coordinator
     func makeNativeView(context: TepNativeViewContext<Coordinator>) -> NativeViewHandle
     func updateNativeView(_ nativeView: NativeViewHandle, context: TepNativeViewContext<Coordinator>)
+    /// The Kotlin or C# view sent this, such as what was tapped in it.
+    func nativeViewSent(_ message: String, context: TepNativeViewContext<Coordinator>)
     static func dismantleNativeView(_ nativeView: NativeViewHandle, coordinator: Coordinator)
 }
 
@@ -292,6 +297,8 @@ public extension TepNativeViewRepresentable where Coordinator == Void {
 
 public extension TepNativeViewRepresentable {
     var nativeViewTypeName: String { String(describing: Self.self) }
+    var nativeViewData: [String: String] { [:] }
+    func nativeViewSent(_ message: String, context: TepNativeViewContext<Coordinator>) {}
     static func dismantleNativeView(_ nativeView: NativeViewHandle, coordinator: Coordinator) {}
 
     var body: some View {
@@ -350,10 +357,14 @@ private struct _NativeViewHostWrapper<R: TepNativeViewRepresentable>: _BuiltinVi
 
         var props = WidgetProperties()
         props.nativeViewType = representable.nativeViewTypeName
+        let data = representable.nativeViewData
+        if !data.isEmpty { props.nativeViewData = data }
         modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
+        let handle = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .nativeHost, properties: props)
+            descriptor: WidgetDescriptor(kind: .nativeHost, properties: props),
+            textChanged: { representable.nativeViewSent($0, context: ctx) }
         )
+        reconciler.backend.setNativeView(storage.nativeView, for: handle)
     }
 }

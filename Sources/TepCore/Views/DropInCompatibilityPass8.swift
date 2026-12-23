@@ -325,12 +325,24 @@ public extension View {
         return self
     }
 
-    nonisolated func badgeProminence(_ prominence: BadgeProminence) -> Self {
-        _ = prominence
+    /// How much the badges of rows stand out. Linux shows them as text after the row's own.
+    nonisolated func badgeProminence(_ prominence: BadgeProminence) -> some View {
+        #if os(Windows) || os(Linux)
         _hasNoEffectYet()
-        return self
+        #endif
+        return transformEnvironment(\.badgeProminence) { $0 = prominence }
     }
+}
 
+private struct BadgeProminenceKey: EnvironmentKey {
+    static var defaultValue: BadgeProminence? { nil }
+}
+
+public extension EnvironmentValues {
+    internal(set) var badgeProminence: BadgeProminence? {
+        get { self[BadgeProminenceKey.self] }
+        set { self[BadgeProminenceKey.self] = newValue }
+    }
 }
 
 public extension Scene {

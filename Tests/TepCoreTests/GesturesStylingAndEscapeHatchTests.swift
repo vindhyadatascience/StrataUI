@@ -228,6 +228,13 @@ struct GesturesStylingAndEscapeHatchTests {
         let onCreated: @MainActor (CustomNativeWidget) -> Void
 
         var nativeViewTypeName: String { "CustomPlotView" }
+        var nativeViewData: [String: String] { ["value": String(value)] }
+
+        func nativeViewSent(_ message: String, context: TepNativeViewContext<Void>) {
+            Self.received.append("\(value) \(message)")
+        }
+
+        static var received: [String] = []
 
         func makeNativeView(context: TepNativeViewContext<Void>) -> CustomNativeWidget {
             let widget = CustomNativeWidget()
@@ -291,6 +298,10 @@ struct GesturesStylingAndEscapeHatchTests {
         // TepNativeViewRepresentable lifecycle: make -> update -> dismantle on unmount
         let nativeHost = backend.findWidgets(where: { $0.descriptor.kind == .nativeHost }).first
         #expect(nativeHost?.descriptor.properties.nativeViewType == "CustomPlotView")
+        #expect(nativeHost?.descriptor.properties.nativeViewData == ["value": "10"])
+        CustomPlotRepresentable.received = []
+        if let nativeHost { backend.enterText(nativeHost.handle, text: "tapped") }
+        #expect(CustomPlotRepresentable.received == ["10 tapped"])
         #expect(createdNative?.lastValue == 10)
         #expect(createdNative?.updateCount == 1)
         #expect(createdNative?.dismantled == false)

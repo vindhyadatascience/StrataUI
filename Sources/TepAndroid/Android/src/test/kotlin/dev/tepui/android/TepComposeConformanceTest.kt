@@ -1,8 +1,10 @@
 package dev.tepui.android
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -2568,5 +2570,85 @@ class TepComposeConformanceTest {
         assertEquals("kept", store.sceneState)
         apply("")
         assertEquals(null, store.sceneState)
+    }
+
+    /** Lays out `widgets` in 300 x 200 dp and gives the size of a tagged one. */
+    private fun sizeIn(widgets: String): (String) -> Pair<Float, Float> {
+        val store = TepStore()
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ $widgets, { "op": "setRoot", "handle": 1 } ] }""")
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                Box(Modifier.size(300.dp, 200.dp)) { TepComposeHost(store = store, bridge = RecordingBridge()) }
+            }
+        }
+        composeRule.waitForIdle()
+        return { tag ->
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            (bounds.right - bounds.left).value to (bounds.bottom - bounds.top).value
+        }
+    }
+
+    private fun widget(handle: Int, kind: String, children: List<Int> = emptyList(), more: String = ""): String =
+        """{ "op": "create", "handle": $handle, "widget": { "kind": "$kind", "spacing": 0.0, "accessibilityIdentifier": "w$handle"$more } }""" +
+            if (children.isEmpty()) "" else """, { "op": "setChildren", "handle": $handle, "children": $children }"""
+
+    @Test
+    fun colorsShareTheRoomOfTheirRowOrColumn() {
+        val size = sizeIn(
+            listOf(
+                widget(3, "color"), widget(4, "color"), widget(2, "hStack", listOf(3, 4)),
+                widget(5, "color", more = """, "height": 40.0"""), widget(1, "vStack", listOf(2, 5)),
+            ).joinToString(),
+        )
+        for ((tag, width, height) in listOf(Triple("w3", 150f, 160f), Triple("w4", 150f, 160f), Triple("w5", 300f, 40f))) {
+            val (w, h) = size(tag)
+            assertTrue("$tag is $w x $h", abs(w - width) <= 1f && abs(h - height) <= 1f)
+        }
+    }
+
+    @Test
+    fun aRowOfColorsBehindAViewDoesNotSizeIt() {
+        val size = sizeIn(
+            listOf(
+                widget(5, "color"), widget(6, "color"), widget(4, "hStack", listOf(5, 6)),
+                widget(7, "text", more = """, "text": "front", "width": 100.0, "height": 50.0"""),
+                widget(3, "zStack", listOf(4, 7), """, "stackSizedBy": "last""""), widget(1, "vStack", listOf(3)),
+            ).joinToString(),
+        )
+        for ((tag, width) in listOf("w3" to 100f, "w5" to 50f, "w6" to 50f)) {
+            val (w, h) = size(tag)
+            assertTrue("$tag is $w x $h", abs(w - width) <= 1f && abs(h - 50f) <= 1f)
+        }
+    }
+
+    @Test
+    fun colorsInAScrollViewKeepASize() {
+        val size = sizeIn(
+            listOf(
+                widget(4, "color"), widget(3, "color"), widget(2, "hStack", listOf(3, 4)),
+                widget(1, "scrollView", listOf(2), """, "scrollAxes": "both""""),
+            ).joinToString(),
+        )
+        val (w, h) = size("w3")
+        assertTrue("$w x $h", w >= 10f && h >= 10f && w < 100f)
+    }
+
+    @Test
+    fun aNativeViewGetsItsDataAndAnswers() {
+        TepNativeViewRegistry.register("Place") { node, _, bridge ->
+            Text("at ${node.nativeViewData["name"]}", Modifier.clickable { bridge.onTextChanged(node.handle, "tapped") })
+        }
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        fun send(op: String, name: String, more: String = "") = store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ { "op": "$op", "handle": 1, "widget":
+                { "kind": "nativeHost", "nativeViewType": "Place", "nativeViewData": { "name": "$name" } } } $more ] }""",
+        )
+        send("create", "Oslo", """, { "op": "setRoot", "handle": 1 }""")
+        composeRule.setContent { MaterialTheme { TepComposeHost(store = store, bridge = bridge) } }
+        composeRule.onNodeWithText("at Oslo").performClick()
+        assertEquals(listOf(1L to "tapped"), bridge.textChanges.toList())
+        composeRule.runOnIdle { send("update", "Lima") }
+        composeRule.onNodeWithText("at Lima").assertIsDisplayed()
     }
 }

@@ -588,7 +588,18 @@ def screens():
     for text in ("backed 0", "backed 1"):
         left, top, right, bottom = picture.places.get(text, [0, 0, 0, 0])
         picture.places[f"row of {text}"] = [0, top, picture.width, bottom]
-        picture.shows("a view is behind each row, from edge to edge", f"row of {text}", (0.01, 0.5, "red"), (0.99, 0.5, "red"))
+        picture.shows("a view is behind each row, from edge to edge", f"row of {text}", (0.01, 0.5, "red"), (0.99, 0.5, "blue"))
+
+    show("backgrounds", "in front")
+    picture = Picture({node.get("text"): bounds(node) for node in nodes()})
+    left, top, right, bottom = picture.places.get("in front", [0, 0, 0, 0])
+    picture.places["line of in front"] = [0, top, picture.width, bottom]
+    picture.shows("containerBackground is behind the whole page", "line of in front", (0.01, 0.5, "blue"), (0.99, 0.5, "blue"))
+    for badge, is_loud in (("41", True), ("42", False)):
+        left, top, right, bottom = picture.places.get(badge, [0, 0, 0, 0])
+        picture.places["beside " + badge] = [left - 5, top, left, bottom]
+        red, green, blue = picture.color("beside " + badge, 0, 0.5)
+        check("badgeProminence chooses between a red badge and plain text", (red - green > 80) == is_loud and left > 0, (red, green, blue))
 
     show("files", "folder none")
     if int(shell("getprop ro.build.version.sdk")) >= 30:

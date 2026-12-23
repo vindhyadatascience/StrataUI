@@ -150,6 +150,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// "none" (nearest-neighbor), "low", "medium", or "high".
         public var imageInterpolation: String?
         public var nativeViewType: String?
+        /// For `nativeHost`: what its factory gets to show.
+        public var nativeViewData: [String: String]?
         /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".
         /// Backends need it because all three share `.group` and an action.
         public var gestureKind: String?
@@ -324,6 +326,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var searchText: String?
         public var searchPrompt: String?
         public var badgeText: String?
+        /// The raw value of a `BadgeProminence`, for a view with a badge.
+        public var badgeProminence: String?
         public var navigationTitle: String?
         public var keyboardShortcut: KeyboardShortcutDescriptor?
         public var accessibilityLabel: String?
@@ -569,6 +573,8 @@ public protocol DesktopBackend: AnyObject {
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle)
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle)
+    /// What a `nativeHost` shows, where Swift makes the widgets. Called again with the same view.
+    func setNativeView(_ view: AnyObject, for handle: WidgetHandle)
     func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle)
     func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle)
@@ -609,6 +615,7 @@ public extension DesktopBackend {
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {}
+    func setNativeView(_ view: AnyObject, for handle: WidgetHandle) {}
     func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {}
     func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {}

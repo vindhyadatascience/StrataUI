@@ -567,25 +567,25 @@ public extension View {
         return self
     }
 
-    func containerBackground<S: ShapeStyle>(_ style: S, for placement: ContainerBackgroundPlacement) -> Self {
-        _ = (style, placement)
-        _hasNoEffectYet()
-        return self
+    /// Behind the whole page, window or sheet that this view is the content of, up to its title bar.
+    func containerBackground<S: ShapeStyle>(_ style: S, for placement: ContainerBackgroundPlacement) -> some View {
+        containerBackground(for: placement) { Rectangle().fill(style) }
     }
 
     func containerBackground<V: View>(
         for placement: ContainerBackgroundPlacement,
         alignment: Alignment = .center,
         @ViewBuilder content: () -> V
-    ) -> Self {
-        _ = (placement, alignment, content)
-        _hasNoEffectYet()
-        return self
+    ) -> some View {
+        _ = placement
+        let background = content()
+        return frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(alignment: alignment) { background.ignoresSafeArea() }
     }
 
-    func allowsTightening(_ flag: Bool) -> Self {
-        _ = flag
-        return self
+    /// Only for `@Environment(\.allowsTightening)`: other toolkits don't move letters closer to fit a line.
+    func allowsTightening(_ flag: Bool) -> some View {
+        environment(\.allowsTightening, flag)
     }
 
     func windowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> Self {

@@ -4624,7 +4624,7 @@ struct GTK4LiveBackendTests {
         let reconciler = Reconciler(backend: backend)
         defer { reconciler.unmount() }
         reconciler.mount(List {
-            ForEach(0..<2, id: \.self) { Text(verbatim: "row \($0)") }.listRowBackground(Rectangle().fill(Color(red: 1, green: 0, blue: 0)))
+            ForEach(0..<2, id: \.self) { Text(verbatim: "row \($0)") }.listRowBackground(HStack(spacing: 0) { Color(red: 1, green: 0, blue: 0); Color(red: 0, green: 0, blue: 1) })
         }.listStyle(.plain))
         await backend.withLiveTestWindow(width: 300, height: 300) {
             for _ in 0..<12 {
@@ -4634,7 +4634,41 @@ struct GTK4LiveBackendTests {
             }
             let list = backend.liveWidgets.first { $0.value.kind == .list }!.key
             #expect(backend.liveColor(of: list, x: 0.01, y: 0.05) == 0xFF0000)
-            #expect(backend.liveColor(of: list, x: 0.98, y: 0.05) == 0xFF0000)
+            #expect(backend.liveColor(of: list, x: 0.98, y: 0.05) == 0x0000FF)
+        }
+    }
+
+    @Test("A GTK widget of the app's own is shown, and told about changes")
+    func ownWidget() async throws {
+        final class Bar: TepGTKWidget {
+            let gtkWidget = UnsafeMutableRawPointer(gtk_progress_bar_new()!)
+            var bar: OpaquePointer { OpaquePointer(gtkWidget) }
+        }
+        struct Loading: TepNativeViewRepresentable {
+            let share: Double
+            func makeNativeView(context: TepNativeViewContext<Void>) -> Bar { Bar() }
+            func updateNativeView(_ view: Bar, context: TepNativeViewContext<Void>) {
+                gtk_progress_bar_set_fraction(view.bar, share)
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        func screen(_ share: Double) -> some View { VStack { Loading(share: share).frame(width: 200, height: 30) } }
+        reconciler.mount(screen(0.25))
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            for _ in 0..<12 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let host = backend.nativePointers[backend.liveWidgets.first { $0.value.kind == .nativeHost }!.key]!
+            let bar = gtk_widget_get_first_child(host)
+            #expect(gtk_progress_bar_get_fraction(OpaquePointer(bar)) == 0.25)
+            #expect(gtk_widget_get_width(bar) == 200)
+            reconciler.update(screen(0.5))
+            #expect(gtk_progress_bar_get_fraction(OpaquePointer(bar)) == 0.5)
+            #expect(gtk_widget_get_next_sibling(bar) == nil)
         }
     }
 

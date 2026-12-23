@@ -655,6 +655,7 @@ public final class Reconciler {
     ) -> WidgetHandle {
         var descriptor = descriptor
         node.environment.inheritedStyles.apply(to: &descriptor)
+        if descriptor.properties.lineLimit == 0 { descriptor.properties.lineLimit = nil }
         if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
         if descriptor.kind == .shape {
             let own = descriptor.properties
@@ -670,6 +671,7 @@ public final class Reconciler {
             if let alternates = style.alternates { descriptor.properties.alternatesRows = alternates }
             if descriptor.kind == .table, style.isBordered { descriptor.properties.isBordered = true }
         }
+        if descriptor.properties.badgeText != nil { descriptor.properties.badgeProminence = node.environment.badgeProminence?.rawValue }
         if let style = node.environment.backgroundStyleColor {
             // `.background` as a style means the one that was set.
             func styled(_ color: ColorValue?) -> ColorValue? {
@@ -963,6 +965,7 @@ public struct ModifierContext {
         public var isMonospacedDigit: Bool?
         public var isUnderlined: Bool?
         public var isStruckThrough: Bool?
+        /// 0 is without a limit, whatever a container says.
         public var lineLimit: Int?
         public var truncationMode: Text.TruncationMode?
         public var minimumScaleFactor: Double?

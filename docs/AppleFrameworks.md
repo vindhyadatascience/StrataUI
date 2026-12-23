@@ -256,8 +256,19 @@ On Android and Windows, start from the `App` for this, as `tepui init` does: `cr
 `registerForRemoteNotifications()` reports a failure to the delegate, as there is no push service behind it. Quick actions,
 background fetches and `applicationShouldTerminate` aren't called. Changing the app's icon throws an error.
 
-`TepNativeViewRepresentable` can show your own Compose or WinUI control. The control isn't told anything by the Swift
-side yet, and on Linux the space stays empty (`strata-jnd`), so treat it as a last resort.
+`TepNativeViewRepresentable` shows a control of your own. On Linux, `makeNativeView` returns an object that conforms to
+`TepGTKWidget` and holds a `GtkWidget`, which `updateNativeView` keeps up to date. Give it a `frame`.
+
+On Android the control is a composable, registered under the view's `nativeViewTypeName`. It shows what the Swift view
+gives in `nativeViewData`, and what it sends arrives in `nativeViewSent(_:context:)`:
+
+```kotlin
+TepNativeViewRegistry.register("PlaceMap") { node, _, bridge ->
+    MyMap(node.nativeViewData["place"], onTap = { bridge.onTextChanged(node.handle, it) })
+}
+```
+
+On Windows a factory in `NativeViewFactories` makes the control, but doesn't get the data yet (`strata-jnd`).
 
 ## Recipes
 

@@ -22,6 +22,7 @@ struct Screens: View {
         case "files": FilesScreen()
         case "rows": RowsScreen()
         case "covers": CoversScreen()
+        case "backgrounds": BackgroundsScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
         case "menus": AppSceneView(GardenApp())
@@ -190,11 +191,27 @@ private struct RowsScreen: View {
                 ForEach(0..<4, id: \.self) { Text(verbatim: "line \($0)") }
                 Text(verbatim: "at the edge").listRowInsets(EdgeInsets())
                 ForEach(0..<2, id: \.self) { Text(verbatim: "backed \($0)") }
-                    .listRowBackground(Rectangle().fill(Color(red: 1, green: 0, blue: 0)))
+                    .listRowBackground(HStack(spacing: 0) { Color(red: 1, green: 0, blue: 0); Color(red: 0, green: 0, blue: 1) })
                 HStack { Text(verbatim: "far in") }.listRowInsets(EdgeInsets(top: 0, leading: 100, bottom: 0, trailing: 0))
             }
         }
         .alternatingRowBackgrounds()
+    }
+}
+
+private struct BackgroundsScreen: View {
+    var body: some View {
+        NavigationStack {
+            VStack {
+                Text(verbatim: "in front")
+                List {
+                    Text(verbatim: "loud").badge(41)
+                    Text(verbatim: "quiet").badge(42).badgeProminence(.decreased)
+                }
+            }
+            .containerBackground(Color(red: 0, green: 0, blue: 1), for: .navigation)
+            .navigationTitle("Backed")
+        }
     }
 }
 

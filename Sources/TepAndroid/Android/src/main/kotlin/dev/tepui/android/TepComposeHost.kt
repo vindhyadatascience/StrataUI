@@ -244,6 +244,7 @@ private fun alternateRowColor(index: Int): Color =
     if (index % 2 == 1) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f) else Color.Transparent
 private val LocalTepInInsetList = compositionLocalOf { false }
 private val LocalTepInVerticalScroll = compositionLocalOf { false }
+private val LocalTepInHorizontalScroll = compositionLocalOf { false }
 private val LocalTepInModal = compositionLocalOf { false }
 
 /** The size of what shows of the closest scrolling container. */
@@ -1739,6 +1740,16 @@ private fun TepRenderNode(
                                 }
                                 Spacer(modifier = spacerMod)
                             }
+                            tepFills(child, store, horizontal = true) || tepFills(child, store, horizontal = false) -> {
+                                val fillsHeight = (!inVerticalScroll || node.heightDp != null) && tepFills(child, store, horizontal = false)
+                                Box(
+                                    modifier = (if (fillsHeight) Modifier.weight(1f) else Modifier)
+                                        .then(if (tepFills(child, store, horizontal = true)) Modifier.fillMaxWidth() else Modifier),
+                                    propagateMinConstraints = true,
+                                ) {
+                                    TepRenderNode(child, store, bridge)
+                                }
+                            }
                             !inVerticalScroll && childNode != null && childNode.heightDp == null &&
                                 (childNode.fillMaxHeight || containsVerticalExpandingChild(child, store)) -> {
                                 Box(modifier = Modifier.weight(1f)) {
@@ -1768,9 +1779,11 @@ private fun TepRenderNode(
                 verticalAlignment = Alignment.Top,
             ) {
                 cols.forEach { colChildren ->
-                    Column(verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
-                        colChildren.forEachKeyed { child ->
-                            TepRenderNode(child, store, bridge)
+                    CompositionLocalProvider(LocalTepInHorizontalScroll provides true) {
+                        Column(verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
+                            colChildren.forEachKeyed { child ->
+                                TepRenderNode(child, store, bridge)
+                            }
                         }
                     }
                 }
@@ -1798,6 +1811,7 @@ private fun TepRenderNode(
                 },
                 horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
             ) {
+                val sharesWidth = !LocalTepInHorizontalScroll.current || node.widthDp != null
                 CompositionLocalProvider(LocalTepInHorizontalRow provides true) {
                     node.children.forEachIndexedKeyed { idx, child ->
                         val childNode = store.nodes[child]
@@ -1816,6 +1830,15 @@ private fun TepRenderNode(
                                     Spacer(modifier = Modifier.width(minLen.dp))
                                 }
                                 Spacer(modifier = Modifier.weight(if (hasUnweightedTrailingAfterSpacer) 0.001f else 1f))
+                            }
+                            tepFills(child, store, horizontal = true) || tepFills(child, store, horizontal = false) -> {
+                                Box(
+                                    modifier = (if (sharesWidth && tepFills(child, store, horizontal = true)) Modifier.weight(1f) else Modifier)
+                                        .then(if (tepFills(child, store, horizontal = false)) Modifier.fillMaxHeight() else Modifier),
+                                    propagateMinConstraints = true,
+                                ) {
+                                    TepRenderNode(child, store, bridge)
+                                }
                             }
                             childNode != null && childNode.widthDp == null && !childNode.fixedSizeHorizontal &&
                                 (childNode.fillMaxWidth || childNode.kind in setOf("textField", "secureField") || containsHorizontalExpandingChild(child, store)) -> {
@@ -2064,7 +2087,9 @@ private fun TepRenderNode(
                             .onPlaced { snapTargets.content = it }
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
-                        node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                        CompositionLocalProvider(LocalTepInHorizontalScroll provides true) {
+                            node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
+                        }
                     }
                     TepHorizontalScrollbar(
                         scrollState = hScroll,
@@ -2084,7 +2109,7 @@ private fun TepRenderNode(
                             .unboundedWidthToContent().horizontalScroll(hScroll)
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
-                        CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
+                        CompositionLocalProvider(LocalTepInVerticalScroll provides true, LocalTepInHorizontalScroll provides true) {
                             Column {
                                 node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                             }
@@ -3086,7 +3111,7 @@ private fun TepButtonOrNavLinkNode(
                     Text(node.title.orEmpty(), modifier = Modifier.weight(1f))
                 }
                 if (badge != null) {
-                    Badge { Text(badge) }
+                    TepRowBadge(badge, node.badgeProminence)
                 }
             }
         }
@@ -3344,10 +3369,11 @@ private fun TepZStackNode(
                             maxHeight = h,
                         )
                     } else {
+                        val id = node.children.getOrNull(idx)
                         Constraints(
-                            minWidth = 0,
+                            minWidth = if (id != null && tepFills(id, store, horizontal = true)) w else 0,
                             maxWidth = w,
-                            minHeight = 0,
+                            minHeight = if (id != null && tepFills(id, store, horizontal = false)) h else 0,
                             maxHeight = h,
                         )
                     }
@@ -3453,10 +3479,14 @@ private fun TepZStackNode(
     } else {
         val greedyKinds = setOf("color", "linearGradient", "radialGradient", "shape", "canvas")
         val hasGreedyContainerSize = node.widthDp != null || node.heightDp != null || node.fillMaxWidth || node.fillMaxHeight
-        val hasNonGreedyChild = node.children.any { id -> store.nodes[id]?.kind !in greedyKinds }
+        val hasNonGreedyChild = node.children.any { id ->
+            val child = store.nodes[id]
+            child?.kind !in greedyKinds || child?.widthDp != null || child?.heightDp != null
+        }
         Box(
             modifier = zModifier,
             contentAlignment = zAlignment,
+            propagateMinConstraints = node.children.all { tepFillsBoth(it, store) },
         ) {
             node.children.forEachKeyed { child ->
                 val childNode = store.nodes[child]
@@ -3864,6 +3894,7 @@ private fun TepGroupNode(
                         node.frameHorizontalAlignment,
                         node.frameVerticalAlignment,
                     ),
+                    propagateMinConstraints = node.children.firstOrNull()?.let { tepFillsBoth(it, store) } == true,
                 ) {
                     node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                 }
@@ -5820,6 +5851,8 @@ internal fun resolveTepShape(
 
 /**
  * Extensible Android factory registry for SwiftUI `TepNativeViewRepresentable` (`nativeHost`) widgets.
+ * A factory reads what to show from `node.nativeViewData`, and sends messages to `nativeViewSent` of
+ * the Swift view with `bridge.onTextChanged(node.handle, message)`.
  * Apps register custom `@Composable` / `AndroidView` factories keyed by `nativeViewTypeName` so
  * platform-specific views embed seamlessly inside any TepUI SwiftUI hierarchy.
  */
@@ -5920,6 +5953,43 @@ private fun extractMenuLabelIcon(handle: Long, store: TepStore, depth: Int = 0):
     }
     return null
 }
+
+/** The badge of a row. Material's own is red. */
+@Composable
+private fun TepRowBadge(text: String, prominence: String?) {
+    val colorScheme = MaterialTheme.colorScheme
+    when (prominence) {
+        "standard" -> Badge(containerColor = colorScheme.surfaceVariant, contentColor = colorScheme.onSurfaceVariant) { Text(text) }
+        "decreased" -> Text(text, style = MaterialTheme.typography.bodyMedium, color = colorScheme.onSurfaceVariant)
+        else -> Badge { Text(text) }
+    }
+}
+
+/**
+ * Whether a view takes all the room that it is offered along an axis because of a color or a shape,
+ * which have no size of their own. What is behind or in front of another view doesn't count.
+ */
+private fun tepFills(handle: Long, store: TepStore, horizontal: Boolean, depth: Int = 0): Boolean {
+    if (depth > 8) return false
+    val node = store.nodes[handle] ?: return false
+    if (node.aspectRatio != null) return false
+    if (horizontal && (node.widthDp != null || node.maxWidthDp != null || node.fixedSizeHorizontal)) return false
+    if (!horizontal && (node.heightDp != null || node.maxHeightDp != null || node.fixedSizeVertical)) return false
+    val sizing = when (node.kind) {
+        "color", "shape", "linearGradient", "radialGradient" -> return true
+        "zStack" -> when (node.stackSizedBy) {
+            "first" -> node.children.take(1)
+            "last" -> node.children.takeLast(1)
+            else -> node.children
+        }
+        "group", "hStack", "vStack", "button", "navigationLink" -> node.children
+        else -> return false
+    }
+    return node.gestureKind != "geometry" && sizing.any { tepFills(it, store, horizontal, depth + 1) }
+}
+
+private fun tepFillsBoth(handle: Long, store: TepStore): Boolean =
+    tepFills(handle, store, horizontal = true) && tepFills(handle, store, horizontal = false)
 
 private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, depth: Int = 0): Boolean {
     if (depth > 8) return false
@@ -6176,7 +6246,7 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
                     Text(childNode.title.orEmpty(), modifier = Modifier.weight(1f))
                 }
                 if (badge != null) {
-                    Badge { Text(badge) }
+                    TepRowBadge(badge, childNode?.badgeProminence)
                 }
             }
         }
@@ -6184,7 +6254,7 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
         ListItem(
             modifier = selects,
             headlineContent = { TepRenderNode(child, store, bridge) },
-            trailingContent = badge?.let { b -> { Badge { Text(b) } } },
+            trailingContent = badge?.let { b -> { TepRowBadge(b, childNode?.badgeProminence) } },
             colors = ListItemDefaults.colors(containerColor = rowColor),
         )
     } else if (badge != null || isInsetCard) {
@@ -6202,7 +6272,7 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
                 TepRenderNode(child, store, bridge)
             }
             if (badge != null) {
-                Badge { Text(badge) }
+                TepRowBadge(badge, childNode?.badgeProminence)
             }
         }
     } else {

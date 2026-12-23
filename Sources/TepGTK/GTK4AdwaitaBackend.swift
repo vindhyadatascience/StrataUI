@@ -5,6 +5,13 @@ import TepCore
 import CGTK4Adwaita
 #endif
 
+/// What `makeNativeView` of a `TepNativeViewRepresentable` returns to show a GTK widget of its own.
+@MainActor
+public protocol TepGTKWidget: AnyObject {
+    /// A `GtkWidget *`, always the same one. The view that it is in keeps it.
+    var gtkWidget: UnsafeMutableRawPointer { get }
+}
+
 /// Builds scoped GTK4 CSS rules for a widget from its `WidgetProperties`.
 /// Exposed publicly so styling output can be unit-tested on macOS, Linux, and Windows.
 public enum GTK4StyleRenderer {
@@ -1549,6 +1556,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     false
                 }
                 let childExpandsH = !isCustomLayoutZStack && expandsHorizontally(childHandle)
+                let childExpandsV = !isCustomLayoutZStack && expandsVertically(childHandle)
                 if let childPtr = nativePointers[childHandle] {
                     let isSizing = sizingChildren(of: parent).contains(childHandle)
                     if childExpandsH { gtk_widget_set_hexpand(childPtr, isSizing ? 1 : 0) }
@@ -1565,7 +1573,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
                 if !isCustomLayoutZStack { stackPlaces[childHandle] = (defaultH, defaultV) }
                 hCodes.append((childFrame?.maxWidth == .infinity || fillContainerH || childExpandsH) ? 0 : defaultH)
-                vCodes.append((childFrame?.maxHeight == .infinity || fillContainerV) ? 0 : defaultV)
+                vCodes.append((childFrame?.maxHeight == .infinity || fillContainerV || childExpandsV) ? 0 : defaultV)
             }
             childPtrs.withUnsafeBufferPointer { ptrBuf in
                 hCodes.withUnsafeBufferPointer { hBuf in
@@ -2221,6 +2229,20 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 boolSignalIDs[handle] = signalID
             }
         }
+        #endif
+    }
+
+    public func setNativeView(_ view: AnyObject, for handle: WidgetHandle) {
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive, let host = nativePointers[handle], let view = view as? any TepGTKWidget else { return }
+        let widget = view.gtkWidget.assumingMemoryBound(to: GtkWidget.self)
+        guard gtk_widget_get_parent(widget) == nil else { return }
+        // It fills its place, which is only as large as asked for.
+        gtk_widget_set_hexpand(widget, 1)
+        gtk_widget_set_vexpand(widget, 1)
+        gtk_widget_set_hexpand(host, expandsHorizontally(handle) ? 1 : 0)
+        gtk_widget_set_vexpand(host, expandsVertically(handle) ? 1 : 0)
+        gtk_box_append(UnsafeMutableRawPointer(host).assumingMemoryBound(to: GtkBox.self), widget)
         #endif
     }
 
@@ -5905,7 +5927,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .videoPlayer:
             return tepui_video_new()
         case .nativeHost:
-            return gtk_box_new(GTK_ORIENTATION_VERTICAL, 0)
+            return gtk_box_new(GTK_ORIENTATION_VERTICAL, 0) // for what `setNativeView` gives
         case .picker:
             let hasTitle = !(descriptor.properties.title ?? "").isEmpty
             let style = descriptor.properties.pickerStyleName ?? "menu"

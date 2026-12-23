@@ -22,6 +22,38 @@ struct RowBackgroundTests {
         #expect(try rows(Text(verbatim: "a").listRowBackground(TepCore.Color.red)).isEmpty)
     }
 
+    @Test("Badges are as prominent as the views around them ask, and a page's background fills it")
+    func badgesAndPages() throws {
+        let backend = MockBackend()
+        Reconciler(backend: backend).mount(VStack {
+            Text(verbatim: "a").badge(1).badgeProminence(.increased)
+            Text(verbatim: "b").badge(2)
+            Text(verbatim: "c")
+        }.badgeProminence(.decreased).containerBackground(TepCore.Color.red, for: .window))
+        let texts = backend.findWidgets { $0.descriptor.kind == .text }.map(\.descriptor.properties)
+        #expect(Dictionary(uniqueKeysWithValues: texts.map { ($0.text, $0.badgeProminence) }) == ["a": "increased", "b": "decreased", "c": nil])
+        let page = try #require(backend.findFirst(kind: .zStack)?.descriptor.properties)
+        #expect(page.stackSizedBy == "last")
+        #expect(backend.findFirst(kind: .shape)?.descriptor.properties.color == TepCore.Color.red.value)
+    }
+
+    @Test("lineLimit(nil) lifts the limit of a container")
+    func noLineLimit() {
+        struct Limit: View {
+            @Environment(\.lineLimit) private var limit
+            @Environment(\.allowsTightening) private var tightens
+            var body: some View { Text(verbatim: "limit \(limit ?? -1) \(tightens)") }
+        }
+        let backend = MockBackend()
+        Reconciler(backend: backend).mount(VStack {
+            Text(verbatim: "limited")
+            Text(verbatim: "free").lineLimit(nil)
+            VStack { Text(verbatim: "inside"); Limit() }.lineLimit(nil).allowsTightening(true)
+        }.lineLimit(2))
+        let limits = backend.findWidgets { $0.descriptor.kind == .text }.map { ($0.descriptor.properties.text ?? "", $0.descriptor.properties.lineLimit) }
+        #expect(Dictionary(uniqueKeysWithValues: limits) == ["limited": 2, "free": nil, "inside": nil, "limit -1 true": nil])
+    }
+
     @Test("A row keeps its state when its background comes and goes")
     func keepsState() throws {
         struct Counter: View {

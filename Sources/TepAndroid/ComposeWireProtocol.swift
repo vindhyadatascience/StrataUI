@@ -137,6 +137,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let tabViewStyle: String?
     public let gestureKind: String?
     public let nativeViewType: String?
+    public let nativeViewData: [String: String]?
     public let spacing: Double?
     public let minLength: Double?
     public let padding: WireInsets?
@@ -196,6 +197,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityIdentifier: String?
     public let helpText: String?
     public let pointerStyle: String?
+    public let badgeProminence: String?
     public let navigationTitle: String?
     public let canGoBack: Bool?
     public let navigationDepth: Int?
@@ -369,6 +371,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.tabViewStyle = p.tabViewStyleName
         self.gestureKind = p.gestureKind
         self.nativeViewType = p.nativeViewType
+        self.nativeViewData = p.nativeViewData
         self.spacing = p.spacing
         self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
         self.padding = p.padding.map(WireInsets.init)
@@ -440,6 +443,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityIdentifier = p.accessibilityIdentifier
         self.helpText = p.helpText
         self.pointerStyle = p.pointerStyle
+        self.badgeProminence = p.badgeProminence
         self.navigationTitle = p.navigationTitle
         self.canGoBack = p.canGoBack
         self.navigationDepth = p.navigationDepth
