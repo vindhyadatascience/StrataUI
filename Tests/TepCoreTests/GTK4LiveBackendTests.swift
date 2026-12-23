@@ -1611,8 +1611,9 @@ struct GTK4LiveBackendTests {
         guard backend.isLiveDisplayActive else { return }
         let reconciler = Reconciler(backend: backend)
         reconciler.mount(FixedWidthRow())
+        // The frame is on a group around the row.
         let row = backend.children(of: backend.currentRoot!)[0]
-        let label = backend.children(of: row)[1]
+        let label = try #require(backend.liveWidgets.first { $0.value.kind == .text }?.key)
         await backend.withLiveTestWindow(width: 400, height: 200) {
             for _ in 0..<100 where backend.liveSize(of: row).width == 0 {
                 GTK4MainQueueBridge.iteratePendingMainLoopEvents()
@@ -4301,7 +4302,8 @@ struct GTK4LiveBackendTests {
                 session.backend.descriptor(for: $0)?.properties.text == "BrandName"
         }
         let iconTileHandle = findFirstWidget(in: session.backend, root: root) {
-            session.backend.descriptor(for: $0)?.kind == .zStack &&
+            // The group around the stack has the frame.
+            session.backend.descriptor(for: $0)?.kind == .group &&
                 session.backend.descriptor(for: $0)?.properties.frame?.width == 140
         }
         let footerLogoHandle = findFirstWidget(in: session.backend, root: root) {
