@@ -748,6 +748,25 @@ def screens():
     colors = {Picture(places).at("pulses", 0.5, 0.5) for _ in range(12)}
     check("repeatForever goes back and forth", colors == {"red", "white"}, colors)
 
+    show("locked", "Unlock")
+    def places_after_a_swipe():
+        for text in ("line 2", "row 2"):
+            left, top, right, bottom = bounds(find(text))
+            x, y = (left + right) // 2, (top + bottom) // 2
+            shell(f"input swipe {x} {y} {x} {y - (bottom - top)} 500")
+        time.sleep(1)
+        return [bounds(find(text, seconds=2))[1] for text in ("line 2", "row 2")]
+    before = [bounds(find(text))[1] for text in ("line 2", "row 2")]
+    after = places_after_a_swipe()
+    check("scrollDisabled keeps a scroll view and a list still", before == after and 0 not in before, (before, after))
+    tap("Unlock")
+    after = places_after_a_swipe()
+    check("they scroll again without it", all(new < old for new, old in zip(after, before)), (before, after))
+    check("a LabeledContentStyle draws the content", find("styled") is not None)
+    tap("Break")
+    expect("alert(item:) shows the alert of its item", "Broken disk")
+    tap("OK")
+
     show("layout", "first")
     (_, y1, _, _), (_, y2, _, _) = bounds(find("first")), bounds(find("second"))
     tap("Turn")

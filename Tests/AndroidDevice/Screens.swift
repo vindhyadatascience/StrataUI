@@ -38,6 +38,7 @@ struct Screens: View {
         case "drawing": DrawingScreen()
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
+        case "locked": LockedScreen()
         case "motion": MotionScreen()
         default: Text(verbatim: "no screen \(name)")
         }
@@ -802,6 +803,34 @@ private struct DrawingScreen: View {
 private extension View {
     func swatch(_ name: String) -> some View {
         frame(width: 60, height: 40).accessibilityElement().accessibilityLabel(name)
+    }
+}
+
+/// `scrollDisabled` on a scroll view and a list, a style of labeled contents, and `alert(item:)`.
+private struct LockedScreen: View {
+    private struct Problem: Identifiable { let id: String }
+
+    private struct Boxed: LabeledContentStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack { Text("styled"); configuration.label; configuration.content }
+        }
+    }
+
+    @State private var isLocked = true
+    @State private var problem: Problem?
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Button(isLocked ? "Unlock" : "Lock") { isLocked.toggle() }
+            Button("Break") { problem = Problem(id: "disk") }
+            LabeledContent("Name", value: "Ada").labeledContentStyle(Boxed())
+            Group {
+                ScrollView { VStack { ForEach(0..<40, id: \.self) { Text("line \($0)").frame(height: 30) } } }.frame(height: 180)
+                List(0..<40, id: \.self) { Text("row \($0)") }.frame(height: 180)
+            }
+            .scrollDisabled(isLocked)
+        }
+        .alert(item: $problem) { Alert(title: Text("Broken " + $0.id)) }
     }
 }
 
