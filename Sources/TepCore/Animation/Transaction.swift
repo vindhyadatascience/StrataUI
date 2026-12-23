@@ -54,11 +54,18 @@ public final class AnimationContext {
         return pendingBatchAnimation
     }
 
-    func perform<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result {
-        let previous = currentTransaction
-        currentTransaction = transaction
+    /// Makes `transaction` the current one, and returns the one before.
+    func begin(_ transaction: Transaction) -> Transaction? {
+        defer { currentTransaction = transaction }
         if let animation = transaction.animation, !transaction.disablesAnimations { pendingBatchAnimation = animation }
-        defer { currentTransaction = previous }
+        return currentTransaction
+    }
+
+    func end(restoring previous: Transaction?) { currentTransaction = previous }
+
+    func perform<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result {
+        let previous = begin(transaction)
+        defer { end(restoring: previous) }
         return try body()
     }
 
@@ -96,12 +103,15 @@ public struct AnimationCompletionCriteria: Equatable, Hashable, Sendable {
     nonisolated public static let removed = AnimationCompletionCriteria("removed")
 }
 
-@MainActor
 public func withAnimation<Result>(
     _ animation: Animation? = .default,
     _ body: () throws -> Result
 ) rethrows -> Result {
-    try AnimationContext.shared.perform(Transaction(animation: animation), body)
+    // As in SwiftUI it can be called from anywhere, but only the main thread animates.
+    guard TepUIThread.isMainActorContext else { return try body() }
+    let previous = MainActor.assumeIsolated { AnimationContext.shared.begin(Transaction(animation: animation)) }
+    defer { MainActor.assumeIsolated { AnimationContext.shared.end(restoring: previous) } }
+    return try body()
 }
 
 /// `completion` runs when the animation is over: at once without one, and never if it repeats forever.

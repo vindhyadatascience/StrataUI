@@ -21,6 +21,7 @@ public struct KeyEquivalent: Equatable, Hashable, Sendable, ExpressibleByExtende
     public static let tab = KeyEquivalent("\t")
     public static let space = KeyEquivalent(" ")
     public static let delete = KeyEquivalent("\u{7F}")
+    public static let deleteForward = KeyEquivalent("\u{F728}")
     public static let upArrow = KeyEquivalent("\u{F700}")
     public static let downArrow = KeyEquivalent("\u{F701}")
     public static let leftArrow = KeyEquivalent("\u{F702}")

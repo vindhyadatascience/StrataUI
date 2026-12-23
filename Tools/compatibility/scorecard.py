@@ -161,7 +161,7 @@ def compile_app(app, folder, binaries):
     files = [f for r in (root, *(folder / app["id"] / also for also in app.get("also", []))) for f in sorted(r.rglob("*.swift"))
              if f.name != "Package.swift" and not any(part.endswith(("Tests", "Widget")) for part in f.relative_to(r).parts)]
     modules = {m.stem for d in (binaries, binaries / "Modules") for m in d.glob("*.swiftmodule")} | {
-        "Swift", "Foundation", "FoundationNetworking", "Observation", "Dispatch", "_Concurrency", "Synchronization", "RegexBuilder"}
+        "os.log", "Swift", "Foundation", "FoundationNetworking", "Observation", "Dispatch", "_Concurrency", "Synchronization", "RegexBuilder"}
     # `import struct A.B` needs the module A, but `import A.B` a submodule, which is only in Apple's SDK.
     imports = {f: {module if kind else module + sub for kind, module, sub in re.findall(
         r"^\s*(?:@\w+(?:\(\w+\))?\s+)*(?:(?:public|package|internal|fileprivate|private)\s+)?import\s+(?:(struct|class|enum|func|protocol|typealias|let|var)\s+)?(\w+)((?:\.\w+)*)",
@@ -177,6 +177,7 @@ def compile_app(app, folder, binaries):
     # Without -continue-building-after-errors, files in batches after the first failure go unchecked and look clean.
     command = ["swiftc", "-typecheck", "-continue-building-after-errors", "-parse-as-library", "-swift-version", "5", "-module-name", own, "-diagnostic-style", "llvm",
                "-I", str(binaries), "-I", str(binaries / "Modules"), "-I", str(ROOT / "Sources/CTepRuntimeShims/include"),
+               "-Xcc", f"-fmodule-map-file={ROOT / 'Sources/CTepAppleSubmodules/include/module.modulemap'}",
                "-I", str(ROOT / "Sources/CGTK4Adwaita"), "-load-plugin-executable", f"{plugin}#TepPreviewMacros"]
     # As docs/GettingStarted.md says, for files that import only Foundation.
     for module in ("Observation", "FoundationNetworking", "Combine", "SwiftUI"):

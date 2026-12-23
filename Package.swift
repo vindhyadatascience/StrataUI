@@ -72,6 +72,7 @@ var testDependencies: [Target.Dependency] = [
 ]
 #if !os(macOS) && !os(iOS) && !os(tvOS) && !os(watchOS) && !os(visionOS)
 testDependencies.append("Combine") // the Combine shim; Apple hosts use real Combine
+testDependencies.append("os")
 #endif
 
 var packageTargets: [Target] = [
@@ -296,10 +297,11 @@ if includeSwiftUIShim {
             path: "Sources/OSLogShim"
         )
     )
+    packageTargets.append(.target(name: "CTepAppleSubmodules", path: "Sources/CTepAppleSubmodules"))
     packageTargets.append(
         .target(
             name: "os",
-            dependencies: ["TepOSLog"],
+            dependencies: ["TepOSLog", "CTepAppleSubmodules"],
             path: "Sources/OSShim"
         )
     )

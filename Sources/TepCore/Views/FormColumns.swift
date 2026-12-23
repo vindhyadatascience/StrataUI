@@ -85,9 +85,14 @@ struct _LabeledContentBody<LabelView: View, Content: View>: View {
     let label: LabelView
     let content: Content
     @Environment(\.isFormRow) private var isFormRow
+    @Environment(\.labeledContentStyle) private var style
 
     @ViewBuilder var body: some View {
-        if isFormRow {
+        if let style {
+            // A `LabeledContent` in the style is a plain one.
+            style.makeBody(.init(label: .init(view: AnyView(label)), content: .init(view: AnyView(content))))
+                .environment(\.labeledContentStyle, nil)
+        } else if isFormRow {
             _FormColumnsRow(label: AnyView(label), control: AnyView(content))
         } else {
             HStack(spacing: 8) {

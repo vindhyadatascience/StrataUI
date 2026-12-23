@@ -290,6 +290,12 @@ public func os_log(_ type: OSLogType = .default, log: OSLog = .default, _ messag
     Logger(log).log(level: type, OSLogMessage(stringLiteral: message))
 }
 
+/// `os_log("Loaded %d items", log: log, type: .info, count)`, with C's format specifiers.
+public func os_log(_ message: String, log: OSLog = .default, type: OSLogType = .default, _ arguments: any CVarArg...) {
+    let format = message.replacingOccurrences(of: "%{public}", with: "%").replacingOccurrences(of: "%{private}", with: "%")
+    Logger(log).log(level: type, OSLogMessage(stringLiteral: arguments.isEmpty ? message : String(format: format, arguments: arguments)))
+}
+
 /// Pure-Swift `OSAllocatedUnfairLock<State>` compatibility wrapper (matching Apple's `os` module)
 /// backed by `NSLock` for Android, Linux, and Windows.
 public final class OSAllocatedUnfairLock<State>: @unchecked Sendable {
