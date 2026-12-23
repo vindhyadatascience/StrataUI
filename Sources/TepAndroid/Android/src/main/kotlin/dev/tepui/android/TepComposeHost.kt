@@ -519,7 +519,7 @@ private fun TepRevealRow(listState: LazyListState, node: TepWidgetNode, store: T
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun TepRenderNode(
+internal fun TepRenderNode(
     handle: Long,
     store: TepStore,
     bridge: TepEventBridge,
@@ -3835,41 +3835,24 @@ private fun TepGroupNode(
                 }
             }
         }
-    } else if (node.gestureKind == "proposal") {
-        // ViewThatFits: report the width offered to the view by its parent, not the child's own width.
-        val proposalDensity = LocalDensity.current.density
-        var lastProposedWidth by remember(handle) { mutableStateOf<Double?>(null) }
-        BoxWithConstraints(
-            modifier = modifier,
-            contentAlignment = resolveFrameAlignment(
-                node.frameHorizontalAlignment,
-                node.frameVerticalAlignment,
-            ),
-        ) {
-            val offeredWidth = if (constraints.hasBoundedWidth) {
-                kotlin.math.round(constraints.maxWidth / proposalDensity).toDouble()
-            } else {
-                null
-            }
-            LaunchedEffect(handle, offeredWidth) {
-                if (offeredWidth != null && offeredWidth > 0.0 && lastProposedWidth != offeredWidth) {
-                    lastProposedWidth = offeredWidth
-                    bridge.onSizeChanged(handle, offeredWidth, 0.0)
-                }
-            }
-            if (node.children.size <= 1) {
-                node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp)) {
-                    node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
-                }
-            }
-        }
     } else {
         val groupDensity = LocalDensity.current.density
         var lastGroupSize by remember(handle) { mutableStateOf<Pair<Double, Double>?>(null) }
         val tapCount = node.doubleValue.toInt().coerceAtLeast(1)
+        val offeredWidth = remember(handle) { mutableStateOf<Double?>(null) }
+        if (node.gestureKind == "proposal") {
+            LaunchedEffect(handle, offeredWidth.value) { offeredWidth.value?.let { bridge.onSizeChanged(handle, it, 0.0) } }
+        }
         val gestureMod = when {
+            // ViewThatFits: what the parent offers, not what the view takes. Not a BoxWithConstraints,
+            // as menus and grids ask for intrinsic sizes, which that has none of.
+            node.gestureKind == "proposal" -> modifier.layout { measurable, constraints ->
+                if (constraints.hasBoundedWidth && constraints.maxWidth > 0) {
+                    offeredWidth.value = kotlin.math.round(constraints.maxWidth / groupDensity).toDouble()
+                }
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            }
             node.gestureKind == "geometry" -> modifier.onSizeChanged { intSize ->
                 val w = kotlin.math.round(intSize.width / groupDensity).toDouble()
                 val h = kotlin.math.round(intSize.height / groupDensity).toDouble()

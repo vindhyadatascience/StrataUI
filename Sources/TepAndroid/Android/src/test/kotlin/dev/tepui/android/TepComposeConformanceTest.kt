@@ -3,6 +3,7 @@ package dev.tepui.android
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
@@ -1387,6 +1388,39 @@ class TepComposeConformanceTest {
             "Custom layout slot inside 40dp geometry ZStack should still report its true 220dp natural height, got ${bridge.sizeChanges}",
             bridge.sizeChanges.any { it.first == 7L && abs(it.third - 220.0) <= 2.0 },
         )
+    }
+
+    @Test
+    fun viewThatFitsReportsTheOfferedWidthAlsoInsideIntrinsicSizes() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "group", "gestureKind": "proposal", "accessibilityIdentifier": "fits" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "color", "width": 80.0, "height": 20.0 } },
+                { "op": "setChildren", "handle": 1, "children": [2] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+        composeRule.setContent {
+            MaterialTheme {
+                // As in a menu, which is as wide as its widest item.
+                Box(Modifier.width(300.dp)) {
+                    Box(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
+                        TepRenderNode(1L, store, bridge)
+                    }
+                    TepRenderNode(1L, store, bridge)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val widths = bridge.sizeChanges.filter { it.first == 1L }.map { it.second }
+        assertTrue("80 dp from the intrinsic size and all 300 dp beside it, got $widths", 80.0 in widths && 300.0 in widths)
     }
 
     @Test

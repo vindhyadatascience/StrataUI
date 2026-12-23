@@ -87,4 +87,45 @@ struct ViewThatFitsProposalTests {
         reconciler.flushIfNeeded()
         #expect(!isStacked())
     }
+
+    private func isWide(_ row: some View, at width: CGFloat) throws -> Bool {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(ViewThatFits(in: .horizontal) {
+            row
+            Text("narrow")
+        })
+        let wrapper = try #require(backend.widgets.values.first { $0.descriptor.properties.gestureKind == "proposal" })
+        backend.layOut(wrapper.handle, size: CGSize(width: width, height: 0))
+        reconciler.flushIfNeeded()
+        return !backend.widgets.values.contains { $0.descriptor.properties.text == "narrow" }
+    }
+
+    @Test("a menu takes the room of its label, not of what it opens")
+    func countsMenus() throws {
+        let items = Button("An item much longer than the label of the menu that shows it") {}
+        let titled = HStack { Menu("Sort: Date Modified") { items }; Menu("Box") { items } }
+        #expect(try !isWide(titled, at: 200))
+        #expect(try isWide(titled, at: 320))
+        let labeled = HStack {
+            Menu { items } label: { Text("Sort: Date Modified") }
+            Menu { items } label: { Text("Box") }
+        }
+        #expect(try !isWide(labeled, at: 200))
+        #expect(try isWide(labeled, at: 320))
+    }
+
+    @Test("a button takes the room of a label that is a view")
+    func countsButtonLabels() throws {
+        let row = Button {} label: { Text("Every option of this figure") }
+        #expect(try !isWide(row, at: 120))
+        #expect(try isWide(row, at: 300))
+    }
+
+    @Test("a link takes the room of a label that is a view")
+    func countsLinkLabels() throws {
+        let row = Link(destination: URL(string: "https://example.com")!) { Text("Every option of this figure") }
+        #expect(try !isWide(row, at: 120))
+        #expect(try isWide(row, at: 300))
+    }
 }

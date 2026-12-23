@@ -222,8 +222,13 @@ public sealed partial class TepWinUIRenderer
             _ = dialog.ShowAsync();
             return;
         }
-        // In place, its smoke covers the layer, and so the window and the dialog below it.
-        var surface = new Grid { TabFocusNavigation = KeyboardNavigationMode.Cycle };
+        // A dialog shown in place draws no smoke of its own: the layer dims the dialog below it.
+        var surface = new Grid
+        {
+            TabFocusNavigation = KeyboardNavigationMode.Cycle,
+            RequestedTheme = host.ActualTheme,
+            Background = ThemeBrush("SmokeFillColorDefaultBrush"),
+        };
         surface.Children.Add(dialog);
         layer.Child = surface;
         FillWindow(layer, root);

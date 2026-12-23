@@ -77,8 +77,11 @@ public sealed partial class TepWinUIRenderer
         foreach (var node in _store.Nodes.Values)
         {
             var isTap = node.Kind == "group" && node.GestureKind == "tap";
-            if (!(isTap || node.Kind is "button" or "navigationLink" or "link" or "menu") || node.SafeChildren.Count == 0) continue;
-            if (!TryGetContentElement(node.Handle, out var element) || element is not (Button or DropDownButton or HyperlinkButton or TepTapGestureHost)) continue;
+            var isToggle = node.Kind == "toggle" && string.IsNullOrEmpty(node.Title);
+            if (!(isTap || isToggle || node.Kind is "button" or "navigationLink" or "link" or "menu") || node.SafeChildren.Count == 0) continue;
+            if (!TryGetContentElement(node.Handle, out var element)) continue;
+            if (element is Grid { Children: [TextBlock, ToggleSwitch toggleSwitch, ..] }) element = toggleSwitch;
+            if (element is not (ToggleSwitch or Microsoft.UI.Xaml.Controls.Primitives.ToggleButton or Button or DropDownButton or HyperlinkButton or TepTapGestureHost)) continue;
             var current = AutomationProperties.GetName(element);
             var isOurs = _spokenNames.TryGetValue(element, out var given) && given == current;
             if (current.Length > 0 && !isOurs) continue;

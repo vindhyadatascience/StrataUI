@@ -156,6 +156,10 @@ public sealed partial class TepWinUIRenderer
                 SetGroupBoxChildren(groupBox, childElements);
                 break;
 
+            case Grid { Children: [TextBlock, ToggleSwitch, ..] } toggleRow when parentNode.Kind == "toggle":
+                SetToggleLabel(toggleRow, childElements);
+                break;
+
             case Grid contextHost when parentNode.Kind is "contextMenu" or "swipeActions":
                 ReleaseMenuViews(contextHost);
                 SyncPanelChildren(contextHost, childElements.Take(1).ToList());
@@ -319,6 +323,13 @@ public sealed partial class TepWinUIRenderer
         host.Children.Add(label);
         host.Children.Add(card);
         return host;
+    }
+
+    /// <summary>A Toggle's own label view, before its switch, where a title would be.</summary>
+    private static void SetToggleLabel(Grid row, IReadOnlyList<UIElement> childElements)
+    {
+        if (row.Children.Count < 3) row.Children.Add(new Grid { VerticalAlignment = VerticalAlignment.Center });
+        SyncPanelChildren((Grid)row.Children[2], childElements);
     }
 
     private static void SetGroupBoxChildren(Grid host, IReadOnlyList<UIElement> childElements)
@@ -1383,7 +1394,6 @@ public sealed partial class TepWinUIRenderer
             switch (element)
             {
                 case TextBlock tb:
-                    tb.Text = node.Text ?? string.Empty;
                     tb.IsTextSelectionEnabled = node.IsTextSelectable;
                     SetOptional(tb, TextBlock.FontSizeProperty, node.FontSize);
                     SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? new FontFamily(fam) : null);
@@ -1416,6 +1426,7 @@ public sealed partial class TepWinUIRenderer
                         _ => TextAlignment.Left,
                     });
                     SetOptional(tb, TextBlock.ForegroundProperty, BrushFrom(node.ForegroundHex));
+                    ApplyText(tb, node);
                     break;
 
                 case MenuBarItem menuBarItem:
@@ -1481,18 +1492,18 @@ public sealed partial class TepWinUIRenderer
                     break;
 
                 case CheckBox cb:
-                    cb.Content = VisibleLabel(node) ?? string.Empty;
+                    if (cb.Content is not UIElement) cb.Content = VisibleLabel(node) ?? string.Empty; // else its own label view
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cb, node.Title ?? string.Empty);
                     cb.IsChecked = node.IsOn;
                     break;
 
                 case ToggleButton tb:
-                    tb.Content = node.Title ?? string.Empty;
+                    if (tb.Content is not UIElement) tb.Content = node.Title ?? string.Empty; // else its own label view
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tb, node.Title ?? string.Empty);
                     tb.IsChecked = node.IsOn;
                     break;
 
-                case Grid { Children: [TextBlock toggleLabel, ToggleSwitch toggle] } when node.Kind == "toggle":
+                case Grid { Children: [TextBlock toggleLabel, ToggleSwitch toggle, ..] } when node.Kind == "toggle":
                     toggleLabel.Text = node.Title ?? string.Empty;
                     toggleLabel.Visibility = VisibleLabel(node) is null ? Visibility.Collapsed : Visibility.Visible;
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, node.Title ?? string.Empty);

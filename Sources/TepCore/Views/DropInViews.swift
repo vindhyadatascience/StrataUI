@@ -1521,6 +1521,11 @@ public extension EnvironmentValues {
     }
 }
 
+/// A button or menu that is only its label.
+private func _drawsNoEdges(_ props: WidgetProperties) -> Bool {
+    ["plain", "borderless", "link"].contains(props.buttonStyleName ?? "")
+}
+
 @MainActor
 private func _estimateIdealTreeSize(
     handle: WidgetHandle,
@@ -1552,25 +1557,21 @@ private func _estimateIdealTreeSize(
         let maxW = childSizes.map(\.width).max() ?? 0
         let maxH = childSizes.map(\.height).max() ?? 0
         natural = LayoutSize(width: maxW, height: maxH)
-    case .button, .navigationLink, .link:
-        if !childSizes.isEmpty {
-            let maxW = childSizes.map(\.width).max() ?? 0
-            let maxH = childSizes.map(\.height).max() ?? 0
-            let isPlain = props.buttonStyleName == "plain" || props.buttonStyleName == "borderless"
-            let chromeH = isPlain ? 0.0 : 24.0
-            let chromeV = isPlain ? 0.0 : 12.0
-            natural = LayoutSize(width: maxW + chromeH, height: max(maxH + chromeV, isPlain ? 0.0 : 32.0))
-        } else {
-            natural = DefaultMetricEstimator.estimate(descriptor: widget.descriptor, proposal: .unspecified)
-        }
     case .menu:
-        if (props.title ?? "").isEmpty && childSizes.count >= 2, let labelSize = childSizes.last {
-            natural = LayoutSize(width: labelSize.width + 24.0, height: max(labelSize.height + 12.0, 32.0))
-        } else {
-            let fontSize = Double(props.font?.pointSize ?? 14)
-            let count = Double((props.title ?? "").count)
-            natural = LayoutSize(width: max(44.0, count * (fontSize * 0.55) + 28.0), height: max(32.0, fontSize * 1.8))
-        }
+        // Its first child is what it opens, which takes no room; its label, if a view, the second.
+        let label = childSizes.count > 1
+            ? childSizes[1]
+            : DefaultMetricEstimator.estimateLabel(title: props.title, hasImage: props.systemImage != nil, font: props.font)
+        let edges = _drawsNoEdges(props) ? 0.0 : 40.0 // 12 on each side and the arrow
+        natural = LayoutSize(width: label.width + edges, height: max(edges == 0 ? 0 : 32, label.height))
+    case .button where (props.title ?? "").isEmpty && !childSizes.isEmpty:
+        let label = childSizes.map(\.width).max() ?? 0
+        let height = childSizes.map(\.height).max() ?? 0
+        natural = _drawsNoEdges(props)
+            ? LayoutSize(width: label, height: height)
+            : LayoutSize(width: max(44, label + 24), height: max(32, height))
+    case .link where !childSizes.isEmpty, .navigationLink where !childSizes.isEmpty:
+        natural = LayoutSize(width: childSizes.map(\.width).max() ?? 0, height: childSizes.map(\.height).max() ?? 0)
     default:
         natural = DefaultMetricEstimator.estimate(descriptor: widget.descriptor, proposal: .unspecified)
     }
