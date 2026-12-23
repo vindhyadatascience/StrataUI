@@ -12,6 +12,15 @@ private struct Total: PreferenceKey {
     static func reduce(value: inout Int, nextValue: () -> Int) { value += nextValue() }
 }
 
+private struct NoteTitle: FocusedValueKey { typealias Value = String }
+
+private extension FocusedValues {
+    var noteTitle: String? {
+        get { self[NoteTitle.self] }
+        set { self[NoteTitle.self] = newValue }
+    }
+}
+
 @Suite("Common APIs", .serialized) @MainActor
 struct CommonAPITests {
     @Test("An anchor from one view is read in the space of another")
@@ -87,6 +96,43 @@ struct CommonAPITests {
         #expect(seen == ["- leading 1.0 0.0 tail -", "2 center 0.5 3.0 head uppercase"])
         #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "limited" }).first?.descriptor.properties.lineLimit == 5)
         reconciler.unmount()
+    }
+
+    @Test("The view that last had the focus gives @FocusedValue its value, and views that read it follow")
+    func focusedValue() throws {
+        struct Reader: View {
+            @FocusedValue(\.noteTitle) var title
+            var body: some View { Text("title \(title ?? "none")") }
+        }
+        struct Editors: View {
+            @State private var first = "one"
+            @State private var shows = true
+            var body: some View {
+                Reader()
+                TextField("a", text: $first).focusedValue(\.noteTitle, first)
+                if shows { TextField("b", text: .constant("")).focusedValue(\.noteTitle, "two") }
+                Button("Hide") { shows = false }
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack { Editors() })
+        func title() -> String? {
+            backend.findWidgets(where: { $0.descriptor.properties.text?.hasPrefix("title") == true }).first?.descriptor.properties.text
+        }
+        let fields = backend.findWidgets(where: { $0.descriptor.kind == .textField }).sorted { $0.handle.rawValue < $1.handle.rawValue }
+        #expect(title() == "title two", "nothing had the focus: the last one built")
+        backend.setFocused(fields[0].handle, isFocused: true)
+        #expect(title() == "title one")
+        backend.enterText(fields[0].handle, text: "changed")
+        #expect(title() == "title changed")
+        backend.setFocused(fields[0].handle, isFocused: false)
+        backend.setFocused(fields[1].handle, isFocused: true)
+        #expect(title() == "title two")
+        backend.tap(try #require(backend.findWidgets(where: { $0.descriptor.kind == .button }).first).handle)
+        #expect(title() == "title changed", "the other one is gone")
+        reconciler.unmount()
+        #expect(FocusedValuesStore.shared.values.noteTitle == nil)
     }
 
     private struct Same: View, Equatable {

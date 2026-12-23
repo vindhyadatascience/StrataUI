@@ -668,6 +668,16 @@ public final class Reconciler {
             // Any view can be `.focused`, not only a text field.
             focusChanged = sequence(first: node, next: \.parent).lazy.compactMap(\.focusHandler).first
         }
+        let isTextInput = [.textField, .secureField, .textEditor].contains(descriptor.kind)
+        if isTextInput || focusChanged != nil, FocusedValuesStore.shared.hasOffers {
+            let own = focusChanged
+            focusChanged = { [weak node] isFocused in
+                own?(isFocused)
+                guard isFocused, let node else { return }
+                let offering = sequence(first: node, next: \.parent).filter(\.offersFocusedValue)
+                if !offering.isEmpty { FocusedValuesStore.shared.gainedFocus(in: offering) }
+            }
+        }
         backend.setFocusChanged(batching(focusChanged), for: handle)
         backend.setSelectionChanged(batching(selectionChanged), for: handle)
         backend.setHoverChanged(batching(hoverChanged), for: handle)

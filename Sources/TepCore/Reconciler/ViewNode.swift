@@ -61,6 +61,9 @@ public final class ViewNode {
     /// Tells "no value yet" from an observed `nil`.
     var hasObservedValue = false
 
+    /// Set for `.focusedValue`, which wants to know when the focus comes into it.
+    var offersFocusedValue = false
+
     /// Upward preference values emitted by `.preference(key:value:)` on this node.
     var preferences: [ObjectIdentifier: Any] = [:]
 
