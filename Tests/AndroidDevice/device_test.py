@@ -539,6 +539,17 @@ def screens():
     expect("onScrollVisibilityChange tells that a view has left", ".* top false")
     expect("onScrollGeometryChange follows the finger", "scrolled [1-9][0-9]+ of [1-9][0-9]*")
 
+    show("layers", "typed ")
+    touch(find("Layered"))
+    time.sleep(1)
+    for letter in "abc":
+        shell(f"input text {letter}")
+        time.sleep(0.4)
+    expect("a ZStack gets a view under the others", "below")
+    expect("and the field over it keeps the focus", "typed abc")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+
     show("places", "line -1")
     expect("a scroll position starts as the app's", "place -1 by app at 0")
     for row in ("a3", "b3"):

@@ -2073,6 +2073,32 @@ static inline void tepui_overlay_sync(
     }
 }
 
+/// What has the focus in a widget that is about to change its parent, which takes the focus away.
+typedef struct { GtkWidget *widget; int start, end; } tepui_kept_focus;
+
+static inline tepui_kept_focus tepui_focus_keep(GtkWidget *around) {
+    tepui_kept_focus kept = { NULL, 0, 0 };
+    GtkRoot *root = around ? gtk_widget_get_root(around) : NULL;
+    GtkWidget *focus = root ? gtk_root_get_focus(root) : NULL;
+    if (!focus || (focus != around && !gtk_widget_is_ancestor(focus, around))) return kept;
+    kept.widget = g_object_ref(focus);
+    if (GTK_IS_TEXT(focus)) gtk_editable_get_selection_bounds(GTK_EDITABLE(focus), &kept.start, &kept.end);
+    return kept;
+}
+
+static inline void tepui_focus_restore(tepui_kept_focus kept) {
+    if (!kept.widget) return;
+    if (!gtk_widget_get_root(kept.widget)) {
+        // It was taken out for good.
+    } else if (GTK_IS_TEXT(kept.widget)) {
+        gtk_text_grab_focus_without_selecting(GTK_TEXT(kept.widget));
+        gtk_editable_select_region(GTK_EDITABLE(kept.widget), kept.start, kept.end);
+    } else {
+        gtk_widget_grab_focus(kept.widget);
+    }
+    g_object_unref(kept.widget);
+}
+
 static inline void tepui_overlay_clear_and_set(
     GtkWidget *overlay,
     GtkWidget *const *children,
@@ -2082,7 +2108,9 @@ static inline void tepui_overlay_clear_and_set(
 ) {
     if (!overlay) return;
     GtkWidget *first = count > 0 && children ? children[0] : NULL;
+    tepui_kept_focus kept = { NULL, 0, 0 };
     if (gtk_overlay_get_child(GTK_OVERLAY(overlay)) != first) {
+        kept = tepui_focus_keep(overlay);
         gtk_overlay_set_child(GTK_OVERLAY(overlay), NULL);
         if (first) {
             if (gtk_widget_get_parent(first) == overlay) gtk_overlay_remove_overlay(GTK_OVERLAY(overlay), first);
@@ -2093,6 +2121,7 @@ static inline void tepui_overlay_clear_and_set(
     if (first && halign_codes) gtk_widget_set_halign(first, tepui_align_from_code(halign_codes[0]));
     if (first && valign_codes) gtk_widget_set_valign(first, tepui_align_from_code(valign_codes[0]));
     tepui_overlay_sync(overlay, children, 1, children ? count : 0, halign_codes, valign_codes, TRUE);
+    tepui_focus_restore(kept);
 }
 
 static inline void tepui_overlay_set_children_unmeasured(

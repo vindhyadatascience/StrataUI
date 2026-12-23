@@ -14,6 +14,7 @@ struct Screens: View {
         case "lists": ListsScreen()
         case "picks": PicksScreen()
         case "places": PlacesScreen()
+        case "layers": LayersScreen()
         case "covers": CoversScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
@@ -149,6 +150,19 @@ private struct ObjectControls: View {
 private struct FromEnvironment: View {
     @EnvironmentObject private var old: OldCounter
     var body: some View { Text(verbatim: "environment \(old.count)") }
+}
+
+/// Typing puts a view under the field.
+private struct LayersScreen: View {
+    @State private var text = ""
+
+    var body: some View {
+        ZStack {
+            if !text.isEmpty { Text("below").offset(y: -120) }
+            TextField("Layered", text: $text)
+            Text(verbatim: "typed \(text)").offset(y: 120)
+        }
+    }
 }
 
 private struct PlacesScreen: View {

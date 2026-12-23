@@ -180,7 +180,6 @@ shared works ZStack sizes to largest child
 gtk works test: Live GTK4 ZStack attaches base and overlay
 winui works layout: Back layer text
 android works test: zStackSizedByFirstPlacesPrimaryAtLeadingOrigin
-gap all a view put before the others replaces the native views behind it (state is kept)
 [Spacer]
 shared works HStack allocates least-flexible children first
 gtk works layout.spacer.push-trailing

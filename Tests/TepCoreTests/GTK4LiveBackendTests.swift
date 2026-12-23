@@ -4695,6 +4695,53 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A view put under the others in a ZStack leaves their widgets, focus and cursor alone")
+    func viewUnderOthers() async throws {
+        final class Seen { var toggle: () -> Void = {}; var focus: [Bool] = [] }
+        struct Layers: View {
+            let seen: Seen
+            @State var isOn = false
+            @FocusState var isFocused: Bool
+            var body: some View {
+                seen.toggle = { isOn.toggle() }
+                return VStack {
+                    TextField("other", text: .constant("other"))
+                    ZStack {
+                        if isOn { Text("below") }
+                        TextField("field", text: .constant("typed")).focused($isFocused)
+                    }
+                    .onChange(of: isFocused) { _, new in seen.focus.append(new) }
+                }
+            }
+        }
+        let seen = Seen()
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Layers(seen: seen))
+        @MainActor func settle() async {
+            for _ in 0..<10 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        let field = try #require(backend.liveWidgets.filter { $0.value.kind == .textField }.keys.max { $0.rawValue < $1.rawValue })
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            await settle()
+            backend.focusLiveText(field, at: 3)
+            await settle()
+            let widget = backend.nativePointers[field]
+            for count in [1, 0] {
+                seen.toggle()
+                await settle()
+                #expect(backend.liveWidgets.values.filter { $0.kind == .text }.count == count)
+                #expect(backend.nativePointers[field] == widget && backend.liveFocusedPosition(in: field) == 3)
+            }
+            #expect(seen.focus == [true], "the app hears nothing of it: \(seen.focus)")
+        }
+    }
+
     @Test("scrollPosition follows the user, and scrolls to points")
     func scrollPositions() async throws {
         final class Seen { var id: Int?; var position = ScrollPosition(); var scroll: ((inout ScrollPosition) -> Void) -> Void = { _ in }; var jump: (Int) -> Void = { _ in } }
