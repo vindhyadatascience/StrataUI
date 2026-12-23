@@ -1391,6 +1391,36 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun emptyRoomOfAStackLetsTouchesThrough() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """
+            {
+              "abiVersion": 1,
+              "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "zStack", "width": 200.0, "height": 200.0, "accessibilityIdentifier": "both" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "group", "gestureKind": "tap", "doubleValue": 1.0 } },
+                { "op": "create", "handle": 3, "widget": { "kind": "color", "width": 200.0, "height": 200.0 } },
+                { "op": "create", "handle": 4, "widget": { "kind": "vStack", "width": 200.0, "height": 200.0 } },
+                { "op": "create", "handle": 5, "widget": { "kind": "spacer" } },
+                { "op": "create", "handle": 6, "widget": { "kind": "text", "text": "in front" } },
+                { "op": "setChildren", "handle": 2, "children": [3] },
+                { "op": "setChildren", "handle": 4, "children": [5, 6] },
+                { "op": "setChildren", "handle": 1, "children": [2, 4] },
+                { "op": "setRoot", "handle": 1 }
+              ]
+            }
+            """.trimIndent(),
+        )
+        composeRule.setContent { MaterialTheme { TepComposeHost(store = store, bridge = bridge) } }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("both").performTouchInput { click(Offset(width / 2f, height / 2f - 60f)) }
+        composeRule.waitForIdle()
+        assertEquals("the tap goes to what is behind the spacer", listOf(2L), bridge.clickPlaces.map { it.first })
+    }
+
+    @Test
     fun viewThatFitsReportsTheOfferedWidthAlsoInsideIntrinsicSizes() {
         val store = TepStore()
         val bridge = RecordingBridge()

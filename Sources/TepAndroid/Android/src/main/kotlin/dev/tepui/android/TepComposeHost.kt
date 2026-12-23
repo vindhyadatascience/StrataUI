@@ -590,7 +590,10 @@ internal fun TepRenderNode(
         }
     }
     // Either of these alone would keep touches from what is behind.
-    if (node.allowsHitTesting) baseModifier = baseModifier.hoverable(hoverSource)
+    // Nor does the empty room of a stack, unless it has a background.
+    val isEmptyRoom = node.kind in setOf("vStack", "hStack", "zStack", "group", "spacer", "grid", "gridRow") &&
+        node.gestureKind != "hover" && node.backgroundColor == null
+    if (node.allowsHitTesting && !isEmptyRoom) baseModifier = baseModifier.hoverable(hoverSource)
     if (!node.isDisabled && node.allowsHitTesting) {
         val hoverCursor = tepPointerIcon(node.pointerStyle) ?: when (node.kind) {
             "button", "link", "toggle", "picker", "menu", "navigationLink", "disclosureGroup", "datePicker" -> PointerIcon.Hand
