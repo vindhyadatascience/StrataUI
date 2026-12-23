@@ -236,6 +236,12 @@ private val LocalTepInList = compositionLocalOf { false }
 private val LocalTepList = compositionLocalOf { 0L }
 /** The color of the cards of a list. */
 private val LocalTepListColor = compositionLocalOf<Color?> { null }
+private val LocalTepAlternatesRows = compositionLocalOf { false }
+
+/** Behind every other row of a list or table that asks for it. */
+@Composable
+private fun alternateRowColor(index: Int): Color =
+    if (index % 2 == 1) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f) else Color.Transparent
 private val LocalTepInInsetList = compositionLocalOf { false }
 private val LocalTepInVerticalScroll = compositionLocalOf { false }
 private val LocalTepInModal = compositionLocalOf { false }
@@ -551,7 +557,7 @@ private fun TepRenderNode(
     if (node.tracksFocus && !node.isDisabled && node.kind in setOf("text", "label", "image", "vStack", "hStack", "zStack", "shape", "color", "group")) {
         baseModifier = baseModifier.tepFocus(handle, node.isFocused, bridge)
     }
-    baseModifier = baseModifier.tepScrollTarget(node, store)
+    baseModifier = baseModifier.tepAccessibilityFocus(handle, node, bridge).tepScrollTarget(node, store)
     // Priorities are among siblings.
     if (node.children.any { store.nodes[it]?.accessibilitySortPriority != null }) {
         baseModifier = baseModifier.semantics { isTraversalGroup = true }
@@ -2132,9 +2138,11 @@ private fun TepRenderNode(
                     LocalTepList provides handle,
                     LocalTepInInsetList provides isInsetCard,
                     LocalTepListColor provides listColor,
+                    LocalTepAlternatesRows provides node.alternatesRows,
                     LocalTepInVerticalScroll provides true,
                 ) {
-                Box(modifier = listMod.fillMaxWidth()) {
+                val border = if (node.listStyle == "bordered") Modifier.border(1.dp, colorScheme.outlineVariant) else Modifier
+                Box(modifier = listMod.fillMaxWidth().then(border)) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxWidth().unboundedHeightToWindow().onSizeChanged { viewport.value = it },
@@ -2150,7 +2158,7 @@ private fun TepRenderNode(
                                 // Sections have cards of their own, so rows beside them do too.
                                 val cardColor = if (isInsetCard && hasSections) listColor else Color.Transparent
                                 Column(modifier = Modifier.clip(if (isInsetCard && hasSections) MaterialTheme.shapes.medium else RectangleShape).background(cardColor)) {
-                                    TepListRow(child, next, isInsetCard, store, bridge)
+                                    TepListRow(child, next, rowIdx, isInsetCard, store, bridge)
                                 }
                             }
                         }
@@ -2214,7 +2222,7 @@ private fun TepRenderNode(
                     ) {
                         Column {
                             rows.forEachIndexedKeyed { index, child ->
-                                TepListRow(child, rows.getOrNull(index + 1), isInsetCard, store, bridge)
+                                TepListRow(child, rows.getOrNull(index + 1), index, isInsetCard, store, bridge)
                             }
                         }
                     }
@@ -3526,6 +3534,7 @@ private fun TepTableNode(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (node.isBordered) Modifier.border(1.dp, colorScheme.outlineVariant) else Modifier)
             .focusRequester(tableFocusRequester)
             .focusable()
             .onPreviewKeyEvent { keyEvent ->
@@ -3650,6 +3659,8 @@ private fun TepTableNode(
                 val isFocusedRow = focusedRowIndex == globalRowIdx
                 val bg = if (rowNode.isSelected) {
                     MaterialTheme.colorScheme.secondaryContainer
+                } else if (node.alternatesRows) {
+                    alternateRowColor(globalRowIdx)
                 } else {
                     Color.Transparent
                 }
@@ -6095,7 +6106,7 @@ private fun TepSectionRow(handle: Long, store: TepStore, bridge: TepEventBridge)
 
 /** A row of a List or of a Section in one, with the line between it and `next`. */
 @Composable
-private fun TepListRow(child: Long, next: Long?, isInsetCard: Boolean, store: TepStore, bridge: TepEventBridge) {
+private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolean, store: TepStore, bridge: TepEventBridge) {
     val childNode = store.nodes[child]
     val badge = childNode?.badgeText?.takeIf { it.isNotEmpty() }
     val rowIndex = childNode?.listRowIndex
@@ -6104,7 +6115,8 @@ private fun TepListRow(child: Long, next: Long?, isInsetCard: Boolean, store: Te
     val rowColor = if (isSelectedRow) {
         MaterialTheme.colorScheme.secondaryContainer
     } else {
-        childNode?.listRowBackground?.resolve(MaterialTheme.colorScheme) ?: Color.Transparent
+        childNode?.listRowBackground?.resolve(MaterialTheme.colorScheme)
+            ?: if (LocalTepAlternatesRows.current) alternateRowColor(place) else Color.Transparent
     }
     val selects = if (rowIndex == null) {
         Modifier

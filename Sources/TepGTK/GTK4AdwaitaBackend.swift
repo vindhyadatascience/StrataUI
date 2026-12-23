@@ -881,7 +881,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
     .tepui-group-box { padding: 12px; }
     .tepui-focusable:focus:focus-visible { outline: 2px solid alpha(@accent_color, 0.5); outline-offset: 1px; border-radius: 6px; }
     .tepui-tab-badge { border-radius: 9999px; padding: 1px 7px; background-color: alpha(@window_fg_color, 0.14); }
+    .tepui-alternating row.tepui-list-row:nth-child(even):not(:selected) { background-color: alpha(@window_fg_color, 0.05); }
     .tepui-table-row { padding: 6px 12px; border-radius: 6px; }
+    .tepui-table-row.tepui-alternate { background-color: alpha(@window_fg_color, 0.05); }
+    .tepui-bordered { border: 1px solid alpha(@window_fg_color, 0.15); border-radius: 6px; }
     .tepui-table-row.accent { background-color: alpha(@accent_bg_color, 0.14); }
     .tepui-text-editor { border-radius: 8px; }
     button.tepui-size-mini { padding: 0 6px; min-height: 20px; font-size: 85%; }
@@ -4505,6 +4508,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         hasNewRows: Bool = true
     ) {
         let props = descriptor.properties
+        setCSSClass("tepui-bordered", props.isBordered == true, on: parentPtr)
         let specs = GTK4StyleRenderer.tableColumnLayout(for: props)
         let minWidths = props.tableColumnMinWidths ?? []
         let rawCtx = callbackContexts[parent].map { Unmanaged.passUnretained($0).toOpaque() }
@@ -4682,6 +4686,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
     }
 
+    private func setCSSClass(_ name: String, _ isSet: Bool, on widget: UnsafeMutablePointer<GtkWidget>) {
+        if isSet { tepui_widget_add_css_class(widget, name) } else { tepui_widget_remove_css_class(widget, name) }
+    }
+
     /// The part of a table that scrolls: the rows that are built, between two spacers for the others.
     private struct TableBody {
         var scroller: UnsafeMutablePointer<GtkWidget>
@@ -4727,6 +4735,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             body.range = start..<(start + built.count)
             // The keyboard moved it: the last request no longer stands.
             if body.requested?.lowerBound != start { body.requested = nil }
+        }
+        for (index, row) in built.enumerated() {
+            setCSSClass("tepui-alternate", properties.alternatesRows == true && !(start + index).isMultiple(of: 2), on: row)
         }
         body.built = built
         body.heights?.total = total
@@ -6417,6 +6428,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         case .list:
             tepui_scrolled_window_hold(ptr, -1, props.scrollAnchor.map { Double($0.y) } ?? -1)
             let listPtr = tepui_list_box_unwrap(ptr) ?? ptr
+            setCSSClass("tepui-alternating", props.alternatesRows == true, on: ptr)
             let styleName = props.listStyleName
             if styleName == "sidebar" {
                 tepui_widget_remove_css_class(listPtr, "boxed-list")

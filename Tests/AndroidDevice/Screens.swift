@@ -20,6 +20,7 @@ struct Screens: View {
         case "several": SeveralScreen()
         case "search": SearchScreen()
         case "files": FilesScreen()
+        case "rows": RowsScreen()
         case "covers": CoversScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
@@ -172,6 +173,22 @@ private struct SeveralScreen: View {
             Text(verbatim: "second view")
             Button("Open sheet") { showsSheet = true }
         }
+    }
+}
+
+private struct RowsScreen: View {
+    struct Item: Identifiable { let id: Int }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Table((0..<4).map(Item.init)) {
+                TableColumn("Cell") { item in Text(verbatim: "cell \(item.id)") }
+            }
+            .tableStyle(.bordered)
+            .frame(height: 260)
+            List(0..<4, id: \.self) { Text(verbatim: "line \($0)") }
+        }
+        .alternatingRowBackgrounds()
     }
 }
 

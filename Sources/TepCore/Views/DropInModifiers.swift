@@ -38,6 +38,20 @@ public struct ListStyleDescriptor: Equatable, Hashable, Sendable {
     public static let insetGrouped = ListStyleDescriptor(name: "insetGrouped")
     public static let grouped = ListStyleDescriptor(name: "grouped")
     public static let sidebar = ListStyleDescriptor(name: "sidebar")
+    public static let bordered = ListStyleDescriptor(name: "bordered")
+    public static func inset(alternatesRowBackgrounds: Bool) -> ListStyleDescriptor {
+        ListStyleDescriptor(name: "inset", alternatesRows: alternatesRowBackgrounds)
+    }
+    public static func bordered(alternatesRowBackgrounds: Bool) -> ListStyleDescriptor {
+        ListStyleDescriptor(name: "bordered", alternatesRows: alternatesRowBackgrounds)
+    }
+
+    var alternatesRows: Bool?
+
+    init(name: String, alternatesRows: Bool? = nil) {
+        self.name = name
+        self.alternatesRows = alternatesRows
+    }
 }
 
 /// Legacy SwiftUI `ListStyle` constructor helpers (`.listStyle(PlainListStyle())`, etc.).
@@ -47,6 +61,7 @@ nonisolated public func InsetListStyle() -> ListStyleDescriptor { .inset }
 nonisolated public func InsetGroupedListStyle() -> ListStyleDescriptor { .insetGrouped }
 nonisolated public func GroupedListStyle() -> ListStyleDescriptor { .grouped }
 nonisolated public func SidebarListStyle() -> ListStyleDescriptor { .sidebar }
+nonisolated public func BorderedListStyle() -> ListStyleDescriptor { .bordered }
 
 // MARK: - TabViewStyle (SwiftUI Drop-In + Adaptive Presentation)
 
@@ -324,7 +339,10 @@ public extension View {
     }
 
     func listStyle(_ style: ListStyleDescriptor) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.listStyleName = style.name }
+        ModifierView(content: self) {
+            $0.listStyleName = style.name
+            if let alternatesRows = style.alternatesRows { $0.alternatesRows = alternatesRows }
+        }
     }
 
     func tabViewStyle<S: TabViewStyle>(_ style: S) -> ModifierView<Self> {

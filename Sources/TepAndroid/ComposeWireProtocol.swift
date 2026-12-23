@@ -124,6 +124,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let hidesBackButton: Bool?
     public let hidesColumnHeaders: Bool?
     public let listSectionSpacing: Double?
+    public let alternatesRows: Bool?
+    public let isBordered: Bool?
     public let hasLargeTitle: Bool?
     public let sensoryFeedback: String?
     public let minimumScaleFactor: Double?
@@ -349,6 +351,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.hidesBackButton = p.hidesBackButton
         self.hidesColumnHeaders = p.hidesColumnHeaders
         self.listSectionSpacing = p.listSectionSpacing
+        self.alternatesRows = p.alternatesRows
+        self.isBordered = p.isBordered
         self.hasLargeTitle = p.hasLargeTitle
         self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
         self.sectionHasHeaderView = p.sectionHasHeaderView
@@ -500,7 +504,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
             [("header", .isHeader), ("button", .isButton), ("image", .isImage), ("selected", .isSelected)]
                 .filter { (_, trait: AccessibilityTraits) in traits.contains(trait) }.map(\.0)
         }
-        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named ? "named:\($0.name)" : $0.kind.rawValue }
+        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named || $0.kind == .focus ? "\($0.kind.rawValue):\($0.name)" : $0.kind.rawValue }
         self.accessibilityChildren = p.accessibilityChildren?.rawValue
         self.allowsHitTesting = p.allowsHitTesting
         self.isClipped = p.isClipped

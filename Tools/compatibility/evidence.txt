@@ -327,6 +327,9 @@ shared works OutlineGroup, MultiDatePicker, RenameButton
 android works device: an outline starts closed
 android works device: an outline opens
 [Table]
+gtk works test: Every other row of a list and of a table has a tint
+android works device: every other row of a table has a tint
+gap winui .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9)
 shared works window:<start> moves the materialized rows
 gtk works table.keyboard
 winui works table: table.keyboard: End should scroll
@@ -753,7 +756,10 @@ android shown test: drawingAndEffectsConformanceLiveRendering
 shared works Outer modifiers win over inner ones about traits
 gap gtk .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15)
 gap winui .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15)
-gap all .accessibilityFocused, .accessibilityRotor and .accessibilityRepresentation have no effect (strata-akh.15)
+gap all .accessibilityRotor has no effect: TalkBack, Narrator and Orca have nothing like it
+gap gtk .accessibilityFocused has no effect: GTK can't move the screen reader's focus
+gap winui .accessibilityFocused has no effect (strata-akh.15)
+android works test: theScreenReadersFocusMovesAndIsReported
 shared works Traits add up; an ignored element keeps its text
 gtk works a11y.value
 winui works a11y: a11y.hidden: the hidden star image

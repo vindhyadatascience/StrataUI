@@ -146,11 +146,14 @@ class Picture:
         latest[:] = latest or nodes()
         self.places = {node.get("content-desc"): bounds(node) for node in latest}
 
-    def at(self, name, across, down):
+    def color(self, name, across, down):
         left, top, right, bottom = self.places.get(name, [0, 0, 0, 0])
         x, y = int(left + (right - left) * across), int(top + (bottom - top) * down)
         start = (y * self.width + x) * 4
-        red, green, blue = self.data[start:start + 3]
+        return tuple(self.data[start:start + 3])
+
+    def at(self, name, across, down):
+        red, green, blue = self.color(name, across, down)
         for color, matches in {
             "red": red > 200 and green < 60 and blue < 60, "blue": red < 60 and green < 60 and blue > 200,
             "cyan": red < 60 and green > 200 and blue > 200, "white": min(red, green, blue) > 245, "gray": max(red, green, blue) - min(red, green, blue) < 12,
@@ -571,6 +574,13 @@ def screens():
     tap("try pear")
     expect("a suggestion completes the search", r"query \[pear\]")
     check("and the suggestions go away", find("try apple", seconds=1) is None)
+
+    show("rows", "line 3")
+    picture = Picture({node.get("text"): bounds(node) for node in nodes()})
+    # Beside the texts.
+    cells, lines = ([picture.color(f"{what} {row}", 1.2, 0.5) for row in range(4)] for what in ("cell", "line"))
+    check("every other row of a table has a tint", cells[0] == cells[2] != cells[1] == cells[3], cells)
+    check("every other row of a list has a tint", lines[0] == lines[2] != lines[1] == lines[3], lines)
 
     show("files", "folder none")
     if int(shell("getprop ro.build.version.sdk")) >= 30:  # The dialog says other things before.

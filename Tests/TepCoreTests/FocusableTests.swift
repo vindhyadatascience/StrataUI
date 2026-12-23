@@ -3,6 +3,40 @@ import Testing
 
 @Suite("focusable") @MainActor
 struct FocusableTests {
+    @Test("The screen reader's focus follows its state, and the state follows it")
+    func screenReaderFocus() throws {
+        enum Field { case name, mail }
+        struct Root: View {
+            @AccessibilityFocusState var field: Field?
+            var body: some View {
+                Button("Check") { field = .mail }
+                Text(verbatim: "at \(field.map { "\($0)" } ?? "none")")
+                Text(verbatim: "Name").accessibilityFocused($field, equals: .name)
+                Text(verbatim: "Mail").accessibilityFocused($field, equals: .mail)
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Root())
+        func wanted() -> [String] {
+            backend.findWidgets { $0.descriptor.properties.accessibilityActions != nil }
+                .sorted { $0.handle.rawValue < $1.handle.rawValue }.compactMap { $0.descriptor.properties.accessibilityActions?.first?.name }
+        }
+        func isShown(_ text: String) -> Bool { !backend.findWidgets { $0.descriptor.properties.text == text }.isEmpty }
+        let name = try #require(backend.findWidgets { $0.descriptor.properties.text == "Name" }.first?.handle)
+        #expect(wanted() == ["false", "false"])
+        backend.tap(try #require(backend.findFirst(kind: .button)?.handle))
+        reconciler.flushIfNeeded()
+        #expect(wanted() == ["false", "true"] && isShown("at mail"))
+        // The person moves it.
+        backend.performAccessibilityAction(name, at: 0, increments: true)
+        reconciler.flushIfNeeded()
+        #expect(wanted() == ["true", "false"] && isShown("at name"))
+        backend.performAccessibilityAction(name, at: 0, increments: false)
+        reconciler.flushIfNeeded()
+        #expect(wanted() == ["false", "false"] && isShown("at none"))
+    }
+
     @Observable @MainActor
     fileprivate final class Model { var version = 0 }
 

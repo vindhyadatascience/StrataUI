@@ -4767,6 +4767,40 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Every other row of a list and of a table has a tint")
+    func alternatingRows() throws {
+        struct Item: Identifiable { let id: Int }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        for behavior in [AlternatingRowBackgroundBehavior.enabled, .disabled, .enabled] {
+            reconciler.update(VStack {
+                Table((0..<4).map(Item.init)) { TableColumn("A") { (item: Item) in Text(verbatim: "a\(item.id)") } }
+                List { ForEach(0..<4, id: \.self) { Text(verbatim: "row \($0)") } }
+            }.alternatingRowBackgrounds(behavior))
+            reconciler.flushIfNeeded()
+            let rows = backend.liveWidgets.filter { $0.value.kind == .tableRow }.keys.sorted { $0.rawValue < $1.rawValue }
+            let tinted = try rows.map { try tepui_widget_has_css_class_named(#require(backend.nativePointers[$0]), "tepui-alternate") != 0 }
+            #expect(tinted == (behavior == .enabled ? [false, true, false, true] : [false, false, false, false]))
+            let list = try #require(backend.liveWidgets.first { $0.value.kind == .list }?.key)
+            #expect(try (tepui_widget_has_css_class_named(#require(backend.nativePointers[list]), "tepui-alternating") != 0) == (behavior == .enabled))
+        }
+
+        /// The colors beside the texts, from top to bottom, without repetitions.
+        func stripes(_ view: some View) throws -> Set<[UInt8]> {
+            let image = try #require(ImageRenderer(content: view.frame(width: 200, height: 200)).cgImage)
+            return Set((20..<150).map { y in
+                let start = (y * image.width + 150) * 4
+                return Array(image.rgbaData[start..<(start + 4)])
+            })
+        }
+        let list = List { ForEach(0..<4, id: \.self) { Text(verbatim: "row \($0)") } }.listStyle(.plain)
+        #expect(try stripes(list.alternatingRowBackgrounds()).count > stripes(list).count)
+        let table = Table((0..<4).map(Item.init)) { TableColumn("A") { (item: Item) in Text(verbatim: "a\(item.id)") } }
+        #expect(try stripes(table.alternatingRowBackgrounds()).count > stripes(table).count)
+    }
+
     @Test("Suggestions show while the search field has the focus, and not its content")
     func searchSuggestionsFollowTheField() async throws {
         struct Root: View {

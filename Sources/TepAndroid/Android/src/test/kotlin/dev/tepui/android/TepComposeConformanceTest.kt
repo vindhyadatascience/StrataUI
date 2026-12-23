@@ -2074,6 +2074,46 @@ class TepComposeConformanceTest {
         assertEquals(listOf(0 to false, 1 to false, 2 to true, 2 to false, 3 to false), bridge.accessibilityActions)
     }
 
+    @Test
+    fun theScreenReadersFocusMovesAndIsReported() {
+        val activity = (composeRule as androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>).activity
+        val manager = activity.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
+        fun turnOn(isOn: Boolean) = org.robolectric.Shadows.shadowOf(manager).run {
+            // Compose wants a service that speaks, too.
+            setEnabledAccessibilityServiceList(if (isOn) listOf(android.accessibilityservice.AccessibilityServiceInfo()) else emptyList())
+            setTouchExplorationEnabled(isOn)
+            setEnabled(isOn)
+        }
+        fun text(handle: Int, focus: Boolean) =
+            """{ "op": "%s", "handle": $handle, "widget": { "kind": "text", "text": "text $handle", "accessibilityActions": ["focus:$focus"] } }"""
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack" } }""",
+            text(2, false).format("create"), text(3, false).format("create"),
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun update(handle: Int, focus: Boolean) = composeRule.runOnIdle {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${text(handle, focus).format("update")} ] }""")
+        }
+        // Nobody has the focus without a screen reader.
+        update(2, true)
+        composeRule.waitUntil(5000) { composeRule.waitForIdle(); bridge.accessibilityActions.isNotEmpty() }
+        assertEquals(listOf(0 to false), bridge.accessibilityActions)
+        update(2, false)
+        turnOn(true)
+        try {
+            update(2, true)
+            composeRule.waitUntil(5000) { composeRule.waitForIdle(); bridge.accessibilityActions.size == 2 }
+            update(3, true)
+            composeRule.waitUntil(5000) { composeRule.waitForIdle(); bridge.accessibilityActions.size == 4 }
+            // The other lost it.
+            assertEquals(0 to true, bridge.accessibilityActions[1])
+            assertEquals(setOf(0 to false, 0 to true), bridge.accessibilityActions.drop(2).toSet())
+        } finally {
+            turnOn(false)
+        }
+    }
+
     private fun rows(first: Long, count: Int) = (first until first + count).map {
         """{ "op": "create", "handle": $it, "widget": { "kind": "text", "text": "row $it", "height": 40.0 } }"""
     }

@@ -34,6 +34,7 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `@FocusedValue` | all | a value is there even when its view has no focus (strata-y3n) |
 | `@FocusedBinding` | all | a value is there even when its view has no focus (strata-y3n) |
 | `ScrollView` | all | .defaultScrollAnchor doesn't move content that is shorter than the view (strata-7vc) |
+| `Table` | Windows | .tableStyle and .alternatingRowBackgrounds change nothing (strata-roi.9) |
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
 | `Menu` | Windows | .buttonStyle(.borderedProminent) changes nothing for menus |
 | `.fileImporter / .fileExporter` | Windows | always fails, for lack of file dialogs (strata-33m) |
@@ -52,7 +53,9 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `.clipShape / .cornerRadius` | Windows | Circle() clips to a pill unless the view is square (strata-4tg) |
 | `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
 | `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilityElement(children: .combine) and .accessibilitySortPriority have no effect (strata-akh.15) |
-| `.accessibilityLabel / Hint / Value / Hidden` | all | .accessibilityFocused, .accessibilityRotor and .accessibilityRepresentation have no effect (strata-akh.15) |
+| `.accessibilityLabel / Hint / Value / Hidden` | all | .accessibilityRotor has no effect: TalkBack, Narrator and Orca have nothing like it |
+| `.accessibilityLabel / Hint / Value / Hidden` | Linux | .accessibilityFocused has no effect: GTK can't move the screen reader's focus |
+| `.accessibilityLabel / Hint / Value / Hidden` | Windows | .accessibilityFocused has no effect (strata-akh.15) |
 
 Modifiers that TepUI accepts but ignores say so once in the console of a debug build.
 
@@ -166,7 +169,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `GroupBox` | untested | 🟡 shown | ✅ works | 🟡 shown |
 | `DisclosureGroup` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `OutlineGroup` | ✅ works | untested | untested | ✅ works |
-| `Table` | ✅ works | ✅ works | ✅ works | ✅ works |
+| `Table` | ✅ works | ✅ works | ✅ works (gap) | ✅ works |
 | `ContentUnavailableView` | untested | ✅ works | ✅ works | 🟡 shown |
 | `HSplitView / VSplitView` | untested | 🟡 shown | 🟡 shown | 🟡 shown |
 | `EditButton / .onDelete / .onMove` | untested | ✅ works | untested | ✅ works |

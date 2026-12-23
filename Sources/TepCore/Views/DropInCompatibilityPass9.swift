@@ -1024,19 +1024,22 @@ public extension View {
         return self
     }
 
-    func accessibilityFocused(_ condition: AccessibilityFocusState<Bool>.Binding) -> Self {
-        _ = condition
-        _hasNoEffectYet()
-        return self
+    /// Without a screen reader the state goes back to false.
+    func accessibilityFocused(_ condition: AccessibilityFocusState<Bool>.Binding) -> ModifierView<Self> {
+        _accessibilityAction(.focus, name: "\(condition.wrappedValue)") { condition.wrappedValue = $0 }
     }
 
     func accessibilityFocused<Value: Hashable>(
         _ binding: AccessibilityFocusState<Value>.Binding,
         equals value: Value
-    ) -> Self {
-        _ = (binding, value)
-        _hasNoEffectYet()
-        return self
+    ) -> ModifierView<Self> {
+        _accessibilityAction(.focus, name: "\(binding.wrappedValue == value)") { isFocused in
+            if isFocused {
+                binding.wrappedValue = value
+            } else if binding.wrappedValue == value, let none = (Value.self as? any ExpressibleByNilLiteral.Type)?.init(nilLiteral: ()) as? Value {
+                binding.wrappedValue = none
+            }
+        }
     }
 
     @_disfavoredOverload

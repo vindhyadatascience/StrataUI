@@ -653,6 +653,11 @@ public final class Reconciler {
         if descriptor.kind == .list || descriptor.kind == .form, let spacing = node.environment.listSectionSpacing {
             descriptor.properties.listSectionSpacing = spacing
         }
+        if descriptor.kind == .list || descriptor.kind == .table {
+            let style = node.environment.rowStyle
+            if let alternates = style.alternates { descriptor.properties.alternatesRows = alternates }
+            if descriptor.kind == .table, style.isBordered { descriptor.properties.isBordered = true }
+        }
         if let style = node.environment.backgroundStyleColor {
             // `.background` as a style means the one that was set.
             func styled(_ color: ColorValue?) -> ColorValue? {
@@ -993,6 +998,7 @@ public struct ModifierContext {
         public var textFieldStyleName: String?
         public var pickerStyleName: String?
         public var listStyleName: String?
+        var alternatesRows: Bool?
         public var tabViewStyleName: String?
         public var searchText: String?
         public var searchPrompt: String?
@@ -1128,6 +1134,7 @@ public struct ModifierContext {
             if let textFieldStyleName { properties.textFieldStyleName = textFieldStyleName }
             if let pickerStyleName { properties.pickerStyleName = pickerStyleName }
             if let listStyleName { properties.listStyleName = listStyleName }
+            if let alternatesRows { properties.alternatesRows = alternatesRows }
             if let tabViewStyleName { properties.tabViewStyleName = tabViewStyleName }
             if let searchText { properties.searchText = searchText }
             if let searchPrompt { properties.searchPrompt = searchPrompt }

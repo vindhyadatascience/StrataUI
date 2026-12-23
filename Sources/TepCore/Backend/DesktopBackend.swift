@@ -297,6 +297,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var hidesColumnHeaders: Bool?
         /// Between the sections of a list or form.
         public var listSectionSpacing: Double?
+        /// Of a list or table: every other row has a tint.
+        public var alternatesRows: Bool?
+        /// Of a table.
+        public var isBordered: Bool?
         public var hasLargeTitle: Bool?
         public var sensoryFeedback: SensoryFeedbackRequest?
         /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).
@@ -668,7 +672,12 @@ public enum DefaultMetricEstimator {
 /// `.accessibilityAction` or `.accessibilityAdjustableAction`. Equal if the host shows it the same
 /// way: the reconciler gives the host the newest handler at every update.
 public struct AccessibilityActionEntry: Hashable, @unchecked Sendable {
-    public enum Kind: String, Hashable, Sendable { case `default`, escape, magicTap, named, adjustable }
+    public enum Kind: String, Hashable, Sendable { 
+        case `default`, escape, magicTap, named, adjustable
+        /// `.accessibilityFocused`: whether the view should have the screen reader's focus is in
+        /// `name`, "true" or "false". The flag that comes back says whether it has it.
+        case focus
+    }
 
     public let kind: Kind
     public let name: String
