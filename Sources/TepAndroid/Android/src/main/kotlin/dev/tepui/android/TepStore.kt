@@ -241,6 +241,7 @@ data class TepWidgetNode(
     /** Four rows of five: what the colors of the view and all in it become. */
     val colorMatrix: List<Float>? = null,
     val imageScale: Float = 1f,
+    val blendMode: String? = null,
     val scrollSnap: String? = null,
     val isScrollTargetLayout: Boolean = false,
     val navigationSubtitle: String? = null,
@@ -687,6 +688,7 @@ class TepStore {
             clipPathJson = obj.optJSONArray("clipPath")?.toString(),
             colorMatrix = obj.optJSONArray("colorMatrix")?.let { list -> List(list.length()) { list.optDouble(it).toFloat() } },
             imageScale = obj.optDouble("imageScale", 1.0).toFloat(),
+            blendMode = obj.optStringOrNull("blendMode"),
             scrollSnap = obj.optStringOrNull("scrollSnap"),
             isScrollTargetLayout = obj.optBoolean("isScrollTargetLayout", false),
             navigationSubtitle = obj.optStringOrNull("navigationSubtitle"),

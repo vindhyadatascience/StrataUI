@@ -544,7 +544,7 @@ private fun TepRenderNode(
     if (node.ignoresSafeArea && !node.fixedSizeHorizontal && node.kind !in setOf("text", "label", "button", "image")) {
         baseModifier = Modifier.tepIgnoreSafeArea().then(baseModifier)
     }
-    baseModifier = Modifier.tepCollapses(node.collapses).tepColorMatrix(node.colorMatrix).then(baseModifier)
+    baseModifier = Modifier.tepCollapses(node.collapses).tepDrawnWith(tepBlendMode(node.blendMode)).tepColorMatrix(node.colorMatrix).then(baseModifier)
     node.matchedGeometryID?.takeIf { it.isNotEmpty() }?.let { id ->
         baseModifier = Modifier.tepMatchedGeometry(id, handle, batchAnimation, store).then(baseModifier)
     }
@@ -4208,8 +4208,36 @@ private fun Modifier.tepShadow(shape: Shape, color: Color, radius: Dp, offset: D
 }
 
 /** Leaves of what was drawn before only what is under the opaque parts of this. */
-private fun Modifier.tepCutsWhatIsBelow(): Modifier {
-    val paint = Paint().apply { blendMode = BlendMode.DstIn }
+private fun Modifier.tepCutsWhatIsBelow(): Modifier = tepDrawnWith(BlendMode.DstIn)
+
+private fun tepBlendMode(name: String?): BlendMode? = when (name) {
+    "multiply" -> BlendMode.Multiply
+    "screen" -> BlendMode.Screen
+    "overlay" -> BlendMode.Overlay
+    "darken" -> BlendMode.Darken
+    "lighten" -> BlendMode.Lighten
+    "colorDodge" -> BlendMode.ColorDodge
+    "colorBurn" -> BlendMode.ColorBurn
+    "softLight" -> BlendMode.Softlight
+    "hardLight" -> BlendMode.Hardlight
+    "difference" -> BlendMode.Difference
+    "exclusion" -> BlendMode.Exclusion
+    "hue" -> BlendMode.Hue
+    "saturation" -> BlendMode.Saturation
+    "color" -> BlendMode.Color
+    "luminosity" -> BlendMode.Luminosity
+    "sourceAtop" -> BlendMode.SrcAtop
+    "destinationOver" -> BlendMode.DstOver
+    "destinationOut" -> BlendMode.DstOut
+    "plusLighter" -> BlendMode.Plus
+    "plusDarker" -> BlendMode.Darken // Skia has none of its own.
+    else -> null
+}
+
+/** Mixes the view, as a whole, with what was drawn before it. */
+private fun Modifier.tepDrawnWith(mode: BlendMode?): Modifier {
+    if (mode == null) return this
+    val paint = Paint().apply { blendMode = mode }
     return drawWithContent {
         drawIntoCanvas { canvas ->
             canvas.saveLayer(Rect(Offset.Zero, size), paint)

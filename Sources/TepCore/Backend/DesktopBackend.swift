@@ -211,6 +211,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var animationName: String?
         /// How large a symbol is, compared to its usual size.
         public var imageScale: Double?
+        /// A `BlendMode`.
+        public var blendMode: String?
         public var navigationSubtitle: String?
         /// The color of the navigation bar above this view, and of the sheet it is in.
         public var barBackground: ColorValue?

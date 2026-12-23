@@ -514,6 +514,9 @@ private struct DrawingScreen: View {
             HStack {
                 red.mask(alignment: .leading) { Rectangle().frame(width: 30, height: 40) }.swatch("mask")
                 red.colorInvert().swatch("inverted")
+                ZStack { Color(red: 0, green: 1, blue: 1); Color(red: 1, green: 0, blue: 1).blendMode(.multiply) }.swatch("blended")
+            }
+            HStack {
                 red.grayscale(1).swatch("gray")
                 Text(verbatim: "XXXXXXXX").redacted(reason: .placeholder).swatch("redacted")
                 Color.white.frame(width: 60, height: 40).overlay(alignment: .leading) {

@@ -3257,10 +3257,12 @@ public enum ColorRenderingMode: String, Equatable, Hashable, Sendable {
 }
 
 public extension View {
-    nonisolated func blendMode(_ blendMode: BlendMode) -> Self {
-        _ = blendMode
+    /// Mixes the view's colors with what is behind it. On Android.
+    nonisolated func blendMode(_ blendMode: BlendMode) -> ModifierView<Self> {
+        #if !os(Android)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.blendMode = blendMode == .normal ? nil : blendMode.rawValue }
     }
 }
 

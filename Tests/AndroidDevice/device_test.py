@@ -546,6 +546,7 @@ def screens():
     picture.shows("clipShape cuts to an app's own shape", "cut", (0.5, 0.6, "red"), (0.1, 0.2, "white"), (0.9, 0.2, "white"))
     picture.shows("a mask cuts a view", "mask", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
     picture.shows("colorInvert turns red into cyan", "inverted", (0.5, 0.5, "cyan"))
+    picture.shows("blendMode multiplies colors", "blended", (0.5, 0.5, "blue"))
     picture.shows("grayscale takes the color", "gray", (0.5, 0.5, "gray"))
     picture.shows("a redacted text is a bar", "redacted", (0.5, 0.5, "gray"))
     picture.shows("a grid's columns are as wide as their widest cell", "grid", (0.75, 0.17, "red"), (0.5, 0.5, "white"))

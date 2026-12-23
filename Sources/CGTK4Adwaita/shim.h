@@ -1974,6 +1974,10 @@ static inline void tepui_window_close(GtkWidget *win) {
     }
 }
 
+static inline void tepui_window_set_resizable(GtkWidget *win, gboolean is_resizable) {
+    if (GTK_IS_WINDOW(win)) gtk_window_set_resizable(GTK_WINDOW(win), is_resizable);
+}
+
 static inline void tepui_window_set_default_size(GtkWidget *win, int width, int height) {
     if (win) {
         gtk_window_set_default_size(GTK_WINDOW(win), width, height);

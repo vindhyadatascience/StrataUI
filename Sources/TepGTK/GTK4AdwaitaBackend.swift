@@ -2574,6 +2574,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_scrolled_window_get_offset(tableBodies[handle]?.scroller ?? nativePointers[handle])
     }
 
+    /// Whether what the window shows can take any more room.
+    var contentStretches: Bool {
+        guard let root = currentRoot else { return true }
+        return expandsHorizontally(root) || expandsVertically(root)
+    }
+
     public func scrollLive(_ handle: WidgetHandle, to offset: Double) {
         tepui_scrolled_window_set_offset(tableBodies[handle]?.scroller ?? nativePointers[handle], offset)
     }

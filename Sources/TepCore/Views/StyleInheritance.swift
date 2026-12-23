@@ -236,6 +236,7 @@ extension ModifierContext.Values {
         move(\.opacity)
         move(\.rotationDegrees)
         move(\.rotationX)
+        move(\.blendMode)
         move(\.rotationY)
         move(\.scaleX)
         move(\.scaleY)

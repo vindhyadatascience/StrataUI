@@ -483,16 +483,18 @@ extension CommandGroup: Commands {
 }
 
 public extension Scene {
-    func defaultSize(width: CGFloat, height: CGFloat) -> Self {
-        _ = (width, height)
-        _hasNoEffectYet()
-        return self
+    func defaultSize(width: CGFloat, height: CGFloat) -> _EnvironmentScene<Self> {
+        _EnvironmentScene(content: self, size: CGSize(width: width, height: height)) { _ in }
     }
 
-    func defaultSize(_ size: CGSize) -> Self {
-        _ = size
+    func defaultSize(_ size: CGSize) -> _EnvironmentScene<Self> { defaultSize(width: size.width, height: size.height) }
+
+    /// `.contentSize` keeps people from resizing a window whose content has one size only. On Linux.
+    func windowResizability(_ resizability: WindowResizability) -> _EnvironmentScene<Self> {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return _EnvironmentScene(content: self) { $0.hostWindow?.setFitsContent(resizability == .contentSize) }
     }
 }
 
@@ -604,6 +606,8 @@ public final class TepHostWindow {
 
     private let setTitle: @MainActor (String) -> Void
     let present: @MainActor () -> Void
+    /// Whether the window has the size of its content, if that has only one. The host sets it.
+    public var setFitsContent: @MainActor (Bool) -> Void = { _ in }
     let documentCommands = TepDocumentCommandBridge()
     /// The file it shows.
     var documentURL: URL?
@@ -922,16 +926,18 @@ extension TupleScene: _SceneContentProvider {
     }
 }
 
-/// A scene whose windows all get the same environment values.
+/// A scene whose windows all get the same environment values, and the same size to start with.
 public struct _EnvironmentScene<Content: Scene>: Scene {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
     let content: Content
+    let size: CGSize?
     let transform: @MainActor (inout EnvironmentValues) -> Void
 
-    public init(content: Content, transform: @escaping @MainActor (inout EnvironmentValues) -> Void) {
+    public init(content: Content, size: CGSize? = nil, transform: @escaping @MainActor (inout EnvironmentValues) -> Void) {
         self.content = content
+        self.size = size
         self.transform = transform
     }
 
@@ -957,8 +963,9 @@ extension _EnvironmentScene: _SceneContentProvider, _SceneTitleProvider {
     func _collectScenes(into collected: inout _CollectedScenes) {
         func wrap(_ scene: _AuxiliarySceneRegistration) -> _AuxiliarySceneRegistration {
             _AuxiliarySceneRegistration(
-                id: scene.id, title: scene.title, kind: scene.kind, defaultWidth: scene.defaultWidth,
-                defaultHeight: scene.defaultHeight, makeView: { apply(to: scene.makeView()) }
+                id: scene.id, title: scene.title, kind: scene.kind,
+                defaultWidth: size.map { Double($0.width) } ?? scene.defaultWidth,
+                defaultHeight: size.map { Double($0.height) } ?? scene.defaultHeight, makeView: { apply(to: scene.makeView()) }
             )
         }
         var inner = _CollectedScenes()
@@ -968,8 +975,8 @@ extension _EnvironmentScene: _SceneContentProvider, _SceneTitleProvider {
             collected.primaryView = apply(to: view)
             collected.primaryCommandMenus = inner.primaryCommandMenus
             collected.primaryIsWindowGroup = inner.primaryIsWindowGroup
-            collected.primaryWidth = inner.primaryWidth
-            collected.primaryHeight = inner.primaryHeight
+            collected.primaryWidth = size.map { Double($0.width) } ?? inner.primaryWidth
+            collected.primaryHeight = size.map { Double($0.height) } ?? inner.primaryHeight
         }
         collected.auxiliaryByID.merge(inner.auxiliaryByID.mapValues(wrap)) { _, new in new }
         if let settings = inner.settingsScene { collected.settingsScene = wrap(settings) }

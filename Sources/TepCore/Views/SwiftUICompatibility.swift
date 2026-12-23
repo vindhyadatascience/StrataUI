@@ -1640,12 +1640,6 @@ public enum WindowResizability: String, Equatable, Hashable, Sendable {
 }
 
 public extension Scene {
-    func windowResizability(_ resizability: WindowResizability) -> Self {
-        _ = resizability
-        _hasNoEffectYet()
-        return self
-    }
-
     func handlesExternalEvents(matching conditions: Set<String>) -> Self {
         _ = conditions
         return self
