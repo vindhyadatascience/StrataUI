@@ -1,6 +1,9 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using TepWinUI.Host;
@@ -87,6 +90,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_layoutlabels_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_styledtext_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_form_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scrollto_session();
@@ -129,6 +134,7 @@ public static class Scenarios
         ["scrollto"] = new Scenario("scrollto", tepui_demo_create_winui_scrollto_session, CheckScrollToAsync),
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
+        ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
@@ -2106,6 +2112,57 @@ public static class Scenarios
         var wrapped = phrases.Where(t => t.ActualHeight > t.FontSize * 2).Select(t => $"'{t.Text}'").ToList();
         ctx.Expect(wrapped.Count == 0, $"containers.layout-labels: at its natural width no label wraps, but {wrapped.Count} did: {string.Join(", ", wrapped)}");
         ctx.Expect(cut.Count == 0, $"containers.layout-labels: no label should be cut short, but {string.Join(", ", cut)}");
+    }
+
+    /// <summary>TepStyledTextDemoView: the parts of a text have their own styles, and a link is the view's to open.</summary>
+    private static async Task CheckStyledTextAsync(HarnessContext ctx)
+    {
+        await Task.Delay(300);
+        await ctx.CaptureAsync("before");
+        static List<Run> Runs(TextBlock block) => block.Inlines
+            .SelectMany(i => i is Hyperlink link ? link.Inlines : (IEnumerable<Inline>)new[] { i }).OfType<Run>().ToList();
+        static string Joined(TextBlock block) => string.Concat(Runs(block).Select(r => r.Text));
+        TextBlock? Block(string start) => ctx.Find<TextBlock>(t => Joined(t).StartsWith(start) || t.Text.StartsWith(start));
+
+        var mixed = Block("Plain, ");
+        ctx.Expect(mixed is not null, "text.runs: the text with parts should be shown");
+        if (mixed is null) return;
+        Run? Part(string text) => Runs(mixed).FirstOrDefault(r => r.Text == text);
+        ctx.Expect(Part("bold")?.FontWeight.Weight == 700 && Part("Plain, ")?.FontWeight.Weight == mixed.FontWeight.Weight, "text.runs: only the bold part is bold");
+        ctx.Expect(Part("italic")?.FontStyle == Windows.UI.Text.FontStyle.Italic, "text.runs: the italic part");
+        ctx.Expect(Part("large")?.FontSize > mixed.FontSize, "text.runs: a part with its own size");
+        ctx.Expect(Part("struck")?.TextDecorations == Windows.UI.Text.TextDecorations.Strikethrough, "text.runs: the struck part");
+        ctx.Expect(Part("under")?.TextDecorations == Windows.UI.Text.TextDecorations.Underline, "text.runs: the underlined part");
+        ctx.Expect(Part("code")?.FontFamily.Source != mixed.FontFamily.Source, "text.runs: the monospaced part");
+        ctx.Expect(mixed.Text == Joined(mixed), $"text.runs: the whole text is read as one ('{mixed.Text}')");
+        var spoken = FrameworkElementAutomationPeer.CreatePeerForElement(mixed).GetName();
+        ctx.Expect(spoken == Joined(mixed), $"text.runs: a screen reader is given the whole text ('{spoken}')");
+        ctx.Expect(mixed.ActualHeight > mixed.FontSize * 2.5, $"text.runs: a text with parts wraps ({mixed.ActualHeight:F0} high)");
+
+        // text.link: the press goes to the view's openURL, not straight to the browser.
+        var linked = Block("Read ");
+        var link = linked?.Inlines.OfType<Hyperlink>().FirstOrDefault();
+        ctx.Expect(link is { NavigateUri: null }, "text.link: the link is a link the view opens");
+        if (linked is null || link is null) return;
+        ctx.Expect(Joined(linked) == "Read the guide first.", $"text.link: Markdown's marks aren't shown ('{Joined(linked)}')");
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(linked).GetChildren()?
+            .FirstOrDefault(p => p.GetPattern(PatternInterface.Invoke) is IInvokeProvider);
+        ctx.Expect(peer is not null, "text.link: assistive technology can reach the link");
+        (peer?.GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
+        await Task.Delay(300);
+        ctx.Expect(ctx.TextBlockWith("Opened https://example.com/guide") is not null, "text.link: a press should reach openURL");
+        ctx.Expect(linked.Inlines.Contains(link), "text.link: the link stays the same one when the view updates");
+
+        // The same words, in one style and back.
+        ctx.Expect(Runs(Block("Same words")!).Count == 2, "text.runs: two parts at first");
+        await ctx.InvokeButtonAsync("Switch");
+        await Task.Delay(200);
+        var same = Block("Same words")!;
+        ctx.Expect(same.Text == "Same words" && Runs(same).All(r => r.FontWeight.Weight == same.FontWeight.Weight), $"text.runs: the style goes when its part does ('{same.Text}')");
+        await ctx.InvokeButtonAsync("Switch");
+        await Task.Delay(200);
+        same = Block("Same words")!;
+        ctx.Expect(Runs(same).Count == 2 && Runs(same)[1].FontWeight.Weight == 700, "text.runs: and comes back with it");
     }
 
     private static async Task CheckChangesAsync(HarnessContext ctx)

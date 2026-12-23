@@ -2406,6 +2406,40 @@ public func tepui_demo_create_winui_layoutlabels_session() -> UInt64 {
     } ?? 0
 }
 
+/// Texts whose parts have their own styles, and a link (`text.runs`, `text.link`).
+public struct TepStyledTextDemoView: View {
+    @State private var opened = "nothing"
+    @State private var isPlain = false
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            (Text("Plain, ") + Text("bold").bold() + Text(", ") + Text("italic").italic() + Text(", ")
+                + Text("large").font(.title) + Text(", ") + Text("struck").strikethrough() + Text(", ")
+                + Text("under").underline() + Text(", ") + Text("code").monospaced() + Text(" and ")
+                + Text("red").foregroundColor(.red) + Text(" in one text, long enough to wrap."))
+                .frame(width: 260, alignment: .leading)
+            Text("Read [the guide](https://example.com/guide) **first**.")
+            Text("Opened \(opened)")
+            isPlain ? Text("Same words") : Text("Same ") + Text("words").bold()
+            Button("Switch") { isPlain.toggle() }
+        }
+        .padding(16)
+        .environment(\.openURL, OpenURLAction { url in
+            opened = url.absoluteString
+            return .handled
+        })
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_styledtext_session")
+public func tepui_demo_create_winui_styledtext_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepStyledTextDemoView() }
+    } ?? 0
+}
+
 /// A form taller than its window, with a field, a labelled row and a button in it.
 public struct TepFormDemoView: View {
     @State private var name = "Draft"

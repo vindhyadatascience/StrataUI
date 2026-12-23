@@ -1394,7 +1394,6 @@ public sealed partial class TepWinUIRenderer
             switch (element)
             {
                 case TextBlock tb:
-                    tb.Text = node.Text ?? string.Empty;
                     tb.IsTextSelectionEnabled = node.IsTextSelectable;
                     SetOptional(tb, TextBlock.FontSizeProperty, node.FontSize);
                     SetOptional(tb, TextBlock.FontFamilyProperty, node.FluentFontFamily is string fam ? new FontFamily(fam) : null);
@@ -1427,6 +1426,7 @@ public sealed partial class TepWinUIRenderer
                         _ => TextAlignment.Left,
                     });
                     SetOptional(tb, TextBlock.ForegroundProperty, BrushFrom(node.ForegroundHex));
+                    ApplyText(tb, node);
                     break;
 
                 case MenuBarItem menuBarItem:
