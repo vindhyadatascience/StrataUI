@@ -396,6 +396,13 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             }
             let existing = node.childrenByIdentity[childIdentity]
             let childNode: ViewNode
+            var modifiers = modifiers
+            var childEnv = childEnv
+            if let index = environment.listRowIndex?(AnyHashable(id)) {
+                modifiers.listRowIndex = index
+                modifiers.listRowIsSelected = environment.listIsSelected?(AnyHashable(id)) ?? false
+                childEnv.listRowIndex = nil // what is in the row isn't a row
+            }
             if isEditing && hasEditActions {
                 let rowIdx = idx
                 let editableRow = HStack(spacing: 8) {

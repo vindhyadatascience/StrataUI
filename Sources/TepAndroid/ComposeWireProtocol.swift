@@ -83,6 +83,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let scrollDismissesKeyboard: String?
     public let textContentType: String?
     public let listRowBackground: WireRGBA?
+    public let listRowIndex: Int?
+    public let listRowIsSelected: Bool?
     public let navigationBarHidden: Bool?
     public let hasLargeTitle: Bool?
     public let sensoryFeedback: String?
@@ -235,6 +237,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let blurRadius: Double?
     public let glassEffect: Bool?
     public let columnVisibility: String?
+    public let compactColumn: Int?
     public let sidebarWidth: Double?
     public let stackSizedBy: String?
     public let windowSceneID: String?
@@ -276,6 +279,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.scrollDismissesKeyboard = p.scrollDismissesKeyboard?.rawValue
         self.textContentType = p.textContentType
         self.listRowBackground = p.listRowBackground.map(WireRGBA.init)
+        self.listRowIndex = p.listRowIndex
+        self.listRowIsSelected = p.listRowIsSelected
         self.navigationBarHidden = p.navigationBarHidden
         self.hasLargeTitle = p.hasLargeTitle
         self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
@@ -447,6 +452,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.blurRadius = p.blurRadius
         self.glassEffect = p.glassEffect
         self.columnVisibility = p.columnVisibility
+        self.compactColumn = p.compactColumn
         self.sidebarWidth = p.sidebarWidth
         self.stackSizedBy = p.stackSizedBy
         self.windowSceneID = p.windowSceneID

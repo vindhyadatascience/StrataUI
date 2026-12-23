@@ -855,6 +855,8 @@ public struct ModifierContext {
     public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
     public var textContentType: String?
     public var listRowBackground: ColorValue?
+    var listRowIndex: Int?
+    var listRowIsSelected: Bool?
     public var navigationBarHidden: Bool?
     var hasLargeTitle: Bool?
     var menuStyleName: String?
@@ -979,6 +981,8 @@ public struct ModifierContext {
         if let scrollDismissesKeyboard { properties.scrollDismissesKeyboard = scrollDismissesKeyboard }
         if let textContentType { properties.textContentType = textContentType }
         if let listRowBackground { properties.listRowBackground = listRowBackground }
+        if let listRowIndex { properties.listRowIndex = listRowIndex }
+        if let listRowIsSelected { properties.listRowIsSelected = listRowIsSelected }
         if let navigationBarHidden { properties.navigationBarHidden = navigationBarHidden }
         if let hasLargeTitle { properties.hasLargeTitle = hasLargeTitle }
         if let sensoryFeedback { properties.sensoryFeedback = sensoryFeedback }

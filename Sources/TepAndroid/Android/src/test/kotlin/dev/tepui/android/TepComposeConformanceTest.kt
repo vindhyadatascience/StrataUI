@@ -21,6 +21,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.assert
@@ -2298,14 +2299,14 @@ class TepComposeConformanceTest {
 
     @Test
     @Config(sdk = [34], qualifiers = "w360dp-h800dp-mdpi")
-    fun backClosesTheSidebarBeforeAnythingElse() {
+    fun aPhoneShowsOneColumnOfASplitViewAtATime() {
         val store = TepStore()
         val bridge = RecordingBridge()
         store.applyMutationBatchJson(
             """{ "abiVersion": 1, "mutations": [
                 { "op": "create", "handle": 1, "widget": { "kind": "navigationSplitView" } },
-                { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Sidebar" } },
-                { "op": "create", "handle": 3, "widget": { "kind": "navigationStack", "navigationTitle": "Detail", "canGoBack": true } },
+                { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Sidebar", "navigationTitle": "Folders" } },
+                { "op": "create", "handle": 3, "widget": { "kind": "navigationStack", "canGoBack": true } },
                 { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Content" } },
                 { "op": "setChildren", "handle": 3, "children": [4] },
                 { "op": "setChildren", "handle": 1, "children": [2, 3] },
@@ -2320,15 +2321,53 @@ class TepComposeConformanceTest {
             composeRule.runOnUiThread { dispatcher!!.onBackPressed() }
             composeRule.waitForIdle()
         }
-        val closedAt = composeRule.onNodeWithText("Sidebar").getUnclippedBoundsInRoot().left.value
-        composeRule.onNodeWithContentDescription("Open sidebar").performClick()
-        composeRule.waitForIdle()
-        assertTrue(composeRule.onNodeWithText("Sidebar").getUnclippedBoundsInRoot().left.value >= 0f)
+        fun update(vararg mutations: String) {
+            composeRule.runOnUiThread {
+                store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ ${mutations.joinToString()} ] }""")
+            }
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("Folders").assertIsDisplayed()
+        composeRule.onNodeWithText("Sidebar").assertIsDisplayed()
+        composeRule.onNodeWithText("Content").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Back").assertDoesNotExist()
+
+        update("""{ "op": "update", "handle": 1, "widget": { "kind": "navigationSplitView", "compactColumn": 1 } }""")
+        composeRule.onNodeWithText("Content").assertIsDisplayed()
+        composeRule.onNodeWithText("Sidebar").assertDoesNotExist()
         back()
-        assertEquals(closedAt, composeRule.onNodeWithText("Sidebar").getUnclippedBoundsInRoot().left.value, 0.5f)
-        assertEquals("the page stays", emptyList<Long>(), bridge.clicks)
+        assertEquals("a page goes back first", listOf(3L), bridge.clicks)
+        update("""{ "op": "update", "handle": 3, "widget": { "kind": "navigationStack" } }""")
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        assertEquals("then the column, from the bar of its stack", listOf(3L, 1L), bridge.clicks)
         back()
-        assertEquals("then the page goes back", listOf(3L), bridge.clicks)
+        assertEquals(listOf(3L, 1L, 1L), bridge.clicks)
+    }
+
+    @Test
+    fun aTapSelectsARowOfAList() {
+        val store = TepStore()
+        val bridge = RecordingBridge()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+                { "op": "create", "handle": 1, "widget": { "kind": "list" } },
+                { "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Rose", "listRowIndex": 0 } },
+                { "op": "create", "handle": 3, "widget": { "kind": "hStack", "listRowIndex": 1, "listRowIsSelected": true } },
+                { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Fern" } },
+                { "op": "create", "handle": 5, "widget": { "kind": "text", "text": "Fixed" } },
+                { "op": "setChildren", "handle": 3, "children": [4] },
+                { "op": "setChildren", "handle": 1, "children": [2, 3, 5] },
+                { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = bridge) }
+        }
+        composeRule.onNodeWithText("Rose").performClick()
+        composeRule.onNodeWithText("Fern").performClick()
+        composeRule.onNodeWithText("Fixed").performClick()
+        assertEquals(listOf(1L to 0, 1L to 1), bridge.selectionChanges)
+        composeRule.onNodeWithText("Fern").assertIsSelected()
+        composeRule.onNodeWithText("Rose").assertIsNotSelected()
     }
 
     @Test

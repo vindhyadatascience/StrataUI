@@ -14,6 +14,7 @@ struct Screens: View {
         case "lists": ListsScreen()
         case "covers": CoversScreen()
         case "chat": ChatScreen()
+        case "columns": ColumnsScreen()
         case "drawing": DrawingScreen()
         case "layout": LayoutScreen()
         case "motion": MotionScreen()
@@ -162,6 +163,21 @@ private struct ListsScreen: View {
             .toolbar { EditButton() }
             .navigationTitle("Names")
             .navigationBarTitleDisplayMode(.large)
+        }
+    }
+}
+
+private struct ColumnsScreen: View {
+    @State private var plant: String?
+    var body: some View {
+        NavigationSplitView {
+            List(["Rose", "Fern"], id: \.self, selection: $plant) { Text(verbatim: $0) }
+                .navigationTitle("Plants")
+        } detail: {
+            VStack {
+                Text(verbatim: "this is \(plant ?? "nothing")")
+                NavigationLink("More", destination: Text("more about it"))
+            }
         }
     }
 }

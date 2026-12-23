@@ -247,6 +247,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
         public var textContentType: String?
         public var listRowBackground: ColorValue?
+        /// A row that is selected by its id: what its `List` calls it, and whether it is selected.
+        public var listRowIndex: Int?
+        public var listRowIsSelected: Bool?
         public var navigationBarHidden: Bool?
         public var hasLargeTitle: Bool?
         public var sensoryFeedback: SensoryFeedbackRequest?
@@ -331,6 +334,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var splitColumns: String?
         /// Width of a three-column split's content column (its `.navigationSplitViewColumnWidth`).
         public var contentColumnWidth: Double?
+        /// Which child of a split view shows where there is room for one. Its action goes back.
+        public var compactColumn: Int?
         /// A ZStack standing for `.overlay` ("first": the modified view comes first) or
         /// `.background` ("last"): that child alone decides the stack's size, as in SwiftUI.
         public var stackSizedBy: String?

@@ -191,15 +191,19 @@ public struct EnvironmentValues {
     public var openWindow: OpenWindowAction = OpenWindowAction()
     public var openURL: OpenURLAction = OpenURLAction()
     var navigationCoordinator: NavigationCoordinator? = nil
-    /// Set by a `NavigationSplitView` for its leading columns: their `List`'s selection changed.
-    var columnSelectionChanged: (@MainActor () -> Void)? = nil
-    /// The detail's pages, for the leading columns: their links start it over.
-    var detailCoordinator: NavigationCoordinator? = nil
+    /// The leading column of a `NavigationSplitView` this is in, for its links.
+    var leadingColumn: _LeadingColumn? = nil
+    /// The same for its `List`, but not for lists in that list's rows.
+    var selectingColumn: _LeadingColumn? = nil
     /// Set by `.navigationViewStyle(.stack)`.
     var navigationViewIsStack = false
     /// Set by a `List(selection:)` for its rows: a `NavigationLink(value:)` inside one selects
     /// its value (returns true when the value's type matches the selection) instead of pushing.
     var listSelectValue: (@MainActor (AnyHashable) -> Bool)? = nil
+    /// Where the row with an id is in the enclosing `List(selection:)`, if its id can be selected.
+    var listRowIndex: (@MainActor (AnyHashable) -> Int?)? = nil
+    /// The same, for the rows of a section that is itself made for an id.
+    var sectionRowIndex: (@MainActor (AnyHashable) -> Int?)? = nil
     /// Whether a value is the current selection of the enclosing `List(selection:)`.
     var listIsSelected: (@MainActor (AnyHashable) -> Bool)? = nil
     /// Styles a container passes to the controls and text inside it.

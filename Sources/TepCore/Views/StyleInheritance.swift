@@ -203,6 +203,8 @@ extension ModifierContext {
         move(\.listRowInsets)
         move(\.positionSources)
         move(\.listRowBackground)
+        move(\.listRowIndex)
+        move(\.listRowIsSelected)
         move(\.hidesSeparatorAbove)
         move(\.hidesSeparatorBelow)
         move(\.isClipped)

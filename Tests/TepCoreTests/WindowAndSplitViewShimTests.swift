@@ -263,6 +263,98 @@ struct WindowAndSplitViewShimTests {
         }
     }
 
+    // MARK: - One column at a time
+
+    private struct Mail: View {
+        @State var folder: String?
+        @State var letter: String?
+        var preferred: Binding<NavigationSplitViewColumn>?
+
+        var body: some View {
+            let folders = VStack {
+                List(["In", "Out"], id: \.self, selection: $folder) { Text($0) }
+                NavigationLink("About", destination: Text("About page"))
+                Button("Forget") { folder = nil }
+            }
+            let letters = List(["First", "Second"], id: \.self, selection: $letter) { Text($0) }
+            let detail = Text("letter \(letter ?? "none")")
+            if let preferred {
+                NavigationSplitView(preferredCompactColumn: preferred) { folders } content: { letters } detail: { detail }
+            } else {
+                NavigationSplitView { folders } content: { letters } detail: { detail }
+            }
+        }
+    }
+
+    @Test("In a narrow window a split view starts with the sidebar, and a selection or a link shows the next column")
+    func compactColumns() throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        defer { withExtendedLifetime(reconciler) {} }
+        reconciler.mount(Mail())
+        var column: Int? { firstDescriptor(of: .navigationSplitView, in: backend)?.properties.compactColumn }
+        func handle(_ matches: (WidgetDescriptor) -> Bool) throws -> WidgetHandle {
+            try #require(backend.widgets.first { matches($0.value.descriptor) }?.key)
+        }
+        func back() throws { backend.tap(try handle { $0.kind == .navigationSplitView }) }
+        func select(_ index: Int, inListWith text: String) throws {
+            let list = try #require(backend.widgets.first { widget in
+                widget.value.descriptor.kind == .list && texts(under: widget.key, in: backend).contains(text)
+            }?.key)
+            backend.selectOption(list, index: index)
+        }
+        #expect(column == 0)
+        try select(0, inListWith: "In")
+        #expect(column == 1)
+        try select(1, inListWith: "First")
+        #expect(column == 2 && hasText("letter Second", in: backend))
+        // Back gives the selection up, so that the same row can be picked again.
+        try back()
+        #expect(column == 1 && hasText("letter none", in: backend))
+        try select(1, inListWith: "First")
+        #expect(column == 2)
+        try back()
+        try back()
+        #expect(column == 0)
+        // A page from a link in the sidebar goes back to the sidebar.
+        backend.tap(try handle { $0.kind == .navigationLink })
+        #expect(column == 2 && hasText("About page", in: backend))
+        backend.tap(try handle { $0.kind == .navigationStack && $0.properties.canGoBack == true })
+        #expect(column == 0 && !hasText("About page", in: backend))
+        // So does giving the selection up in the app.
+        try select(1, inListWith: "In")
+        #expect(column == 1)
+        backend.tap(try #require(buttonHandle(titled: "Forget", in: backend)))
+        #expect(column == 0)
+    }
+
+    @Test("In a narrow window a split view shows what is selected at the start, or the column that the app prefers")
+    func compactColumnAtTheStart() throws {
+        func mount(_ view: some View) -> (MockBackend, Reconciler) {
+            let backend = MockBackend(autoFlush: true)
+            let reconciler = Reconciler(backend: backend)
+            reconciler.mount(view)
+            return (backend, reconciler)
+        }
+        func column(_ backend: MockBackend) -> Int? {
+            firstDescriptor(of: .navigationSplitView, in: backend)?.properties.compactColumn
+        }
+        let (folder, first) = mount(Mail(folder: "In"))
+        let (letter, second) = mount(Mail(folder: "In", letter: "First"))
+        #expect(column(folder) == 1 && column(letter) == 2)
+        var preferred = NavigationSplitViewColumn.detail
+        let (chosen, third) = mount(Mail(preferred: Binding(get: { preferred }, set: { preferred = $0 })))
+        #expect(column(chosen) == 2)
+        chosen.tap(try #require(chosen.widgets.first { $0.value.descriptor.kind == .navigationSplitView }?.key))
+        #expect(preferred == .content)
+        withExtendedLifetime((first, second, third)) {}
+    }
+
+    private func texts(under handle: WidgetHandle, in backend: MockBackend) -> [String] {
+        guard let widget = backend.widgets[handle] else { return [] }
+        return [widget.descriptor.properties.text].compactMap { $0 } + widget.children.flatMap { texts(under: $0, in: backend) }
+    }
+
     // MARK: - Three-column split
 
     private struct ThreeColumnView: View {
