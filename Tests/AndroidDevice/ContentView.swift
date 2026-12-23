@@ -59,7 +59,7 @@ public struct ContentView: View {
                 VStack(spacing: 8) {
                     Text(verbatim: "taps \(taps)")
                     Text(verbatim: "links\(links)")
-                    Text(verbatim: "saved \(scene) \(setting) \(group) \(UserDefaults.standard.integer(forKey: "direct"))")
+                    Text(verbatim: "saved \(scene) \(setting) \(group) \(UserDefaults.standard.integer(forKey: "direct")) \(UserDefaults(suiteName: "other.device.test")?.integer(forKey: "direct") ?? -1)")
                     Text(verbatim: "scheme \(scheme == .dark ? "dark" : "light")")
                     Text(verbatim: "task \(task)")
                     Text(verbatim: "phases\(phases)")
@@ -70,6 +70,7 @@ public struct ContentView: View {
                         setting += 1
                         group += 1
                         UserDefaults.standard.set(setting, forKey: "direct")
+                        UserDefaults(suiteName: "other.device.test")?.set(setting, forKey: "direct")
                         phases = ""
                     }
                     Toggle("Switch", isOn: $isOn)

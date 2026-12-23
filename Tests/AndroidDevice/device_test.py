@@ -266,7 +266,7 @@ def run():
         time.sleep(2)
         shell(f"am kill {PACKAGE}")
     start()
-    expect("@SceneStorage and settings outlive the end of the process", "saved 2 2 2 2")
+    expect("@SceneStorage and settings outlive the end of the process", "saved 2 2 2 2 2")
     expect("@State doesn't", "taps 0")
     expect("scenePhase was reported", "phases.* background.* active")
     assert before != pid()
@@ -274,7 +274,7 @@ def run():
 
     shell(f"am force-stop {PACKAGE}")
     start()
-    expect("settings outlive a forced stop", r"saved \d 2 2 2")
+    expect("settings outlive a forced stop", r"saved \d 2 2 2 2")
 
     shell(f"am force-stop {PACKAGE}")
     follow("tepuitest://cold")

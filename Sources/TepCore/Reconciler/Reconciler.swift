@@ -61,7 +61,7 @@ public final class Reconciler {
     public func setScenePhase(_ phase: ScenePhase) {
         TepAppLifecycle.shared.windowChanged(ObjectIdentifier(self), to: phase)
         // With what the views do about it.
-        defer { if phase != .active { TepDefaultsPersistence.save(.standard) } }
+        defer { if phase != .active { TepDefaultsPersistence.saveAll() } }
         guard rootEnvironment.scenePhase != phase else { return }
         rootEnvironment.scenePhase = phase
         animator.isPaused = phase == .background
