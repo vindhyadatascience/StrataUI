@@ -77,9 +77,11 @@ public sealed partial class TepWinUIRenderer
     /// A bar whose leading slot is a page's title gives it the room its other items leave, where
     /// a long title is trimmed; it would otherwise push them out of the window.
     /// </summary>
-    private static void SetBarTitled(StackPanel leading, bool titled)
+    // Given the bar, not its slot: a row not yet on screen is not reported as its slots' parent,
+    // and a window's first content is all built before it is on screen.
+    private static void SetBarTitled(Grid bar, bool titled)
     {
-        if (leading.Parent is not Grid { ColumnDefinitions.Count: 3 } bar) return;
+        var leading = (StackPanel)bar.Children[0];
         titled = titled && ((StackPanel)bar.Children[1]).Children.Count == 0;
         // A vertical panel offers its child the width it has; a horizontal one, any width.
         leading.Orientation = titled ? Orientation.Vertical : Orientation.Horizontal;
@@ -96,7 +98,7 @@ public sealed partial class TepWinUIRenderer
         var bottom = (StackPanel)host.Children[2];
         var slots = bar.Children.Cast<StackPanel>().ToArray();
         foreach (var slot in slots) slot.Children.Clear();
-        SetBarTitled(slots[0], false);
+        SetBarTitled(bar, false);
         foreach (var stack in content.Children.OfType<StackPanel>()) stack.Children.Clear();
         content.Children.Clear();
         bottom.Children.Clear();
