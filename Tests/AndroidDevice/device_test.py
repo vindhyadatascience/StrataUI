@@ -292,7 +292,9 @@ def screens():
     expect("a picker's menu chooses", "values Pear .*")
     tap("Week")
     expect("a segmented picker chooses", "values Pear Week .*")
-    touch(control("SeekBar"), across=0.75)
+    left, top, right, bottom = bounds(control("SeekBar"))
+    y = (top + bottom) // 2
+    shell(f"input swipe {left + (right - left) // 4} {y} {left + (right - left) * 3 // 4} {y} 600")
     expect("a slider follows the finger", r"volume (6|7|8)\d")
     tap("Increment")
     tap("Increment")
