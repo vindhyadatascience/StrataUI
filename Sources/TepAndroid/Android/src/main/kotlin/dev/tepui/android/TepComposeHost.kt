@@ -5197,15 +5197,26 @@ private fun TepCanvasNode(
                 if (text.isNotEmpty() && at != null) {
                     val color = parseCanvasColor(drawTextObj.optJSONObject("color"), colorScheme)
                     val fontSize = drawTextObj.optDouble("fontSize", 13.0).toFloat().coerceAtLeast(6f)
+                    val anchorObj = drawTextObj.optJSONObject("anchor")
+                    val anchorX = anchorObj?.optDouble("x", 0.0)?.toFloat() ?: 0f
+                    val anchorY = anchorObj?.optDouble("y", 0.0)?.toFloat() ?: 0f
+                    val isBold = drawTextObj.optBoolean("isBold", false)
                     val x = at.optDouble("x").toFloat() * scale
                     val y = at.optDouble("y").toFloat() * scale
                     val measured = textMeasurer.measure(
                         text = text,
-                        style = baseCanvasTextStyle.copy(color = color, fontSize = fontSize.sp),
+                        style = baseCanvasTextStyle.copy(
+                            color = color,
+                            fontSize = fontSize.sp,
+                            fontWeight = if (isBold) FontWeight.SemiBold else baseCanvasTextStyle.fontWeight,
+                        ),
                     )
                     drawText(
                         textLayoutResult = measured,
-                        topLeft = Offset(x, y),
+                        topLeft = Offset(
+                            x - anchorX * measured.size.width,
+                            y - anchorY * measured.size.height,
+                        ),
                     )
                 }
                 continue

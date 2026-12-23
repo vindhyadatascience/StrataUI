@@ -543,7 +543,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
 public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     case fill(path: [Path.Element], color: ColorValue)
     case stroke(path: [Path.Element], color: ColorValue, lineWidth: Double, dash: [Double], ends: StrokeEnds? = nil)
-    case drawText(text: String, at: LayoutPoint, color: ColorValue, fontSize: Double)
+    case drawText(text: String, at: LayoutPoint, color: ColorValue, fontSize: Double, anchor: LayoutPoint? = nil, isBold: Bool? = nil)
     case clip(rect: LayoutRect)
     case save
     case restore
@@ -824,21 +824,40 @@ public struct GraphicsContext: Sendable {
     }
 
     public func draw(_ text: Text, at point: CGPoint, anchor: UnitPoint = .center) {
-        _ = anchor
-        draw(text, at: LayoutPoint(x: Double(point.x), y: Double(point.y)))
+        var resolved = text.style.color ?? Color.primary.value
+        resolved.opacity *= opacity
+        let fontSize = text.style.font?.pointSize ?? 14
+        let effectiveWeight = text.style.weight ?? text.style.font?.fontWeight
+        let isBold: Bool? = if let explicit = text.style.isBold {
+            explicit
+        } else if let effectiveWeight, [.semibold, .bold, .heavy, .black].contains(effectiveWeight) {
+            true
+        } else {
+            nil
+        }
+        let anchorPoint: LayoutPoint? = (anchor.x == 0 && anchor.y == 0)
+            ? nil
+            : LayoutPoint(x: anchor.x, y: anchor.y)
+        _storage.commands.append(.drawText(
+            text: text.content,
+            at: LayoutPoint(x: Double(point.x), y: Double(point.y)),
+            color: resolved,
+            fontSize: fontSize,
+            anchor: anchorPoint,
+            isBold: isBold
+        ))
     }
 
     public func draw(_ text: Text, in rect: CGRect) {
-        draw(text, at: LayoutPoint(x: Double(rect.midX), y: Double(rect.midY)))
+        draw(text, at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
     }
 
     public func draw(_ text: ResolvedText, at point: CGPoint, anchor: UnitPoint = .center) {
-        _ = anchor
-        draw(text.text, at: LayoutPoint(x: Double(point.x), y: Double(point.y)))
+        draw(text.text, at: point, anchor: anchor)
     }
 
     public func draw(_ text: ResolvedText, in rect: CGRect) {
-        draw(text.text, at: LayoutPoint(x: Double(rect.midX), y: Double(rect.midY)))
+        draw(text.text, in: rect)
     }
 
     public func draw(_ image: Image, at point: CGPoint, anchor: UnitPoint = .center) {

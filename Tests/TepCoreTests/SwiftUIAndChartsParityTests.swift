@@ -17,10 +17,20 @@ struct SwiftUIAndChartsParityTests {
 
         var layered = context
         layered.opacity = 0.5
-        layered.draw(Text("B"), at: CGPoint(x: 5, y: 5), anchor: .topLeading)
+        let styled = Text("B").font(.system(size: 11, weight: .semibold)).foregroundColor(.red)
+        layered.draw(styled, at: CGPoint(x: 5, y: 5), anchor: .bottomTrailing)
 
         #expect(context.commands.count == 4)
         #expect(layered.commands.count == 4)
+        if case .drawText(let text, _, let color, let fontSize, let anchor, let isBold) = context.commands.last {
+            #expect(text == "B")
+            #expect(fontSize == 11)
+            #expect(anchor == LayoutPoint(x: 1, y: 1))
+            #expect(isBold == true)
+            #expect(abs(color.opacity - 0.5) < 0.01)
+        } else {
+            Issue.record("Expected anchored drawText command")
+        }
     }
 
     @MainActor

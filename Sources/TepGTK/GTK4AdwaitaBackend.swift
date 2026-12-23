@@ -7231,10 +7231,20 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 if !dash.isEmpty {
                     tepui_cairo_set_dash(cr, nil, 0, 0)
                 }
-            case .drawText(let text, let pt, let color, let fontSize):
+            case .drawText(let text, let pt, let color, let fontSize, let anchor, let isBold):
                 let (r, g, b, a) = resolvedCanvasRGBA(color, widget: widgetPtr)
                 tepui_cairo_set_rgba(cr, r, g, b, a)
-                tepui_cairo_draw_pango_text(widgetPtr, cr, text, pt.x, pt.y, fontSize)
+                tepui_cairo_draw_pango_text_anchored(
+                    widgetPtr,
+                    cr,
+                    text,
+                    pt.x,
+                    pt.y,
+                    fontSize,
+                    anchor?.x ?? 0.0,
+                    anchor?.y ?? 0.0,
+                    (isBold ?? false) ? 1 : 0
+                )
             case .save:
                 tepui_cairo_save_state(cr)
             case .restore:

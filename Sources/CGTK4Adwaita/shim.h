@@ -6638,13 +6638,16 @@ static inline void tepui_widget_get_fg_rgba(GtkWidget *w, double *r, double *g, 
     if (a) *a = rgba.alpha;
 }
 
-static inline void tepui_cairo_draw_pango_text(
+static inline void tepui_cairo_draw_pango_text_anchored(
     GtkWidget *w,
     cairo_t *cr,
     const char *text,
     double x,
     double y,
-    double font_size
+    double font_size,
+    double anchor_x,
+    double anchor_y,
+    int is_bold
 ) {
     if (!cr || !text || text[0] == '\0') return;
     PangoLayout *layout = pango_cairo_create_layout(cr);
@@ -6666,14 +6669,36 @@ static inline void tepui_cairo_draw_pango_text(
     if (font_size > 0.0) {
         pango_font_description_set_absolute_size(desc, font_size * PANGO_SCALE);
     }
+    if (is_bold) {
+        pango_font_description_set_weight(desc, PANGO_WEIGHT_SEMIBOLD);
+    }
     pango_layout_set_font_description(layout, desc);
     pango_layout_set_text(layout, text, -1);
+    double draw_x = x;
+    double draw_y = y;
+    if (anchor_x != 0.0 || anchor_y != 0.0) {
+        int pw = 0, ph = 0;
+        pango_layout_get_pixel_size(layout, &pw, &ph);
+        draw_x -= anchor_x * (double)pw;
+        draw_y -= anchor_y * (double)ph;
+    }
     cairo_save(cr);
-    cairo_move_to(cr, x, y);
+    cairo_move_to(cr, draw_x, draw_y);
     pango_cairo_show_layout(cr, layout);
     cairo_restore(cr);
     pango_font_description_free(desc);
     g_object_unref(layout);
+}
+
+static inline void tepui_cairo_draw_pango_text(
+    GtkWidget *w,
+    cairo_t *cr,
+    const char *text,
+    double x,
+    double y,
+    double font_size
+) {
+    tepui_cairo_draw_pango_text_anchored(w, cr, text, x, y, font_size, 0.0, 0.0, 0);
 }
 
 /// The numbers of the ends and corners are cairo's own.
