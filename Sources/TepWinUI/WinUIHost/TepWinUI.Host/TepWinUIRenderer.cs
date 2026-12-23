@@ -672,22 +672,80 @@ public sealed partial class TepWinUIRenderer
         // Low priority runs after layout and rendering work queued at normal priority, so
         // the sizes a load passes through on its way to settling are mostly overwritten here
         // rather than each sent (and each re-rendering the app) on its own.
-        element.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FlushLaidOutSizes);
+        element.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FlushSizes);
+    }
+
+    private readonly ResizePacer _pacer = new();
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _sizeTimer;
+    private Size? _pendingWindowSize;
+    private Size? _sentWindowSize;
+    private Action<Size>? _sendWindowSize;
+
+    /// <summary>
+    /// Sends the app the window's newest size once the window has been laid out and drawn at it.
+    /// Sent from inside the layout pass, every step of a drag would wait for the app.
+    /// </summary>
+    internal void QueueWindowSize(Microsoft.UI.Dispatching.DispatcherQueue queue, Size size, Action<Size> send)
+    {
+        _pacer.Resized(_clock.Elapsed);
+        _pendingWindowSize = size;
+        _sendWindowSize = send;
+        if (_sizeFlushQueued) return;
+        _sizeFlushQueued = true;
+        queue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FlushSizes);
+    }
+
+    private void FlushSizes()
+    {
+        var delay = _pacer.Delay(_clock.Elapsed);
+        if (delay > TimeSpan.Zero)
+        {
+            // Still queued: it looks again when the drag could be at rest.
+            if (_sizeTimer is null)
+            {
+                _sizeTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+                _sizeTimer.IsRepeating = false;
+                _sizeTimer.Tick += (_, _) => FlushSizes();
+            }
+            _sizeTimer.Interval = delay;
+            _sizeTimer.Start();
+            return;
+        }
+        var started = _clock.Elapsed;
+        var isNews = false;
+        if (_pendingWindowSize is { } windowSize && windowSize != _sentWindowSize)
+        {
+            _sentWindowSize = windowSize;
+            _sendWindowSize?.Invoke(windowSize);
+            isNews = true;
+        }
+        _pendingWindowSize = null;
+        isNews |= FlushLaidOutSizes();
+        // A drag that ends where it began says nothing about how long the app takes.
+        if (isNews) _pacer.Sent(_clock.Elapsed - started);
     }
 
     private readonly Dictionary<ulong, Size> _pendingSizes = new();
     private bool _sizeFlushQueued;
 
-    private void FlushLaidOutSizes()
+    private readonly Dictionary<ulong, Size> _sentSizes = new();
+
+    /// <summary>Whether there was a size the app didn't have.</summary>
+    private bool FlushLaidOutSizes()
     {
         _sizeFlushQueued = false;
-        if (_pendingSizes.Count == 0) return;
+        if (_pendingSizes.Count == 0) return false;
         var sizes = _pendingSizes
-            .Where(p => _store.Nodes.ContainsKey(p.Key))
+            .Where(p => _store.Nodes.ContainsKey(p.Key) && !(_sentSizes.TryGetValue(p.Key, out var sent) && sent == p.Value))
             .Select(p => (p.Key, p.Value.Width, p.Value.Height))
             .ToList();
         _pendingSizes.Clear();
+        if (sizes.Count == 0) return false;
+        foreach (var gone in _sentSizes.Keys.Where(h => !_store.Nodes.ContainsKey(h)).ToList()) _sentSizes.Remove(gone);
+        foreach (var (handle, width, height) in sizes) _sentSizes[handle] = new Size(width, height);
         _events.SendSizesChanged(sizes);
+        return true;
     }
 
     private UIElement CreateNativeElement(TepWinUIWidgetNode node)

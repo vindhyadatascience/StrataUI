@@ -191,6 +191,10 @@ public struct EnvironmentValues {
     public var openWindow: OpenWindowAction = OpenWindowAction()
     public var openURL: OpenURLAction = OpenURLAction()
     var navigationCoordinator: NavigationCoordinator? = nil
+    /// The size of the window this is in, and the sides that a container has set for its content.
+    var windowSize: WindowSize? = nil
+    var ownViewportWidth: CGFloat? = nil
+    var ownViewportHeight: CGFloat? = nil
     /// The leading column of a `NavigationSplitView` this is in, for its links.
     var leadingColumn: _LeadingColumn? = nil
     /// The same for its `List`, but not for lists in that list's rows.

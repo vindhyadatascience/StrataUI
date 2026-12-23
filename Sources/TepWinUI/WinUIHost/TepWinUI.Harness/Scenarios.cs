@@ -92,6 +92,8 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_styledtext_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern ulong tepui_demo_create_winui_resize_session();
+    [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_form_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_scrollto_session();
@@ -135,6 +137,7 @@ public static class Scenarios
         ["form"] = new Scenario("form", tepui_demo_create_winui_form_session, CheckFormAsync),
         ["layoutlabels"] = new Scenario("layoutlabels", tepui_demo_create_winui_layoutlabels_session, CheckLayoutLabelsAsync),
         ["styledtext"] = new Scenario("styledtext", tepui_demo_create_winui_styledtext_session, CheckStyledTextAsync),
+        ["resize"] = new Scenario("resize", tepui_demo_create_winui_resize_session, CheckResizeAsync),
         ["changes"] = new Scenario("changes", tepui_demo_create_winui_changes_session, CheckChangesAsync),
         ["longtitle"] = new Scenario("longtitle", tepui_demo_create_winui_longtitle_session, CheckLongTitleAsync),
         ["longlists"] = new Scenario("longlists", tepui_demo_create_winui_longlists_session, CheckLongListsAsync),
@@ -2163,6 +2166,44 @@ public static class Scenarios
         await Task.Delay(200);
         same = Block("Same words")!;
         ctx.Expect(Runs(same).Count == 2 && Runs(same)[1].FontWeight.Weight == 700, "text.runs: and comes back with it");
+    }
+
+    /// <summary>TepResizeDemoView: a quick view follows a drag, a slow one waits for it to rest, and both end at the right size.</summary>
+    private static async Task CheckResizeAsync(HarnessContext ctx)
+    {
+        await Task.Delay(400);
+        var root = (FrameworkElement)ctx.Window.Content;
+        (int Width, int Count) Reader()
+        {
+            var words = ctx.Find<TextBlock>(t => t.Text.StartsWith("Reader "))!.Text.Split(' ');
+            return (int.Parse(words[1]), int.Parse(words[3]));
+        }
+        async Task<int> DragAsync()
+        {
+            var before = Reader().Count;
+            var size = ctx.Window.AppWindow.Size;
+            for (var step = 1; step <= 20; step++)
+            {
+                ctx.Window.AppWindow.Resize(new Windows.Graphics.SizeInt32(size.Width - 10 * step, size.Height));
+                await Task.Delay(16);
+            }
+            var during = Reader().Count - before;
+            await Task.Delay(800);
+            var expected = (int)Math.Round(root.ActualWidth);
+            ctx.Expect(ctx.Find<TextBlock>(t => t.Text.StartsWith("Window ")) is { } window && Math.Abs(int.Parse(window.Text.Split(' ')[1]) - expected) <= 1,
+                $"resize: the app should have the window's last width, {expected}");
+            ctx.Expect(Math.Abs(Reader().Width - expected) <= 1, $"resize: the reader should have its last width, {expected}, not {Reader().Width}");
+            return during;
+        }
+        // Making the window took the app long, so the first drag waits for a rest whatever is in it.
+        await DragAsync();
+        var quick = await DragAsync();
+        ctx.Expect(quick >= 5, $"resize.quick: a quick view should follow the drag, not change {quick} times");
+        await ctx.InvokeButtonAsync("Slow");
+        await Task.Delay(300);
+        await DragAsync(); // the host finds out how long the view takes
+        var slow = await DragAsync();
+        ctx.Expect(slow <= 2, $"resize.slow: a slow view should wait for the drag to rest, not hold it up {slow} times");
     }
 
     private static async Task CheckChangesAsync(HarnessContext ctx)

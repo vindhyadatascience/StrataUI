@@ -415,7 +415,12 @@ public extension View {
 
     func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> EnvironmentModifierView<Self> {
         EnvironmentModifierView(content: self) { env in
-            env[keyPath: keyPath] = value
+            // Writing through a key path reads the old value first, which here is the window's.
+            if keyPath == \EnvironmentValues.viewportSize, let size = value as? CGSize {
+                env.viewportSize = size
+            } else {
+                env[keyPath: keyPath] = value
+            }
         }
     }
 

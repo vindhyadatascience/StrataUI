@@ -112,6 +112,8 @@ public final class ViewNode {
 
     /// Whether this node is currently marked dirty for the next flush.
     var isDirty: Bool = false
+    /// The reconciler's count of evaluated views when this was last one of them.
+    var lastEvaluation: UInt64 = 0
 
     init(
         nodeID: UInt64,
