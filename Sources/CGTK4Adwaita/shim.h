@@ -2865,7 +2865,7 @@ static inline void tepui_on_context_menu_pressed(
     (void)gesture;
     (void)n_press;
     GtkWidget *pop = (GtkWidget *)user_data;
-    if (!pop) return;
+    if (!pop || !gtk_popover_get_child(GTK_POPOVER(pop))) return;
     GdkRectangle rect = { (int)x, (int)y, 1, 1 };
     gtk_popover_set_pointing_to(GTK_POPOVER(pop), &rect);
     tepui_popover_popup(pop);

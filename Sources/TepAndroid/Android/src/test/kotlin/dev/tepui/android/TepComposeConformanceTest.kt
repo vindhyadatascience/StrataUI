@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.ImeAction
 import org.junit.Assert.assertFalse
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performImeAction
@@ -2139,6 +2140,33 @@ class TepComposeConformanceTest {
         composeRule.onNodeWithText("Target").performTouchInput { click(Offset(40f, 60f)) }
         composeRule.waitForIdle()
         assertEquals(listOf(Triple(2L, 20.0, 30.0)), bridge.clickPlaces)
+    }
+
+    @Test
+    fun aRowWithAMenuIsStillSelectedByATapAndOpensItWhenHeld() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "list" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "contextMenu", "listRowIndex": 7 } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Row" } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "button", "title": "Delete" } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 4] }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "contextMenu", "gestureKind": "tap", "doubleValue": 1, "listRowIndex": 8 } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "text", "text": "Opens" } }""",
+            """{ "op": "setChildren", "handle": 5, "children": [6] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 5] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Row").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(1L to 7), bridge.selectionChanges)
+        composeRule.onNodeWithText("Delete").assertDoesNotExist()
+        composeRule.onNodeWithText("Row").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        assertEquals("holding selects nothing", listOf(1L to 7), bridge.selectionChanges)
+        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.onNodeWithText("Opens").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(4L, 5L), bridge.clicks)
     }
 
     @Test

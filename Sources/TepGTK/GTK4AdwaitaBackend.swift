@@ -2172,7 +2172,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     }
                     return 1
                 }, rawCtx)
-            } else if kind == .group || kind == .tableRow {
+            } else if kind == .group || kind == .tableRow || kind == .contextMenu {
                 let count = liveWidgets[handle]?.properties.gestureKind == "tap" ? liveWidgets[handle]?.properties.doubleValue : nil
                 tepui_widget_set_tap_count(ptr, Int32(count ?? 1))
                 tepui_connect_tap_gesture(ptr, { raw in
@@ -2185,7 +2185,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
         } else if kind == .group && liveWidgets[handle]?.properties.gestureKind == "refresh" {
             tepui_detach_key_controller(ptr)
-        } else if kind == .group || kind == .tableRow {
+        } else if kind == .group || kind == .tableRow || kind == .contextMenu {
             tepui_disconnect_tap_gesture(ptr)
         }
         // Re-sync keyboard shortcut controller if one is attached to this widget.

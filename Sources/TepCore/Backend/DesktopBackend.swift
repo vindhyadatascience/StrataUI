@@ -564,6 +564,9 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the core animates `.transition`, and keeps a removed view until it has left. If not,
     /// the host does what it can with `transitionName`.
     var showsTransitionFrames: Bool { get }
+    /// Whether one tap on a row does the primary action of its menu, as on a phone. Elsewhere it
+    /// takes two clicks, as one selects the row.
+    var opensRowsOnTap: Bool { get }
     /// Whether a stack in a frame needs a group around it that has the frame, as the host's stacks
     /// can't place all their children together in a larger room.
     var boxesFramedStacks: Bool { get }
@@ -616,6 +619,7 @@ public extension DesktopBackend {
     var buildsRowsLazily: Bool { false }
     var clipsToCircles: Bool { true }
     var showsTransitionFrames: Bool { false }
+    var opensRowsOnTap: Bool { false }
     var boxesFramedStacks: Bool { false }
     func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}

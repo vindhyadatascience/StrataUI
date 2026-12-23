@@ -2908,44 +2908,8 @@ internal fun TepRenderNode(
             }
         }
 
-        "contextMenu" -> {
-            var expanded by remember { mutableStateOf(false) }
-            var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
-            val density = LocalDensity.current
-            val contentChild = node.children.getOrNull(0)
-            val menuItems = node.children.drop(1)
-            Box(
-                modifier = baseModifier
-                    .pointerSecondaryClick(enabled = !node.isDisabled) { pos ->
-                        menuOffset = with(density) { DpOffset(pos.x.toDp(), pos.y.toDp()) }
-                        expanded = true
-                    }
-                    .combinedClickable(
-                        onClick = {},
-                        onLongClick = {
-                            if (!node.isDisabled) {
-                                menuOffset = DpOffset.Zero
-                                expanded = true
-                            }
-                        },
-                    ),
-            ) {
-                if (contentChild != null) {
-                    TepRenderNode(contentChild, store, bridge)
-                }
-                DropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                    offset = menuOffset,
-                ) {
-                    TepMenuItems(
-                        itemHandles = menuItems,
-                        store = store,
-                        bridge = bridge,
-                        onDismiss = { expanded = false },
-                    )
-                }
-            }
+        "contextMenu" -> TepContextMenu(node, store, bridge, baseModifier) {
+            node.children.firstOrNull()?.let { TepRenderNode(it, store, bridge) }
         }
 
         "group" -> TepGroupNode(
@@ -6275,27 +6239,76 @@ private fun TepSectionRow(handle: Long, store: TepStore, bridge: TepEventBridge)
     }
 }
 
+/** `content` with the menu that `node`, a contextMenu, has after its first child. */
+@Composable
+private fun TepContextMenu(node: TepWidgetNode, store: TepStore, bridge: TepEventBridge, modifier: Modifier, content: @Composable () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    val density = LocalDensity.current
+    val menuItems = node.children.drop(1)
+    val hasMenu = menuItems.isNotEmpty() && !node.isDisabled
+    Box(
+        modifier = modifier
+            .pointerSecondaryClick(enabled = hasMenu) { pos ->
+                menuOffset = with(density) { DpOffset(pos.x.toDp(), pos.y.toDp()) }
+                expanded = true
+            }
+            .opensMenu(enabled = hasMenu) {
+                menuOffset = DpOffset.Zero
+                expanded = true
+            },
+    ) {
+        content()
+        DropdownMenu(expanded = expanded && hasMenu, onDismissRequest = { expanded = false }, offset = menuOffset) {
+            TepMenuItems(itemHandles = menuItems, store = store, bridge = bridge, onDismiss = { expanded = false })
+        }
+    }
+}
+
 /** A row of a List or of a Section in one, with the line between it and `next`. */
 @Composable
 private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolean, store: TepStore, bridge: TepEventBridge) {
+    val row = store.nodes[child]
+    val content = row?.children?.firstOrNull()
+    // The menu goes around the whole row, which looks and acts as it would without one.
+    val isPlainMenu = row?.kind == "contextMenu" && row.backgroundColor == null && row.padding == null &&
+        row.widthDp == null && row.heightDp == null
+    if (row != null && content != null && isPlainMenu) {
+        TepContextMenu(row, store, bridge, Modifier.fillMaxWidth()) {
+            Column { TepListRowContent(content, child, next, place, isInsetCard, store, bridge) }
+        }
+    } else {
+        TepListRowContent(child, child, next, place, isInsetCard, store, bridge)
+    }
+}
+
+/** `child` is what the row `handle` shows: itself, or what is in it if it has a menu. */
+@Composable
+private fun TepListRowContent(
+    child: Long, handle: Long, next: Long?, place: Int, isInsetCard: Boolean, store: TepStore, bridge: TepEventBridge,
+) {
     val childNode = store.nodes[child]
-    val badge = childNode?.badgeText?.takeIf { it.isNotEmpty() }
-    val rowIndex = childNode?.listRowIndex
+    val rowNode = store.nodes[handle]
+    val opensOnTap = rowNode?.kind == "contextMenu" && rowNode.gestureKind == "tap"
+    val badge = rowNode?.badgeText?.takeIf { it.isNotEmpty() }
+    val rowIndex = rowNode?.listRowIndex
     val list = LocalTepList.current
-    val isSelectedRow = rowIndex != null && childNode.listRowIsSelected
+    val isSelectedRow = rowIndex != null && rowNode.listRowIsSelected
     val rowColor = if (isSelectedRow) {
         MaterialTheme.colorScheme.secondaryContainer
     } else {
-        childNode?.listRowBackground?.resolve(MaterialTheme.colorScheme)
+        rowNode?.listRowBackground?.resolve(MaterialTheme.colorScheme)
             ?: if (LocalTepAlternatesRows.current) alternateRowColor(place) else Color.Transparent
     }
-    val insets = childNode?.listRowInsets?.let {
+    val insets = rowNode?.listRowInsets?.let {
         PaddingValues(it.leading.coerceAtLeast(0f).dp, it.top.coerceAtLeast(0f).dp, it.trailing.coerceAtLeast(0f).dp, it.bottom.coerceAtLeast(0f).dp)
     }
-    val selects = if (rowIndex == null) {
+    val selects = if (opensOnTap) {
+        Modifier.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { bridge.onClick(handle) }
+    } else if (rowIndex == null) {
         Modifier
     } else {
-        Modifier.selectable(selected = isSelectedRow, enabled = !childNode.isDisabled) { bridge.onSelectionChanged(list, rowIndex) }
+        Modifier.selectable(selected = isSelectedRow, enabled = !rowNode.isDisabled) { bridge.onSelectionChanged(list, rowIndex) }
     }
     if (childNode?.kind == "navigationLink") {
         val rowBg = if (childNode.isSelected) {
@@ -6317,7 +6330,7 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
                     .clip(RoundedCornerShape(8.dp))
                     .background(rowBg)
                     .pointerHoverIcon(PointerIcon.Hand)
-                    .clickable(enabled = !childNode.isDisabled) { bridge.onClick(child) }
+                    .clickable(enabled = !childNode.isDisabled) { bridge.onClick(if (opensOnTap) handle else child) }
                     .padding(insets ?: PaddingValues(horizontal = 12.dp, vertical = 10.dp)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -6331,7 +6344,7 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
                     Text(childNode.title.orEmpty(), modifier = Modifier.weight(1f))
                 }
                 if (badge != null) {
-                    TepRowBadge(badge, childNode?.badgeProminence)
+                    TepRowBadge(badge, rowNode?.badgeProminence)
                 }
             }
         }
@@ -6339,7 +6352,7 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
         ListItem(
             modifier = selects,
             headlineContent = { TepRenderNode(child, store, bridge) },
-            trailingContent = badge?.let { b -> { TepRowBadge(b, childNode?.badgeProminence) } },
+            trailingContent = badge?.let { b -> { TepRowBadge(b, rowNode?.badgeProminence) } },
             colors = ListItemDefaults.colors(containerColor = rowColor),
         )
     } else if (badge != null || isInsetCard) {
@@ -6357,7 +6370,7 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
                 TepRenderNode(child, store, bridge)
             }
             if (badge != null) {
-                TepRowBadge(badge, childNode?.badgeProminence)
+                TepRowBadge(badge, rowNode?.badgeProminence)
             }
         }
     } else {
@@ -6373,7 +6386,7 @@ private fun TepListRow(child: Long, next: Long?, place: Int, isInsetCard: Boolea
             TepRenderNode(child, store, bridge)
         }
     }
-    val hidesSeparator = childNode?.hidesSeparatorBelow == true || next?.let { store.nodes[it] }?.hidesSeparatorAbove == true
+    val hidesSeparator = rowNode?.hidesSeparatorBelow == true || next?.let { store.nodes[it] }?.hidesSeparatorAbove == true
     if (isInsetCard && next != null && !hidesSeparator) {
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 16.dp),

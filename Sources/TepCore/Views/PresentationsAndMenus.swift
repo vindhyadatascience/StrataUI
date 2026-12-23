@@ -449,6 +449,41 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
 
     let content: Content
     let menuItems: MenuItems
+    var primaryAction: (@MainActor () -> Void)?
+
+    /// What a list reads from its row, which with a menu is this widget and not the one in it.
+    private struct RowLook: Equatable {
+        var insets: EdgeInsets?
+        var background: ColorValue?
+        var badge: String?
+        var hidesAbove: Bool?
+        var hidesBelow: Bool?
+
+        init() {}
+
+        @MainActor init(of row: ViewNode) {
+            let widgets = row.collectWidgetNodes()
+            guard widgets.count == 1, let look = widgets[0].lastDescriptor?.properties else { return }
+            insets = look.listRowInsets
+            background = look.listRowBackground
+            badge = look.badgeText
+            hidesAbove = look.hidesSeparatorAbove
+            hidesBelow = look.hidesSeparatorBelow
+        }
+
+        func fill(_ props: inout WidgetProperties) {
+            if props.listRowInsets == nil { props.listRowInsets = insets }
+            if props.listRowBackground == nil { props.listRowBackground = background }
+            if props.badgeText == nil { props.badgeText = badge }
+            if props.hidesSeparatorAbove == nil { props.hidesSeparatorAbove = hidesAbove }
+            if props.hidesSeparatorBelow == nil { props.hidesSeparatorBelow = hidesBelow }
+        }
+    }
+
+    private final class LastLook {
+        let look: RowLook
+        init(_ look: RowLook) { self.look = look }
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -458,10 +493,18 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
     ) {
         var props = WidgetProperties()
         modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .contextMenu, properties: props)
-        )
+        if primaryAction != nil {
+            props.gestureKind = "tap"
+            props.doubleValue = reconciler.backend.opensRowsOnTap ? 1 : 2
+        }
+        let action = props.isDisabled == true ? nil : primaryAction
+        let look = (node.stateBackings[104] as? LastLook)?.look ?? RowLook()
+        func show(_ look: RowLook) {
+            var props = props
+            look.fill(&props)
+            _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .contextMenu, properties: props), action: action)
+        }
+        show(look)
 
         let baseID = node.identity.appending(.slot(0))
         let baseNode = reconciler.reconcile(
@@ -472,6 +515,11 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
             modifiers: ModifierContext(),
             parent: node
         )
+        let newLook = RowLook(of: baseNode)
+        if newLook != look {
+            node.stateBackings[104] = LastLook(newLook)
+            show(newLook)
+        }
 
         let menuID = node.identity.appending(.slot(1))
         let menuNode = reconciler.reconcile(
@@ -484,6 +532,30 @@ public struct ContextMenuPresentationView<Content: View, MenuItems: View>: _Buil
         )
 
         reconciler.attachChildren([baseNode, menuNode], to: node)
+    }
+}
+
+/// `.contextMenu(forSelectionType:menu:primaryAction:)`, for the list it is on.
+struct _SelectionMenu {
+    let accepts: @MainActor (AnyHashable) -> Bool
+    let items: @MainActor (Set<AnyHashable>) -> AnyView
+    let primaryAction: (@MainActor (Set<AnyHashable>) -> Void)?
+
+    /// The menu of the row for `value`: about all that is selected if the row is, or else about the row.
+    @MainActor func row(_ value: AnyHashable, selection: Set<AnyHashable>, isEditing: Bool) -> _RowMenu? {
+        guard accepts(value) else { return nil }
+        nonisolated(unsafe) let values = selection.contains(value) ? selection : [value] // only used on the main actor
+        let action = isEditing ? nil : primaryAction.map { action in { @MainActor in action(values) } }
+        return _RowMenu(items: items(values), primaryAction: action)
+    }
+}
+
+struct _RowMenu {
+    let items: AnyView
+    let primaryAction: (@MainActor () -> Void)?
+
+    @MainActor func around<Row: View>(_ row: Row) -> ContextMenuPresentationView<Row, AnyView> {
+        ContextMenuPresentationView(content: row, menuItems: items, primaryAction: primaryAction)
     }
 }
 
@@ -777,6 +849,21 @@ public extension View {
         @ViewBuilder menuItems: () -> MenuItems
     ) -> ContextMenuPresentationView<Self, MenuItems> {
         ContextMenuPresentationView(content: self, menuItems: menuItems())
+    }
+
+    /// A menu for the rows of the list in this view, which gets the values of the selected rows, or
+    /// of the row it was opened on if that isn't selected. The primary action is for a double
+    /// click, or a tap on Android. The empty part of a list has no menu.
+    func contextMenu<I: Hashable, M: View>(
+        forSelectionType itemType: I.Type = I.self,
+        @ViewBuilder menu: @escaping @MainActor (Set<I>) -> M,
+        primaryAction: (@MainActor (Set<I>) -> Void)? = nil
+    ) -> EnvironmentModifierView<Self> {
+        func typed(_ values: Set<AnyHashable>) -> Set<I> { Set(values.compactMap { $0.base as? I }) }
+        var action: (@MainActor (Set<AnyHashable>) -> Void)?
+        if let primaryAction { action = { primaryAction(typed($0)) } }
+        let selectionMenu = _SelectionMenu(accepts: { $0.base is I }, items: { AnyView(menu(typed($0))) }, primaryAction: action)
+        return EnvironmentModifierView(content: self) { $0.selectionMenu = selectionMenu }
     }
 }
 

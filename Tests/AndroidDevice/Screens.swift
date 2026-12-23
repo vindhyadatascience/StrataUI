@@ -14,6 +14,7 @@ struct Screens: View {
         case "controls": ControlsScreen()
         case "dates": DatesScreen()
         case "state": StateScreen()
+        case "rowMenus": RowMenusScreen()
         case "lists": ListsScreen()
         case "picks": PicksScreen()
         case "places": PlacesScreen()
@@ -396,6 +397,26 @@ private struct PicksScreen: View {
                 Text("Two").tag(2)
                 Section("More") { Text("Three").tag(3) }
             }
+        }
+    }
+}
+
+private struct RowMenusScreen: View {
+    @State private var selection: String?
+    @State private var action = "none"
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "chosen \(selection ?? "none")")
+            Text(verbatim: "did \(action)")
+            List(["Ada", "Ben"], id: \.self, selection: $selection) { Text(verbatim: "pick \($0)") }
+                .contextMenu(forSelectionType: String.self) { items in
+                    Button("Remove") { action = "remove \(items.joined())" }
+                }
+            List(["Cy", "Di"], id: \.self, selection: $selection) { Text(verbatim: "open \($0)") }
+                .contextMenu(forSelectionType: String.self) { _ in
+                    Button("Rename") {}
+                } primaryAction: { action = "open \($0.joined())" }
         }
     }
 }

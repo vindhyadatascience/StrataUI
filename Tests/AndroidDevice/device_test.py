@@ -347,6 +347,16 @@ def screens():
     tap("Remove part")
     expect("onDisappear runs", "log appeared disappeared")
 
+    show("rowMenus", "chosen none")
+    tap("pick Ben")
+    expect("a row with a menu is selected by a tap", "chosen Ben")
+    touch(find("pick Ada"), hold=900)
+    tap("Remove")
+    expect("a selection menu is about the row it was opened on", "did remove Ada")
+    check("holding a row doesn't select it", find("chosen Ben") is not None)
+    tap("open Di")
+    expect("a tap does the primary action", "did open Di")
+
     show("lists", "rows Ada,Ben,Cy")
     expect("a badge is shown", "7")
     check("a large title is under the bar", bounds(find("Names"))[1] >= bounds(find("Edit"))[3])

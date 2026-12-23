@@ -4533,6 +4533,31 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A row with a selection menu opens it, is selected by its place, and acts on a double click")
+    func selectionMenu() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        final class Seen { var selection: Set<String> = []; var opened: [Set<String>] = [] }
+        let seen = Seen()
+        reconciler.mount(
+            List(selection: Binding(get: { seen.selection }, set: { seen.selection = $0 })) { ForEach(["a", "b"], id: \.self) { Text($0) } }
+                .contextMenu(forSelectionType: String.self) { _ in Button("Delete") {} } primaryAction: { seen.opened.append($0) })
+        let row = try #require(backend.liveWidgets.filter { $0.value.kind == .contextMenu }.map(\.key).max { $0.rawValue < $1.rawValue })
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            backend.emitNativeTapGesture(for: row, press: 1, at: CGPoint(x: 5, y: 5))
+            #expect(seen.opened.isEmpty)
+            backend.emitNativeTapGesture(for: row, press: 2, at: CGPoint(x: 5, y: 5))
+            #expect(seen.opened == [["b"]])
+            backend.emitNativeContextMenuOpen(for: row)
+            #expect(backend.livePopoverIsVisible(for: row) == true)
+        }
+    }
+
     private struct Lockable: View {
         @TepCore.State private var isLocked = true
         var body: some View {

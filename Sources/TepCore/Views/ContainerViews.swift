@@ -485,6 +485,18 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             }
         }
 
+        rowEnvironment.selectionMenu = nil
+        rowEnvironment.rowMenu = nil
+        if let menu = environment.selectionMenu {
+            let isEditing = environment.editMode?.wrappedValue.isEditing == true
+            let selection: Set<AnyHashable> = switch selectionMode {
+            case .none: []
+            case .single(let binding): Set(binding.wrappedValue.map { [AnyHashable($0)] } ?? [])
+            case .multiple(let binding): Set(binding.wrappedValue.map { AnyHashable($0) })
+            }
+            rowEnvironment.rowMenu = { menu.row($0, selection: selection, isEditing: isEditing) }
+        }
+
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .list, properties: props),

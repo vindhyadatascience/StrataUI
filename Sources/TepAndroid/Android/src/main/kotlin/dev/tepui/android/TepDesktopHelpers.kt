@@ -63,6 +63,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -377,6 +379,36 @@ fun buildAndroidKeyboardShortcutGroups(store: TepStore): List<KeyboardShortcutGr
 /**
  * Detects secondary-button (right-click) pointer presses and reports the local press [Offset].
  */
+/**
+ * Holding a finger down opens a menu, whatever is under it. Taps still reach what is inside; only
+ * lifting the finger after holding it doesn't count as one.
+ */
+internal fun Modifier.opensMenu(enabled: Boolean, onHold: (Offset) -> Unit): Modifier = if (!enabled) {
+    this
+} else {
+    pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (down.type == PointerType.Mouse) return@awaitEachGesture
+            val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                    if (change == null || !change.pressed) return@withTimeoutOrNull true
+                    if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull true
+                }
+                @Suppress("UNREACHABLE_CODE")
+                true
+            }
+            if (ended != null) return@awaitEachGesture
+            onHold(down.position)
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+        }
+    }.semantics { onLongClick { onHold(Offset.Zero); true } }
+}
+
 internal fun Modifier.pointerSecondaryClick(
     enabled: Boolean = true,
     onSecondaryClick: (Offset) -> Unit,

@@ -415,6 +415,8 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: AnyHashableSendable(id))]
                 childEnv.scrollTargets.forRows = nil
             }
+            let menu = environment.rowMenu?(AnyHashable(id))
+            if menu != nil { childEnv.rowMenu = nil }
             if isEditing && hasEditActions {
                 let rowIdx = idx
                 let editing = _RowEditing()
@@ -426,6 +428,15 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 }
                 childNode = reconciler.reconcile(
                     view: editableRow,
+                    existing: existing,
+                    identity: childIdentity,
+                    environment: childEnv,
+                    modifiers: modifiers,
+                    parent: node
+                )
+            } else if let menu {
+                childNode = reconciler.reconcile(
+                    view: menu.around(rowContent),
                     existing: existing,
                     identity: childIdentity,
                     environment: childEnv,
