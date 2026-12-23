@@ -2272,6 +2272,42 @@ class TepComposeConformanceTest {
         assertEquals(android.content.Intent.ACTION_VIEW, started.action)
         assertEquals("https://example.com/a", started.dataString)
         assertEquals("x", clipboard.primaryClip!!.getItemAt(0).text)
+        composeRule.runOnIdle {
+            store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "shareText", "text": "words" } ] }""")
+        }
+        val chooser = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        assertEquals(android.content.Intent.ACTION_CHOOSER, chooser.action)
+        @Suppress("DEPRECATION")
+        val sent = chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
+        assertEquals("words", sent.getStringExtra(android.content.Intent.EXTRA_TEXT))
+    }
+
+    @Test
+    fun partsOfATextHaveTheirOwnStyleAndLinksInItOpen() {
+        val (_, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "text", "text": "a bold link", "textRuns": [
+                { "text": "a " }, { "text": "bold ", "fontWeight": "bold", "foreground": { "r": 1, "g": 0, "b": 0, "a": 1 } },
+                { "text": "link", "link": "https://example.com" } ] } }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        val node = composeRule.onNodeWithText("a bold link").fetchSemanticsNode()
+        val shown = node.config[androidx.compose.ui.semantics.SemanticsProperties.Text].single()
+        val bold = shown.spanStyles.single { it.item.fontWeight == androidx.compose.ui.text.font.FontWeight.Bold }
+        assertEquals("bold ", shown.text.substring(bold.start, bold.end))
+        assertEquals(androidx.compose.ui.graphics.Color.Red, bold.item.color)
+        val link = shown.getLinkAnnotations(0, shown.length).single()
+        assertEquals("link", shown.text.substring(link.start, link.end))
+        composeRule.runOnIdle { link.item.linkInteractionListener!!.onClick(link.item) }
+        assertEquals(listOf(1L to "https://example.com"), bridge.textChanges)
+    }
+
+    @Test
+    fun transitionsAreReadFromTheirNames() {
+        assertEquals(TepEntrance(fromX = -1f), tepEntrance("move(leading)"))
+        assertEquals(TepEntrance(fromY = 1f, fades = true), tepEntrance("move(bottom)+opacity"))
+        assertEquals(TepEntrance(scale = 0.5f), tepEntrance("scale(0.5,0.5,0.5)"))
+        assertEquals(TepEntrance(byX = 10f, byY = -4f), tepEntrance("asymmetric(offset(10.0,-4.0),move(top)+opacity)"))
+        assertEquals(TepEntrance(), tepEntrance("identity"))
     }
 
     @Test

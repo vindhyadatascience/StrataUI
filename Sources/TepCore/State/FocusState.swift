@@ -92,6 +92,7 @@ public struct FocusedModifierView<Content: View>: _BuiltinView {
         var nextModifiers = modifiers
         nextModifiers.isFocused = isFocused
         nextModifiers.focusChanged = onFocusChange
+        node.focusHandler = onFocusChange
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,

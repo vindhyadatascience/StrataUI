@@ -1145,12 +1145,6 @@ public struct AccessibilityTextContentType: Equatable, Hashable, Sendable {
     nonisolated public static let wordProcessing = AccessibilityTextContentType("wordProcessing")
 }
 
-public extension Text {
-    nonisolated init(_ attributedContent: AttributedString) {
-        self.init(String(attributedContent.characters))
-    }
-}
-
 // MARK: - Modern iOS 17-26 Mobile & Multiplatform Modifiers
 
 public struct ScrollEdgeEffectStyle: Equatable, Hashable, Sendable {
@@ -1891,16 +1885,38 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let proxy = GeometryProxy(size: environment.viewportSize)
-        let resolved = evaluate(proxy)
-        var nextModifiers = modifiers
-        if let op = resolved._recordedOpacity { nextModifiers.opacity = op }
-        if let sx = resolved._recordedScaleX { nextModifiers.scaleX = sx }
-        if let sy = resolved._recordedScaleY { nextModifiers.scaleY = sy }
-        if let ox = resolved._recordedOffsetX { nextModifiers.offsetX = (nextModifiers.offsetX ?? 0) + ox }
-        if let oy = resolved._recordedOffsetY { nextModifiers.offsetY = (nextModifiers.offsetY ?? 0) + oy }
-        if let blur = resolved._recordedBlurRadius { nextModifiers.blurRadius = blur }
-        if let rot = resolved._recordedRotationDegrees { nextModifiers.rotationDegrees = rot }
+        // A host around the view reports its size and place, which the effect doesn't change.
+        let source = node.positionSource ?? PositionSource()
+        node.positionSource = source
+        source.spaces = environment.coordinateSpaces
+        source.onChange = { [weak node] in node?.markDirty() }
+        source.onFirstUse = { [weak node] in node?.markDirty() }
+        source.isBuilding = true
+        let resolved = evaluate(GeometryProxy(size: node.laidOutSize ?? environment.viewportSize, source: source))
+        source.isBuilding = false
+
+        var props = WidgetProperties()
+        props.gestureKind = "geometry"
+        modifiers.applying(to: &props, environment: environment)
+        if source.isUsed { props.positionSources = (props.positionSources ?? []) + [source] }
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .group, properties: props),
+            geometryChanged: { [weak node] size in
+                guard let node, node.laidOutSize != size else { return }
+                node.laidOutSize = size
+                node.markDirty()
+            }
+        )
+
+        var effects = ModifierContext()
+        effects.opacity = resolved._recordedOpacity
+        effects.scaleX = resolved._recordedScaleX
+        effects.scaleY = resolved._recordedScaleY
+        effects.offsetX = resolved._recordedOffsetX
+        effects.offsetY = resolved._recordedOffsetY
+        effects.blurRadius = resolved._recordedBlurRadius
+        effects.rotationDegrees = resolved._recordedRotationDegrees
 
         let childID = node.identity.appending(.slot(0))
         let child = reconciler.reconcile(
@@ -1908,10 +1924,16 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: environment,
-            modifiers: nextModifiers,
+            modifiers: effects,
             parent: node
         )
-        reconciler.replaceChildren(of: node, with: [child])
+        reconciler.attachChildren([child], to: node)
+
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
     }
 }
 

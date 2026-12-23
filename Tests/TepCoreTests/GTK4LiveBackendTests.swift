@@ -3095,6 +3095,84 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: parts of a text have their own style, and links in it open")
+    func styledText() async throws {
+        var opened: [String] = []
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        let small = Text("wide"), large = Text("wide").font(.largeTitle), bold = Text("wide").bold()
+        reconciler.mount(
+            VStack {
+                small + Text(verbatim: " <&> ") + large + bold + Text(" [there](app://a?b=1&c=2)")
+            }
+            .environment(\.openURL, OpenURLAction { url in
+                opened.append(url.absoluteString)
+                return .handled
+            })
+        )
+        let label = try #require(reconciler.rootNode?.collectWidgetHandles().first.flatMap { root in
+            backend.children(of: root).first ?? root
+        })
+        #expect(backend.liveLabelText(for: label) == "wide <&> widewide there")
+        await backend.withLiveTestWindow(width: 800, height: 400) {
+            let plain = backend.liveTextWidth(of: label, bytes: 0..<4)
+            #expect(plain > 5)
+            #expect(backend.liveTextWidth(of: label, bytes: 9..<13) > plain * 1.5)
+            #expect(backend.liveTextWidth(of: label, bytes: 13..<17) > plain)
+        }
+        backend.livePressLink("app://a?b=1&c=2", in: label)
+        #expect(opened == ["app://a?b=1&c=2"])
+    }
+
+    @Test("GTK4: rows in the sections of a list are selected by their id")
+    func selectsRowsInSections() throws {
+        struct Plants: View {
+            @State var plant: String? = "Fern"
+            var body: some View {
+                VStack {
+                    Text(verbatim: "plant \(plant ?? "none")")
+                    List(selection: $plant) {
+                        ForEach(["Oak"], id: \.self) { Text($0) }
+                        Section("Flowers") { ForEach(["Rose", "Aster"], id: \.self) { Text($0) } }
+                        Section {
+                            Text("no id")
+                            ForEach(["Moss", "Fern"], id: \.self) { Text($0) }
+                        } header: { Text("Others") } footer: { Text("end") }
+                    }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Plants())
+        func all(_ kind: WidgetKind, in node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            let own = node.lastDescriptor?.kind == kind ? [node.widgetHandle].compactMap { $0 } : []
+            return own + node.children.flatMap { all(kind, in: $0) }
+        }
+        let list = try #require(all(.list, in: reconciler.rootNode).first)
+        let sections = all(.section, in: reconciler.rootNode)
+        try #require(sections.count == 2)
+        var plant: String? {
+            all(.text, in: reconciler.rootNode).compactMap { backend.liveLabelText(for: $0) }.first { $0.hasPrefix("plant ") }
+        }
+        func select(_ index: Int, in handle: WidgetHandle) -> [Int?] {
+            backend.emitNativeListSelect(for: handle, index: index)
+            reconciler.flushIfNeeded()
+            return ([list] + sections).map { backend.liveSelectedRow(of: $0) }
+        }
+        #expect(([list] + sections).map { backend.liveSelectedRow(of: $0) } == [nil, nil, 2])
+        #expect(select(1, in: sections[0]) == [nil, 1, nil] && plant == "plant Aster")
+        #expect(select(0, in: sections[1]) == [nil, 1, nil] && plant == "plant Aster", "it has no id")
+        #expect(select(1, in: sections[1]) == [nil, nil, 1] && plant == "plant Moss")
+        #expect(select(0, in: list) == [0, nil, nil] && plant == "plant Oak")
+        #expect(select(1, in: list) == [0, nil, nil] && plant == "plant Oak", "a section isn't a row")
+    }
+
     @Test("GTK4: scrollTo gets to a row of a long list that was not built")
     func scrollToFarRow() async throws {
         final class Log: @unchecked Sendable { var proxy: ScrollViewProxy? }

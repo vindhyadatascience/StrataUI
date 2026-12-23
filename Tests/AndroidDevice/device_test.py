@@ -3,7 +3,7 @@
 
     device_test.py app.apk [--serial SERIAL] [--out DIR]
 """
-import argparse, os, re, shutil, subprocess, sys, time
+import argparse, os, re, shutil, subprocess, sys, threading, time
 import xml.etree.ElementTree as ET
 
 parser = argparse.ArgumentParser()
@@ -346,6 +346,10 @@ def screens():
     touch(find("Hold me"), hold=900)
     tap("Copy it")
     expect("a context menu opens and acts", "action copied")
+    tap("Edit")
+    tap("Delete")
+    expect("EditButton and onDelete take a row out", "rows Ben,Cy")
+    tap("Done")
     touch(find("Press long"), hold=900)
     expect("a long press is recognized", "action pressed")
 
@@ -366,6 +370,128 @@ def screens():
     expect("Back leaves the detail", "Plants")
     tap("Fern")
     expect("a row can be picked again", "this is Fern")
+
+    show("menus", "garden")
+    check("a NavigationView shows its first view on a phone", find("the second column", seconds=1) is None)
+    tap("Garden")
+    tap("Water")
+    expect("a CommandMenu's button acts", "garden watered")
+    tap("File")
+    tap("Plant")
+    expect("a CommandGroup's button acts", "garden watered planted")
+    tap("Open almanac")
+    expect("openWindow shows a Window", "moon phases")
+    back()
+    tap("Open settings")
+    expect("openSettings shows Settings", "watering times")
+    back()
+    tap("Beds")
+    expect("a link in a NavigationView pushes", "four beds")
+
+    show("paths", "depth 0")
+    tap("Go deep")
+    expect("appending to a NavigationPath pushes", "word two")
+    back()
+    expect("Back takes the last value off the path", "number 1")
+    back()
+    expect("Back empties the path", "depth 0")
+    tap("By value")
+    expect("a value finds its navigationDestination", "number 3")
+    back()
+    tap("Go deep")
+    tap("To the root")
+    expect("an empty path goes to the root", "depth 0")
+
+    show("tree", "refreshed 0 pressed 0")
+    check("an outline starts closed", find("leaf", seconds=1) is None)
+    tap("root")
+    expect("an outline opens", "leaf")
+    expect("a group's views are rows", "also in it")
+    tap("Shout")
+    expect("a ViewModifier has state", "shouted 1")
+    picture = Picture()
+    picture.shows("an app's ButtonStyle draws the button", "wide button", (0.03, 0.1, "red"), (0.97, 0.9, "red"))
+    tap("wide button")
+    expect("a button with a style of the app acts", "refreshed 0 pressed 1")
+    shell("input swipe 500 500 500 1500 400")
+    expect("pulling down refreshes", "refreshed 1 pressed 1")
+
+    show("services", "keys")
+    expect("@FocusedValue reads what a view offers", "focused the note")
+    tap("draft")
+    tap("Change focused")
+    expect("@FocusedBinding changes the focused view's value", "note changed")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+    tap("Take keys")
+    time.sleep(1)
+    shell("input keyevent DPAD_DOWN")
+    expect("onKeyPress gets a key", "keys down")
+    shell("input keyevent DPAD_DOWN")
+    expect("a key that was handled doesn't move the focus", "keys down down")
+    left, top, right, bottom = bounds(find("Explained"))
+    x, y = (left + right) // 2, (top + bottom) // 2
+    # The tooltip is there while the finger is.
+    held = threading.Thread(target=shell, args=(f"input swipe {x} {y} {x} {y} 8000",))
+    before = Picture()
+    held.start()
+    time.sleep(2)
+    if int(shell("getprop ro.build.version.sdk")) >= 30:
+        latest.clear()
+        expect("help shows as a tooltip", "what it is for")
+    else:
+        # The list of what is on screen leaves out windows like the tooltip's there: look for its box.
+        during = Picture(before.places)
+        above = [(py * during.width + px) * 4 for py in range(top - 120, top, 6) for px in range(x - 90, x + 90, 6)]
+        changed = sum(before.data[at:at + 3] != during.data[at:at + 3] for at in above)
+        check("help shows as a tooltip", changed > 60, f"{changed} of {len(above)} places above the button changed")
+    held.join()
+    tap("Send it")
+    end = time.time() + 15
+    while not (shared := re.search(r"mCurrentFocus=.*(Chooser|Resolver)", shell("dumpsys window"))) and time.time() < end:
+        time.sleep(1)
+    check("ShareLink opens the share sheet", shared is not None)
+    back()
+
+    # emulator.sh turns animations off, and then nothing moves. A real device keeps its settings.
+    is_emulator = shell("getprop ro.kernel.qemu").strip() == "1" or shell("getprop ro.boot.qemu").strip() == "1"
+    if is_emulator:
+        shell("settings put global animator_duration_scale 1")
+    show("effects", "page 0")
+    places = Picture().places
+    picture = Picture(places)
+    picture.shows("visualEffect moves by the view's own size", "effect", (0.05, 0.5, "white"), (0.45, 0.5, "red"))
+    left, top, right, bottom = places["circular"]
+    check("a circular progress view is round", abs((right - left) - (bottom - top)) < 8, places["circular"])
+    left, top, right, bottom = places["linear"]
+    check("a linear progress view is wide", right - left > 5 * (bottom - top), places["linear"])
+    check("ignoresSafeArea reaches the edge of the screen", places["everywhere"][1] == 0, places["everywhere"])
+    tap("Show")
+    time.sleep(2.5)
+    Picture(places).shows("a transition moves the view in", "arrives", (0.05, 0.5, "red"), (0.95, 0.5, "white"))
+    end = time.time() + 30
+    while Picture(places).at("arrives", 0.95, 0.5) != "red" and time.time() < end:
+        time.sleep(1)
+    Picture(places).shows("a transition ends in place", "arrives", (0.95, 0.5, "red"))
+    tap("Match")
+    time.sleep(2.5)
+    picture = Picture(places)
+    picture.shows("matchedGeometryEffect moves from the old view", "matched", (0.97, 0.5, "white"), (0.03, 0.5, "white"))
+    if is_emulator:
+        shell("settings put global animator_duration_scale 0")
+    left, top, right, bottom = bounds(find("first page"))
+    y = (top + bottom) // 2
+    shell(f"input swipe 900 {y} 150 {y} 200")
+    expect("pages of a TabView can be swiped", "page 1")
+
+    show("styles", "opened nothing")
+    expect("Markdown in a Text is shown", r"Hi \*Ann\*, read this now")
+    tap("the whole text is a link")
+    expect("a link in a Text goes through openURL", "opened app://whole")
+    picture = Picture()
+    halves = [{picture.at("two colors", (start + x) / 100, y / 40) for x in range(1, 49) for y in range(40)} for start in (0, 50)]
+    check("Text + Text has the colors of both", "red" in halves[0] and "blue" not in halves[0]
+          and "blue" in halves[1] and "red" not in halves[1], halves)
 
     show("covers", "closed 0")
     expect("ContentUnavailableView is shown", "Nothing here")

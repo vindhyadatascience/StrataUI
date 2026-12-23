@@ -25,6 +25,40 @@ public struct WinUIInsetsPayload: Codable, Equatable, Sendable {
     }
 }
 
+/// A part of a text with a style of its own; what is absent is as in the rest of the widget.
+/// A press on a `link` is sent back as `textChanged` with the link.
+public struct WinUITextRunPayload: Codable, Equatable, Sendable {
+    public let text: String
+    public let fontSize: Double?
+    public let fluentFontWeight: String?
+    public let isItalic: Bool?
+    public let isMonospaced: Bool?
+    public let foregroundHex: String?
+    public let backgroundHex: String?
+    public let isUnderlined: Bool?
+    public let isStruckThrough: Bool?
+    public let tracking: Double?
+    public let baselineOffset: Double?
+    public let link: String?
+
+    public init(_ run: TextRun) {
+        text = run.text
+        fontSize = run.pointSize.map {
+            WinUI3StyleRenderer.fluentFontSize(for: Font(style: run.textStyle, pointSize: $0))
+        }
+        fluentFontWeight = run.weight.map { WinUI3StyleRenderer.fluentFontWeight(for: $0) }
+        isItalic = run.isItalic
+        isMonospaced = run.isMonospaced
+        foregroundHex = run.foregroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        backgroundHex = run.backgroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        isUnderlined = run.isUnderlined
+        isStruckThrough = run.isStruckThrough
+        tracking = run.tracking
+        baselineOffset = run.baselineOffset
+        link = run.link
+    }
+}
+
 public struct WinUIGradientStopPayload: Codable, Equatable, Sendable {
     public let colorHex: String
     public let location: Double
@@ -39,6 +73,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let kind: String
     public let nativeControl: String
     public let text: String?
+    public var textRuns: [WinUITextRunPayload]?
     public let title: String?
     public let placeholder: String?
     public let subtitle: String?
@@ -237,6 +272,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.kind = descriptor.kind.rawValue
         self.nativeControl = WinUI3Backend.nativeControlName(for: descriptor.kind)
         self.text = p.text
+        self.textRuns = p.textRuns?.map(WinUITextRunPayload.init)
         self.title = p.title
         self.placeholder = p.placeholder
         self.subtitle = p.subtitle

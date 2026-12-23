@@ -4,6 +4,8 @@ import Foundation
 struct LocalizedFormat: Hashable, Sendable {
     enum Argument: Hashable, Sendable {
         case text(String)
+        /// A `Text`, with its styles.
+        case pieces([TextPiece])
         case integer(Int64)
         case unsigned(UInt64)
         case number(Double)
@@ -40,7 +42,7 @@ struct LocalizedFormat: Hashable, Sendable {
         case let value as Double: (.number(value), "%lf")
         case let value as Float: (.number(Double(value)), "%f")
         case let value as CGFloat: (.number(Double(value)), "%lf")
-        case let value as Text: (.text(value.content), "%@")
+        case let value as Text: (.pieces(value.styledPieces), "%@")
         // There are no images inside text.
         case is Image: (.text(""), "%@")
         default: (.text(String(describing: value)), "%@")
@@ -118,6 +120,7 @@ struct LocalizedFormat: Hashable, Sendable {
         let number: Double
         switch arguments[index] {
         case .text(let text): return text
+            case .pieces(let pieces): return pieces.map(\.text).joined()
         case .integer(let value):
             if "xXo".contains(conversion) { return String(format: "%\(flags)ll\(conversion)", value) }
             if flags.isEmpty, !"fFeEgGaA".contains(conversion) { return value.formatted(.number.locale(locale)) }
@@ -142,13 +145,13 @@ struct LocalizedFormat: Hashable, Sendable {
 
 extension LocalizedFormat.Argument {
     var isNumeric: Bool {
-        if case .text = self { false } else { true }
+        switch self { case .text, .pieces: false; default: true }
     }
 
     /// The value, and whether it is whole.
     var magnitude: (value: Double, isWhole: Bool)? {
         switch self {
-        case .text: nil
+        case .text, .pieces: nil
         case .integer(let value): (abs(Double(value)), true)
         case .unsigned(let value): (Double(value), true)
         case .number(let value): (abs(value), false)

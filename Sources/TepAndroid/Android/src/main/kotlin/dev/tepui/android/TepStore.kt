@@ -1,5 +1,6 @@
 package dev.tepui.android
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -13,6 +14,23 @@ import org.json.JSONObject
  * `ColorValue.Semantic` token so Jetpack Compose resolves theme-dependent styles
  * against the active [MaterialTheme.colorScheme] in Light and Dark Mode.
  */
+/** A part of a text with a style of its own; what is null is as in the rest of the text. */
+data class TepTextRun(
+    val text: String,
+    val fontTextStyle: String? = null,
+    val fontSizeSp: Float? = null,
+    val fontWeight: String? = null,
+    val isItalic: Boolean? = null,
+    val isMonospaced: Boolean = false,
+    val foreground: TepColor? = null,
+    val background: TepColor? = null,
+    val isUnderlined: Boolean = false,
+    val isStruckThrough: Boolean = false,
+    val trackingSp: Float? = null,
+    val baselineOffsetSp: Float? = null,
+    val link: String? = null,
+)
+
 data class TepColor(
     val fallback: Color,
     val semantic: String? = null,
@@ -127,6 +145,7 @@ data class TepWidgetNode(
     val isItalic: Boolean = false,
     val isMonospaced: Boolean = false,
     val isMonospacedDigit: Boolean = false,
+    val textRuns: List<TepTextRun> = emptyList(),
     val lineLimit: Int? = null,
     val lineSpacingSp: Float? = null,
     val trackingSp: Float? = null,
@@ -147,6 +166,7 @@ data class TepWidgetNode(
     val opacity: Float = 1f,
     val isDisabled: Boolean = false,
     val isFocused: Boolean = false,
+    val tracksFocus: Boolean = false,
     val isSelected: Boolean = false,
     val accessibilityLabel: String? = null,
     val accessibilityHint: String? = null,
@@ -256,6 +276,12 @@ data class TepScrollRequest(val id: Long, val anchorX: Float?, val anchorY: Floa
 class TepStore {
     val nodes = mutableStateMapOf<Long, TepWidgetNode>()
     var rootHandle by mutableStateOf<Long?>(null)
+    /** Whether Swift took the key press that was last sent. */
+    internal var keyWasHandled = false
+
+    /** Where each `matchedGeometryEffect` was last shown, in the window, and by which widget. */
+    internal val matchedPlaces = mutableMapOf<String, Pair<Long, Rect>>()
+
     var lastBatchAnimationName by mutableStateOf<String?>(null)
 
     /** The same, until it is over: the batches after it hold the frames of what TepCore animates. */
@@ -368,7 +394,9 @@ class TepStore {
                 "sceneState" -> sceneState = item.getString("text").ifEmpty { null }
                 "requestFiles" -> send(TepHostCommand.RequestFiles(TepFileRequest(item.getJSONObject("files"))))
 
+                "keyHandled" -> keyWasHandled = true
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text")))
+                "shareText" -> send(TepHostCommand.ShareText(item.getString("text")))
                 "setRoot" -> {
                     rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
                 }
@@ -532,6 +560,7 @@ class TepStore {
             isItalic = obj.optBoolean("isItalic", false),
             isMonospaced = obj.optBoolean("isMonospaced", false),
             isMonospacedDigit = obj.optBoolean("isMonospacedDigit", false),
+            textRuns = parseTextRuns(obj.optJSONArray("textRuns")),
             lineLimit = if (obj.has("lineLimit")) obj.optInt("lineLimit") else null,
             lineSpacingSp = if (obj.has("lineSpacing")) obj.optDouble("lineSpacing").toFloat() else null,
             trackingSp = if (obj.has("tracking")) obj.optDouble("tracking").toFloat() else null,
@@ -552,6 +581,7 @@ class TepStore {
             opacity = obj.optDouble("opacity", 1.0).toFloat(),
             isDisabled = obj.optBoolean("isDisabled", false),
             isFocused = obj.optBoolean("isFocused", false),
+            tracksFocus = obj.has("isFocused"),
             isSelected = obj.optBoolean("isSelected", false),
             accessibilityLabel = obj.optStringOrNull("accessibilityLabel"),
             accessibilityHint = obj.optStringOrNull("accessibilityHint"),
@@ -651,6 +681,29 @@ class TepStore {
             matchedGeometryID = obj.optStringOrNull("matchedGeometryID"),
             children = existingChildren,
         )
+    }
+
+    private fun parseTextRuns(runs: org.json.JSONArray?): List<TepTextRun> {
+        if (runs == null) return emptyList()
+        return List(runs.length()) { index ->
+            val run = runs.getJSONObject(index)
+            fun number(name: String) = if (run.has(name)) run.getDouble(name).toFloat() else null
+            TepTextRun(
+                text = run.getString("text"),
+                fontTextStyle = run.optStringOrNull("fontTextStyle"),
+                fontSizeSp = number("fontSize"),
+                fontWeight = run.optStringOrNull("fontWeight"),
+                isItalic = if (run.has("isItalic")) run.getBoolean("isItalic") else null,
+                isMonospaced = run.optBoolean("isMonospaced", false),
+                foreground = parseColor(run.optJSONObject("foreground")),
+                background = parseColor(run.optJSONObject("background")),
+                isUnderlined = run.optBoolean("isUnderlined", false),
+                isStruckThrough = run.optBoolean("isStruckThrough", false),
+                trackingSp = number("tracking"),
+                baselineOffsetSp = number("baselineOffset"),
+                link = run.optStringOrNull("link"),
+            )
+        }
     }
 
     private fun parseColor(obj: JSONObject?): TepColor? {

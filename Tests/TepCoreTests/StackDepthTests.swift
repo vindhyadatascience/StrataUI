@@ -1,0 +1,37 @@
+import Testing
+@testable import TepCore
+
+/// Windows threads have 1 MB of stack, and an app's views nest deeply.
+@Suite("Stack use") @MainActor
+struct StackDepthTests {
+    @MainActor private final class Places { var addresses: [Int] = [] }
+
+    /// Notes how far the stack has grown each time it is built.
+    private struct Level: View {
+        let depth: Int
+        let places: Places
+
+        var body: some View {
+            var here = 0
+            withUnsafePointer(to: &here) { places.addresses.append(Int(bitPattern: $0)) }
+            return VStack {
+                if depth > 0 {
+                    AnyView(Level(depth: depth - 1, places: places)).padding(1).font(.body).disabled(false)
+                }
+            }
+        }
+    }
+
+    @Test("A nested view takes little of the stack")
+    func nesting() throws {
+        let places = Places()
+        let reconciler = Reconciler(backend: MockBackend(autoFlush: true))
+        reconciler.mount(Level(depth: 8, places: places))
+        let first = try #require(places.addresses.first), last = try #require(places.addresses.last)
+        #expect(places.addresses.count == 9)
+        // Eight nodes a level: the view, a stack, a condition, three modifiers, AnyView and the next.
+        let perLevel = abs(first - last) / 8
+        // 18 KB when this was written; with large structs passed by value it was 125 KB.
+        #expect(perLevel < 45_000)
+    }
+}

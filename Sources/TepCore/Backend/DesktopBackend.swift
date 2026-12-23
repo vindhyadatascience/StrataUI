@@ -112,6 +112,8 @@ public struct EventModifiers: OptionSet, Equatable, Hashable, Sendable {
 public struct WidgetProperties: Equatable, Hashable, Sendable {
     public struct Values: Equatable, Hashable, Sendable {
         public var text: String?
+        /// The parts of `text`, if they differ in style or some are links.
+        public var textRuns: [TextRun]?
         public var title: String?
         public var placeholder: String?
         public var systemImage: String?

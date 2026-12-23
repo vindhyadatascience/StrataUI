@@ -21,6 +21,8 @@ struct _InheritedStyles {
     var isBold: Bool?
     var isItalic: Bool?
     var isMonospacedDigit: Bool?
+    var isUnderlined: Bool?
+    var isStruckThrough: Bool?
     var lineLimit: Int?
     var truncationMode: Text.TruncationMode?
     var minimumScaleFactor: Double?
@@ -112,6 +114,8 @@ extension EnvironmentValues {
         if let value = own.isBold { inheritedStyles.isBold = value }
         if let value = own.isItalic { inheritedStyles.isItalic = value }
         if let value = own.isMonospacedDigit { inheritedStyles.isMonospacedDigit = value }
+        if let value = own.isUnderlined { inheritedStyles.isUnderlined = value }
+        if let value = own.isStruckThrough { inheritedStyles.isStruckThrough = value }
         if let value = own.lineLimit { inheritedStyles.lineLimit = value }
         if let value = own.minimumScaleFactor { inheritedStyles.minimumScaleFactor = value }
         if let value = own.truncationMode { inheritedStyles.truncationMode = value }
@@ -136,10 +140,29 @@ extension Text: _HuggingContent {
 }
 
 extension ModifierContext {
+    func needsOwnBox(around own: ModifierContext, hugging: Bool) -> Bool {
+        values.needsOwnBox(around: own.values, hugging: hugging)
+    }
+
+    /// The part a box draws or is laid out by, and the rest, which is for the widget inside it.
+    func splitForBox() -> (box: ModifierContext, rest: ModifierContext) {
+        let (box, rest) = values.splitForBox()
+        return (ModifierContext(box), ModifierContext(rest))
+    }
+
+    /// Effects that add up instead of replacing the ones outside them.
+    mutating func accumulate(_ own: ModifierContext, over outer: ModifierContext) {
+        if let value = own.opacity, let outer = outer.opacity { self.opacity = value * outer }
+        if let value = own.offsetX, let outer = outer.offsetX { self.offsetX = value + outer }
+        if let value = own.offsetY, let outer = outer.offsetY { self.offsetY = value + outer }
+    }
+}
+
+extension ModifierContext.Values {
     /// Whether these modifiers, which come after `own` in the chain and so are outside it, must
     /// be drawn by a widget of their own. One widget has one background, padding, frame, border,
     /// corner radius and shadow, in a fixed order.
-    func needsOwnBox(around own: ModifierContext, hugging: Bool) -> Bool {
+    func needsOwnBox(around own: Self, hugging: Bool) -> Bool {
         if own.frame != nil, frame != nil { return true }
         if own.backgroundColor != nil {
             if backgroundColor != nil { return true }
@@ -172,11 +195,10 @@ extension ModifierContext {
         return false
     }
 
-    /// The part a box draws or is laid out by, and the rest, which is for the widget inside it.
-    func splitForBox() -> (box: ModifierContext, rest: ModifierContext) {
-        var box = ModifierContext()
+    func splitForBox() -> (box: Self, rest: Self) {
+        var box = Self()
         var rest = self
-        func move<T>(_ property: WritableKeyPath<ModifierContext, T?>) {
+        func move<T>(_ property: WritableKeyPath<Self, T?>) {
             box[keyPath: property] = self[keyPath: property]
             rest[keyPath: property] = nil
         }
@@ -226,13 +248,6 @@ extension ModifierContext {
         move(\.dragPayload)
         box.animationName = animationName
         return (box, rest)
-    }
-
-    /// Effects that add up instead of replacing the ones outside them.
-    mutating func accumulate(_ own: ModifierContext, over outer: ModifierContext) {
-        if let value = own.opacity, let outer = outer.opacity { opacity = value * outer }
-        if let value = own.offsetX, let outer = outer.offsetX { offsetX = value + outer }
-        if let value = own.offsetY, let outer = outer.offsetY { offsetY = value + outer }
     }
 }
 

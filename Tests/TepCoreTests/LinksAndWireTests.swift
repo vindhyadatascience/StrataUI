@@ -85,6 +85,37 @@ struct LinksAndWireTests {
         #expect(try JSONDecoder().decode(WireMutationBatch.self, from: Data(own.utf8)).mutations.map(\.op) == ["copyText", "copyText"])
     }
 
+    @Test("Android: ShareLink asks for the share sheet, and a key that was handled goes no further")
+    func androidShareAndKeys() throws {
+        let registry = TepAndroidSessionRegistry.shared
+        let previous = TepPlatformURLOpener.handler
+        registry.installHostCommands()
+        let id = registry.createSession {
+            VStack {
+                ShareLink("Send", item: "words")
+                Text("keys").onKeyPress(.downArrow) { .handled }
+            }
+        }
+        defer {
+            TepPlatformURLOpener.handler = previous
+            UIPasteboard.general.onWriteString = nil
+            registry.connectsToSystem = false
+            registry.destroySession(id: id)
+        }
+        let batch = try #require(registry.drainBatchJSON(sessionID: id))
+        let created = try JSONDecoder().decode(WireMutationBatch.self, from: Data(batch.utf8)).mutations
+        func ops(_ event: String) throws -> [WireMutationOp] {
+            guard let json = registry.dispatchEventJSON(sessionID: id, eventJSON: event) else { return [] }
+            return try JSONDecoder().decode(WireMutationBatch.self, from: Data(json.utf8)).mutations
+        }
+        let share = try #require(created.first { $0.widget?.title == "Send" }?.handle)
+        let shared = try ops(#"{"type":"click","handle":\#(share)}"#)
+        #expect(shared.map(\.op) == ["shareText"] && shared.first?.text == "words")
+        let keys = try #require(created.first { $0.widget?.gestureKind == "keyPress" }?.handle)
+        #expect(try ops(#"{"type":"keyPress","handle":\#(keys),"textValue":"downArrow","intValue":0}"#).map(\.op) == ["keyHandled"])
+        #expect(try ops(#"{"type":"keyPress","handle":\#(keys),"textValue":"upArrow","intValue":0}"#).isEmpty)
+    }
+
     @Test("Android: text copied in other apps can be pasted")
     func androidPaste() throws {
         let registry = TepAndroidSessionRegistry.shared

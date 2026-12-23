@@ -5,8 +5,10 @@ import Foundation
 public struct LocalizedStringKey: Equatable, Hashable, Sendable, ExpressibleByStringLiteral, ExpressibleByStringInterpolation {
     let format: LocalizedFormat
 
-    /// The text in the user's language.
-    public var stringValue: String { Localization.string(format) }
+    /// The text in the user's language, without the marks of its Markdown: titles of controls have one style.
+    public var stringValue: String {
+        LocalizedText(format: format, table: nil, roots: nil).pieces().map(\.text).joined()
+    }
 
     nonisolated public init(_ value: String) { format = LocalizedFormat(verbatim: value) }
     nonisolated public init(stringLiteral value: String) { self.init(value) }

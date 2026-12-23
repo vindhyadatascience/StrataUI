@@ -401,7 +401,7 @@ public enum GTK4StyleRenderer {
         return (menus, content)
     }
 
-    private static func cssFontWeight(_ weight: Font.Weight) -> Int {
+    static func cssFontWeight(_ weight: Font.Weight) -> Int {
         switch weight {
         case .ultraLight: return 100
         case .thin: return 200
@@ -1139,11 +1139,13 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
         let oldNavTitle = liveWidgets[handle]?.properties.navigationTitle
         let oldOpacityHidden = (liveWidgets[handle]?.properties.opacity ?? 1.0) <= 0.001
+        let wasSelectedRow = liveWidgets[handle]?.properties.listRowIsSelected
         let oldHidesToolbar = liveWidgets[handle]?.properties.hidesWindowToolbar == true
         liveWidgets[handle] = descriptor
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive, let ptr = nativePointers[handle] {
             applyNativeProperties(descriptor, handle: handle, to: ptr)
+            if descriptor.properties.listRowIsSelected != wasSelectedRow, let list = parentMap[handle] { showListSelection(of: list) }
             if let span = descriptor.properties.lazyRows { updatePlaceholderHeight(handle, span) }
             if descriptor.kind == .sheet || descriptor.kind == .popover ||
                 descriptor.kind == .alert || descriptor.kind == .confirmationDialog {
@@ -1690,9 +1692,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 }
             }
         case .section:
-            childPtrs.withUnsafeBufferPointer { buf in
+            var shown = childPtrs
+            let rows = selectableRows(ofSection: parent)
+            if !rows.isEmpty || tepui_list_box_unwrap(parentPtr) != nil {
+                let rowBox = tepui_list_box_unwrap(parentPtr) ?? makeSectionRows(parent, parentPtr)
+                Array(childPtrs[rows]).withUnsafeBufferPointer { buf in
+                    tepui_list_box_clear_and_append(rowBox, buf.baseAddress, Int32(buf.count))
+                }
+                if !rows.isEmpty { shown.replaceSubrange(rows, with: [rowBox]) }
+            }
+            shown.withUnsafeBufferPointer { buf in
                 tepui_preferences_group_set_children(parentPtr, buf.baseAddress, Int32(buf.count))
             }
+            showListSelection(of: parent)
         case .swipeActions:
             let base = childPtrs.count > 0 ? childPtrs[0] : nil
             let actionsWidget = childPtrs.count > 1 ? childPtrs[1] : nil
@@ -1779,6 +1791,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_list_box_clear_and_append(parentPtr, buf.baseAddress, Int32(buf.count))
             }
             syncRowSeparators(in: parent)
+            for child in children where liveWidgets[child]?.kind == .section { tepui_list_row_ignore(nativePointers[child]) }
             showListSelection(of: parent)
         case .scrollView:
             tepui_scrolled_window_set_child(parentPtr, childPtrs.first ?? nil)
@@ -2099,8 +2112,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard isLiveDisplayActive,
               let ptr = nativePointers[handle],
               let kind = liveWidgets[handle]?.kind,
-              kind == .textField || kind == .secureField || kind == .searchBar || kind == .textEditor,
+              kind == .textField || kind == .secureField || kind == .searchBar || kind == .textEditor || kind == .text,
               let ctx = callbackContexts[handle] else {
+            return
+        }
+        if kind == .text {
+            // The links in it.
+            if handler != nil, textSignalIDs[handle] == nil {
+                textSignalIDs[handle] = tepui_label_connect_link(ptr, { raw, link in
+                    guard let raw, let link = link.map({ String(cString: $0) }) else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated { box.backend?.handleNativeTextChange(box.handle, text: link) }
+                }, Unmanaged.passUnretained(ctx).toOpaque())
+            }
             return
         }
         if kind == .textEditor {
@@ -3386,8 +3410,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
     }
 
     public func emitNativeListSelect(for handle: WidgetHandle, index: Int) {
-        guard let ptr = nativePointers[handle], liveWidgets[handle]?.kind == .list else { return }
+        guard let ptr = nativePointers[handle], [.list, .section].contains(liveWidgets[handle]?.kind) else { return }
         tepui_list_box_select_index(ptr, Int32(index))
+    }
+
+    /// Which row a list, or a section in one, shows as selected.
+    public func liveSelectedRow(of handle: WidgetHandle) -> Int? {
+        let index = Int(tepui_list_box_selected_index(nativePointers[handle]))
+        return index < 0 ? nil : index
     }
 
     public func liveTableHeaderButtonLabels(for handle: WidgetHandle) -> [String] {
@@ -3485,8 +3515,27 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private func handleNativeSelectionChange(_ handle: WidgetHandle, index: Int) {
         guard !isApplyingProperties else { return }
+        if liveWidgets[handle]?.kind == .section {
+            let rows = (childMap[handle] ?? [])[selectableRows(ofSection: handle)]
+            var list = parentMap[handle]
+            while let parent = list, liveWidgets[parent]?.kind != .list { list = parentMap[parent] }
+            if let list, rows.indices.contains(rows.startIndex + index),
+               let row = liveWidgets[rows[rows.startIndex + index]]?.properties.listRowIndex {
+                selectionHandlers[list]?(row)
+            } else {
+                #if os(Linux) && canImport(CGTK4Adwaita)
+                showListSelection(of: handle) // that one can't be selected
+                #endif
+            }
+            return
+        }
         guard liveWidgets[handle]?.kind == .list else {
             selectionHandlers[handle]?(index)
+            return
+        }
+        if let children = childMap[handle], children.indices.contains(index),
+           let row = liveWidgets[children[index]]?.properties.listRowIndex {
+            selectionHandlers[handle]?(row)
             return
         }
         // A placeholder counts for all the rows it stands in for.
@@ -3494,12 +3543,44 @@ public final class GTK4AdwaitaBackend: TepBackend {
         selectionHandlers[handle]?(before)
     }
 
+    /// Where the rows of a section are among its children, if they are selected by their ids.
+    private func selectableRows(ofSection section: WidgetHandle) -> Range<Int> {
+        let children = childMap[section] ?? []
+        guard children.contains(where: { liveWidgets[$0]?.properties.listRowIndex != nil }) else { return 0..<0 }
+        let properties = liveWidgets[section]?.properties
+        return (properties?.sectionHasHeaderView == true ? 1 : 0)..<(children.count - (properties?.sectionHasFooterView == true ? 1 : 0))
+    }
+
     #if os(Linux) && canImport(CGTK4Adwaita)
+    private func makeSectionRows(_ section: WidgetHandle, _ widget: UnsafeMutablePointer<GtkWidget>) -> UnsafeMutablePointer<GtkWidget>? {
+        let rows = tepui_section_make_rows(widget)
+        guard let context = callbackContexts[section] else { return rows }
+        _ = tepui_connect_list_box_selected(rows, { raw, index in
+            guard let raw else { return }
+            let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+            MainActor.assumeIsolated { box.backend?.handleNativeSelectionChange(box.handle, index: Int(index)) }
+        }, Unmanaged.passUnretained(context).toOpaque())
+        return rows
+    }
+
     /// Marks the selected row of a list with single selection: rows that scroll back into view are new.
     private func showListSelection(of list: WidgetHandle) {
         let children = childMap[list] ?? []
-        guard selectionHandlers[list] != nil, let selected = liveWidgets[list]?.properties.selectedIndex,
-              !children.contains(where: { liveWidgets[$0]?.kind == .section }) else { return }
+        let hasSections = children.contains { liveWidgets[$0]?.kind == .section }
+        if liveWidgets[list]?.kind == .section || (hasSections && selectionHandlers[list] != nil) {
+            guard tepui_list_box_unwrap(nativePointers[list]) != nil else { return }
+            let wasApplying = isApplyingProperties
+            isApplyingProperties = true
+            defer { isApplyingProperties = wasApplying }
+            let rows = hasSections ? children[...] : children[selectableRows(ofSection: list)]
+            if let selected = rows.firstIndex(where: { liveWidgets[$0]?.properties.listRowIsSelected == true }) {
+                tepui_list_box_select_index(nativePointers[list], Int32(selected - rows.startIndex))
+            } else {
+                tepui_list_box_unselect(nativePointers[list])
+            }
+            return
+        }
+        guard selectionHandlers[list] != nil, let selected = liveWidgets[list]?.properties.selectedIndex else { return }
         let wasApplying = isApplyingProperties
         isApplyingProperties = true
         defer { isApplyingProperties = wasApplying }
@@ -5258,6 +5339,99 @@ public final class GTK4AdwaitaBackend: TepBackend {
     // MARK: - Live Linux GTK4 + libadwaita C Interop
 
     #if os(Linux) && canImport(CGTK4Adwaita)
+    private static func escapedForMarkup(_ text: String) -> String {
+        var escaped = ""
+        for character in text {
+            switch character {
+            case "&": escaped += "&amp;"
+            case "<": escaped += "&lt;"
+            case ">": escaped += "&gt;"
+            case "\"": escaped += "&quot;"
+            case "'": escaped += "&#39;"
+            default: escaped.append(character)
+            }
+        }
+        return escaped
+    }
+
+    /// Pango knows colors, but not the theme's names for them.
+    private func pangoColor(_ color: ColorValue, role: GTK4StyleRenderer.ColorRole, in widget: UnsafeMutablePointer<GtkWidget>) -> (hex: String?, alpha: Double) {
+        let name: String? = switch color.semantic {
+        case .primary, .secondary, .tertiary: role == .foreground ? nil : "window_fg_color"
+        case .accent: role == .background ? "accent_bg_color" : "accent_color"
+        case .background: "window_bg_color"
+        case .secondaryBackground: "view_bg_color"
+        case .tertiaryBackground: "card_bg_color"
+        case .material: "headerbar_bg_color"
+        default: ""
+        }
+        let alpha = switch color.semantic {
+        case .secondary: min(1, 0.55 * (color.opacity / 0.7))
+        case .tertiary: min(color.opacity, 0.38)
+        default: color.opacity
+        }
+        guard let name else { return (nil, alpha) }
+        var buffer = [CChar](repeating: 0, count: 8)
+        if !name.isEmpty, tepui_widget_lookup_color(widget, name, &buffer) != 0 {
+            return (String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self), alpha)
+        }
+        let parts = [color.red, color.green, color.blue].map { Int((min(max($0, 0), 1) * 255).rounded()) }
+        return (String(format: "#%02x%02x%02x", parts[0], parts[1], parts[2]), alpha)
+    }
+
+    private func pangoMarkup(for runs: [TextRun], in widget: UnsafeMutablePointer<GtkWidget>) -> String {
+        runs.map { run in
+            var attributes: [String] = []
+            func points(_ value: Double) -> Int { Int((value * 1024).rounded()) }
+            if let style = run.textStyle {
+                // As in libadwaita's classes for them.
+                let (size, weight) = switch style {
+                case .largeTitle: (181, 800)
+                case .title: (136, 800)
+                case .title2: (136, 700)
+                case .title3: (118, 700)
+                case .headline: (100, 700)
+                case .body, .callout, .subheadline: (100, 400)
+                case .footnote, .caption, .caption2: (82, 400)
+                }
+                if size != 100 { attributes.append("size='\(size)%'") }
+                if run.weight == nil { attributes.append("weight='\(weight)'") }
+            } else if let size = run.pointSize {
+                attributes.append("size='\(points(size * textZoomScale))'")
+            }
+            if let weight = run.weight { attributes.append("weight='\(GTK4StyleRenderer.cssFontWeight(weight))'") }
+            if let isItalic = run.isItalic { attributes.append("style='\(isItalic ? "italic" : "normal")'") }
+            if run.isMonospaced == true { attributes.append("face='monospace'") }
+            if run.isUnderlined == true { attributes.append("underline='single'") }
+            if run.isStruckThrough == true { attributes.append("strikethrough='true'") }
+            if let tracking = run.tracking { attributes.append("letter_spacing='\(points(tracking))'") }
+            if let offset = run.baselineOffset { attributes.append("rise='\(points(offset))'") }
+            if let color = run.foregroundColor {
+                let (hex, alpha) = pangoColor(color, role: .foreground, in: widget)
+                if let hex { attributes.append("fgcolor='\(hex)'") }
+                if alpha < 0.999 { attributes.append("fgalpha='\(max(1, Int(alpha * 100)))%'") }
+            }
+            if let color = run.backgroundColor {
+                let (hex, alpha) = pangoColor(color, role: .background, in: widget)
+                if let hex { attributes.append("bgcolor='\(hex)'") }
+                if alpha < 0.999 { attributes.append("bgalpha='\(max(1, Int(alpha * 100)))%'") }
+            }
+            let text = Self.escapedForMarkup(run.text)
+            let styled = attributes.isEmpty ? text : "<span \(attributes.joined(separator: " "))>\(text)</span>"
+            return run.link.map { "<a href=\"\(Self.escapedForMarkup($0))\">\(styled)</a>" } ?? styled
+        }.joined()
+    }
+
+    /// For tests: presses a link in a text, as the user would.
+    public func livePressLink(_ link: String, in handle: WidgetHandle) {
+        if let ptr = nativePointers[handle] { tepui_label_activate_link(ptr, link) }
+    }
+
+    /// For tests: how wide a part of a text is drawn, by its place in UTF-8.
+    public func liveTextWidth(of handle: WidgetHandle, bytes: Range<Int>) -> Double {
+        nativePointers[handle].map { tepui_label_get_text_width($0, Int32(bytes.lowerBound), Int32(bytes.upperBound)) } ?? 0
+    }
+
     private func allocateNativeWidget(for descriptor: WidgetDescriptor) -> UnsafeMutablePointer<GtkWidget>? {
         switch descriptor.kind {
         case .text:
@@ -5471,7 +5645,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 baseText
             }
-            tepui_label_set_text(ptr, displayText)
+            if let runs = props.textRuns {
+                let badge = displayText.dropFirst(baseText.count)
+                tepui_label_set_markup(ptr, pangoMarkup(for: runs, in: ptr) + Self.escapedForMarkup(String(badge)))
+            } else {
+                tepui_label_set_text(ptr, displayText)
+            }
             tepui_label_set_letter_spacing(ptr, props.tracking ?? 0)
             let isShortTrackedLabel = (props.tracking.map { abs($0) > 0.001 } ?? false)
                 && props.lineLimit == nil

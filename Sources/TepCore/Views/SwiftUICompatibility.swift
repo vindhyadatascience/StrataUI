@@ -1672,7 +1672,7 @@ public extension Scene {
 
 public extension AnyTransition {
     static func move(edge: Edge) -> AnyTransition {
-        AnyTransition(name: "move(\(edge.rawValue))")
+        AnyTransition(name: "move(\(edge))")
     }
 
     static func scale(scale: CGFloat, anchor: UnitPoint = .center) -> AnyTransition {

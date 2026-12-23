@@ -203,6 +203,21 @@ static inline void tepui_label_set_text(GtkWidget *w, const char *text) {
     gtk_label_set_text(GTK_LABEL(w), text ? text : "");
 }
 
+/// Text with Pango markup, for parts that differ in style, and links.
+static inline void tepui_label_set_markup(GtkWidget *w, const char *markup) {
+    gtk_label_set_markup(GTK_LABEL(w), markup ? markup : "");
+}
+
+/// One of the theme's colors, such as `accent_color`, as #rrggbb.
+static inline gboolean tepui_widget_lookup_color(GtkWidget *w, const char *name, char out[8]) {
+    GdkRGBA color;
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    gboolean found = gtk_style_context_lookup_color(gtk_widget_get_style_context(w), name, &color);
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    if (found) g_snprintf(out, 8, "#%02x%02x%02x", (int)(color.red * 255 + 0.5), (int)(color.green * 255 + 0.5), (int)(color.blue * 255 + 0.5));
+    return found;
+}
+
 static inline void tepui_label_set_letter_spacing(GtkWidget *w, double tracking_pt) {
     if (!w || !GTK_IS_LABEL(w)) return;
     if (tracking_pt > 0.001 || tracking_pt < -0.001) {
@@ -872,6 +887,30 @@ static inline void tepui_list_box_set_selection_mode(GtkWidget *listBox, gboolea
     );
 }
 
+/// The list box inside a section, for rows that can be selected. `tepui_list_box_*` find it by the section.
+static inline GtkWidget *tepui_section_make_rows(GtkWidget *section) {
+    GtkWidget *rows = gtk_list_box_new();
+    gtk_widget_add_css_class(rows, "tepui-list");
+    gtk_widget_add_css_class(rows, "navigation-sidebar");
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(rows), GTK_SELECTION_SINGLE);
+    g_object_set_data_full(G_OBJECT(section), "tepui-list-box", g_object_ref_sink(rows), g_object_unref);
+    return rows;
+}
+
+/// For a whole section that is a row of a list: its own rows are selected, not it.
+static inline void tepui_list_row_ignore(GtkWidget *content) {
+    GtkWidget *row = content ? gtk_widget_get_parent(content) : NULL;
+    if (!row || !GTK_IS_LIST_BOX_ROW(row)) return;
+    gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(row), FALSE);
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), FALSE);
+}
+
+static inline int tepui_list_box_selected_index(GtkWidget *lb) {
+    lb = tepui_list_box_unwrap(lb);
+    GtkListBoxRow *row = lb ? gtk_list_box_get_selected_row(GTK_LIST_BOX(lb)) : NULL;
+    return row ? gtk_list_box_row_get_index(row) : -1;
+}
+
 static inline gboolean tepui_widget_contains_toolbar_view(GtkWidget *w, int depth) {
     if (!w || depth > 8) return FALSE;
     if (ADW_IS_TOOLBAR_VIEW(w)) return TRUE;
@@ -1168,6 +1207,47 @@ static inline gulong tepui_connect_activate_link(GtkWidget *button, tepui_void_f
     c->ctx = ctx;
     return g_signal_connect_data(
         G_OBJECT(button), "activate-link", G_CALLBACK(tepui_on_activate_link), c, tepui_free_closure, (GConnectFlags)0);
+}
+
+typedef struct {
+    tepui_text_fn fn;
+    void *ctx;
+} tepui_link_closure;
+
+static inline void tepui_free_link_closure(gpointer data, GClosure *closure) {
+    (void)closure;
+    free(data);
+}
+
+static inline gboolean tepui_on_label_link(GtkLabel *label, const char *uri, gpointer data) {
+    (void)label;
+    tepui_link_closure *c = (tepui_link_closure *)data;
+    if (c && c->fn) c->fn(c->ctx, uri);
+    return TRUE; // instead of GTK opening it
+}
+
+static inline gulong tepui_label_connect_link(GtkWidget *label, tepui_text_fn fn, void *ctx) {
+    tepui_link_closure *c = (tepui_link_closure *)malloc(sizeof(tepui_link_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(label), "activate-link", G_CALLBACK(tepui_on_label_link), c, tepui_free_link_closure, (GConnectFlags)0);
+}
+
+/// For tests: presses a link as the user would.
+static inline void tepui_label_activate_link(GtkWidget *label, const char *uri) {
+    gboolean handled = FALSE;
+    g_signal_emit_by_name(label, "activate-link", uri, &handled);
+}
+
+/// For tests: how wide the text from byte `start` to `end` is drawn.
+static inline double tepui_label_get_text_width(GtkWidget *label, int start, int end) {
+    PangoLayout *layout = gtk_label_get_layout(GTK_LABEL(label));
+    PangoRectangle a, b;
+    pango_layout_index_to_pos(layout, start, &a);
+    pango_layout_index_to_pos(layout, end, &b);
+    return (double)(b.x - a.x) / PANGO_SCALE;
 }
 
 static inline gulong tepui_connect_clicked(GtkWidget *button, tepui_void_fn fn, void *ctx) {
