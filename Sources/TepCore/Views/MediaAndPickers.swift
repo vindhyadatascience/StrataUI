@@ -243,11 +243,20 @@ public enum TepPhotosPickerSelectionBehavior: String, Equatable, Hashable, Senda
     case continuousAndOrdered
 }
 
+private extension TepPhotosPickerItem {
+    init(_ url: URL, matching filter: TepPhotosPickerFilter?) {
+        let types = filter?.allowedContentTypes ?? [.image, .movie]
+        let own: UTType? = UTType(filenameExtension: url.pathExtension)
+        let known = [own].compactMap { $0 }.filter { type in types.contains { type.conforms(to: $0) } }
+        self.init(itemIdentifier: url.lastPathComponent, supportedContentTypes: known.isEmpty ? types : known, fileURL: url)
+    }
+}
+
 public struct TepPhotosPicker<Label: View>: View {
     private let label: Label
     private let matching: TepPhotosPickerFilter?
-    private let maxSelectionCount: Int?
-    private let onPickURL: @MainActor (URL) -> Void
+    private let picksSeveral: Bool
+    private let choose: @MainActor ([URL]) -> Void
     @State private var isImporterPresented = false
 
     public init(
@@ -257,13 +266,9 @@ public struct TepPhotosPicker<Label: View>: View {
     ) {
         self.label = label()
         self.matching = filter
-        self.maxSelectionCount = 1
-        self.onPickURL = { url in
-            selection.wrappedValue = TepPhotosPickerItem(
-                itemIdentifier: url.lastPathComponent,
-                supportedContentTypes: filter?.allowedContentTypes ?? [.image],
-                fileURL: url
-            )
+        self.picksSeveral = false
+        self.choose = { urls in
+            if let url = urls.first { selection.wrappedValue = TepPhotosPickerItem(url, matching: filter) }
         }
     }
 
@@ -277,19 +282,9 @@ public struct TepPhotosPicker<Label: View>: View {
         _ = selectionBehavior
         self.label = label()
         self.matching = filter
-        self.maxSelectionCount = maxSelectionCount
-        self.onPickURL = { url in
-            let item = TepPhotosPickerItem(
-                itemIdentifier: url.lastPathComponent,
-                supportedContentTypes: filter?.allowedContentTypes ?? [.image],
-                fileURL: url
-            )
-            var list = selection.wrappedValue
-            if let max = maxSelectionCount, list.count >= max {
-                list = Array(list.dropLast(list.count - max + 1))
-            }
-            list.append(item)
-            selection.wrappedValue = list
+        self.picksSeveral = maxSelectionCount != 1
+        self.choose = { urls in
+            selection.wrappedValue = urls.prefix(maxSelectionCount ?? .max).map { TepPhotosPickerItem($0, matching: filter) }
         }
     }
 
@@ -316,14 +311,21 @@ public struct TepPhotosPicker<Label: View>: View {
         Button(action: { isImporterPresented = true }) {
             label
         }
-        .fileImporter(
-            isPresented: $isImporterPresented,
-            allowedContentTypes: matching?.allowedContentTypes ?? [.image, .movie]
-        ) { result in
-            if case .success(let url) = result {
-                onPickURL(url)
-            }
-        }
+        ._photosImporter(isPresented: $isImporterPresented, matching: matching, picksSeveral: picksSeveral, choose)
+    }
+}
+
+private extension View {
+    func _photosImporter(
+        isPresented: Binding<Bool>, matching filter: TepPhotosPickerFilter?, picksSeveral: Bool,
+        _ choose: @escaping @MainActor ([URL]) -> Void
+    ) -> some View {
+        var request = FileDialogRequest(
+            mode: .open, allowedContentTypes: filter?.allowedContentTypes ?? [.image, .movie], allowsMultipleSelection: picksSeveral)
+        request.picksPhotos = true
+        return _fileImporter(isPresented: isPresented, request, onCompletion: { result in
+            if case .success(let urls) = result, !urls.isEmpty { choose(urls) }
+        })
     }
 }
 
@@ -333,20 +335,12 @@ public extension View {
         selection: Binding<TepPhotosPickerItem?>,
         matching filter: TepPhotosPickerFilter? = nil
     ) -> some View {
-        self.fileImporter(
-            isPresented: isPresented,
-            allowedContentTypes: filter?.allowedContentTypes ?? [.image, .movie]
-        ) { result in
-            if case .success(let url) = result {
-                selection.wrappedValue = TepPhotosPickerItem(
-                    itemIdentifier: url.lastPathComponent,
-                    supportedContentTypes: filter?.allowedContentTypes ?? [.image],
-                    fileURL: url
-                )
-            }
+        _photosImporter(isPresented: isPresented, matching: filter, picksSeveral: false) { urls in
+            if let url = urls.first { selection.wrappedValue = TepPhotosPickerItem(url, matching: filter) }
         }
     }
 
+    /// What is chosen replaces the selection.
     func photosPicker(
         isPresented: Binding<Bool>,
         selection: Binding<[TepPhotosPickerItem]>,
@@ -355,23 +349,8 @@ public extension View {
         matching filter: TepPhotosPickerFilter? = nil
     ) -> some View {
         _ = selectionBehavior
-        return self.fileImporter(
-            isPresented: isPresented,
-            allowedContentTypes: filter?.allowedContentTypes ?? [.image, .movie]
-        ) { result in
-            if case .success(let url) = result {
-                let item = TepPhotosPickerItem(
-                    itemIdentifier: url.lastPathComponent,
-                    supportedContentTypes: filter?.allowedContentTypes ?? [.image],
-                    fileURL: url
-                )
-                var list = selection.wrappedValue
-                if let max = maxSelectionCount, list.count >= max {
-                    list = Array(list.dropLast(list.count - max + 1))
-                }
-                list.append(item)
-                selection.wrappedValue = list
-            }
+        return _photosImporter(isPresented: isPresented, matching: filter, picksSeveral: maxSelectionCount != 1) { urls in
+            selection.wrappedValue = urls.prefix(maxSelectionCount ?? .max).map { TepPhotosPickerItem($0, matching: filter) }
         }
     }
 }

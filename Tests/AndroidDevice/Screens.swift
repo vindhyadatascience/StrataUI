@@ -1,4 +1,5 @@
 import Combine
+import PhotosUI
 import SwiftUI
 
 /// Screens that device_test.py opens with links, such as tepuitest://screen/controls.
@@ -18,6 +19,7 @@ struct Screens: View {
         case "form": FormScreen()
         case "several": SeveralScreen()
         case "search": SearchScreen()
+        case "files": FilesScreen()
         case "covers": CoversScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
@@ -169,6 +171,30 @@ private struct SeveralScreen: View {
         if showsMore {
             Text(verbatim: "second view")
             Button("Open sheet") { showsSheet = true }
+        }
+    }
+}
+
+private struct FilesScreen: View {
+    @State private var picksFolder = false
+    @State private var folder = "none"
+    @State private var photos: [PhotosPickerItem] = []
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "folder \(folder)")
+            Button("Pick folder") { picksFolder = true }
+                .fileImporter(isPresented: $picksFolder, allowedContentTypes: [.folder]) { result in
+                    do {
+                        let url = try result.get()
+                        let inside = try FileManager.default.subpathsOfDirectory(atPath: url.path).sorted()
+                        folder = "\(url.lastPathComponent): \(inside.joined(separator: " "))"
+                    } catch {
+                        folder = error.localizedDescription
+                    }
+                }
+            Text(verbatim: "photos \(photos.count)")
+            PhotosPicker("Pick photos", selection: $photos, matching: .images)
         }
     }
 }

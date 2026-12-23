@@ -74,6 +74,12 @@ public struct FileDialogRequest: Equatable, Sendable {
     public let allowedContentTypes: [UTType]
     public let defaultFilename: String?
     public let allowsMultipleSelection: Bool
+    /// From a photo picker, for platforms that have one of their own.
+    public var picksPhotos = false
+    /// On the button that accepts, if not the platform's word.
+    public var confirmationLabel: String?
+    /// What the dialog is for.
+    public var message: String?
 
     nonisolated public init(
         mode: Mode, allowedContentTypes: [UTType], defaultFilename: String? = nil, allowsMultipleSelection: Bool = false
@@ -162,6 +168,22 @@ public extension FileDialogHandler {
     }
 }
 
+struct _FileDialogLabels: Equatable, Sendable {
+    var confirmation: String?
+    var message: String?
+}
+
+private struct FileDialogLabelsKey: EnvironmentKey {
+    static var defaultValue: _FileDialogLabels { _FileDialogLabels() }
+}
+
+extension EnvironmentValues {
+    var fileDialogLabels: _FileDialogLabels {
+        get { self[FileDialogLabelsKey.self] }
+        set { self[FileDialogLabelsKey.self] = newValue }
+    }
+}
+
 private struct FileDialogHandlerKey: EnvironmentKey {
     static var defaultValue: (any FileDialogHandler)? { nil }
 }
@@ -182,7 +204,10 @@ struct FileDialogModifierView<Content: View>: _BuiltinView {
     let isPresented: Binding<Bool>
     /// False while there is nothing to export.
     var isReady = true
-    let present: @MainActor (_ handler: any FileDialogHandler, _ finish: @escaping @MainActor () -> Void) -> Void
+    let request: FileDialogRequest
+    let present: @MainActor (
+        _ handler: any FileDialogHandler, _ request: FileDialogRequest, _ finish: @escaping @MainActor () -> Void
+    ) -> Void
     let fail: @MainActor (any Error) -> Void
 
     func _reconcile(
@@ -211,7 +236,10 @@ struct FileDialogModifierView<Content: View>: _BuiltinView {
             node?.previousObservedValue = false
         }
         if let handler = environment.fileDialogHandler {
-            present(handler, finish)
+            var request = request
+            request.confirmationLabel = environment.fileDialogLabels.confirmation
+            request.message = environment.fileDialogLabels.message
+            present(handler, request, finish)
         } else {
             finish()
             fail(FileDialogError.noHandlerConfigured)
@@ -252,9 +280,18 @@ public extension View {
         onCompletion: @escaping @MainActor (Result<[URL], any Error>) -> Void,
         onCancellation: @escaping @MainActor () -> Void = {}
     ) -> some View {
-        FileDialogModifierView(content: self, isPresented: isPresented, present: { handler, finish in
-            let request = FileDialogRequest(
-                mode: .open, allowedContentTypes: allowedContentTypes, allowsMultipleSelection: allowsMultipleSelection)
+        _fileImporter(
+            isPresented: isPresented,
+            FileDialogRequest(mode: .open, allowedContentTypes: allowedContentTypes, allowsMultipleSelection: allowsMultipleSelection),
+            onCompletion: onCompletion, onCancellation: onCancellation)
+    }
+
+    internal func _fileImporter(
+        isPresented: Binding<Bool>, _ request: FileDialogRequest,
+        onCompletion: @escaping @MainActor (Result<[URL], any Error>) -> Void,
+        onCancellation: @escaping @MainActor () -> Void = {}
+    ) -> some View {
+        FileDialogModifierView(content: self, isPresented: isPresented, request: request, present: { handler, request, finish in
             handler.present(request) { result in
                 finish()
                 if case .failure(let error) = result, error.isFileDialogCancellation {
@@ -326,10 +363,11 @@ public extension View {
         onCompletion: @escaping @MainActor (Result<URL, any Error>) -> Void,
         onCancellation: @escaping @MainActor () -> Void
     ) -> some View {
-        FileDialogModifierView(content: self, isPresented: isPresented, isReady: write != nil, present: { handler, finish in
-            let request = FileDialogRequest(
-                mode: .save, allowedContentTypes: contentTypes,
-                defaultFilename: _suggestedFilename(defaultFilename, for: contentTypes.first))
+        let request = FileDialogRequest(
+            mode: .save, allowedContentTypes: contentTypes,
+            defaultFilename: _suggestedFilename(defaultFilename, for: contentTypes.first))
+        return FileDialogModifierView(
+            content: self, isPresented: isPresented, isReady: write != nil, request: request, present: { handler, request, finish in
             do {
                 guard let data = try write?(contentTypes.first ?? .data).regularFileContents else { throw CocoaError(.fileWriteUnknown) }
                 handler.save(data, request) { result in

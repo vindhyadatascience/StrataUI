@@ -391,13 +391,13 @@ public extension TextField {
 public extension View {
     nonisolated func fileDialogConfirmationLabel(
         _ titleKey: LocalizedStringKey
-    ) -> Self {
+    ) -> some View {
         fileDialogConfirmationLabel(titleKey.stringValue)
     }
 
     nonisolated func fileDialogMessage(
         _ titleKey: LocalizedStringKey
-    ) -> Self {
+    ) -> some View {
         fileDialogMessage(titleKey.stringValue)
     }
 

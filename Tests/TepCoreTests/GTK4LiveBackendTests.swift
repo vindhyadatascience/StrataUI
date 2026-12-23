@@ -3756,8 +3756,12 @@ struct GTK4LiveBackendTests {
         try answer(true) { tepui_gtk_file_chooser_select($0, url.path) }
         #expect(try results.last?.get().map(\.path) == [url.path])
 
-        handler.present(FileDialogRequest(mode: .open, allowedContentTypes: [.plainText])) { results.append($0) }
-        try answer(false)
+        var labelled = FileDialogRequest(mode: .open, allowedContentTypes: [.plainText])
+        labelled.message = "Which notes?"
+        handler.present(labelled) { results.append($0) }
+        try answer(false) { dialog in
+            #expect(tepui_window_title(dialog).map { String(cString: $0) } == "Which notes?")
+        }
         #expect(results.count == 2)
         #expect(throws: FileDialogError.cancelled) { try results.last?.get() }
 

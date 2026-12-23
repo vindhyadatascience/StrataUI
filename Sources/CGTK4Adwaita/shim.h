@@ -5138,9 +5138,12 @@ static inline void tepui_on_file_dialog_done(GObject *source, GAsyncResult *res,
 /// `suffixes` and `mime_types` are separated by newlines; with neither, all files show.
 static inline void tepui_gtk_file_dialog_show(
     GtkWidget *parent_window, TepuiFileDialogKind kind, const char *default_name,
-    const char *suffixes, const char *mime_types, TepuiFilesChosen chosen, gpointer userdata
+    const char *suffixes, const char *mime_types, const char *accept_label, const char *message,
+    TepuiFilesChosen chosen, gpointer userdata
 ) {
     GtkFileDialog *dialog = gtk_file_dialog_new();
+    if (accept_label && accept_label[0]) gtk_file_dialog_set_accept_label(dialog, accept_label);
+    if (message && message[0]) gtk_file_dialog_set_title(dialog, message);
     if (default_name && default_name[0] && kind == TEPUI_FILES_SAVE) {
         gtk_file_dialog_set_initial_name(dialog, default_name);
     }
@@ -5182,6 +5185,9 @@ static inline GtkWidget *tepui_gtk_open_file_chooser(void) {
     G_GNUC_END_IGNORE_DEPRECATIONS
     return found;
 }
+
+/// For tests.
+static inline const char *tepui_window_title(GtkWidget *window) { return gtk_window_get_title(GTK_WINDOW(window)); }
 
 /// For tests: selects a file, or for a new one its folder and name.
 static inline void tepui_gtk_file_chooser_select(GtkWidget *chooser, const char *path) {

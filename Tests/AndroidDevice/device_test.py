@@ -572,6 +572,21 @@ def screens():
     expect("a suggestion completes the search", r"query \[pear\]")
     check("and the suggestions go away", find("try apple", seconds=1) is None)
 
+    show("files", "folder none")
+    if int(shell("getprop ro.build.version.sdk")) >= 30:  # The dialog says other things before.
+        folder = "/sdcard/Download/tepui-folder"
+        shell(f"rm -rf {folder}; mkdir -p {folder}/inner; echo a > {folder}/a.txt; echo b > {folder}/inner/b.txt")
+        tap("Pick folder")
+        if find("tepui-folder", seconds=5) is None:
+            if find("Downloads?", seconds=2) is None:
+                tap("(?i)show roots")
+            tap("Downloads?")
+        tap("tepui-folder")
+        tap("(?i)use this folder")
+        tap("(?i)allow")
+        expect("fileImporter reads a folder", "folder tepui-folder: a.txt inner inner/b.txt")
+        shell(f"rm -rf {folder}")
+
     show("layers", "typed ")
     touch(find("Layered"))
     time.sleep(1)

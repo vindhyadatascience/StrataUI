@@ -37,7 +37,6 @@ On Android most checks use the real Compose toolkit with a stand-in for the Swif
 | `Tab / TabSection` | all | people can't reorder or hide tabs themselves |
 | `Menu` | Windows | .buttonStyle(.borderedProminent) changes nothing for menus |
 | `.fileImporter / .fileExporter` | Windows | always fails, for lack of file dialogs (strata-33m) |
-| `.fileImporter / .fileExporter` | Android | can't choose a folder (strata-05p) |
 | `ShareLink` | Linux | does nothing (strata-as2) |
 | `ShareLink` | Windows | does nothing (strata-as2) |
 | `Text` | Windows | parts of a text all look the same, and links in it can't be pressed (strata-akh.23) |
@@ -204,7 +203,7 @@ Files that import something TepUI has no replacement for are left out, and count
 | `.confirmationDialog` | ✅ works | ✅ works | ✅ works | ✅ works |
 | `.contextMenu` | ✅ works | ✅ works | untested | ✅ works |
 | `Menu` | ✅ works | 🟡 shown | 🟡 shown (gap) | ✅ works |
-| `.fileImporter / .fileExporter` | ✅ works | ✅ works | untested (gap) | ✅ works (gap) |
+| `.fileImporter / .fileExporter` | ✅ works | ✅ works | untested (gap) | ✅ works |
 | `ShareLink` | 🟡 shown | untested (gap) | untested (gap) | ✅ works |
 | `@Environment(\.dismiss)` | ✅ works | ✅ works | ✅ works | ✅ works |
 

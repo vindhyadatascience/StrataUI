@@ -2246,6 +2246,20 @@ class TepComposeConformanceTest {
         assertEquals("saved", place.readText())
         assertEquals("Notes.txt", java.io.File(saved.second.single().path).name)
 
+        // The kinds with dialogs of their own.
+        for ((request, action) in listOf(
+            """"folder", "mimeTypes": []""" to android.content.Intent.ACTION_OPEN_DOCUMENT_TREE,
+            """"photos", "mimeTypes": ["image/*"]""" to null,
+        )) {
+            val before = bridge.chosenFiles.size
+            ask("""{ "id": 9, "kind": $request, "suffixes": [], "allowsMultiple": true }""")
+            val asked = shadow.nextStartedActivityForResult.intent
+            if (action != null) assertEquals(action, asked.action) else assertEquals("image/*", asked.type)
+            answer(asked, android.app.Activity.RESULT_CANCELED, null)
+            chosen(before + 1)
+            composeRule.runOnIdle { bridge.chosenFiles.removeAt(before) }
+        }
+
         ask("""{ "id": 6, "kind": "write", "mimeTypes": [], "suffixes": [], "allowsMultiple": false,
             "path": "${ours.path}", "uri": "content://nobody/1" }""")
         assertNotNull("a failure is told", chosen(6).third)

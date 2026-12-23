@@ -831,7 +831,7 @@ public final class GTK4FileDialogHandler: FileDialogHandler {
         let filter = request.typeFilter
         tepui_gtk_file_dialog_show(
             parentWindow, kind, request.defaultFilename, filter.suffixes.joined(separator: "\n"),
-            filter.mimeTypes.joined(separator: "\n"),
+            filter.mimeTypes.joined(separator: "\n"), request.confirmationLabel, request.message,
             { userdata, paths, count, error in
                 let answer = Unmanaged<Answer>.fromOpaque(userdata!).takeRetainedValue()
                 let urls = (0..<Int(count)).compactMap { paths?[$0].map { URL(fileURLWithPath: String(cString: $0)) } }

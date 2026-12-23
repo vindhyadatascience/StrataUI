@@ -243,18 +243,22 @@ public extension View {
         transformEnvironment(\.backgroundStyleColor) { $0 = style.resolvedColorValue }
     }
 
+    /// Outside of the file modifiers it is for. Android's dialogs always use their own words.
     @_disfavoredOverload
-    nonisolated func fileDialogConfirmationLabel(_ label: String) -> Self {
-        _ = label
+    nonisolated func fileDialogConfirmationLabel(_ label: String) -> some View {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return transformEnvironment(\.fileDialogLabels) { $0.confirmation = label }
     }
 
+    /// Outside of the file modifiers it is for. The title of the dialog on Linux; Android's has none.
     @_disfavoredOverload
-    nonisolated func fileDialogMessage(_ message: String) -> Self {
-        _ = message
+    nonisolated func fileDialogMessage(_ message: String) -> some View {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return transformEnvironment(\.fileDialogLabels) { $0.message = message }
     }
 
     nonisolated func accessibilityInputLabels(_ inputLabels: [String]) -> Self {
