@@ -442,9 +442,9 @@ def screens():
     else:
         # The list of what is on screen leaves out windows like the tooltip's there: look for its box.
         during = Picture(before.places)
-        above = [((py * during.width + x) * 4) for py in range(top - 120, top, 4)]
+        above = [(py * during.width + px) * 4 for py in range(top - 120, top, 6) for px in range(x - 90, x + 90, 6)]
         changed = sum(before.data[at:at + 3] != during.data[at:at + 3] for at in above)
-        check("help shows as a tooltip", changed > 8, f"{changed} of {len(above)} places above the button changed")
+        check("help shows as a tooltip", changed > 60, f"{changed} of {len(above)} places above the button changed")
     held.join()
     tap("Send it")
     end = time.time() + 15
@@ -453,6 +453,10 @@ def screens():
     check("ShareLink opens the share sheet", shared is not None)
     back()
 
+    # emulator.sh turns animations off, and then nothing moves. A real device keeps its settings.
+    is_emulator = shell("getprop ro.kernel.qemu").strip() == "1" or shell("getprop ro.boot.qemu").strip() == "1"
+    if is_emulator:
+        shell("settings put global animator_duration_scale 1")
     show("effects", "page 0")
     places = Picture().places
     picture = Picture(places)
@@ -473,6 +477,8 @@ def screens():
     time.sleep(2.5)
     picture = Picture(places)
     picture.shows("matchedGeometryEffect moves from the old view", "matched", (0.97, 0.5, "white"), (0.03, 0.5, "white"))
+    if is_emulator:
+        shell("settings put global animator_duration_scale 0")
     left, top, right, bottom = bounds(find("first page"))
     y = (top + bottom) // 2
     shell(f"input swipe 900 {y} 150 {y} 200")
