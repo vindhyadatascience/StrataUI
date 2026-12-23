@@ -160,6 +160,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// A custom `Layout`'s subview slot: the host lays its content out at its ideal height
         /// (unbounded, as when a layout proposes only a width) and reports that size.
         public var measuresIdealHeight: Bool?
+        /// A `GeometryReader` container: accepts parent-offered space without adopting its child's
+        /// minimum size, preventing layout feedback loops on toolkits whose size requests raise
+        /// ancestor minimums.
+        public var ignoresChildMinSize: Bool?
         /// A `.group` that stands in for rows a lazy container has not built (`LazyRowsSpan`).
         public var lazyRows: LazyRowsSpan?
         public var dragPayload: String?

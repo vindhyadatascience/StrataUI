@@ -228,6 +228,30 @@ public struct ShareLink<LabelView: View>: _BuiltinView {
         self.customLabel = label()
     }
 
+    nonisolated public init(
+        item: String,
+        subject: Text?,
+        message: Text? = nil,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        _ = message
+        self.title = subject?.content ?? "Share"
+        self.itemDescription = item
+        self.customLabel = label()
+    }
+
+    nonisolated public init(
+        item: URL,
+        subject: Text?,
+        message: Text? = nil,
+        @ViewBuilder label: () -> LabelView
+    ) {
+        _ = message
+        self.title = subject?.content ?? "Share"
+        self.itemDescription = item.absoluteString
+        self.customLabel = label()
+    }
+
     @_disfavoredOverload
     nonisolated public init<Item, PreviewImage, PreviewIcon>(
         item: Item,
