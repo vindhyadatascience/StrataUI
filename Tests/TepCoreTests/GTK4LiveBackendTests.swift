@@ -4731,6 +4731,38 @@ struct GTK4LiveBackendTests {
         #expect((place("one")?.height ?? 0) > 0 && session.backend.liveWidgets.count == 1)
     }
 
+    @Test("Back buttons and column headers can be hidden, and shown again")
+    func hiddenBackButtonAndHeaders() throws {
+        struct Item: Identifiable { let id: Int }
+        struct Root: View {
+            let hides: Bool
+            var body: some View {
+                NavigationStack(path: .constant([1])) {
+                    Text(verbatim: "root").navigationDestination(for: Int.self) { _ in
+                        Table([Item(id: 1)]) {
+                            TableColumn("A") { (item: Item) in Text(verbatim: "a\(item.id)") }
+                            TableColumn("B") { (item: Item) in Text(verbatim: "b\(item.id)") }
+                        }
+                        .tableColumnHeaders(hides ? .hidden : .visible)
+                        .navigationBarBackButtonHidden(hides)
+                    }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Root(hides: true))
+        let stack = try #require(backend.liveWidgets.first { $0.value.kind == .navigationStack }?.key)
+        let table = try #require(backend.liveWidgets.first { $0.value.kind == .table }?.key)
+        for hides in [true, false, true] {
+            reconciler.update(Root(hides: hides))
+            reconciler.flushIfNeeded()
+            #expect(backend.liveNavStackBackButtonVisible(for: stack) == !hides)
+            #expect(backend.liveTableHeaderCount(for: table) == (hides ? nil : 2))
+        }
+    }
+
     @Test("End, Home and the page keys reach rows of a list that aren't built")
     func keysReachUnbuiltRows() async throws {
         final class Seen { var row: Int? }

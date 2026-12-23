@@ -888,8 +888,9 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
         }
-        props.shapeKind = shape.shapeKind
-        props.cornerRadius = shape.shapeCornerRadius
+        let container = (shape as? ContainerRelativeShape)?.resolved(in: environment)
+        props.shapeKind = container?.kind ?? shape.shapeKind
+        props.cornerRadius = container == nil ? shape.shapeCornerRadius : container?.cornerRadius
         if let path = shape as? Path {
             var commands: [CanvasDrawCommand] = []
             if let stops = gradientStops, stops.count >= 2 {
@@ -1161,13 +1162,56 @@ public struct Ellipse: Shape, _BuiltinView, Equatable, Sendable {
     }
 }
 
+struct _ContainerShape: Equatable, Sendable {
+    var kind: String
+    var cornerRadius: Double?
+}
+
+private struct ContainerShapeKey: EnvironmentKey {
+    static var defaultValue: _ContainerShape? { nil }
+}
+
+private struct BackgroundStyleColorKey: EnvironmentKey {
+    static var defaultValue: ColorValue? { nil }
+}
+
+private struct HidesColumnHeadersKey: EnvironmentKey {
+    static var defaultValue: Bool { false }
+}
+
+extension EnvironmentValues {
+    var containerShape: _ContainerShape? {
+        get { self[ContainerShapeKey.self] }
+        set { self[ContainerShapeKey.self] = newValue }
+    }
+
+    var backgroundStyleColor: ColorValue? {
+        get { self[BackgroundStyleColorKey.self] }
+        set { self[BackgroundStyleColorKey.self] = newValue }
+    }
+
+    var hidesColumnHeaders: Bool {
+        get { self[HidesColumnHeadersKey.self] }
+        set { self[HidesColumnHeadersKey.self] = newValue }
+    }
+}
+
 public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
     public typealias Body = Never
     public var body: Never { fatalError() }
     nonisolated public var shapeKind: String { "roundedRectangle" }
     nonisolated public var shapeCornerRadius: Double? { 12 }
 
+    var insetAmount = 0.0
+
     nonisolated public init() {}
+
+    /// The container's shape. An inset one has a smaller corner radius, which keeps the edges parallel.
+    func resolved(in environment: EnvironmentValues) -> _ContainerShape {
+        var shape = environment.containerShape ?? _ContainerShape(kind: shapeKind, cornerRadius: shapeCornerRadius)
+        if shape.kind == "roundedRectangle", let radius = shape.cornerRadius { shape.cornerRadius = max(0, radius - insetAmount) }
+        return shape
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -1176,8 +1220,9 @@ public struct ContainerRelativeShape: Shape, _BuiltinView, Equatable, Sendable {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        props.shapeKind = shapeKind
-        props.cornerRadius = shapeCornerRadius
+        let shape = resolved(in: environment)
+        props.shapeKind = shape.kind
+        props.cornerRadius = shape.cornerRadius
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,

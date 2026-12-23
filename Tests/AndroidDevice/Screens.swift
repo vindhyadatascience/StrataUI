@@ -340,7 +340,9 @@ private struct PathsScreen: View {
                 Button("Go deep") { path.append(1); path.append("two") }
                 NavigationLink("By value", value: 3)
             }
-            .navigationDestination(for: Int.self) { Text(verbatim: "number \($0)") }
+            .navigationDestination(for: Int.self) { number in
+                Text(verbatim: "number \(number)").navigationBarBackButtonHidden(number == 3)
+            }
             .navigationDestination(for: String.self) { word in
                 VStack {
                     Text(verbatim: "word \(word)")

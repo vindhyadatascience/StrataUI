@@ -1211,6 +1211,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
     public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
         let descriptor = descriptor.hidingLabel
         let oldNavTitle = liveWidgets[handle]?.properties.navigationTitle
+        let hidBackButton = liveWidgets[handle]?.properties.hidesBackButton
         let oldSubtitle = liveWidgets[handle]?.properties.navigationSubtitle, oldBar = liveWidgets[handle]?.properties.barBackground
         let oldOpacityHidden = (liveWidgets[handle]?.properties.opacity ?? 1.0) <= 0.001
         let wasSelectedRow = liveWidgets[handle]?.properties.listRowIsSelected
@@ -1231,7 +1232,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             }
             let nowOpacityHidden = (descriptor.properties.opacity ?? 1.0) <= 0.001
             if descriptor.properties.navigationTitle != oldNavTitle || descriptor.properties.navigationSubtitle != oldSubtitle
-                || descriptor.properties.barBackground != oldBar || oldOpacityHidden != nowOpacityHidden {
+                || descriptor.properties.barBackground != oldBar || descriptor.properties.hidesBackButton != hidBackButton
+                || oldOpacityHidden != nowOpacityHidden {
                 refreshAncestorNavigationChrome(from: handle)
             }
             let nowHidesToolbar = descriptor.properties.hidesWindowToolbar == true
@@ -4516,7 +4518,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tableColumnSizeGroups[parent] = colSizeGroups
 
         var tableItems: [UnsafeMutablePointer<GtkWidget>?] = []
-        if !specs.isEmpty, let headerBox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12) {
+        if props.hidesColumnHeaders == true {
+            tableHeaderBoxes.removeValue(forKey: parent)
+            tableColumnMenuButtons.removeValue(forKey: parent)
+        } else if !specs.isEmpty, let headerBox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12) {
             tepui_widget_add_css_class(headerBox, "heading")
             tepui_apply_margins(headerBox, 4, 4, 12, 12)
             var headerWidgets: [UnsafeMutablePointer<GtkWidget>?] = []
@@ -5135,7 +5140,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             return
         }
         let props = liveWidgets[handle]?.properties
-        let canGoBack = props?.canGoBack == true
+        let hidesBack = (childMap[handle] ?? []).lazy.compactMap { self.handle(inside: $0, where: { $0.hidesBackButton != nil }) }.first
+            .flatMap { liveWidgets[$0]?.properties.hidesBackButton } == true
+        let canGoBack = props?.canGoBack == true && !hidesBack
         let childTitle = (childMap[handle] ?? []).lazy.compactMap { self.resolvedNavigationTitle(for: $0) }.first
         let title = (props?.navigationTitle?.isEmpty == false ? props?.navigationTitle : nil) ?? childTitle ?? ""
         tepui_window_title_set_title(windowTitle, title)

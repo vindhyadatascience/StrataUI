@@ -159,10 +159,12 @@ public extension View {
         sheet(item: item, onDismiss: onDismiss, content: content)
     }
 
-    nonisolated func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> Self {
-        _ = hidesBackButton
+    /// The page has no Back button. The system's Back on Android, and Escape on Linux, still go back.
+    nonisolated func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> ModifierView<Self> {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.hidesBackButton = hidesBackButton }
     }
 
     nonisolated func navigationBarHidden(_ hidden: Bool) -> ModifierView<Self> {
@@ -177,10 +179,11 @@ public extension View {
         ModifierView(content: self) { $0.layoutPriority = value }
     }
 
-    nonisolated func tableColumnHeaders(_ visibility: Visibility) -> Self {
-        _ = visibility
+    nonisolated func tableColumnHeaders(_ visibility: Visibility) -> some View {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return transformEnvironment(\.hidesColumnHeaders) { $0 = visibility == .hidden }
     }
 
     nonisolated func tableStyle<S: TableStyle>(_ style: S) -> Self {
@@ -235,10 +238,9 @@ public extension View {
         return self
     }
 
-    nonisolated func backgroundStyle<S: ShapeStyle>(_ style: S) -> Self {
-        _ = style
-        _hasNoEffectYet()
-        return self
+    /// What `.background` as a style is in this view: of a gradient, its first color.
+    nonisolated func backgroundStyle<S: ShapeStyle>(_ style: S) -> some View {
+        transformEnvironment(\.backgroundStyleColor) { $0 = style.resolvedColorValue }
     }
 
     @_disfavoredOverload

@@ -2139,10 +2139,9 @@ public extension View {
         }
     }
 
-    func containerShape<S: Shape>(_ shape: S) -> Self {
-        _ = shape
-        _hasNoEffectYet()
-        return self
+    /// The shape that a `ContainerRelativeShape` in this view has.
+    func containerShape<S: Shape>(_ shape: S) -> some View {
+        transformEnvironment(\.containerShape) { $0 = _ContainerShape(kind: shape.shapeKind, cornerRadius: shape.shapeCornerRadius) }
     }
 }
 

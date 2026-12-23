@@ -650,6 +650,17 @@ public final class Reconciler {
                 descriptor.properties.color = own.foregroundColor ?? .primary
             }
         }
+        if let style = node.environment.backgroundStyleColor {
+            // `.background` as a style means the one that was set.
+            func styled(_ color: ColorValue?) -> ColorValue? {
+                guard let color, color.semantic == .background else { return color }
+                var style = style
+                style.opacity *= color.opacity
+                return style
+            }
+            descriptor.properties.backgroundColor = styled(descriptor.properties.backgroundColor)
+            if descriptor.kind == .shape { descriptor.properties.color = styled(descriptor.properties.color) }
+        }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
         let handle: WidgetHandle
@@ -962,6 +973,7 @@ public struct ModifierContext {
         var listRowIndex: Int?
         var listRowIsSelected: Bool?
         public var navigationBarHidden: Bool?
+        var hidesBackButton: Bool?
         var hasLargeTitle: Bool?
         var menuStyleName: String?
         public var sensoryFeedback: SensoryFeedbackRequest?
@@ -1101,6 +1113,7 @@ public struct ModifierContext {
             if let listRowIndex { properties.listRowIndex = listRowIndex }
             if let listRowIsSelected { properties.listRowIsSelected = listRowIsSelected }
             if let navigationBarHidden { properties.navigationBarHidden = navigationBarHidden }
+            if let hidesBackButton { properties.hidesBackButton = hidesBackButton }
             if let hasLargeTitle { properties.hasLargeTitle = hasLargeTitle }
             if let sensoryFeedback { properties.sensoryFeedback = sensoryFeedback }
             if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }

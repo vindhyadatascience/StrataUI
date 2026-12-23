@@ -273,7 +273,7 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
             parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
-        guard !reconciler.isMeasurementProbe else { return }
+        guard !reconciler.isMeasurementProbe, !environment.isPageCovered else { return }
 
         let sameAsPrevious = node.lastTaskIDEquals?(taskID) ?? false
         if !sameAsPrevious {

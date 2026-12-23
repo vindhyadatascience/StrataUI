@@ -103,6 +103,8 @@ data class TepWidgetNode(
     val listRowIndex: Int? = null,
     val listRowIsSelected: Boolean = false,
     val navigationBarHidden: Boolean? = null,
+    val hidesBackButton: Boolean? = null,
+    val hidesColumnHeaders: Boolean = false,
     val hasLargeTitle: Boolean? = null,
     /** What to vibrate as, and a number that changes for each time: "success#3". */
     val sensoryFeedback: String? = null,
@@ -546,6 +548,8 @@ class TepStore {
             listRowIndex = if (obj.has("listRowIndex")) obj.optInt("listRowIndex") else null,
             listRowIsSelected = obj.optBoolean("listRowIsSelected", false),
             hasLargeTitle = if (obj.has("hasLargeTitle")) obj.optBoolean("hasLargeTitle") else null,
+            hidesBackButton = if (obj.has("hidesBackButton")) obj.optBoolean("hidesBackButton") else null,
+            hidesColumnHeaders = obj.optBoolean("hidesColumnHeaders", false),
             navigationBarHidden = if (obj.has("navigationBarHidden")) obj.optBoolean("navigationBarHidden") else null,
             sensoryFeedback = obj.optStringOrNull("sensoryFeedback"),
             sectionHasHeaderView = obj.optBoolean("sectionHasHeaderView", false),

@@ -291,6 +291,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var listRowIndex: Int?
         public var listRowIsSelected: Bool?
         public var navigationBarHidden: Bool?
+        /// On a view in a page: the page has no Back button. Keys and gestures still go back.
+        public var hidesBackButton: Bool?
+        /// For tables.
+        public var hidesColumnHeaders: Bool?
         public var hasLargeTitle: Bool?
         public var sensoryFeedback: SensoryFeedbackRequest?
         /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).

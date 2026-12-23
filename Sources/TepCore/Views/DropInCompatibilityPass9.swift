@@ -222,8 +222,9 @@ extension Ellipse: InsettableShape {
 
 extension ContainerRelativeShape: InsettableShape {
     nonisolated public func inset(by amount: CGFloat) -> ContainerRelativeShape {
-        _ = amount
-        return self
+        var shape = self
+        shape.insetAmount += Double(amount)
+        return shape
     }
 }
 

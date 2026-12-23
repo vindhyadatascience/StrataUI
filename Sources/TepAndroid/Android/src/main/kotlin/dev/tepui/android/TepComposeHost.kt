@@ -3547,7 +3547,7 @@ private fun TepTableNode(
                 }
             },
     ) {
-        if (node.columnTitles.isNotEmpty()) {
+        if (node.columnTitles.isNotEmpty() && !node.hidesColumnHeaders) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3961,6 +3961,11 @@ private fun TepNavigationPage(
     val isBarHidden = node.children.firstNotNullOfOrNull { child ->
         tepFind(child, store, stopAt = "navigationStack") { it.navigationBarHidden != null }
     }?.navigationBarHidden == true
+    // The system's Back still works: without it, it would leave the app.
+    val hidesBack = node.children.firstNotNullOfOrNull { child ->
+        tepFind(child, store, stopAt = "navigationStack") { it.hidesBackButton != null }
+    }?.hidesBackButton == true
+    val backButton = goBack.takeIf { !hidesBack }
     val titleScrolling = if (node.children.firstNotNullOfOrNull { child ->
             tepFind(child, store, stopAt = "navigationStack") { it.hasLargeTitle != null }
         }?.hasLargeTitle == true
@@ -3973,7 +3978,7 @@ private fun TepNavigationPage(
         ?.navigationSubtitle
     val barColor = node.children.firstNotNullOfOrNull { child -> tepFind(child, store, stopAt = "navigationStack") { it.barBackground != null } }
         ?.barBackground?.resolve(colorScheme) ?: Color.Transparent
-    val hasTopBar = !isBarHidden && (title != null || goBack != null ||
+    val hasTopBar = !isBarHidden && (title != null || backButton != null ||
         (hoistedParts != null && (hoistedParts.leading.isNotEmpty() || hoistedParts.principal.isNotEmpty() || hoistedParts.trailing.isNotEmpty())))
     val useDesktopPaneShell = LocalTepWindowWidthDp.current >= 840.dp && !LocalTepInModal.current
     val mergedHoisted = LocalTepHoistedToolbarHandles.current + hoistedToolbarHandles.toSet()
@@ -3997,8 +4002,8 @@ private fun TepNavigationPage(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            if (goBack != null) {
-                                IconButton(onClick = goBack) {
+                            if (backButton != null) {
+                                IconButton(onClick = backButton) {
                                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                                 }
                             }
@@ -4117,15 +4122,15 @@ private fun TepNavigationPage(
                     }
                 }
                 val navigationIcon: @Composable () -> Unit = {
-                    val hasLeading = goBack != null || (hoistedParts != null && hoistedParts.leading.isNotEmpty())
+                    val hasLeading = backButton != null || (hoistedParts != null && hoistedParts.leading.isNotEmpty())
                     if (hasLeading) {
                         Row(
                             modifier = Modifier.padding(end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            if (goBack != null) {
-                                IconButton(onClick = goBack) {
+                            if (backButton != null) {
+                                IconButton(onClick = backButton) {
                                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                                 }
                             }
