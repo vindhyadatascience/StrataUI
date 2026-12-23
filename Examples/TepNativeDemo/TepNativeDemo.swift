@@ -2585,6 +2585,7 @@ public struct TepContainersDemoView: View {
 public struct TepLongListsDemoView: View {
     @State private var opened = "none"
     @State private var filtered = false
+    @State private var switched = true
 
     public init() {}
 
@@ -2626,6 +2627,7 @@ public struct TepLongListsDemoView: View {
                             Spacer()
                             Text("End")
                         }
+                        Toggle("Switch in a list", isOn: $switched)
                         Text("Inset row").listRowInsets(EdgeInsets(top: 0, leading: 40, bottom: 0, trailing: 0))
                     }
                     Section {

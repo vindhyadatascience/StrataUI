@@ -1511,6 +1511,7 @@ public static class Scenarios
             {
                 var area = ctx.BoundsOf(nested);
                 ctx.Expect(area.Width >= ctx.Root.XamlRoot.Size.Width - 1, $"present.nested: the alert should cover the window (was {area.Width:F0} wide)");
+                ctx.Expect(VisualTreeHelper.GetParent(nested) is Panel { Background: SolidColorBrush { Color.A: > 40 } }, "present.nested: the sheet under the alert should be dimmed");
                 ctx.Expect(VisualTreeDump.Walk(nested).OfType<Control>().Any(c => c.FocusState != FocusState.Unfocused), "present.nested: the alert should have the focus");
                 await ctx.CaptureAsync("nested");
             }
@@ -2258,6 +2259,14 @@ public static class Scenarios
         foreach (var text in new[] { "Short section", "Button row", "Plain row", "Short row 0" })
             ctx.Expect(Math.Abs(LeftOf(text) - 16) <= 1, $"longlists.insets: '{text}' should start 16 in, got {LeftOf(text):0.0}");
         ctx.Expect(Math.Abs(LeftOf("Inset row") - 40) <= 1, $"longlists.insets: .listRowInsets(leading: 40) gave {LeftOf("Inset row"):0.0}");
+        // longlists.switch-row: a switch row is about as high as a tappable one, not a switch in a row's own room.
+        if (ctx.Find<ToggleSwitch>(_ => true) is { } listSwitch && VisualTreeHelper.GetParent(listSwitch) is FrameworkElement switchRow)
+        {
+            var taken = switchRow.ActualHeight + switchRow.Margin.Top + switchRow.Margin.Bottom;
+            ctx.Expect(taken <= 42, $"longlists.switch-row: a switch row should take 40, took {taken:0}");
+            ctx.Expect(Math.Abs(LeftOf("Switch in a list") - 16) <= 1, $"longlists.switch-row: its label should start 16 in, got {LeftOf("Switch in a list"):0.0}");
+        }
+        else ctx.Expect(false, "longlists.switch-row: no switch in the list");
         ctx.Expect(ctx.BoundsOfText("End") is { } end && Math.Abs(ctx.BoundsOf(shortList!).Right - end.Right - 16) <= 1,
             "longlists.insets: a row's trailing content should end 16 from the edge");
 
