@@ -98,6 +98,77 @@ struct CommonAPITests {
         reconciler.unmount()
     }
 
+    private func mounted(_ view: some View) -> (MockBackend, Reconciler) {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(view)
+        return (backend, reconciler)
+    }
+
+    @Test("Color effects add up, from the inside out")
+    func colorEffects() throws {
+        let (backend, _) = mounted(VStack {
+            Text("a").brightness(0.25).colorInvert()
+            Text("b").grayscale(1).background(Color.red)
+        }.contrast(0.5))
+        let text = try #require(backend.findFirst(kind: .text)).descriptor.properties
+        let effects = try #require(text.colorEffects)
+        #expect(effects.map(\.kind) == [.brightness, .invert])
+        // 1 - (x + 0.25)
+        let matrix = _ColorEffect.matrix(of: effects)
+        #expect(matrix[0] == -1 && abs(matrix[4] - 0.75) < 1e-9 && matrix[18] == 1)
+        let gray = _ColorEffect(kind: .saturation, amount: 0).matrix
+        #expect(abs(gray[0] + gray[1] + gray[2] - 1) < 1e-9 && gray[0] == gray[5])
+        let turned = _ColorEffect(kind: .hueRotation, amount: 360).matrix
+        #expect(zip(turned, _ColorEffect.matrix(of: [])).allSatisfy { abs($0 - $1) < 1e-9 })
+        let b = try #require(backend.findWidgets { $0.descriptor.properties.text == "b" }.first).descriptor.properties
+        #expect(b.colorEffects != nil && b.backgroundColor == nil, "the background keeps its color")
+        #expect(backend.findFirst(kind: .vStack)?.descriptor.properties.colorEffects?.map(\.kind) == [.contrast])
+    }
+
+    @Test("Redaction hides texts and pictures, and privacy only what is sensitive")
+    func redaction() {
+        struct Shown: View {
+            @Environment(\.redactionReasons) var reasons
+            var body: some View { Text(reasons.isEmpty ? "clear" : "hidden") }
+        }
+        func colors(_ view: some View) -> [String: Bool] {
+            let (backend, reconciler) = mounted(view)
+            defer { reconciler.unmount() }
+            return Dictionary(uniqueKeysWithValues: backend.findWidgets { $0.descriptor.kind == .text }.map {
+                ($0.descriptor.properties.text ?? "", $0.descriptor.properties.foregroundColor == .clear)
+            })
+        }
+        #expect(colors(VStack { Shown(); Text("b").unredacted() }.redacted(reason: .placeholder)) == ["hidden": true, "b": false])
+        #expect(colors(VStack { Text("a"); Text("b").privacySensitive() }.redacted(reason: .privacy)) == ["a": false, "b": true])
+        #expect(colors(Shown()) == ["clear": false])
+    }
+
+    @Test("Symbols take a variant and a scale from around them")
+    func symbols() {
+        let (backend, _) = mounted(VStack {
+            Image(systemName: "bell")
+            Label("x", systemImage: "person.fill").symbolVariant(.circle)
+            Image(systemName: "star").symbolVariant(.none).imageScale(.small)
+        }.symbolVariant(.fill).imageScale(.large))
+        let images = backend.findWidgets { $0.descriptor.properties.systemImage != nil }.map(\.descriptor.properties)
+        #expect(images.map(\.systemImage) == ["bell.fill", "person.circle.fill", "star"])
+        #expect(images.first?.imageScale == 1.28 && images.last?.imageScale == 0.79)
+        #expect(SymbolVariants.slash.fill.applied(to: "bell") == "bell.slash.fill")
+    }
+
+    @Test("contentMargins are inside the scroll view, and grid cells keep their settings")
+    func marginsAndCells() throws {
+        let (backend, _) = mounted(VStack {
+            ScrollView { Text("a") }
+            Grid { GridRow { Text("wide").padding(4).gridCellColumns(2).gridColumnAlignment(.trailing) } }
+        }.contentMargins(.horizontal, 20).contentMargins(.top, 5, for: .scrollContent).contentMargins(.all, 9, for: .scrollIndicators))
+        let text = try #require(backend.findFirst(kind: .text)).descriptor.properties
+        #expect(text.padding == EdgeInsets(top: 5, leading: 20, bottom: 0, trailing: 20))
+        let cell = try #require(backend.findWidgets { $0.descriptor.properties.gridCellColumns == 2 }.first).descriptor.properties
+        #expect(cell.gridColumnAlignment == .trailing)
+    }
+
     @Test("The view that last had the focus gives @FocusedValue its value, and views that read it follow")
     func focusedValue() throws {
         struct Reader: View {

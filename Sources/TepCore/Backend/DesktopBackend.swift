@@ -209,6 +209,15 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var shadowX: Double?
         public var shadowY: Double?
         public var animationName: String?
+        /// How large a symbol is, compared to its usual size.
+        public var imageScale: Double?
+        public var colorEffects: [_ColorEffect]?
+        /// For a view in a `gridRow`: how many columns it covers, its column's alignment and its own.
+        public var gridCellColumns: Int?
+        public var gridColumnAlignment: HorizontalAlignment?
+        public var gridCellAnchor: UnitPoint?
+        /// The directions in which it asks a grid for no room of its own.
+        public var gridCellUnsizedAxes: Axis.Set?
         public var transitionName: String?
         /// Not for hosts: when the core animates the transition.
         public var transitionTiming: _TransitionTiming?

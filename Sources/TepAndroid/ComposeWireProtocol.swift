@@ -258,6 +258,14 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let allowsHitTesting: Bool?
     public let isClipped: Bool?
     public let clipPath: [Path.Element]?
+    public let colorMatrix: [Double]?
+    public let imageScale: Double?
+    public let gridCellColumns: Int?
+    public let gridColumnAlignment: String?
+    public let gridCellAnchorX: Double?
+    public let gridCellAnchorY: Double?
+    public let gridCellUnsizedHorizontally: Bool?
+    public let gridCellUnsizedVertically: Bool?
     public let shiftX: Double?
     public let shiftY: Double?
     public let collapses: String?
@@ -479,6 +487,14 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.allowsHitTesting = p.allowsHitTesting
         self.isClipped = p.isClipped
         self.clipPath = p.clipPath
+        self.colorMatrix = p.colorEffects.map(_ColorEffect.matrix(of:))
+        self.imageScale = p.imageScale
+        self.gridCellColumns = p.gridCellColumns
+        self.gridColumnAlignment = p.gridColumnAlignment?.rawValue
+        self.gridCellAnchorX = p.gridCellAnchor?.x
+        self.gridCellAnchorY = p.gridCellAnchor?.y
+        self.gridCellUnsizedHorizontally = p.gridCellUnsizedAxes?.contains(.horizontal) == true ? true : nil
+        self.gridCellUnsizedVertically = p.gridCellUnsizedAxes?.contains(.vertical) == true ? true : nil
         self.shiftX = p.shiftX
         self.shiftY = p.shiftY
         self.collapses = p.collapses

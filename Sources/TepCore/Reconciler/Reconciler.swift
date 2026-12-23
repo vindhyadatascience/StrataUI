@@ -855,6 +855,13 @@ public struct ModifierContext {
         public var shadowY: Double?
         public var animationName: String?
         public var transitionName: String?
+        public var colorEffects: [_ColorEffect]?
+        /// For a view in a `gridRow`: how many columns it covers, its column's alignment and its own.
+        public var gridCellColumns: Int?
+        public var gridColumnAlignment: HorizontalAlignment?
+        public var gridCellAnchor: UnitPoint?
+        /// The directions in which it asks a grid for no room of its own.
+        public var gridCellUnsizedAxes: Axis.Set?
         public var transitionTiming: _TransitionTiming?
         public var opacity: Double?
         public var isDisabled: Bool?
@@ -1063,6 +1070,11 @@ public struct ModifierContext {
             if let hidesWindowToolbar { properties.hidesWindowToolbar = hidesWindowToolbar }
             if let progressViewStyleName { properties.progressViewStyleName = progressViewStyleName }
             if let blurRadius { properties.blurRadius = blurRadius }
+            if let colorEffects { properties.colorEffects = colorEffects }
+            if let gridCellColumns { properties.gridCellColumns = gridCellColumns }
+            if let gridColumnAlignment { properties.gridColumnAlignment = gridColumnAlignment }
+            if let gridCellAnchor { properties.gridCellAnchor = gridCellAnchor }
+            if let gridCellUnsizedAxes { properties.gridCellUnsizedAxes = gridCellUnsizedAxes }
             if let glassEffect { properties.glassEffect = glassEffect }
             if let sidebarWidth { properties.sidebarWidth = sidebarWidth }
             if let listRowInsets { properties.listRowInsets = listRowInsets }

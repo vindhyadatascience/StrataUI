@@ -2302,6 +2302,41 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun columnsShareTheRoomThatNarrowOnesLeave() {
+        assertEquals(listOf(50, 100), tepShareWidth(listOf(50, 100), 300))
+        assertEquals(listOf(50, 125, 125), tepShareWidth(listOf(50, null, null), 300))
+        assertEquals(listOf(50, 150), tepShareWidth(listOf(50, 400), 200))
+        assertEquals(listOf(0, 0), tepShareWidth(listOf(50, null), -10))
+    }
+
+    @Test
+    fun aGridHasColumnsAsWideAsTheirWidestCell() {
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "grid", "spacing": 0, "gridHorizontalSpacing": 10, "alignment": "center_leading" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "gridRow" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "color", "accessibilityIdentifier": "a", "width": 100, "height": 20 } }""",
+            """{ "op": "create", "handle": 4, "widget": { "kind": "color", "accessibilityIdentifier": "b", "width": 40, "height": 20 } }""",
+            """{ "op": "create", "handle": 5, "widget": { "kind": "gridRow" } }""",
+            """{ "op": "create", "handle": 6, "widget": { "kind": "color", "accessibilityIdentifier": "c", "width": 20, "height": 20 } }""",
+            """{ "op": "create", "handle": 7, "widget": { "kind": "color", "accessibilityIdentifier": "d", "width": 20, "height": 20, "gridColumnAlignment": "trailing" } }""",
+            """{ "op": "create", "handle": 8, "widget": { "kind": "gridRow" } }""",
+            """{ "op": "create", "handle": 9, "widget": { "kind": "color", "accessibilityIdentifier": "wide", "width": 30, "height": 20, "gridCellColumns": 2,
+                "gridCellAnchorX": 1, "gridCellAnchorY": 0 } }""",
+            """{ "op": "setChildren", "handle": 2, "children": [3, 4] }""",
+            """{ "op": "setChildren", "handle": 5, "children": [6, 7] }""",
+            """{ "op": "setChildren", "handle": 8, "children": [9] }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 5, 8] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        fun left(text: String) = composeRule.onNodeWithTag(text).getUnclippedBoundsInRoot().left.value
+        val start = left("a")
+        assertEquals(110f, left("b") - start, 1f)
+        assertEquals(0f, left("c") - start, 1f)
+        assertEquals("the end of the column", 130f, left("d") - start, 1f)
+        assertEquals("the end of the grid", 120f, left("wide") - start, 1f)
+    }
+
+    @Test
     fun aLeavingViewTakesNoRoomInItsStack() {
         val (store, _) = show(
             """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "spacing": 0 } }""",

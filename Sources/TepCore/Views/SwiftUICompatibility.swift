@@ -2175,30 +2175,6 @@ public extension View {
         }
     }
 
-    func gridColumnAlignment(_ guide: HorizontalAlignment) -> Self {
-        _ = guide
-        _hasNoEffectYet()
-        return self
-    }
-
-    func gridCellColumns(_ count: Int) -> Self {
-        _ = count
-        _hasNoEffectYet()
-        return self
-    }
-
-    func gridCellAnchor(_ anchor: UnitPoint) -> Self {
-        _ = anchor
-        _hasNoEffectYet()
-        return self
-    }
-
-    func gridCellUnsizedAxes(_ axes: Axis.Set) -> Self {
-        _ = axes
-        _hasNoEffectYet()
-        return self
-    }
-
     func containerShape<S: Shape>(_ shape: S) -> Self {
         _ = shape
         _hasNoEffectYet()
@@ -2778,26 +2754,6 @@ public extension View {
         return self
     }
 
-    func contentMargins(
-        _ edges: Edge.Set = .all,
-        _ length: CGFloat?,
-        for placement: ContentMarginPlacement = .automatic
-    ) -> Self {
-        _ = (edges, length, placement)
-        _hasNoEffectYet()
-        return self
-    }
-
-    func contentMargins(
-        _ edges: Edge.Set = .all,
-        _ insets: EdgeInsets,
-        for placement: ContentMarginPlacement = .automatic
-    ) -> Self {
-        _ = (edges, insets, placement)
-        _hasNoEffectYet()
-        return self
-    }
-
     nonisolated func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> Self {
         _ = (visibility, edges)
         _hasNoEffectYet()
@@ -3112,11 +3068,6 @@ public enum InterfaceOrientation: String, Equatable, Hashable, Sendable, CaseIte
 }
 
 public extension View {
-    func symbolVariant(_ variant: SymbolVariants) -> Self {
-        _ = variant
-        _hasNoEffectYet()
-        return self
-    }
 
     @_disfavoredOverload
     func navigationBarTitle(_ title: String) -> ModifierView<Self> {

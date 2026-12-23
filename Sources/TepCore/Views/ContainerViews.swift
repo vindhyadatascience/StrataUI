@@ -182,6 +182,8 @@ public struct ScrollView<Content: View>: _BuiltinView {
         props.scrollAnchor = modifiers.scrollAnchor ?? environment.inheritedStyles.scrollAnchor
         var environment = environment
         environment.inheritedStyles.scrollAnchor = nil
+        var contentModifiers = ModifierContext()
+        contentModifiers.padding = environment.inheritedStyles.contentMargins
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
@@ -194,7 +196,7 @@ public struct ScrollView<Content: View>: _BuiltinView {
             existing: existing,
             identity: childIdentity,
             environment: environment,
-            modifiers: ModifierContext(),
+            modifiers: contentModifiers,
             parent: node
         )
         reconciler.attachChildren([childNode], to: node)

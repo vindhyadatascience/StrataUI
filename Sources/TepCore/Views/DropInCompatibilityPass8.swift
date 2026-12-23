@@ -173,30 +173,8 @@ public extension View {
         ModifierView(content: self) { if mode != .automatic { $0.hasLargeTitle = mode == .large } }
     }
 
-    nonisolated func imageScale(_ scale: Image.Scale) -> Self {
-        _ = scale
-        _hasNoEffectYet()
-        return self
-    }
-
     nonisolated func layoutPriority(_ value: Double) -> ModifierView<Self> {
         ModifierView(content: self) { $0.layoutPriority = value }
-    }
-
-    nonisolated func redacted(reason: RedactionReasons) -> Self {
-        _ = reason
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func unredacted() -> Self {
-        self
-    }
-
-    nonisolated func privacySensitive(_ sensitive: Bool = true) -> Self {
-        _ = sensitive
-        _hasNoEffectYet()
-        return self
     }
 
     nonisolated func selectionDisabled(_ isDisabled: Bool = true) -> Self {
@@ -226,35 +204,6 @@ public extension View {
     nonisolated func blur(radius: CGFloat, opaque: Bool = false) -> ModifierView<Self> {
         _ = opaque
         return ModifierView(content: self) { $0.blurRadius = max(0, Double(radius)) }
-    }
-
-    nonisolated func grayscale(_ amount: Double) -> Self {
-        _ = amount
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func brightness(_ amount: Double) -> Self {
-        _ = amount
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func contrast(_ amount: Double) -> Self {
-        _ = amount
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func saturation(_ amount: Double) -> Self {
-        _ = amount
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func colorInvert() -> Self {
-        _hasNoEffectYet()
-        return self
     }
 
     nonisolated func compositingGroup() -> Self {

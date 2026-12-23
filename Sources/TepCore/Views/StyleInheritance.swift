@@ -34,6 +34,12 @@ struct _InheritedStyles {
     var labelStyle: _LabelStyleBox?
     var allowsHitTesting: Bool?
     var autocorrectionDisabled: Bool?
+    var redactionReasons: RedactionReasons = []
+    var isPrivacySensitive = false
+    var symbolVariants: SymbolVariants?
+    var imageScale: Image.Scale?
+    /// For scroll views.
+    var contentMargins: EdgeInsets?
 
     /// Fills in what the widget does not set itself.
     func apply(to descriptor: inout WidgetDescriptor) {
@@ -43,6 +49,7 @@ struct _InheritedStyles {
             }
         }
         fill(allowsHitTesting, \.allowsHitTesting)
+        applyToContent(of: &descriptor)
         switch descriptor.kind {
         case .button:
             fill(buttonStyleName, \.buttonStyleName)
@@ -155,6 +162,7 @@ extension ModifierContext {
         if let value = own.opacity, let outer = outer.opacity { self.opacity = value * outer }
         if let value = own.offsetX, let outer = outer.offsetX { self.offsetX = value + outer }
         if let value = own.offsetY, let outer = outer.offsetY { self.offsetY = value + outer }
+        if let value = own.colorEffects, let outer = outer.colorEffects { self.colorEffects = value + outer }
     }
 }
 
@@ -195,6 +203,7 @@ extension ModifierContext.Values {
             if frame != nil || padding != nil || backgroundColor != nil || borderColor != nil { return true }
             if shadowColor != nil || cornerRadius != nil || clipShapeKind != nil { return true }
         }
+        if own.colorEffects != nil, backgroundColor != nil || borderColor != nil || shadowColor != nil { return true }
         // What is outside the clipping keeps its room and its color.
         if own.isClipped == true, frame != nil || padding != nil || backgroundColor != nil { return true }
         return false
@@ -239,6 +248,11 @@ extension ModifierContext.Values {
         move(\.offsetX)
         move(\.offsetY)
         move(\.blurRadius)
+        move(\.colorEffects)
+        move(\.gridCellColumns)
+        move(\.gridColumnAlignment)
+        move(\.gridCellAnchor)
+        move(\.gridCellUnsizedAxes)
         move(\.glassEffect)
         move(\.layoutPriority)
         move(\.fixedSizeHorizontal)

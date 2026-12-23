@@ -216,6 +216,16 @@ public enum GTK4StyleRenderer {
         if let blur = properties.blurRadius, blur > 0.01 {
             filterParts.append("blur(\(blur)px)")
         }
+        for effect in properties.colorEffects ?? [] {
+            switch effect.kind {
+            case .saturation: filterParts.append("saturate(\(max(effect.amount, 0)))")
+            // CSS multiplies where SwiftUI adds: black stays black.
+            case .brightness: filterParts.append("brightness(\(max(1 + effect.amount, 0)))")
+            case .contrast: filterParts.append("contrast(\(max(effect.amount, 0)))")
+            case .invert: filterParts.append("invert(\(effect.amount))")
+            case .hueRotation: filterParts.append("hue-rotate(\(effect.amount)deg)")
+            }
+        }
         if !filterParts.isEmpty {
             declarations.append("filter: \(filterParts.joined(separator: " "));")
         }
@@ -4197,25 +4207,50 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
 
         var maxCols = 1
-        for childHandle in children {
-            if liveWidgets[childHandle]?.kind == .gridRow {
-                maxCols = max(maxCols, childMap[childHandle]?.count ?? 0)
+        var columnAlignments: [Int: HorizontalAlignment] = [:]
+        for childHandle in children where liveWidgets[childHandle]?.kind == .gridRow {
+            var column = 0
+            for cell in childMap[childHandle] ?? [] {
+                let cellProps = liveWidgets[cell]?.properties
+                if let alignment = cellProps?.gridColumnAlignment { columnAlignments[column] = alignment }
+                column += cellProps?.gridCellColumns ?? 1
             }
+            maxCols = max(maxCols, column)
         }
 
         for (rowIdx, childHandle) in children.enumerated() {
             if liveWidgets[childHandle]?.kind == .gridRow {
                 let rowCells = childMap[childHandle] ?? []
-                for (colIdx, cellHandle) in rowCells.enumerated() {
+                let rowVCode: Int32 = switch liveWidgets[childHandle]?.properties.verticalAlignment {
+                case nil: cellVCode
+                case .top, .firstTextBaseline: 1
+                case .center: 2
+                case .bottom, .lastTextBaseline: 3
+                }
+                var column = 0
+                for cellHandle in rowCells {
+                    let cellProps = liveWidgets[cellHandle]?.properties
+                    let span = cellProps?.gridCellColumns ?? 1
                     if let cellPtr = nativePointers[cellHandle] {
-                        if liveWidgets[cellHandle]?.properties.frame == nil {
-                            tepui_widget_set_align(cellPtr, cellHCode, cellVCode)
+                        func code(_ part: Double) -> Int32 { part < 0.25 ? 1 : part > 0.75 ? 3 : 2 }
+                        if let anchor = cellProps?.gridCellAnchor {
+                            tepui_widget_set_align(cellPtr, code(anchor.x), code(anchor.y))
+                        } else if cellProps?.frame == nil || columnAlignments[column] != nil || rowVCode != cellVCode {
+                            let columnCode: Int32 = switch columnAlignments[column] {
+                            case nil: cellHCode
+                            case .leading, .listRowSeparatorLeading: 1
+                            case .center: 2
+                            case .trailing, .listRowSeparatorTrailing: 3
+                            }
+                            tepui_widget_set_align(cellPtr, columnCode, rowVCode)
                         }
-                        tepui_grid_attach(parentPtr, cellPtr, Int32(colIdx), Int32(rowIdx), 1, 1)
+                        tepui_grid_attach(parentPtr, cellPtr, Int32(column), Int32(rowIdx), Int32(span), 1)
                     }
+                    column += span
                 }
             } else if let fullPtr = nativePointers[childHandle] {
-                gtk_widget_set_hexpand(fullPtr, 1)
+                let isUnsized = liveWidgets[childHandle]?.properties.gridCellUnsizedAxes?.contains(.horizontal) == true
+                gtk_widget_set_hexpand(fullPtr, isUnsized ? 0 : 1)
                 tepui_grid_attach(parentPtr, fullPtr, 0, Int32(rowIdx), Int32(maxCols), 1)
             }
         }
@@ -6122,8 +6157,9 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 let icon = Self.freedesktopIconName(for: props.systemImage ?? "")
                 tepui_image_set_icon(ptr, icon)
-                if let font = props.font, font.style == nil, font.pointSize > 16 {
-                    tepui_image_set_pixel_size(ptr, Int32(font.pointSize.rounded()))
+                let size = props.font.flatMap { $0.style == nil && $0.pointSize > 16 ? $0.pointSize : nil }
+                if size != nil || props.imageScale != nil {
+                    tepui_image_set_pixel_size(ptr, Int32(((size ?? 16) * (props.imageScale ?? 1)).rounded()))
                 } else {
                     tepui_image_set_pixel_size(ptr, -1)
                 }

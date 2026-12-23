@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.size
 import kotlin.math.roundToInt
@@ -536,7 +539,7 @@ private fun TepRenderNode(
     if (node.ignoresSafeArea && !node.fixedSizeHorizontal && node.kind !in setOf("text", "label", "button", "image")) {
         baseModifier = Modifier.tepIgnoreSafeArea().then(baseModifier)
     }
-    baseModifier = Modifier.tepCollapses(node.collapses).then(baseModifier)
+    baseModifier = Modifier.tepCollapses(node.collapses).tepColorMatrix(node.colorMatrix).then(baseModifier)
     node.matchedGeometryID?.takeIf { it.isNotEmpty() }?.let { id ->
         baseModifier = Modifier.tepMatchedGeometry(id, handle, batchAnimation, store).then(baseModifier)
     }
@@ -1322,40 +1325,23 @@ private fun TepRenderNode(
                 }
             }
         }
-        "grid" -> {
-            val hSpacing = node.gridHorizontalSpacingDp ?: node.spacingDp
-            val maxCols = node.children
-                .mapNotNull { store.nodes[it] }
-                .filter { it.kind == "gridRow" }
-                .maxOfOrNull { it.children.size }
-                ?.coerceAtLeast(1) ?: 1
-            Column(
-                modifier = baseModifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
-            ) {
-                node.children.forEachKeyed { childHandle ->
-                    val childNode = store.nodes[childHandle]
-                    if (childNode?.kind == "gridRow") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(hSpacing.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            childNode.children.forEachKeyed { cell ->
-                                Box(modifier = Modifier.weight(1f)) {
-                                    TepRenderNode(cell, store, bridge)
-                                }
-                            }
-                            repeat((maxCols - childNode.children.size).coerceAtLeast(0)) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    } else {
-                        TepRenderNode(childHandle, store, bridge)
-                    }
-                }
-            }
-        }
+        "grid" -> TepGridLayout(
+            cells = tepGridCells(
+                node, store.nodes,
+                growsX = { cell ->
+                    val view = store.nodes[cell]
+                    (view != null && view.widthDp == null && view.kind in setOf("color", "shape", "divider", "slider", "spacer")) ||
+                        containsHorizontalExpandingChild(cell, store)
+                },
+                growsY = { cell ->
+                    val view = store.nodes[cell]
+                    (view != null && view.heightDp == null && view.kind in setOf("color", "shape")) || containsVerticalExpandingChild(cell, store)
+                },
+            ),
+            rowSpacing = node.spacingDp,
+            columnSpacing = node.gridHorizontalSpacingDp ?: node.spacingDp,
+            modifier = baseModifier,
+        ) { cell -> TepRenderNode(cell, store, bridge) }
         "divider" -> {
             val divColor = (node.foregroundColor ?: node.fillColor)?.resolve(colorScheme) ?: DividerDefaults.color
             if (LocalTepInHorizontalRow.current) {
@@ -2963,7 +2949,7 @@ private fun TepImageNode(
         val height = node.imagePointHeightDp ?: 0f
         Box(if (node.imageResizable || hasFixedFrame || width <= 0f || height <= 0f) modifier else modifier.size(width.dp, height.dp))
     } else {
-        val iconSizeDp = when {
+        val textIconSizeDp = when {
             node.fontSizeSp != null && node.fontSizeSp > 0f -> node.fontSizeSp
             else -> when (node.fontTextStyle) {
                 "largeTitle" -> 32f
@@ -2977,6 +2963,7 @@ private fun TepImageNode(
                 else -> null
             }
         }
+        val iconSizeDp = if (node.imageScale == 1f) textIconSizeDp else (textIconSizeDp ?: 24f) * node.imageScale
         val iconTint = node.foregroundColor?.resolve(colorScheme)
             ?: node.tintColor?.resolve(colorScheme)
             ?: LocalContentColor.current
@@ -4151,6 +4138,21 @@ private fun Modifier.tepShadow(shape: Shape, color: Color, radius: Dp, offset: D
             translate(offset.x.toPx(), offset.y.toPx()) {
                 drawIntoCanvas { it.drawPath(outline, paint) }
             }
+        }
+    }
+}
+
+/** Changes the colors of a view and all that is in it. */
+private fun Modifier.tepColorMatrix(rows: List<Float>?): Modifier {
+    if (rows?.size != 20) return this
+    // Compose adds from 0 to 255.
+    val matrix = ColorMatrix(FloatArray(20) { if (it % 5 == 4) rows[it] * 255 else rows[it] })
+    val paint = Paint().apply { colorFilter = ColorFilter.colorMatrix(matrix) }
+    return drawWithContent {
+        drawIntoCanvas { canvas ->
+            canvas.saveLayer(Rect(Offset.Zero, size), paint)
+            drawContent()
+            canvas.restore()
         }
     }
 }
