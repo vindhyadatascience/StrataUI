@@ -1,6 +1,6 @@
 {
  "date": "2026-12-23",
- "commit": "ba290b6",
+ "commit": "8a36ed4",
  "apps": [
   {
    "name": "ComposingCustomLayouts (Apple)",
@@ -206,21 +206,11 @@
    "name": "Landmarks Liquid Glass (Apple)",
    "found": true,
    "files": 37,
-   "tried": 32,
-   "clean": 8,
-   "errors": 93,
-   "absent": [
-    "MapKit"
-   ],
+   "tried": 37,
+   "clean": 35,
+   "errors": 3,
+   "absent": [],
    "messages": [
-    [
-     "from a file left out",
-     64
-    ],
-    [
-     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
-     24
-    ],
     [
      "function declares an opaque return type, but has no return statements in its body from which to infer an underlying type [#OpaqueTypeInference]",
      1
@@ -231,14 +221,6 @@
     ],
     [
      "cannot find 'editButtonPlacement' in scope",
-     1
-    ],
-    [
-     "generic parameter 'P' could not be inferred",
-     1
-    ],
-    [
-     "cannot convert value of type 'P?' to expected argument type 'LandmarkCollection'",
      1
     ]
    ]
@@ -267,23 +249,22 @@
    "name": "NavMultiplatform (tunds)",
    "found": true,
    "files": 32,
-   "tried": 29,
-   "clean": 27,
-   "errors": 4,
+   "tried": 30,
+   "clean": 29,
+   "errors": 3,
    "absent": [
     "UserNotifications",
-    "FirebaseMessaging",
     "FirebaseCore",
-    "MapKit"
+    "FirebaseMessaging"
    ],
    "messages": [
     [
-     "from a file left out",
+     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
      2
     ],
     [
-     "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
-     2
+     "from a file left out",
+     1
     ]
    ]
   },
@@ -310,12 +291,11 @@
    "name": "Basic-Car-Maintenance (mikaelacaron)",
    "found": true,
    "files": 47,
-   "tried": 29,
-   "clean": 12,
-   "errors": 126,
+   "tried": 31,
+   "clean": 13,
+   "errors": 136,
    "absent": [
     "FirebaseFirestore",
-    "TipKit",
     "FirebaseAuth",
     "PDFKit",
     "AuthenticationServices",
@@ -328,11 +308,11 @@
    "messages": [
     [
      "from a file left out",
-     101
+     109
     ],
     [
      "failed to produce diagnostic for expression; please submit a bug report (https://swift.org/contributing/#reporting-bugs)",
-     10
+     11
     ],
     [
      "generic parameter 'C' could not be inferred",
@@ -365,6 +345,10 @@
     [
      "trailing closure passed to parameter of type 'Visibility' that does not accept a closure",
      1
+    ],
+    [
+     "cannot infer contextual base in reference to member 'init'",
+     1
     ]
    ]
   },
@@ -372,30 +356,21 @@
    "name": "NativeAppTemplate-Free-iOS",
    "found": true,
    "files": 143,
-   "tried": 139,
-   "clean": 130,
-   "errors": 23,
+   "tried": 141,
+   "clean": 135,
+   "errors": 14,
    "absent": [
-    "TipKit",
     "Security",
     "Network"
    ],
    "messages": [
     [
      "from a file left out",
-     8
+     10
     ],
     [
-     "cannot infer key path type from context; consider explicitly specifying a root type",
-     4
-    ],
-    [
-     "initializer 'init(_:)' requires that 'any SessionControllerProtocol' be a class type",
-     3
-    ],
-    [
-     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type '(any SessionControllerProtocol).Type'",
-     3
+     "cannot infer contextual base in reference to member 'init'",
+     1
     ],
     [
      "'init(format:_:)' has been renamed to 'init(block:)': Predicate strings and key-value coding are not supported in swift-corelibs-foundation. Use a closure instead if possible.",
@@ -407,14 +382,6 @@
     ],
     [
      "'#selector' can only be used with the Objective-C runtime",
-     1
-    ],
-    [
-     "cannot convert value of type 'KeyPath<Root, Value>' to expected argument type 'Value.Type'",
-     1
-    ],
-    [
-     "generic parameter 'Value' could not be inferred",
      1
     ]
    ]

@@ -61,7 +61,7 @@ Modifiers that TepUI accepts but ignores say so once in the console of a debug b
 
 ## Do existing apps compile?
 
-Unchanged source of 14 sample and open-source apps, compiled on Linux on 2026-12-23 (commit ba290b6): **6 of 14 compile completely**, and 337 of 448 files have no errors. Compiling says nothing about how an app looks or behaves.
+Unchanged source of 14 sample and open-source apps, compiled on Linux on 2026-12-23 (commit 8a36ed4): **6 of 14 compile completely**, and 372 of 448 files have no errors. Compiling says nothing about how an app looks or behaves.
 
 Files that import something TepUI has no replacement for are left out, and count as not compiling.
 
@@ -74,13 +74,13 @@ Files that import something TepUI has no replacement for are left out, and count
 | ManagingModelData (Apple) | 8 of 8 |  |
 | FoodTruckKit (Apple) | 25 of 30 | `AuthenticationServices` |
 | DestinationVideo (Apple) | 24 of 45 | `RealityKit`, `GroupActivities`, `AVFoundation`, `Studio` |
-| Landmarks Liquid Glass (Apple) | 8 of 37 | `MapKit` |
+| Landmarks Liquid Glass (Apple) | 35 of 37 |  |
 | TodoListMVVM (SwiftfulThinking) | 7 of 7 |  |
 | HackerNews (matteom) | 5 of 5 |  |
-| NavMultiplatform (tunds) | 27 of 32 | `UserNotifications`, `FirebaseMessaging`, `FirebaseCore`, `MapKit` |
+| NavMultiplatform (tunds) | 29 of 32 | `UserNotifications`, `FirebaseCore`, `FirebaseMessaging` |
 | GithubUsers (meetAhmed) | 18 of 19 |  |
-| Basic-Car-Maintenance (mikaelacaron) | 12 of 47 | `FirebaseFirestore`, `TipKit`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore`, `WidgetKit` … |
-| NativeAppTemplate-Free-iOS | 130 of 143 | `TipKit`, `Security`, `Network` |
+| Basic-Car-Maintenance (mikaelacaron) | 13 of 47 | `FirebaseFirestore`, `FirebaseAuth`, `PDFKit`, `AuthenticationServices`, `FirebaseAnalytics`, `FirebaseCore`, `WidgetKit`, `CryptoKit` … |
+| NativeAppTemplate-Free-iOS | 135 of 143 | `Security`, `Network` |
 
 ## Everything
 
