@@ -151,8 +151,77 @@ struct SwiftUIAndChartsParityTests {
     func variadicOSLog() {
         let formatted = _formatOSLogMessage("value=%{public}@ count=%d secret=%{private}@", args: ["ok", 7, "hidden"])
         #expect(formatted == "value=ok count=7 secret=<private>")
+        #expect(_formatOSLogMessage("%.2f s, %{public}05d, %x, 100%%", args: [1.5, 42, 255]) == "1.50 s, 00042, ff, 100%")
 
         let log = TepOSLog.OSLog(subsystem: "dev.tepui.tests", category: "parity")
         TepOSLog.os_log("value=%{public}@ count=%d", log: log, type: .info, "ok", 7)
+    }
+
+    /// The place of every small square that the commands fill, after all moves.
+    private func places(_ commands: [CanvasDrawCommand]) -> [CGPoint] {
+        var at = CGPoint.zero, saved: [CGPoint] = [], places: [CGPoint] = []
+        for command in commands {
+            switch command {
+            case .translate(let x, let y): at.x += x; at.y += y
+            case .save: saved.append(at)
+            case .restore: at = saved.removeLast()
+            case .fill: places.append(at)
+            default: break
+            }
+        }
+        #expect(saved.isEmpty, "every save has a restore")
+        return places
+    }
+
+    @Test("A copy of a context draws on the same canvas, but its moves are its own")
+    func contextCopies() {
+        let square = Path(CGRect(x: 0, y: 0, width: 1, height: 1))
+        var context = GraphicsContext()
+        context.translateBy(x: 1, y: 0)
+        for index in 1...2 {
+            var copy = context
+            copy.translateBy(x: 0, y: CGFloat(index * 10))
+            copy.fill(square, with: .color(.red))
+        }
+        context.fill(square, with: .color(.red))
+        var other = context
+        context.translateBy(x: 5, y: 0)
+        other.fill(square, with: .color(.red))
+        other.translateBy(x: 100, y: 0)
+        context.drawLayer { layer in
+            layer.translateBy(x: 0, y: 7)
+            layer.fill(square, with: .color(.red))
+        }
+        other.fill(square, with: .color(.red))
+        #expect(places(context.commands) == [
+            CGPoint(x: 1, y: 10), CGPoint(x: 1, y: 20), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 6, y: 7), CGPoint(x: 101, y: 0),
+        ])
+        #expect(context.commands == other.commands)
+    }
+
+    @Test("One context alone needs no save and restore")
+    func singleContext() {
+        var context = GraphicsContext()
+        context.translateBy(x: 1, y: 2)
+        context.rotate(by: .degrees(90))
+        context.fill(Path(CGRect(x: 0, y: 0, width: 1, height: 1)), with: .color(.red))
+        #expect(context.commands.count == 3)
+        #expect(!context.commands.contains(.save))
+    }
+
+    @Test("Images and texts are where SwiftUI draws them")
+    func canvasPlaces() {
+        let context = GraphicsContext()
+        let image = Image("photo")
+        context.draw(image, at: CGPoint(x: 5, y: 6))
+        context.draw(image, in: CGRect(x: 1, y: 2, width: 30, height: 40))
+        context.draw(Text("A"), in: CGRect(x: 1, y: 2, width: 30, height: 40))
+        #expect(context.commands[0] == .drawImage(name: "photo", at: LayoutPoint(x: 5, y: 6), anchor: LayoutPoint(x: 0.5, y: 0.5)))
+        #expect(context.commands[1] == .drawImage(name: "photo", at: LayoutPoint(x: 1, y: 2), size: LayoutSize(width: 30, height: 40)))
+        if case .drawText(_, let at, _, _, let anchor, _) = context.commands[2] {
+            #expect(at == LayoutPoint(x: 1, y: 2) && anchor == nil)
+        } else {
+            Issue.record("no text")
+        }
     }
 }

@@ -346,6 +346,7 @@ nonisolated internal func _formatOSLogMessage(_ format: String, args: [CVarArg])
                 cursor = format.index(after: close)
             }
         }
+        let specifier = cursor
         // Skip flags, width, precision, and length modifiers until conversion specifier.
         while cursor < format.endIndex {
             let c = format[cursor]
@@ -361,7 +362,10 @@ nonisolated internal func _formatOSLogMessage(_ format: String, args: [CVarArg])
         if argIndex < args.count {
             let arg = args[argIndex]
             argIndex += 1
-            result.append(isPrivate ? "<private>" : String(describing: arg))
+            // Numbers as C writes them, such as "%.2f". Texts can't go to C on every platform.
+            let conversion = format[specifier..<cursor]
+            let isNumber = conversion.last.map { "dDiuUxXoOfFeEgGaAc".contains($0) } == true && !conversion.contains("*")
+            result.append(isPrivate ? "<private>" : isNumber ? String(format: "%" + conversion, arg) : String(describing: arg))
         } else {
             result.append(String(format[i..<cursor]))
         }

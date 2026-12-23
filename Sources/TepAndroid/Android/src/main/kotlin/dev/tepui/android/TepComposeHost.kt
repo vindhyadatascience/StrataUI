@@ -5234,15 +5234,16 @@ private fun TepCanvasNode(
                 if (name.isNotEmpty() && at != null) {
                     val bmp = cachedNamedBitmap(context, name)
                     if (bmp != null) {
-                        val x = (at.optDouble("x").toFloat() * scale).toInt()
-                        val y = (at.optDouble("y").toFloat() * scale).toInt()
-                        val sizeObj = drawImageObj.optJSONObject("size")
-                        val dstW = sizeObj?.optDouble("width", 0.0)?.toFloat()?.let { if (it > 0f) (it * scale).toInt() else bmp.width } ?: bmp.width
-                        val dstH = sizeObj?.optDouble("height", 0.0)?.toFloat()?.let { if (it > 0f) (it * scale).toInt() else bmp.height } ?: bmp.height
+                        val size = drawImageObj.optJSONObject("size")
+                        val anchor = drawImageObj.optJSONObject("anchor")
+                        val width = (size?.optDouble("width")?.toFloat() ?: bmp.width.toFloat()) * scale
+                        val height = (size?.optDouble("height")?.toFloat() ?: bmp.height.toFloat()) * scale
+                        val x = at.optDouble("x").toFloat() * scale - (anchor?.optDouble("x")?.toFloat() ?: 0f) * width
+                        val y = at.optDouble("y").toFloat() * scale - (anchor?.optDouble("y")?.toFloat() ?: 0f) * height
                         drawImage(
                             image = bmp.asImageBitmap(),
-                            dstOffset = IntOffset(x, y),
-                            dstSize = IntSize(dstW.coerceAtLeast(1), dstH.coerceAtLeast(1)),
+                            dstOffset = IntOffset(x.roundToInt(), y.roundToInt()),
+                            dstSize = IntSize(width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1)),
                         )
                     }
                 }

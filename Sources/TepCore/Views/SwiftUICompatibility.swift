@@ -1444,6 +1444,7 @@ public extension View {
     }
 
     func accessibilityActions<Content: View>(@ViewBuilder _ content: () -> Content) -> Self {
+        _hasNoEffectYet()
         _ = content
         return self
     }

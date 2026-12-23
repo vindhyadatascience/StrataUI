@@ -5040,66 +5040,30 @@ static inline cairo_surface_t *tepui_cairo_surface_from_pixbuf(GdkPixbuf *pixbuf
     return surface;
 }
 
-static inline void tepui_cairo_draw_image_file_scaled(
-    cairo_t *cr,
-    const char *path,
-    double x,
-    double y,
-    double width,
-    double height
+/// Fills `width` x `height`, or has the image's own size when they are 0. The anchor is the part of
+/// the image, from 0 to 1, that is at the point.
+static inline void tepui_cairo_draw_image_file(
+    cairo_t *cr, const char *path, double x, double y, double width, double height, double anchor_x, double anchor_y
 ) {
     if (!cr || !path || path[0] == '\0') return;
-    int req_w = (width > 0.5) ? (int)(width + 0.5) : -1;
-    int req_h = (height > 0.5) ? (int)(height + 0.5) : -1;
     int scale = tepui_display_scale();
     if (scale < 1) scale = 1;
-    int pix_w = (req_w > 0) ? req_w * scale : -1;
-    int pix_h = (req_h > 0) ? req_h * scale : -1;
-
-    GError *err = NULL;
-    GdkPixbuf *pixbuf = (pix_w > 0 || pix_h > 0)
-        ? gdk_pixbuf_new_from_file_at_scale(path, pix_w, pix_h, TRUE, &err)
-        : gdk_pixbuf_new_from_file(path, &err);
-    if (err) {
-        g_error_free(err);
-        err = NULL;
-    }
-    if (!pixbuf) {
-        cairo_surface_t *img = cairo_image_surface_create_from_png(path);
-        if (cairo_surface_status(img) == CAIRO_STATUS_SUCCESS) {
-            cairo_save(cr);
-            cairo_set_source_surface(cr, img, x, y);
-            cairo_paint(cr);
-            cairo_restore(cr);
-        }
-        cairo_surface_destroy(img);
-        return;
-    }
+    GdkPixbuf *pixbuf = (width >= 0.5 && height >= 0.5)
+        ? gdk_pixbuf_new_from_file_at_scale(path, (int)(width * scale + 0.5), (int)(height * scale + 0.5), FALSE, NULL)
+        : gdk_pixbuf_new_from_file(path, NULL);
+    if (!pixbuf) return;
     cairo_surface_t *surface = tepui_cairo_surface_from_pixbuf(pixbuf);
     g_object_unref(pixbuf);
     if (!surface) return;
-
-    int sw = cairo_image_surface_get_width(surface);
-    int sh = cairo_image_surface_get_height(surface);
-    double target_w = (width > 0.5) ? width : ((double)sw / (double)scale);
-    double target_h = (height > 0.5) ? height : ((double)sh / (double)scale);
-    double sx = (sw > 0) ? (target_w / (double)sw) : 1.0;
-    double sy = (sh > 0) ? (target_h / (double)sh) : 1.0;
-    double s = (sx < sy) ? sx : sy;
-    double draw_x = x + (target_w - (double)sw * s) * 0.5;
-    double draw_y = y + (target_h - (double)sh * s) * 0.5;
-
+    double pixels_x = cairo_image_surface_get_width(surface), pixels_y = cairo_image_surface_get_height(surface);
+    if (width < 0.5 || height < 0.5) { width = pixels_x; height = pixels_y; }
     cairo_save(cr);
-    cairo_translate(cr, draw_x, draw_y);
-    cairo_scale(cr, s, s);
+    cairo_translate(cr, x - anchor_x * width, y - anchor_y * height);
+    cairo_scale(cr, width / pixels_x, height / pixels_y);
     cairo_set_source_surface(cr, surface, 0.0, 0.0);
     cairo_paint(cr);
     cairo_restore(cr);
     cairo_surface_destroy(surface);
-}
-
-static inline void tepui_cairo_draw_png_file(cairo_t *cr, const char *path, double x, double y) {
-    tepui_cairo_draw_image_file_scaled(cr, path, x, y, 0.0, 0.0);
 }
 
 /// The center of `w` in `ancestor`, and the widget there that a click would go to. For tests.

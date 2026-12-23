@@ -7255,15 +7255,17 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_cairo_rotate_rad(cr, radians)
             case .scale(let x, let y):
                 tepui_cairo_scale_xy(cr, x, y)
-            case .drawImage(let name, let pt, let size):
+            case .drawImage(let name, let pt, let size, let anchor):
                 let resolved = Self.resolveNamedImagePath(name)
-                tepui_cairo_draw_image_file_scaled(
+                tepui_cairo_draw_image_file(
                     cr,
                     resolved,
                     pt.x,
                     pt.y,
                     size?.width ?? 0,
-                    size?.height ?? 0
+                    size?.height ?? 0,
+                    anchor?.x ?? 0,
+                    anchor?.y ?? 0
                 )
             case .fillLinearGradient(let elements, let stops, let start, let end):
                 traceCairoPath(elements, cr: cr)
