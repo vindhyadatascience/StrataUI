@@ -57,18 +57,40 @@ public struct StrokeStyle: Equatable, Hashable, Sendable, Codable {
     public var lineWidth: Double
     public var lineCap: LineCap
     public var lineJoin: LineJoin
+    public var miterLimit: Double
     public var dash: [Double]
+    public var dashPhase: Double
 
     nonisolated public init(
         lineWidth: Double = 1,
         lineCap: LineCap = .butt,
         lineJoin: LineJoin = .miter,
-        dash: [Double] = []
+        miterLimit: Double = 10,
+        dash: [Double] = [],
+        dashPhase: Double = 0
     ) {
         self.lineWidth = lineWidth
         self.lineCap = lineCap
         self.lineJoin = lineJoin
+        self.miterLimit = miterLimit
         self.dash = dash
+        self.dashPhase = dashPhase
+    }
+}
+
+/// How a line ends, turns and starts its dashes, where that isn't as usual.
+public struct StrokeEnds: Equatable, Hashable, Sendable, Codable {
+    public let cap: LineCap
+    public let join: LineJoin
+    public let miterLimit: Double
+    public let dashPhase: Double
+
+    nonisolated init?(_ style: StrokeStyle) {
+        guard style.lineCap != .butt || style.lineJoin != .miter || style.miterLimit != 10 || style.dashPhase != 0 else { return nil }
+        cap = style.lineCap
+        join = style.lineJoin
+        miterLimit = style.miterLimit
+        dashPhase = style.dashPhase
     }
 }
 
@@ -520,7 +542,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
 
 public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     case fill(path: [Path.Element], color: ColorValue)
-    case stroke(path: [Path.Element], color: ColorValue, lineWidth: Double, dash: [Double])
+    case stroke(path: [Path.Element], color: ColorValue, lineWidth: Double, dash: [Double], ends: StrokeEnds? = nil)
     case drawText(text: String, at: LayoutPoint, color: ColorValue, fontSize: Double)
     case clip(rect: LayoutRect)
     case save
@@ -770,7 +792,8 @@ public struct GraphicsContext: Sendable {
             path: path.elements,
             color: color,
             lineWidth: style.lineWidth,
-            dash: style.dash
+            dash: style.dash,
+            ends: StrokeEnds(style)
         ))
     }
 

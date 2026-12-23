@@ -844,6 +844,14 @@ private struct OwnStylesScreen: View {
                 Gauge(value: 0.4) { Text("Heat") } currentValueLabel: { Text("41") }.gaugeStyle(.accessoryCircular)
                 Gauge(value: 0.7) { Text("Heat") } currentValueLabel: { Text("71") }.gaugeStyle(.accessoryCircularCapacity).tint(.red)
             }
+            HStack(spacing: 20) {
+                ForEach([LineCap.butt, .round, .square], id: \.self) { cap in
+                    Path { $0.move(to: CGPoint(x: 20, y: 10)); $0.addLine(to: CGPoint(x: 40, y: 10)) }
+                        .stroke(Color.red, style: StrokeStyle(lineWidth: 12, lineCap: cap))
+                        .frame(width: 60, height: 20).background(Color.white)
+                        .accessibilityElement().accessibilityLabel("line \(cap)")
+                }
+            }
             Stepper("Size", value: $size, in: 1...20, format: .number)
         }
         .padding()

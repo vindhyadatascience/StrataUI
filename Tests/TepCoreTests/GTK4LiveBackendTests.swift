@@ -4505,6 +4505,34 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("Lines end as their style says")
+    func lineEnds() async {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        func line(_ cap: LineCap) -> some View {
+            Path { $0.move(to: CGPoint(x: 20, y: 10)); $0.addLine(to: CGPoint(x: 40, y: 10)) }
+                .stroke(TepCore.Color(red: 1, green: 0, blue: 0), style: TepCore.StrokeStyle(lineWidth: 12, lineCap: cap))
+                .frame(width: 60, height: 20).accessibilityIdentifier(cap.rawValue)
+        }
+        reconciler.mount(VStack { line(.butt); line(.round); line(.square) })
+        await backend.withLiveTestWindow(width: 200, height: 200) {
+            for _ in 0..<15 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            /// Beside the end in the middle, and near the line's edge.
+            @MainActor func beyond(_ name: String) -> [Bool] {
+                let line = backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == name }?.key
+                return [0.5, 0.25].map { y in line.flatMap { backend.liveColor(of: $0, x: 16.0 / 60, y: y) } == 0xFF0000 }
+            }
+            #expect(beyond("butt") == [false, false])
+            #expect(beyond("round") == [true, false])
+            #expect(beyond("square") == [true, true])
+        }
+    }
+
     private struct Lockable: View {
         @TepCore.State private var isLocked = true
         var body: some View {

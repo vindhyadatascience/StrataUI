@@ -7115,16 +7115,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 let (r, g, b, a) = resolvedCanvasRGBA(color, widget: widgetPtr)
                 tepui_cairo_set_rgba(cr, r, g, b, a)
                 tepui_cairo_fill(cr)
-            case .stroke(let elements, let color, let lineWidth, let dash):
+            case .stroke(let elements, let color, let lineWidth, let dash, let ends):
                 traceCairoPath(elements, cr: cr)
                 let (r, g, b, a) = resolvedCanvasRGBA(color, widget: widgetPtr)
                 tepui_cairo_set_rgba(cr, r, g, b, a)
                 tepui_cairo_set_line_width(cr, lineWidth)
+                tepui_cairo_set_line_ends(
+                    cr, ends?.cap == .round ? 1 : ends?.cap == .square ? 2 : 0, ends?.join == .round ? 1 : ends?.join == .bevel ? 2 : 0,
+                    ends?.miterLimit ?? 10)
                 if dash.isEmpty {
                     tepui_cairo_set_dash(cr, nil, 0, 0)
                 } else {
                     dash.withUnsafeBufferPointer { dBuf in
-                        tepui_cairo_set_dash(cr, dBuf.baseAddress, Int32(dBuf.count), 0)
+                        tepui_cairo_set_dash(cr, dBuf.baseAddress, Int32(dBuf.count), ends?.dashPhase ?? 0)
                     }
                 }
                 tepui_cairo_stroke(cr)

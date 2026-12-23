@@ -132,7 +132,7 @@ struct ControlStyleTests {
         // A shape that is drawn has its colors in the commands.
         let drawn = mount(Path { $0.addRect(CGRect(x: 0, y: 0, width: 9, height: 9)) }.stroke(.tint, lineWidth: 2).tint(.red))
         let commands = drawn.findFirst(kind: .canvas)?.descriptor.properties.canvasCommands ?? []
-        guard case .stroke(_, let color, _, _)? = commands.first else { Issue.record("nothing drawn"); return }
+        guard case .stroke(_, let color, _, _, _)? = commands.first else { Issue.record("nothing drawn"); return }
         #expect(color == .red)
     }
 

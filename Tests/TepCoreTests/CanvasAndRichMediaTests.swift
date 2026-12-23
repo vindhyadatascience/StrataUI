@@ -54,10 +54,11 @@ struct CanvasAndRichMediaTests {
         let decoded = try JSONDecoder().decode([CanvasDrawCommand].self, from: encoded)
         #expect(decoded == commands)
 
-        if case .stroke(let elements, _, let lineWidth, let dash) = commands[1] {
+        if case .stroke(let elements, _, let lineWidth, let dash, let ends) = commands[1] {
             #expect(elements.count == 3)
             #expect(lineWidth == 2.5)
             #expect(dash == [4, 2])
+            #expect(ends?.cap == .round && ends?.join == .miter)
         } else {
             Issue.record("Expected stroke command at index 1")
         }

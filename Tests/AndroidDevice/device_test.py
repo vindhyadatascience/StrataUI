@@ -773,6 +773,9 @@ def screens():
     check("a group box style draws the box", find("Carded") is not None)
     tap("Fold")
     expect("a disclosure group style opens the group", "unfolded")
+    lines = Picture({cap: bounds(find(f"line {cap}")) for cap in ("butt", "round", "square")})
+    ends = {cap: [lines.at(cap, 16 / 60, y) for y in (0.5, 0.25)] for cap in lines.places}
+    check("lines end as their style says", ends == {"butt": ["white", "white"], "round": ["red", "white"], "square": ["red", "red"]}, ends)
     check("round gauges show their values", find("41") is not None and find("71") is not None)
     ends = [bounds(find(text)) for text in ("0", "9")]
     check("a gauge leaves room for the labels of its ends", ends[1][2] - ends[1][0] > 10 and ends[0][2] < ends[1][0], ends)

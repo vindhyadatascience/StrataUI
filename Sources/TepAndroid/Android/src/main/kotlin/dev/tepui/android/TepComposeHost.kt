@@ -133,6 +133,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
@@ -5163,18 +5165,35 @@ private fun TepCanvasNode(
             val path = buildComposeCanvasPath(pathArr, scale)
             if (isStroke) {
                 val dashArr = payload.optJSONArray("dash")
-                val dashEffect = if (dashArr != null && dashArr.length() >= 2) {
-                    val intervals = FloatArray(dashArr.length()) { idx ->
-                        (dashArr.optDouble(idx, 4.0).toFloat() * scale).coerceAtLeast(1f)
+                val ends = payload.optJSONObject("ends")
+                val dashEffect = if (dashArr != null && dashArr.length() >= 1) {
+                    // An odd number of lengths is used twice, as Android wants pairs of dash and gap.
+                    val count = dashArr.length()
+                    val intervals = FloatArray(if (count % 2 == 0) count else count * 2) { idx ->
+                        (dashArr.optDouble(idx % count, 4.0).toFloat() * scale).coerceAtLeast(0.01f)
                     }
-                    PathEffect.dashPathEffect(intervals, 0f)
+                    PathEffect.dashPathEffect(intervals, (ends?.optDouble("dashPhase", 0.0) ?: 0.0).toFloat() * scale)
                 } else {
                     null
                 }
                 drawPath(
                     path = path,
                     color = color,
-                    style = Stroke(width = lineWidth, pathEffect = dashEffect),
+                    style = Stroke(
+                        width = lineWidth,
+                        miter = ends?.optDouble("miterLimit", 10.0)?.toFloat() ?: 10f,
+                        cap = when (ends?.optString("cap")) {
+                            "round" -> StrokeCap.Round
+                            "square" -> StrokeCap.Square
+                            else -> StrokeCap.Butt
+                        },
+                        join = when (ends?.optString("join")) {
+                            "round" -> StrokeJoin.Round
+                            "bevel" -> StrokeJoin.Bevel
+                            else -> StrokeJoin.Miter
+                        },
+                        pathEffect = dashEffect,
+                    ),
                 )
             } else {
                 drawPath(path = path, color = color)

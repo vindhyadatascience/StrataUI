@@ -843,6 +843,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
     public let isRadialGradient: Bool
     var gradientRadii: ClosedRange<Double>?
     var dash: [Double] = []
+    var ends: StrokeEnds?
 
     public init(
         shape: S,
@@ -880,7 +881,8 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             isRadialGradient: isRadialGradient
         )
         view.gradientRadii = gradientRadii
-        view.dash = style.dash.map { Double($0) }
+        view.dash = style.dash
+        view.ends = StrokeEnds(style)
         return view
     }
 
@@ -907,7 +909,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
             var commands: [CanvasDrawCommand] = []
             if fillColor.opacity > 0, fillColor != .clear { commands.append(.fill(path: path.elements, color: fillColor)) }
             if let strokeColor, let strokeWidth {
-                commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: strokeWidth, dash: []))
+                commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: strokeWidth, dash: dash, ends: ends))
             }
             props.shapeKind = path.shapeKind
             props.canvasCommands = commands
@@ -920,7 +922,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
                 path: { shape.path(in: $0) }, fill: fillColor, stops: gradientStops ?? [],
                 start: gradientStart ?? .top, end: gradientEnd ?? .bottom,
                 radii: isRadialGradient ? gradientRadii ?? 0...100 : nil,
-                stroke: strokeColor, lineWidth: strokeWidth ?? 1, dash: dash
+                stroke: strokeColor, lineWidth: strokeWidth ?? 1, dash: dash, ends: ends
             )
             .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
             return
@@ -947,7 +949,7 @@ public struct FilledShapeView<S: Shape>: _BuiltinView, Animatable {
                 commands.append(.fill(path: path.elements, color: fillColor))
             }
             if let strokeColor {
-                commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: strokeWidth ?? 1, dash: []))
+                commands.append(.stroke(path: path.elements, color: strokeColor, lineWidth: strokeWidth ?? 1, dash: dash, ends: ends))
             }
             props.canvasCommands = commands
             modifiers.applying(to: &props, environment: environment)

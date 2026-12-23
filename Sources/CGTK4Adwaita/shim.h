@@ -6477,6 +6477,14 @@ static inline void tepui_cairo_draw_pango_text(
     g_object_unref(layout);
 }
 
+/// The numbers of the ends and corners are cairo's own.
+static inline void tepui_cairo_set_line_ends(cairo_t *cr, int cap, int join, double miter_limit) {
+    if (!cr) return;
+    cairo_set_line_cap(cr, (cairo_line_cap_t)cap);
+    cairo_set_line_join(cr, (cairo_line_join_t)join);
+    cairo_set_miter_limit(cr, miter_limit);
+}
+
 static inline void tepui_cairo_set_dash(cairo_t *cr, const double *dashes, int count, double offset) {
     if (!cr) return;
     if (dashes && count > 0) {
