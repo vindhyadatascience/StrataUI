@@ -30,6 +30,16 @@ static inline void tepui_detach_from_parent(GtkWidget *w) {
     if (!w) return;
     GtkWidget *parent = gtk_widget_get_parent(w);
     if (!parent) return;
+    // A window has its content in widgets of its own, and would later take it away from its new parent.
+    GtkRoot *root = gtk_widget_get_root(w);
+    if (ADW_IS_WINDOW(root) && adw_window_get_content(ADW_WINDOW(root)) == w) {
+        adw_window_set_content(ADW_WINDOW(root), NULL);
+        return;
+    }
+    if (ADW_IS_APPLICATION_WINDOW(root) && adw_application_window_get_content(ADW_APPLICATION_WINDOW(root)) == w) {
+        adw_application_window_set_content(ADW_APPLICATION_WINDOW(root), NULL);
+        return;
+    }
     if (GTK_IS_POPOVER(parent)) {
         if (gtk_popover_get_child(GTK_POPOVER(parent)) == w) {
             gtk_popover_set_child(GTK_POPOVER(parent), NULL);

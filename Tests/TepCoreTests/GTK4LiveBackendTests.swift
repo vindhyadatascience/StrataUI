@@ -7,6 +7,11 @@ import CGTK4Adwaita
 import Testing
 @testable import TepCore
 
+@Observable @MainActor
+private final class SeveralRootViewsModel {
+    var showsMore = false
+}
+
 @Suite("GTK4 + libadwaita Live Backend & Styling", .serialized)
 @MainActor
 struct GTK4LiveBackendTests {
@@ -4693,6 +4698,37 @@ struct GTK4LiveBackendTests {
             #expect(seen.visible == [2, 3], "\(seen.visible)")
             #expect(abs(opacity(1) - 0.25) < 0.02 && opacity(2) == 1 && abs(opacity(4) - 0.25) < 0.02, "\((0..<6).map(opacity))")
         }
+    }
+
+    @Test("Several views in a window are stacked, also when they come and go")
+    func severalRootViews() throws {
+        struct Root: View {
+            let model: SeveralRootViewsModel
+            var body: some View {
+                Text(verbatim: "one")
+                if model.showsMore { Text(verbatim: "two") }
+            }
+        }
+        guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
+        let model = SeveralRootViewsModel()
+        let session = GTK4HarnessSession(title: "several", width: 300, height: 200)
+        session.mountAndPresent(Root(model: model))
+        func place(_ text: String) -> CGRect? {
+            let label = session.backend.liveWidgets.first { $0.value.kind == .text && $0.value.properties.text == text }
+            guard let label, let found = session.bounds(of: label.key) else { return nil }
+            return CGRect(x: found.origin.x, y: found.origin.y, width: found.size.width, height: found.size.height)
+        }
+        for _ in 0..<2 {
+            #expect((place("one")?.height ?? 0) > 0 && place("two") == nil)
+            model.showsMore = true
+            session.pump()
+            let one = try #require(place("one")), two = try #require(place("two"))
+            #expect(one.height > 0 && two.height > 0 && two.minY >= one.maxY, "\(one) \(two)")
+            #expect(abs(one.midX - two.midX) <= 1, "\(one) \(two)")
+            model.showsMore = false
+            session.pump()
+        }
+        #expect((place("one")?.height ?? 0) > 0 && session.backend.liveWidgets.count == 1)
     }
 
     @Test("End, Home and the page keys reach rows of a list that aren't built")

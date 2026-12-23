@@ -379,7 +379,7 @@ public final class Reconciler {
     }
 
     private func syncRootWidget() {
-        let nextRoot = rootNode?.collectWidgetHandles().first
+        let nextRoot = rootNode.flatMap { handlesAsOne(of: $0).first }
         if nextRoot != lastRootHandle {
             lastRootHandle = nextRoot
             backend.setRoot(nextRoot)
@@ -722,14 +722,57 @@ public final class Reconciler {
         syncNativeChildren(of: containerNode)
     }
 
+    /// The widget of what goes in a place for one view, such as a window, a sheet or a column. As in
+    /// SwiftUI, several views there are stacked.
+    private func handlesAsOne(of node: ViewNode) -> [WidgetHandle] {
+        let handles = node.collectWidgetHandles()
+        guard handles.count > 1 else {
+            if let stack = node.stackHandle {
+                backend.setChildren([], of: stack)
+                backend.destroyWidget(stack)
+                node.stackHandle = nil
+                node.lastStackedHandles = []
+            }
+            return handles
+        }
+        let stack: WidgetHandle
+        if let existing = node.stackHandle {
+            stack = existing
+        } else {
+            var props = WidgetProperties()
+            props.horizontalAlignment = .center
+            props.spacing = 8
+            stack = backend.createWidget(WidgetDescriptor(kind: .vStack, properties: props))
+            node.stackHandle = stack
+        }
+        if node.lastStackedHandles != handles {
+            backend.setChildren(handles, of: stack)
+            node.lastStackedHandles = handles
+        }
+        return [stack]
+    }
+
+    /// How many of the children, from the first, may be several widgets. Hosts tell the others
+    /// apart by their places.
+    private func childrenWithSeveralWidgets(in container: ViewNode) -> Int {
+        switch container.lastDescriptor?.kind {
+        case .navigationStack, .navigationSplitView, .inspector: 0
+        case .tabView: container.presentedChildren == nil ? .max : 0 // without tabs, each view is a page
+        case .sheet, .popover: 1
+        default: .max
+        }
+    }
+
     func syncNativeChildren(of containerNode: ViewNode) {
         guard let handle = containerNode.widgetHandle else { return }
         containerNode.hasShownChildren = true
         let childNodes = containerNode.shownChildren
-        var childHandles = childNodes.flatMap { $0.collectWidgetHandles() }
-        if containerNode.isAttachedPresentation, let attached = childNodes.first {
+        let several = childrenWithSeveralWidgets(in: containerNode)
+        var childHandles = childNodes.enumerated().flatMap { index, child in
+            if index >= several { return handlesAsOne(of: child) }
+            let handles = child.collectWidgetHandles()
             // Only the first view is inside it; the others are beside it (ViewNode).
-            childHandles = attached.collectWidgetHandles().prefix(1) + childNodes.dropFirst().flatMap { $0.collectWidgetHandles() }
+            return index == 0 && containerNode.isAttachedPresentation ? Array(handles.prefix(1)) : handles
         }
         // An overlay or background stack is sized by a child's place in it.
         if let stack = containerNode.lastDescriptor, stack.kind == .zStack, stack.properties.stackSizedBy == nil {
@@ -820,6 +863,11 @@ public final class Reconciler {
         node.children.removeAll()
         node.presentedChildren = nil
         node.childrenByIdentity.removeAll()
+        if let stack = node.stackHandle {
+            backend.destroyWidget(stack)
+            node.stackHandle = nil
+            node.lastStackedHandles = []
+        }
         if let handle = node.widgetHandle {
             backend.destroyWidget(handle)
             node.widgetHandle = nil

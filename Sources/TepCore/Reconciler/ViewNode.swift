@@ -42,6 +42,9 @@ public final class ViewNode {
 
     /// Last child widget handles attached to `widgetHandle`.
     var lastAttachedChildHandles: [WidgetHandle] = []
+    /// A native stack around the widgets here, while there are several in a place for one.
+    var stackHandle: WidgetHandle?
+    var lastStackedHandles: [WidgetHandle] = []
 
     /// Child reconciler nodes (ordered).
     var children: [ViewNode] = []

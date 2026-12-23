@@ -16,6 +16,7 @@ struct Screens: View {
         case "places": PlacesScreen()
         case "layers": LayersScreen()
         case "form": FormScreen()
+        case "several": SeveralScreen()
         case "covers": CoversScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
@@ -151,6 +152,24 @@ private struct ObjectControls: View {
 private struct FromEnvironment: View {
     @EnvironmentObject private var old: OldCounter
     var body: some View { Text(verbatim: "environment \(old.count)") }
+}
+
+/// Several views without a stack around them, in the window and in a sheet.
+private struct SeveralScreen: View {
+    @State private var showsMore = false
+    @State private var showsSheet = false
+
+    var body: some View {
+        Button("Toggle more") { showsMore.toggle() }
+            .sheet(isPresented: $showsSheet) {
+                Text(verbatim: "sheet one")
+                Text(verbatim: "sheet two")
+            }
+        if showsMore {
+            Text(verbatim: "second view")
+            Button("Open sheet") { showsSheet = true }
+        }
+    }
 }
 
 private struct FormScreen: View {

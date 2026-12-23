@@ -547,6 +547,17 @@ def screens():
     check("a hidden label isn't shown", not {"Hidden toggle", "Hidden stepper"} & {node.get("text") for node in nodes()})
     check("but it still names the control", None not in (find("Hidden toggle", seconds=2), find("Hidden stepper", seconds=2)))
 
+    show("several", "Toggle more")
+    tap("Toggle more")
+    expect("several views in a window are all shown", "second view")
+    check("and are stacked", bounds(find("second view"))[1] >= bounds(find("Toggle more"))[3])
+    tap("Open sheet")
+    expect("a sheet shows its first view", "sheet one")
+    expect("and its second", "sheet two")
+    back()
+    tap("Toggle more")
+    check("one of them goes away again", find("second view", seconds=1) is None and find("Toggle more") is not None)
+
     show("layers", "typed ")
     touch(find("Layered"))
     time.sleep(1)
