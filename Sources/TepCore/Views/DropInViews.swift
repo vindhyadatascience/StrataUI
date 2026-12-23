@@ -38,6 +38,11 @@ public struct SecureField: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let split = _FieldModifiers(modifiers)
+        if reconciler.showsStyled(
+            on: node, environment: environment, modifiers: split.rest,
+            configuration: TextField<_StyleContent>(styling: TextField(placeholder, text: text), secure: self, outer: split)
+        ) { return }
         var props = WidgetProperties()
         props.placeholder = placeholder
         props.text = text.wrappedValue
@@ -383,6 +388,11 @@ public struct Menu<LabelView: View, Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: MenuStyleConfiguration(
+            label: customLabel.map { _StyleContent($0) }
+                ?? systemImage.map { _StyleContent(TepCore.Label(title, systemImage: $0)) } ?? _StyleContent(Text(verbatim: title)),
+            content: _StyleContent(content)
+        )) { return }
         var props = WidgetProperties()
         props.title = title
         props.systemImage = systemImage
@@ -417,7 +427,17 @@ public struct Menu<LabelView: View, Content: View>: _BuiltinView {
     }
 }
 
+extension Menu where LabelView == _StyleContent, Content == _StyleContent {
+    nonisolated public init(_ configuration: MenuStyleConfiguration) {
+        self.init { configuration.content } label: { configuration.label }
+    }
+}
+
 // MARK: - Form, DisclosureGroup, GroupBox, NavigationLink
+
+extension Form where Content == _StyleContent {
+    nonisolated public init(_ configuration: FormStyleConfiguration) { self.init { configuration.content } }
+}
 
 public struct Form<Content: View>: _BuiltinView {
     public typealias Body = Never
@@ -435,6 +455,9 @@ public struct Form<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.showsStyled(
+            on: node, environment: environment, modifiers: modifiers, configuration: FormStyleConfiguration(content: _StyleContent(content))
+        ) { return }
         if environment.formStyle == .columns {
             var columns = environment
             columns.isFormRow = true
@@ -527,10 +550,6 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
             node.stateBackings[_DisclosureState.slot] = own
         }
         let expanded = isExpandedBinding?.wrappedValue ?? own.isExpanded
-        var props = WidgetProperties()
-        props.title = title
-        props.isExpanded = expanded
-        modifiers.applying(to: &props, environment: environment)
         let binding = isExpandedBinding
         let boolHandler: (@MainActor (Bool) -> Void)? = if let binding {
             { @MainActor newValue in binding.wrappedValue = newValue }
@@ -541,6 +560,19 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
                 node.markDirty()
             }
         }
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
+        if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: DisclosureGroupStyleConfiguration(
+            label: customLabel.map { _StyleContent($0) } ?? _StyleContent(Text(verbatim: title)), content: _StyleContent(content),
+            isExpanded: binding ?? Binding(get: { own.isExpanded }, set: { boolHandler?($0) })
+        )) { return }
+        var props = WidgetProperties()
+        props.title = title
+        props.isExpanded = expanded
+        modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .disclosureGroup, properties: props),
@@ -573,12 +605,14 @@ public struct DisclosureGroup<LabelView: View, Content: View>: _BuiltinView {
             attached.append(childNode)
         }
         reconciler.attachChildren(attached, to: node)
+    }
+}
 
-        node.reevaluateSelf = { [weak reconciler, weak node] in
-            guard let reconciler, let node else { return }
-            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
-            reconciler.propagateChildAttachmentUpward(from: node)
-        }
+extension GroupBox where LabelView == _StyleContent, Content == _StyleContent {
+    nonisolated public init(_ configuration: GroupBoxStyleConfiguration) {
+        title = nil
+        content = configuration.content
+        customLabel = configuration.label.view == nil ? nil : configuration.label
     }
 }
 
@@ -616,6 +650,9 @@ public struct GroupBox<LabelView: View, Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: GroupBoxStyleConfiguration(
+            label: customLabel.map { _StyleContent($0) } ?? _StyleContent(title.map { Text(verbatim: $0) }), content: _StyleContent(content)
+        )) { return }
         var props = WidgetProperties()
         props.title = title
         modifiers.applying(to: &props, environment: environment)

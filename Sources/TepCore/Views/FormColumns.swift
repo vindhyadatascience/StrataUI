@@ -85,13 +85,13 @@ struct _LabeledContentBody<LabelView: View, Content: View>: View {
     let label: LabelView
     let content: Content
     @Environment(\.isFormRow) private var isFormRow
-    @Environment(\.labeledContentStyle) private var style
+    @Environment(\.[style: _ControlStyleTag<LabeledContentStyleConfiguration>()]) private var style
 
     @ViewBuilder var body: some View {
         if let style {
             // A `LabeledContent` in the style is a plain one.
-            style.makeBody(.init(label: .init(view: AnyView(label)), content: .init(view: AnyView(content))))
-                .environment(\.labeledContentStyle, nil)
+            style.makeBody(.init(label: _StyleContent(label), content: _StyleContent(content)))
+                .environment(\.[style: _ControlStyleTag<LabeledContentStyleConfiguration>()], nil)
         } else if isFormRow {
             _FormColumnsRow(label: AnyView(label), control: AnyView(content))
         } else {
@@ -150,10 +150,3 @@ extension HStack: _FormRow {}
 extension VStack: _FormRow {}
 extension ZStack: _FormRow {}
 extension Image: _FormRow {}
-
-public extension View {
-    /// `.columns` puts the labels of the controls in a column before them. Forms are grouped otherwise.
-    nonisolated func formStyle(_ style: FormStyleDescriptor) -> some View {
-        transformEnvironment(\.formStyle) { $0 = style }
-    }
-}

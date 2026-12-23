@@ -42,15 +42,8 @@ extension Shape where Self == RoundedRectangle {
 // MARK: LabeledContentStyle
 
 public struct LabeledContentStyleConfiguration {
-    public struct Label: View {
-        nonisolated(unsafe) let view: AnyView
-        public var body: some View { view }
-    }
-
-    public struct Content: View {
-        nonisolated(unsafe) let view: AnyView
-        public var body: some View { view }
-    }
+    public typealias Label = _StyleContent
+    public typealias Content = _StyleContent
 
     public let label: Label
     public let content: Content
@@ -63,28 +56,14 @@ public protocol LabeledContentStyle {
     @ViewBuilder func makeBody(configuration: Configuration) -> Body
 }
 
-public struct AutomaticLabeledContentStyle: LabeledContentStyle {
+public struct AutomaticLabeledContentStyle: LabeledContentStyle, _NamedStyle {
+    nonisolated var styleName: String { "automatic" }
     nonisolated public init() {}
     public func makeBody(configuration: Configuration) -> some View { LabeledContent(configuration) }
 }
 
 extension LabeledContentStyle where Self == AutomaticLabeledContentStyle {
     nonisolated public static var automatic: AutomaticLabeledContentStyle { AutomaticLabeledContentStyle() }
-}
-
-struct AnyLabeledContentStyle: Sendable {
-    let makeBody: @MainActor @Sendable (LabeledContentStyleConfiguration) -> AnyView
-}
-
-private struct LabeledContentStyleKey: EnvironmentKey {
-    static let defaultValue: AnyLabeledContentStyle? = nil
-}
-
-extension EnvironmentValues {
-    var labeledContentStyle: AnyLabeledContentStyle? {
-        get { self[LabeledContentStyleKey.self] }
-        set { self[LabeledContentStyleKey.self] = newValue }
-    }
 }
 
 extension LabeledContent where LabelView == LabeledContentStyleConfiguration.Label, Content == LabeledContentStyleConfiguration.Content {
@@ -96,11 +75,8 @@ extension LabeledContent where LabelView == LabeledContentStyleConfiguration.Lab
 // MARK: Modifiers
 
 extension View {
-    public func labeledContentStyle<S: LabeledContentStyle>(_ style: S) -> some View {
-        nonisolated(unsafe) let style = style
-        return environment(
-            \.labeledContentStyle,
-            style is AutomaticLabeledContentStyle ? nil : AnyLabeledContentStyle { AnyView(style.makeBody(configuration: $0)) })
+    nonisolated public func labeledContentStyle<S: LabeledContentStyle>(_ style: S) -> some View {
+        controlStyle(style) { $0.makeBody(configuration: $1) }
     }
 
     /// The older name of `tint(_:)`.
@@ -193,5 +169,68 @@ extension EnvironmentValues {
     public var sizeCategory: ContentSizeCategory {
         get { ContentSizeCategory.allCases[dynamicTypeSize.rawValue] }
         set { dynamicTypeSize = DynamicTypeSize(newValue) }
+    }
+}
+
+// MARK: Glass buttons
+
+public struct GlassButtonStyle: PrimitiveButtonStyle {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { Button(configuration).buttonStyle(ButtonStyleDescriptor.glass) }
+}
+
+public struct GlassProminentButtonStyle: PrimitiveButtonStyle {
+    nonisolated public init() {}
+    public func makeBody(configuration: Configuration) -> some View { Button(configuration).buttonStyle(ButtonStyleDescriptor.glassProminent) }
+}
+
+// MARK: Steppers that show their value
+
+/// The title and a field with the value.
+public struct _FormattedStepperLabel: View {
+    nonisolated(unsafe) let title: Text
+    nonisolated(unsafe) let field: TextField<Text>
+
+    public var body: some View {
+        HStack {
+            title
+            field.frame(width: 72).multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+extension Stepper where LabelView == _FormattedStepperLabel {
+    public init<F: ParseableFormatStyle>(
+        _ titleKey: LocalizedStringKey, value: Binding<Int>, in bounds: ClosedRange<Int>? = nil, step: Int = 1, format: F
+    ) where F.FormatInput == Int, F.FormatOutput == String {
+        self.init(value: value, in: bounds, step: step) {
+            _FormattedStepperLabel(title: Text(titleKey), field: TextField("", value: value, format: format))
+        }
+    }
+
+    public init<F: ParseableFormatStyle>(
+        _ titleKey: LocalizedStringKey, value: Binding<Double>, in bounds: ClosedRange<Double>? = nil, step: Double = 1, format: F
+    ) where F.FormatInput == Double, F.FormatOutput == String {
+        self.init(value: value, in: bounds, step: step) {
+            _FormattedStepperLabel(title: Text(titleKey), field: TextField("", value: value, format: format))
+        }
+    }
+
+    @_disfavoredOverload
+    public init<F: ParseableFormatStyle>(
+        _ title: String, value: Binding<Int>, in bounds: ClosedRange<Int>? = nil, step: Int = 1, format: F
+    ) where F.FormatInput == Int, F.FormatOutput == String {
+        self.init(value: value, in: bounds, step: step) {
+            _FormattedStepperLabel(title: Text(verbatim: title), field: TextField("", value: value, format: format))
+        }
+    }
+
+    @_disfavoredOverload
+    public init<F: ParseableFormatStyle>(
+        _ title: String, value: Binding<Double>, in bounds: ClosedRange<Double>? = nil, step: Double = 1, format: F
+    ) where F.FormatInput == Double, F.FormatOutput == String {
+        self.init(value: value, in: bounds, step: step) {
+            _FormattedStepperLabel(title: Text(verbatim: title), field: TextField("", value: value, format: format))
+        }
     }
 }

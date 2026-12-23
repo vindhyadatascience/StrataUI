@@ -433,7 +433,8 @@ struct GTK4LiveBackendTests {
         let statusLabel = controls[0]
         let pickerHandle = controls[1]
         let progressHandle = controls[2]
-        let gaugeHandle = controls[3]
+        // The bar has no text of its own, so the label is beside it.
+        let gaugeHandle = try #require(backend.liveWidgets.first { $0.value.kind == .gauge }?.key)
         let canvasHandle = try #require(backend.children(of: controls[4]).first)
 
         #expect(backend.liveWidgetTypeName(for: pickerHandle) == "GtkBox")
@@ -443,7 +444,7 @@ struct GTK4LiveBackendTests {
         #expect(backend.liveWidgetTypeName(for: canvasHandle) == "GtkDrawingArea")
 
         #expect(abs((backend.liveProgressFraction(for: progressHandle) ?? 0) - 0.75) < 0.01)
-        #expect(abs((backend.liveLevelBarValue(for: gaugeHandle) ?? 0) - 60.0) < 0.01)
+        #expect(abs((backend.liveLevelBarValue(for: gaugeHandle) ?? 0) - 0.6) < 0.01)
 
         // Select "Prod" (index 2) on live GtkDropDown -> notify::selected -> Swift @State -> live GtkLabel
         backend.emitNativeDropDownSelect(for: pickerHandle, index: 2)

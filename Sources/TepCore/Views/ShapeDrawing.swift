@@ -54,6 +54,26 @@ struct _ShapeDrawing {
     }
 }
 
+extension CanvasDrawCommand {
+    var usesTint: Bool {
+        switch self {
+        case .fill(_, let color), .stroke(_, let color, _, _), .drawText(_, _, let color, _): color.isTint
+        default: false
+        }
+    }
+
+    /// Itself in the real colors.
+    func tinted(_ tint: ColorValue?) -> CanvasDrawCommand {
+        switch self {
+        case .fill(let path, let color): .fill(path: path, color: color.tinted(tint))
+        case .stroke(let path, let color, let lineWidth, let dash):
+            .stroke(path: path, color: color.tinted(tint), lineWidth: lineWidth, dash: dash)
+        case .drawText(let text, let at, let color, let fontSize): .drawText(text: text, at: at, color: color.tinted(tint), fontSize: fontSize)
+        default: self
+        }
+    }
+}
+
 /// A canvas with what to draw on it.
 struct _CommandsView: _BuiltinView {
     typealias Body = Never

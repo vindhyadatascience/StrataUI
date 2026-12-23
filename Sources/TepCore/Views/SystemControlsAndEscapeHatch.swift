@@ -91,6 +91,30 @@ public struct Gauge<LabelView: View>: _BuiltinView {
     public let bounds: ClosedRange<Double>
     public let title: String
     nonisolated(unsafe) private let labelView: LabelView?
+    private var currentValueLabel: _StyleContent?
+    private var minimumValueLabel: _StyleContent?
+    private var maximumValueLabel: _StyleContent?
+
+    nonisolated public init<V: BinaryFloatingPoint, C: View>(
+        value: V, in bounds: ClosedRange<V> = 0...1, @ViewBuilder label: () -> LabelView, @ViewBuilder currentValueLabel: () -> C
+    ) {
+        self.init(value: Double(value), in: Double(bounds.lowerBound)...Double(bounds.upperBound), label: label)
+        self.currentValueLabel = _StyleContent(currentValueLabel())
+    }
+
+    nonisolated public init<V: BinaryFloatingPoint, C: View, B: View>(
+        value: V, in bounds: ClosedRange<V> = 0...1, @ViewBuilder label: () -> LabelView, @ViewBuilder currentValueLabel: () -> C,
+        @ViewBuilder minimumValueLabel: () -> B, @ViewBuilder maximumValueLabel: () -> B
+    ) {
+        self.init(value: value, in: bounds, label: label, currentValueLabel: currentValueLabel)
+        self.minimumValueLabel = _StyleContent(minimumValueLabel())
+        self.maximumValueLabel = _StyleContent(maximumValueLabel())
+    }
+
+    @_disfavoredOverload
+    nonisolated public init<V: BinaryFloatingPoint>(value: V, in bounds: ClosedRange<V> = 0...1, @ViewBuilder label: () -> LabelView) {
+        self.init(value: Double(value), in: Double(bounds.lowerBound)...Double(bounds.upperBound), label: label)
+    }
 
     nonisolated public init(
         value: Double,
@@ -114,6 +138,19 @@ public struct Gauge<LabelView: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let range = bounds.upperBound - bounds.lowerBound
+        let configuration = GaugeStyleConfiguration(
+            value: range > 0 ? min(max((value - bounds.lowerBound) / range, 0), 1) : 0, label: _StyleContent(labelView),
+            currentValueLabel: currentValueLabel, minimumValueLabel: minimumValueLabel, maximumValueLabel: maximumValueLabel)
+        if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: configuration) { return }
+        if !(labelView is EmptyView) || currentValueLabel != nil {
+            let id = node.identity.appending(.slot(91))
+            let child = reconciler.reconcile(
+                view: _LinearGauge(configuration: configuration, title: title), existing: node.childrenByIdentity[id], identity: id,
+                environment: environment, modifiers: modifiers, parent: node)
+            reconciler.releaseWidget(of: node)
+            return reconciler.replaceChildren(of: node, with: [child])
+        }
         var props = WidgetProperties()
         props.title = title
         props.doubleValue = min(max(value, bounds.lowerBound), bounds.upperBound)

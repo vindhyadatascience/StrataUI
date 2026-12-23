@@ -140,7 +140,7 @@ public extension ShapeStyle where Self == HierarchicalShapeStyle {
 
 public struct TintShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
     nonisolated public init() {}
-    public var resolvedColorValue: ColorValue? { .accentColor }
+    public var resolvedColorValue: ColorValue? { .tint }
 }
 
 public struct BackgroundStyle: ShapeStyle, Equatable, Hashable, Sendable {
@@ -1318,24 +1318,6 @@ public extension View {
         ModifierView(content: self) { $0.textCase = .some(textCase) }
     }
 
-    func progressViewStyle(_ style: ProgressViewStyleDescriptor) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.progressViewStyleName = style.name }
-    }
-
-    func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> ModifierView<Self> {
-        let styleName: String
-        if let desc = style as? ProgressViewStyleDescriptor {
-            styleName = desc.name
-        } else if style is LinearProgressViewStyle {
-            styleName = "linear"
-        } else if style is CircularProgressViewStyle {
-            styleName = "circular"
-        } else {
-            styleName = "automatic"
-        }
-        return ModifierView(content: self) { $0.progressViewStyleName = styleName }
-    }
-
     /// Draws the view over its siblings in a `ZStack` with a lower value.
     func zIndex(_ value: Double) -> ModifierView<Self> {
         ModifierView(content: self) { $0.zIndex = value }
@@ -1679,7 +1661,7 @@ public extension Toggle where LabelView == Text {
     }
 }
 
-public extension TextField {
+public extension TextField where Label == Text {
     nonisolated init(_ titleKey: LocalizedStringKey, text: Binding<String>) {
         self.init(titleKey.stringValue, text: text)
     }
@@ -1799,38 +1781,6 @@ public extension Gesture {
     func onEnded(_ action: @escaping @MainActor (Self.Value) -> Void) -> GestureCallbackWrapper<Self> {
         GestureCallbackWrapper(base: self, onChangedHandler: nil, onEndedHandler: action)
     }
-}
-
-public protocol ProgressViewStyle: Sendable {}
-
-public struct ProgressViewStyleDescriptor: ProgressViewStyle, Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = ProgressViewStyleDescriptor(name: "automatic")
-    public static let linear = ProgressViewStyleDescriptor(name: "linear")
-    public static let circular = ProgressViewStyleDescriptor(name: "circular")
-}
-
-public struct DefaultProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
-    nonisolated public init() {}
-}
-
-public struct LinearProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
-    public let tint: Color?
-    nonisolated public init() { self.tint = nil }
-    nonisolated public init(tint: Color) { self.tint = tint }
-}
-
-public struct CircularProgressViewStyle: ProgressViewStyle, Equatable, Hashable, Sendable {
-    public let tint: Color?
-    nonisolated public init() { self.tint = nil }
-    nonisolated public init(tint: Color) { self.tint = tint }
-}
-
-public struct FormStyleDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = FormStyleDescriptor(name: "automatic")
-    public static let grouped = FormStyleDescriptor(name: "grouped")
-    public static let columns = FormStyleDescriptor(name: "columns")
 }
 
 public enum ScrollDismissesKeyboardMode: String, Equatable, Hashable, Sendable {
@@ -2151,13 +2101,6 @@ public struct ButtonBorderShape: Equatable, Hashable, Sendable {
     public static func roundedRectangle(radius: CGFloat) -> ButtonBorderShape {
         ButtonBorderShape(name: "roundedRectangle(\(radius))")
     }
-}
-
-public struct MenuStyleDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = MenuStyleDescriptor(name: "automatic")
-    public static let button = MenuStyleDescriptor(name: "button")
-    public static let borderlessButton = MenuStyleDescriptor(name: "borderlessButton")
 }
 
 public struct PresentationDetent: Equatable, Hashable, Sendable {
@@ -2666,11 +2609,6 @@ public extension View {
         ModifierView(content: self) { $0.textContentType = textContentType?.name }
     }
 
-    /// Menus also follow `buttonStyle`, unless this says that they have no border.
-    func menuStyle(_ style: MenuStyleDescriptor) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.menuStyleName = style.name }
-    }
-
     func menuIndicator(_ visibility: Visibility) -> ModifierView<Self> {
         ModifierView(content: self) { $0.menuIndicatorHidden = visibility == .hidden ? true : nil }
     }
@@ -2732,11 +2670,12 @@ public extension View {
         alignment: HorizontalAlignment = .center,
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> V
-    ) -> VStack<TupleView<Self, V>> {
+    ) -> some View {
         let insetContent = content()
         return VStack(alignment: alignment, spacing: spacing ?? 0) {
+            if edge == .top { insetContent }
             self
-            insetContent
+            if edge == .bottom { insetContent }
         }
     }
 
@@ -2745,11 +2684,12 @@ public extension View {
         alignment: VerticalAlignment = .center,
         spacing: CGFloat? = nil,
         @ViewBuilder content: () -> V
-    ) -> HStack<TupleView<Self, V>> {
+    ) -> some View {
         let insetContent = content()
         return HStack(alignment: alignment, spacing: spacing ?? 0) {
+            if edge == .leading { insetContent }
             self
-            insetContent
+            if edge == .trailing { insetContent }
         }
     }
 

@@ -281,9 +281,10 @@ struct GesturesStylingAndEscapeHatchTests {
 
         // Gauge
         let gauge = backend.findWidgets(where: { $0.descriptor.kind == .gauge }).first!
-        #expect(gauge.descriptor.properties.title == "CPU Usage")
-        #expect(gauge.descriptor.properties.doubleValue == 75)
-        #expect(gauge.descriptor.properties.rangeUpper == 100)
+        #expect(gauge.descriptor.properties.accessibilityLabel == "CPU Usage")
+        #expect(backend.findWidgets(where: { $0.descriptor.properties.text == "CPU Usage" }).count == 1)
+        #expect(gauge.descriptor.properties.doubleValue == 0.75)
+        #expect(gauge.descriptor.properties.rangeUpper == 1)
 
         // PasteButton reads from EnvironmentValues.clipboard
         let pasteBtn = backend.findWidgets(where: { $0.descriptor.properties.title == "Paste" }).first!

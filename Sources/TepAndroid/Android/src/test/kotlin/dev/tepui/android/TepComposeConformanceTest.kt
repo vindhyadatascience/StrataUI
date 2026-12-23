@@ -1432,6 +1432,33 @@ class TepComposeConformanceTest {
         assertEquals(listOf(2L), bridge.clicks)
     }
 
+    @Test
+    fun aBarInARowLeavesRoomForWhatFollows() {
+        val bars = listOf(
+            """"kind": "slider", "doubleValue": 0.4, "rangeLower": 0.0, "rangeUpper": 1.0""",
+            """"kind": "gauge", "doubleValue": 0.4, "rangeLower": 0.0, "rangeUpper": 1.0""",
+            """"kind": "progress", "doubleValue": 0.4, "rangeLower": 0.0, "rangeUpper": 1.0""",
+        )
+        show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "vStack", "width": 300.0 } }""",
+            *bars.flatMapIndexed { i, bar ->
+                val row = 10L + i * 10
+                listOf(
+                    """{ "op": "create", "handle": $row, "widget": { "kind": "hStack" } }""",
+                    """{ "op": "create", "handle": ${row + 1}, "widget": { $bar } }""",
+                    """{ "op": "create", "handle": ${row + 2}, "widget": { "kind": "color", "width": 40.0, "height": 20.0, "accessibilityIdentifier": "end $i" } }""",
+                    """{ "op": "setChildren", "handle": $row, "children": [${row + 1}, ${row + 2}] }""",
+                )
+            }.toTypedArray(),
+            """{ "op": "setChildren", "handle": 1, "children": [10, 20, 30] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        for (i in bars.indices) {
+            val end = composeRule.onNodeWithTag("end $i").getUnclippedBoundsInRoot()
+            assertEquals("$i $end", 40f, (end.right - end.left).value, 1f)
+        }
+    }
+
     private fun placeAfterSwipe(kind: String, disabled: Boolean): Float {
         val rows = (10..60).toList()
         show(

@@ -2117,51 +2117,12 @@ public struct ToolbarSpacer: View, ToolbarContent {
     }
 }
 
-public protocol _ConcretePickerStyle: Sendable {
-    var pickerStyleDescriptor: PickerStyleDescriptor { get }
-}
-
-public struct DefaultPickerStyle: _ConcretePickerStyle, Sendable {
-    nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .automatic }
-}
-
-public struct SegmentedPickerStyle: _ConcretePickerStyle, Sendable {
-    nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .segmented }
-}
-
-public struct MenuPickerStyle: _ConcretePickerStyle, Sendable {
-    nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .menu }
-}
-
-public struct InlinePickerStyle: _ConcretePickerStyle, Sendable {
-    nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .inline }
-}
-
-public struct WheelPickerStyle: _ConcretePickerStyle, Sendable {
-    nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .wheel }
-}
-
-public struct PalettePickerStyle: _ConcretePickerStyle, Sendable {
-    nonisolated public init() {}
-    nonisolated public var pickerStyleDescriptor: PickerStyleDescriptor { .segmented }
-}
-
 public extension View {
     nonisolated func toolbarVisibility(
         _ visibility: Visibility,
         for bars: ToolbarPlacement...
     ) -> ModifierView<Self> {
         _toolbarVisibility(visibility, for: bars)
-    }
-
-    nonisolated func pickerStyle<S: _ConcretePickerStyle>(_ style: S) -> ModifierView<Self> {
-        let name = style.pickerStyleDescriptor.name
-        return ModifierView(content: self) { $0.pickerStyleName = name }
     }
 }
 

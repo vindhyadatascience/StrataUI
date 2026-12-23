@@ -733,6 +733,13 @@ public final class Reconciler {
             descriptor.properties.backgroundColor = styled(descriptor.properties.backgroundColor)
             if descriptor.kind == .shape { descriptor.properties.color = styled(descriptor.properties.color) }
         }
+        let tint = node.environment.tintColor
+        for property in [\WidgetProperties.color, \.strokeColor, \.foregroundColor, \.backgroundColor, \.borderColor, \.tintColor] {
+            if let color = descriptor.properties[keyPath: property], color.isTint { descriptor.properties[keyPath: property] = color.tinted(tint) }
+        }
+        if let commands = descriptor.properties.canvasCommands, commands.contains(where: \.usesTint) {
+            descriptor.properties.canvasCommands = commands.map { $0.tinted(tint) }
+        }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
         let handle: WidgetHandle

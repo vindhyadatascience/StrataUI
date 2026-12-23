@@ -377,7 +377,7 @@ public extension TepPhotosPicker {
     }
 }
 
-public extension TextField {
+public extension TextField where Label == Text {
     nonisolated init(
         _ titleKey: LocalizedStringKey,
         text: Binding<String>,

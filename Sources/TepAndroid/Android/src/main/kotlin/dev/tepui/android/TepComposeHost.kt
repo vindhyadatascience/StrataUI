@@ -1268,10 +1268,11 @@ internal fun TepRenderNode(
         }
 
         "gauge" -> Column(modifier = baseModifier.fillMaxWidth()) {
-            node.title?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+            node.title?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
             val denom = (node.rangeUpper - node.rangeLower).coerceAtLeast(0.0001)
             val fraction = ((node.doubleValue - node.rangeLower) / denom).toFloat().coerceIn(0f, 1f)
-            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+            val tint = node.tintColor?.resolve(colorScheme) ?: ProgressIndicatorDefaults.linearColor
+            LinearProgressIndicator(progress = { fraction }, color = tint, modifier = Modifier.fillMaxWidth())
         }
 
         "linearGradient" -> {
@@ -6061,7 +6062,8 @@ private fun containsHorizontalExpandingChild(handle: Long, store: TepStore, dept
     if (node.widthDp != null || node.fixedSizeHorizontal) return false
     if (node.fillMaxWidth) return true
     return when (node.kind) {
-        "textField", "secureField" -> true
+        "textField", "secureField", "slider", "gauge" -> true
+        "progress" -> node.progressViewStyle == "linear" || (node.progressViewStyle != "circular" && node.hasDoubleValue)
         "sheet", "popover", "alert", "confirmationDialog", "contextMenu" ->
             node.children.firstOrNull()?.let { containsHorizontalExpandingChild(it, store, depth + 1) } ?: false
         "group", "zStack", "vStack" -> {

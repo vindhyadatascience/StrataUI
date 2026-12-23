@@ -39,6 +39,7 @@ struct Screens: View {
         case "scrolling": ScrollingScreen()
         case "layout": LayoutScreen()
         case "locked": LockedScreen()
+        case "ownStyles": OwnStylesScreen()
         case "motion": MotionScreen()
         default: Text(verbatim: "no screen \(name)")
         }
@@ -803,6 +804,49 @@ private struct DrawingScreen: View {
 private extension View {
     func swatch(_ name: String) -> some View {
         frame(width: 60, height: 40).accessibilityElement().accessibilityLabel(name)
+    }
+}
+
+/// Styles that an app writes, and gauges.
+private struct OwnStylesScreen: View {
+    private struct Card: GroupBoxStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            VStack { configuration.label; configuration.content }.padding(8).background(Color.yellow)
+        }
+    }
+
+    private struct Folding: DisclosureGroupStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            VStack {
+                Button { configuration.isExpanded.toggle() } label: { configuration.label }
+                if configuration.isExpanded { configuration.content }
+            }
+        }
+    }
+
+    private struct Underlined: TextFieldStyle {
+        func _body(configuration: TextField<Self._Label>) -> some View {
+            VStack(spacing: 2) { configuration; Color.red.frame(height: 3) }
+        }
+    }
+
+    @State private var name = ""
+    @State private var size = 12
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("typed \(name)").safeAreaInset(edge: .top) { Text("above it") }
+            TextField("Styled", text: $name).textFieldStyle(Underlined())
+            GroupBox("Carded") { Text("in the card") }.groupBoxStyle(Card())
+            DisclosureGroup("Fold") { Text("unfolded") }.disclosureGroupStyle(Folding())
+            Gauge(value: 0.4) { Text("Heat") } currentValueLabel: { Text("40%") } minimumValueLabel: { Text("0") } maximumValueLabel: { Text("9") }
+            HStack(spacing: 30) {
+                Gauge(value: 0.4) { Text("Heat") } currentValueLabel: { Text("41") }.gaugeStyle(.accessoryCircular)
+                Gauge(value: 0.7) { Text("Heat") } currentValueLabel: { Text("71") }.gaugeStyle(.accessoryCircularCapacity).tint(.red)
+            }
+            Stepper("Size", value: $size, in: 1...20, format: .number)
+        }
+        .padding()
     }
 }
 

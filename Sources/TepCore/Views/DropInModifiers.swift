@@ -14,55 +14,6 @@ public struct ButtonStyleDescriptor: Equatable, Hashable, Sendable {
     public static let glassProminent = ButtonStyleDescriptor(name: "glassProminent")
 }
 
-public struct TextFieldStyleDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = TextFieldStyleDescriptor(name: "automatic")
-    public static let plain = TextFieldStyleDescriptor(name: "plain")
-    public static let roundedBorder = TextFieldStyleDescriptor(name: "roundedBorder")
-}
-
-public struct PickerStyleDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = PickerStyleDescriptor(name: "automatic")
-    public static let menu = PickerStyleDescriptor(name: "menu")
-    public static let segmented = PickerStyleDescriptor(name: "segmented")
-    public static let inline = PickerStyleDescriptor(name: "inline")
-    public static let wheel = PickerStyleDescriptor(name: "wheel")
-}
-
-public struct ListStyleDescriptor: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let automatic = ListStyleDescriptor(name: "automatic")
-    public static let plain = ListStyleDescriptor(name: "plain")
-    public static let inset = ListStyleDescriptor(name: "inset")
-    public static let insetGrouped = ListStyleDescriptor(name: "insetGrouped")
-    public static let grouped = ListStyleDescriptor(name: "grouped")
-    public static let sidebar = ListStyleDescriptor(name: "sidebar")
-    public static let bordered = ListStyleDescriptor(name: "bordered")
-    public static func inset(alternatesRowBackgrounds: Bool) -> ListStyleDescriptor {
-        ListStyleDescriptor(name: "inset", alternatesRows: alternatesRowBackgrounds)
-    }
-    public static func bordered(alternatesRowBackgrounds: Bool) -> ListStyleDescriptor {
-        ListStyleDescriptor(name: "bordered", alternatesRows: alternatesRowBackgrounds)
-    }
-
-    var alternatesRows: Bool?
-
-    init(name: String, alternatesRows: Bool? = nil) {
-        self.name = name
-        self.alternatesRows = alternatesRows
-    }
-}
-
-/// Legacy SwiftUI `ListStyle` constructor helpers (`.listStyle(PlainListStyle())`, etc.).
-nonisolated public func DefaultListStyle() -> ListStyleDescriptor { .automatic }
-nonisolated public func PlainListStyle() -> ListStyleDescriptor { .plain }
-nonisolated public func InsetListStyle() -> ListStyleDescriptor { .inset }
-nonisolated public func InsetGroupedListStyle() -> ListStyleDescriptor { .insetGrouped }
-nonisolated public func GroupedListStyle() -> ListStyleDescriptor { .grouped }
-nonisolated public func SidebarListStyle() -> ListStyleDescriptor { .sidebar }
-nonisolated public func BorderedListStyle() -> ListStyleDescriptor { .bordered }
-
 // MARK: - TabViewStyle (SwiftUI Drop-In + Adaptive Presentation)
 
 public protocol TabViewStyle: Sendable {
@@ -328,21 +279,6 @@ public struct OverlayModifierView<Content: View, OverlayContent: View>: View {
 public extension View {
     func buttonStyle(_ style: ButtonStyleDescriptor) -> ModifierView<Self> {
         ModifierView(content: self) { $0.buttonStyleName = style.name }
-    }
-
-    func textFieldStyle(_ style: TextFieldStyleDescriptor) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.textFieldStyleName = style.name }
-    }
-
-    func pickerStyle(_ style: PickerStyleDescriptor) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.pickerStyleName = style.name }
-    }
-
-    func listStyle(_ style: ListStyleDescriptor) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            $0.listStyleName = style.name
-            if let alternatesRows = style.alternatesRows { $0.alternatesRows = alternatesRows }
-        }
     }
 
     func tabViewStyle<S: TabViewStyle>(_ style: S) -> ModifierView<Self> {

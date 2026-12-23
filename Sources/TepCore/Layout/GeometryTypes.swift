@@ -407,6 +407,25 @@ public struct ColorValue: Equatable, Hashable, Sendable, Codable {
     public var green: Double
     public var blue: Double
     public var opacity: Double
+    /// Whether it stands for the tint of where it is used, which isn't known before that. Hosts never see it.
+    var isTint = false
+
+    private enum CodingKeys: String, CodingKey { case semantic, red, green, blue, opacity }
+
+    static let tint: ColorValue = {
+        var color = accentColor
+        color.isTint = true
+        return color
+    }()
+
+    /// Itself, or `tint` if it stands for that.
+    func tinted(_ tint: ColorValue?) -> ColorValue {
+        guard isTint else { return self }
+        var color = tint ?? .accentColor
+        color.isTint = false
+        color.opacity *= opacity
+        return color
+    }
 
     public init(semantic: Semantic, red: Double = 0, green: Double = 0, blue: Double = 0, opacity: Double = 1) {
         self.semantic = semantic

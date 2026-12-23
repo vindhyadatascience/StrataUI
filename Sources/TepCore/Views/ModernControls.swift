@@ -69,12 +69,22 @@ public struct DatePicker: _BuiltinView {
         )
     }
 
+    nonisolated public init(_ configuration: DatePickerStyleConfiguration) {
+        let range: ClosedRange<Date>? = configuration.minimumDate == nil && configuration.maximumDate == nil
+            ? nil : (configuration.minimumDate ?? .distantPast)...(configuration.maximumDate ?? .distantFuture)
+        self.init(configuration.title, selection: configuration.$selection, in: range, displayedComponents: configuration.displayedComponents)
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if reconciler.showsStyled(on: node, environment: environment, modifiers: modifiers, configuration: DatePickerStyleConfiguration(
+            label: _StyleContent(Text(verbatim: title)), selection: selection, minimumDate: range?.lowerBound, maximumDate: range?.upperBound,
+            displayedComponents: displayedComponents, title: title
+        )) { return }
         var props = WidgetProperties()
         props.title = title
         props.doubleValue = selection.wrappedValue.timeIntervalSince1970

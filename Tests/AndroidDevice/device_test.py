@@ -767,6 +767,16 @@ def screens():
     expect("alert(item:) shows the alert of its item", "Broken disk")
     tap("OK")
 
+    show("ownStyles", "in the card")
+    above, below = bounds(find("above it")), bounds(find("typed ?"))
+    check("safeAreaInset puts a bar at the top", 0 < above[1] < below[1], (above, below))
+    check("a group box style draws the box", find("Carded") is not None)
+    tap("Fold")
+    expect("a disclosure group style opens the group", "unfolded")
+    check("round gauges show their values", find("41") is not None and find("71") is not None)
+    ends = [bounds(find(text)) for text in ("0", "9")]
+    check("a gauge leaves room for the labels of its ends", ends[1][2] - ends[1][0] > 10 and ends[0][2] < ends[1][0], ends)
+
     show("layout", "first")
     (_, y1, _, _), (_, y2, _, _) = bounds(find("first")), bounds(find("second"))
     tap("Turn")
