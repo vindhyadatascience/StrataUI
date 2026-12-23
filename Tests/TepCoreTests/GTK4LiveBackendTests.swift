@@ -3095,6 +3095,53 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("GTK4: rows in the sections of a list are selected by their id")
+    func selectsRowsInSections() throws {
+        struct Plants: View {
+            @State var plant: String? = "Fern"
+            var body: some View {
+                VStack {
+                    Text(verbatim: "plant \(plant ?? "none")")
+                    List(selection: $plant) {
+                        ForEach(["Oak"], id: \.self) { Text($0) }
+                        Section("Flowers") { ForEach(["Rose", "Aster"], id: \.self) { Text($0) } }
+                        Section {
+                            Text("no id")
+                            ForEach(["Moss", "Fern"], id: \.self) { Text($0) }
+                        } header: { Text("Others") } footer: { Text("end") }
+                    }
+                }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(Plants())
+        func all(_ kind: WidgetKind, in node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            let own = node.lastDescriptor?.kind == kind ? [node.widgetHandle].compactMap { $0 } : []
+            return own + node.children.flatMap { all(kind, in: $0) }
+        }
+        let list = try #require(all(.list, in: reconciler.rootNode).first)
+        let sections = all(.section, in: reconciler.rootNode)
+        try #require(sections.count == 2)
+        var plant: String? {
+            all(.text, in: reconciler.rootNode).compactMap { backend.liveLabelText(for: $0) }.first { $0.hasPrefix("plant ") }
+        }
+        func select(_ index: Int, in handle: WidgetHandle) -> [Int?] {
+            backend.emitNativeListSelect(for: handle, index: index)
+            reconciler.flushIfNeeded()
+            return ([list] + sections).map { backend.liveSelectedRow(of: $0) }
+        }
+        #expect(([list] + sections).map { backend.liveSelectedRow(of: $0) } == [nil, nil, 2])
+        #expect(select(1, in: sections[0]) == [nil, 1, nil] && plant == "plant Aster")
+        #expect(select(0, in: sections[1]) == [nil, 1, nil] && plant == "plant Aster", "it has no id")
+        #expect(select(1, in: sections[1]) == [nil, nil, 1] && plant == "plant Moss")
+        #expect(select(0, in: list) == [0, nil, nil] && plant == "plant Oak")
+        #expect(select(1, in: list) == [0, nil, nil] && plant == "plant Oak", "a section isn't a row")
+    }
+
     @Test("GTK4: scrollTo gets to a row of a long list that was not built")
     func scrollToFarRow() async throws {
         final class Log: @unchecked Sendable { var proxy: ScrollViewProxy? }

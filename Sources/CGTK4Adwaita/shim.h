@@ -872,6 +872,30 @@ static inline void tepui_list_box_set_selection_mode(GtkWidget *listBox, gboolea
     );
 }
 
+/// The list box inside a section, for rows that can be selected. `tepui_list_box_*` find it by the section.
+static inline GtkWidget *tepui_section_make_rows(GtkWidget *section) {
+    GtkWidget *rows = gtk_list_box_new();
+    gtk_widget_add_css_class(rows, "tepui-list");
+    gtk_widget_add_css_class(rows, "navigation-sidebar");
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(rows), GTK_SELECTION_SINGLE);
+    g_object_set_data_full(G_OBJECT(section), "tepui-list-box", g_object_ref_sink(rows), g_object_unref);
+    return rows;
+}
+
+/// For a whole section that is a row of a list: its own rows are selected, not it.
+static inline void tepui_list_row_ignore(GtkWidget *content) {
+    GtkWidget *row = content ? gtk_widget_get_parent(content) : NULL;
+    if (!row || !GTK_IS_LIST_BOX_ROW(row)) return;
+    gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(row), FALSE);
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), FALSE);
+}
+
+static inline int tepui_list_box_selected_index(GtkWidget *lb) {
+    lb = tepui_list_box_unwrap(lb);
+    GtkListBoxRow *row = lb ? gtk_list_box_get_selected_row(GTK_LIST_BOX(lb)) : NULL;
+    return row ? gtk_list_box_row_get_index(row) : -1;
+}
+
 static inline gboolean tepui_widget_contains_toolbar_view(GtkWidget *w, int depth) {
     if (!w || depth > 8) return FALSE;
     if (ADW_IS_TOOLBAR_VIEW(w)) return TRUE;
