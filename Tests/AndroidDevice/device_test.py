@@ -353,6 +353,13 @@ def screens():
     touch(find("Press long"), hold=900)
     expect("a long press is recognized", "action pressed")
 
+    show("picks", "One")
+    tap("Two")
+    tap("Three")
+    expect("several tagged rows can be selected", r"picks \[1, 2, 3\]")
+    tap("One")
+    expect("a second tap takes a row out", r"picks \[2, 3\]")
+
     show("chat", "Say more")
     expect("a list starts at its anchor", "message 99")
     tap("Say more")

@@ -419,6 +419,10 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
             rowEnvironment.listRowIndex = { $0.base is SelectionValue ? rows.index(of: $0) : nil }
         }
         rowEnvironment.sectionRowIndex = rowEnvironment.listRowIndex
+        rowEnvironment.listTagIndex = nil
+        #if !os(Windows) // there a tagged row is a link, which selects only itself
+        if case .multiple = selectionMode { rowEnvironment.listTagIndex = rowEnvironment.listRowIndex }
+        #endif
         switch selectionMode {
         case .none:
             entries = []

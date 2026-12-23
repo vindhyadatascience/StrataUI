@@ -202,6 +202,8 @@ public struct EnvironmentValues {
     var listSelectValue: (@MainActor (AnyHashable) -> Bool)? = nil
     /// Where the row with an id is in the enclosing `List(selection:)`, if its id can be selected.
     var listRowIndex: (@MainActor (AnyHashable) -> Int?)? = nil
+    /// The same for the tags of rows, in a `List` with a `Set` selection.
+    var listTagIndex: (@MainActor (AnyHashable) -> Int?)? = nil
     /// The same, for the rows of a section that is itself made for an id.
     var sectionRowIndex: (@MainActor (AnyHashable) -> Int?)? = nil
     /// Whether a value is the current selection of the enclosing `List(selection:)`.

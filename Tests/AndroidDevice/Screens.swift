@@ -12,6 +12,7 @@ struct Screens: View {
         case "dates": DatesScreen()
         case "state": StateScreen()
         case "lists": ListsScreen()
+        case "picks": PicksScreen()
         case "covers": CoversScreen()
         case "chat": ChatScreen()
         case "columns": ColumnsScreen()
@@ -147,6 +148,21 @@ private struct ObjectControls: View {
 private struct FromEnvironment: View {
     @EnvironmentObject private var old: OldCounter
     var body: some View { Text(verbatim: "environment \(old.count)") }
+}
+
+private struct PicksScreen: View {
+    @State private var picks: Set<Int> = [1]
+
+    var body: some View {
+        VStack {
+            Text(verbatim: "picks \(picks.sorted())")
+            List(selection: $picks) {
+                Text("One").tag(1)
+                Text("Two").tag(2)
+                Section("More") { Text("Three").tag(3) }
+            }
+        }
+    }
 }
 
 private struct ListsScreen: View {

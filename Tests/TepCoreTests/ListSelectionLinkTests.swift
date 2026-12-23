@@ -86,6 +86,38 @@ struct ListSelectionLinkTests {
         #expect(selected() == ["d", "n1"])
     }
 
+    #if !os(Windows)
+    @Test("Tagged rows of a list with a Set selection are selected together, by their tag before their id")
+    func taggedRows() throws {
+        struct Rows: View {
+            @State var picks: Set<Int> = [1]
+            var body: some View {
+                List(selection: $picks) {
+                    Text("a").tag(1)
+                    ForEach([1, 2], id: \.self) { Text("e\($0)").tag($0 + 10) }
+                    Section("s") { Text("b").tag(2) }
+                    Text("wrong type").tag("3")
+                }
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        defer { withExtendedLifetime(reconciler) {} }
+        reconciler.mount(Rows())
+        func row(_ text: String) -> WidgetProperties? {
+            backend.widgets.values.first { $0.descriptor.properties.text == text }?.descriptor.properties
+        }
+        let list = try #require(backend.widgets.first { $0.value.descriptor.kind == .list }?.key)
+        func selected() -> [String] { ["a", "b", "e1", "e2"].filter { row($0)?.listRowIsSelected == true } }
+        #expect(selected() == ["a"])
+        for text in ["b", "e2"] { backend.selectOption(list, index: try #require(row(text)?.listRowIndex)) }
+        #expect(selected() == ["a", "b", "e2"])
+        backend.selectOption(list, index: try #require(row("a")?.listRowIndex))
+        #expect(selected() == ["b", "e2"])
+        #expect(row("wrong type")?.listRowIndex == nil)
+    }
+    #endif
+
     @Test("A value link in a selecting sidebar sets the selection and marks its row selected")
     func valueLinkSelects() {
         let backend = MockBackend()
