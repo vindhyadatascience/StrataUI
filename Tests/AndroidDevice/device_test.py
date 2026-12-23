@@ -707,6 +707,8 @@ def screens():
     picture.shows("an angular gradient goes around", "angular", (0.95, 0.56, "red"), (0.95, 0.44, "blue"))
     picture.shows("a mesh gradient has its corners' colors", "mesh", (0.03, 0.5, "red"), (0.97, 0.5, "blue"))
     picture.shows("a canvas draws", "canvas", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
+    picture.shows("a canvas stretches an image, and a copy of its context moves alone", "stretched", (0.05, 0.1, "red"), (0.45, 0.9, "red"), (0.55, 0.1, "blue"), (0.95, 0.9, "blue"))
+    picture.shows("an image in a canvas has its own size around its point", "centered", (0.4, 0.5, "red"), (0.6, 0.5, "blue"), (0.25, 0.5, "white"), (0.5, 0.15, "white"))
     picture.shows("clipShape cuts to a circle", "clip", (0.5, 0.5, "red"), (0.1, 0.5, "white"), (0.2, 0.05, "white"))
     picture.shows("clipShape cuts to an app's own shape", "cut", (0.5, 0.6, "red"), (0.1, 0.2, "white"), (0.9, 0.2, "white"))
     picture.shows("a mask cuts a view", "mask", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
