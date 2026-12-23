@@ -262,7 +262,8 @@ private struct Shout: ViewModifier {
 
 private struct WideButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.frame(width: 200, height: 60).background(Color(red: 1, green: 0, blue: 0))
+        configuration.label.frame(width: 200, height: 60)
+            .background(configuration.isPressed ? Color(red: 0, green: 0, blue: 1) : Color(red: 1, green: 0, blue: 0))
     }
 }
 

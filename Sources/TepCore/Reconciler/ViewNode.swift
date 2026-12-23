@@ -21,6 +21,8 @@ public final class ViewNode {
     var positionSource: PositionSource?
     /// What `.focused` does when the widget in it gets or loses the focus.
     var focusHandler: (@MainActor (Bool) -> Void)?
+    /// For a button with a style of the app.
+    var isPressed = false
     /// For a drag gesture host: the drag that is going on.
     var drag: DragProgress?
 

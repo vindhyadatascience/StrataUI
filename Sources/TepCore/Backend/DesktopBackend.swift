@@ -221,6 +221,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var opacity: Double?
         public var isDisabled: Bool?
         public var isFocused: Bool?
+        /// For a button drawn by a style of the app: the host tells when it is pressed and released,
+        /// with the handler of `setBoolChanged`.
+        public var tracksPresses: Bool?
         public var isSelected: Bool?
         public var totalRowCount: Int?
         public var visibleRowStart: Int?

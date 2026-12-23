@@ -167,6 +167,8 @@ data class TepWidgetNode(
     val isDisabled: Boolean = false,
     val isFocused: Boolean = false,
     val tracksFocus: Boolean = false,
+    /** A button that tells when it is pressed and released. */
+    val tracksPresses: Boolean = false,
     val isSelected: Boolean = false,
     val accessibilityLabel: String? = null,
     val accessibilityHint: String? = null,
@@ -588,6 +590,7 @@ class TepStore {
             isDisabled = obj.optBoolean("isDisabled", false),
             isFocused = obj.optBoolean("isFocused", false),
             tracksFocus = obj.has("isFocused"),
+            tracksPresses = obj.optBoolean("tracksPresses", false),
             isSelected = obj.optBoolean("isSelected", false),
             accessibilityLabel = obj.optStringOrNull("accessibilityLabel"),
             accessibilityHint = obj.optStringOrNull("accessibilityHint"),

@@ -343,9 +343,16 @@ public struct Button<LabelView: View>: _BuiltinView {
             }
         }
         let styled = environment.inheritedStyles.customButtonStyle.map { style in
-            style.body(ButtonStyleConfiguration(role: role, label: .init(content: labelForStyle)))
+            style.body(ButtonStyleConfiguration(role: role, label: .init(content: labelForStyle), isPressed: node.isPressed && !isDisabled))
         }
+        var pressChanged: (@MainActor (Bool) -> Void)?
         if styled != nil {
+            props.tracksPresses = true
+            pressChanged = { [weak node] isPressed in
+                guard let node, node.isPressed != isPressed else { return }
+                node.isPressed = isPressed
+                node.markDirty()
+            }
             // The style draws the button; the native one only takes the clicks, keys and focus.
             props.accessibilityLabel = props.accessibilityLabel ?? title
             props.title = nil
@@ -355,7 +362,8 @@ public struct Button<LabelView: View>: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .button, properties: props),
-            action: combinedAction
+            action: combinedAction,
+            boolChanged: pressChanged
         )
         if let styled {
             var labelEnvironment = environment

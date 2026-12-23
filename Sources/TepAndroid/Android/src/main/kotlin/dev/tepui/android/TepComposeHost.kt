@@ -71,7 +71,9 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -3066,9 +3068,22 @@ private fun TepButtonOrNavLinkNode(
 
     // SwiftUI `.buttonStyle(.plain)` means unstyled clickable container with zero M3 button chrome or forced primary tint.
     if (node.buttonStyle == "plain") {
+        val presses = remember(handle) { MutableInteractionSource() }
+        if (node.tracksPresses) {
+            LaunchedEffect(handle) {
+                presses.interactions.collect { interaction ->
+                    when (interaction) {
+                        is PressInteraction.Press -> bridge.onBoolChanged(handle, true)
+                        is PressInteraction.Release, is PressInteraction.Cancel -> bridge.onBoolChanged(handle, false)
+                    }
+                }
+            }
+        }
+        // The app's style shows that it is pressed.
+        val indication = if (node.tracksPresses) null else LocalIndication.current
         val plainMod = modifier
             .pointerHoverIcon(PointerIcon.Hand)
-            .clickable(enabled = !node.isDisabled) { bridge.onClick(handle) }
+            .clickable(presses, indication, enabled = !node.isDisabled) { bridge.onClick(handle) }
         val plainTint = if (isDestructive) colorScheme.error else (node.foregroundColor?.resolve(colorScheme) ?: LocalContentColor.current)
         CompositionLocalProvider(LocalContentColor provides plainTint) {
             if (node.children.isNotEmpty()) {

@@ -4462,6 +4462,34 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A style of the app shows a pressed button")
+    func pressedButton() async throws {
+        struct Pressing: ButtonStyle {
+            func makeBody(configuration: Configuration) -> some View {
+                (configuration.isPressed ? Color(red: 1, green: 0, blue: 0) : Color(red: 0, green: 0, blue: 1)).frame(width: 80, height: 40)
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack { Button("go") {}.buttonStyle(Pressing()) })
+        let button = try #require(backend.liveWidgets.first { $0.value.kind == .button }?.key)
+        await backend.withLiveTestWindow(width: 300, height: 200) {
+            @MainActor func color() async -> Int? {
+                for _ in 0..<8 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    reconciler.flushIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                return backend.liveColor(of: button, x: 0.5, y: 0.5)
+            }
+            for isPressed in [false, true, false, true] {
+                backend.setLivePressed(button, isPressed)
+                #expect(await color() == (isPressed ? 0xFF0000 : 0x0000FF))
+            }
+        }
+    }
+
     @Observable @MainActor fileprivate final class Presence { var shows = false }
 
     private struct Slider: View {

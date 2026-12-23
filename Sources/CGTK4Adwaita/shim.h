@@ -1265,6 +1265,28 @@ static inline gulong tepui_connect_clicked(GtkWidget *button, tepui_void_fn fn, 
     );
 }
 
+static inline void tepui_on_state_flags_changed(GtkWidget *widget, GtkStateFlags old, gpointer user_data) {
+    tepui_bool_closure *c = (tepui_bool_closure *)user_data;
+    gboolean pressed = (gtk_widget_get_state_flags(widget) & GTK_STATE_FLAG_ACTIVE) != 0;
+    if (c && c->fn && pressed != ((old & GTK_STATE_FLAG_ACTIVE) != 0)) c->fn(c->ctx, pressed);
+}
+
+/// Tells when a button is pressed and released.
+static inline gulong tepui_connect_pressed(GtkWidget *button, tepui_bool_fn fn, void *ctx) {
+    tepui_bool_closure *c = (tepui_bool_closure *)malloc(sizeof(tepui_bool_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(button), "state-flags-changed", G_CALLBACK(tepui_on_state_flags_changed), c, tepui_free_closure, (GConnectFlags)0);
+}
+
+/// For tests: the state a button has while it is pressed.
+static inline void tepui_harness_set_pressed(GtkWidget *button, gboolean pressed) {
+    if (pressed) gtk_widget_set_state_flags(button, GTK_STATE_FLAG_ACTIVE, FALSE);
+    else gtk_widget_unset_state_flags(button, GTK_STATE_FLAG_ACTIVE);
+}
+
 static inline void tepui_on_switch_notify_active(GObject *object, GParamSpec *pspec, gpointer user_data) {
     (void)pspec;
     tepui_bool_closure *c = (tepui_bool_closure *)user_data;

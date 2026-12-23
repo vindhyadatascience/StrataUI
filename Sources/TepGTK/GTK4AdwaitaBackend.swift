@@ -2104,8 +2104,19 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard isLiveDisplayActive,
               let ptr = nativePointers[handle],
               let kind = liveWidgets[handle]?.kind,
-              kind == .toggle || kind == .disclosureGroup,
+              kind == .toggle || kind == .disclosureGroup || kind == .button,
               let ctx = callbackContexts[handle] else {
+            return
+        }
+        if kind == .button {
+            // Stays connected: the handler is replaced while a press is being handled.
+            if handler != nil, boolSignalIDs[handle] == nil {
+                boolSignalIDs[handle] = tepui_connect_pressed(ptr, { raw, pressed in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated { box.backend?.handleNativeBoolChange(box.handle, isOn: pressed != 0) }
+                }, Unmanaged.passUnretained(ctx).toOpaque())
+            }
             return
         }
         let toggleStyle = liveWidgets[handle]?.properties.toggleStyleName
@@ -2529,6 +2540,10 @@ public final class GTK4AdwaitaBackend: TepBackend {
         guard let ptr = nativePointers[handle] else { return nil }
         let color = tepui_harness_color_at(ptr, x, y)
         return color < 0 ? nil : Int(color)
+    }
+
+    func setLivePressed(_ handle: WidgetHandle, _ isPressed: Bool) {
+        nativePointers[handle].map { tepui_harness_set_pressed($0, isPressed ? 1 : 0) }
     }
 
     /// The size a widget has in its window.

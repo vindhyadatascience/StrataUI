@@ -411,8 +411,15 @@ def screens():
     expect("a ViewModifier has state", "shouted 1")
     picture = Picture()
     picture.shows("an app's ButtonStyle draws the button", "wide button", (0.03, 0.1, "red"), (0.97, 0.9, "red"))
-    tap("wide button")
+    left, top, right, bottom = picture.places["wide button"]
+    x, y = (left + right) // 2, (top + bottom) // 2
+    held = threading.Thread(target=shell, args=(f"input swipe {x} {y} {x} {y} 5000",))
+    held.start()
+    time.sleep(2)
+    Picture(picture.places).shows("an app's ButtonStyle knows when it is pressed", "wide button", (0.03, 0.1, "blue"))
+    held.join()
     expect("a button with a style of the app acts", "refreshed 0 pressed 1")
+    Picture(picture.places).shows("and when it is released", "wide button", (0.03, 0.1, "red"))
     shell("input swipe 500 500 500 1500 400")
     expect("pulling down refreshes", "refreshed 1 pressed 1")
 

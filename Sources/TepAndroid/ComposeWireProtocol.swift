@@ -181,6 +181,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let opacity: Double?
     public let isDisabled: Bool?
     public let isFocused: Bool?
+    public let tracksPresses: Bool?
     public let isSelected: Bool?
     public let accessibilityLabel: String?
     public let accessibilityHint: String?
@@ -397,6 +398,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
         self.isFocused = p.isFocused
+        self.tracksPresses = p.tracksPresses
         self.isSelected = p.isSelected
         self.accessibilityLabel = p.accessibilityLabel
         self.accessibilityHint = p.accessibilityHint
