@@ -660,13 +660,15 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
         )
         node.laysOutRowsLazily = node.parent?.nearestWidgetNode?.laysOutRowsLazily == true
         var attached: [ViewNode] = []
+        var edgeEnvironment = environment
+        edgeEnvironment.rowBackground = nil // headers and footers aren't rows
         if let headerView {
             let headerID = node.identity.appending(.slot(1))
             let headerNode = reconciler.reconcile(
                 view: headerView,
                 existing: node.childrenByIdentity[headerID],
                 identity: headerID,
-                environment: environment,
+                environment: edgeEnvironment,
                 modifiers: ModifierContext(),
                 parent: node
             )
@@ -692,7 +694,7 @@ public struct Section<Parent: View, Content: View, Footer: View>: _BuiltinView {
                 view: node.isInListOrForm ? AnyView(footerView.font(.footnote).foregroundStyle(.secondary)) : AnyView(footerView),
                 existing: node.childrenByIdentity[footerID],
                 identity: footerID,
-                environment: environment,
+                environment: edgeEnvironment,
                 modifiers: ModifierContext(),
                 parent: node
             )

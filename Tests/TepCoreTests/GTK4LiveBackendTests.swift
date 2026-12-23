@@ -4617,6 +4617,27 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A view behind a row is as wide as the list")
+    func rowBackgroundViews() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(List {
+            ForEach(0..<2, id: \.self) { Text(verbatim: "row \($0)") }.listRowBackground(Rectangle().fill(Color(red: 1, green: 0, blue: 0)))
+        }.listStyle(.plain))
+        await backend.withLiveTestWindow(width: 300, height: 300) {
+            for _ in 0..<12 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let list = backend.liveWidgets.first { $0.value.kind == .list }!.key
+            #expect(backend.liveColor(of: list, x: 0.01, y: 0.05) == 0xFF0000)
+            #expect(backend.liveColor(of: list, x: 0.98, y: 0.05) == 0xFF0000)
+        }
+    }
+
     @Test("Rows, bars and lists have the colors they are given")
     func surfaceColors() async throws {
         let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)

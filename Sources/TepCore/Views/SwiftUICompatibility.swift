@@ -1423,15 +1423,18 @@ public extension View {
         ModifierView(content: self) { $0.listRowInsets = insets }
     }
 
-    /// Only colors are drawn, on Android and Linux.
-    func listRowBackground<V: View>(_ view: V?) -> ModifierView<Self> {
-        let color = (view as? Color)?.value
+    func listRowBackground(_ color: Color?) -> ModifierView<Self> {
         #if os(Windows)
         _hasNoEffectYet()
-        #else
-        if view != nil, color == nil { _hasNoEffectYet() }
         #endif
-        return ModifierView(content: self) { $0.listRowBackground = color }
+        return ModifierView(content: self) { $0.listRowBackground = color?.value }
+    }
+
+    /// Behind each of the rows that this view is.
+    func listRowBackground<V: View>(_ view: V?) -> some View {
+        // Also without one, so that the row stays the same view when it changes.
+        nonisolated(unsafe) let background = view.map { AnyView($0) } ?? AnyView(EmptyView())
+        return transformEnvironment(\.rowBackground) { $0 = background }
     }
 
     /// A screen reader offers the action by name. On Android; GTK has no such actions.

@@ -189,6 +189,8 @@ private struct RowsScreen: View {
             List {
                 ForEach(0..<4, id: \.self) { Text(verbatim: "line \($0)") }
                 Text(verbatim: "at the edge").listRowInsets(EdgeInsets())
+                ForEach(0..<2, id: \.self) { Text(verbatim: "backed \($0)") }
+                    .listRowBackground(Rectangle().fill(Color(red: 1, green: 0, blue: 0)))
                 HStack { Text(verbatim: "far in") }.listRowInsets(EdgeInsets(top: 0, leading: 100, bottom: 0, trailing: 0))
             }
         }

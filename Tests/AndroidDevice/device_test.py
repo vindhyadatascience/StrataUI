@@ -585,6 +585,11 @@ def screens():
     lefts = [picture.places.get(text, [0])[0] for text in ("at the edge", "line 0", "far in")]
     check("listRowInsets replaces the list's own", lefts[0] == 0 < lefts[1] < lefts[2], lefts)
 
+    for text in ("backed 0", "backed 1"):
+        left, top, right, bottom = picture.places.get(text, [0, 0, 0, 0])
+        picture.places[f"row of {text}"] = [0, top, picture.width, bottom]
+        picture.shows("a view is behind each row, from edge to edge", f"row of {text}", (0.01, 0.5, "red"), (0.99, 0.5, "red"))
+
     show("files", "folder none")
     if int(shell("getprop ro.build.version.sdk")) >= 30:
         # The dialog says other things before. The scorecard can't name this check: it wants its

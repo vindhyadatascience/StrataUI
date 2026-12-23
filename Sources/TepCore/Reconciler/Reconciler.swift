@@ -464,6 +464,18 @@ public final class Reconciler {
     }
 
     private func render<V: View>(_ target: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
+        if let background = environment.rowBackground, (target as? any _RowsWrapper)?._holdsRows != true {
+            let row = _RowWithBackground(
+                content: AnyView(target), background: background,
+                ownModifiers: (target as? any _RowsWrapper)?._rowModifiers() ?? ModifierContext())
+            reconcileBuiltin(row, into: node, environment: environment, modifiers: modifiers)
+            node.reevaluateSelf = { [weak self, weak node] in
+                guard let self, let node else { return }
+                self.render(target, on: node, environment: node.environment, modifiers: modifiers)
+                self.propagateChildAttachmentUpward(from: node)
+            }
+            return
+        }
         let view = animator.shown(target, on: node)
         if let builtin = view as? any _BuiltinView {
             reconcileBuiltin(builtin, into: node, environment: environment, modifiers: modifiers)
