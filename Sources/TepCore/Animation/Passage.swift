@@ -147,8 +147,8 @@ extension ViewNode {
 
     /// The properties with the transition of this widget: its own, or that of the only view in it,
     /// as in `Text().transition(.slide).padding().background(.red)`.
-    fileprivate var transitionProperties: WidgetProperties.Values? {
-        if let values = lastDescriptor?.properties.values, values.transitionName != nil { return values }
+    fileprivate var transitionProperties: WidgetProperties? {
+        if let properties = lastDescriptor?.properties, properties.transitionName != nil { return properties }
         return children.count == 1 ? children[0].transitionProperties : nil
     }
 

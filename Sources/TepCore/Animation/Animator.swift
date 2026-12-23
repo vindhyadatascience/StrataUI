@@ -115,6 +115,11 @@ final class Animator {
             stop(node)
             return new
         }
+        return moved(on: node, from: old, to: new, with: animation)
+    }
+
+    /// Apart from `changed`, as it takes much more of the stack, and most changes aren't animated.
+    private func moved(on node: ViewNode, from old: WidgetDescriptor, to new: WidgetDescriptor, with animation: Animation?) -> WidgetDescriptor {
         let before = node.motion?.shown ?? old.properties
         var tracks = node.motion?.tracks ?? []
         for field in AnimatedField.all(for: new.kind) where !field.isSame(old.properties.values, new.properties.values) {

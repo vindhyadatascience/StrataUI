@@ -155,16 +155,6 @@ extension Text: _HuggingContent {
 }
 
 extension ModifierContext {
-    func needsOwnBox(around own: ModifierContext, hugging: Bool) -> Bool {
-        values.needsOwnBox(around: own.values, hugging: hugging)
-    }
-
-    /// The part a box draws or is laid out by, and the rest, which is for the widget inside it.
-    func splitForBox() -> (box: ModifierContext, rest: ModifierContext) {
-        let (box, rest) = values.splitForBox()
-        return (ModifierContext(box), ModifierContext(rest))
-    }
-
     /// Effects that add up instead of replacing the ones outside them.
     mutating func accumulate(_ own: ModifierContext, over outer: ModifierContext) {
         if let value = own.opacity, let outer = outer.opacity { self.opacity = value * outer }
@@ -174,56 +164,60 @@ extension ModifierContext {
     }
 }
 
-extension ModifierContext.Values {
+// Not on `Values`: a debug build copies all of it, 2 KB, to the stack for each property read.
+extension ModifierContext {
     /// Whether these modifiers, which come after `own` in the chain and so are outside it, must
     /// be drawn by a widget of their own. One widget has one background, padding, frame, border,
     /// corner radius and shadow, in a fixed order.
     func needsOwnBox(around own: Self, hugging: Bool) -> Bool {
-        if own.frame != nil, frame != nil { return true }
+        if own.frame != nil, self.frame != nil { return true }
         if own.backgroundColor != nil {
-            if backgroundColor != nil { return true }
+            if self.backgroundColor != nil { return true }
             // A frame around a colored label does not grow the color.
-            if frame != nil, hugging { return true }
+            if self.frame != nil, hugging { return true }
         }
-        if own.padding != nil, padding != nil {
-            let insideBackground = backgroundColor != nil
-            let insideFrame = frame?.width != nil || frame?.height != nil
-            if (paddingInsideBackground ?? false) != insideBackground || (paddingInsideFrame ?? false) != insideFrame {
+        if own.padding != nil, self.padding != nil {
+            let insideBackground = self.backgroundColor != nil
+            let insideFrame = self.frame?.width != nil || self.frame?.height != nil
+            if (self.paddingInsideBackground ?? false) != insideBackground || (self.paddingInsideFrame ?? false) != insideFrame {
                 return true
             }
         }
-        if own.cornerRadius != nil, cornerRadius != nil || backgroundColor != nil { return true }
-        if own.borderColor != nil, borderColor != nil || (backgroundColor != nil && padding != nil) { return true }
-        if own.shadowColor != nil, shadowColor != nil { return true }
+        if own.cornerRadius != nil, self.cornerRadius != nil || self.backgroundColor != nil { return true }
+        if own.borderColor != nil, self.borderColor != nil || (self.backgroundColor != nil && self.padding != nil) { return true }
+        if own.shadowColor != nil, self.shadowColor != nil { return true }
         // A coordinate space around padding begins at the padding.
-        if own.padding != nil, positionSources != nil { return true }
+        if own.padding != nil, self.positionSources != nil { return true }
         // What is outside of a moved, turned or scaled view stays where it is, and as it is.
         let isTransformed = own.rotationDegrees != nil || own.scaleX != nil || own.scaleY != nil
             || own.rotationX != nil || own.rotationY != nil
         if isTransformed || own.offsetX != nil || own.offsetY != nil {
-            if frame != nil || backgroundColor != nil || borderColor != nil { return true }
+            if self.frame != nil || self.backgroundColor != nil || self.borderColor != nil { return true }
         }
         // One widget scales, then turns, both around one point.
-        let scales = scaleX != nil || scaleY != nil
-        if own.rotationDegrees != nil, rotationDegrees != nil || scales { return true }
-        if own.scaleX != nil || own.scaleY != nil, scales || (rotationDegrees != nil && transformAnchor != own.transformAnchor) { return true }
+        let scales = self.scaleX != nil || self.scaleY != nil
+        if own.rotationDegrees != nil, self.rotationDegrees != nil || scales { return true }
+        if own.scaleX != nil || own.scaleY != nil, scales || (self.rotationDegrees != nil && self.transformAnchor != own.transformAnchor) { return true }
         // What is outside of an outline isn't clipped to it.
         if own.clipShapeKind == "custom" {
-            if frame != nil || padding != nil || backgroundColor != nil || borderColor != nil { return true }
-            if shadowColor != nil || cornerRadius != nil || clipShapeKind != nil { return true }
+            if self.frame != nil || self.padding != nil || self.backgroundColor != nil || self.borderColor != nil { return true }
+            if self.shadowColor != nil || self.cornerRadius != nil || self.clipShapeKind != nil { return true }
         }
-        if own.colorEffects != nil, backgroundColor != nil || borderColor != nil || shadowColor != nil { return true }
+        if own.colorEffects != nil, self.backgroundColor != nil || self.borderColor != nil || self.shadowColor != nil { return true }
         // What is outside the clipping keeps its room and its color.
-        if own.isClipped == true, frame != nil || padding != nil || backgroundColor != nil { return true }
+        if own.isClipped == true, self.frame != nil || self.padding != nil || self.backgroundColor != nil { return true }
         return false
     }
 
+    /// The part a box draws or is laid out by, and the rest, which is for the widget inside it.
     func splitForBox() -> (box: Self, rest: Self) {
         var box = Self()
         var rest = self
-        func move<T>(_ property: WritableKeyPath<Self, T?>) {
-            box[keyPath: property] = self[keyPath: property]
-            rest[keyPath: property] = nil
+        func move<T>(_ property: WritableKeyPath<Values, T?>) {
+            let value = self[dynamicMember: property]
+            guard value != nil else { return }
+            box[dynamicMember: property] = value
+            rest[dynamicMember: property] = nil
         }
         move(\.padding)
         move(\.paddingInsideBackground)
@@ -281,7 +275,7 @@ extension ModifierContext.Values {
         move(\.helpText)
         move(\.pointerStyle)
         move(\.dragPayload)
-        box.animationName = animationName
+        box.animationName = self.animationName
         return (box, rest)
     }
 }

@@ -140,10 +140,18 @@ public struct TupleView<each Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    nonisolated(unsafe) public let value: (repeat each Content)
+    /// Shared, not held by value: every view on the way down has several copies of what is in it on
+    /// the stack, and a screen would be thousands of bytes in each.
+    private final class Storage: @unchecked Sendable {
+        let value: (repeat each Content)
+        init(_ value: (repeat each Content)) { self.value = value }
+    }
+
+    nonisolated(unsafe) private let storage: Storage
+    nonisolated public var value: (repeat each Content) { storage.value }
 
     nonisolated public init(_ value: repeat each Content) {
-        self.value = (repeat each value)
+        storage = Storage((repeat each value))
     }
 
     func _reconcile(
