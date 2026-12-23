@@ -64,6 +64,9 @@ public final class ViewNode {
     /// Upward preference values emitted by `.preference(key:value:)` on this node.
     var preferences: [ObjectIdentifier: Any] = [:]
 
+    /// What `.transformPreference` on this node does to the values from inside it, by key.
+    var preferenceChanges: [ObjectIdentifier: Any] = [:]
+
     /// Set by views that read the preferences of what is in them: called after something inside was
     /// updated on its own.
     var preferencesMayHaveChanged: (@MainActor () -> Void)?

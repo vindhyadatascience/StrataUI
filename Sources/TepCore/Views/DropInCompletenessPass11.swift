@@ -21,6 +21,13 @@ private func _reducePreferences<K: PreferenceKey>(
     if let localValue = node.preferences[keyID] as? K.Value {
         K.reduce(value: &accumulated) { localValue }
     }
+    if let change = node.preferenceChanges[keyID] as? @MainActor (inout K.Value) -> Void {
+        var inner = K.defaultValue
+        for child in node.children { _reducePreferences(for: key, in: child, into: &inner) }
+        change(&inner)
+        K.reduce(value: &accumulated) { inner }
+        return
+    }
     for child in node.children {
         _reducePreferences(for: key, in: child, into: &accumulated)
     }
@@ -123,6 +130,7 @@ public struct BackgroundPreferenceValueModifierView<Content: View, Key: Preferen
     ) {
         var props = WidgetProperties()
         props.alignment = .center
+        props.stackSizedBy = "last"
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .zStack, properties: props))
 
@@ -179,6 +187,7 @@ public struct OverlayPreferenceValueModifierView<Content: View, Key: PreferenceK
     ) {
         var props = WidgetProperties()
         props.alignment = .center
+        props.stackSizedBy = "first"
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .zStack, properties: props))
 

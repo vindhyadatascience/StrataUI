@@ -225,6 +225,13 @@ public struct TepPhotosPickerItem: Equatable, Hashable, Sendable {
         if type == URL.self {
             return fileURL as? T
         }
+        #if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
+        if let type = type as? any Transferable.Type {
+            let source = _TransferSource(types: supportedContentTypes, data: inlineData, file: fileURL)
+            if let item = try await type._item(from: source) { return item as? T }
+        }
+        #endif
+        TepDiagnostics.report("\(T.self) has no transfer representation that reads \(supportedContentTypes.map(\.identifier)).")
         return nil
     }
 }

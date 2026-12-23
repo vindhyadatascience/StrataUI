@@ -247,6 +247,7 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
 
     let content: Content
     let taskID: ID
+    var priority: TaskPriority?
     let action: @MainActor () async -> Void
 
     func _reconcile(
@@ -277,7 +278,7 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
                 return typed == capturedID
             }
             let taskAction = action
-            node.activeTask = Task { @MainActor in
+            node.activeTask = Task(priority: priority) { @MainActor in
                 await taskAction()
                 PreferencesChangeHub.shared.noticeDirectWrites()
             }
@@ -376,6 +377,18 @@ public extension View {
 
     func task(_ action: @escaping @MainActor () async -> Void) -> TaskModifierView<Self, Int> {
         TaskModifierView(content: self, taskID: 0, action: action)
+    }
+
+    func task(priority: TaskPriority, _ action: @escaping @MainActor () async -> Void) -> TaskModifierView<Self, Int> {
+        TaskModifierView(content: self, taskID: 0, priority: priority, action: action)
+    }
+
+    func task<ID: Equatable>(
+        id value: ID,
+        priority: TaskPriority,
+        _ action: @escaping @MainActor () async -> Void
+    ) -> TaskModifierView<Self, ID> {
+        TaskModifierView(content: self, taskID: value, priority: priority, action: action)
     }
 
     func task<ID: Equatable>(
