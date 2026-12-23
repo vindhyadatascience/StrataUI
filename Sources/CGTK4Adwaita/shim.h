@@ -428,6 +428,96 @@ static inline void tepui_scrolled_window_hold(GtkWidget *w, double x, double y) 
     tepui_adjustment_hold(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w)), y);
 }
 
+typedef struct {
+    GtkWidget *scroller;
+    GtkAdjustment *adjustment;
+    int mode; // 0: free, 1: pages, 2: at the children of the widget with "tepui-snap-layout"
+    double settled;
+    guint timeout;
+} tepui_scroll_snap;
+
+static inline GtkWidget *tepui_find_snap_layout(GtkWidget *w, int depth) {
+    if (!w || depth > 14) return NULL;
+    if (g_object_get_data(G_OBJECT(w), "tepui-snap-layout")) return w;
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        GtkWidget *found = tepui_find_snap_layout(child, depth + 1);
+        if (found) return found;
+    }
+    return NULL;
+}
+
+/// Keeps the better of two places to stop: the nearest one that isn't back where the scrolling came from.
+static inline void tepui_snap_consider(double place, double value, double settled, double *best) {
+    double moved = value - settled;
+    if (moved > 5 && place <= settled + 1) return;
+    if (moved < -5 && place >= settled - 1) return;
+    if (*best < 0 || ABS(place - value) < ABS(*best - value)) *best = place;
+}
+
+static inline gboolean tepui_on_scroll_settled(gpointer data) {
+    tepui_scroll_snap *snap = (tepui_scroll_snap *)data;
+    snap->timeout = 0;
+    if (!snap->mode) return G_SOURCE_REMOVE;
+    double value = gtk_adjustment_get_value(snap->adjustment), page = gtk_adjustment_get_page_size(snap->adjustment);
+    double most = MAX(gtk_adjustment_get_upper(snap->adjustment) - page, 0), best = -1;
+    gboolean is_vertical = snap->adjustment == gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(snap->scroller));
+    if (snap->mode == 1 && page > 0) {
+        for (double place = 0; place < most + page; place += page) tepui_snap_consider(MIN(place, most), value, snap->settled, &best);
+    } else {
+        GtkWidget *layout = tepui_find_snap_layout(snap->scroller, 0);
+        for (GtkWidget *child = layout ? gtk_widget_get_first_child(layout) : NULL; child; child = gtk_widget_get_next_sibling(child)) {
+            graphene_point_t zero = GRAPHENE_POINT_INIT(0, 0), at;
+            if (!gtk_widget_compute_point(child, snap->scroller, &zero, &at)) continue;
+            tepui_snap_consider(CLAMP(value + (is_vertical ? at.y : at.x), 0, most), value, snap->settled, &best);
+        }
+    }
+    if (best < 0) best = snap->mode == 1 ? value : CLAMP(value, 0, most);
+    snap->settled = best;
+    if (ABS(best - value) >= 1) {
+        AdwAnimationTarget *target = adw_property_animation_target_new(G_OBJECT(snap->adjustment), "value");
+        AdwAnimation *animation = adw_timed_animation_new(snap->scroller, value, best, 200, target);
+        adw_animation_play(animation);
+        g_object_unref(animation);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static inline void tepui_on_snapping_scroll(GtkAdjustment *adj, gpointer data) {
+    (void)adj;
+    tepui_scroll_snap *snap = (tepui_scroll_snap *)data;
+    if (snap->timeout) g_source_remove(snap->timeout);
+    snap->timeout = snap->mode ? g_timeout_add(120, tepui_on_scroll_settled, snap) : 0;
+}
+
+static inline void tepui_scroll_snap_free(gpointer data) {
+    tepui_scroll_snap *snap = (tepui_scroll_snap *)data;
+    if (snap->timeout) g_source_remove(snap->timeout);
+    g_free(snap);
+}
+
+/// Where a scroll view stops: 0 anywhere, 1 at pages, 2 at the views of its target layout.
+static inline void tepui_scrolled_window_snap(GtkWidget *w, int mode) {
+    if (!w || !GTK_IS_SCROLLED_WINDOW(w)) return;
+    GtkAdjustment *both[2] = { gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(w)), gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w)) };
+    const char *keys[2] = { "tepui-snap-h", "tepui-snap-v" };
+    for (int i = 0; i < 2; i++) {
+        tepui_scroll_snap *snap = (tepui_scroll_snap *)g_object_get_data(G_OBJECT(w), keys[i]);
+        if (!snap) {
+            if (!mode || !both[i]) continue;
+            snap = g_new0(tepui_scroll_snap, 1);
+            snap->scroller = w;
+            snap->adjustment = both[i];
+            g_object_set_data_full(G_OBJECT(w), keys[i], snap, tepui_scroll_snap_free);
+            g_signal_connect(both[i], "value-changed", G_CALLBACK(tepui_on_snapping_scroll), snap);
+        }
+        snap->mode = mode;
+    }
+}
+
+static inline void tepui_widget_set_snap_layout(GtkWidget *w, gboolean is_layout) {
+    if (w) g_object_set_data(G_OBJECT(w), "tepui-snap-layout", is_layout ? GINT_TO_POINTER(1) : NULL);
+}
+
 static inline gboolean tepui_scrolled_window_allows_horizontal(GtkWidget *w) {
     if (!w) return FALSE;
     GtkPolicyType h = GTK_POLICY_NEVER;

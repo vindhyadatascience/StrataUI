@@ -912,6 +912,8 @@ public struct ModifierContext {
         public var menuIndicatorHidden: Bool?
         public var scrollIndicatorsHidden: Bool?
         var scrollAnchor: UnitPoint??
+        var scrollSnap: String??
+        var isScrollTargetLayout: Bool?
         public var toggleStyleName: String?
         public var textFieldStyleName: String?
         public var pickerStyleName: String?
@@ -1027,6 +1029,7 @@ public struct ModifierContext {
             if let scrollDismissesKeyboard { properties.scrollDismissesKeyboard = scrollDismissesKeyboard }
             if let textContentType { properties.textContentType = textContentType }
             if let listRowBackground { properties.listRowBackground = listRowBackground }
+            if let isScrollTargetLayout { properties.isScrollTargetLayout = isScrollTargetLayout }
             if let navigationSubtitle { properties.navigationSubtitle = navigationSubtitle }
             if let barBackground { properties.barBackground = barBackground }
             if let sheetBackground { properties.sheetBackground = sheetBackground }

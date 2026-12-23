@@ -4563,6 +4563,40 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("A scroll view stops at pages or views", arguments: [true, false])
+    func scrollSnapping(isPaging: Bool) async throws {
+        struct Screen: View {
+            let isPaging: Bool
+            var rows: some View {
+                ScrollView { VStack(spacing: 0) { ForEach(0..<40, id: \.self) { _ in Color.red.frame(height: 50) } }.scrollTargetLayout() }
+            }
+            var body: some View {
+                if isPaging { rows.scrollTargetBehavior(.paging) } else { rows.scrollTargetBehavior(.viewAligned) }
+            }
+        }
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Screen(isPaging: isPaging))
+        @MainActor func settle(_ frames: Int) async {
+            for _ in 0..<frames {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        await backend.withLiveTestWindow(width: 300, height: 220) {
+            await settle(12)
+            let scroller = backend.liveWidgets.first { $0.value.kind == .scrollView }!.key
+            // Down a little goes on to the next; up from there, back.
+            for (offset, end) in isPaging ? [(30.0, 220.0), (400, 440), (420, 220)] : [(12, 50), (240, 250), (238, 200)] {
+                backend.scrollLive(scroller, to: offset)
+                await settle(30)
+                #expect(abs(backend.liveScrollOffset(for: scroller) - end) < 1, "\(offset): \(backend.liveScrollOffset(for: scroller))")
+            }
+        }
+    }
+
     @Test("onScrollGeometryChange follows a scroll view", arguments: [false, true])
     func scrollGeometry(isLazy: Bool) async throws {
         final class Seen { var last: ScrollGeometry?; var count = 0 }

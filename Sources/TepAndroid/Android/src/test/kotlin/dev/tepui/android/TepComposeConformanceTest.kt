@@ -2316,6 +2316,15 @@ class TepComposeConformanceTest {
     }
 
     @Test
+    fun aFlingGoesOnePageOn() {
+        assertEquals(0f, tepSnapPage(40f, 0f, 100, false))
+        assertEquals(100f, tepSnapPage(60f, 0f, 100, false))
+        assertEquals(100f, tepSnapPage(10f, 900f, 100, true))
+        assertEquals(100f, tepSnapPage(190f, -900f, 100, true))
+        assertEquals(7f, tepSnapPage(7f, 900f, 0, true))
+    }
+
+    @Test
     fun columnsShareTheRoomThatNarrowOnesLeave() {
         assertEquals(listOf(50, 100), tepShareWidth(listOf(50, 100), 300))
         assertEquals(listOf(50, 125, 125), tepShareWidth(listOf(50, null, null), 300))

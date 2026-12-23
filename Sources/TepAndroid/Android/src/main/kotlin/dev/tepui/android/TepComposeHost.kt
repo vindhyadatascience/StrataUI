@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.foundation.layout.size
 import kotlin.math.roundToInt
 import kotlinx.coroutines.ensureActive
@@ -555,6 +556,7 @@ private fun TepRenderNode(
     if (node.children.any { store.nodes[it]?.accessibilitySortPriority != null }) {
         baseModifier = baseModifier.semantics { isTraversalGroup = true }
     }
+    LocalTepSnapTargets.current?.let { targets -> baseModifier = baseModifier.onPlaced { targets.placed[handle] = it } }
     if (node.reportsPosition) {
         val density = LocalDensity.current.density
         baseModifier = baseModifier.onGloballyPositioned { coordinates ->
@@ -2032,7 +2034,8 @@ private fun TepRenderNode(
         "scrollView" -> {
             val viewport = remember { mutableStateOf(IntSize.Zero) }
             baseModifier = baseModifier.onSizeChanged { viewport.value = it }
-            CompositionLocalProvider(LocalTepScrollViewport provides viewport) {
+            val snapTargets = remember { TepSnapTargets() }
+            CompositionLocalProvider(LocalTepScrollViewport provides viewport, LocalTepSnapTargets provides snapTargets.takeIf { node.scrollSnap == "aligned" }) {
             when (node.scrollAxes) {
             "horizontal" -> {
                 val hScroll = store.kept(handle, "horizontal") { ScrollState(0) }
@@ -2040,7 +2043,9 @@ private fun TepRenderNode(
                 Box(modifier = baseModifier) {
                     Row(
                         modifier = Modifier
-                            .unboundedWidthToContent().horizontalScroll(hScroll)
+                            .unboundedWidthToContent()
+                            .horizontalScroll(hScroll, flingBehavior = tepSnapFling(node, hScroll, false, snapTargets, store))
+                            .onPlaced { snapTargets.content = it }
                             .shiftWheelHorizontalScroll(hScroll),
                     ) {
                         node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
@@ -2084,7 +2089,11 @@ private fun TepRenderNode(
                 TepHoldScroll(vScroll, node.scrollAnchorY, store.kept(handle, "verticalAnchor") { TepScrollHold() })
                 Box(modifier = baseModifier) {
                     CompositionLocalProvider(LocalTepInVerticalScroll provides true) {
-                        Column(modifier = Modifier.fillMaxWidth().unboundedHeightToContent().verticalScroll(vScroll)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().unboundedHeightToContent()
+                                .verticalScroll(vScroll, flingBehavior = tepSnapFling(node, vScroll, true, snapTargets, store))
+                                .onPlaced { snapTargets.content = it },
+                        ) {
                             node.children.forEachKeyed { child -> TepRenderNode(child, store, bridge) }
                         }
                     }

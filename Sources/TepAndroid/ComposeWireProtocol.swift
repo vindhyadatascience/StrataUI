@@ -260,6 +260,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let clipPath: [Path.Element]?
     public let colorMatrix: [Double]?
     public let imageScale: Double?
+    public let scrollSnap: String?
+    public let isScrollTargetLayout: Bool?
     public let navigationSubtitle: String?
     public let barBackground: WireRGBA?
     public let sheetBackground: WireRGBA?
@@ -498,6 +500,8 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.clipPath = p.clipPath
         self.colorMatrix = p.colorEffects.map(_ColorEffect.matrix(of:))
         self.imageScale = p.imageScale
+        self.scrollSnap = p.scrollSnap
+        self.isScrollTargetLayout = p.isScrollTargetLayout
         self.navigationSubtitle = p.navigationSubtitle
         self.barBackground = p.barBackground.map(WireRGBA.init)
         self.sheetBackground = p.sheetBackground.map(WireRGBA.init)

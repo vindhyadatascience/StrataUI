@@ -1959,16 +1959,20 @@ public extension View {
         }
     }
 
-    nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> Self {
-        _ = isEnabled
-        _hasNoEffectYet()
-        return self
+    /// The views directly in this stack are where a `.viewAligned` scroll view stops.
+    nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.isScrollTargetLayout = isEnabled }
     }
 
-    nonisolated func scrollTargetBehavior(_ behavior: some ScrollTargetBehavior) -> Self {
-        _ = behavior
+    /// Where scroll views stop. Of behaviors of an app's own, nothing shows.
+    nonisolated func scrollTargetBehavior(_ behavior: some ScrollTargetBehavior) -> ModifierView<Self> {
+        let snap: String? = if behavior is PagingScrollTargetBehavior { "paging" } else if behavior is ViewAlignedScrollTargetBehavior { "aligned" } else { nil }
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #else
+        if snap == nil { _hasNoEffectYet() }
+        #endif
+        return ModifierView(content: self) { $0.scrollSnap = .some(snap) }
     }
 
     nonisolated func scrollClipDisabled(_ disabled: Bool = true) -> Self {

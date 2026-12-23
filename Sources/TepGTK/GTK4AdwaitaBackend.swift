@@ -6252,6 +6252,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             } else {
                 tepui_scrolled_window_set_axes(ptr, 0, 1)
             }
+            tepui_scrolled_window_snap(ptr, props.scrollSnap == "paging" ? 1 : props.scrollSnap == "aligned" ? 2 : 0)
             tepui_scrolled_window_hold(ptr, props.scrollAnchor.map { Double($0.x) } ?? -1, props.scrollAnchor.map { Double($0.y) } ?? -1)
         case .menu:
             let hasCustomLabel = (props.title ?? "").isEmpty && (childMap[handle]?.count ?? 0) >= 2
@@ -6521,6 +6522,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         let hidden = (props.accessibilityHidden == true) || isAccessibilityHidden(handle)
         colorRows([handle])
+        if let isLayout = props.isScrollTargetLayout { tepui_widget_set_snap_layout(ptr, isLayout ? 1 : 0) }
         if props.interactiveDismissDisabled != nil || props.sheetBackground != nil || props.sheetCornerRadius != nil, let sheet = presentingSheet(of: handle) { syncSheetClosing(for: sheet) }
         if props.layoutDirection != nil || directedWidgets.contains(handle) {
             tepui_widget_set_direction(ptr, props.layoutDirection == nil ? 0 : props.layoutDirection == .leftToRight ? 1 : 2)

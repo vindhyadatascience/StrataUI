@@ -440,10 +440,17 @@ private struct Triangle: Shape {
 private struct ScrollingScreen: View {
     @State private var offset = 0
     @State private var height = 0
+    @State private var across = 0
 
     var body: some View {
         VStack {
             Text(verbatim: "scrolled \(offset) of \(height)")
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) { ForEach(0..<20) { Text(verbatim: "tile \($0)").frame(width: 100, height: 40) } }.scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .onScrollGeometryChange(for: Int.self, of: { Int($0.contentOffset.x.rounded()) }) { _, new in across = new }
+            Text(verbatim: "across \(across)")
             Text("stars").accessibilityRepresentation { Text("three of five stars") }
             ScrollView {
                 LazyVStack(spacing: 0) { ForEach(0..<100) { Text(verbatim: "line \($0)").frame(height: 40) } }

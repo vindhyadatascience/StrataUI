@@ -208,8 +208,10 @@ public struct ScrollView<Content: View>: _BuiltinView {
         if !showsIndicators { props.scrollIndicatorsHidden = true }
         // For this scroll view, not for those inside it.
         props.scrollAnchor = modifiers.scrollAnchor ?? environment.inheritedStyles.scrollAnchor
+        props.scrollSnap = modifiers.scrollSnap ?? environment.inheritedStyles.scrollSnap
         var environment = environment
         environment.inheritedStyles.scrollAnchor = nil
+        environment.inheritedStyles.scrollSnap = nil
         var contentModifiers = ModifierContext()
         contentModifiers.padding = environment.inheritedStyles.contentMargins
         modifiers.applying(to: &props, environment: environment)
