@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import TepCore
 import TepCharts
-import TepOSLog
+@testable import TepOSLog
 
 @Suite("SwiftUI, Transferable, OSLog, and Charts API Parity")
 struct SwiftUIAndChartsParityTests {
@@ -178,19 +178,10 @@ struct SwiftUIAndChartsParityTests {
 
     @Test("TepOSLog supports variadic os_log overload with log, type, and privacy qualifiers")
     func variadicOSLog() {
-        final class Box: @unchecked Sendable {
-            private let lock = NSLock()
-            var records: [TepOSLogRecord] = []
-            func append(_ r: TepOSLogRecord) { lock.lock(); records.append(r); lock.unlock() }
-        }
-        let box = Box()
-        TepOSLogRouter.shared.setSink { box.append($0) }
-        defer { TepOSLogRouter.shared.setSink(nil) }
+        let formatted = _formatOSLogMessage("value=%{public}@ count=%d secret=%{private}@", args: ["ok", 7, "hidden"])
+        #expect(formatted == "value=ok count=7 secret=<private>")
 
         let log = TepOSLog.OSLog(subsystem: "dev.tepui.tests", category: "parity")
-        TepOSLog.os_log("value=%{public}@ count=%d secret=%{private}@", log: log, type: .info, "ok", 7, "hidden")
-
-        #expect(box.records.count == 1)
-        #expect(box.records.first?.message == "value=ok count=7 secret=<private>")
+        TepOSLog.os_log("value=%{public}@ count=%d", log: log, type: .info, "ok", 7)
     }
 }

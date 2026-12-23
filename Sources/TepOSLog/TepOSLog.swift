@@ -314,7 +314,7 @@ nonisolated public func os_log(
 }
 
 /// Safe pure-Swift formatter for Apple `os_log` format strings (`%{public}@`, `%{private}d`, `%@`, `%d`, etc.).
-nonisolated private func _formatOSLogMessage(_ format: String, args: [CVarArg]) -> String {
+nonisolated internal func _formatOSLogMessage(_ format: String, args: [CVarArg]) -> String {
     var result = ""
     var argIndex = 0
     var i = format.startIndex

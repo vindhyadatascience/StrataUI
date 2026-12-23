@@ -2285,20 +2285,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
     }
 
-    public func setNativeView(_ view: AnyObject, for handle: WidgetHandle) {
-        #if os(Linux) && canImport(CGTK4Adwaita)
-        guard isLiveDisplayActive, let host = nativePointers[handle], let view = view as? any TepGTKWidget else { return }
-        let widget = view.gtkWidget.assumingMemoryBound(to: GtkWidget.self)
-        guard gtk_widget_get_parent(widget) == nil else { return }
-        // It fills its place, which is only as large as asked for.
-        gtk_widget_set_hexpand(widget, 1)
-        gtk_widget_set_vexpand(widget, 1)
-        gtk_widget_set_hexpand(host, expandsHorizontally(handle) ? 1 : 0)
-        gtk_widget_set_vexpand(host, expandsVertically(handle) ? 1 : 0)
-        gtk_box_append(UnsafeMutableRawPointer(host).assumingMemoryBound(to: GtkBox.self), widget)
-        #endif
-    }
-
     public func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {
         textHandlers[handle] = handler
         #if os(Linux) && canImport(CGTK4Adwaita)
@@ -2548,7 +2534,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         #if os(Linux) && canImport(CGTK4Adwaita)
         guard isLiveDisplayActive, let container = nativePointers[handle] else { return }
-        if let wrapper = nativeView as? TepGTKNativeWidget {
+        if let view = nativeView as? any TepGTKWidget {
+            let widget = view.gtkWidget.assumingMemoryBound(to: GtkWidget.self)
+            guard gtk_widget_get_parent(widget) == nil else { return }
+            gtk_widget_set_hexpand(widget, 1)
+            gtk_widget_set_vexpand(widget, 1)
+            gtk_widget_set_hexpand(container, expandsHorizontally(handle) ? 1 : 0)
+            gtk_widget_set_vexpand(container, expandsVertically(handle) ? 1 : 0)
+            gtk_box_append(UnsafeMutableRawPointer(container).assumingMemoryBound(to: GtkBox.self), widget)
+        } else if let wrapper = nativeView as? TepGTKNativeWidget {
             var child: UnsafeMutablePointer<GtkWidget>? = wrapper.widget
             tepui_box_clear_and_append(container, &child, 1)
         } else {

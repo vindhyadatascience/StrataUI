@@ -611,8 +611,6 @@ public protocol DesktopBackend: AnyObject {
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle)
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle)
-    /// What a `nativeHost` shows, where Swift makes the widgets. Called again with the same view.
-    func setNativeView(_ view: AnyObject, for handle: WidgetHandle)
     func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle)
     func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle)
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle)
@@ -659,7 +657,6 @@ public extension DesktopBackend {
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {}
-    func setNativeView(_ view: AnyObject, for handle: WidgetHandle) {}
     func setDoubleChanged(_ handler: (@MainActor (Double) -> Void)?, for handle: WidgetHandle) {}
     func setFocusChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
     func setSelectionChanged(_ handler: (@MainActor (Int) -> Void)?, for handle: WidgetHandle) {}
