@@ -3305,7 +3305,8 @@ public enum ColorRenderingMode: String, Equatable, Hashable, Sendable {
 }
 
 public extension View {
-    /// Mixes the view's colors with what is behind it. On Android.
+    /// Mixes the view's colors with what is behind it. On Android; version 9 only knows multiply, screen,
+    /// overlay, darken, lighten and plusLighter.
     nonisolated func blendMode(_ blendMode: BlendMode) -> ModifierView<Self> {
         #if !os(Android)
         _hasNoEffectYet()

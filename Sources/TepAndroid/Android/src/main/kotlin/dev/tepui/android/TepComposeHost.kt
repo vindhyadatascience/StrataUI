@@ -4240,13 +4240,19 @@ private fun tepBlendMode(name: String?): BlendMode? = when (name) {
     else -> null
 }
 
-/** Mixes the view, as a whole, with what was drawn before it. */
+/**
+ * Mixes the view, as a whole, with what was drawn before it. Android 9 can only multiply, screen,
+ * overlay, darken, lighten and add; Compose draws the view as usual for the other color modes.
+ */
 private fun Modifier.tepDrawnWith(mode: BlendMode?): Modifier {
     if (mode == null) return this
-    val paint = Paint().apply { blendMode = mode }
+    // Android 9 multiplies the opacities too, so there the view is put on white, which changes nothing.
+    val multipliesAll = mode == BlendMode.Multiply && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+    val paint = Paint().apply { blendMode = if (multipliesAll) BlendMode.Modulate else mode }
     return drawWithContent {
         drawIntoCanvas { canvas ->
             canvas.saveLayer(Rect(Offset.Zero, size), paint)
+            if (multipliesAll) drawRect(Color.White)
             drawContent()
             canvas.restore()
         }
