@@ -968,13 +968,38 @@ static inline void tepui_list_box_clear_and_append(GtkWidget *listBox, GtkWidget
     }
 }
 
-static inline void tepui_list_box_set_selection_mode(GtkWidget *listBox, gboolean selectable) {
+/// 0 no selection, 1 one row, 2 several.
+static inline void tepui_list_box_set_selection_mode(GtkWidget *listBox, int mode) {
     listBox = tepui_list_box_unwrap(listBox);
     if (!listBox) return;
-    gtk_list_box_set_selection_mode(
-        GTK_LIST_BOX(listBox),
-        selectable ? GTK_SELECTION_SINGLE : GTK_SELECTION_NONE
-    );
+    GtkSelectionMode wanted = mode == 2 ? GTK_SELECTION_MULTIPLE : mode == 1 ? GTK_SELECTION_SINGLE : GTK_SELECTION_NONE;
+    if (gtk_list_box_get_selection_mode(GTK_LIST_BOX(listBox)) != wanted) {
+        gtk_list_box_set_selection_mode(GTK_LIST_BOX(listBox), wanted);
+    }
+    // A click that activates a row ignores Control and Shift.
+    gtk_list_box_set_activate_on_single_click(GTK_LIST_BOX(listBox), mode != 2);
+}
+
+static inline gboolean tepui_list_box_is_row_selected(GtkWidget *lb, int index) {
+    lb = tepui_list_box_unwrap(lb);
+    GtkListBoxRow *row = lb && index >= 0 ? gtk_list_box_get_row_at_index(GTK_LIST_BOX(lb), index) : NULL;
+    return row && gtk_list_box_row_is_selected(row);
+}
+
+static inline void tepui_list_box_set_row_selected(GtkWidget *lb, int index, gboolean selected) {
+    lb = tepui_list_box_unwrap(lb);
+    GtkListBoxRow *row = lb && index >= 0 ? gtk_list_box_get_row_at_index(GTK_LIST_BOX(lb), index) : NULL;
+    if (!row || gtk_list_box_row_is_selected(row) == selected) return;
+    if (selected) gtk_list_box_select_row(GTK_LIST_BOX(lb), row);
+    else gtk_list_box_unselect_row(GTK_LIST_BOX(lb), row);
+}
+
+/// Whether Control or Shift is held, with which a click changes a selection instead of starting a new one.
+static inline gboolean tepui_extends_selection(void) {
+    GdkDisplay *display = gdk_display_get_default();
+    GdkSeat *seat = display ? gdk_display_get_default_seat(display) : NULL;
+    GdkDevice *keyboard = seat ? gdk_seat_get_keyboard(seat) : NULL;
+    return keyboard && (gdk_device_get_modifier_state(keyboard) & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) != 0;
 }
 
 /// The list box inside a section, for rows that can be selected. `tepui_list_box_*` find it by the section.
@@ -3716,9 +3741,14 @@ static inline GtkWidget *tepui_header_sort_button_new(
     return btn;
 }
 
-static inline void tepui_on_list_box_row_selected(GtkListBox *box, GtkListBoxRow *row, gpointer user_data) {
-    (void)box;
+/// Gets the index of the selected row, or -1 if several can be selected: then any may have changed.
+static inline void tepui_on_list_box_rows_changed(GtkListBox *box, gpointer user_data) {
     tepui_int_closure *c = (tepui_int_closure *)user_data;
+    if (c && c->fn && gtk_list_box_get_selection_mode(box) == GTK_SELECTION_MULTIPLE) {
+        c->fn(c->ctx, -1);
+        return;
+    }
+    GtkListBoxRow *row = gtk_list_box_get_selected_row(box);
     if (c && c->fn && row) {
         int idx = gtk_list_box_row_get_index(row);
         if (idx >= 0) {
@@ -3736,8 +3766,8 @@ static inline gulong tepui_connect_list_box_selected(GtkWidget *lb, tepui_int_fn
     c->ctx = ctx;
     return g_signal_connect_data(
         G_OBJECT(lb),
-        "row-selected",
-        G_CALLBACK(tepui_on_list_box_row_selected),
+        "selected-rows-changed",
+        G_CALLBACK(tepui_on_list_box_rows_changed),
         c,
         tepui_free_closure,
         (GConnectFlags)0

@@ -161,6 +161,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var dragPayload: String?
         public var acceptsDrop: Bool?
         public var selectedIndex: Int?
+        /// For a `List` with a `Set` selection: which of its tagged rows are selected. Rows with a
+        /// `listRowIndex` say it themselves. Each index the host reports is added or taken out;
+        /// -1 empties the selection.
+        public var selectedIndices: [Int]?
         public var options: [String]?
         public var tabIcons: [String]?
         public var tabBadges: [String]?

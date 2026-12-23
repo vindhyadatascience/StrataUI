@@ -453,7 +453,14 @@ public struct List<SelectionValue: Hashable, Content: View>: _BuiltinView {
                 (value.base as? SelectionValue).map(binding.wrappedValue.contains) ?? false
             }
             entries = _extractEntries(from: content)
+            props.selectedIndices = entries.indices.filter { index in
+                (entries[index].tag?.base as? SelectionValue).map(binding.wrappedValue.contains) ?? false
+            }
             selectionHandler = { idx in
+                if idx == -1 {
+                    if !binding.wrappedValue.isEmpty { binding.wrappedValue = [] }
+                    return
+                }
                 guard let value = rows.value(at: idx, in: entries)?.base as? SelectionValue else { return }
                 var next = binding.wrappedValue
                 if next.contains(value) {

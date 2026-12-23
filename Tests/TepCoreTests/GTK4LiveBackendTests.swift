@@ -3174,6 +3174,66 @@ struct GTK4LiveBackendTests {
         #expect(select(1, in: list) == [0, nil, nil] && plant == "plant Oak", "a section isn't a row")
     }
 
+    @Test("GTK4: a list with a Set selection shows and changes all its selected rows")
+    func selectsSeveralRows() throws {
+        struct Plants: View {
+            @State var plants: Set<String> = ["Oak", "Fern"]
+            var body: some View {
+                VStack {
+                    Text(verbatim: "plants \(plants.sorted().joined(separator: ","))")
+                    List(selection: $plants) {
+                        ForEach(["Oak", "Elm", "Ash"], id: \.self) { Text($0) }
+                        Section("Others") { ForEach(["Moss", "Fern"], id: \.self) { Text($0) } }
+                    }
+                }
+            }
+        }
+        struct Tagged: View {
+            @State var numbers: Set<Int> = [1, 2]
+            var body: some View {
+                List(selection: $numbers) { Text("a").tag(1); Text("b").tag(2); Text("c").tag(3) }
+            }
+        }
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        @MainActor func all(_ kind: WidgetKind, in node: ViewNode?) -> [WidgetHandle] {
+            guard let node else { return [] }
+            let own = node.lastDescriptor?.kind == kind ? [node.widgetHandle].compactMap { $0 } : []
+            return own + node.children.flatMap { all(kind, in: $0) }
+        }
+        reconciler.mount(Plants())
+        let list = try #require(all(.list, in: reconciler.rootNode).first)
+        let section = try #require(all(.section, in: reconciler.rootNode).first)
+        @MainActor func plants() -> String? {
+            all(.text, in: reconciler.rootNode).compactMap { backend.liveLabelText(for: $0) }.first { $0.hasPrefix("plants ") }
+        }
+        @MainActor func change(_ rows: [Int: Bool], in handle: WidgetHandle, adding: Bool) -> [[Int]] {
+            backend.emitNativeRowsSelect(for: handle, rows, adding: adding)
+            reconciler.flushIfNeeded()
+            return [list, section].map { backend.liveSelectedRows(of: $0) }
+        }
+        #expect([list, section].map { backend.liveSelectedRows(of: $0) } == [[0], [1]])
+        #expect(change([1: true], in: list, adding: true) == [[0, 1], [1]] && plants() == "plants Elm,Fern,Oak")
+        #expect(change([0: false], in: list, adding: true) == [[1], [1]] && plants() == "plants Elm,Fern")
+        #expect(change([0: true], in: section, adding: true) == [[1], [0, 1]] && plants() == "plants Elm,Fern,Moss")
+        #expect(change([1: false, 2: true], in: list, adding: false) == [[2], []] && plants() == "plants Ash")
+        #expect(change([1: true], in: section, adding: false) == [[], [1]] && plants() == "plants Fern")
+        reconciler.unmount()
+
+        reconciler.mount(Tagged())
+        let tagged = try #require(all(.list, in: reconciler.rootNode).first)
+        #expect(backend.liveSelectedRows(of: tagged) == [0, 1])
+        backend.emitNativeRowsSelect(for: tagged, [0: false, 2: true], adding: true)
+        reconciler.flushIfNeeded()
+        #expect(backend.liveSelectedRows(of: tagged) == [1, 2])
+        backend.emitNativeListSelect(for: tagged, index: 0)
+        reconciler.flushIfNeeded()
+        let descriptor = try #require(backend.liveWidgets[tagged])
+        #expect(descriptor.properties.selectedIndices == [0, 1, 2], "GTK's own signal arrives")
+    }
+
     @Test("GTK4: scrollTo gets to a row of a long list that was not built")
     func scrollToFarRow() async throws {
         final class Log: @unchecked Sendable { var proxy: ScrollViewProxy? }

@@ -1212,12 +1212,14 @@ public final class GTK4AdwaitaBackend: TepBackend {
         let oldSubtitle = liveWidgets[handle]?.properties.navigationSubtitle, oldBar = liveWidgets[handle]?.properties.barBackground
         let oldOpacityHidden = (liveWidgets[handle]?.properties.opacity ?? 1.0) <= 0.001
         let wasSelectedRow = liveWidgets[handle]?.properties.listRowIsSelected
+        let hadSelectedIndices = liveWidgets[handle]?.properties.selectedIndices
         let oldHidesToolbar = liveWidgets[handle]?.properties.hidesWindowToolbar == true
         liveWidgets[handle] = descriptor
         #if os(Linux) && canImport(CGTK4Adwaita)
         if isLiveDisplayActive, let ptr = nativePointers[handle] {
             applyNativeProperties(descriptor, handle: handle, to: ptr)
             if descriptor.properties.listRowIsSelected != wasSelectedRow, let list = parentMap[handle] { showListSelection(of: list) }
+            if descriptor.properties.selectedIndices != hadSelectedIndices { showListSelection(of: handle) }
             if let span = descriptor.properties.lazyRows { updatePlaceholderHeight(handle, span) }
             if descriptor.kind == .sheet || descriptor.kind == .popover ||
                 descriptor.kind == .alert || descriptor.kind == .confirmationDialog {
@@ -2340,7 +2342,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_disconnect_handler(targetPtr, oldID)
         }
         if kind == .list {
-            tepui_list_box_set_selection_mode(ptr, handler != nil ? 1 : 0)
+            tepui_list_box_set_selection_mode(ptr, listSelectionMode(handle))
         }
         if handler != nil {
             let rawCtx = Unmanaged.passUnretained(ctx).toOpaque()
@@ -3530,6 +3532,20 @@ public final class GTK4AdwaitaBackend: TepBackend {
         tepui_list_box_select_index(ptr, Int32(index))
     }
 
+    /// Selects and unselects rows of a list with a `Set` selection, or of a section in one, as clicks
+    /// do with Control held (`adding`) and without.
+    public func emitNativeRowsSelect(for handle: WidgetHandle, _ rows: [Int: Bool], adding: Bool) {
+        guard let ptr = nativePointers[handle], let list = listAround(handle) else { return }
+        isApplyingProperties = true
+        for (index, isSelected) in rows { tepui_list_box_set_row_selected(ptr, Int32(index), isSelected ? 1 : 0) }
+        isApplyingProperties = false
+        changeSelectedRows(of: list, in: handle, adding: adding)
+    }
+
+    public func liveSelectedRows(of handle: WidgetHandle) -> [Int] {
+        (0..<(childMap[handle]?.count ?? 0)).filter { tepui_list_box_is_row_selected(nativePointers[handle], Int32($0)) != 0 }
+    }
+
     /// Which row a list, or a section in one, shows as selected.
     public func liveSelectedRow(of handle: WidgetHandle) -> Int? {
         let index = Int(tepui_list_box_selected_index(nativePointers[handle]))
@@ -3631,11 +3647,15 @@ public final class GTK4AdwaitaBackend: TepBackend {
 
     private func handleNativeSelectionChange(_ handle: WidgetHandle, index: Int) {
         guard !isApplyingProperties else { return }
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        if index == -1, let list = listAround(handle), liveWidgets[list]?.properties.selectedIndices != nil {
+            changeSelectedRows(of: list, in: handle, adding: tepui_extends_selection() != 0)
+            return
+        }
+        #endif
         if liveWidgets[handle]?.kind == .section {
             let rows = (childMap[handle] ?? [])[selectableRows(ofSection: handle)]
-            var list = parentMap[handle]
-            while let parent = list, liveWidgets[parent]?.kind != .list { list = parentMap[parent] }
-            if let list, rows.indices.contains(rows.startIndex + index),
+            if let list = listAround(handle), rows.indices.contains(rows.startIndex + index),
                let row = liveWidgets[rows[rows.startIndex + index]]?.properties.listRowIndex {
                 selectionHandlers[list]?(row)
             } else {
@@ -3667,7 +3687,67 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return (properties?.sectionHasHeaderView == true ? 1 : 0)..<(children.count - (properties?.sectionHasFooterView == true ? 1 : 0))
     }
 
+    private func listAround(_ handle: WidgetHandle) -> WidgetHandle? {
+        var list: WidgetHandle? = handle
+        while let parent = list, liveWidgets[parent]?.kind != .list { list = parentMap[parent] }
+        return list
+    }
+
     #if os(Linux) && canImport(CGTK4Adwaita)
+    private func listSelectionMode(_ list: WidgetHandle) -> Int32 {
+        guard selectionHandlers[list] != nil else { return 0 }
+        return liveWidgets[list]?.properties.selectedIndices == nil ? 1 : 2
+    }
+
+    /// The rows in a list, or in a section of it, that a `Set` selection can have: where they are in
+    /// the list box, what the list calls them, and whether they are selected.
+    private func rowsOfMultipleSelection(of list: WidgetHandle, in parent: WidgetHandle) -> [(position: Int32, index: Int, isSelected: Bool)] {
+        let children = childMap[parent] ?? []
+        let tagged = Set(liveWidgets[list]?.properties.selectedIndices ?? [])
+        var first = 0
+        var rows: [(position: Int32, index: Int, isSelected: Bool)] = []
+        for (position, child) in (parent == list ? children[...] : children[selectableRows(ofSection: parent)]).enumerated() {
+            guard let row = liveWidgets[child] else { continue }
+            let span = row.properties.lazyRows
+            if let index = row.properties.listRowIndex {
+                rows.append((Int32(position), index, row.properties.listRowIsSelected == true))
+            } else if parent == list, span == nil, row.kind != .section {
+                rows.append((Int32(position), first, tagged.contains(first)))
+            }
+            first += span?.count ?? 1
+        }
+        return rows
+    }
+
+    /// Tells the list what the user changed. Unless they are adding, what is selected elsewhere,
+    /// in other sections or in rows that aren't built, no longer is.
+    private func changeSelectedRows(of list: WidgetHandle, in parent: WidgetHandle, adding: Bool) {
+        guard let change = selectionHandlers[list] else { return }
+        let rows = rowsOfMultipleSelection(of: list, in: parent)
+        let isShown = rows.map { tepui_list_box_is_row_selected(nativePointers[parent], $0.position) != 0 }
+        if !adding { change(-1) }
+        for (row, isShown) in zip(rows, isShown) where isShown != (adding && row.isSelected) { change(row.index) }
+        // Rows that can't be selected don't stay so.
+        showListSelection(of: parent, as: Set(zip(rows, isShown).filter(\.1).map(\.0.position)))
+    }
+
+    /// Marks the selected rows of a list with a `Set` selection, and of its sections.
+    private func showMultipleSelection(of list: WidgetHandle, in parent: WidgetHandle, as shown: Set<Int32>?) {
+        guard tepui_list_box_unwrap(nativePointers[parent]) != nil else { return }
+        let wasApplying = isApplyingProperties
+        isApplyingProperties = true
+        defer { isApplyingProperties = wasApplying }
+        tepui_list_box_set_selection_mode(nativePointers[parent], listSelectionMode(list))
+        let selected = shown ?? Set(rowsOfMultipleSelection(of: list, in: parent).filter(\.isSelected).map(\.position))
+        for position in 0..<Int32(childMap[parent]?.count ?? 0) {
+            tepui_list_box_set_row_selected(nativePointers[parent], position, selected.contains(position) ? 1 : 0)
+        }
+        guard parent == list, shown == nil else { return }
+        for child in childMap[list] ?? [] where liveWidgets[child]?.kind == .section {
+            showMultipleSelection(of: list, in: child, as: nil)
+        }
+    }
+
     private func makeSectionRows(_ section: WidgetHandle, _ widget: UnsafeMutablePointer<GtkWidget>) -> UnsafeMutablePointer<GtkWidget>? {
         let rows = tepui_section_make_rows(widget)
         guard let context = callbackContexts[section] else { return rows }
@@ -3679,8 +3759,12 @@ public final class GTK4AdwaitaBackend: TepBackend {
         return rows
     }
 
-    /// Marks the selected row of a list with single selection: rows that scroll back into view are new.
-    private func showListSelection(of list: WidgetHandle) {
+    /// Marks the selected rows of a list or a section: rows that scroll back into view are new.
+    private func showListSelection(of list: WidgetHandle, as shown: Set<Int32>? = nil) {
+        if let outer = listAround(list), liveWidgets[outer]?.properties.selectedIndices != nil {
+            showMultipleSelection(of: outer, in: list, as: shown)
+            return
+        }
         let children = childMap[list] ?? []
         let hasSections = children.contains { liveWidgets[$0]?.kind == .section }
         if liveWidgets[list]?.kind == .section || (hasSections && selectionHandlers[list] != nil) {
@@ -6294,7 +6378,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                     tepui_widget_set_align(listPtr, -1, 1)
                 }
             }
-            tepui_list_box_set_selection_mode(ptr, selectionHandlers[handle] != nil ? 1 : 0)
+            tepui_list_box_set_selection_mode(ptr, listSelectionMode(handle))
         case .vStack, .hStack:
             if let spacing = props.spacing {
                 tepui_box_set_spacing(ptr, Int32(spacing))
