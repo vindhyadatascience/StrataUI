@@ -4511,6 +4511,107 @@ static inline void tepui_attach_drag_gesture(GtkWidget *w, tepui_drag_fn fn, voi
     g_object_set_data(G_OBJECT(w), "tepui-drag-ctrl", gesture);
 }
 
+static inline void tepui_detach_secondary_drag_gesture(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-secondary-drag-ctrl");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "tepui-secondary-drag-ctrl", NULL);
+    }
+}
+
+static inline void tepui_attach_secondary_drag_gesture(GtkWidget *w, tepui_drag_fn fn, void *ctx) {
+    if (!w) return;
+    if (!fn) {
+        tepui_detach_secondary_drag_gesture(w);
+        return;
+    }
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-secondary-drag-ctrl");
+    if (existing) {
+        tepui_drag_closure *ec = (tepui_drag_closure *)g_object_get_data(G_OBJECT(existing), "tepui-drag-closure");
+        if (ec) {
+            ec->fn = fn;
+            ec->ctx = ctx;
+            return;
+        }
+        tepui_detach_secondary_drag_gesture(w);
+    }
+    GtkGesture *gesture = gtk_gesture_drag_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(gesture), GDK_BUTTON_SECONDARY);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(gesture), GTK_PHASE_CAPTURE);
+    tepui_drag_closure *c = (tepui_drag_closure *)malloc(sizeof(tepui_drag_closure));
+    if (!c) {
+        g_object_unref(gesture);
+        return;
+    }
+    c->fn = fn;
+    c->ctx = ctx;
+    c->startX = 0.0;
+    c->startY = 0.0;
+    g_object_set_data_full(G_OBJECT(gesture), "tepui-drag-closure", c, free);
+    g_signal_connect(G_OBJECT(gesture), "drag-begin", G_CALLBACK(tepui_on_drag_begin), c);
+    g_signal_connect(G_OBJECT(gesture), "drag-update", G_CALLBACK(tepui_on_drag_update), c);
+    g_signal_connect(G_OBJECT(gesture), "drag-end", G_CALLBACK(tepui_on_drag_end), c);
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
+    g_object_set_data(G_OBJECT(w), "tepui-secondary-drag-ctrl", gesture);
+}
+
+typedef void (*tepui_scroll_wheel_fn)(void *ctx, double dx, double dy);
+
+typedef struct {
+    tepui_scroll_wheel_fn fn;
+    void *ctx;
+} tepui_scroll_wheel_closure;
+
+static inline gboolean tepui_on_scroll_wheel(GtkEventControllerScroll *ctrl, double dx, double dy, gpointer user_data) {
+    (void)ctrl;
+    tepui_scroll_wheel_closure *c = (tepui_scroll_wheel_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx, dx, dy);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static inline void tepui_detach_scroll_wheel_controller(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-scroll-wheel-ctrl");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "tepui-scroll-wheel-ctrl", NULL);
+    }
+}
+
+static inline void tepui_attach_scroll_wheel_controller(GtkWidget *w, tepui_scroll_wheel_fn fn, void *ctx) {
+    if (!w) return;
+    if (!fn) {
+        tepui_detach_scroll_wheel_controller(w);
+        return;
+    }
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-scroll-wheel-ctrl");
+    if (existing) {
+        tepui_scroll_wheel_closure *ec = (tepui_scroll_wheel_closure *)g_object_get_data(G_OBJECT(existing), "tepui-scroll-wheel-closure");
+        if (ec) {
+            ec->fn = fn;
+            ec->ctx = ctx;
+            return;
+        }
+        tepui_detach_scroll_wheel_controller(w);
+    }
+    GtkEventController *ctrl = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
+    tepui_scroll_wheel_closure *c = (tepui_scroll_wheel_closure *)malloc(sizeof(tepui_scroll_wheel_closure));
+    if (!c) {
+        g_object_unref(ctrl);
+        return;
+    }
+    c->fn = fn;
+    c->ctx = ctx;
+    g_object_set_data_full(G_OBJECT(ctrl), "tepui-scroll-wheel-closure", c, free);
+    g_signal_connect(G_OBJECT(ctrl), "scroll", G_CALLBACK(tepui_on_scroll_wheel), c);
+    gtk_widget_add_controller(w, ctrl);
+    g_object_set_data(G_OBJECT(w), "tepui-scroll-wheel-ctrl", ctrl);
+}
+
 typedef void (*tepui_zoom_fn)(void *ctx, int phase, double scale);
 
 typedef struct {
@@ -4905,16 +5006,100 @@ static inline void tepui_cairo_fill_radial_grad(
     cairo_pattern_destroy(pat);
 }
 
-static inline void tepui_cairo_draw_png_file(cairo_t *cr, const char *path, double x, double y) {
-    if (!cr || !path || path[0] == '\0') return;
-    cairo_surface_t *img = cairo_image_surface_create_from_png(path);
-    if (cairo_surface_status(img) == CAIRO_STATUS_SUCCESS) {
-        cairo_save(cr);
-        cairo_set_source_surface(cr, img, x, y);
-        cairo_paint(cr);
-        cairo_restore(cr);
+static inline cairo_surface_t *tepui_cairo_surface_from_pixbuf(GdkPixbuf *pixbuf) {
+    if (!pixbuf) return NULL;
+    int width = gdk_pixbuf_get_width(pixbuf);
+    int height = gdk_pixbuf_get_height(pixbuf);
+    int n_channels = gdk_pixbuf_get_n_channels(pixbuf);
+    int src_stride = gdk_pixbuf_get_rowstride(pixbuf);
+    const guchar *src = gdk_pixbuf_read_pixels(pixbuf);
+    if (!src || width <= 0 || height <= 0 || (n_channels != 3 && n_channels != 4)) return NULL;
+
+    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+    if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+        cairo_surface_destroy(surface);
+        return NULL;
     }
-    cairo_surface_destroy(img);
+    unsigned char *dst = cairo_image_surface_get_data(surface);
+    int dst_stride = cairo_image_surface_get_stride(surface);
+    for (int y = 0; y < height; y++) {
+        const guchar *srow = src + y * src_stride;
+        uint32_t *drow = (uint32_t *)(dst + y * dst_stride);
+        for (int x = 0; x < width; x++) {
+            uint32_t r = srow[x * n_channels + 0];
+            uint32_t g = srow[x * n_channels + 1];
+            uint32_t b = srow[x * n_channels + 2];
+            uint32_t a = (n_channels == 4) ? srow[x * n_channels + 3] : 255u;
+            uint32_t pr = (r * a + 127u) / 255u;
+            uint32_t pg = (g * a + 127u) / 255u;
+            uint32_t pb = (b * a + 127u) / 255u;
+            drow[x] = (a << 24) | (pr << 16) | (pg << 8) | pb;
+        }
+    }
+    cairo_surface_mark_dirty(surface);
+    return surface;
+}
+
+static inline void tepui_cairo_draw_image_file_scaled(
+    cairo_t *cr,
+    const char *path,
+    double x,
+    double y,
+    double width,
+    double height
+) {
+    if (!cr || !path || path[0] == '\0') return;
+    int req_w = (width > 0.5) ? (int)(width + 0.5) : -1;
+    int req_h = (height > 0.5) ? (int)(height + 0.5) : -1;
+    int scale = tepui_display_scale();
+    if (scale < 1) scale = 1;
+    int pix_w = (req_w > 0) ? req_w * scale : -1;
+    int pix_h = (req_h > 0) ? req_h * scale : -1;
+
+    GError *err = NULL;
+    GdkPixbuf *pixbuf = (pix_w > 0 || pix_h > 0)
+        ? gdk_pixbuf_new_from_file_at_scale(path, pix_w, pix_h, TRUE, &err)
+        : gdk_pixbuf_new_from_file(path, &err);
+    if (err) {
+        g_error_free(err);
+        err = NULL;
+    }
+    if (!pixbuf) {
+        cairo_surface_t *img = cairo_image_surface_create_from_png(path);
+        if (cairo_surface_status(img) == CAIRO_STATUS_SUCCESS) {
+            cairo_save(cr);
+            cairo_set_source_surface(cr, img, x, y);
+            cairo_paint(cr);
+            cairo_restore(cr);
+        }
+        cairo_surface_destroy(img);
+        return;
+    }
+    cairo_surface_t *surface = tepui_cairo_surface_from_pixbuf(pixbuf);
+    g_object_unref(pixbuf);
+    if (!surface) return;
+
+    int sw = cairo_image_surface_get_width(surface);
+    int sh = cairo_image_surface_get_height(surface);
+    double target_w = (width > 0.5) ? width : ((double)sw / (double)scale);
+    double target_h = (height > 0.5) ? height : ((double)sh / (double)scale);
+    double sx = (sw > 0) ? (target_w / (double)sw) : 1.0;
+    double sy = (sh > 0) ? (target_h / (double)sh) : 1.0;
+    double s = (sx < sy) ? sx : sy;
+    double draw_x = x + (target_w - (double)sw * s) * 0.5;
+    double draw_y = y + (target_h - (double)sh * s) * 0.5;
+
+    cairo_save(cr);
+    cairo_translate(cr, draw_x, draw_y);
+    cairo_scale(cr, s, s);
+    cairo_set_source_surface(cr, surface, 0.0, 0.0);
+    cairo_paint(cr);
+    cairo_restore(cr);
+    cairo_surface_destroy(surface);
+}
+
+static inline void tepui_cairo_draw_png_file(cairo_t *cr, const char *path, double x, double y) {
+    tepui_cairo_draw_image_file_scaled(cr, path, x, y, 0.0, 0.0);
 }
 
 /// The center of `w` in `ancestor`, and the widget there that a click would go to. For tests.
@@ -6537,13 +6722,16 @@ static inline void tepui_widget_get_fg_rgba(GtkWidget *w, double *r, double *g, 
     if (a) *a = rgba.alpha;
 }
 
-static inline void tepui_cairo_draw_pango_text(
+static inline void tepui_cairo_draw_pango_text_anchored(
     GtkWidget *w,
     cairo_t *cr,
     const char *text,
     double x,
     double y,
-    double font_size
+    double font_size,
+    double anchor_x,
+    double anchor_y,
+    int is_bold
 ) {
     if (!cr || !text || text[0] == '\0') return;
     PangoLayout *layout = pango_cairo_create_layout(cr);
@@ -6565,14 +6753,36 @@ static inline void tepui_cairo_draw_pango_text(
     if (font_size > 0.0) {
         pango_font_description_set_absolute_size(desc, font_size * PANGO_SCALE);
     }
+    if (is_bold) {
+        pango_font_description_set_weight(desc, PANGO_WEIGHT_SEMIBOLD);
+    }
     pango_layout_set_font_description(layout, desc);
     pango_layout_set_text(layout, text, -1);
+    double draw_x = x;
+    double draw_y = y;
+    if (anchor_x != 0.0 || anchor_y != 0.0) {
+        int pw = 0, ph = 0;
+        pango_layout_get_pixel_size(layout, &pw, &ph);
+        draw_x -= anchor_x * (double)pw;
+        draw_y -= anchor_y * (double)ph;
+    }
     cairo_save(cr);
-    cairo_move_to(cr, x, y);
+    cairo_move_to(cr, draw_x, draw_y);
     pango_cairo_show_layout(cr, layout);
     cairo_restore(cr);
     pango_font_description_free(desc);
     g_object_unref(layout);
+}
+
+static inline void tepui_cairo_draw_pango_text(
+    GtkWidget *w,
+    cairo_t *cr,
+    const char *text,
+    double x,
+    double y,
+    double font_size
+) {
+    tepui_cairo_draw_pango_text_anchored(w, cr, text, x, y, font_size, 0.0, 0.0, 0);
 }
 
 /// The numbers of the ends and corners are cairo's own.

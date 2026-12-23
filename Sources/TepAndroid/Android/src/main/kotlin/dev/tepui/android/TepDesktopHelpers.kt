@@ -377,7 +377,8 @@ fun buildAndroidKeyboardShortcutGroups(store: TepStore): List<KeyboardShortcutGr
 }
 
 /**
- * Detects secondary-button (right-click) pointer presses and reports the local press [Offset].
+ * Detects secondary-button (right-click) pointer clicks without stealing secondary-button drags
+ * or stylus/eraser barrel-button drags. Opens only when released within touch slop and unconsumed.
  */
 /**
  * Holding a finger down opens a menu, whatever is under it. Taps still reach what is inside; only
@@ -416,13 +417,29 @@ internal fun Modifier.pointerSecondaryClick(
     this
 } else {
     pointerInput(enabled) {
+        val slop = viewConfiguration.touchSlop
         awaitEachGesture {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                val change = event.changes.firstOrNull()
-                if (change != null) {
-                    onSecondaryClick(change.position)
-                    change.consume()
+            val downEvent = awaitPointerEvent(PointerEventPass.Initial)
+            if (downEvent.type != PointerEventType.Press || !downEvent.buttons.isSecondaryPressed) return@awaitEachGesture
+            val downChange = downEvent.changes.firstOrNull() ?: return@awaitEachGesture
+            if (downChange.type == PointerType.Stylus || downChange.type == PointerType.Eraser) return@awaitEachGesture
+            val startPos = downChange.position
+            var dragged = false
+            while (true) {
+                val next = awaitPointerEvent(PointerEventPass.Main)
+                val change = next.changes.firstOrNull { it.id == downChange.id } ?: break
+                if (change.isConsumed) {
+                    dragged = true
+                }
+                if ((change.position - startPos).getDistance() > slop) {
+                    dragged = true
+                }
+                if (!change.pressed) {
+                    if (!dragged && !change.isConsumed) {
+                        change.consume()
+                        onSecondaryClick(startPos)
+                    }
+                    break
                 }
             }
         }

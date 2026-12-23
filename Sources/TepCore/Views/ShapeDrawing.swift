@@ -58,7 +58,7 @@ struct _ShapeDrawing {
 extension CanvasDrawCommand {
     var usesTint: Bool {
         switch self {
-        case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _): color.isTint
+        case .fill(_, let color), .stroke(_, let color, _, _, _), .drawText(_, _, let color, _, _, _): color.isTint
         default: false
         }
     }
@@ -69,7 +69,8 @@ extension CanvasDrawCommand {
         case .fill(let path, let color): .fill(path: path, color: color.tinted(tint))
         case .stroke(let path, let color, let lineWidth, let dash, let ends):
             .stroke(path: path, color: color.tinted(tint), lineWidth: lineWidth, dash: dash, ends: ends)
-        case .drawText(let text, let at, let color, let fontSize): .drawText(text: text, at: at, color: color.tinted(tint), fontSize: fontSize)
+        case .drawText(let text, let at, let color, let fontSize, let anchor, let isBold):
+            .drawText(text: text, at: at, color: color.tinted(tint), fontSize: fontSize, anchor: anchor, isBold: isBold)
         default: self
         }
     }

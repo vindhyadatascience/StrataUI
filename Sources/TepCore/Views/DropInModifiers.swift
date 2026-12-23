@@ -311,6 +311,19 @@ public extension View {
         return ModifierView(content: self) { $0.lineLimit = number }
     }
 
+    func lineLimit(_ limit: ClosedRange<Int>) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.lineLimit = limit.upperBound }
+    }
+
+    func lineLimit(_ limit: PartialRangeFrom<Int>) -> ModifierView<Self> {
+        _ = limit
+        return ModifierView(content: self) { $0.lineLimit = nil }
+    }
+
+    func lineLimit(_ limit: PartialRangeThrough<Int>) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.lineLimit = limit.upperBound }
+    }
+
     func multilineTextAlignment(_ alignment: TextAlignment) -> ModifierView<Self> {
         ModifierView(content: self) { $0.textAlignment = alignment }
     }
@@ -366,5 +379,9 @@ public extension View {
     @_disfavoredOverload
     func badge(_ label: String?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.badgeText = label }
+    }
+
+    func badge(_ label: Text?) -> ModifierView<Self> {
+        ModifierView(content: self) { $0.badgeText = label?.content }
     }
 }

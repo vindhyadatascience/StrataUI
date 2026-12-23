@@ -1547,6 +1547,40 @@ public struct GeometryReader<Content: View>: _BuiltinView {
     }
 }
 
+/// Device hinge posture for foldable displays (flat, vertical book fold, horizontal tabletop fold).
+public enum TepFoldPosture: String, Equatable, Hashable, Sendable {
+    case flat
+    case book
+    case tabletop
+}
+
+/// Active display folding feature geometry in logical points/dp relative to the window content area.
+public struct TepFoldingFeature: Equatable, Hashable, Sendable {
+    public var posture: TepFoldPosture
+    public var hingeStart: Double
+    public var hingeEnd: Double
+
+    public static let flat = TepFoldingFeature(posture: .flat, hingeStart: 0, hingeEnd: 0)
+
+    nonisolated public init(posture: TepFoldPosture, hingeStart: Double, hingeEnd: Double) {
+        self.posture = posture
+        self.hingeStart = hingeStart.isFinite ? max(0, hingeStart) : 0
+        self.hingeEnd = hingeEnd.isFinite ? max(self.hingeStart, hingeEnd) : self.hingeStart
+    }
+}
+
+private struct FoldingFeatureKey: EnvironmentKey {
+    static let defaultValue: TepFoldingFeature = .flat
+}
+
+public extension EnvironmentValues {
+    /// Current foldable hinge posture and crease bounds (defaults to `.flat` on non-foldable hosts).
+    var foldingFeature: TepFoldingFeature {
+        get { self[FoldingFeatureKey.self] }
+        set { self[FoldingFeatureKey.self] = newValue }
+    }
+}
+
 /// A button or menu that is only its label.
 private func _drawsNoEdges(_ props: WidgetProperties) -> Bool {
     ["plain", "borderless", "link"].contains(props.buttonStyleName ?? "")

@@ -192,7 +192,7 @@ struct DropInEcosystemShimsTests {
             return false
         })
         #expect(ctx.commands.contains {
-            if case .drawText(let t, _, _, _) = $0 { return t == "A1" }
+            if case .drawText(let t, _, _, _, _, _) = $0 { return t == "A1" }
             return false
         })
 

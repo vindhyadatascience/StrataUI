@@ -139,6 +139,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let tabViewStyle: String?
     public let gestureKind: String?
     public let nativeViewType: String?
+    public let nativeViewProps: String?
     public let nativeViewData: [String: String]?
     public let spacing: Double?
     public let minLength: Double?
@@ -375,6 +376,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.tabViewStyle = p.tabViewStyleName
         self.gestureKind = p.gestureKind
         self.nativeViewType = p.nativeViewType
+        self.nativeViewProps = p.nativeViewProps
         self.nativeViewData = p.nativeViewData
         self.spacing = p.spacing
         self.minLength = p.minLength.flatMap { $0.isFinite ? $0 : nil }
@@ -606,8 +608,12 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     /// For `scrollIntoView`; absent to scroll as little as it takes.
     public var anchorX: Double?
     public var anchorY: Double?
-    /// For `openURL`, `copyText`, `shareText` and `sceneState`.
+    /// For `openURL`, `copyText`, `shareText`, `sceneState`, and `openWindow` (scene ID).
     public var text: String?
+    /// Optional extra payload for `openWindow`.
+    public var payload: String?
+    /// For `setFullscreen`.
+    public var boolValue: Bool?
     /// For `requestFiles`.
     public var files: WireFileRequest?
 
@@ -667,6 +673,19 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.widget = nil
             self.children = nil
             self.files = request
+        case .openWindow(let sceneID, let payload):
+            self.op = "openWindow"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.text = sceneID
+            self.payload = payload
+        case .setFullscreen(let enabled):
+            self.op = "setFullscreen"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
+            self.boolValue = enabled
         }
     }
 }
@@ -699,18 +718,24 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         case keyPress
         case drag
         case magnification
+        case scrollWheel
         case sizeChanged
         case positionChanged
         case accessibilityAction
         /// The answer to the `requestFiles` whose id is in `handle`: `files`, an error in
         /// `textValue`, or neither when the person cancelled.
         case filesChosen
+        /// Custom event emitted by an embedded `TepNativeViewRepresentable` host (`textValue` = name, `payload` = optional data).
+        case nativeEvent
+        /// Foldable display hinge update (`textValue` = posture, `startX` = hingeStartDp, `x` = hingeEndDp).
+        case foldingFeature
     }
 
     public let type: EventType
     public let handle: UInt64
     public let boolValue: Bool?
     public let textValue: String?
+    public let payload: String?
     public let doubleValue: Double?
     public let heightValue: Double?
     public let intValue: Int?
@@ -720,6 +745,10 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
     public let x: Double?
     public let y: Double?
     public let scale: Double?
+    public let button: String?
+    public let pointerKind: String?
+    public let deltaX: Double?
+    public let deltaY: Double?
     public var files: [WireChosenFile]?
 
     public init(
@@ -727,6 +756,7 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         handle: UInt64,
         boolValue: Bool? = nil,
         textValue: String? = nil,
+        payload: String? = nil,
         doubleValue: Double? = nil,
         heightValue: Double? = nil,
         intValue: Int? = nil,
@@ -735,12 +765,17 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         startY: Double? = nil,
         x: Double? = nil,
         y: Double? = nil,
-        scale: Double? = nil
+        scale: Double? = nil,
+        button: String? = nil,
+        pointerKind: String? = nil,
+        deltaX: Double? = nil,
+        deltaY: Double? = nil
     ) {
         self.type = type
         self.handle = handle
         self.boolValue = boolValue
         self.textValue = textValue
+        self.payload = payload
         self.doubleValue = doubleValue
         self.heightValue = heightValue
         self.intValue = intValue
@@ -750,6 +785,10 @@ public struct WireInboundEvent: Codable, Equatable, Sendable {
         self.x = x
         self.y = y
         self.scale = scale
+        self.button = button
+        self.pointerKind = pointerKind
+        self.deltaX = deltaX
+        self.deltaY = deltaY
     }
 }
 
@@ -829,6 +868,8 @@ public extension ComposeBackend {
             }
         case .drag:
             let phase: GestureEvent.Phase = event.textValue.flatMap(GestureEvent.Phase.init(rawValue:)) ?? .changed
+            let button = event.button.flatMap(GestureEvent.PointerButton.init(rawValue:)) ?? .primary
+            let pointerKind = event.pointerKind.flatMap(GestureEvent.PointerInputKind.init(rawValue:)) ?? .touch
             dispatchGestureEvent(
                 handle: handle,
                 event: GestureEvent(
@@ -837,7 +878,22 @@ public extension ComposeBackend {
                     startX: event.startX ?? 0,
                     startY: event.startY ?? 0,
                     x: event.x ?? 0,
-                    y: event.y ?? 0
+                    y: event.y ?? 0,
+                    button: button,
+                    pointerKind: pointerKind
+                )
+            )
+        case .scrollWheel:
+            dispatchGestureEvent(
+                handle: handle,
+                event: GestureEvent(
+                    kind: .scrollWheel,
+                    phase: .changed,
+                    x: event.x ?? 0,
+                    y: event.y ?? 0,
+                    pointerKind: .mouse,
+                    deltaX: event.deltaX ?? 0,
+                    deltaY: event.deltaY ?? 0
                 )
             )
         case .magnification:
@@ -860,6 +916,19 @@ public extension ComposeBackend {
             if let width = event.doubleValue, let height = event.heightValue {
                 dispatchGeometryChange(handle: handle, size: CGSize(width: width, height: height))
             }
+        case .nativeEvent:
+            if let name = event.textValue {
+                dispatchNativeEvent(handle: handle, name: name, payload: event.payload)
+            }
+        case .foldingFeature:
+            let posture = event.textValue.flatMap(TepFoldPosture.init(rawValue:)) ?? .flat
+            dispatchFoldingFeature(
+                TepFoldingFeature(
+                    posture: posture,
+                    hingeStart: event.startX ?? 0,
+                    hingeEnd: event.x ?? 0
+                )
+            )
         }
     }
 }

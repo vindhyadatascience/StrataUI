@@ -518,7 +518,9 @@ private func _makeGestureValue<V>(for type: V.Type, from event: GestureEvent) ->
     if type == DragGesture.Value.self, event.kind == .drag {
         let v = DragGesture.Value(
             location: CGPoint(x: CGFloat(event.x), y: CGFloat(event.y)),
-            startLocation: CGPoint(x: CGFloat(event.startX), y: CGFloat(event.startY))
+            startLocation: CGPoint(x: CGFloat(event.startX), y: CGFloat(event.startY)),
+            button: event.button,
+            pointerKind: event.pointerKind
         )
         return v as? V
     }
@@ -687,6 +689,13 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     nonisolated(unsafe) let gesture: G
+    let isEnabled: Bool
+
+    nonisolated init(content: Content, gesture: G, isEnabled: Bool = true) {
+        self.content = content
+        self.gesture = gesture
+        self.isEnabled = isEnabled
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -703,7 +712,7 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
         modifiers.applying(to: &props, environment: environment)
         let source = node.positionSource(for: box?.dispatchable._spaces ?? [], environment: environment, props: &props)
 
-        let disabled = props.isDisabled ?? false
+        let disabled = (props.isDisabled ?? false) || !isEnabled
         let tapHandler: (@MainActor () -> Void)? = (!disabled && wireKind == "tap") ? { @MainActor [weak reconciler] in
             let at = reconciler?.backend.eventLocation ?? .zero
             box?.dispatchable._dispatchGestureEvent(
@@ -753,5 +762,133 @@ public struct GestureModifierView<Content: View, G: Gesture>: _BuiltinView {
             parent: node
         )
         reconciler.attachChildren([childNode], to: node)
+    }
+}
+
+/// Reconcilable wrapper for `.onSecondaryDrag(...)` (right-click drag / stylus barrel drag).
+public struct SecondaryDragModifierView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let minimumDistance: CGFloat
+    let onChanged: @MainActor (DragGesture.Value) -> Void
+    let onEnded: @MainActor (DragGesture.Value) -> Void
+    let onCancelled: (@MainActor () -> Void)?
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.gestureKind = "secondaryDrag"
+        props.doubleValue = Double(minimumDistance)
+        modifiers.applying(to: &props, environment: environment)
+
+        let disabled = props.isDisabled ?? false
+        let onChanged = self.onChanged
+        let onEnded = self.onEnded
+        let onCancelled = self.onCancelled
+        let handler: (@MainActor (GestureEvent) -> Void)? = disabled ? nil : { @MainActor event in
+            guard event.kind == .drag else { return }
+            let value = DragGesture.Value(
+                location: CGPoint(x: CGFloat(event.x), y: CGFloat(event.y)),
+                startLocation: CGPoint(x: CGFloat(event.startX), y: CGFloat(event.startY)),
+                button: event.button,
+                pointerKind: event.pointerKind
+            )
+            switch event.phase {
+            case .changed: onChanged(value)
+            case .ended: onEnded(value)
+            case .cancelled: onCancelled?()
+            }
+        }
+
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .group, properties: props),
+            gestureEvent: handler
+        )
+
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        reconciler.attachChildren([childNode], to: node)
+    }
+}
+
+/// Reconcilable wrapper for `.onScrollWheel(...)` (mouse wheel / trackpad scroll on interactive surfaces).
+public struct ScrollWheelModifierView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    let content: Content
+    let action: @MainActor (CGSize) -> Void
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var props = WidgetProperties()
+        props.gestureKind = "scrollWheel"
+        modifiers.applying(to: &props, environment: environment)
+
+        let disabled = props.isDisabled ?? false
+        let action = self.action
+        let handler: (@MainActor (GestureEvent) -> Void)? = disabled ? nil : { @MainActor event in
+            guard event.kind == .scrollWheel else { return }
+            action(CGSize(width: CGFloat(event.deltaX), height: CGFloat(event.deltaY)))
+        }
+
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .group, properties: props),
+            gestureEvent: handler
+        )
+
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content,
+            existing: node.childrenByIdentity[childID],
+            identity: childID,
+            environment: environment,
+            modifiers: ModifierContext(),
+            parent: node
+        )
+        reconciler.attachChildren([childNode], to: node)
+    }
+}
+
+public extension View {
+    /// Observes secondary-button drags (right-click drag or stylus barrel drag) without
+    /// breaking secondary-button click context menus.
+    func onSecondaryDrag(
+        minimumDistance: CGFloat = 4,
+        onChanged: @escaping @MainActor (DragGesture.Value) -> Void = { _ in },
+        onEnded: @escaping @MainActor (DragGesture.Value) -> Void,
+        onCancelled: (@MainActor () -> Void)? = nil
+    ) -> SecondaryDragModifierView<Self> {
+        SecondaryDragModifierView(
+            content: self,
+            minimumDistance: minimumDistance,
+            onChanged: onChanged,
+            onEnded: onEnded,
+            onCancelled: onCancelled
+        )
+    }
+
+    /// Observes unmodified mouse-wheel or trackpad scroll deltas on an interactive surface.
+    func onScrollWheel(_ action: @escaping @MainActor (CGSize) -> Void) -> ScrollWheelModifierView<Self> {
+        ScrollWheelModifierView(content: self, action: action)
     }
 }

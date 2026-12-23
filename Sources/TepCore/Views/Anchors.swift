@@ -12,6 +12,10 @@ public struct Anchor<Value> {
     public struct Source: Sendable {
         let place: @Sendable (CGRect) -> Value
     }
+
+    nonisolated public static func _make(frame: CGRect, source: Source) -> Anchor<Value> {
+        Anchor(frame: frame, source: source)
+    }
 }
 
 extension Anchor: Equatable where Value: Equatable {

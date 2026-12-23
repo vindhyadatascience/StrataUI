@@ -332,6 +332,32 @@ public struct SectorMark: ChartContent, Sendable {
 
 // MARK: - ChartContent Modifiers
 
+public enum AnnotationOverflowResolutionScope: String, Equatable, Hashable, Sendable {
+    case automatic
+    case chart
+    case plot
+}
+
+public enum AnnotationOverflowResolutionStrategy: Equatable, Hashable, Sendable {
+    case automatic
+    case disabled
+    case fit(to: AnnotationOverflowResolutionScope)
+    case padScale
+}
+
+public struct AnnotationOverflowResolution: Equatable, Hashable, Sendable {
+    public var x: AnnotationOverflowResolutionStrategy
+    public var y: AnnotationOverflowResolutionStrategy
+
+    nonisolated public init(
+        x: AnnotationOverflowResolutionStrategy = .automatic,
+        y: AnnotationOverflowResolutionStrategy = .automatic
+    ) {
+        self.x = x
+        self.y = y
+    }
+}
+
 public extension ChartContent {
     nonisolated func foregroundStyle(_ color: Color) -> AnyChartContent {
         AnyChartContent(_tepChartEntries.map { entry in
@@ -420,9 +446,10 @@ public extension ChartContent {
         position: AnnotationPosition = .automatic,
         alignment: Alignment = .center,
         spacing: CGFloat? = nil,
+        overflowResolution: AnnotationOverflowResolution = .init(),
         @ViewBuilder content: () -> V
     ) -> AnyChartContent {
-        _ = (position, alignment, spacing, content)
+        _ = (position, alignment, spacing, overflowResolution, content)
         return AnyChartContent(_tepChartEntries)
     }
 }
@@ -431,29 +458,213 @@ public extension ChartContent {
 
 public protocol ChartAxisContent {}
 
-public struct AxisGridLine: ChartAxisContent, Sendable {
+public struct AnyChartAxisContent: ChartAxisContent, Sendable {
     nonisolated public init() {}
 }
 
+public struct AxisMarkValues: Equatable, Sendable {
+    public var desiredCount: Int?
+    public var explicitValues: [Double]?
+
+    nonisolated public init(desiredCount: Int? = nil, explicitValues: [Double]? = nil) {
+        self.desiredCount = desiredCount
+        self.explicitValues = explicitValues
+    }
+
+    nonisolated public static var automatic: AxisMarkValues {
+        AxisMarkValues()
+    }
+
+    nonisolated public static func automatic(
+        desiredCount: Int? = nil,
+        roundLowerBound: Bool = true,
+        roundUpperBound: Bool = true
+    ) -> AxisMarkValues {
+        _ = (roundLowerBound, roundUpperBound)
+        return AxisMarkValues(desiredCount: desiredCount)
+    }
+
+    nonisolated public static func stride(by count: Double) -> AxisMarkValues {
+        _ = count
+        return AxisMarkValues()
+    }
+
+    nonisolated public static func stride(
+        by component: Calendar.Component,
+        count: Int = 1
+    ) -> AxisMarkValues {
+        _ = (component, count)
+        return AxisMarkValues()
+    }
+}
+
+public struct AxisValue: Sendable {
+    public let index: Int
+    public let count: Int
+    private let numericValue: Double?
+    private let dateValue: Date?
+    private let stringValue: String?
+
+    nonisolated public init(
+        index: Int = 0,
+        count: Int = 1,
+        numericValue: Double? = nil,
+        dateValue: Date? = nil,
+        stringValue: String? = nil
+    ) {
+        self.index = index
+        self.count = count
+        self.numericValue = numericValue
+        self.dateValue = dateValue
+        self.stringValue = stringValue
+    }
+
+    nonisolated public func `as`<T>(_ type: T.Type) -> T? {
+        if type == Double.self, let numericValue { return numericValue as? T }
+        if type == Int.self, let numericValue { return Int(numericValue.rounded()) as? T }
+        if type == CGFloat.self, let numericValue { return CGFloat(numericValue) as? T }
+        if type == Date.self, let dateValue { return dateValue as? T }
+        if type == String.self, let stringValue { return stringValue as? T }
+        return nil
+    }
+}
+
+public enum AxisValueLabelCollisionResolution: String, Equatable, Hashable, Sendable {
+    case automatic
+    case greedy
+    case disabled
+}
+
+public enum AxisValueLabelOrientation: String, Equatable, Hashable, Sendable {
+    case automatic
+    case horizontal
+    case vertical
+    case verticalReversed
+}
+
+public struct AxisGridLine: ChartAxisContent, Sendable {
+    nonisolated public init(
+        centered: Bool? = nil,
+        stroke: StrokeStyle? = nil
+    ) {
+        _ = (centered, stroke)
+    }
+}
+
 public struct AxisTick: ChartAxisContent, Sendable {
-    nonisolated public init() {}
+    nonisolated public init(
+        centered: Bool? = nil,
+        length: CGFloat? = nil,
+        stroke: StrokeStyle? = nil
+    ) {
+        _ = (centered, length, stroke)
+    }
 }
 
 public struct AxisValueLabel: ChartAxisContent, Sendable {
     nonisolated public init() {}
     nonisolated public init(_ text: String) { _ = text }
+    nonisolated public init<V: View>(
+        centered: Bool? = nil,
+        anchor: UnitPoint? = nil,
+        multiLabelAlignment: Alignment? = nil,
+        collisionResolution: AxisValueLabelCollisionResolution = .automatic,
+        offsetsMarks: Bool? = nil,
+        horizontalSpacing: CGFloat? = nil,
+        verticalSpacing: CGFloat? = nil,
+        orientation: AxisValueLabelOrientation = .automatic,
+        @ViewBuilder content: () -> V
+    ) {
+        _ = (centered, anchor, multiLabelAlignment, collisionResolution, offsetsMarks, horizontalSpacing, verticalSpacing, orientation, content)
+    }
+    nonisolated public init<F: FormatStyle>(
+        format: F,
+        centered: Bool? = nil,
+        anchor: UnitPoint? = nil,
+        multiLabelAlignment: Alignment? = nil,
+        collisionResolution: AxisValueLabelCollisionResolution = .automatic,
+        offsetsMarks: Bool? = nil,
+        horizontalSpacing: CGFloat? = nil,
+        verticalSpacing: CGFloat? = nil,
+        orientation: AxisValueLabelOrientation = .automatic
+    ) where F.FormatOutput == String {
+        _ = (format, centered, anchor, multiLabelAlignment, collisionResolution, offsetsMarks, horizontalSpacing, verticalSpacing, orientation)
+    }
+
+    nonisolated public func font(_ font: Font?) -> AxisValueLabel {
+        _ = font
+        return self
+    }
+
+    nonisolated public func foregroundStyle(_ color: Color) -> AxisValueLabel {
+        _ = color
+        return self
+    }
 }
 
 public struct AxisMarks: ChartAxisContent, Sendable {
     nonisolated public init() {}
     nonisolated public init(position: AnnotationPosition = .automatic) { _ = position }
     nonisolated public init(values: [Double]) { _ = values }
+    nonisolated public init<A: ChartAxisContent>(
+        position: AnnotationPosition = .automatic,
+        values: AxisMarkValues = .automatic,
+        @ChartAxisContentBuilder content: (AxisValue) -> A
+    ) {
+        _ = (position, values, content)
+    }
+    nonisolated public init<A: ChartAxisContent>(
+        position: AnnotationPosition = .automatic,
+        values: [Double],
+        @ChartAxisContentBuilder content: (AxisValue) -> A
+    ) {
+        _ = (position, values, content)
+    }
 }
 
 public struct ChartProxy: Sendable {
     public let plotSize: CGSize
-    nonisolated public init(plotSize: CGSize = CGSize(width: 300, height: 200)) {
+    public let plotFrame: Anchor<CGRect>?
+    private let xDomain: ClosedRange<Double>?
+    private let yDomain: ClosedRange<Double>?
+
+    nonisolated public init(
+        plotSize: CGSize = CGSize(width: 300, height: 200),
+        xDomain: ClosedRange<Double>? = nil,
+        yDomain: ClosedRange<Double>? = nil
+    ) {
         self.plotSize = plotSize
+        self.plotFrame = Anchor<CGRect>._make(
+            frame: CGRect(origin: .zero, size: plotSize),
+            source: .bounds
+        )
+        self.xDomain = xDomain
+        self.yDomain = yDomain
+    }
+
+    nonisolated public func value<T: Plottable>(atX x: CGFloat, as type: T.Type = T.self) -> T? {
+        guard plotSize.width > 0 else { return nil }
+        let ratio = max(0.0, min(1.0, Double(x / plotSize.width)))
+        let domain = xDomain ?? (0.0...1.0)
+        let raw = domain.lowerBound + ratio * (domain.upperBound - domain.lowerBound)
+        return Self.convertNumeric(raw, to: type)
+    }
+
+    nonisolated public func value<T: Plottable>(atY y: CGFloat, as type: T.Type = T.self) -> T? {
+        guard plotSize.height > 0 else { return nil }
+        let ratio = max(0.0, min(1.0, 1.0 - Double(y / plotSize.height)))
+        let domain = yDomain ?? (0.0...1.0)
+        let raw = domain.lowerBound + ratio * (domain.upperBound - domain.lowerBound)
+        return Self.convertNumeric(raw, to: type)
+    }
+
+    nonisolated private static func convertNumeric<T>(_ raw: Double, to type: T.Type) -> T? {
+        if type == Double.self { return raw as? T }
+        if type == Int.self { return Int(raw.rounded()) as? T }
+        if type == CGFloat.self { return CGFloat(raw) as? T }
+        if type == Float.self { return Float(raw) as? T }
+        if type == Date.self { return Date(timeIntervalSince1970: raw) as? T }
+        return nil
     }
 }
 
@@ -521,6 +732,17 @@ public struct Chart<Content: ChartContent>: View {
         return copy
     }
 
+    public func chartLegend(
+        position: AnnotationPosition,
+        alignment: Alignment = .leading,
+        spacing: CGFloat? = nil
+    ) -> Chart<Content> {
+        _ = (position, alignment, spacing)
+        var copy = self
+        copy.configuration.showLegend = true
+        return copy
+    }
+
     public func chartXScale(domain: ClosedRange<Double>) -> Chart<Content> {
         var copy = self
         copy.configuration.xDomain = domain
@@ -574,14 +796,43 @@ public struct Chart<Content: ChartContent>: View {
 
 @resultBuilder
 public struct ChartAxisContentBuilder {
-    nonisolated public static func buildBlock<A: ChartAxisContent>(_ content: A) -> A { content }
-    nonisolated public static func buildBlock() -> AxisMarks { AxisMarks() }
+    nonisolated public static func buildExpression<A: ChartAxisContent>(_ expression: A) -> AnyChartAxisContent {
+        _ = expression
+        return AnyChartAxisContent()
+    }
+    nonisolated public static func buildBlock() -> AnyChartAxisContent { AnyChartAxisContent() }
+    nonisolated public static func buildPartialBlock(first: AnyChartAxisContent) -> AnyChartAxisContent { first }
+    nonisolated public static func buildPartialBlock(accumulated: AnyChartAxisContent, next: AnyChartAxisContent) -> AnyChartAxisContent {
+        _ = next
+        return accumulated
+    }
+    nonisolated public static func buildOptional(_ component: AnyChartAxisContent?) -> AnyChartAxisContent {
+        component ?? AnyChartAxisContent()
+    }
+    nonisolated public static func buildEither(first component: AnyChartAxisContent) -> AnyChartAxisContent { component }
+    nonisolated public static func buildEither(second component: AnyChartAxisContent) -> AnyChartAxisContent { component }
 }
 
 public extension View {
     func chartXAxis(_ visibility: Visibility) -> Self { _ = visibility; return self }
     func chartYAxis(_ visibility: Visibility) -> Self { _ = visibility; return self }
+    func chartXAxis<A: ChartAxisContent>(@ChartAxisContentBuilder content: () -> A) -> Self {
+        _ = content
+        return self
+    }
+    func chartYAxis<A: ChartAxisContent>(@ChartAxisContentBuilder content: () -> A) -> Self {
+        _ = content
+        return self
+    }
     func chartLegend(_ visibility: Visibility) -> Self { _ = visibility; return self }
+    func chartLegend(
+        position: AnnotationPosition,
+        alignment: Alignment = .leading,
+        spacing: CGFloat? = nil
+    ) -> Self {
+        _ = (position, alignment, spacing)
+        return self
+    }
     func chartXScale(domain: ClosedRange<Double>) -> Self { _ = domain; return self }
     func chartYScale(domain: ClosedRange<Double>) -> Self { _ = domain; return self }
     func chartForegroundStyleScale(_ mapping: KeyValuePairs<String, Color>) -> Self { _ = mapping; return self }

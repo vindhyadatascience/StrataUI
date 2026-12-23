@@ -122,6 +122,7 @@ data class TepWidgetNode(
     val tabViewStyle: String? = null,
     val gestureKind: String? = null,
     val nativeViewType: String? = null,
+    val nativeViewProps: String? = null,
     /** What a registered native view is to show: `nativeViewData` of the Swift view. */
     val nativeViewData: Map<String, String> = emptyMap(),
     val spacingDp: Float = 8f,
@@ -439,6 +440,13 @@ class TepStore {
                 "keyHandled" -> keyWasHandled = true
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text")))
                 "shareText" -> send(TepHostCommand.ShareText(item.getString("text")))
+                "openWindow" -> send(
+                    TepHostCommand.OpenWindow(
+                        sceneId = item.optString("text", ""),
+                        payload = item.optStringOrNull("payload"),
+                    ),
+                )
+                "setFullscreen" -> send(TepHostCommand.SetFullscreen(item.optBoolean("boolValue", false)))
                 "setRoot" -> {
                     rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
                 }
@@ -587,6 +595,7 @@ class TepStore {
             tabViewStyle = obj.optStringOrNull("tabViewStyle"),
             gestureKind = obj.optStringOrNull("gestureKind"),
             nativeViewType = obj.optStringOrNull("nativeViewType"),
+            nativeViewProps = obj.optStringOrNull("nativeViewProps"),
             nativeViewData = obj.optJSONObject("nativeViewData")?.let { data -> data.keys().asSequence().associateWith { data.getString(it) } }.orEmpty(),
             spacingDp = obj.optDouble("spacing", 8.0).toFloat(),
             minLengthDp = if (obj.has("minLength")) obj.optDouble("minLength").toFloat() else null,

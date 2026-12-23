@@ -3,6 +3,22 @@ import TepCore
 
 #if os(Linux) && canImport(CGTK4Adwaita)
 import CGTK4Adwaita
+
+/// Reference-counted wrapper around a live `GtkWidget` returned from
+/// `TepNativeViewRepresentable.makeNativeView(context:)` so `GTK4AdwaitaBackend`
+/// can mount, keep alive, and detach custom GTK4 widgets cleanly inside any TepUI tree.
+@MainActor
+public final class TepGTKNativeWidget {
+    public nonisolated(unsafe) let widget: UnsafeMutablePointer<GtkWidget>
+
+    public init(_ widget: UnsafeMutablePointer<GtkWidget>) {
+        self.widget = tepui_ref_sink_widget(widget)
+    }
+
+    deinit {
+        tepui_unref_widget(widget)
+    }
+}
 #endif
 
 /// What `makeNativeView` of a `TepNativeViewRepresentable` returns to show a GTK widget of its own.
@@ -1065,6 +1081,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
+    private var nativeEventHandlers: [WidgetHandle: @MainActor (String, String?) -> Void] = [:]
+    private var mountedNativeViews: [WidgetHandle: AnyObject] = [:]
 
     /// Suppresses GTK signal re-entrancy while programmatically mutating widget properties.
     private var isApplyingProperties: Bool = false
@@ -1302,6 +1320,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         geometryHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
+        nativeEventHandlers.removeValue(forKey: handle)
+        mountedNativeViews.removeValue(forKey: handle)
         tableFocusedRow.removeValue(forKey: handle)
 
         #if os(Linux) && canImport(CGTK4Adwaita)
@@ -1387,6 +1407,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_detach_key_controller(ptr)
             tepui_detach_drag_source(ptr)
             tepui_detach_drop_target(ptr)
+            tepui_detach_secondary_drag_gesture(ptr)
+            tepui_detach_scroll_wheel_controller(ptr)
             if let id = clickSignalIDs.removeValue(forKey: handle) {
                 tepui_disconnect_handler(ptr, id)
             }
@@ -2263,20 +2285,6 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
     }
 
-    public func setNativeView(_ view: AnyObject, for handle: WidgetHandle) {
-        #if os(Linux) && canImport(CGTK4Adwaita)
-        guard isLiveDisplayActive, let host = nativePointers[handle], let view = view as? any TepGTKWidget else { return }
-        let widget = view.gtkWidget.assumingMemoryBound(to: GtkWidget.self)
-        guard gtk_widget_get_parent(widget) == nil else { return }
-        // It fills its place, which is only as large as asked for.
-        gtk_widget_set_hexpand(widget, 1)
-        gtk_widget_set_vexpand(widget, 1)
-        gtk_widget_set_hexpand(host, expandsHorizontally(handle) ? 1 : 0)
-        gtk_widget_set_vexpand(host, expandsVertically(handle) ? 1 : 0)
-        gtk_box_append(UnsafeMutableRawPointer(host).assumingMemoryBound(to: GtkBox.self), widget)
-        #endif
-    }
-
     public func setTextChanged(_ handler: (@MainActor (String) -> Void)?, for handle: WidgetHandle) {
         textHandlers[handle] = handler
         #if os(Linux) && canImport(CGTK4Adwaita)
@@ -2516,6 +2524,41 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
     }
 
+    public func setNativeView(_ nativeView: AnyObject?, for handle: WidgetHandle) {
+        let previous = mountedNativeViews[handle]
+        if let nativeView {
+            if previous === nativeView { return }
+            mountedNativeViews[handle] = nativeView
+        } else {
+            mountedNativeViews.removeValue(forKey: handle)
+        }
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive, let container = nativePointers[handle] else { return }
+        if let view = nativeView as? any TepGTKWidget {
+            let widget = view.gtkWidget.assumingMemoryBound(to: GtkWidget.self)
+            guard gtk_widget_get_parent(widget) == nil else { return }
+            gtk_widget_set_hexpand(widget, 1)
+            gtk_widget_set_vexpand(widget, 1)
+            gtk_widget_set_hexpand(container, expandsHorizontally(handle) ? 1 : 0)
+            gtk_widget_set_vexpand(container, expandsVertically(handle) ? 1 : 0)
+            gtk_box_append(UnsafeMutableRawPointer(container).assumingMemoryBound(to: GtkBox.self), widget)
+        } else if let wrapper = nativeView as? TepGTKNativeWidget {
+            var child: UnsafeMutablePointer<GtkWidget>? = wrapper.widget
+            tepui_box_clear_and_append(container, &child, 1)
+        } else {
+            tepui_box_clear_and_append(container, nil, 0)
+        }
+        #endif
+    }
+
+    public func setNativeEvent(_ handler: (@MainActor (String, String?) -> Void)?, for handle: WidgetHandle) {
+        nativeEventHandlers[handle] = handler
+    }
+
+    public func dispatchNativeEvent(handle: WidgetHandle, name: String, payload: String? = nil) {
+        nativeEventHandlers[handle]?(name, payload)
+    }
+
     public func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {
         gestureHandlers[handle] = handler
         #if os(Linux) && canImport(CGTK4Adwaita)
@@ -2548,9 +2591,36 @@ public final class GTK4AdwaitaBackend: TepBackend {
                         )
                     }
                 }, rawCtx)
+            } else if kind == "secondaryDrag" {
+                tepui_attach_secondary_drag_gesture(ptr, { raw, phase, startX, startY, offsetX, offsetY in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativeDrag(
+                            box.handle,
+                            phase: phase == 0 ? .changed : .ended,
+                            startX: startX,
+                            startY: startY,
+                            x: startX + offsetX,
+                            y: startY + offsetY,
+                            button: .secondary,
+                            pointerKind: .mouse
+                        )
+                    }
+                }, rawCtx)
+            } else if kind == "scrollWheel" {
+                tepui_attach_scroll_wheel_controller(ptr, { raw, dx, dy in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativeScrollWheel(box.handle, deltaX: dx, deltaY: dy)
+                    }
+                }, rawCtx)
             }
         } else {
             tepui_detach_drag_gesture(ptr)
+            tepui_detach_secondary_drag_gesture(ptr)
+            tepui_detach_scroll_wheel_controller(ptr)
             tepui_detach_zoom_gesture(ptr)
         }
         #endif
@@ -2562,10 +2632,33 @@ public final class GTK4AdwaitaBackend: TepBackend {
         startX: Double,
         startY: Double,
         x: Double,
-        y: Double
+        y: Double,
+        button: GestureEvent.PointerButton = .primary,
+        pointerKind: GestureEvent.PointerInputKind = .mouse
     ) {
         gestureHandlers[handle]?(
-            GestureEvent(kind: .drag, phase: phase, startX: startX, startY: startY, x: x, y: y)
+            GestureEvent(
+                kind: .drag,
+                phase: phase,
+                startX: startX,
+                startY: startY,
+                x: x,
+                y: y,
+                button: button,
+                pointerKind: pointerKind
+            )
+        )
+    }
+
+    public func handleNativeScrollWheel(_ handle: WidgetHandle, deltaX: Double, deltaY: Double) {
+        gestureHandlers[handle]?(
+            GestureEvent(
+                kind: .scrollWheel,
+                phase: .changed,
+                pointerKind: .mouse,
+                deltaX: deltaX,
+                deltaY: deltaY
+            )
         )
     }
 
@@ -7138,10 +7231,20 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 if !dash.isEmpty {
                     tepui_cairo_set_dash(cr, nil, 0, 0)
                 }
-            case .drawText(let text, let pt, let color, let fontSize):
+            case .drawText(let text, let pt, let color, let fontSize, let anchor, let isBold):
                 let (r, g, b, a) = resolvedCanvasRGBA(color, widget: widgetPtr)
                 tepui_cairo_set_rgba(cr, r, g, b, a)
-                tepui_cairo_draw_pango_text(widgetPtr, cr, text, pt.x, pt.y, fontSize)
+                tepui_cairo_draw_pango_text_anchored(
+                    widgetPtr,
+                    cr,
+                    text,
+                    pt.x,
+                    pt.y,
+                    fontSize,
+                    anchor?.x ?? 0.0,
+                    anchor?.y ?? 0.0,
+                    (isBold ?? false) ? 1 : 0
+                )
             case .save:
                 tepui_cairo_save_state(cr)
             case .restore:
@@ -7152,9 +7255,16 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 tepui_cairo_rotate_rad(cr, radians)
             case .scale(let x, let y):
                 tepui_cairo_scale_xy(cr, x, y)
-            case .drawImage(let name, let pt):
+            case .drawImage(let name, let pt, let size):
                 let resolved = Self.resolveNamedImagePath(name)
-                tepui_cairo_draw_png_file(cr, resolved, pt.x, pt.y)
+                tepui_cairo_draw_image_file_scaled(
+                    cr,
+                    resolved,
+                    pt.x,
+                    pt.y,
+                    size?.width ?? 0,
+                    size?.height ?? 0
+                )
             case .fillLinearGradient(let elements, let stops, let start, let end):
                 traceCairoPath(elements, cr: cr)
                 let offsets = stops.map(\.location)

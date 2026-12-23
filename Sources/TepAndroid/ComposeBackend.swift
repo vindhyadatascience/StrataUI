@@ -19,6 +19,8 @@ public enum ComposeMutation: Equatable, Sendable {
     case keyHandled
     case sceneState(String)
     case requestFiles(WireFileRequest)
+    case openWindow(sceneID: String, payload: String?)
+    case setFullscreen(Bool)
 }
 
 /// Native Android Jetpack Compose (Material 3) backend driven from compiled Swift 6
@@ -125,6 +127,8 @@ public final class ComposeBackend: TepBackend {
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
+    private var nativeEventHandlers: [WidgetHandle: @MainActor (String, String?) -> Void] = [:]
+    public var onFoldingFeatureChanged: (@MainActor (TepFoldingFeature) -> Void)?
     private var isApplyingEvents = false
     private var deferredFlushes: [@MainActor () -> Void] = []
 
@@ -163,6 +167,7 @@ public final class ComposeBackend: TepBackend {
         geometryHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         accessibilityHandlers.removeValue(forKey: handle)
+        nativeEventHandlers.removeValue(forKey: handle)
         pendingMutations.append(.destroy(handle: handle))
     }
 
@@ -209,6 +214,20 @@ public final class ComposeBackend: TepBackend {
     /// Has the host keep the window's `@SceneStorage`, for when Android ends the app.
     func keepSceneState(_ values: String) {
         pendingMutations.append(.sceneState(values))
+    }
+
+    /// Asks the Android host to launch a secondary adjacent window for `sceneID` with an optional payload.
+    public func openWindow(sceneID: String, payload: String? = nil) {
+        pendingMutations.append(.openWindow(sceneID: sceneID, payload: payload))
+    }
+
+    /// Asks the Android host to enter or exit desktop fullscreen mode (API 35+ `requestFullscreenMode` with compat fallback).
+    public func setFullscreen(_ enabled: Bool) {
+        pendingMutations.append(.setFullscreen(enabled))
+    }
+
+    public func dispatchFoldingFeature(_ feature: TepFoldingFeature) {
+        onFoldingFeatureChanged?(feature)
     }
 
     public func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {
@@ -380,6 +399,14 @@ public final class ComposeBackend: TepBackend {
 
     public func dispatchAccessibilityAction(handle: WidgetHandle, index: Int, increments: Bool) {
         accessibilityHandlers[handle]?(index, increments)
+    }
+
+    public func setNativeEvent(_ handler: (@MainActor (String, String?) -> Void)?, for handle: WidgetHandle) {
+        nativeEventHandlers[handle] = handler
+    }
+
+    public func dispatchNativeEvent(handle: WidgetHandle, name: String, payload: String? = nil) {
+        nativeEventHandlers[handle]?(name, payload)
     }
 
     public func dispatchPositionChange(handle: WidgetHandle, origin: CGPoint) {

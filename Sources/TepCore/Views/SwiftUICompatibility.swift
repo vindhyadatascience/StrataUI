@@ -1443,6 +1443,11 @@ public extension View {
         _accessibilityAction(.default, name: "") { _ in handler() }
     }
 
+    func accessibilityActions<Content: View>(@ViewBuilder _ content: () -> Content) -> Self {
+        _ = content
+        return self
+    }
+
     nonisolated internal func _accessibilityAction(
         _ kind: AccessibilityActionEntry.Kind, name: String, _ handler: @escaping @MainActor (Bool) -> Void
     ) -> ModifierView<Self> {
@@ -1518,14 +1523,26 @@ public extension View {
         return GestureModifierView(content: self, gesture: gesture)
     }
 
+    func gesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
+        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+    }
+
     func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
         _ = mask
         return GestureModifierView(content: self, gesture: gesture)
     }
 
+    func simultaneousGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
+        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
+    }
+
     func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> GestureModifierView<Self, T> {
         _ = mask
         return GestureModifierView(content: self, gesture: gesture)
+    }
+
+    func highPriorityGesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> GestureModifierView<Self, T> {
+        GestureModifierView(content: self, gesture: gesture, isEnabled: isEnabled)
     }
 
     func onGeometryChange<T: Equatable>(
@@ -1719,16 +1736,26 @@ public struct DragGesture: Gesture, Sendable {
         public var time: Date
         public var location: CGPoint
         public var startLocation: CGPoint
+        public var button: GestureEvent.PointerButton
+        public var pointerKind: GestureEvent.PointerInputKind
         public var translation: CGSize {
             CGSize(width: location.x - startLocation.x, height: location.y - startLocation.y)
         }
         public var predictedEndLocation: CGPoint { location }
         public var predictedEndTranslation: CGSize { translation }
 
-        nonisolated public init(time: Date = Date(), location: CGPoint = .zero, startLocation: CGPoint = .zero) {
+        nonisolated public init(
+            time: Date = Date(),
+            location: CGPoint = .zero,
+            startLocation: CGPoint = .zero,
+            button: GestureEvent.PointerButton = .primary,
+            pointerKind: GestureEvent.PointerInputKind = .touch
+        ) {
             self.time = time
             self.location = location
             self.startLocation = startLocation
+            self.button = button
+            self.pointerKind = pointerKind
         }
     }
 
@@ -2154,6 +2181,9 @@ public struct ContentTransition: Equatable, Hashable, Sendable {
     public static let opacity = ContentTransition(name: "opacity")
     public static func numericText(countsDown: Bool = false) -> ContentTransition {
         ContentTransition(name: "numericText(\(countsDown))")
+    }
+    public static func numericText(value: Double) -> ContentTransition {
+        ContentTransition(name: "numericText(value:\(value))")
     }
     public static let symbolEffect = ContentTransition(name: "symbolEffect")
     public static func symbolEffect(_ effect: ContentTransitionSymbolEffect) -> ContentTransition {
