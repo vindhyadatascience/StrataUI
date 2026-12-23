@@ -550,7 +550,7 @@ public enum CanvasDrawCommand: Equatable, Hashable, Sendable, Codable {
     case translate(x: Double, y: Double)
     case rotate(radians: Double)
     case scale(x: Double, y: Double)
-    case drawImage(name: String, at: LayoutPoint)
+    case drawImage(name: String, at: LayoutPoint, size: LayoutSize? = nil)
     case fillLinearGradient(path: [Path.Element], stops: [GradientStop], start: LayoutPoint, end: LayoutPoint)
     case fillRadialGradient(path: [Path.Element], stops: [GradientStop], center: LayoutPoint, startRadius: Double, endRadius: Double)
 }
@@ -860,27 +860,35 @@ public struct GraphicsContext: Sendable {
         draw(text.text, in: rect)
     }
 
+    private func _imageName(_ image: Image) -> String {
+        switch image.source {
+        case .filePath(let p): return p
+        case .named(let n): return n
+        case .systemSymbol(let s): return s
+        case .url(let u): return u
+        case .data: return ""
+        }
+    }
+
     public func draw(_ image: Image, at point: CGPoint, anchor: UnitPoint = .center) {
         _ = anchor
-        let name: String
-        switch image.source {
-        case .filePath(let p): name = p
-        case .named(let n): name = n
-        case .systemSymbol(let s): name = s
-        case .url(let u): name = u
-        case .data: name = ""
-        }
-        _storage.commands.append(.drawImage(name: name, at: LayoutPoint(x: Double(point.x), y: Double(point.y))))
+        _storage.commands.append(.drawImage(
+            name: _imageName(image),
+            at: LayoutPoint(x: Double(point.x), y: Double(point.y))
+        ))
     }
 
     public func draw(_ image: Image, in rect: CGRect, style: FillStyle = FillStyle()) {
         _ = style
-        draw(image, at: CGPoint(x: rect.minX, y: rect.minY))
+        _storage.commands.append(.drawImage(
+            name: _imageName(image),
+            at: LayoutPoint(x: Double(rect.minX), y: Double(rect.minY)),
+            size: LayoutSize(width: Double(rect.width), height: Double(rect.height))
+        ))
     }
 
     public func draw(_ image: ResolvedImage, in rect: CGRect, style: FillStyle = FillStyle()) {
-        _ = style
-        draw(image.image, at: CGPoint(x: rect.minX, y: rect.minY))
+        draw(image.image, in: rect, style: style)
     }
 
     public func draw(_ image: ResolvedImage, at point: CGPoint, anchor: UnitPoint = .center) {

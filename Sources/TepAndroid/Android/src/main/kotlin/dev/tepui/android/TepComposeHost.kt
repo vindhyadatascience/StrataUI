@@ -5123,6 +5123,7 @@ private fun TepCanvasNode(
     }
     val textMeasurer = rememberTextMeasurer()
     val baseCanvasTextStyle = MaterialTheme.typography.bodyMedium
+    val context = LocalContext.current
     Canvas(
         modifier = modifier
             .clipToBounds()
@@ -5218,6 +5219,27 @@ private fun TepCanvasNode(
                             y - anchorY * measured.size.height,
                         ),
                     )
+                }
+                continue
+            }
+            val drawImageObj = cmd.optJSONObject("drawImage")
+            if (drawImageObj != null) {
+                val name = drawImageObj.optString("name", "")
+                val at = drawImageObj.optJSONObject("at")
+                if (name.isNotEmpty() && at != null) {
+                    val bmp = cachedNamedBitmap(context, name)
+                    if (bmp != null) {
+                        val x = (at.optDouble("x").toFloat() * scale).toInt()
+                        val y = (at.optDouble("y").toFloat() * scale).toInt()
+                        val sizeObj = drawImageObj.optJSONObject("size")
+                        val dstW = sizeObj?.optDouble("width", 0.0)?.toFloat()?.let { if (it > 0f) (it * scale).toInt() else bmp.width } ?: bmp.width
+                        val dstH = sizeObj?.optDouble("height", 0.0)?.toFloat()?.let { if (it > 0f) (it * scale).toInt() else bmp.height } ?: bmp.height
+                        drawImage(
+                            image = bmp.asImageBitmap(),
+                            dstOffset = IntOffset(x, y),
+                            dstSize = IntSize(dstW.coerceAtLeast(1), dstH.coerceAtLeast(1)),
+                        )
+                    }
                 }
                 continue
             }

@@ -48,6 +48,9 @@ internal fun rememberTepBitmap(base64: String?, name: String?): ImageBitmap? {
 private fun cached(key: String, decode: () -> Bitmap?): Bitmap? =
     bitmaps.get(key) ?: decode()?.also { bitmaps.put(key, it) }
 
+internal fun cachedNamedBitmap(context: Context, name: String): Bitmap? =
+    if (name.isEmpty()) null else cached("name:$name") { decodeNamed(context, name) }
+
 /** Pluggable bitmap decoder hooks for formats outside `BitmapFactory` (e.g., SVG via Coil/AndroidSVG). */
 object TepImageDecoderRegistry {
     private val byteDecoders = mutableListOf<(ByteArray) -> Bitmap?>()
@@ -78,7 +81,7 @@ private fun decode(base64: String): Bitmap? = runCatching {
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: TepImageDecoderRegistry.decodeBytes(bytes)
 }.getOrNull()
 
-private fun decodeNamed(context: Context, name: String): Bitmap? {
+internal fun decodeNamed(context: Context, name: String): Bitmap? {
     TepImageDecoderRegistry.decodeNamed(context, name)?.let { return it }
     for (path in listOf("$name.png", "$name.jpg", "$name.webp", "Assets/$name.png", name)) {
         runCatching { context.assets.open(path).use(BitmapFactory::decodeStream) }.getOrNull()?.let { return it }
