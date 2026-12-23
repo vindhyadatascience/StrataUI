@@ -1562,24 +1562,6 @@ public extension View {
         return GeometryChangeModifierView(content: self, transform: transform, action: action)
     }
 
-    nonisolated func alignmentGuide(
-        _ g: HorizontalAlignment,
-        computeValue: @escaping (ViewDimensions) -> CGFloat
-    ) -> Self {
-        _ = (g, computeValue)
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func alignmentGuide(
-        _ g: VerticalAlignment,
-        computeValue: @escaping (ViewDimensions) -> CGFloat
-    ) -> Self {
-        _ = (g, computeValue)
-        _hasNoEffectYet()
-        return self
-    }
-
     func focusedSceneValue<T>(_ keyPath: WritableKeyPath<FocusedValues, T?>, _ value: T?) -> FocusedValueModifierView<Self, T> {
         FocusedValueModifierView(content: self, keyPath: keyPath, value: value)
     }

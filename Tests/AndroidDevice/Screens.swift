@@ -444,6 +444,7 @@ private struct ScrollingScreen: View {
     var body: some View {
         VStack {
             Text(verbatim: "scrolled \(offset) of \(height)")
+            Text("stars").accessibilityRepresentation { Text("three of five stars") }
             ScrollView {
                 LazyVStack(spacing: 0) { ForEach(0..<100) { Text(verbatim: "line \($0)").frame(height: 40) } }
             }
@@ -508,6 +509,10 @@ private struct DrawingScreen: View {
                 red.colorInvert().swatch("inverted")
                 red.grayscale(1).swatch("gray")
                 Text(verbatim: "XXXXXXXX").redacted(reason: .placeholder).swatch("redacted")
+                Color.white.frame(width: 60, height: 40).overlay(alignment: .leading) {
+                    red.frame(width: 20, height: 40).alignmentGuide(.leading) { $0.width - 60 }
+                }
+                .swatch("guided")
                 red.frame(width: 60, height: 30).rotation3DEffect(.degrees(70), axis: (x: 0, y: 1, z: 0)).swatch("spun")
             }
             Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {

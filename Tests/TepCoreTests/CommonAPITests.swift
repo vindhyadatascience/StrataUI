@@ -168,6 +168,13 @@ struct CommonAPITests {
         #expect(text.sheetBackground == Color.blue.value && text.sheetCornerRadius == 5 && text.rotationY == 40 && text.rotationX == 0)
     }
 
+    @Test("A representation is there for screen readers, instead of the view")
+    func representation() throws {
+        let (backend, _) = mounted(VStack { Text("stars").accessibilityRepresentation { Slider(value: .constant(0.5)) } })
+        #expect(backend.findWidgets { $0.descriptor.properties.text == "stars" }.first?.descriptor.properties.accessibilityHidden == true)
+        #expect(backend.findFirst(kind: .slider)?.descriptor.properties.accessibilityHidden != true)
+    }
+
     @Test("Color effects add up, from the inside out")
     func colorEffects() throws {
         let (backend, _) = mounted(VStack {

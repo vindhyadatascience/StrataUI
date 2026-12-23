@@ -969,22 +969,6 @@ public extension View {
         return self
     }
 
-    nonisolated func accessibilityRepresentation<V: View>(
-        @ViewBuilder representation: () -> V
-    ) -> Self {
-        _ = representation
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func accessibilityChildren<V: View>(
-        @ViewBuilder children: () -> V
-    ) -> Self {
-        _ = children
-        _hasNoEffectYet()
-        return self
-    }
-
     nonisolated func accessibilityLinkedGroup<ID: Hashable>(
         id: ID,
         in namespace: Namespace.ID

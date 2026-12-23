@@ -520,6 +520,8 @@ def screens():
 
     show("scrolling", "scrolled 0 of [1-9][0-9]*")
     expect("a scroll view starts at its top", "line 0")
+    expect("a representation is read instead of a view", "three of five stars")
+    check("and the view isn't", find("stars", seconds=1) is None)
     shell("input swipe 500 1500 500 700 600")
     expect("onScrollGeometryChange follows the finger", "scrolled [1-9][0-9]+ of [1-9][0-9]*")
 
@@ -543,6 +545,7 @@ def screens():
     picture.shows("a redacted text is a bar", "redacted", (0.5, 0.5, "gray"))
     picture.shows("a grid's columns are as wide as their widest cell", "grid", (0.75, 0.17, "red"), (0.5, 0.5, "white"))
     picture.shows("grid cells are aligned and span columns", "grid", (0.95, 0.5, "blue"), (0.85, 0.5, "white"), (0.9, 0.83, "blue"))
+    picture.shows("alignmentGuide moves a view", "guided", (0.83, 0.5, "red"), (0.2, 0.5, "white"))
     picture.shows("rotation3DEffect turns a view edge on", "spun", (0.5, 0.5, "red"), (0.12, 0.5, "white"), (0.88, 0.5, "white"))
     picture.shows("a border lies at the edge", "border", (0.04, 0.5, "blue"), (0.5, 0.5, "white"))
     picture.shows("an overlay is on top, where it is aligned", "overlay", (0.9, 0.5, "blue"), (0.3, 0.5, "white"))

@@ -4536,6 +4536,33 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("alignmentGuide moves a view in what aligns it")
+    func alignmentGuides() async throws {
+        let red = Color(red: 1, green: 0, blue: 0)
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(VStack(spacing: 0) {
+            Color.white.frame(width: 100, height: 40).overlay(alignment: .topLeading) {
+                red.frame(width: 20, height: 20)
+                    .alignmentGuide(.leading) { $0.width - 60 }.alignmentGuide(.top) { _ in -20 }.alignmentGuide(.trailing) { _ in 500 }
+            }
+            .accessibilityIdentifier("overlay")
+        })
+        await backend.withLiveTestWindow(width: 200, height: 100) {
+            for _ in 0..<14 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                reconciler.flushIfNeeded()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+            let overlay = backend.liveWidgets.first { $0.value.properties.accessibilityIdentifier == "overlay" }!.key
+            // 40 to the right and 20 down: 40..<60 across, 20..<40 down.
+            #expect(backend.liveColor(of: overlay, x: 0.5, y: 0.75) == 0xFF0000)
+            #expect(backend.liveColor(of: overlay, x: 0.1, y: 0.25) == 0xFFFFFF)
+            #expect(backend.liveColor(of: overlay, x: 0.35, y: 0.75) == 0xFFFFFF)
+        }
+    }
+
     @Test("onScrollGeometryChange follows a scroll view", arguments: [false, true])
     func scrollGeometry(isLazy: Bool) async throws {
         final class Seen { var last: ScrollGeometry?; var count = 0 }

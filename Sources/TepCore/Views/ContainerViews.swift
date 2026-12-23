@@ -39,6 +39,8 @@ public struct VStack<Content: View>: _BuiltinView {
             descriptor: WidgetDescriptor(kind: .vStack, properties: props)
         )
         node.laysOutRowsLazily = isLazy
+        var environment = environment
+        environment.stackAlignment = (alignment, nil)
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -85,6 +87,8 @@ public struct HStack<Content: View>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .hStack, properties: props)
         )
+        var environment = environment
+        environment.stackAlignment = (nil, alignment)
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
@@ -142,6 +146,8 @@ public struct ZStack<Content: View>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .zStack, properties: props)
         )
+        var environment = environment
+        environment.stackAlignment = (alignment.horizontal, alignment.vertical)
         let childIdentity = node.identity.appending(.slot(0))
         let existing = node.childrenByIdentity[childIdentity]
         let childNode = reconciler.reconcile(
