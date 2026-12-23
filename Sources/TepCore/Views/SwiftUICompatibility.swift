@@ -2693,6 +2693,35 @@ public extension View {
         }
     }
 
+    /// The same as `safeAreaInset`: what scrolls ends at the bar here, so there is nothing to blur behind it.
+    func safeAreaBar<V: View>(
+        edge: VerticalEdge,
+        alignment: HorizontalAlignment = .center,
+        spacing: CGFloat? = nil,
+        @ViewBuilder content: () -> V
+    ) -> some View {
+        let insetContent = content()
+        return VStack(alignment: alignment, spacing: spacing ?? 0) {
+            if edge == .top { insetContent }
+            self
+            if edge == .bottom { insetContent }
+        }
+    }
+
+    func safeAreaBar<V: View>(
+        edge: HorizontalEdge,
+        alignment: VerticalAlignment = .center,
+        spacing: CGFloat? = nil,
+        @ViewBuilder content: () -> V
+    ) -> some View {
+        let insetContent = content()
+        return HStack(alignment: alignment, spacing: spacing ?? 0) {
+            if edge == .leading { insetContent }
+            self
+            if edge == .trailing { insetContent }
+        }
+    }
+
     func safeAreaPadding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> ModifierView<Self> {
         padding(edges, length)
     }

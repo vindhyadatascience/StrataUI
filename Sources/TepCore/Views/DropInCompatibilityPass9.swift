@@ -2052,6 +2052,135 @@ public extension Transition {
     var transitionName: String { String(describing: Self.self) }
 }
 
+public struct IdentityTransition: Transition {
+    nonisolated public init() {}
+    public var transitionName: String { "identity" }
+}
+
+public struct OpacityTransition: Transition {
+    nonisolated public init() {}
+    public var transitionName: String { "opacity" }
+}
+
+public struct SlideTransition: Transition {
+    nonisolated public init() {}
+    public var transitionName: String { "slide" }
+}
+
+public struct MoveTransition: Transition {
+    public let edge: Edge
+    nonisolated public init(edge: Edge) { self.edge = edge }
+    public var transitionName: String { "move(\(edge))" }
+}
+
+/// Comes in from one edge and leaves at the other, fading.
+public struct PushTransition: Transition {
+    public let edge: Edge
+    nonisolated public init(edge: Edge) { self.edge = edge }
+    public var transitionName: String {
+        let other: Edge = switch edge {
+        case .top: .bottom
+        case .bottom: .top
+        case .leading: .trailing
+        case .trailing: .leading
+        }
+        return "asymmetric(move(\(edge))+opacity,move(\(other))+opacity)"
+    }
+}
+
+public struct OffsetTransition: Transition {
+    public let offset: CGSize
+    nonisolated public init(_ offset: CGSize) { self.offset = offset }
+    public var transitionName: String { "offset(\(offset.width),\(offset.height))" }
+}
+
+public struct ScaleTransition: Transition {
+    public let scale: Double
+    public let anchor: UnitPoint
+    nonisolated public init(_ scale: Double, anchor: UnitPoint = .center) {
+        self.scale = scale
+        self.anchor = anchor
+    }
+    public var transitionName: String { "scale(\(scale),\(anchor.x),\(anchor.y))" }
+}
+
+/// Fades and blurs while it grows or shrinks a little.
+public struct BlurReplaceTransition: Transition {
+    public struct Configuration: Equatable, Sendable {
+        let name: String
+        /// Leaves smaller, and comes in growing.
+        nonisolated public static let downUp = Configuration(name: "downUp")
+        /// Leaves larger, and comes in growing.
+        nonisolated public static let upUp = Configuration(name: "upUp")
+    }
+
+    public let configuration: Configuration
+    nonisolated public init(configuration: Configuration) { self.configuration = configuration }
+    public var transitionName: String { "blurReplace(\(configuration.name))" }
+}
+
+public struct AsymmetricTransition<Insertion: Transition, Removal: Transition>: Transition {
+    public let insertion: Insertion
+    public let removal: Removal
+    nonisolated public init(insertion: Insertion, removal: Removal) {
+        self.insertion = insertion
+        self.removal = removal
+    }
+    public var transitionName: String { "asymmetric(\(insertion.transitionName),\(removal.transitionName))" }
+}
+
+/// Two transitions at once.
+public struct _CombinedTransition<First: Transition, Second: Transition>: Transition {
+    let first: First
+    let second: Second
+    public var transitionName: String { "\(first.transitionName)+\(second.transitionName)" }
+}
+
+public extension Transition {
+    nonisolated func combined<T: Transition>(with other: T) -> some Transition { _CombinedTransition(first: self, second: other) }
+}
+
+public extension Transition where Self == IdentityTransition {
+    nonisolated static var identity: IdentityTransition { IdentityTransition() }
+}
+
+public extension Transition where Self == OpacityTransition {
+    nonisolated static var opacity: OpacityTransition { OpacityTransition() }
+}
+
+public extension Transition where Self == SlideTransition {
+    nonisolated static var slide: SlideTransition { SlideTransition() }
+}
+
+public extension Transition where Self == MoveTransition {
+    nonisolated static func move(edge: Edge) -> MoveTransition { MoveTransition(edge: edge) }
+}
+
+public extension Transition where Self == PushTransition {
+    nonisolated static func push(from edge: Edge) -> PushTransition { PushTransition(edge: edge) }
+}
+
+public extension Transition where Self == OffsetTransition {
+    nonisolated static func offset(_ offset: CGSize) -> OffsetTransition { OffsetTransition(offset) }
+    nonisolated static func offset(x: CGFloat = 0, y: CGFloat = 0) -> OffsetTransition { OffsetTransition(CGSize(width: x, height: y)) }
+}
+
+public extension Transition where Self == ScaleTransition {
+    nonisolated static var scale: ScaleTransition { ScaleTransition(0) }
+    nonisolated static func scale(_ scale: Double, anchor: UnitPoint = .center) -> ScaleTransition { ScaleTransition(scale, anchor: anchor) }
+}
+
+public extension Transition where Self == BlurReplaceTransition {
+    nonisolated static var blurReplace: BlurReplaceTransition { BlurReplaceTransition(configuration: .downUp) }
+    nonisolated static func blurReplace(_ configuration: BlurReplaceTransition.Configuration) -> BlurReplaceTransition {
+        BlurReplaceTransition(configuration: configuration)
+    }
+}
+
+public extension View {
+    func transition<T: Transition>(_ transition: T) -> ModifierView<Self> { self.transition(AnyTransition(transition)) }
+}
+
 public struct TransitionSymbolEffect: Equatable, Hashable, Sendable {
     public let name: String
     nonisolated public init(_ name: String) { self.name = name }
@@ -2086,6 +2215,9 @@ public extension AnyTransition {
     nonisolated init<T: Transition>(_ transition: T) {
         self.init(name: transition.transitionName)
     }
+
+    nonisolated static func push(from edge: Edge) -> AnyTransition { AnyTransition(PushTransition(edge: edge)) }
+    nonisolated static var blurReplace: AnyTransition { AnyTransition(BlurReplaceTransition(configuration: .downUp)) }
 }
 
 // MARK: - ToolbarSpacer, toolbarVisibility, PickerStyle structs & LocalizedStringResource Label/Picker/Button

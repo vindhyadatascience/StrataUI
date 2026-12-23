@@ -278,6 +278,7 @@ struct ControlStyleTests {
     func safeAreaInset() {
         #expect(texts(mount(Text("page").safeAreaInset(edge: .top) { Text("bar") })) == ["bar", "page"])
         #expect(texts(mount(Text("page").safeAreaInset(edge: .bottom) { Text("bar") })) == ["page", "bar"])
+        #expect(texts(mount(Text("page").safeAreaBar(edge: .top) { Text("bar") })) == ["bar", "page"])
         #expect(texts(mount(Text("page").safeAreaInset(edge: .leading) { Text("bar") })) == ["bar", "page"])
     }
 }

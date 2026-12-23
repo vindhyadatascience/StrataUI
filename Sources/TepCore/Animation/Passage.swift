@@ -17,6 +17,7 @@ struct TransitionEffect: Equatable {
     var offset = CGSize.zero
     /// In parts of the view's own size.
     var shift = CGSize.zero
+    var blur = 0.0
 
     static let fade = TransitionEffect(opacity: 0)
 
@@ -45,10 +46,15 @@ struct TransitionEffect: Equatable {
             case "scale":
                 scale *= number(0, 0)
                 if values.count == 3 { anchor = UnitPoint(x: number(1, 0.5), y: number(2, 0.5)) }
+            case "blurReplace":
+                opacity = 0
+                scale *= values.first == "upUp" && isRemoval ? 1.15 : 0.85
+                blur = 12
             case "asymmetric":
                 guard values.count == 2 else { break }
                 let own = TransitionEffect(name: values[isRemoval ? 1 : 0], isRemoval: isRemoval, isRightToLeft: isRightToLeft)
                 opacity *= own.opacity
+                blur = max(blur, own.blur)
                 scale *= own.scale
                 anchor = own.anchor ?? anchor
                 offset = CGSize(width: offset.width + own.offset.width, height: offset.height + own.offset.height)
@@ -79,6 +85,7 @@ struct TransitionEffect: Equatable {
             values.scaleY = (values.scaleY ?? 1) * now
             if let anchor, values.transformAnchor == nil { values.transformAnchor = anchor }
         }
+        if blur != 0 { values.blurRadius = (values.blurRadius ?? 0) + max(blur * amount, 0) }
         if offset != .zero {
             values.offsetX = (values.offsetX ?? 0) + offset.width * amount
             values.offsetY = (values.offsetY ?? 0) + offset.height * amount
