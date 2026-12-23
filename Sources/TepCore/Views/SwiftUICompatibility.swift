@@ -1723,16 +1723,26 @@ public struct DragGesture: Gesture, Sendable {
         public var time: Date
         public var location: CGPoint
         public var startLocation: CGPoint
+        public var button: GestureEvent.PointerButton
+        public var pointerKind: GestureEvent.PointerInputKind
         public var translation: CGSize {
             CGSize(width: location.x - startLocation.x, height: location.y - startLocation.y)
         }
         public var predictedEndLocation: CGPoint { location }
         public var predictedEndTranslation: CGSize { translation }
 
-        nonisolated public init(time: Date = Date(), location: CGPoint = .zero, startLocation: CGPoint = .zero) {
+        nonisolated public init(
+            time: Date = Date(),
+            location: CGPoint = .zero,
+            startLocation: CGPoint = .zero,
+            button: GestureEvent.PointerButton = .primary,
+            pointerKind: GestureEvent.PointerInputKind = .touch
+        ) {
             self.time = time
             self.location = location
             self.startLocation = startLocation
+            self.button = button
+            self.pointerKind = pointerKind
         }
     }
 

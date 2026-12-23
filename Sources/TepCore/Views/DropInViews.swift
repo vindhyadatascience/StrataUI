@@ -1513,11 +1513,43 @@ private struct ViewportSizeKey: EnvironmentKey {
     static let defaultValue: CGSize = CGSize(width: 1024, height: 768)
 }
 
+/// Device hinge posture for foldable displays (flat, vertical book fold, horizontal tabletop fold).
+public enum TepFoldPosture: String, Equatable, Hashable, Sendable {
+    case flat
+    case book
+    case tabletop
+}
+
+/// Active display folding feature geometry in logical points/dp relative to the window content area.
+public struct TepFoldingFeature: Equatable, Hashable, Sendable {
+    public var posture: TepFoldPosture
+    public var hingeStart: Double
+    public var hingeEnd: Double
+
+    public static let flat = TepFoldingFeature(posture: .flat, hingeStart: 0, hingeEnd: 0)
+
+    nonisolated public init(posture: TepFoldPosture, hingeStart: Double, hingeEnd: Double) {
+        self.posture = posture
+        self.hingeStart = hingeStart.isFinite ? max(0, hingeStart) : 0
+        self.hingeEnd = hingeEnd.isFinite ? max(self.hingeStart, hingeEnd) : self.hingeStart
+    }
+}
+
+private struct FoldingFeatureKey: EnvironmentKey {
+    static let defaultValue: TepFoldingFeature = .flat
+}
+
 public extension EnvironmentValues {
     /// Current viewport size used by size-aware containers (`ViewThatFits`, custom `Layout`).
     var viewportSize: CGSize {
         get { self[ViewportSizeKey.self] }
         set { self[ViewportSizeKey.self] = newValue }
+    }
+
+    /// Current foldable hinge posture and crease bounds (defaults to `.flat` on non-foldable hosts).
+    var foldingFeature: TepFoldingFeature {
+        get { self[FoldingFeatureKey.self] }
+        set { self[FoldingFeatureKey.self] = newValue }
     }
 }
 

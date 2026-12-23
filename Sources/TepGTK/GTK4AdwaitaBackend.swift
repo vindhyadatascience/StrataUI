@@ -3,6 +3,22 @@ import TepCore
 
 #if os(Linux) && canImport(CGTK4Adwaita)
 import CGTK4Adwaita
+
+/// Reference-counted wrapper around a live `GtkWidget` returned from
+/// `TepNativeViewRepresentable.makeNativeView(context:)` so `GTK4AdwaitaBackend`
+/// can mount, keep alive, and detach custom GTK4 widgets cleanly inside any TepUI tree.
+@MainActor
+public final class TepGTKNativeWidget {
+    public nonisolated(unsafe) let widget: UnsafeMutablePointer<GtkWidget>
+
+    public init(_ widget: UnsafeMutablePointer<GtkWidget>) {
+        self.widget = tepui_ref_sink_widget(widget)
+    }
+
+    deinit {
+        tepui_unref_widget(widget)
+    }
+}
 #endif
 
 /// Builds scoped GTK4 CSS rules for a widget from its `WidgetProperties`.
@@ -1047,6 +1063,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
     private var geometryHandlers: [WidgetHandle: @MainActor (CGSize) -> Void] = [:]
     private var positionHandlers: [WidgetHandle: @MainActor (CGPoint) -> Void] = [:]
     private var rowsNeededHandlers: [WidgetHandle: @MainActor (Range<Int>) -> Void] = [:]
+    private var nativeEventHandlers: [WidgetHandle: @MainActor (String, String?) -> Void] = [:]
+    private var mountedNativeViews: [WidgetHandle: AnyObject] = [:]
 
     /// Suppresses GTK signal re-entrancy while programmatically mutating widget properties.
     private var isApplyingProperties: Bool = false
@@ -1283,6 +1301,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
         geometryHandlers.removeValue(forKey: handle)
         positionHandlers.removeValue(forKey: handle)
         rowsNeededHandlers.removeValue(forKey: handle)
+        nativeEventHandlers.removeValue(forKey: handle)
+        mountedNativeViews.removeValue(forKey: handle)
         tableFocusedRow.removeValue(forKey: handle)
 
         #if os(Linux) && canImport(CGTK4Adwaita)
@@ -1368,6 +1388,8 @@ public final class GTK4AdwaitaBackend: TepBackend {
             tepui_detach_key_controller(ptr)
             tepui_detach_drag_source(ptr)
             tepui_detach_drop_target(ptr)
+            tepui_detach_secondary_drag_gesture(ptr)
+            tepui_detach_scroll_wheel_controller(ptr)
             if let id = clickSignalIDs.removeValue(forKey: handle) {
                 tepui_disconnect_handler(ptr, id)
             }
@@ -2459,6 +2481,33 @@ public final class GTK4AdwaitaBackend: TepBackend {
         #endif
     }
 
+    public func setNativeView(_ nativeView: AnyObject?, for handle: WidgetHandle) {
+        let previous = mountedNativeViews[handle]
+        if let nativeView {
+            if previous === nativeView { return }
+            mountedNativeViews[handle] = nativeView
+        } else {
+            mountedNativeViews.removeValue(forKey: handle)
+        }
+        #if os(Linux) && canImport(CGTK4Adwaita)
+        guard isLiveDisplayActive, let container = nativePointers[handle] else { return }
+        if let wrapper = nativeView as? TepGTKNativeWidget {
+            var child: UnsafeMutablePointer<GtkWidget>? = wrapper.widget
+            tepui_box_clear_and_append(container, &child, 1)
+        } else {
+            tepui_box_clear_and_append(container, nil, 0)
+        }
+        #endif
+    }
+
+    public func setNativeEvent(_ handler: (@MainActor (String, String?) -> Void)?, for handle: WidgetHandle) {
+        nativeEventHandlers[handle] = handler
+    }
+
+    public func dispatchNativeEvent(handle: WidgetHandle, name: String, payload: String? = nil) {
+        nativeEventHandlers[handle]?(name, payload)
+    }
+
     public func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {
         gestureHandlers[handle] = handler
         #if os(Linux) && canImport(CGTK4Adwaita)
@@ -2491,9 +2540,36 @@ public final class GTK4AdwaitaBackend: TepBackend {
                         )
                     }
                 }, rawCtx)
+            } else if kind == "secondaryDrag" {
+                tepui_attach_secondary_drag_gesture(ptr, { raw, phase, startX, startY, offsetX, offsetY in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativeDrag(
+                            box.handle,
+                            phase: phase == 0 ? .changed : .ended,
+                            startX: startX,
+                            startY: startY,
+                            x: startX + offsetX,
+                            y: startY + offsetY,
+                            button: .secondary,
+                            pointerKind: .mouse
+                        )
+                    }
+                }, rawCtx)
+            } else if kind == "scrollWheel" {
+                tepui_attach_scroll_wheel_controller(ptr, { raw, dx, dy in
+                    guard let raw else { return }
+                    let box = Unmanaged<GTKCallbackContext>.fromOpaque(raw).takeUnretainedValue()
+                    MainActor.assumeIsolated {
+                        box.backend?.handleNativeScrollWheel(box.handle, deltaX: dx, deltaY: dy)
+                    }
+                }, rawCtx)
             }
         } else {
             tepui_detach_drag_gesture(ptr)
+            tepui_detach_secondary_drag_gesture(ptr)
+            tepui_detach_scroll_wheel_controller(ptr)
             tepui_detach_zoom_gesture(ptr)
         }
         #endif
@@ -2505,10 +2581,33 @@ public final class GTK4AdwaitaBackend: TepBackend {
         startX: Double,
         startY: Double,
         x: Double,
-        y: Double
+        y: Double,
+        button: GestureEvent.PointerButton = .primary,
+        pointerKind: GestureEvent.PointerInputKind = .mouse
     ) {
         gestureHandlers[handle]?(
-            GestureEvent(kind: .drag, phase: phase, startX: startX, startY: startY, x: x, y: y)
+            GestureEvent(
+                kind: .drag,
+                phase: phase,
+                startX: startX,
+                startY: startY,
+                x: x,
+                y: y,
+                button: button,
+                pointerKind: pointerKind
+            )
+        )
+    }
+
+    public func handleNativeScrollWheel(_ handle: WidgetHandle, deltaX: Double, deltaY: Double) {
+        gestureHandlers[handle]?(
+            GestureEvent(
+                kind: .scrollWheel,
+                phase: .changed,
+                pointerKind: .mouse,
+                deltaX: deltaX,
+                deltaY: deltaY
+            )
         )
     }
 

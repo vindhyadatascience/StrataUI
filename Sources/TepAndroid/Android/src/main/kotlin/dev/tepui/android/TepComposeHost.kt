@@ -77,6 +77,8 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -108,6 +110,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,6 +123,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -162,6 +166,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.dismiss
@@ -191,6 +196,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
@@ -200,6 +206,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -862,11 +869,18 @@ private fun TepRenderNode(
             val submit = KeyboardActions { bridge.onClick(handle) }
             val singleLine = !node.isMultiline
             val maxLines = if (node.isMultiline) (node.lineLimit ?: Int.MAX_VALUE) else 1
+            val tabMod = Modifier.tepMultilineTabTraversal(enabled = node.isMultiline)
+            val externalText = node.text.orEmpty()
+            var tfv by rememberSyncedTextFieldValue(handle, externalText)
+            val onTfvChange: (TextFieldValue) -> Unit = { next ->
+                val textChanged = next.text != tfv.text
+                tfv = next
+                if (textChanged) bridge.onTextChanged(handle, next.text)
+            }
             if (node.textFieldStyle == "plain") {
-                val textValue = node.text.orEmpty()
                 BasicTextField(
-                    value = textValue,
-                    onValueChange = { bridge.onTextChanged(handle, it) },
+                    value = tfv,
+                    onValueChange = onTfvChange,
                     enabled = !node.isDisabled,
                     singleLine = singleLine,
                     maxLines = maxLines,
@@ -876,7 +890,7 @@ private fun TepRenderNode(
                     cursorBrush = SolidColor(node.tintColor?.resolve(colorScheme) ?: colorScheme.primary),
                     keyboardOptions = kbOptions,
                     keyboardActions = submit,
-                    modifier = fieldMod.heightIn(min = 48.dp),
+                    modifier = fieldMod.then(tabMod).heightIn(min = 48.dp),
                     decorationBox = { inner ->
                         Box(
                             modifier = Modifier
@@ -884,7 +898,7 @@ private fun TepRenderNode(
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.CenterStart,
                         ) {
-                            if (textValue.isEmpty() && !node.placeholder.isNullOrEmpty()) {
+                            if (tfv.text.isEmpty() && !node.placeholder.isNullOrEmpty()) {
                                 Text(
                                     text = node.placeholder,
                                     style = MaterialTheme.typography.bodyLarge,
@@ -897,15 +911,15 @@ private fun TepRenderNode(
                 )
             } else {
                 OutlinedTextField(
-                    value = node.text.orEmpty(),
-                    onValueChange = { bridge.onTextChanged(handle, it) },
+                    value = tfv,
+                    onValueChange = onTfvChange,
                     placeholder = node.placeholder?.let { { Text(it) } },
                     enabled = !node.isDisabled,
                     singleLine = singleLine,
                     maxLines = maxLines,
                     keyboardOptions = kbOptions,
                     keyboardActions = submit,
-                    modifier = fieldMod,
+                    modifier = fieldMod.then(tabMod),
                 )
             }
         }
@@ -1128,12 +1142,18 @@ private fun TepRenderNode(
 
         "textEditor" -> {
             val focusMod = Modifier.tepTextInputFocus(handle, node.isFocused, bridge)
+            val tabMod = Modifier.tepMultilineTabTraversal(enabled = true)
+            var tfv by rememberSyncedTextFieldValue(handle, node.text.orEmpty())
             OutlinedTextField(
-                value = node.text.orEmpty(),
-                onValueChange = { bridge.onTextChanged(handle, it) },
+                value = tfv,
+                onValueChange = { next ->
+                    val textChanged = next.text != tfv.text
+                    tfv = next
+                    if (textChanged) bridge.onTextChanged(handle, next.text)
+                },
                 enabled = !node.isDisabled,
                 minLines = 3,
-                modifier = baseModifier.fillMaxWidth().then(focusMod),
+                modifier = baseModifier.fillMaxWidth().then(focusMod).then(tabMod),
             )
         }
 
@@ -1874,17 +1894,54 @@ private fun TepRenderNode(
                     }
                 }
             } else {
-                Row(modifier = baseModifier.fillMaxSize()) {
+                var fraction by rememberSaveable(handle) { mutableFloatStateOf(0.35f) }
+                var totalWidthPx by remember { mutableFloatStateOf(0f) }
+                val latestWidthPx by rememberUpdatedState(totalWidthPx)
+                val density = LocalDensity.current
+                val minPanePx = with(density) { 260.dp.toPx() }
+                val resizeContext = LocalContext.current
+                val resizeIcon = remember(resizeContext) {
+                    PointerIcon(
+                        android.view.PointerIcon.getSystemIcon(
+                            resizeContext,
+                            android.view.PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW,
+                        ),
+                    )
+                }
+                Row(
+                    modifier = baseModifier
+                        .fillMaxSize()
+                        .onSizeChanged { totalWidthPx = it.width.toFloat() },
+                ) {
+                    val safeFraction = fraction.coerceIn(0.15f, 0.85f)
                     if (first != null) {
-                        Box(modifier = Modifier.weight(0.35f).fillMaxHeight()) {
+                        Box(modifier = Modifier.weight(safeFraction).fillMaxHeight()) {
                             TepRenderNode(first, store, bridge)
                         }
                     }
                     if (first != null && second != null) {
-                        VerticalDivider()
+                        Box(
+                            modifier = Modifier
+                                .width(12.dp)
+                                .fillMaxHeight()
+                                .pointerHoverIcon(resizeIcon, overrideDescendants = true)
+                                .pointerInput(handle) {
+                                    detectHorizontalDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        val w = latestWidthPx
+                                        if (w <= 1f) return@detectHorizontalDragGestures
+                                        val minFrac = if (w >= minPanePx * 2f) (minPanePx / w) else 0.2f
+                                        val maxFrac = (1f - minFrac).coerceAtLeast(minFrac)
+                                        fraction = (fraction + dragAmount / w).coerceIn(minFrac, maxFrac)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            VerticalDivider(color = colorScheme.outlineVariant)
+                        }
                     }
                     if (second != null) {
-                        Box(modifier = Modifier.weight(0.65f).fillMaxHeight()) {
+                        Box(modifier = Modifier.weight((1f - safeFraction).coerceAtLeast(0.15f)).fillMaxHeight()) {
                             TepRenderNode(second, store, bridge)
                         }
                     }
@@ -1892,20 +1949,59 @@ private fun TepRenderNode(
             }
         }
 
-        "vSplitView" -> Column(modifier = baseModifier.fillMaxSize()) {
+        "vSplitView" -> {
             val top = node.children.getOrNull(0)
             val bottom = node.children.getOrNull(1)
-            if (top != null) {
-                Box(modifier = Modifier.weight(0.5f).fillMaxWidth()) {
-                    TepRenderNode(top, store, bridge)
+            var fraction by rememberSaveable(handle) { mutableFloatStateOf(0.5f) }
+            var totalHeightPx by remember { mutableFloatStateOf(0f) }
+            val latestHeightPx by rememberUpdatedState(totalHeightPx)
+            val density = LocalDensity.current
+            val minPanePx = with(density) { 160.dp.toPx() }
+            val resizeContext = LocalContext.current
+            val resizeIcon = remember(resizeContext) {
+                PointerIcon(
+                    android.view.PointerIcon.getSystemIcon(
+                        resizeContext,
+                        android.view.PointerIcon.TYPE_VERTICAL_DOUBLE_ARROW,
+                    ),
+                )
+            }
+            Column(
+                modifier = baseModifier
+                    .fillMaxSize()
+                    .onSizeChanged { totalHeightPx = it.height.toFloat() },
+            ) {
+                val safeFraction = fraction.coerceIn(0.15f, 0.85f)
+                if (top != null) {
+                    Box(modifier = Modifier.weight(safeFraction).fillMaxWidth()) {
+                        TepRenderNode(top, store, bridge)
+                    }
                 }
-            }
-            if (top != null && bottom != null) {
-                HorizontalDivider()
-            }
-            if (bottom != null) {
-                Box(modifier = Modifier.weight(0.5f).fillMaxWidth()) {
-                    TepRenderNode(bottom, store, bridge)
+                if (top != null && bottom != null) {
+                    Box(
+                        modifier = Modifier
+                            .height(12.dp)
+                            .fillMaxWidth()
+                            .pointerHoverIcon(resizeIcon, overrideDescendants = true)
+                            .pointerInput(handle) {
+                                detectVerticalDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    val h = latestHeightPx
+                                    if (h <= 1f) return@detectVerticalDragGestures
+                                    val minFrac = if (h >= minPanePx * 2f) (minPanePx / h) else 0.2f
+                                    val maxFrac = (1f - minFrac).coerceAtLeast(minFrac)
+                                    fraction = (fraction + dragAmount / h).coerceIn(minFrac, maxFrac)
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        HorizontalDivider(color = colorScheme.outlineVariant)
+                    }
+                }
+                if (bottom != null) {
+                    Box(modifier = Modifier.weight((1f - safeFraction).coerceAtLeast(0.15f)).fillMaxWidth()) {
+                        TepRenderNode(bottom, store, bridge)
+                    }
                 }
             }
         }
@@ -3855,6 +3951,8 @@ private fun TepGroupNode(
             node.gestureKind == "tap" -> modifier.tepTap(handle, tapCount, bridge)
             node.gestureKind == "hover" && node.doubleValue == 1.0 -> modifier.tepPointerTracking(handle, bridge)
             node.gestureKind == "drag" -> modifier.tepDrag(handle, node.doubleValue.toFloat(), bridge)
+            node.gestureKind == "secondaryDrag" -> modifier.tepSecondaryDrag(handle, node.doubleValue.toFloat(), bridge)
+            node.gestureKind == "scrollWheel" -> modifier.tepScrollWheel(handle, bridge)
             node.gestureKind == "magnification" -> modifier.tepMagnification(handle, bridge)
             node.gestureKind == "longPress" -> modifier.combinedClickable(
                 onClick = {},
@@ -3939,6 +4037,36 @@ private fun Modifier.tepTextInputFocus(
                 bridge.onFocusChanged(handle, nowFocused)
             }
         }
+}
+
+@Composable
+private fun rememberSyncedTextFieldValue(
+    handle: Long,
+    externalText: String,
+): MutableState<TextFieldValue> {
+    val state = rememberSaveable(handle, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(text = externalText, selection = TextRange(externalText.length)))
+    }
+    if (state.value.text != externalText) {
+        val selStart = state.value.selection.start.coerceIn(0, externalText.length)
+        val selEnd = state.value.selection.end.coerceIn(0, externalText.length)
+        state.value = state.value.copy(text = externalText, selection = TextRange(selStart, selEnd))
+    }
+    return state
+}
+
+@Composable
+private fun Modifier.tepMultilineTabTraversal(enabled: Boolean): Modifier {
+    if (!enabled) return this
+    val focusManager = LocalFocusManager.current
+    return onPreviewKeyEvent { keyEvent ->
+        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Tab) {
+            focusManager.moveFocus(if (keyEvent.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+            true
+        } else {
+            false
+        }
+    }
 }
 
 @Composable

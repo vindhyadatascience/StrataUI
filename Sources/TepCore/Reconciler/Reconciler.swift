@@ -132,6 +132,18 @@ public final class Reconciler {
         }
     }
 
+    /// Dynamically updates `@Environment(\.foldingFeature)` when a foldable host transitions
+    /// between flat, book, and tabletop postures without losing `@State`.
+    public func setFoldingFeature(_ feature: TepFoldingFeature) {
+        guard rootEnvironment.foldingFeature != feature else { return }
+        rootEnvironment.foldingFeature = feature
+        if let rootNode {
+            rootNode.environment = rootEnvironment
+            rootNode.markDirty()
+            flushIfNeeded()
+        }
+    }
+
     /// Mounts a root SwiftUI view onto the backend, creating its live native widget tree.
     public func mount<V: View>(_ rootView: V) {
         if let existing = rootNode {

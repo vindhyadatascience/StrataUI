@@ -30,16 +30,31 @@ interface TepEventBridge {
     fun onLongPress(handle: Long) {}
     fun onKeyPress(handle: Long, key: String, modifiers: Int = 0) {}
     fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {}
+    fun onDrag(
+        handle: Long,
+        phase: String,
+        startX: Double,
+        startY: Double,
+        x: Double,
+        y: Double,
+        button: String,
+        pointerKind: String,
+    ) = onDrag(handle, phase, startX, startY, x, y)
+    fun onScrollWheel(handle: Long, deltaX: Double, deltaY: Double, xDp: Double = 0.0, yDp: Double = 0.0) {}
     fun onMagnification(handle: Long, phase: String, scale: Double) {}
     fun onSizeChanged(handle: Long, widthDp: Double, heightDp: Double) {}
     fun onPositionChanged(handle: Long, xDp: Double, yDp: Double) {}
     /** The answer to a [TepFileRequest]; without files or an error, the person cancelled. */
     fun onFilesChosen(id: Long, files: List<TepChosenFile>, error: String? = null) {}
+    /** Custom event emitted by an embedded `TepNativeViewRegistry` composable/view. */
+    fun onNativeEvent(handle: Long, name: String, payload: String? = null) {}
     fun setSizeClasses(horizontalRegular: Boolean, verticalRegular: Boolean) {}
     fun setViewportSize(widthDp: Double, heightDp: Double) {}
 
     /** Whether the window is in front, for `scenePhase`. */
     fun setScenePhase(phase: TepScenePhase) {}
+    /** Updates `@Environment(\.foldingFeature)` when a foldable display changes posture. */
+    fun onFoldingFeatureChanged(posture: String, hingeStartDp: Double, hingeEndDp: Double) {}
 }
 
 /** In the order of the numbers that Swift takes. */
@@ -441,6 +456,23 @@ class TepJniBridge(
         sendEvent(event)
     }
 
+    override fun onNativeEvent(handle: Long, name: String, payload: String?) {
+        val event = JSONObject().put("type", "nativeEvent").put("handle", handle).put("textValue", name)
+        if (payload != null) event.put("payload", payload)
+        sendEvent(event)
+    }
+
+    override fun onFoldingFeatureChanged(posture: String, hingeStartDp: Double, hingeEndDp: Double) {
+        sendEvent(
+            JSONObject()
+                .put("type", "foldingFeature")
+                .put("handle", 0L)
+                .put("textValue", posture)
+                .put("startX", hingeStartDp)
+                .put("x", hingeEndDp),
+        )
+    }
+
     override fun onKeyPress(handle: Long, key: String, modifiers: Int) {
         sendEvent(
             JSONObject()
@@ -452,6 +484,19 @@ class TepJniBridge(
     }
 
     override fun onDrag(handle: Long, phase: String, startX: Double, startY: Double, x: Double, y: Double) {
+        onDrag(handle, phase, startX, startY, x, y, "primary", "touch")
+    }
+
+    override fun onDrag(
+        handle: Long,
+        phase: String,
+        startX: Double,
+        startY: Double,
+        x: Double,
+        y: Double,
+        button: String,
+        pointerKind: String,
+    ) {
         sendEvent(
             JSONObject()
                 .put("type", "drag")
@@ -460,7 +505,21 @@ class TepJniBridge(
                 .put("startX", startX)
                 .put("startY", startY)
                 .put("x", x)
-                .put("y", y),
+                .put("y", y)
+                .put("button", button)
+                .put("pointerKind", pointerKind),
+        )
+    }
+
+    override fun onScrollWheel(handle: Long, deltaX: Double, deltaY: Double, xDp: Double, yDp: Double) {
+        sendEvent(
+            JSONObject()
+                .put("type", "scrollWheel")
+                .put("handle", handle)
+                .put("deltaX", deltaX)
+                .put("deltaY", deltaY)
+                .put("x", xDp)
+                .put("y", yDp),
         )
     }
 

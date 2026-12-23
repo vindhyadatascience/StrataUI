@@ -4413,6 +4413,107 @@ static inline void tepui_attach_drag_gesture(GtkWidget *w, tepui_drag_fn fn, voi
     g_object_set_data(G_OBJECT(w), "tepui-drag-ctrl", gesture);
 }
 
+static inline void tepui_detach_secondary_drag_gesture(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-secondary-drag-ctrl");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "tepui-secondary-drag-ctrl", NULL);
+    }
+}
+
+static inline void tepui_attach_secondary_drag_gesture(GtkWidget *w, tepui_drag_fn fn, void *ctx) {
+    if (!w) return;
+    if (!fn) {
+        tepui_detach_secondary_drag_gesture(w);
+        return;
+    }
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-secondary-drag-ctrl");
+    if (existing) {
+        tepui_drag_closure *ec = (tepui_drag_closure *)g_object_get_data(G_OBJECT(existing), "tepui-drag-closure");
+        if (ec) {
+            ec->fn = fn;
+            ec->ctx = ctx;
+            return;
+        }
+        tepui_detach_secondary_drag_gesture(w);
+    }
+    GtkGesture *gesture = gtk_gesture_drag_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(gesture), GDK_BUTTON_SECONDARY);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(gesture), GTK_PHASE_CAPTURE);
+    tepui_drag_closure *c = (tepui_drag_closure *)malloc(sizeof(tepui_drag_closure));
+    if (!c) {
+        g_object_unref(gesture);
+        return;
+    }
+    c->fn = fn;
+    c->ctx = ctx;
+    c->startX = 0.0;
+    c->startY = 0.0;
+    g_object_set_data_full(G_OBJECT(gesture), "tepui-drag-closure", c, free);
+    g_signal_connect(G_OBJECT(gesture), "drag-begin", G_CALLBACK(tepui_on_drag_begin), c);
+    g_signal_connect(G_OBJECT(gesture), "drag-update", G_CALLBACK(tepui_on_drag_update), c);
+    g_signal_connect(G_OBJECT(gesture), "drag-end", G_CALLBACK(tepui_on_drag_end), c);
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(gesture));
+    g_object_set_data(G_OBJECT(w), "tepui-secondary-drag-ctrl", gesture);
+}
+
+typedef void (*tepui_scroll_wheel_fn)(void *ctx, double dx, double dy);
+
+typedef struct {
+    tepui_scroll_wheel_fn fn;
+    void *ctx;
+} tepui_scroll_wheel_closure;
+
+static inline gboolean tepui_on_scroll_wheel(GtkEventControllerScroll *ctrl, double dx, double dy, gpointer user_data) {
+    (void)ctrl;
+    tepui_scroll_wheel_closure *c = (tepui_scroll_wheel_closure *)user_data;
+    if (c && c->fn) {
+        c->fn(c->ctx, dx, dy);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static inline void tepui_detach_scroll_wheel_controller(GtkWidget *w) {
+    if (!w) return;
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-scroll-wheel-ctrl");
+    if (existing) {
+        gtk_widget_remove_controller(w, existing);
+        g_object_set_data(G_OBJECT(w), "tepui-scroll-wheel-ctrl", NULL);
+    }
+}
+
+static inline void tepui_attach_scroll_wheel_controller(GtkWidget *w, tepui_scroll_wheel_fn fn, void *ctx) {
+    if (!w) return;
+    if (!fn) {
+        tepui_detach_scroll_wheel_controller(w);
+        return;
+    }
+    GtkEventController *existing = (GtkEventController *)g_object_get_data(G_OBJECT(w), "tepui-scroll-wheel-ctrl");
+    if (existing) {
+        tepui_scroll_wheel_closure *ec = (tepui_scroll_wheel_closure *)g_object_get_data(G_OBJECT(existing), "tepui-scroll-wheel-closure");
+        if (ec) {
+            ec->fn = fn;
+            ec->ctx = ctx;
+            return;
+        }
+        tepui_detach_scroll_wheel_controller(w);
+    }
+    GtkEventController *ctrl = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
+    tepui_scroll_wheel_closure *c = (tepui_scroll_wheel_closure *)malloc(sizeof(tepui_scroll_wheel_closure));
+    if (!c) {
+        g_object_unref(ctrl);
+        return;
+    }
+    c->fn = fn;
+    c->ctx = ctx;
+    g_object_set_data_full(G_OBJECT(ctrl), "tepui-scroll-wheel-closure", c, free);
+    g_signal_connect(G_OBJECT(ctrl), "scroll", G_CALLBACK(tepui_on_scroll_wheel), c);
+    gtk_widget_add_controller(w, ctrl);
+    g_object_set_data(G_OBJECT(w), "tepui-scroll-wheel-ctrl", ctrl);
+}
+
 typedef void (*tepui_zoom_fn)(void *ctx, int phase, double scale);
 
 typedef struct {

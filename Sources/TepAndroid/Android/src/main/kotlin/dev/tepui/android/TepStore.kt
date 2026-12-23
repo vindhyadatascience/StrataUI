@@ -119,6 +119,7 @@ data class TepWidgetNode(
     val tabViewStyle: String? = null,
     val gestureKind: String? = null,
     val nativeViewType: String? = null,
+    val nativeViewProps: String? = null,
     val spacingDp: Float = 8f,
     val minLengthDp: Float? = null,
     val padding: TepInsets? = null,
@@ -433,6 +434,13 @@ class TepStore {
                 "keyHandled" -> keyWasHandled = true
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text")))
                 "shareText" -> send(TepHostCommand.ShareText(item.getString("text")))
+                "openWindow" -> send(
+                    TepHostCommand.OpenWindow(
+                        sceneId = item.optString("text", ""),
+                        payload = item.optStringOrNull("payload"),
+                    ),
+                )
+                "setFullscreen" -> send(TepHostCommand.SetFullscreen(item.optBoolean("boolValue", false)))
                 "setRoot" -> {
                     rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
                 }
@@ -571,6 +579,7 @@ class TepStore {
             tabViewStyle = obj.optStringOrNull("tabViewStyle"),
             gestureKind = obj.optStringOrNull("gestureKind"),
             nativeViewType = obj.optStringOrNull("nativeViewType"),
+            nativeViewProps = obj.optStringOrNull("nativeViewProps"),
             spacingDp = obj.optDouble("spacing", 8.0).toFloat(),
             minLengthDp = if (obj.has("minLength")) obj.optDouble("minLength").toFloat() else null,
             padding = padding,

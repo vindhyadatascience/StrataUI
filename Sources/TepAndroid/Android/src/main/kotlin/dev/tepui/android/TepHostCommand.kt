@@ -14,6 +14,8 @@ sealed interface TepHostCommand {
     data class CopyText(val text: String) : TepHostCommand
     data class ShareText(val text: String) : TepHostCommand
     data class RequestFiles(val request: TepFileRequest) : TepHostCommand
+    data class OpenWindow(val sceneId: String, val payload: String? = null) : TepHostCommand
+    data class SetFullscreen(val enabled: Boolean) : TepHostCommand
 }
 
 internal fun TepHostCommand.run(context: Context) {
@@ -33,5 +35,15 @@ internal fun TepHostCommand.run(context: Context) {
             context.startActivity(chooser)
         }
         is TepHostCommand.RequestFiles -> Unit // TepFileDialogs does this.
+        is TepHostCommand.OpenWindow -> {
+            val activity = context.findActivity()
+            val targetClass = (activity as? TepActivity)?.secondaryWindowActivityClass ?: activity?.javaClass
+            if (targetClass != null) {
+                TepMultiWindowLauncher.openAdjacentWindow(context, targetClass, sceneId, payload)
+            }
+        }
+        is TepHostCommand.SetFullscreen -> {
+            context.findActivity()?.let { TepFullscreenController.setFullscreen(it, enabled) }
+        }
     }
 }

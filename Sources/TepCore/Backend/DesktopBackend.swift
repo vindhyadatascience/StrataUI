@@ -150,6 +150,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// "none" (nearest-neighbor), "low", "medium", or "high".
         public var imageInterpolation: String?
         public var nativeViewType: String?
+        /// Opaque UTF-8 payload (e.g. JSON) passed from Swift to an out-of-process/JNI native host.
+        public var nativeViewProps: String?
         /// Which gesture wrapper a `.group` widget represents: "tap", "longPress", or "refresh".
         /// Backends need it because all three share `.group` and an action.
         public var gestureKind: String?
@@ -456,11 +458,12 @@ public struct WidgetDescriptor: Equatable, Hashable, Sendable {
 }
 
 /// Structured pointer/touch gesture event delivered by native backends (GTK4, WinUI 3, Android)
-/// for `DragGesture`, `MagnificationGesture`, and `MagnifyGesture`.
+/// for `DragGesture`, `MagnificationGesture`, `MagnifyGesture`, secondary-button drags, and scroll wheels.
 public struct GestureEvent: Equatable, Hashable, Sendable {
     public enum Kind: String, Equatable, Hashable, Sendable {
         case drag
         case magnification
+        case scrollWheel
     }
 
     public enum Phase: String, Equatable, Hashable, Sendable {
@@ -470,6 +473,19 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
         case cancelled
     }
 
+    public enum PointerButton: String, Equatable, Hashable, Sendable {
+        case primary
+        case secondary
+        case tertiary
+    }
+
+    public enum PointerInputKind: String, Equatable, Hashable, Sendable {
+        case touch
+        case mouse
+        case stylus
+        case eraser
+    }
+
     public var kind: Kind
     public var phase: Phase
     public var startX: Double
@@ -477,6 +493,10 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
     public var x: Double
     public var y: Double
     public var scale: Double
+    public var button: PointerButton
+    public var pointerKind: PointerInputKind
+    public var deltaX: Double
+    public var deltaY: Double
 
     nonisolated public init(
         kind: Kind,
@@ -485,7 +505,11 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
         startY: Double = 0,
         x: Double = 0,
         y: Double = 0,
-        scale: Double = 1.0
+        scale: Double = 1.0,
+        button: PointerButton = .primary,
+        pointerKind: PointerInputKind = .touch,
+        deltaX: Double = 0,
+        deltaY: Double = 0
     ) {
         self.kind = kind
         self.phase = phase
@@ -494,6 +518,10 @@ public struct GestureEvent: Equatable, Hashable, Sendable {
         self.x = x
         self.y = y
         self.scale = scale
+        self.button = button
+        self.pointerKind = pointerKind
+        self.deltaX = deltaX
+        self.deltaY = deltaY
     }
 }
 
@@ -586,6 +614,10 @@ public protocol DesktopBackend: AnyObject {
     func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle)
     /// The host reports the rows a `lazyRows` placeholder's `ForEach` should have built.
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle)
+    /// In-process backends (e.g. GTK4) mount the platform-native widget returned by `TepNativeViewRepresentable`.
+    func setNativeView(_ nativeView: AnyObject?, for handle: WidgetHandle)
+    /// Registers a handler for custom events emitted by a `TepNativeViewRepresentable` host.
+    func setNativeEvent(_ handler: (@MainActor (String, String?) -> Void)?, for handle: WidgetHandle)
 
     /// Scrolls the scrolling widgets around `handle` until it shows. The widget may have been made
     /// in this same update, so lay out first. With an anchor, that point of the widget goes to the
@@ -621,6 +653,8 @@ public extension DesktopBackend {
     func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {}
     func setAccessibilityAction(_ handler: (@MainActor (Int, Bool) -> Void)?, for handle: WidgetHandle) {}
     func setRowsNeeded(_ handler: (@MainActor (Range<Int>) -> Void)?, for handle: WidgetHandle) {}
+    func setNativeView(_ nativeView: AnyObject?, for handle: WidgetHandle) {}
+    func setNativeEvent(_ handler: (@MainActor (String, String?) -> Void)?, for handle: WidgetHandle) {}
 }
 
 /// Baseline deterministic widget measurement estimator used by headless backends

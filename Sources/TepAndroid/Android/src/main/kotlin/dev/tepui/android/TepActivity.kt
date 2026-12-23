@@ -1,13 +1,18 @@
 package dev.tepui.android
 
+import android.app.Activity
+import android.app.assist.AssistContent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -19,7 +24,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 
 /**
@@ -32,6 +39,14 @@ abstract class TepActivity : ComponentActivity() {
 
     /** The `@_cdecl` function in it that starts the interface. */
     protected open val sessionFactory: String = "tepui_app_create_android_session"
+
+    /** Optional secondary `Activity` class launched for adjacent multi-window scenes. */
+    open val secondaryWindowActivityClass: Class<out Activity>? = null
+
+    /** Override to expose the active screen's web/deep-link URI to Android Recents / Assist / Handoff. */
+    protected open fun provideAssistContentUri(): Uri? = null
+
+    private var foldObserver: TepFoldObserver? = null
 
     /** Keeps the Swift session when Android recreates the activity. */
     internal class Session : ViewModel() {
@@ -79,11 +94,36 @@ abstract class TepActivity : ComponentActivity() {
                 else -> lightColorScheme()
             }
             MaterialTheme(colorScheme = colors) {
+                val bgArgb = MaterialTheme.colorScheme.background.toArgb()
+                DisposableEffect(isDark, bgArgb) {
+                    val style = if (isDark) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                    TepCaptionAppearance.apply(this@TepActivity, bgArgb, isDark)
+                    onDispose {}
+                }
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     TepComposeHost(store = session.store, bridge = bridge, modifier = Modifier.fillMaxSize())
                 }
             }
         }
+        foldObserver = TepFoldObserver(this) { snapshot ->
+            bridge.onFoldingFeatureChanged(snapshot.posture, snapshot.hingeStartDp, snapshot.hingeEndDp)
+        }.also { it.start() }
+    }
+
+    override fun onDestroy() {
+        foldObserver?.stop()
+        foldObserver = null
+        super.onDestroy()
+    }
+
+    override fun onProvideAssistContent(outContent: AssistContent) {
+        super.onProvideAssistContent(outContent)
+        provideAssistContentUri()?.let { outContent.webUri = it }
     }
 
     override fun onNewIntent(intent: Intent) {

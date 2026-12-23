@@ -37,6 +37,8 @@ public final class MockBackend: DesktopBackend {
     private var keyPressHandlers: [WidgetHandle: @MainActor (KeyPressEvent) -> KeyPressResult] = [:]
     private var dropHandlers: [WidgetHandle: @MainActor ([String]) -> Bool] = [:]
     private var gestureHandlers: [WidgetHandle: @MainActor (GestureEvent) -> Void] = [:]
+    public private(set) var nativeViews: [WidgetHandle: AnyObject] = [:]
+    private var nativeEventHandlers: [WidgetHandle: @MainActor (String, String?) -> Void] = [:]
     private var pendingFlushes: [@MainActor () -> Void] = []
 
     /// When `true` (default), `scheduleFlush` executes immediately for ergonomic synchronous tests.
@@ -88,6 +90,8 @@ public final class MockBackend: DesktopBackend {
         keyPressHandlers.removeValue(forKey: handle)
         dropHandlers.removeValue(forKey: handle)
         gestureHandlers.removeValue(forKey: handle)
+        nativeViews.removeValue(forKey: handle)
+        nativeEventHandlers.removeValue(forKey: handle)
     }
 
     public func setChildren(_ children: [WidgetHandle], of parent: WidgetHandle) {
@@ -171,6 +175,18 @@ public final class MockBackend: DesktopBackend {
 
     public func setGestureEvent(_ handler: (@MainActor (GestureEvent) -> Void)?, for handle: WidgetHandle) {
         gestureHandlers[handle] = handler
+    }
+
+    public func setNativeView(_ nativeView: AnyObject?, for handle: WidgetHandle) {
+        if let nativeView {
+            nativeViews[handle] = nativeView
+        } else {
+            nativeViews.removeValue(forKey: handle)
+        }
+    }
+
+    public func setNativeEvent(_ handler: (@MainActor (String, String?) -> Void)?, for handle: WidgetHandle) {
+        nativeEventHandlers[handle] = handler
     }
 
     public func measureWidget(_ handle: WidgetHandle, proposal: ProposedViewSize) -> LayoutSize {
@@ -259,6 +275,10 @@ public final class MockBackend: DesktopBackend {
 
     public func sendGestureEvent(_ handle: WidgetHandle, event: GestureEvent) {
         gestureHandlers[handle]?(event)
+    }
+
+    public func sendNativeEvent(_ handle: WidgetHandle, name: String, payload: String? = nil) {
+        nativeEventHandlers[handle]?(name, payload)
     }
 
     @discardableResult
