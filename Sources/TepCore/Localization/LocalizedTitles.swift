@@ -391,13 +391,13 @@ public extension TextField {
 public extension View {
     nonisolated func fileDialogConfirmationLabel(
         _ titleKey: LocalizedStringKey
-    ) -> Self {
+    ) -> some View {
         fileDialogConfirmationLabel(titleKey.stringValue)
     }
 
     nonisolated func fileDialogMessage(
         _ titleKey: LocalizedStringKey
-    ) -> Self {
+    ) -> some View {
         fileDialogMessage(titleKey.stringValue)
     }
 
@@ -531,7 +531,7 @@ public extension View {
     func navigationBarTitle(
         _ titleKey: LocalizedStringKey,
         displayMode: NavigationBarItem.TitleDisplayMode
-    ) -> ModifierView<Self> {
+    ) -> ModifierView<ModifierView<Self>> {
         navigationBarTitle(titleKey.stringValue, displayMode: displayMode)
     }
 }
@@ -553,5 +553,23 @@ public extension WindowGroup {
         @ViewBuilder content: @escaping @MainActor () -> Content
     ) {
         self.init(titleKey.stringValue, id: id, content: content)
+    }
+}
+
+public extension SharePreview {
+    nonisolated init(_ titleKey: LocalizedStringKey, image: PreviewImage, icon: PreviewIcon) {
+        self.init(titleKey.stringValue, image: image, icon: icon)
+    }
+
+    nonisolated init(_ titleKey: LocalizedStringKey, image: PreviewImage) where PreviewIcon == Never {
+        self.init(titleKey.stringValue, image: image)
+    }
+
+    nonisolated init(_ titleKey: LocalizedStringKey, icon: PreviewIcon) where PreviewImage == Never {
+        self.init(titleKey.stringValue, icon: icon)
+    }
+
+    nonisolated init(_ titleKey: LocalizedStringKey) where PreviewImage == Never, PreviewIcon == Never {
+        self.init(titleKey.stringValue)
     }
 }

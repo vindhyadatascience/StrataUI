@@ -69,7 +69,14 @@ This lets **100% unmodified `import SwiftUI` source files** compile with zero co
 
 > **Cross-compiling from macOS:** Set `TEPUI_SWIFTUI_SHIM=1` in the environment when running `swift build --swift-sdk ...` on macOS so `Package.swift` fills in these non-Apple shim products (`tepui build` and `tepui package` set this automatically).
 
-Cross-platform `TepWebKit` (`WebView`), `TepUIKit`, and `TepAppKit` are also available as opt-in products without affecting `#if canImport(UIKit)` / `#if canImport(AppKit)` guards.
+Cross-platform `TepWebKit` (`WebView`), `TepUIKit`, and `TepAppKit` are opt-in products. They leave `#if canImport(UIKit)` and `#if canImport(AppKit)` false.
+
+#### Files that say `import UIKit` or `import AppKit`
+
+Add `TepUIKit` or `TepAppKit` to the target, and `-module-alias UIKit=TepUIKit` or `-module-alias AppKit=TepAppKit` to its
+flags. In a target with the flag, `#if canImport(UIKit)` is **true** off Apple platforms too, so code behind it is compiled
+as well; guard code that must stay on Apple platforms with `#if os(iOS)`. What the modules have, and what an app delegate
+does, is in [Apple frameworks](AppleFrameworks.md#uikit-and-appkit).
 
 See [Examples/DropInSwiftUISample/DropInSampleView.swift](../Examples/DropInSwiftUISample/DropInSampleView.swift) for a complete, CI-verified screen with zero `TepUI` imports and zero `#if` guards that compiles on macOS, Linux, Windows, and ARM64 Android.
 
@@ -95,6 +102,25 @@ swiftSettings: [
 ```
 
 With `-module-alias Combine=TepCombine`, name `TepCombine` here instead, and `TepUI` with `SwiftUI=TepUI`. `tepui init` sets this up for new apps.
+
+#### `Color.searchBox`, `Image(.truck)` and `String(localized: .welcomeTitle)`
+
+Xcode generates these names from asset catalogs (`.xcassets`) and from the strings added by hand to string catalogs
+(`.xcstrings`). `swift build` doesn't, so code that uses them fails with "type 'Color' has no member 'searchBox'". Add
+TepUI's plugin to the target that has the catalogs, and list them as resources:
+
+```swift
+.target(
+    name: "MyAppUI",
+    dependencies: [/* … */],
+    resources: [.process("Assets.xcassets"), .process("Localizable.xcstrings")],
+    plugins: [.plugin(name: "TepResourceSymbols", package: "TepUI")]
+)
+```
+
+The names are the ones Xcode makes. On Linux, SwiftPM warns that it has "no rule to process" the catalogs; it copies
+them, which is what TepUI needs. For another build system, run `tepui symbols <folder> --out Symbols.swift` and compile
+the result. Not generated: the `UIColor`, `NSColor`, `UIImage` and `NSImage` variants.
 
 ---
 
@@ -259,7 +285,7 @@ xvfb-run -a swift test
    @_cdecl("my_app_create_session")
    public func my_app_create_session() -> UInt64 {
        TepUIThread.withUIThread {
-           TepWinUISessionRegistry.shared.createSession { MyRootView() }
+           TepWinUISessionRegistry.shared.createAppSession(MyApp())  // or createSession { MyRootView() }
        } ?? 0
    }
    ```

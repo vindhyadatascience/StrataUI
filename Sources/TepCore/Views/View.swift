@@ -122,6 +122,20 @@ public struct EmptyView: _BuiltinView {
     }
 }
 
+/// The views that were listed in a view builder.
+@MainActor
+protocol _ListedViews {
+    var listedViews: [AnyView] { get }
+}
+
+extension TupleView: _ListedViews {
+    var listedViews: [AnyView] {
+        var views: [AnyView] = []
+        for view in repeat each value { views.append(AnyView(view)) }
+        return views
+    }
+}
+
 public struct TupleView<each Content: View>: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
@@ -382,30 +396,25 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             }
             let existing = node.childrenByIdentity[childIdentity]
             let childNode: ViewNode
+            var modifiers = modifiers
+            var childEnv = childEnv
+            if let index = environment.listRowIndex?(AnyHashable(id)) {
+                modifiers.listRowIndex = index
+                modifiers.listRowIsSelected = environment.listIsSelected?(AnyHashable(id)) ?? false
+                childEnv.listRowIndex = nil // what is in the row isn't a row
+            }
+            if let targets = environment.scrollTargets.forRows {
+                modifiers.positionSources = (modifiers.positionSources ?? []) + [targets.source(for: AnyHashableSendable(id))]
+                childEnv.scrollTargets.forRows = nil
+            }
             if isEditing && hasEditActions {
                 let rowIdx = idx
+                let editing = _RowEditing()
+                childEnv.rowEditing = editing
                 let editableRow = HStack(spacing: 8) {
                     rowContent
                     Spacer()
-                    if let onMove {
-                        Button("↑") {
-                            if rowIdx > 0 {
-                                onMove(IndexSet(integer: rowIdx), rowIdx - 1)
-                            }
-                        }
-                        .disabled(rowIdx == 0)
-                        Button("↓") {
-                            if rowIdx + 1 < total {
-                                onMove(IndexSet(integer: rowIdx), rowIdx + 2)
-                            }
-                        }
-                        .disabled(rowIdx + 1 >= total)
-                    }
-                    if let onDelete {
-                        Button("Delete", role: .destructive) {
-                            onDelete(IndexSet(integer: rowIdx))
-                        }
-                    }
+                    _RowEditButtons(row: editing, index: rowIdx, count: total, onDelete: onDelete, onMove: onMove)
                 }
                 childNode = reconciler.reconcile(
                     view: editableRow,
@@ -427,6 +436,12 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             }
             newChildren.append(childNode)
         }
+        _LazyRows.unmountRows(
+            notIn: newChildren,
+            of: node,
+            ids: { Set(data.map { AnyHashableSendable(idProvider($0)) }) },
+            reconciler: reconciler
+        )
         newChildren = _LazyRows.addingPlaceholders(to: newChildren, built: built, total: total, in: node, reconciler: reconciler)
         reconciler.replaceChildren(of: node, with: newChildren)
     }

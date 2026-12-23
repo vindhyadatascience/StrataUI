@@ -149,6 +149,14 @@ struct DropInEcosystemShimsTests {
         renderer.isOpaque = true
         renderer.colorMode = .linear
 
+        let before = _ViewPictures.draw
+        defer { _ViewPictures.draw = before }
+        _ViewPictures.draw = nil
+        #expect(renderer.pngData == nil, "no picture is better than a blank one")
+        _ViewPictures.draw = { _, size, scale in
+            let width = Int(size.width! * scale), height = Int(size.height! * scale)
+            return _ViewPicture(rgba: Data(repeating: 128, count: width * height * 4), width: width, height: height)
+        }
         let png = renderer.pngData
         #expect(png != nil)
         #expect(Array([UInt8](png!).prefix(8)) == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])

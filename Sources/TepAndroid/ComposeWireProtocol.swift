@@ -32,6 +32,40 @@ public struct WireRGBA: Codable, Equatable, Sendable {
     }
 }
 
+/// A part of a text with a style of its own; what is absent is as in the rest of the widget.
+/// A press on a `link` is sent back as `textChanged` with the link.
+public struct WireTextRun: Codable, Equatable, Sendable {
+    public let text: String
+    public let fontTextStyle: String?
+    public let fontSize: Double?
+    public let fontWeight: String?
+    public let isItalic: Bool?
+    public let isMonospaced: Bool?
+    public let foreground: WireRGBA?
+    public let background: WireRGBA?
+    public let isUnderlined: Bool?
+    public let isStruckThrough: Bool?
+    public let tracking: Double?
+    public let baselineOffset: Double?
+    public let link: String?
+
+    public init(_ run: TextRun) {
+        text = run.text
+        fontTextStyle = run.textStyle?.rawValue
+        fontSize = run.pointSize
+        fontWeight = run.weight?.rawValue
+        isItalic = run.isItalic
+        isMonospaced = run.isMonospaced
+        foreground = run.foregroundColor.map(WireRGBA.init)
+        background = run.backgroundColor.map(WireRGBA.init)
+        isUnderlined = run.isUnderlined
+        isStruckThrough = run.isStruckThrough
+        tracking = run.tracking
+        baselineOffset = run.baselineOffset
+        link = run.link
+    }
+}
+
 public struct WireInsets: Codable, Equatable, Sendable {
     public let top: Double
     public let leading: Double
@@ -59,6 +93,7 @@ public struct WireGradientStop: Codable, Equatable, Sendable {
 public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let kind: String
     public let text: String?
+    public var textRuns: [WireTextRun]?
     public let title: String?
     public let placeholder: String?
     public let subtitle: String?
@@ -83,7 +118,15 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let scrollDismissesKeyboard: String?
     public let textContentType: String?
     public let listRowBackground: WireRGBA?
+    public let listRowIndex: Int?
+    public let listRowIsSelected: Bool?
     public let navigationBarHidden: Bool?
+    public let hidesBackButton: Bool?
+    public let hidesColumnHeaders: Bool?
+    public let listSectionSpacing: Double?
+    public let alternatesRows: Bool?
+    public let isBordered: Bool?
+    public let hasLargeTitle: Bool?
     public let sensoryFeedback: String?
     public let minimumScaleFactor: Double?
     public let toggleStyle: String?
@@ -143,6 +186,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let opacity: Double?
     public let isDisabled: Bool?
     public let isFocused: Bool?
+    public let tracksPresses: Bool?
     public let isSelected: Bool?
     public let accessibilityLabel: String?
     public let accessibilityHint: String?
@@ -150,6 +194,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let accessibilityHidden: Bool?
     public let accessibilityIdentifier: String?
     public let helpText: String?
+    public let pointerStyle: String?
     public let navigationTitle: String?
     public let canGoBack: Bool?
     public let navigationDepth: Int?
@@ -204,16 +249,43 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let rotationDegrees: Double?
     public let scaleX: Double?
     public let scaleY: Double?
+    public let anchorX: Double?
+    public let anchorY: Double?
     public let detentFractions: [Double]?
     public let detentHeights: [Double]?
     public let hidesSeparatorAbove: Bool?
     public let hidesSeparatorBelow: Bool?
     public let accessibilityTraits: [String]?
+    public let accessibilitySortPriority: Double?
+    public let layoutDirection: String?
     public let accessibilityChildren: String?
     /// The kind of each action, or its name after "named:".
     public let accessibilityActions: [String]?
     public let allowsHitTesting: Bool?
     public let isClipped: Bool?
+    public let clipPath: [Path.Element]?
+    public let colorMatrix: [Double]?
+    public let imageScale: Double?
+    public let blendMode: String?
+    public let scrollSnap: String?
+    public let isScrollTargetLayout: Bool?
+    public let navigationSubtitle: String?
+    public let barBackground: WireRGBA?
+    public let sheetBackground: WireRGBA?
+    public let sheetCornerRadius: Double?
+    public let hidesScrollBackground: Bool?
+    public let rotationX: Double?
+    public let rotationY: Double?
+    public let buttonBorderShape: String?
+    public let gridCellColumns: Int?
+    public let gridColumnAlignment: String?
+    public let gridCellAnchorX: Double?
+    public let gridCellAnchorY: Double?
+    public let gridCellUnsizedHorizontally: Bool?
+    public let gridCellUnsizedVertically: Bool?
+    public let shiftX: Double?
+    public let shiftY: Double?
+    public let collapses: String?
     public let autocorrectionDisabled: Bool?
     public let offsetX: Double?
     public let offsetY: Double?
@@ -230,8 +302,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let blurRadius: Double?
     public let glassEffect: Bool?
     public let columnVisibility: String?
+    public let compactColumn: Int?
     public let sidebarWidth: Double?
     public let stackSizedBy: String?
+    public let isMask: Bool?
     public let windowSceneID: String?
     public let matchedGeometryID: String?
 
@@ -250,6 +324,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         let p = descriptor.properties
         self.kind = descriptor.kind.rawValue
         self.text = p.text
+        self.textRuns = p.textRuns?.map(WireTextRun.init)
         self.title = p.title
         self.placeholder = p.placeholder
         self.subtitle = p.subtitle
@@ -271,7 +346,15 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.scrollDismissesKeyboard = p.scrollDismissesKeyboard?.rawValue
         self.textContentType = p.textContentType
         self.listRowBackground = p.listRowBackground.map(WireRGBA.init)
+        self.listRowIndex = p.listRowIndex
+        self.listRowIsSelected = p.listRowIsSelected
         self.navigationBarHidden = p.navigationBarHidden
+        self.hidesBackButton = p.hidesBackButton
+        self.hidesColumnHeaders = p.hidesColumnHeaders
+        self.listSectionSpacing = p.listSectionSpacing
+        self.alternatesRows = p.alternatesRows
+        self.isBordered = p.isBordered
+        self.hasLargeTitle = p.hasLargeTitle
         self.sensoryFeedback = p.sensoryFeedback.map { "\(Self.feedbackName($0.kind))#\($0.number)" }
         self.sectionHasHeaderView = p.sectionHasHeaderView
         self.sectionHasFooterView = p.sectionHasFooterView
@@ -346,6 +429,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.opacity = p.opacity
         self.isDisabled = p.isDisabled
         self.isFocused = p.isFocused
+        self.tracksPresses = p.tracksPresses
         self.isSelected = p.isSelected
         self.accessibilityLabel = p.accessibilityLabel
         self.accessibilityHint = p.accessibilityHint
@@ -353,6 +437,7 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.accessibilityHidden = p.accessibilityHidden
         self.accessibilityIdentifier = p.accessibilityIdentifier
         self.helpText = p.helpText
+        self.pointerStyle = p.pointerStyle
         self.navigationTitle = p.navigationTitle
         self.canGoBack = p.canGoBack
         self.navigationDepth = p.navigationDepth
@@ -409,18 +494,45 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.rotationDegrees = p.rotationDegrees
         self.scaleX = p.scaleX
         self.scaleY = p.scaleY
+        self.anchorX = p.transformAnchor.map { Double($0.x) }
+        self.anchorY = p.transformAnchor.map { Double($0.y) }
         self.detentFractions = p.presentationDetents.map { $0.compactMap(\.screenFraction).sorted() }
         self.detentHeights = p.presentationDetents.map { $0.compactMap(\.fixedHeight).sorted() }
         self.hidesSeparatorAbove = p.hidesSeparatorAbove
         self.hidesSeparatorBelow = p.hidesSeparatorBelow
+        self.accessibilitySortPriority = p.accessibilitySortPriority
+        self.layoutDirection = p.layoutDirection?.rawValue
         self.accessibilityTraits = p.accessibilityTraits.map { traits in
             [("header", .isHeader), ("button", .isButton), ("image", .isImage), ("selected", .isSelected)]
                 .filter { (_, trait: AccessibilityTraits) in traits.contains(trait) }.map(\.0)
         }
-        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named ? "named:\($0.name)" : $0.kind.rawValue }
+        self.accessibilityActions = p.accessibilityActions?.map { $0.kind == .named || $0.kind == .focus ? "\($0.kind.rawValue):\($0.name)" : $0.kind.rawValue }
         self.accessibilityChildren = p.accessibilityChildren?.rawValue
         self.allowsHitTesting = p.allowsHitTesting
         self.isClipped = p.isClipped
+        self.clipPath = p.clipPath
+        self.colorMatrix = p.colorEffects.map(_ColorEffect.matrix(of:))
+        self.imageScale = p.imageScale
+        self.blendMode = p.blendMode
+        self.scrollSnap = p.scrollSnap
+        self.isScrollTargetLayout = p.isScrollTargetLayout
+        self.navigationSubtitle = p.navigationSubtitle
+        self.barBackground = p.barBackground.map(WireRGBA.init)
+        self.sheetBackground = p.sheetBackground.map(WireRGBA.init)
+        self.sheetCornerRadius = p.sheetCornerRadius
+        self.hidesScrollBackground = p.hidesScrollBackground
+        self.rotationX = p.rotationX
+        self.rotationY = p.rotationY
+        self.buttonBorderShape = p.buttonBorderShape
+        self.gridCellColumns = p.gridCellColumns
+        self.gridColumnAlignment = p.gridColumnAlignment?.rawValue
+        self.gridCellAnchorX = p.gridCellAnchor?.x
+        self.gridCellAnchorY = p.gridCellAnchor?.y
+        self.gridCellUnsizedHorizontally = p.gridCellUnsizedAxes?.contains(.horizontal) == true ? true : nil
+        self.gridCellUnsizedVertically = p.gridCellUnsizedAxes?.contains(.vertical) == true ? true : nil
+        self.shiftX = p.shiftX
+        self.shiftY = p.shiftY
+        self.collapses = p.collapses
         self.autocorrectionDisabled = p.autocorrectionDisabled
         self.offsetX = p.offsetX
         self.offsetY = p.offsetY
@@ -437,8 +549,10 @@ public struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.blurRadius = p.blurRadius
         self.glassEffect = p.glassEffect
         self.columnVisibility = p.columnVisibility
+        self.compactColumn = p.compactColumn
         self.sidebarWidth = p.sidebarWidth
         self.stackSizedBy = p.stackSizedBy
+        self.isMask = p.isMask
         self.windowSceneID = p.windowSceneID
         self.matchedGeometryID = p.matchedGeometryID
     }
@@ -482,7 +596,7 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
     /// For `scrollIntoView`; absent to scroll as little as it takes.
     public var anchorX: Double?
     public var anchorY: Double?
-    /// For `openURL`, `copyText` and `sceneState`.
+    /// For `openURL`, `copyText`, `shareText` and `sceneState`.
     public var text: String?
     /// For `requestFiles`.
     public var files: WireFileRequest?
@@ -521,16 +635,22 @@ public struct WireMutationOp: Codable, Equatable, Sendable {
             self.children = nil
             self.anchorX = anchor.map { Double($0.x) }
             self.anchorY = anchor.map { Double($0.y) }
-        case .openURL(let text), .copyText(let text), .sceneState(let text):
+        case .openURL(let text), .copyText(let text), .shareText(let text), .sceneState(let text):
             self.op = switch mutation {
             case .openURL: "openURL"
             case .copyText: "copyText"
+            case .shareText: "shareText"
             default: "sceneState"
             }
             self.handle = nil
             self.widget = nil
             self.children = nil
             self.text = text
+        case .keyHandled:
+            self.op = "keyHandled"
+            self.handle = nil
+            self.widget = nil
+            self.children = nil
         case .requestFiles(let request):
             self.op = "requestFiles"
             self.handle = nil

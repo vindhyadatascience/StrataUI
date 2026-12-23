@@ -112,6 +112,8 @@ public struct EventModifiers: OptionSet, Equatable, Hashable, Sendable {
 public struct WidgetProperties: Equatable, Hashable, Sendable {
     public struct Values: Equatable, Hashable, Sendable {
         public var text: String?
+        /// The parts of `text`, if they differ in style or some are links.
+        public var textRuns: [TextRun]?
         public var title: String?
         public var placeholder: String?
         public var systemImage: String?
@@ -159,6 +161,10 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var dragPayload: String?
         public var acceptsDrop: Bool?
         public var selectedIndex: Int?
+        /// For a `List` with a `Set` selection: which of its tagged rows are selected. Rows with a
+        /// `listRowIndex` say it themselves. Each index the host reports is added or taken out;
+        /// -1 empties the selection.
+        public var selectedIndices: [Int]?
         public var options: [String]?
         public var tabIcons: [String]?
         public var tabBadges: [String]?
@@ -207,10 +213,44 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var shadowX: Double?
         public var shadowY: Double?
         public var animationName: String?
+        /// How large a symbol is, compared to its usual size.
+        public var imageScale: Double?
+        /// A `BlendMode`.
+        public var blendMode: String?
+        public var navigationSubtitle: String?
+        /// The color of the navigation bar above this view, and of the sheet it is in.
+        public var barBackground: ColorValue?
+        public var sheetBackground: ColorValue?
+        public var sheetCornerRadius: Double?
+        /// For a list, form or text editor: it shows what is behind it.
+        public var hidesScrollBackground: Bool?
+        /// A `ButtonBorderShape`'s name.
+        public var buttonBorderShape: String?
+        /// Degrees around the horizontal and the vertical axis, in perspective.
+        public var rotationX: Double?
+        public var rotationY: Double?
+        public var colorEffects: [_ColorEffect]?
+        /// For a view in a `gridRow`: how many columns it covers, its column's alignment and its own.
+        public var gridCellColumns: Int?
+        public var gridColumnAlignment: HorizontalAlignment?
+        public var gridCellAnchor: UnitPoint?
+        /// The directions in which it asks a grid for no room of its own.
+        public var gridCellUnsizedAxes: Axis.Set?
         public var transitionName: String?
+        /// Not for hosts: when the core animates the transition.
+        public var transitionTiming: _TransitionTiming?
+        /// How far from its place the view is drawn, in parts of its own size.
+        public var shiftX: Double?
+        public var shiftY: Double?
+        /// "vertical" or "horizontal" for a view that has been removed and is still shown until its
+        /// transition is over: it takes no room in that direction.
+        public var collapses: String?
         public var opacity: Double?
         public var isDisabled: Bool?
         public var isFocused: Bool?
+        /// For a button drawn by a style of the app: the host tells when it is pressed and released,
+        /// with the handler of `setBoolChanged`.
+        public var tracksPresses: Bool?
         public var isSelected: Bool?
         public var totalRowCount: Int?
         public var visibleRowStart: Int?
@@ -231,6 +271,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var minimumScaleFactor: Double?
         /// On a sheet's content: the heights the sheet can have.
         public var presentationDetents: Set<PresentationDetent>?
+        public var presentationSizing: PresentationSizing?
+        /// Controls inside don't show that they have the focus.
+        public var hidesFocusEffect: Bool?
         public var lineSpacing: Double?
         /// `.tracking` / `.kerning`: extra space after each character, in points.
         public var tracking: Double?
@@ -247,7 +290,21 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
         public var textContentType: String?
         public var listRowBackground: ColorValue?
+        /// A row that is selected by its id: what its `List` calls it, and whether it is selected.
+        public var listRowIndex: Int?
+        public var listRowIsSelected: Bool?
         public var navigationBarHidden: Bool?
+        /// On a view in a page: the page has no Back button. Keys and gestures still go back.
+        public var hidesBackButton: Bool?
+        /// For tables.
+        public var hidesColumnHeaders: Bool?
+        /// Between the sections of a list or form.
+        public var listSectionSpacing: Double?
+        /// Of a list or table: every other row has a tint.
+        public var alternatesRows: Bool?
+        /// Of a table.
+        public var isBordered: Bool?
+        public var hasLargeTitle: Bool?
         public var sensoryFeedback: SensoryFeedbackRequest?
         /// `.menuIndicator(.hidden)`: the menu's label draws its own indicator (or none).
         public var menuIndicatorHidden: Bool?
@@ -256,6 +313,9 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         /// `.defaultScrollAnchor(_:)`: where a scroll view starts, and stays as its content or its own
         /// size changes, until someone scrolls away from there.
         public var scrollAnchor: UnitPoint?
+        /// Where a scroll view stops: "paging", or "aligned" to the views in a stack with `isScrollTargetLayout`.
+        public var scrollSnap: String?
+        public var isScrollTargetLayout: Bool?
         public var toggleStyleName: String?
         public var textFieldStyleName: String?
         public var pickerStyleName: String?
@@ -275,6 +335,8 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var allowsHitTesting: Bool?
         public var accessibilityIdentifier: String?
         public var helpText: String?
+        /// The raw value of a `PointerStyle`: how the pointer looks over the view.
+        public var pointerStyle: String?
         public var isPresented: Bool?
         public var alertTitle: String?
         public var alertMessage: String?
@@ -284,8 +346,13 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var rotationDegrees: Double?
         public var scaleX: Double?
         public var scaleY: Double?
+        /// What rotation and scale leave in place; nil is the center.
+        public var transformAnchor: UnitPoint?
         /// `.clipped()`: nothing is drawn outside the view's bounds.
         public var isClipped: Bool?
+        /// `.clipShape` with an outline that isn't a box with round corners: nothing is drawn outside
+        /// it. In points from the view's top left corner. Hosts that show it ignore `cornerRadius`.
+        public var clipPath: [Path.Element]?
         /// The order of siblings in a `ZStack`; TepCore attaches them in that order.
         public var zIndex: Double?
         public var autocorrectionDisabled: Bool?
@@ -313,6 +380,12 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var hidesSeparatorAbove: Bool?
         public var hidesSeparatorBelow: Bool?
         public var accessibilityTraits: AccessibilityTraits?
+        /// 1 to 6, for a header.
+        public var headingLevel: Int?
+        /// Higher ones are read first.
+        public var accessibilitySortPriority: Double?
+        /// The direction of this widget and what is in it, if not the app's.
+        public var layoutDirection: LayoutDirection?
         public var accessibilityChildren: AccessibilityChildBehavior?
         public var accessibilityActions: [AccessibilityActionEntry]?
         /// `.listRowInsets`: the space around a List row's content, instead of the host's own.
@@ -322,9 +395,13 @@ public struct WidgetProperties: Equatable, Hashable, Sendable {
         public var splitColumns: String?
         /// Width of a three-column split's content column (its `.navigationSplitViewColumnWidth`).
         public var contentColumnWidth: Double?
+        /// Which child of a split view shows where there is room for one. Its action goes back.
+        public var compactColumn: Int?
         /// A ZStack standing for `.overlay` ("first": the modified view comes first) or
         /// `.background` ("last"): that child alone decides the stack's size, as in SwiftUI.
         public var stackSizedBy: String?
+        /// For a stack: its last child isn't shown. The others are, where and as much as that one is opaque.
+        public var isMask: Bool?
         /// Scene identifier for an auxiliary `Window(id:)` / `Settings` presentation.
         public var windowSceneID: String?
         /// Shared geometry transition group identifier from `.matchedGeometryEffect(id:in:)`.
@@ -475,6 +552,12 @@ public protocol DesktopBackend: AnyObject {
     /// Whether the host shows `lazyRows` placeholders and calls the `setRowsNeeded` handler. If
     /// not, a `List` or `LazyVStack` builds all its rows.
     var buildsRowsLazily: Bool { get }
+    /// Whether the host clips to a circle in the middle of a view that isn't square. If not, it
+    /// gets the circle as a `clipPath`.
+    var clipsToCircles: Bool { get }
+    /// Whether the core animates `.transition`, and keeps a removed view until it has left. If not,
+    /// the host does what it can with `transitionName`.
+    var showsTransitionFrames: Bool { get }
 
     func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle
     func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor)
@@ -520,6 +603,8 @@ public extension DesktopBackend {
     var reportsPositions: Bool { false }
     var eventLocation: CGPoint? { nil }
     var buildsRowsLazily: Bool { false }
+    var clipsToCircles: Bool { true }
+    var showsTransitionFrames: Bool { false }
     func scrollIntoView(_ handle: WidgetHandle, anchor: UnitPoint?) {}
     func setAction(_ action: (@MainActor () -> Void)?, for handle: WidgetHandle) {}
     func setBoolChanged(_ handler: (@MainActor (Bool) -> Void)?, for handle: WidgetHandle) {}
@@ -592,7 +677,12 @@ public enum DefaultMetricEstimator {
 /// `.accessibilityAction` or `.accessibilityAdjustableAction`. Equal if the host shows it the same
 /// way: the reconciler gives the host the newest handler at every update.
 public struct AccessibilityActionEntry: Hashable, @unchecked Sendable {
-    public enum Kind: String, Hashable, Sendable { case `default`, escape, magicTap, named, adjustable }
+    public enum Kind: String, Hashable, Sendable { 
+        case `default`, escape, magicTap, named, adjustable
+        /// `.accessibilityFocused`: whether the view should have the screen reader's focus is in
+        /// `name`, "true" or "false". The flag that comes back says whether it has it.
+        case focus
+    }
 
     public let kind: Kind
     public let name: String
@@ -610,5 +700,18 @@ extension WidgetProperties {
     /// a label. Without one there would be nothing to read.
     public var readsOnlyItsLabel: Bool {
         self.accessibilityChildren == .ignore && self.accessibilityLabel?.isEmpty == false
+    }
+}
+
+public extension WidgetDescriptor {
+    /// For hosts that show the title of every control: under `.labelsHidden()` it is moved to where
+    /// only assistive technologies read it.
+    var hidingLabel: WidgetDescriptor {
+        guard properties.labelsHidden == true, let title = properties.title, !title.isEmpty,
+              [.toggle, .picker, .stepper, .slider, .datePicker, .colorPicker].contains(kind) else { return self }
+        var descriptor = self
+        descriptor.properties.title = ""
+        if properties.accessibilityLabel == nil { descriptor.properties.accessibilityLabel = title }
+        return descriptor
     }
 }

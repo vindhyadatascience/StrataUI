@@ -24,6 +24,10 @@ public sealed class TepAppManifest
     [JsonPropertyName("windowTitle")]
     public string? WindowTitle { get; set; }
 
+    /// <summary>Link schemes the app opens. With any, the app also runs only once.</summary>
+    [JsonPropertyName("linkSchemes")]
+    public string[] LinkSchemes { get; set; } = [];
+
     [JsonPropertyName("width")]
     public int Width { get; set; } = 1000;
 
@@ -70,7 +74,14 @@ public static class Program
     private static void Main(string[] args)
     {
         var manifest = TepAppManifest.Load(AppContext.BaseDirectory, args);
-        TepWinUIApplication.Run(() => new GenericTepApp(manifest));
+        if (manifest.LinkSchemes.Length > 0)
+        {
+            TepWinUIApplication.RunSingleInstance(manifest.AppName, manifest.LinkSchemes, () => new GenericTepApp(manifest));
+        }
+        else
+        {
+            TepWinUIApplication.Run(() => new GenericTepApp(manifest));
+        }
     }
 }
 

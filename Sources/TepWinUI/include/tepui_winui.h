@@ -64,6 +64,10 @@ void tepui_winui_enable_multi_window(void);
 /// Caller must free non-NULL return values with `tepui_winui_string_free`.
 char *tepui_winui_pop_window_command(void);
 
+/// Delivers a link another program opened (UTF-8) to every mounted `.onOpenURL`, or keeps it for
+/// the first one to mount. Windows are then woken to collect what the handlers changed.
+void tepui_winui_deliver_open_url(const char *url);
+
 #ifdef __cplusplus
 }
 #endif

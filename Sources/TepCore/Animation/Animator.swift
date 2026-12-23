@@ -1,0 +1,267 @@
+// Moves views from what they looked like to what they should look like, a frame at a time. It is
+// the same on every platform; hosts only show the frames.
+
+import Foundation
+
+/// The changes of a widget that are going on. Each property has its own, so that something that
+/// turns forever goes on turning while it fades.
+struct WidgetMotion {
+    struct Track {
+        let field: AnimatedField
+        let from: WidgetProperties
+        let animation: Animation
+        let start: Double
+        /// How fast it moved already, in parts of the way a second.
+        var speed = 0.0
+
+        func progress(at time: Double) -> Double? { animation.progress(at: time - start, speed: speed) }
+    }
+    var tracks: [Track]
+    /// What the host shows.
+    var shown: WidgetProperties
+}
+
+/// The same for `animatableData`.
+final class DataMotion<Value: VectorArithmetic> {
+    var target: Value
+    private var running: (from: Value, animation: Animation, start: Double, speed: Value)?
+
+    init(_ target: Value) { self.target = target }
+
+    /// Nil when it is where it should be.
+    func value(at time: Double) -> Value? {
+        guard let running else { return nil }
+        let way = target - running.from
+        let progress = running.animation.progress(at: time - running.start)
+        let push = running.speed == .zero ? nil : running.animation.push(at: time - running.start)
+        if progress == nil {
+            let left = (push?.bound ?? 0) * running.speed.magnitudeSquared.squareRoot()
+            if left <= 0.001 * way.magnitudeSquared.squareRoot() || (push?.bound ?? 0) < 1e-5 {
+                self.running = nil
+                return nil
+            }
+        }
+        var result = way
+        result.scale(by: progress ?? 1)
+        result = running.from + result
+        if let push {
+            var moved = running.speed
+            moved.scale(by: push.value)
+            result += moved
+        }
+        return result
+    }
+
+    func change(to target: Value, with animation: Animation?, at time: Double) {
+        let from = value(at: time) ?? self.target
+        var speed = Value.zero
+        if running != nil, let next = value(at: time + 1e-4) {
+            speed = next - from
+            speed.scale(by: 1e4)
+        }
+        self.target = target
+        running = animation.map { (from, $0, time, speed) }
+    }
+}
+
+@MainActor
+final class Animator {
+    private unowned let reconciler: Reconciler
+    /// Tests replace this with a clock of their own.
+    var clock: () -> Double = { ProcessInfo.processInfo.systemUptime }
+    /// Whether frames come by themselves. Tests ask for them.
+    var isAutomatic = true
+    /// Nobody sees the frames of an app in the background.
+    var isPaused = false { didSet { runIfNeeded() } }
+    /// The time of this frame, the same for all that starts or moves in it.
+    private(set) var time = 0.0
+
+    private var moving: [UInt64: ViewNode] = [:]
+    private var passing: [UInt64: ViewNode] = [:]
+    private var waiting: [UInt64: ViewNode] = [:]
+    private var loop: Task<Void, Never>?
+
+    init(reconciler: Reconciler) { self.reconciler = reconciler }
+
+    var isRunning: Bool { !moving.isEmpty || !passing.isEmpty || !waiting.isEmpty }
+
+    func beginUpdate() { time = clock() }
+
+    /// Updates `node` again at the next frame.
+    func requestFrame(for node: ViewNode) {
+        waiting[node.nodeID] = node
+        runIfNeeded()
+    }
+
+    func forget(_ node: ViewNode) {
+        moving.removeValue(forKey: node.nodeID)
+        passing.removeValue(forKey: node.nodeID)
+        waiting.removeValue(forKey: node.nodeID)
+        node.motion = nil
+        node.passage = nil
+        node.dataMotion = nil
+    }
+
+    // MARK: Widgets
+
+    /// What to show of a widget that should change from `old` to `new`.
+    func shown(on node: ViewNode, from old: WidgetDescriptor, to new: WidgetDescriptor) -> WidgetDescriptor {
+        passing(node, changed(on: node, from: old, to: new))
+    }
+
+    private func changed(on node: ViewNode, from old: WidgetDescriptor, to new: WidgetDescriptor) -> WidgetDescriptor {
+        let animation = reconciler.transaction.disablesAnimations ? nil : reconciler.transaction.animation
+        guard animation != nil || node.motion != nil, old.kind == new.kind else {
+            stop(node)
+            return new
+        }
+        let before = node.motion?.shown ?? old.properties
+        var tracks = node.motion?.tracks ?? []
+        for field in AnimatedField.all(for: new.kind) where !field.isSame(old.properties.values, new.properties.values) {
+            let interrupted = tracks.first { $0.field === field }
+            tracks.removeAll { $0.field === field }
+            var probe = new.properties.values
+            if let animation, field.blend(before.values, new.properties.values, 0, &probe) {
+                var track = WidgetMotion.Track(field: field, from: before, animation: animation, start: time)
+                if let interrupted, let read = field.read, let from = read(before.values), let to = read(new.properties.values), to != from,
+                   let oldFrom = read(interrupted.from.values), let oldTo = read(old.properties.values) {
+                    let speed = interrupted.animation.speed(at: time - interrupted.start, speed: interrupted.speed)
+                    track.speed = speed * (oldTo - oldFrom) / (to - from)
+                }
+                tracks.append(track)
+            }
+        }
+        guard !tracks.isEmpty else {
+            stop(node)
+            return new
+        }
+        node.motion = WidgetMotion(tracks: tracks, shown: before)
+        moving[node.nodeID] = node
+        runIfNeeded()
+        return advance(node, to: new)
+    }
+
+    private func stop(_ node: ViewNode) {
+        guard node.motion != nil else { return }
+        node.motion = nil
+        moving.removeValue(forKey: node.nodeID)
+    }
+
+    private func advance(_ node: ViewNode, to target: WidgetDescriptor) -> WidgetDescriptor {
+        guard var motion = node.motion else { return target }
+        var values = target.properties.values
+        motion.tracks.removeAll { track in
+            guard let progress = track.progress(at: time) else { return true }
+            _ = track.field.blend(track.from.values, target.properties.values, progress, &values)
+            return false
+        }
+        // The host would animate on its own from one frame to the next.
+        values.animationName = nil
+        motion.shown = WidgetProperties(values)
+        node.motion = motion
+        if motion.tracks.isEmpty { stop(node) }
+        return WidgetDescriptor(kind: target.kind, properties: motion.shown)
+    }
+
+    // MARK: Transitions
+
+    func start(_ passage: Passage, of node: ViewNode) {
+        node.passage = passage
+        passing[node.nodeID] = node
+        runIfNeeded()
+    }
+
+    /// Shows a widget that isn't updated otherwise as it is now.
+    func show(_ node: ViewNode) {
+        guard let handle = node.widgetHandle, let target = node.lastDescriptor else { return }
+        reconciler.backend.updateWidget(handle, descriptor: passing(node, advance(node, to: target)))
+    }
+
+    /// `descriptor` as it looks on its way in or out.
+    func passing(_ node: ViewNode, _ descriptor: WidgetDescriptor) -> WidgetDescriptor {
+        guard let passage = node.passage else { return descriptor }
+        var values = descriptor.properties.values
+        passage.effect.apply(passage.amount(at: time) ?? (passage.leaving == nil ? 0 : 1), to: &values)
+        values.animationName = nil
+        if let view = passage.leaving {
+            values.allowsHitTesting = false
+            values.collapses = view.collapses
+        }
+        return WidgetDescriptor(kind: descriptor.kind, properties: WidgetProperties(values))
+    }
+
+    /// Ends the transition if it is over. Returns the removed view that has left with it, if one has.
+    private func finishPassage(of node: ViewNode) -> LeavingView? {
+        guard let passage = node.passage, passage.amount(at: time) == nil else { return nil }
+        passing.removeValue(forKey: node.nodeID)
+        guard let view = passage.leaving else {
+            node.passage = nil
+            return nil
+        }
+        // It stays out until the others that leave with it are.
+        view.remaining -= 1
+        return view.remaining == 0 ? view : nil
+    }
+
+    // MARK: Animatable
+
+    /// `view` with its `animatableData` on the way to what it should be.
+    func shown<V>(_ view: V, on node: ViewNode) -> V {
+        guard let animatable = view as? any Animatable else { return view }
+        return shownData(animatable, on: node) as? V ?? view
+    }
+
+    private func shownData<A: Animatable>(_ view: A, on node: ViewNode) -> A {
+        guard A.AnimatableData.self != EmptyAnimatableData.self else { return view }
+        let target = view.animatableData
+        guard let motion = node.dataMotion as? DataMotion<A.AnimatableData> else {
+            node.dataMotion = DataMotion(target)
+            return view
+        }
+        if motion.target != target {
+            let transaction = reconciler.transaction
+            motion.change(to: target, with: transaction.disablesAnimations ? nil : transaction.animation, at: time)
+        }
+        guard let value = motion.value(at: time) else { return view }
+        requestFrame(for: node)
+        var result = view
+        result.animatableData = value
+        return result
+    }
+
+    // MARK: Frames
+
+    private func runIfNeeded() {
+        guard isAutomatic, !isPaused, isRunning, loop == nil else { return }
+        loop = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 16_000_000)
+                guard let self else { return }
+                guard self.isRunning, !self.isPaused else { break }
+                self.showFrame()
+            }
+            self?.loop = nil
+        }
+    }
+
+    func showFrame() {
+        reconciler.backend.scheduleFlush { [weak self] in
+            guard let self else { return }
+            self.time = self.clock()
+            var gone: [LeavingView] = []
+            for node in Array(self.moving.merging(self.passing) { node, _ in node }.values) {
+                guard node.widgetHandle != nil, node.lastDescriptor != nil else {
+                    self.stop(node)
+                    self.passing.removeValue(forKey: node.nodeID)
+                    continue
+                }
+                if let view = self.finishPassage(of: node) { gone.append(view) }
+                self.show(node)
+            }
+            for view in gone { self.reconciler.finishLeaving(view) }
+            let nodes = Array(self.waiting.values)
+            self.waiting.removeAll()
+            self.reconciler.update(nodes)
+        }
+    }
+}

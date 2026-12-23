@@ -10,9 +10,15 @@ public final class TepAppLifecycle {
     /// Nil until a host has reported: without one the app counts as active.
     private var reported: ScenePhase?
     private let center: NotificationCenter
+    private let delegates: TepApplicationDelegates
 
-    public init(center: NotificationCenter = .default) {
+    public convenience init(center: NotificationCenter = .default) {
+        self.init(center: center, delegates: .shared)
+    }
+
+    init(center: NotificationCenter, delegates: TepApplicationDelegates) {
         self.center = center
+        self.delegates = delegates
     }
 
     /// The most active phase of any window.
@@ -32,6 +38,7 @@ public final class TepAppLifecycle {
 
     /// For hosts to call when the app is about to quit.
     public func willTerminate() {
+        delegates.send(.willTerminate)
         post("UIApplicationWillTerminate", "NSApplicationWillTerminate")
     }
 
@@ -40,11 +47,19 @@ public final class TepAppLifecycle {
         guard new != old else { return }
         reported = new
         if old == .active || (old == nil && new == .background) {
+            delegates.send(.willResignActive)
             post("UIApplicationWillResignActive", "NSApplicationWillResignActive", "NSApplicationDidResignActive")
         }
-        if new == .background { post("UIApplicationDidEnterBackground") }
-        if old == .background { post("UIApplicationWillEnterForeground") }
+        if new == .background {
+            delegates.send(.enteredBackground)
+            post("UIApplicationDidEnterBackground")
+        }
+        if old == .background {
+            delegates.send(.willEnterForeground)
+            post("UIApplicationWillEnterForeground")
+        }
         if new == .active {
+            delegates.send(.becameActive)
             post("NSApplicationWillBecomeActive", "UIApplicationDidBecomeActive", "NSApplicationDidBecomeActive")
         }
     }

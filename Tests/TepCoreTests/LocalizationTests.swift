@@ -172,4 +172,45 @@ struct LocalizationTests {
         #expect(backend.findFirst(kind: .text)?.descriptor.properties.text == "Guardar")
         withExtendedLifetime(reconciler) {}
     }
+
+    @Test(".environment(\\.locale) is used for the titles in the views below it")
+    func environmentLocaleForTitles() {
+        struct Files: View {
+            var body: some View { TepCore.Button("\(1234) files") {}.navigationTitle("x") }
+        }
+        struct Rows: View {
+            var body: some View {
+                TepCore.VStack {
+                    Files().environment(\.locale, Locale(identifier: "de"))
+                    Files().environment(\.locale, Locale(identifier: "en_US"))
+                    TepCore.ForEach([1], id: \.self) { _ in TepCore.Toggle("\(5678) rows", isOn: .constant(true)) }
+                        .environment(\.locale, Locale(identifier: "de"))
+                }
+            }
+        }
+        let backend = MockBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Rows())
+        let shown = backend.widgets.values.flatMap { [$0.descriptor.properties.title, $0.descriptor.properties.text] }.compactMap { $0 }
+        for title in ["1.234 files", "1,234 files", "5.678 rows"] { #expect(shown.contains(title), "\(shown)") }
+        #expect(Localization.viewLocale == nil)
+        withExtendedLifetime(reconciler) {}
+    }
+
+    @Test("Share previews take keys and strings")
+    func otherTitles() {
+        let grouped = TepCore.LocalizedStringKey("\(1234) files").stringValue, variable = "5% off"
+        #expect(grouped != "1234 files")
+        #expect(TepCore.SharePreview("\(1234) files").title == grouped)
+        #expect(TepCore.SharePreview(variable).title == variable)
+    }
+
+    #if !canImport(Darwin)
+    @Test("NSLocalizedString reads string catalogs")
+    func nsLocalizedString() throws {
+        let bundle = try #require(Bundle(path: folder.path))
+        #expect(NSLocalizedString("Save", bundle: bundle, comment: "") == String(localized: "Save", bundle: bundle))
+        #expect(NSLocalizedString("Not there", comment: "") == "Not there")
+    }
+    #endif
 }

@@ -38,3 +38,6 @@ Examples/AndroidDemo/app/src/main/jniLibs/
 Examples/WinUIDemo/bin/
 Examples/WinUIDemo/obj/
 Examples/WinUIDemo/native/
+
+# Python
+__pycache__/

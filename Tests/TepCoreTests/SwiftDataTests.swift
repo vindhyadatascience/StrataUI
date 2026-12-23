@@ -252,6 +252,35 @@ final class SwiftDataTests {
         try #expect(names(context) == ["Bergen", "Oslo", "Arendal"])
     }
 
+    @Test("Predicates search text as people type it, ignoring case and accents")
+    func textSearch() throws {
+        let context = try memory(Trip.self)
+        for (name, notes) in [("Málaga", nil), ("Tromsø", "near MALAGA (not)"), ("Bergen", "rain")] as [(String, String?)] {
+            let trip = Trip(code: name, name: name)
+            trip.notes = notes
+            context.insert(trip)
+        }
+        let search = "malaga"
+        try #expect(names(context, #Predicate<Trip> { $0.name.localizedStandardContains(search) }) == ["Málaga"])
+        try #expect(names(context, #Predicate {
+            search.isEmpty || $0.name
+                .localizedStandardContains(search) // as "search(" in a list
+                || ($0.notes ?? "").localizedStandardContains(search)
+        }) == ["Málaga", "Tromsø"])
+        try #expect(names(context, #Predicate { $0.notes?.localizedStandardContains("Rain") == true }) == ["Bergen"])
+        try #expect(names(context, #Predicate { trip in
+            !trip.name.localizedStandardContains(".localizedStandardContains(") && trip.name.localizedStandardContains((search.isEmpty ? search : "BERGEN"))
+        }) == ["Bergen"])
+        try #expect(names(context, #Predicate { $0.notes != nil && $0.notes!.localizedStandardContains(search) }) == ["Tromsø"])
+        // Two inputs, and no model.
+        let pair = #Predicate<String, Int> { $0.contains("a") && $1 > 2 }
+        try #expect(pair.evaluate("abc", 3))
+        let either = #Predicate<Trip, String> { $0.name.localizedStandardContains($1) }
+        try #expect(either.evaluate(Trip(code: "", name: "Ærø Ö"), "o"))
+        let words = #Predicate<String> { $0.localizedStandardContains("CAF") }
+        try #expect(["café", "tea"].filter { try words.evaluate($0) } == ["café"])
+    }
+
     @Test("Rollback restores saved values and forgets new models")
     func rollback() throws {
         let context = try memory(Trip.self)

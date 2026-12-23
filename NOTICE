@@ -26,6 +26,14 @@ to interoperate with the broader cross-platform Swift UI ecosystem:
 - Adwaita for Swift (`AparokshaUI/adwaita-swift`), MIT License
   Inspiration for idiomatic GNOME HIG / libadwaita integration from Swift.
 
+Related Projects
+----------------
+- SwiftOpenUI (`codelynx/SwiftOpenUI`), MIT License
+  An earlier public project with similar goals: a SwiftUI-compatible API with
+  native backends on platforms other than Apple's. TepUI was developed
+  independently of it and is not affiliated with or endorsed by its authors.
+  We acknowledge their work in the same field.
+
 Any code directly adapted from third-party repositories in future milestones
 must retain its original copyright headers and license terms in the respective
 source files and be listed here.

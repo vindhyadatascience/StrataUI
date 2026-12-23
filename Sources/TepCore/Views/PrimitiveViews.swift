@@ -13,11 +13,45 @@ public struct Text: Sendable {
     }
 
     nonisolated public let content: String
-    private var localized: LocalizedText?
+    /// What it shows, if not just `content`.
+    indirect enum Source: Sendable {
+        case localized(LocalizedText)
+        case pieces([TextPiece])
+        case joined([Text])
+    }
+    var source: Source?
+    var style = TextStyle()
 
     nonisolated init(_ localized: LocalizedText) {
-        content = localized.string()
-        self.localized = localized
+        content = localized.pieces().map(\.text).joined()
+        source = .localized(localized)
+    }
+
+    nonisolated init(_ pieces: [TextPiece]) {
+        content = pieces.map(\.text).joined()
+        source = .pieces(pieces)
+    }
+
+    nonisolated init(_ parts: [Text]) {
+        content = parts.map(\.content).joined()
+        source = .joined(parts)
+    }
+
+    /// Its parts with their own styles, without `style`. They are looked up again for `locale`, if given.
+    nonisolated func pieces(for locale: Locale? = nil) -> [TextPiece] {
+        switch source {
+        case nil: [TextPiece(text: content)]
+        case .localized(let text): text.pieces(for: locale)
+        case .pieces(let pieces): pieces
+        case .joined(let parts):
+            TextPiece.merged(parts.flatMap { part in
+                part.pieces(for: locale).map { TextPiece(text: $0.text, style: $0.style.filled(from: part.style)) }
+            })
+        }
+    }
+
+    nonisolated var styledPieces: [TextPiece] {
+        pieces().map { TextPiece(text: $0.text, style: $0.style.filled(from: style)) }
     }
 
     @_disfavoredOverload
@@ -71,17 +105,43 @@ extension Text: _BuiltinView {
         modifiers: ModifierContext
     ) {
         var props = WidgetProperties()
-        var content = content
-        if let localized, environment.locale != Localization.locale { content = localized.string(for: environment.locale) }
-        switch modifiers.textCase ?? environment.inheritedStyles.textCase ?? nil {
-        case .uppercase: props.text = content.uppercased()
-        case .lowercase: props.text = content.lowercased()
-        case nil: props.text = content
+        var style = style
+        var pieces = pieces(for: environment.locale == Localization.locale ? nil : environment.locale)
+        if pieces.count == 1 {
+            // One style is that of the whole widget.
+            style = pieces[0].style.filled(from: style)
+            pieces[0].style = TextStyle()
         }
+        switch modifiers.textCase ?? environment.inheritedStyles.textCase ?? nil {
+        case .uppercase: for index in pieces.indices { pieces[index].text = pieces[index].text.uppercased() }
+        case .lowercase: for index in pieces.indices { pieces[index].text = pieces[index].text.lowercased() }
+        case nil: break
+        }
+        props.text = pieces.count == 1 ? pieces[0].text : pieces.map(\.text).joined()
+        var modifiers = modifiers
+        style.apply(to: &modifiers, environment: environment)
         modifiers.applying(to: &props, environment: environment)
+
+        // Widgets have no property for these.
+        var drawn = TextStyle()
+        drawn.isUnderlined = style.isUnderlined ?? modifiers.isUnderlined ?? environment.inheritedStyles.isUnderlined
+        drawn.isStruckThrough = style.isStruckThrough ?? modifiers.isStruckThrough ?? environment.inheritedStyles.isStruckThrough
+        drawn.backgroundColor = style.backgroundColor
+        drawn.baselineOffset = style.baselineOffset
+        drawn.link = style.link
+        if pieces.count > 1 || drawn.needsRun {
+            props.textRuns = pieces.map { TextRun(TextPiece(text: $0.text, style: $0.style.filled(from: drawn))) }
+        }
+        var linkPressed: (@MainActor (String) -> Void)?
+        if props.textRuns?.contains(where: { $0.link != nil }) == true {
+            linkPressed = { link in
+                if let url = URL(string: link) { environment.openURL(url) }
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .text, properties: props)
+            descriptor: WidgetDescriptor(kind: .text, properties: props),
+            textChanged: linkPressed
         )
     }
 }
@@ -283,9 +343,16 @@ public struct Button<LabelView: View>: _BuiltinView {
             }
         }
         let styled = environment.inheritedStyles.customButtonStyle.map { style in
-            style.body(ButtonStyleConfiguration(role: role, label: .init(content: labelForStyle)))
+            style.body(ButtonStyleConfiguration(role: role, label: .init(content: labelForStyle), isPressed: node.isPressed && !isDisabled))
         }
+        var pressChanged: (@MainActor (Bool) -> Void)?
         if styled != nil {
+            props.tracksPresses = true
+            pressChanged = { [weak node] isPressed in
+                guard let node, node.isPressed != isPressed else { return }
+                node.isPressed = isPressed
+                node.markDirty()
+            }
             // The style draws the button; the native one only takes the clicks, keys and focus.
             props.accessibilityLabel = props.accessibilityLabel ?? title
             props.title = nil
@@ -295,7 +362,8 @@ public struct Button<LabelView: View>: _BuiltinView {
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .button, properties: props),
-            action: combinedAction
+            action: combinedAction,
+            boolChanged: pressChanged
         )
         if let styled {
             var labelEnvironment = environment
@@ -371,7 +439,8 @@ public struct Toggle<LabelView: View>: _BuiltinView {
             return
         }
         var props = WidgetProperties()
-        props.title = title
+        let hidesLabel = modifiers.labelsHidden ?? environment.inheritedStyles.labelsHidden == true
+        props.title = hidesLabel && customLabel != nil ? _labelText(of: customLabel) : title
         props.isOn = isOn.wrappedValue
         modifiers.applying(to: &props, environment: environment)
         let binding = isOn
@@ -382,7 +451,7 @@ public struct Toggle<LabelView: View>: _BuiltinView {
                 binding.wrappedValue = newValue
             }
         )
-        if let customLabel {
+        if !hidesLabel, let customLabel {
             let childID = node.identity.appending(.slot(0))
             let childNode = reconciler.reconcile(
                 view: customLabel,
@@ -397,13 +466,20 @@ public struct Toggle<LabelView: View>: _BuiltinView {
     }
 }
 
+/// The words of a label that isn't shown.
+func _labelText(of label: (some View)?) -> String {
+    (label as? any _LabelDescriptorProvider)?._extractLabel().title ?? ""
+}
+
 // MARK: - TextField
 
 public struct TextField: _BuiltinView {
     public typealias Body = Never
     public var body: Never { fatalError() }
 
-    public let placeholder: String
+    public internal(set) var placeholder: String
+    /// The title, if a prompt is shown in its place.
+    var promptTitle: String?
     public let isMultiline: Bool
     private let text: Binding<String>
 
@@ -416,6 +492,7 @@ public struct TextField: _BuiltinView {
     @_disfavoredOverload
     nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?) {
         self.placeholder = prompt?.content ?? title
+        if prompt != nil { self.promptTitle = title }
         self.isMultiline = false
         self.text = text
     }
@@ -429,6 +506,7 @@ public struct TextField: _BuiltinView {
     @_disfavoredOverload
     nonisolated public init(_ title: String, text: Binding<String>, prompt: Text?, axis: Axis) {
         self.placeholder = prompt?.content ?? title
+        if prompt != nil { self.promptTitle = title }
         self.isMultiline = (axis == .vertical)
         self.text = text
     }
@@ -442,6 +520,7 @@ public struct TextField: _BuiltinView {
         let built = label()
         if let prompt {
             self.placeholder = prompt.content
+            self.promptTitle = (built as? Text)?.content
         } else if let textLabel = built as? Text {
             self.placeholder = textLabel.content
         } else {
@@ -459,6 +538,7 @@ public struct TextField: _BuiltinView {
         prompt: Text? = nil
     ) where F.FormatOutput == String {
         self.placeholder = prompt?.content ?? title
+        if prompt != nil { self.promptTitle = title }
         self.isMultiline = false
         nonisolated(unsafe) let fmt = format
         self.text = Binding<String>(
@@ -479,6 +559,7 @@ public struct TextField: _BuiltinView {
         prompt: Text? = nil
     ) where F.FormatOutput == String {
         self.placeholder = prompt?.content ?? title
+        if prompt != nil { self.promptTitle = title }
         self.isMultiline = false
         nonisolated(unsafe) let fmt = format
         self.text = Binding<String>(

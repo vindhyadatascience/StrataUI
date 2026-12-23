@@ -80,7 +80,7 @@ def missing_from_sources():
         "gtk": lambda c: f'"{c}"' in harness,
         "winui": lambda c: c.split(": ", 1)[1] in winui and f'"{c.split(": ", 1)[0]}"' in ran,
         "android": lambda c: c in kotlin,
-        "device": lambda c: f'expect("{c}"' in device,
+        "device": lambda c: any(f'{call}("{c}"' in device for call in ("expect", "check", "shows")),
     }
     return [f"{kind}: {check}" for kind, check in all_checks() if not exists[kind](check)]
 
@@ -161,6 +161,9 @@ def compile_app(app, folder, binaries):
         "Swift", "Foundation", "FoundationNetworking", "Observation", "Dispatch", "_Concurrency", "Synchronization", "RegexBuilder"}
     imports = {f: set(re.findall(r"^\s*(?:@\w+\s+)*import\s+(?:(?:struct|class|enum|func|protocol|typealias|let|var) )?(\w+)", f.read_text(errors="replace"), re.M))
                for f in files}
+    # As docs/GettingStarted.md says, for targets that import these; it also makes canImport(UIKit) true.
+    aliases = [m for m in ("UIKit", "AppKit") if f"Tep{m}" in modules and any(m in i for i in imports.values())]
+    modules |= set(aliases)
     own = app.get("module") or re.sub(r"\W", "", app["id"])
     used = [f for f in files if imports[f] <= modules]
     absent = collections.Counter(m for f in files for m in imports[f] - modules)
@@ -173,6 +176,8 @@ def compile_app(app, folder, binaries):
     # As docs/GettingStarted.md says, for files that import only Foundation.
     for module in ("Observation", "FoundationNetworking", "Combine", "SwiftUI"):
         command += ["-Xfrontend", "-import-module", "-Xfrontend", module]
+    for module in aliases:
+        command += ["-module-alias", f"{module}=Tep{module}"]
     if sys.platform == "linux":
         flags = subprocess.run(["pkg-config", "--cflags", "libadwaita-1"], capture_output=True, text=True).stdout.split()
         command += [part for flag in flags for part in ("-Xcc", flag)]
@@ -181,6 +186,10 @@ def compile_app(app, folder, binaries):
     generated.write_text("import Foundation\nextension Bundle { static let module = Bundle.main }\n")
     if any((parent / "Package.swift").exists() for parent in (root, *root.parents) if folder in parent.parents):
         command.append(str(generated))
+    # Xcode generates these, and the TepResourceSymbols plugin does for a package.
+    symbols = folder / f"{app['id']}-symbols.swift"
+    subprocess.run([str(binaries / "tepui"), "symbols", str(root / app.get("catalogs", "")), "--out", str(symbols)], check=True, timeout=60)
+    command.append(str(symbols))
     output = subprocess.run(command + [str(f) for f in used], capture_output=True, text=True, timeout=300).stderr if used else ""
     errors, ours = set(), collections.Counter()
     for path, line, message in re.findall(r"^(/[^:\n]+):(\d+):\d+: error: (.*)$", output, re.M):

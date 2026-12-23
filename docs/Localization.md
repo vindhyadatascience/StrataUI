@@ -21,9 +21,15 @@ executable, so code from an Xcode project finds its strings after the move to a 
   formatted as SwiftUI does: `Text("\(1234.5)")` shows `1,234.500000`; use `format:` or `specifier:`.
 - **Right to left.** `layoutDirection` follows the app's language, and GTK mirrors its widgets.
 
+- **Generated names.** For `String(localized: .welcomeTitle)`, add the `TepResourceSymbols` plugin; see
+  [Getting started](GettingStarted.md#colorsearchbox-imagetruck-and-stringlocalized-welcometitle).
+
 ## Limits
 
-- `.environment(\.locale, _)` translates `Text`, not titles given as strings to controls and modifiers.
-- `NSLocalizedString` is Foundation's own, which off Apple reads `.strings` but not catalogs.
-- Markdown in keys is shown as written. Chart labels and `SharePreview` titles are not translated.
+- `.environment(\.locale, _)` translates every `Text` below it, and the titles of controls and modifiers in
+  the views below it. A title in the same `body` as the modifier stays in the user's language:
+  `Button("Save") {}.environment(\.locale, spanish)` does, a `SaveButton()` view in its place doesn't.
+- `NSLocalizedString` reads string catalogs in files that import SwiftUI. In others it is Foundation's
+  own, which off Apple only reads `.strings`.
+- Titles of controls show Markdown without its styles; `Text` shows it with them.
 - Windows does not mirror its layout yet, nor does setting `\.layoutDirection` on part of an app.

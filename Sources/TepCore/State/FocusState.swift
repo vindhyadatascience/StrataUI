@@ -92,6 +92,7 @@ public struct FocusedModifierView<Content: View>: _BuiltinView {
         var nextModifiers = modifiers
         nextModifiers.isFocused = isFocused
         nextModifiers.focusChanged = onFocusChange
+        node.focusHandler = onFocusChange
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
             view: content,
@@ -100,6 +101,45 @@ public struct FocusedModifierView<Content: View>: _BuiltinView {
             environment: environment,
             modifiers: nextModifiers,
             parent: node
+        )
+        reconciler.replaceChildren(of: node, with: [childNode])
+    }
+}
+
+/// A view that takes the focus without a `FocusState`, or with the one around it.
+struct _FocusableView<Content: View>: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
+    @MainActor
+    private final class Remembered { var hasFocus = false }
+
+    let content: Content
+    let isFocusable: Bool
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        var modifiers = modifiers
+        if !isFocusable {
+            modifiers.isFocused = nil
+            modifiers.focusChanged = nil
+        } else if modifiers.isFocused == nil {
+            let backing = node.stateBackings[0] as? StateBacking<Remembered> ?? StateBacking(initialValue: Remembered())
+            node.stateBackings[0] = backing
+            let remembered = backing.value
+            // Hosts are told what the user did, or the next update would take the focus away.
+            modifiers.isFocused = remembered.hasFocus
+            modifiers.focusChanged = { remembered.hasFocus = $0 }
+            node.focusHandler = modifiers.focusChanged
+        }
+        let childID = node.identity.appending(.slot(0))
+        let childNode = reconciler.reconcile(
+            view: content, existing: node.childrenByIdentity[childID], identity: childID,
+            environment: environment, modifiers: modifiers, parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
     }
@@ -133,10 +173,11 @@ public extension View {
         )
     }
 
-    nonisolated func focusEffectDisabled(_ disabled: Bool = true) -> Self {
-        _ = disabled
+    nonisolated func focusEffectDisabled(_ disabled: Bool = true) -> ModifierView<Self> {
+        #if !os(Linux)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.hidesFocusEffect = $0.hidesFocusEffect ?? disabled }
     }
 
     func focused<Value: Hashable>(

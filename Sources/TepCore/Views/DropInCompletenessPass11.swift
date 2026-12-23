@@ -21,6 +21,13 @@ private func _reducePreferences<K: PreferenceKey>(
     if let localValue = node.preferences[keyID] as? K.Value {
         K.reduce(value: &accumulated) { localValue }
     }
+    if let change = node.preferenceChanges[keyID] as? @MainActor (inout K.Value) -> Void {
+        var inner = K.defaultValue
+        for child in node.children { _reducePreferences(for: key, in: child, into: &inner) }
+        change(&inner)
+        K.reduce(value: &accumulated) { inner }
+        return
+    }
     for child in node.children {
         _reducePreferences(for: key, in: child, into: &accumulated)
     }
@@ -123,6 +130,7 @@ public struct BackgroundPreferenceValueModifierView<Content: View, Key: Preferen
     ) {
         var props = WidgetProperties()
         props.alignment = .center
+        props.stackSizedBy = "last"
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .zStack, properties: props))
 
@@ -179,6 +187,7 @@ public struct OverlayPreferenceValueModifierView<Content: View, Key: PreferenceK
     ) {
         var props = WidgetProperties()
         props.alignment = .center
+        props.stackSizedBy = "first"
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .zStack, properties: props))
 
@@ -424,7 +433,8 @@ public struct MultiDatePicker<Label: View>: View {
     private let selection: Binding<Set<DateComponents>>
     private let bounds: ClosedRange<Date>?
     nonisolated(unsafe) private let label: Label
-    @State private var activeDate: Date = Date()
+    @State private var month: Date?
+    @Environment(\.calendar) private var calendar
 
     @_disfavoredOverload
     public init(
@@ -449,24 +459,78 @@ public struct MultiDatePicker<Label: View>: View {
         self.label = label()
     }
 
+    /// The month that is shown: one with a chosen day, at first.
+    private var shownMonth: Date {
+        let first = month ?? selection.wrappedValue.compactMap { calendar.date(from: $0) }.min() ?? bounds?.lowerBound ?? Date()
+        return calendar.dateInterval(of: .month, for: first)?.start ?? first
+    }
+
     public var body: some View {
+        let start = shownMonth
+        let days = calendar.range(of: .day, in: .month, for: start)?.count ?? 30
+        let blanks = (calendar.component(.weekday, from: start) - calendar.firstWeekday + 7) % 7
+        let names = calendar.veryShortStandaloneWeekdaySymbols
         VStack(alignment: .leading, spacing: 8) {
             label
-            DatePicker(title, selection: $activeDate)
-            HStack(spacing: 8) {
-                Button("Toggle Date") {
-                    let comps = Calendar.current.dateComponents([.year, .month, .day], from: activeDate)
-                    var next = selection.wrappedValue
-                    if next.contains(comps) {
-                        next.remove(comps)
-                    } else {
-                        next.insert(comps)
+            HStack {
+                monthButton("Previous Month", "chevron.left", by: -1, from: start)
+                Text(start.formatted(.dateTime.month(.wide).year())).fontWeight(.semibold).frame(maxWidth: .infinity)
+                monthButton("Next Month", "chevron.right", by: 1, from: start)
+            }
+            Grid(horizontalSpacing: 2, verticalSpacing: 2) {
+                GridRow {
+                    ForEach(0..<7, id: \.self) { column in
+                        Text(names[(column + calendar.firstWeekday - 1) % 7])
+                            .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                     }
-                    selection.wrappedValue = next
                 }
-                Text("\(selection.wrappedValue.count) selected")
+                ForEach(0..<(blanks + days + 6) / 7, id: \.self) { week in
+                    GridRow {
+                        ForEach(0..<7, id: \.self) { column in
+                            let day = week * 7 + column - blanks
+                            if day >= 0, day < days, let date = calendar.date(byAdding: .day, value: day, to: start) {
+                                dayButton(date, number: day + 1)
+                            } else {
+                                Text("").frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private func monthButton(_ name: String, _ image: String, by change: Int, from start: Date) -> some View {
+        Button { month = calendar.date(byAdding: .month, value: change, to: start) } label: { Image(systemName: image) }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(name)
+    }
+
+    private func dayButton(_ date: Date, number: Int) -> some View {
+        let wanted: Set<Calendar.Component> = [.calendar, .era, .year, .month, .day]
+        // Apps make their components with fewer or more fields than these.
+        func current() -> DateComponents? {
+            selection.wrappedValue.first { calendar.date(from: $0).map { calendar.isDate($0, inSameDayAs: date) } == true }
+        }
+        let chosen = current()
+        return Text(verbatim: "\(number)")
+            .foregroundStyle(chosen == nil ? Color.primary : Color.white)
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .background(chosen == nil ? Color.clear : Color.accentColor, in: Capsule())
+            .onTapGesture {
+                if let chosen = current() {
+                    selection.wrappedValue.remove(chosen)
+                } else {
+                    selection.wrappedValue.insert(calendar.dateComponents(wanted, from: date))
+                }
+            }
+            .disabled(bounds.map { !isIn($0, date) } ?? false)
+            .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+            .accessibilityAddTraits(chosen == nil ? .isButton : [.isButton, .isSelected])
+    }
+
+    private func isIn(_ bounds: ClosedRange<Date>, _ date: Date) -> Bool {
+        calendar.startOfDay(for: bounds.lowerBound) <= date && date <= bounds.upperBound
     }
 }
 

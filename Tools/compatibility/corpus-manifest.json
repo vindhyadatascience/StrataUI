@@ -124,6 +124,7 @@
     },
     {
       "id": "community-basic-car-maintenance",
+      "catalogs": "..",
       "name": "Basic-Car-Maintenance (mikaelacaron)",
       "tier": "B-Community",
       "source_type": "git",

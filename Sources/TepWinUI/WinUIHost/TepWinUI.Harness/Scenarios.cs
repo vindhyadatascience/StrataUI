@@ -153,7 +153,14 @@ public static class Scenarios
             .Where(e => e.ActualWidth >= frame.ActualWidth - 1 && e.ActualHeight >= frame.ActualHeight - 1)
             .Select(e => e.TransformToVisual(frame).TransformPoint(new Windows.Foundation.Point(0, 0)).Y).DefaultIfEmpty(double.NaN).Min();
         var title = VisualTreeDump.Walk(frame).OfType<TextBlock>().FirstOrDefault(t => t.Text.StartsWith("Tep harness", StringComparison.Ordinal));
-        var bar = title is null ? null : VisualTreeHelper.GetParent(title) as FrameworkElement;
+        // scenes.icon: the program's icon is beside the title, drawn for this screen's scale.
+        var icon = (title?.Parent as Panel)?.Children.OfType<Image>().FirstOrDefault();
+        var picture = icon?.Source as Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap;
+        ctx.Expect(icon is { ActualWidth: 16, ActualHeight: 16 } && picture?.PixelWidth == (int)Math.Round(16 * ctx.Root.XamlRoot.RasterizationScale),
+            $"scenes.icon: the title bar should show the program's icon ({icon?.ActualWidth}x{icon?.ActualHeight}, picture {picture?.PixelWidth})");
+        ctx.Expect(picture is not null && System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(picture.PixelBuffer) is var pixels
+            && pixels.Where((_, i) => i % 4 == 3).Count(a => a > 200) > pixels.Length / 16, "scenes.icon: the icon should not be blank");
+        var bar = title is null ? null : VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(title)) as FrameworkElement;
         ctx.Expect(bar is not null, "toolbar.window: the title bar is missing");
         if (bar is null) return;
 
@@ -1476,6 +1483,18 @@ public static class Scenarios
         ctx.ExpectText("Status: Green");
         ctx.Expect(ctx.OpenDialog() is null, "confirmationDialog: should close after a choice");
 
+        // present.confirmation.long-choices: a title too long for a dialog's own button is never cut off.
+        await ctx.InvokeButtonAsync("Leave Page");
+        await Task.Delay(500);
+        var leave = ctx.OpenDialog();
+        ctx.Expect(leave is { PrimaryButtonText: "", SecondaryButtonText: "", CloseButtonText: "Cancel" },
+            $"confirmationDialog: long choices should be a column with Cancel below (own buttons '{leave?.PrimaryButtonText}', '{leave?.SecondaryButtonText}')");
+        await ctx.CaptureAsync("confirmation-long");
+        await ctx.InvokePopupButtonAsync("Leave and Remove Everything Here");
+        await Task.Delay(500);
+        ctx.ExpectText("Status: removed");
+        ctx.Expect(ctx.OpenDialog() is null, "confirmationDialog: should close after a long choice");
+
         // present.sheet.dismiss: content shows; dismiss() and Escape both close it and run onDismiss.
         await ctx.InvokeButtonAsync("Show Sheet");
         await Task.Delay(500);
@@ -1895,6 +1914,12 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Toggle Transient");
         ctx.ExpectText("Disappeared: yes | Received: 1");
 
+        // stateflow.incoming-link: a link from another program reaches .onOpenURL and shows at once.
+        ctx.ExpectText("Link: none");
+        TepWinUI.Core.TepWinUINativeBridge.DeliverOpenUrl("sample://item/1?q=a%20b");
+        await Task.Delay(300);
+        ctx.ExpectText("Link: sample://item/1?q=a%20b");
+
         ctx.Expect(ctx.Find<CheckBox>(_ => true) is not null, "stateflow.checkbox-toggle: expected native CheckBox");
         ctx.Expect(ctx.Find<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>(_ => true) is not null, "stateflow.button-toggle: expected native ToggleButton");
     }
@@ -1929,6 +1954,11 @@ public static class Scenarios
         await ctx.InvokeButtonAsync("Save draft");
         await ctx.InvokeButtonAsync("Save draft");
         ctx.Expect(ctx.BoundsOfText("Entry 0 of 2") is { } again && Math.Abs(again.Left - edges.Left - 16) <= 1, "containers.form: rows should keep their inset after an update");
+        // present.group: every section stays when an alert is attached to the group they are in,
+        // also one added later.
+        var tops = new[] { "Plan", "Free", "Devices", "This computer", "Notice", "Saved to this computer" }.Select(t => ctx.BoundsOfText(t)?.Top).ToList();
+        ctx.Expect(tops.All(t => t is not null) && tops.Zip(tops.Skip(1)).All(p => p.First < p.Second),
+            $"present.group: the sections should follow each other ({string.Join(", ", tops.Select(t => t?.ToString("F0") ?? "missing"))})");
         // containers.form-typing: WinUI reports typing a moment later. An update of the field in
         // between (here its prompt changes) must not put the old text back.
         if (field is not null)
@@ -2025,9 +2055,13 @@ public static class Scenarios
         // scroll.anchor: starts at the bottom, stays there as it grows, and lets go once scrolled away.
         bool AtBottom((double Top, double Bottom, double Height) p) => Visible(p) && p.Height - p.Bottom < 12;
         ExpectPlace("scroll.anchor", "Message 49", AtBottom);
+        // scroll.list-anchor: also a long list, which builds only the rows near the view.
+        bool AtListBottom((double Top, double Bottom, double Height) p) => Visible(p) && p.Height - p.Bottom < 40;
+        ExpectPlace("scroll.list-anchor", "Entry 199", AtListBottom);
         await ctx.InvokeButtonAsync("New message");
         await Task.Delay(500);
         ExpectPlace("scroll.anchor", "Message 50", AtBottom);
+        ExpectPlace("scroll.list-anchor", "Entry 203", AtListBottom);
         DependencyObject? chat = ctx.TextBlockWith("Message 50");
         while (chat is not null and not ScrollViewer) chat = VisualTreeHelper.GetParent(chat);
         (chat as ScrollViewer)?.ChangeView(null, 100, null, disableAnimation: true);
@@ -2282,6 +2316,6 @@ public static class Scenarios
 
         await ctx.InvokeButtonAsync("Rename");
         ctx.ExpectText("Renamed: 1 | Pasted: none");
-        ctx.ExpectText("0 selected");
+        ctx.ExpectText("28"); // a day of the MultiDatePicker
     }
 }

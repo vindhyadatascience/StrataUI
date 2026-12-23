@@ -101,6 +101,7 @@ public enum TepScaffolder {
                         .product(name: "TepCombine", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
                         .product(name: "TepSwiftData", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
                         .product(name: "TepUniformTypeIdentifiers", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
+                        .product(name: "TepPhotosUI", package: "\(tepuiPackageName)", condition: .when(platforms: [.android, .windows, .linux])),
                     ],
                     swiftSettings: [
                         .unsafeFlags(
@@ -108,6 +109,7 @@ public enum TepScaffolder {
                                 "-module-alias", "SwiftUI=TepUI", "-module-alias", "Combine=TepCombine",
                                 "-module-alias", "SwiftData=TepSwiftData",
                                 "-module-alias", "UniformTypeIdentifiers=TepUniformTypeIdentifiers",
+                                "-module-alias", "PhotosUI=TepPhotosUI",
                                 // On Apple platforms, files that import only Foundation can use these too.
                                 "-Xfrontend", "-import-module", "-Xfrontend", "Observation",
                                 "-Xfrontend", "-import-module", "-Xfrontend", "FoundationNetworking",
@@ -191,6 +193,22 @@ public enum TepScaffolder {
         }
         """
 
+        let appSwift = """
+        import SwiftUI
+
+        /// The app on every platform. The \(name) target starts it on macOS, iOS and Linux, and
+        /// \(name)Bridge on Android and Windows.
+        public struct \(name)App: App {
+            public init() {}
+
+            public var body: some Scene {
+                WindowGroup("\(name)") {
+                    ContentView()
+                }
+            }
+        }
+        """
+
         let bridgeSwift = """
         #if os(Android)
         import TepCore
@@ -200,9 +218,7 @@ public enum TepScaffolder {
         @_cdecl("tepui_app_create_android_session")
         public func tepui_app_create_android_session() -> UInt64 {
             TepUIThread.withUIThread {
-                TepAndroidSessionRegistry.shared.createSession {
-                    ContentView()
-                }
+                TepAndroidSessionRegistry.shared.createAppSession(\(name)App())
             } ?? 0
         }
         #elseif os(Windows)
@@ -213,9 +229,7 @@ public enum TepScaffolder {
         @_cdecl("tepui_app_create_winui_session")
         public func tepui_app_create_winui_session() -> UInt64 {
             TepUIThread.withUIThread {
-                TepWinUISessionRegistry.shared.createSession {
-                    ContentView()
-                }
+                TepWinUISessionRegistry.shared.createAppSession(\(name)App())
             } ?? 0
         }
         #else
@@ -231,11 +245,9 @@ public enum TepScaffolder {
         import \(name)UI
 
         @main
-        struct \(name)App: App {
-            var body: some Scene {
-                WindowGroup("\(name)") {
-                    ContentView()
-                }
+        struct \(name)Launcher {
+            @MainActor static func main() {
+                \(name)App.main()
             }
         }
         #else
@@ -257,6 +269,7 @@ public enum TepScaffolder {
         Cross-platform native SwiftUI app scaffolded with `tepui init`.
 
         - **Bundle ID:** `\(options.bundleID)`
+        - **App:** `Sources/\(name)UI/\(name)App.swift`, the same on every platform
         - **Shared UI:** `Sources/\(name)UI/ContentView.swift` (unmodified `import SwiftUI`)
 
         ## Quick Commands
@@ -284,7 +297,7 @@ public enum TepScaffolder {
         ## Core Rules
         - **Keep `Sources/\(name)UI/` unbranched vanilla `import SwiftUI`.** Avoid `#if os(...)` or `#if SKIP` forks inside views; use `TepAdaptive` (`AdaptiveShell`, `AdaptiveTable`, `AdaptiveActionBar`, `PlatformCapabilities`) or `@Environment(\\.horizontalSizeClass)` when mobile and desktop layouts should differ.
         - **Never use `#if canImport(SwiftUI)` to guard Apple-only code.** With TepUI, `canImport(SwiftUI)` is `true` on Android, Windows, and Linux. Guard Apple-only APIs with `#if canImport(UIKit)`, `#if canImport(AppKit)`, or `#if os(macOS) || os(iOS)`.
-        - **Isolate non-UI platform SDKs behind `@Environment` protocols.** Keep Keychain (`Security`), `AuthenticationServices`, `LocalAuthentication`, persistence, and platform glue behind `Sendable` protocol interfaces exposed via `@Entry` on `EnvironmentValues`, injected at `Sources/\(name)/AppMain.swift` and `Sources/\(name)Bridge/Bridge.swift`.
+        - **Isolate non-UI platform SDKs behind `@Environment` protocols.** Keep Keychain (`Security`), `AuthenticationServices`, `LocalAuthentication`, persistence, and platform glue behind `Sendable` protocol interfaces exposed via `@Entry` on `EnvironmentValues`, injected at `Sources/\(name)UI/\(name)App.swift`.
         - **Give every Apple-only framework a deliberate path.** Before you import MapKit, CoreLocation, StoreKit, UserNotifications or similar, read https://github.com/vindhyadatascience/TepUI/blob/main/docs/AppleFrameworks.md. Use an optional service that is `nil` where a platform has no counterpart, and hide the feature there; never add an empty stand-in just to make the build pass.
         - **Respect Swift 6 concurrency.** `View`, `@State`, and `View.body` are `@MainActor`-isolated; keep models and service protocols `Sendable`.
 
@@ -312,6 +325,7 @@ public enum TepScaffolder {
         return [
             TepPackageFileWrite(path: "\(root)/Package.swift", contents: packageSwift),
             TepPackageFileWrite(path: "\(root)/Sources/\(name)UI/ContentView.swift", contents: contentViewSwift),
+            TepPackageFileWrite(path: "\(root)/Sources/\(name)UI/\(name)App.swift", contents: appSwift),
             TepPackageFileWrite(path: "\(root)/Sources/\(name)Bridge/Bridge.swift", contents: bridgeSwift),
             TepPackageFileWrite(path: "\(root)/Sources/\(name)/AppMain.swift", contents: appMainSwift),
             TepPackageFileWrite(path: "\(root)/README.md", contents: readme),

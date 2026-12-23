@@ -39,6 +39,85 @@ struct ListSelectionLinkTests {
         }
     }
 
+    @Test("Rows of a selecting list are selected by their id, also in sections and in views of the app")
+    func rowsSelectById() throws {
+        struct Extra: View {
+            var body: some View { ForEach(["d"], id: \.self) { Text($0) } }
+        }
+        struct Rows: View {
+            @State var one: String? = "b"
+            @State var many: Set<Int> = [2]
+            var body: some View {
+                List(selection: $one) {
+                    ForEach(["First"], id: \.self) { title in
+                        Section(title) { ForEach(["a", "b"], id: \.self) { Text($0) } }
+                    }
+                    Extra()
+                    ForEach(["c"], id: \.self) { row in HStack { ForEach(["a"], id: \.self) { Text("\(row)-\($0)") } } }
+                }
+                List([1, 2], id: \.self, selection: $many) { Text("n\($0)") }
+                List(["x"], id: \.self) { Text($0) }
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        defer { withExtendedLifetime(reconciler) {} }
+        reconciler.mount(Rows())
+        func row(_ text: String) -> WidgetProperties? {
+            backend.widgets.values.first { $0.descriptor.properties.text == text }?.descriptor.properties
+        }
+        func select(_ text: String) throws {
+            let index = try #require(row(text)?.listRowIndex)
+            func holds(_ handle: WidgetHandle) -> Bool {
+                guard let widget = backend.widgets[handle] else { return false }
+                return widget.descriptor.properties.text == text || widget.children.contains(where: holds)
+            }
+            backend.selectOption(try #require(backend.widgets.first { $0.value.descriptor.kind == .list && holds($0.key) }?.key), index: index)
+        }
+        func selected() -> [String] { ["a", "b", "d", "n1", "n2"].filter { row($0)?.listRowIsSelected == true } }
+        #expect(selected() == ["b", "n2"])
+        #expect(row("x")?.listRowIndex == nil && row("c-a")?.listRowIndex == nil)
+        #expect(backend.widgets.values.contains { $0.descriptor.kind == .hStack && $0.descriptor.properties.listRowIndex != nil })
+        try select("a")
+        try select("n1")
+        #expect(selected() == ["a", "n1", "n2"])
+        try select("d")
+        try select("n2")
+        #expect(selected() == ["d", "n1"])
+    }
+
+    #if !os(Windows)
+    @Test("Tagged rows of a list with a Set selection are selected together, by their tag before their id")
+    func taggedRows() throws {
+        struct Rows: View {
+            @State var picks: Set<Int> = [1]
+            var body: some View {
+                List(selection: $picks) {
+                    Text("a").tag(1)
+                    ForEach([1, 2], id: \.self) { Text("e\($0)").tag($0 + 10) }
+                    Section("s") { Text("b").tag(2) }
+                    Text("wrong type").tag("3")
+                }
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        defer { withExtendedLifetime(reconciler) {} }
+        reconciler.mount(Rows())
+        func row(_ text: String) -> WidgetProperties? {
+            backend.widgets.values.first { $0.descriptor.properties.text == text }?.descriptor.properties
+        }
+        let list = try #require(backend.widgets.first { $0.value.descriptor.kind == .list }?.key)
+        func selected() -> [String] { ["a", "b", "e1", "e2"].filter { row($0)?.listRowIsSelected == true } }
+        #expect(selected() == ["a"])
+        for text in ["b", "e2"] { backend.selectOption(list, index: try #require(row(text)?.listRowIndex)) }
+        #expect(selected() == ["a", "b", "e2"])
+        backend.selectOption(list, index: try #require(row("a")?.listRowIndex))
+        #expect(selected() == ["b", "e2"])
+        #expect(row("wrong type")?.listRowIndex == nil)
+    }
+    #endif
+
     @Test("A value link in a selecting sidebar sets the selection and marks its row selected")
     func valueLinkSelects() {
         let backend = MockBackend()

@@ -1,5 +1,6 @@
 package dev.tepui.android
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -13,6 +14,23 @@ import org.json.JSONObject
  * `ColorValue.Semantic` token so Jetpack Compose resolves theme-dependent styles
  * against the active [MaterialTheme.colorScheme] in Light and Dark Mode.
  */
+/** A part of a text with a style of its own; what is null is as in the rest of the text. */
+data class TepTextRun(
+    val text: String,
+    val fontTextStyle: String? = null,
+    val fontSizeSp: Float? = null,
+    val fontWeight: String? = null,
+    val isItalic: Boolean? = null,
+    val isMonospaced: Boolean = false,
+    val foreground: TepColor? = null,
+    val background: TepColor? = null,
+    val isUnderlined: Boolean = false,
+    val isStruckThrough: Boolean = false,
+    val trackingSp: Float? = null,
+    val baselineOffsetSp: Float? = null,
+    val link: String? = null,
+)
+
 data class TepColor(
     val fallback: Color,
     val semantic: String? = null,
@@ -82,7 +100,15 @@ data class TepWidgetNode(
     val scrollDismissesKeyboard: String? = null,
     val textContentType: String? = null,
     val listRowBackground: TepColor? = null,
+    val listRowIndex: Int? = null,
+    val listRowIsSelected: Boolean = false,
     val navigationBarHidden: Boolean? = null,
+    val hidesBackButton: Boolean? = null,
+    val hidesColumnHeaders: Boolean = false,
+    val listSectionSpacing: Double? = null,
+    val alternatesRows: Boolean = false,
+    val isBordered: Boolean = false,
+    val hasLargeTitle: Boolean? = null,
     /** What to vibrate as, and a number that changes for each time: "success#3". */
     val sensoryFeedback: String? = null,
     val minimumScaleFactor: Float = 1f,
@@ -124,6 +150,7 @@ data class TepWidgetNode(
     val isItalic: Boolean = false,
     val isMonospaced: Boolean = false,
     val isMonospacedDigit: Boolean = false,
+    val textRuns: List<TepTextRun> = emptyList(),
     val lineLimit: Int? = null,
     val lineSpacingSp: Float? = null,
     val trackingSp: Float? = null,
@@ -144,6 +171,9 @@ data class TepWidgetNode(
     val opacity: Float = 1f,
     val isDisabled: Boolean = false,
     val isFocused: Boolean = false,
+    val tracksFocus: Boolean = false,
+    /** A button that tells when it is pressed and released. */
+    val tracksPresses: Boolean = false,
     val isSelected: Boolean = false,
     val accessibilityLabel: String? = null,
     val accessibilityHint: String? = null,
@@ -151,8 +181,10 @@ data class TepWidgetNode(
     val accessibilityHidden: Boolean = false,
     val accessibilityIdentifier: String? = null,
     val helpText: String? = null,
+    val pointerStyle: String? = null,
     val navigationTitle: String? = null,
     val canGoBack: Boolean = false,
+    val compactColumn: Int = 0,
     val navigationDepth: Int = 0,
     val gridColumnCount: Int? = null,
     val gridColumnSpecs: List<String> = emptyList(),
@@ -205,13 +237,43 @@ data class TepWidgetNode(
     val hidesSeparatorAbove: Boolean = false,
     val hidesSeparatorBelow: Boolean = false,
     val accessibilityTraits: Set<String> = emptySet(),
+    val accessibilitySortPriority: Float? = null,
+    val layoutDirection: String? = null,
     val accessibilityChildren: String? = null,
     val accessibilityActions: List<String> = emptyList(),
     val allowsHitTesting: Boolean = true,
     val isClipped: Boolean = false,
+    val clipPathJson: String? = null,
+    /** Four rows of five: what the colors of the view and all in it become. */
+    val colorMatrix: List<Float>? = null,
+    val imageScale: Float = 1f,
+    val blendMode: String? = null,
+    val scrollSnap: String? = null,
+    val isScrollTargetLayout: Boolean = false,
+    val navigationSubtitle: String? = null,
+    val barBackground: TepColor? = null,
+    val sheetBackground: TepColor? = null,
+    val sheetCornerRadius: Float? = null,
+    val hidesScrollBackground: Boolean = false,
+    val rotationX: Float = 0f,
+    val rotationY: Float = 0f,
+    val buttonBorderShape: String? = null,
+    val gridCellColumns: Int = 1,
+    val gridColumnAlignment: String? = null,
+    val gridCellAnchorX: Float? = null,
+    val gridCellAnchorY: Float? = null,
+    val gridCellUnsizedHorizontally: Boolean = false,
+    val gridCellUnsizedVertically: Boolean = false,
+    /** How far from its place it is drawn, in parts of its own size. */
+    val shiftX: Float = 0f,
+    val shiftY: Float = 0f,
+    /** "vertical" or "horizontal" for a removed view that is leaving: it takes no room in that direction. */
+    val collapses: String? = null,
     val isMultiline: Boolean = false,
     val rotationDegrees: Float? = null,
     val scaleX: Float? = null,
+    val anchorX: Float? = null,
+    val anchorY: Float? = null,
     val scaleY: Float? = null,
     val offsetXDp: Float? = null,
     val offsetYDp: Float? = null,
@@ -230,6 +292,8 @@ data class TepWidgetNode(
     val columnVisibility: String? = null,
     val sidebarWidthDp: Float? = null,
     val stackSizedBy: String? = null,
+    /** Whether the last child of a stack cuts the others and isn't shown itself. */
+    val isMask: Boolean = false,
     val windowSceneID: String? = null,
     val matchedGeometryID: String? = null,
     val children: List<Long> = emptyList(),
@@ -248,7 +312,17 @@ data class TepScrollRequest(val id: Long, val anchorX: Float?, val anchorY: Floa
 class TepStore {
     val nodes = mutableStateMapOf<Long, TepWidgetNode>()
     var rootHandle by mutableStateOf<Long?>(null)
+    /** Whether Swift took the key press that was last sent. */
+    internal var keyWasHandled = false
+
+    /** Where each `matchedGeometryEffect` was last shown, in the window, and by which widget. */
+    internal val matchedPlaces = mutableMapOf<String, Pair<Long, Rect>>()
+
     var lastBatchAnimationName by mutableStateOf<String?>(null)
+
+    /** The same, until it is over: the batches after it hold the frames of what TepCore animates. */
+    var layoutAnimationName by mutableStateOf<String?>(null)
+    private var layoutAnimationEnd = 0L
 
     /** The widget last scrolled to, for lists, which may first have to compose its row. */
     var scrollTarget by mutableStateOf<Pair<Long, TepScrollRequest>?>(null)
@@ -300,6 +374,11 @@ class TepStore {
         if (json.isBlank()) return
         val batch = JSONObject(json)
         lastBatchAnimationName = batch.optStringOrNull("animationName")
+        val now = System.nanoTime() / 1_000_000
+        lastBatchAnimationName?.let {
+            layoutAnimationName = it
+            layoutAnimationEnd = now + parseAnimationDurationMs(it).coerceAtLeast(250)
+        } ?: run { if (now >= layoutAnimationEnd) layoutAnimationName = null }
         val mutations = batch.optJSONArray("mutations") ?: return
         for (i in 0 until mutations.length()) {
             val item = mutations.getJSONObject(i)
@@ -351,7 +430,9 @@ class TepStore {
                 "sceneState" -> sceneState = item.getString("text").ifEmpty { null }
                 "requestFiles" -> send(TepHostCommand.RequestFiles(TepFileRequest(item.getJSONObject("files"))))
 
+                "keyHandled" -> keyWasHandled = true
                 "copyText" -> send(TepHostCommand.CopyText(item.getString("text")))
+                "shareText" -> send(TepHostCommand.ShareText(item.getString("text")))
                 "setRoot" -> {
                     rootHandle = if (item.isNull("handle")) null else item.getLong("handle")
                 }
@@ -468,6 +549,14 @@ class TepStore {
             scrollDismissesKeyboard = obj.optStringOrNull("scrollDismissesKeyboard"),
             textContentType = obj.optStringOrNull("textContentType"),
             listRowBackground = parseColor(obj.optJSONObject("listRowBackground")),
+            listRowIndex = if (obj.has("listRowIndex")) obj.optInt("listRowIndex") else null,
+            listRowIsSelected = obj.optBoolean("listRowIsSelected", false),
+            hasLargeTitle = if (obj.has("hasLargeTitle")) obj.optBoolean("hasLargeTitle") else null,
+            hidesBackButton = if (obj.has("hidesBackButton")) obj.optBoolean("hidesBackButton") else null,
+            alternatesRows = obj.optBoolean("alternatesRows", false),
+            isBordered = obj.optBoolean("isBordered", false),
+            listSectionSpacing = if (obj.has("listSectionSpacing")) obj.optDouble("listSectionSpacing") else null,
+            hidesColumnHeaders = obj.optBoolean("hidesColumnHeaders", false),
             navigationBarHidden = if (obj.has("navigationBarHidden")) obj.optBoolean("navigationBarHidden") else null,
             sensoryFeedback = obj.optStringOrNull("sensoryFeedback"),
             sectionHasHeaderView = obj.optBoolean("sectionHasHeaderView", false),
@@ -512,6 +601,7 @@ class TepStore {
             isItalic = obj.optBoolean("isItalic", false),
             isMonospaced = obj.optBoolean("isMonospaced", false),
             isMonospacedDigit = obj.optBoolean("isMonospacedDigit", false),
+            textRuns = parseTextRuns(obj.optJSONArray("textRuns")),
             lineLimit = if (obj.has("lineLimit")) obj.optInt("lineLimit") else null,
             lineSpacingSp = if (obj.has("lineSpacing")) obj.optDouble("lineSpacing").toFloat() else null,
             trackingSp = if (obj.has("tracking")) obj.optDouble("tracking").toFloat() else null,
@@ -532,6 +622,8 @@ class TepStore {
             opacity = obj.optDouble("opacity", 1.0).toFloat(),
             isDisabled = obj.optBoolean("isDisabled", false),
             isFocused = obj.optBoolean("isFocused", false),
+            tracksFocus = obj.has("isFocused"),
+            tracksPresses = obj.optBoolean("tracksPresses", false),
             isSelected = obj.optBoolean("isSelected", false),
             accessibilityLabel = obj.optStringOrNull("accessibilityLabel"),
             accessibilityHint = obj.optStringOrNull("accessibilityHint"),
@@ -539,8 +631,10 @@ class TepStore {
             accessibilityHidden = obj.optBoolean("accessibilityHidden", false),
             accessibilityIdentifier = obj.optStringOrNull("accessibilityIdentifier"),
             helpText = obj.optStringOrNull("helpText"),
+            pointerStyle = obj.optStringOrNull("pointerStyle"),
             navigationTitle = obj.optStringOrNull("navigationTitle"),
             canGoBack = obj.optBoolean("canGoBack", false),
+            compactColumn = obj.optInt("compactColumn", 0),
             navigationDepth = obj.optInt("navigationDepth", 0),
             gridColumnCount = if (obj.has("gridColumnCount")) obj.optInt("gridColumnCount") else null,
             gridColumnSpecs = gridSpecs,
@@ -594,6 +688,8 @@ class TepStore {
                 ?.let { a -> (0 until a.length()).map(a::getDouble) } ?: emptyList(),
             hidesSeparatorAbove = obj.optBoolean("hidesSeparatorAbove", false),
             hidesSeparatorBelow = obj.optBoolean("hidesSeparatorBelow", false),
+            accessibilitySortPriority = if (obj.has("accessibilitySortPriority")) obj.optDouble("accessibilitySortPriority").toFloat() else null,
+            layoutDirection = obj.optStringOrNull("layoutDirection"),
             accessibilityTraits = obj.optJSONArray("accessibilityTraits")
                 ?.let { a -> (0 until a.length()).map(a::getString).toSet() } ?: emptySet(),
             accessibilityActions = obj.optJSONArray("accessibilityActions")
@@ -601,8 +697,33 @@ class TepStore {
             accessibilityChildren = obj.optStringOrNull("accessibilityChildren"),
             allowsHitTesting = obj.optBoolean("allowsHitTesting", true),
             isClipped = obj.optBoolean("isClipped", false),
+            clipPathJson = obj.optJSONArray("clipPath")?.toString(),
+            colorMatrix = obj.optJSONArray("colorMatrix")?.let { list -> List(list.length()) { list.optDouble(it).toFloat() } },
+            imageScale = obj.optDouble("imageScale", 1.0).toFloat(),
+            blendMode = obj.optStringOrNull("blendMode"),
+            scrollSnap = obj.optStringOrNull("scrollSnap"),
+            isScrollTargetLayout = obj.optBoolean("isScrollTargetLayout", false),
+            navigationSubtitle = obj.optStringOrNull("navigationSubtitle"),
+            barBackground = parseColor(obj.optJSONObject("barBackground")),
+            sheetBackground = parseColor(obj.optJSONObject("sheetBackground")),
+            sheetCornerRadius = if (obj.has("sheetCornerRadius")) obj.optDouble("sheetCornerRadius").toFloat() else null,
+            hidesScrollBackground = obj.optBoolean("hidesScrollBackground", false),
+            rotationX = obj.optDouble("rotationX", 0.0).toFloat(),
+            rotationY = obj.optDouble("rotationY", 0.0).toFloat(),
+            buttonBorderShape = obj.optStringOrNull("buttonBorderShape"),
+            gridCellColumns = obj.optInt("gridCellColumns", 1).coerceAtLeast(1),
+            gridColumnAlignment = obj.optStringOrNull("gridColumnAlignment"),
+            gridCellAnchorX = if (obj.has("gridCellAnchorX")) obj.optDouble("gridCellAnchorX").toFloat() else null,
+            gridCellAnchorY = if (obj.has("gridCellAnchorY")) obj.optDouble("gridCellAnchorY").toFloat() else null,
+            gridCellUnsizedHorizontally = obj.optBoolean("gridCellUnsizedHorizontally", false),
+            gridCellUnsizedVertically = obj.optBoolean("gridCellUnsizedVertically", false),
+            shiftX = obj.optDouble("shiftX", 0.0).toFloat(),
+            shiftY = obj.optDouble("shiftY", 0.0).toFloat(),
+            collapses = obj.optStringOrNull("collapses"),
             isMultiline = obj.optBoolean("isMultiline", false),
             rotationDegrees = if (obj.has("rotationDegrees")) obj.optDouble("rotationDegrees").toFloat() else null,
+            anchorX = if (obj.has("anchorX")) obj.optDouble("anchorX").toFloat() else null,
+            anchorY = if (obj.has("anchorY")) obj.optDouble("anchorY").toFloat() else null,
             scaleX = if (obj.has("scaleX")) obj.optDouble("scaleX").toFloat() else null,
             scaleY = if (obj.has("scaleY")) obj.optDouble("scaleY").toFloat() else null,
             offsetXDp = if (obj.has("offsetX")) obj.optDouble("offsetX").toFloat() else null,
@@ -621,11 +742,35 @@ class TepStore {
             glassEffect = obj.optBoolean("glassEffect", false),
             columnVisibility = obj.optStringOrNull("columnVisibility"),
             sidebarWidthDp = if (obj.has("sidebarWidth")) obj.optDouble("sidebarWidth").toFloat() else null,
+            isMask = obj.optBoolean("isMask", false),
             stackSizedBy = obj.optStringOrNull("stackSizedBy"),
             windowSceneID = obj.optStringOrNull("windowSceneID"),
             matchedGeometryID = obj.optStringOrNull("matchedGeometryID"),
             children = existingChildren,
         )
+    }
+
+    private fun parseTextRuns(runs: org.json.JSONArray?): List<TepTextRun> {
+        if (runs == null) return emptyList()
+        return List(runs.length()) { index ->
+            val run = runs.getJSONObject(index)
+            fun number(name: String) = if (run.has(name)) run.getDouble(name).toFloat() else null
+            TepTextRun(
+                text = run.getString("text"),
+                fontTextStyle = run.optStringOrNull("fontTextStyle"),
+                fontSizeSp = number("fontSize"),
+                fontWeight = run.optStringOrNull("fontWeight"),
+                isItalic = if (run.has("isItalic")) run.getBoolean("isItalic") else null,
+                isMonospaced = run.optBoolean("isMonospaced", false),
+                foreground = parseColor(run.optJSONObject("foreground")),
+                background = parseColor(run.optJSONObject("background")),
+                isUnderlined = run.optBoolean("isUnderlined", false),
+                isStruckThrough = run.optBoolean("isStruckThrough", false),
+                trackingSp = number("tracking"),
+                baselineOffsetSp = number("baselineOffset"),
+                link = run.optStringOrNull("link"),
+            )
+        }
     }
 
     private fun parseColor(obj: JSONObject?): TepColor? {

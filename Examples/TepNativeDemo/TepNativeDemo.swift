@@ -489,6 +489,7 @@ public struct TepPresentationDemoView: View {
     @State private var status = "Status: idle"
     @State private var showAlert = false
     @State private var showDialog = false
+    @State private var showLeave = false
     @State private var showSheet = false
     @State private var showPopover = false
     @State private var showForm = false
@@ -520,6 +521,14 @@ public struct TepPresentationDemoView: View {
                     Button("Red") { status = "Status: Red" }
                     Button("Green") { status = "Status: Green" }
                     Button("Blue") { status = "Status: Blue" }
+                    Button("Cancel", role: .cancel) {}
+                }
+
+            // present.confirmation.long-choices
+            Button("Leave Page") { showLeave = true }
+                .confirmationDialog("Leave this page?", isPresented: $showLeave) {
+                    Button("Leave") { status = "Status: left" }
+                    Button("Leave and Remove Everything Here", role: .destructive) { status = "Status: removed" }
                     Button("Cancel", role: .cancel) {}
                 }
 
@@ -2228,6 +2237,7 @@ public struct TepStateFlowDemoView: View {
     @State private var showTransient = true
     @State private var disappeared = false
     @State private var receivedCount = 0
+    @State private var incomingLink = "none"
     @State private var submitText = ""
     @State private var submittedText = "none"
     @State private var longPressed = 0
@@ -2274,6 +2284,8 @@ public struct TepStateFlowDemoView: View {
                 Text("Scene: \(sceneLabel) | Pref: \(prefTitle)")
                     .preference(key: TepConformanceTitlePrefKey.self, value: "ready")
                 Text("Disappeared: \(disappeared ? "yes" : "no") | Received: \(receivedCount)")
+                Text("Link: \(incomingLink)")
+                    .onOpenURL { incomingLink = $0.absoluteString }
                 Text("Dir: \(layoutDirection == .leftToRight ? "LTR" : "RTL") | Submitted: \(submittedText)")
 
                 TextField("Submit Input", text: $submitText)
@@ -2419,6 +2431,14 @@ public struct TepFormDemoView: View {
                     Text("Entry \(index) of \(saves)")
                 }
             }
+            // Several sections with one alert and one dialog, as an account page has.
+            Group {
+                Section("Plan") { Text("Free") }
+                Section("Devices") { Text("This computer") }
+                if saves > 0 { Section("Notice") { Text("Saved to this computer") } }
+            }
+            .confirmationDialog("Leave?", isPresented: .constant(false)) { Button("Leave") {} }
+            .alert("Delete?", isPresented: .constant(false)) { Button("Delete") {} }
         }
     }
 }
@@ -2738,6 +2758,8 @@ public struct TepScrollToDemoView: View {
                         }
                     }
                     .scrollPosition($position)
+                    List(0..<(messages * 4), id: \.self) { Text("Entry \($0)") }
+                        .defaultScrollAnchor(.bottom)
                     ScrollView {
                         VStack(alignment: .leading) {
                             ForEach(0..<messages, id: \.self) { Text("Message \($0)") }

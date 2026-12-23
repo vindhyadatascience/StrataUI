@@ -1,0 +1,163 @@
+// The animation that belongs to a change of state.
+
+import Foundation
+
+public protocol TransactionKey {
+    associatedtype Value
+    static var defaultValue: Value { get }
+}
+
+public struct Transaction: Equatable, Hashable, @unchecked Sendable {
+    public var animation: Animation?
+    public var disablesAnimations: Bool
+    private var customValues: [ObjectIdentifier: Any] = [:]
+
+    nonisolated public init(animation: Animation? = nil) {
+        self.animation = animation
+        self.disablesAnimations = false
+    }
+
+    public subscript<K: TransactionKey>(key: K.Type) -> K.Value {
+        get { (customValues[ObjectIdentifier(key)] as? K.Value) ?? K.defaultValue }
+        set { customValues[ObjectIdentifier(key)] = newValue }
+    }
+
+    public static func == (lhs: Transaction, rhs: Transaction) -> Bool {
+        lhs.animation == rhs.animation && lhs.disablesAnimations == rhs.disablesAnimations
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(animation)
+        hasher.combine(disablesAnimations)
+    }
+}
+
+@MainActor
+public final class AnimationContext {
+    public static let shared = AnimationContext()
+    /// That of the `withAnimation` or `withTransaction` that is running now.
+    private(set) var currentTransaction: Transaction?
+    public var currentAnimation: Animation? { currentTransaction?.animation }
+    /// The animation of the last `withAnimation` / `withTransaction` since the backend last
+    /// flushed. Hosts use it for what they animate themselves in the next batch: views that move
+    /// because others changed, and transitions. (They read it with `takePendingBatchAnimation()`.)
+    public private(set) var pendingBatchAnimation: Animation?
+
+    /// The current one, for a change made on any thread. Other threads have none.
+    nonisolated static var transactionHere: Transaction? {
+        TepUIThread.isMainActorContext ? MainActor.assumeIsolated { shared.currentTransaction } : nil
+    }
+
+    /// Returns and clears the animation for the batch being flushed.
+    public func takePendingBatchAnimation() -> Animation? {
+        defer { pendingBatchAnimation = nil }
+        return pendingBatchAnimation
+    }
+
+    func perform<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result {
+        let previous = currentTransaction
+        currentTransaction = transaction
+        if let animation = transaction.animation, !transaction.disablesAnimations { pendingBatchAnimation = animation }
+        defer { currentTransaction = previous }
+        return try body()
+    }
+
+    /// For what an update runs, such as `onAppear`: its changes aren't part of the one that led to it.
+    func outsideTransaction<Result>(_ body: () throws -> Result) rethrows -> Result {
+        let previous = currentTransaction
+        currentTransaction = nil
+        defer { currentTransaction = previous }
+        return try body()
+    }
+}
+
+@MainActor
+public func withTransaction<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result {
+    try AnimationContext.shared.perform(transaction, body)
+}
+
+@MainActor
+public func withTransaction<Value, Result>(
+    _ keyPath: WritableKeyPath<Transaction, Value>, _ value: Value, _ body: () throws -> Result
+) rethrows -> Result {
+    var transaction = AnimationContext.shared.currentTransaction ?? Transaction()
+    transaction[keyPath: keyPath] = value
+    return try AnimationContext.shared.perform(transaction, body)
+}
+
+public struct AnimationCompletionCriteria: Equatable, Hashable, Sendable {
+    public let rawValue: String
+
+    nonisolated public init(_ rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    nonisolated public static let logicallyComplete = AnimationCompletionCriteria("logicallyComplete")
+    nonisolated public static let removed = AnimationCompletionCriteria("removed")
+}
+
+@MainActor
+public func withAnimation<Result>(
+    _ animation: Animation? = .default,
+    _ body: () throws -> Result
+) rethrows -> Result {
+    try AnimationContext.shared.perform(Transaction(animation: animation), body)
+}
+
+/// `completion` runs when the animation is over: at once without one, and never if it repeats forever.
+@MainActor
+public func withAnimation<Result>(
+    _ animation: Animation? = .default,
+    completionCriteria: AnimationCompletionCriteria = .logicallyComplete,
+    _ body: () throws -> Result,
+    completion: @escaping @MainActor () -> Void
+) rethrows -> Result {
+    let result = try AnimationContext.shared.perform(Transaction(animation: animation), body)
+    let duration = completionCriteria == .removed ? animation?.duration : animation?.logicalDuration
+    if (duration ?? 0).isFinite {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64((duration ?? 0) * 1_000_000_000))
+            completion()
+        }
+    }
+    return result
+}
+
+public extension Binding {
+    /// Changes through this binding are animated.
+    func animation(_ animation: Animation? = .default) -> Binding<Value> {
+        transaction(Transaction(animation: animation))
+    }
+
+    func transaction(_ transaction: Transaction) -> Binding<Value> {
+        Binding(get: { wrappedValue }, set: { value in withTransaction(transaction) { wrappedValue = value } })
+    }
+}
+
+/// `.transaction { }`, `.animation(_:)` and `.animation(_:body:)`: changes what animates the
+/// updates of the views in it.
+public struct _TransactionView<Content: View>: _BuiltinView {
+    public typealias Body = Never
+    public var body: Never { fatalError() }
+
+    nonisolated(unsafe) let content: Content
+    nonisolated(unsafe) let transform: (inout Transaction) -> Void
+
+    func _reconcile(
+        into node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues, modifiers: ModifierContext
+    ) {
+        var transaction = reconciler.transaction
+        // A view isn't animated as it appears for the first time.
+        if !node.children.isEmpty { transform(&transaction) }
+        var modifiers = modifiers
+        if transaction != reconciler.transaction { modifiers.animationName = transaction.animation?.name }
+        reconciler.updating(with: transaction) {
+            let identity = node.identity.appending(.slot(0))
+            let child = reconciler.reconcile(
+                view: content, existing: node.childrenByIdentity[identity], identity: identity,
+                environment: environment, modifiers: modifiers, parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [child])
+        }
+    }
+}

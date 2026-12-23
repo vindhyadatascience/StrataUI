@@ -1,6 +1,6 @@
 import Foundation
 import TepCLICore
-import TepGTK
+@testable import TepGTK
 import Testing
 @testable import TepCore
 
@@ -9,6 +9,12 @@ private struct SizedApp: App {
         Window("Help", id: "help") { Text("Help") }.defaultSize(width: 300, height: 200)
         WindowGroup { Text("Main") }.defaultSize(width: 1000, height: 700).environment(\.colorScheme, .dark)
         Settings { Text("Settings") }.defaultSize(width: 400, height: 300)
+    }
+}
+
+private struct FittingApp: App {
+    var body: some Scene {
+        WindowGroup { Text("Main") }.windowResizability(.contentSize).defaultSize(width: 500, height: 400)
     }
 }
 
@@ -22,7 +28,38 @@ struct MainWindowSizeTests {
     func size() {
         #expect(TepAppLauncher.primaryWindowSize(of: SizedApp()) == CGSize(width: 1000, height: 700))
         #expect(TepAppLauncher.primaryWindowSize(of: PlainApp()) == nil)
+        #expect(TepAppLauncher.primaryWindowSize(of: FittingApp()) == CGSize(width: 500, height: 400))
     }
+
+    @Test("A window is told to fit its content before that is shown")
+    func fitting() {
+        let window = TepHostWindow(setTitle: { _ in }, present: {})
+        defer { window.didClose() }
+        var fits: [Bool] = []
+        window.setFitsContent = { fits.append($0) }
+        var environment = EnvironmentValues()
+        environment.hostWindow = window
+        let reconciler = Reconciler(backend: MockBackend(autoFlush: true), environment: environment)
+        reconciler.mount(AppSceneView(FittingApp()))
+        #expect(fits.contains(true) && !fits.contains(false))
+    }
+
+    #if os(Linux)
+    @Test("Text has one size, a list and colors stretch")
+    func stretching() {
+        func stretches(_ view: some View) -> Bool {
+            let backend = GTK4AdwaitaBackend(enableLiveDisplay: false)
+            let reconciler = Reconciler(backend: backend)
+            defer { reconciler.unmount() }
+            reconciler.mount(view)
+            return backend.contentStretches
+        }
+        #expect(!stretches(VStack { Text("a"); Button("b") {} }))
+        #expect(!stretches(Color.red.frame(width: 20, height: 20)))
+        #expect(stretches(VStack { Text("a"); Color.red }))
+        #expect(stretches(List { Text("a") }))
+    }
+    #endif
 }
 
 @Suite("What the Linux desktop knows an app by") @MainActor

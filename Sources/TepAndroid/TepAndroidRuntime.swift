@@ -77,6 +77,7 @@ public final class TepAndroidSessionRegistry {
         }
         if connectsToSystem {
             environment.clipboard = PasteboardClipboard()
+            if environment.shareHandler == nil { environment.shareHandler = SystemShareHandler(backend: backend) }
             let dialogs = AndroidFileDialogs(backend: backend)
             backend.fileDialogs = dialogs
             environment.fileDialogHandler = dialogs
@@ -163,6 +164,13 @@ public final class TepAndroidSessionRegistry {
         activeID = id
         defer { activeID = outer }
         return try body()
+    }
+
+    @MainActor
+    private final class SystemShareHandler: ShareHandler {
+        private weak var backend: ComposeBackend?
+        init(backend: ComposeBackend) { self.backend = backend }
+        func share(_ items: [String]) { backend?.shareText(items.joined(separator: "\n")) }
     }
 
     @MainActor

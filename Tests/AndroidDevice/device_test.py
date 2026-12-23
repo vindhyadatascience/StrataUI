@@ -3,7 +3,7 @@
 
     device_test.py app.apk [--serial SERIAL] [--out DIR]
 """
-import argparse, os, re, shutil, subprocess, sys, time
+import argparse, os, re, shutil, subprocess, sys, threading, time
 import xml.etree.ElementTree as ET
 
 parser = argparse.ArgumentParser()
@@ -11,6 +11,7 @@ parser.add_argument("apk")
 parser.add_argument("--package", default="com.example.device_test")
 parser.add_argument("--serial")
 parser.add_argument("--out", default="device-test")
+parser.add_argument("--screens", action="store_true", help="only the screens of Screens.swift")
 options = parser.parse_args()
 os.makedirs(options.out, exist_ok=True)
 ADB = shutil.which("adb") or os.path.join(os.environ["ANDROID_HOME"], "platform-tools", "adb")
@@ -27,7 +28,13 @@ def adb(*command, check=True, binary=False):
     return result.stdout if binary else result.stdout.decode(errors="replace").replace("\r", "")
 
 
+#: The last reading of the screen, until something may have changed it. A reading takes seconds.
+latest = []
+
+
 def shell(command, **more):
+    if re.match(r"input|am |cmd |monkey|settings", command):
+        latest.clear()
     return adb("shell", command, **more)
 
 
@@ -43,24 +50,35 @@ def nodes():
 
 def find(text, seconds=15):
     """The first view whose text, or description, is or matches `text`."""
-    end = time.time() + seconds
+    start, readings = time.time(), 0
+    screen = list(latest)
     while True:
-        for node in nodes():
+        screen = screen or nodes()
+        readings += bool(screen)
+        latest[:] = screen
+        for node in screen:
             if re.fullmatch(text, node.get("text") or "") or re.fullmatch(text, node.get("content-desc") or ""):
                 return node
-        if time.time() > end:
+        screen = []
+        # Reading the screen can take longer than all of `seconds` when the device is busy.
+        waited = time.time() - start
+        if waited > seconds and (readings >= 3 or waited > seconds + 60):
             return None
+
+
+def seen_on_screen(name):
+    """The texts on screen, for a message; also saves a screenshot."""
+    name = re.sub(r"\W+", "-", name)
+    with open(os.path.join(options.out, f"{name}.png"), "wb") as file:
+        file.write(adb("exec-out", "screencap", "-p", binary=True))
+    return [node.get("text") for node in nodes() if node.get("text")]
 
 
 def expect(what, text):
     if find(text) is not None:
         print(f"ok    {what}", flush=True)
         return
-    seen = [node.get("text") for node in nodes() if node.get("text")]
-    print(f"FAIL  {what}: no {text!r} among {seen}", flush=True)
-    name = re.sub(r"\W+", "-", what)
-    with open(os.path.join(options.out, f"{name}.png"), "wb") as file:
-        file.write(adb("exec-out", "screencap", "-p", binary=True))
+    print(f"FAIL  {what}: no {text!r} among {seen_on_screen(what)}", flush=True)
     failures.append(what)
 
 
@@ -72,9 +90,82 @@ def tap(text):
             shell(f"input swipe {width // 2} {height * 7 // 10} {width // 2} {height * 3 // 10} 300")
             node = find(text, seconds=5)
     if node is None:
-        raise RuntimeError(f"nothing to tap called {text!r}")
+        raise RuntimeError(f"nothing to tap called {text!r} among {seen_on_screen('tap ' + text)}")
     left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+
+
+def check(what, passed, found=""):
+    """For what isn't a text on screen, such as a place or a color."""
+    print(f"ok    {what}" if passed else f"FAIL  {what}: {found}", flush=True)
+    if not passed:
+        seen_on_screen(what)
+        failures.append(what)
+
+
+def bounds(node):
+    return [int(n) for n in re.findall(r"\d+", node.get("bounds"))] if node is not None else [0, 0, 0, 0]
+
+
+def control(kind, index=0, seconds=15):
+    """The view of this Android class, as screen readers see it."""
+    end = time.time() + seconds
+    while True:
+        latest[:] = latest or nodes()
+        found = [node for node in latest if node.get("class", "").endswith("." + kind)]
+        if len(found) > index:
+            return found[index]
+        latest.clear()
+        if time.time() > end:
+            raise RuntimeError(f"no {kind} {index}")
+
+
+def touch(node, across=0.5, down=0.5, hold=0):
+    left, top, right, bottom = bounds(node)
+    x, y = int(left + (right - left) * across), int(top + (bottom - top) * down)
+    shell(f"input swipe {x} {y} {x} {y} {hold}" if hold else f"input tap {x} {y}")
+
+
+def show(name, text):
+    """Opens one of Screens.swift and waits for a text on it."""
+    follow(f"tepuitest://screen/{name}")
+    if find(text, seconds=20) is None:
+        raise RuntimeError(f"the screen {name} didn't open: {seen_on_screen(name)}")
+
+
+class Picture:
+    """What is on screen, as colors."""
+
+    def __init__(self, places=None):
+        data = adb("exec-out", "screencap", binary=True)
+        self.width, self.height = int.from_bytes(data[:4], "little"), int.from_bytes(data[4:8], "little")
+        self.data = data[len(data) - self.width * self.height * 4:]
+        if places:
+            self.places = places
+            return
+        latest[:] = latest or nodes()
+        self.places = {node.get("content-desc"): bounds(node) for node in latest}
+
+    def color(self, name, across, down):
+        left, top, right, bottom = self.places.get(name, [0, 0, 0, 0])
+        x, y = int(left + (right - left) * across), int(top + (bottom - top) * down)
+        start = (y * self.width + x) * 4
+        return tuple(self.data[start:start + 3])
+
+    def at(self, name, across, down):
+        red, green, blue = self.color(name, across, down)
+        for color, matches in {
+            "red": red > 200 and green < 60 and blue < 60, "blue": red < 60 and green < 60 and blue > 200,
+            "cyan": red < 60 and green > 200 and blue > 200, "white": min(red, green, blue) > 245, "gray": max(red, green, blue) - min(red, green, blue) < 12,
+        }.items():
+            if matches:
+                return color
+        return f"{red},{green},{blue}"
+
+    def shows(self, what, name, *expected):
+        """`expected`: how far across, how far down, and the color there."""
+        found = [self.at(name, across, down) for across, down, _ in expected]
+        check(what, found == [color for _, _, color in expected], found)
 
 
 def back():
@@ -131,7 +222,8 @@ def run():
     expect("dark mode reaches the views", "scheme dark")
     shell("cmd uimode night no")
     expect("light mode reaches the views", "scheme light")
-    expect("@State outlives a change of mode", "taps 2")
+    # Not "taps": with the field in focus, the top of the page can be out of sight on a small screen.
+    expect("@State outlives a change of mode", "switch true")
 
     shell("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
     time.sleep(2)
@@ -155,6 +247,7 @@ def run():
 
     tap("Sheet")
     expect("a sheet opens", "in the sheet")
+    expect("the app delegate is created and called", "delegate launched active")
     back()
     expect("Back closes the sheet", "file from the app")
 
@@ -176,14 +269,15 @@ def run():
         time.sleep(2)
         shell(f"am kill {PACKAGE}")
     start()
-    expect("@SceneStorage and settings outlive the end of the process", "saved 2 2 2 2")
+    expect("@SceneStorage and settings outlive the end of the process", "saved 2 2 2 2 2")
     expect("@State doesn't", "taps 0")
     expect("scenePhase was reported", "phases.* background.* active")
     assert before != pid()
+    screens()
 
     shell(f"am force-stop {PACKAGE}")
     start()
-    expect("settings outlive a forced stop", r"saved \d 2 2 2")
+    expect("settings outlive a forced stop", r"saved \d 2 2 2 2")
 
     shell(f"am force-stop {PACKAGE}")
     follow("tepuitest://cold")
@@ -194,6 +288,435 @@ def run():
     expect("a link is delivered once", "links tepuitest://cold")
 
 
+def screens():
+    show("controls", "values .*")
+    touch(control("Spinner"))
+    tap("Pear")
+    expect("a picker's menu chooses", "values Pear .*")
+    tap("Week")
+    expect("a segmented picker chooses", "values Pear Week .*")
+    left, top, right, bottom = bounds(control("SeekBar"))
+    y = (top + bottom) // 2
+    shell(f"input swipe {left + (right - left) // 4} {y} {left + (right - left) * 3 // 4} {y} 600")
+    expect("a slider follows the finger", r"volume (6|7|8)\d")
+    tap("Increment")
+    tap("Increment")
+    expect("a stepper stops at the end of its range", "values Pear Week 1 .*")
+    check("progress and gauges are shown", control("ProgressBar", 1) is not None)
+    field = control("EditText", 1)
+    touch(field)
+    time.sleep(1)
+    shell("input text abc")
+    shell("input keyevent ENTER")
+    expect("a secure field takes text, and Return submits it", "values Pear Week 1 3 yes")
+    check("a secure field hides what it has", any(node.get("password") == "true" for node in nodes()))
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+    tap("Notes")
+    time.sleep(1)
+    shell("input text first")
+    expect("a text editor takes text", "notes first")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+
+    show("dates", "days 0")
+    tap("May 10, 2024")
+    tap(".*May 15, 2024.*")
+    tap("OK")
+    expect("a date picker's dialog chooses", "day 15 month 5")
+    tap("9")
+    tap("20")
+    expect("a multi-date picker chooses days", "days 2")
+    tap("9")
+    expect("a multi-date picker takes a day back", "days 1")
+
+    show("state", "observable 0 a")
+    expect("preferences reach the container", "sum 3")
+    expect("onAppear runs", "log appeared")
+    tap("Count")
+    expect("@Observable changes update the views", "observable 1 a")
+    tap("Increment")
+    expect("@Bindable changes the model", "observable 2 a")
+    tap("Count old")
+    expect("@StateObject and @ObservedObject update the views", "object 1 received 10")
+    expect("@EnvironmentObject updates the views", "environment 1")
+    tap("Remove part")
+    expect("onDisappear runs", "log appeared disappeared")
+
+    show("lists", "rows Ada,Ben,Cy")
+    expect("a badge is shown", "7")
+    check("a large title is under the bar", bounds(find("Names"))[1] >= bounds(find("Edit"))[3])
+    touch(find("Hold me"), hold=900)
+    tap("Copy it")
+    expect("a context menu opens and acts", "action copied")
+    tap("Edit")
+    tap("Delete")
+    expect("EditButton and onDelete take a row out", "rows Ben,Cy")
+    tap("Done")
+    touch(find("Press long"), hold=900)
+    expect("a long press is recognized", "action pressed")
+
+    show("picks", "One")
+    tap("Two")
+    tap("Three")
+    expect("several tagged rows can be selected", r"picks \[1, 2, 3\]")
+    tap("One")
+    expect("a second tap takes a row out", r"picks \[2, 3\]")
+
+    show("chat", "Say more")
+    expect("a list starts at its anchor", "message 99")
+    tap("Say more")
+    expect("a list stays at its anchor", "message 100")
+
+    show("columns", "Plants")
+    check("a split view starts with the sidebar on a phone", find("this is .*", seconds=1) is None)
+    tap("Fern")
+    expect("a selection shows the detail on a phone", "this is Fern")
+    tap("More")
+    expect("a link in the detail pushes", "more about it")
+    back()
+    expect("Back leaves the page", "this is Fern")
+    back()
+    expect("Back leaves the detail", "Plants")
+    tap("Fern")
+    expect("a row can be picked again", "this is Fern")
+
+    show("menus", "garden")
+    check("a NavigationView shows its first view on a phone", find("the second column", seconds=1) is None)
+    tap("Garden")
+    tap("Water")
+    expect("a CommandMenu's button acts", "garden watered")
+    tap("File")
+    tap("Plant")
+    expect("a CommandGroup's button acts", "garden watered planted")
+    tap("Open almanac")
+    expect("openWindow shows a Window", "moon phases")
+    back()
+    tap("Open settings")
+    expect("openSettings shows Settings", "watering times")
+    back()
+    tap("Beds")
+    expect("a link in a NavigationView pushes", "four beds")
+
+    show("paths", "depth 0")
+    tap("Go deep")
+    expect("appending to a NavigationPath pushes", "word two")
+    back()
+    expect("Back takes the last value off the path", "number 1")
+    check("a page has a Back button", find("Back", seconds=2) is not None)
+    back()
+    expect("Back empties the path", "depth 0")
+    tap("By value")
+    expect("a value finds its navigationDestination", "number 3")
+    check("a page can hide its Back button", find("Back", seconds=1) is None)
+    back()
+    expect("and the system's Back still goes back", "depth 0")
+    tap("Go deep")
+    tap("To the root")
+    expect("an empty path goes to the root", "depth 0")
+
+    show("tree", "refreshed 0 pressed 0")
+    check("an outline starts closed", find("leaf", seconds=1) is None)
+    tap("root")
+    expect("an outline opens", "leaf")
+    expect("a group's views are rows", "also in it")
+    tap("Shout")
+    expect("a ViewModifier has state", "shouted 1")
+    picture = Picture()
+    picture.shows("an app's ButtonStyle draws the button", "wide button", (0.03, 0.1, "red"), (0.97, 0.9, "red"))
+    left, top, right, bottom = picture.places["wide button"]
+    x, y = (left + right) // 2, (top + bottom) // 2
+    held = threading.Thread(target=shell, args=(f"input swipe {x} {y} {x} {y} 5000",))
+    held.start()
+    time.sleep(2)
+    Picture(picture.places).shows("an app's ButtonStyle knows when it is pressed", "wide button", (0.03, 0.1, "blue"))
+    held.join()
+    expect("a button with a style of the app acts", "refreshed 0 pressed 1")
+    Picture(picture.places).shows("and when it is released", "wide button", (0.03, 0.1, "red"))
+    shell("input swipe 500 500 500 1500 400")
+    expect("pulling down refreshes", "refreshed 1 pressed 1")
+
+    show("services", "keys")
+    expect("@FocusedValue reads what a view offers", "focused the note")
+    tap("draft")
+    tap("Change focused")
+    expect("@FocusedBinding changes the focused view's value", "note changed")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+    tap("Take keys")
+    time.sleep(1)
+    shell("input keyevent DPAD_DOWN")
+    expect("onKeyPress gets a key", "keys down")
+    shell("input keyevent DPAD_DOWN")
+    expect("a key that was handled doesn't move the focus", "keys down down")
+    shell("input keyevent TAB")
+    shell("input keyevent DPAD_DOWN")
+    expect("Tab goes to a view that is only focusable", "focusable alone down")
+    left, top, right, bottom = bounds(find("Explained"))
+    x, y = (left + right) // 2, (top + bottom) // 2
+    # The tooltip is there while the finger is.
+    held = threading.Thread(target=shell, args=(f"input swipe {x} {y} {x} {y} 8000",))
+    before = Picture()
+    held.start()
+    time.sleep(2)
+    if int(shell("getprop ro.build.version.sdk")) >= 30:
+        latest.clear()
+        expect("help shows as a tooltip", "what it is for")
+    else:
+        # The list of what is on screen leaves out windows like the tooltip's there: look for its box.
+        during = Picture(before.places)
+        above = [(py * during.width + px) * 4 for py in range(top - 120, top, 6) for px in range(x - 90, x + 90, 6)]
+        changed = sum(before.data[at:at + 3] != during.data[at:at + 3] for at in above)
+        check("help shows as a tooltip", changed > 60, f"{changed} of {len(above)} places above the button changed")
+    held.join()
+    tap("Send it")
+    end = time.time() + 15
+    while not (shared := re.search(r"mCurrentFocus=.*(Chooser|Resolver)", shell("dumpsys window"))) and time.time() < end:
+        time.sleep(1)
+    check("ShareLink opens the share sheet", shared is not None)
+    back()
+
+    # emulator.sh turns animations off, and then nothing moves. A real device keeps its settings.
+    is_emulator = shell("getprop ro.kernel.qemu").strip() == "1" or shell("getprop ro.boot.qemu").strip() == "1"
+    if is_emulator:
+        shell("settings put global animator_duration_scale 1")
+    show("effects", "page 0")
+    places = Picture().places
+    picture = Picture(places)
+    picture.shows("visualEffect moves by the view's own size", "effect", (0.05, 0.5, "white"), (0.45, 0.5, "red"))
+    left, top, right, bottom = places["circular"]
+    check("a circular progress view is round", abs((right - left) - (bottom - top)) < 8, places["circular"])
+    left, top, right, bottom = places["linear"]
+    check("a linear progress view is wide", right - left > 5 * (bottom - top), places["linear"])
+    check("ignoresSafeArea reaches the edge of the screen", places["everywhere"][1] == 0, places["everywhere"])
+    tap("Show")
+    time.sleep(2.5)
+    Picture(places).shows("a transition moves the view in", "arrives", (0.05, 0.5, "red"), (0.95, 0.5, "white"))
+    end = time.time() + 30
+    while Picture(places).at("arrives", 0.95, 0.5) != "red" and time.time() < end:
+        time.sleep(1)
+    Picture(places).shows("a transition ends in place", "arrives", (0.95, 0.5, "red"))
+    tap("Show")
+    time.sleep(2.5)
+    Picture(places).shows("a transition moves a removed view out", "arrives", (0.05, 0.5, "red"), (0.95, 0.5, "white"))
+    end = time.time() + 30
+    while Picture(places).at("arrives", 0.05, 0.5) != "white" and time.time() < end:
+        time.sleep(1)
+    Picture(places).shows("a removed view is gone in the end", "arrives", (0.05, 0.5, "white"))
+    tap("Match")
+    time.sleep(2.5)
+    picture = Picture(places)
+    picture.shows("matchedGeometryEffect moves from the old view", "matched", (0.97, 0.5, "white"), (0.03, 0.5, "white"))
+    if is_emulator:
+        shell("settings put global animator_duration_scale 0")
+    left, top, right, bottom = bounds(find("first page"))
+    y = (top + bottom) // 2
+    shell(f"input swipe 900 {y} 150 {y} 200")
+    expect("pages of a TabView can be swiped", "page 1")
+
+    show("styles", "opened nothing")
+    expect("Markdown in a Text is shown", r"Hi \*Ann\*, read this now")
+    tap("the whole text is a link")
+    expect("a link in a Text goes through openURL", "opened app://whole")
+    picture = Picture()
+    halves = [{picture.at("two colors", (start + x) / 100, y / 40) for x in range(1, 49) for y in range(40)} for start in (0, 50)]
+    check("Text + Text has the colors of both", "red" in halves[0] and "blue" not in halves[0]
+          and "blue" in halves[1] and "red" not in halves[1], halves)
+
+    show("covers", "closed 0")
+    expect("ContentUnavailableView is shown", "Nothing here")
+    tap("Cover")
+    tap("Close cover")
+    expect("a full screen cover opens, and dismiss closes it", "closed 1")
+    tap("Bare menu")
+    tap("Set it")
+    expect("a menu without a border opens and acts", "closed 10")
+    tap("Inspect")
+    expect("an inspector opens", "in the inspector")
+
+    show("scrolling", "scrolled 0 of [1-9][0-9]*")
+    expect("a scroll view starts at its top", "line 0")
+    expect("onScrollVisibilityChange tells that a view is there", ".* top true")
+    expect("a representation is read instead of a view", "three of five stars")
+    check("and the view isn't", find("stars", seconds=1) is None)
+    shell("input swipe 500 1500 500 700 600")
+    _, top, _, bottom = bounds(find("tile 1"))
+    end = bounds(find("tile 2"))[2]
+    shell(f"input swipe {end} {(top + bottom) // 2} {end * 2 // 5} {(top + bottom) // 2} 900")
+    time.sleep(1)
+    expect("a scroll view stops at a view", "across [1-9]00 .*")
+    expect("onScrollVisibilityChange tells that a view has left", ".* top false")
+    expect("onScrollGeometryChange follows the finger", "scrolled [1-9][0-9]+ of [1-9][0-9]*")
+
+    show("form", "Main color")
+    starts = [bounds(find(control))[0] for control in ("1.2", "Look", "Ada", "Red")]
+    end = bounds(find("Version"))[2]
+    check("the controls of a form with columns start together", max(starts) - min(starts) <= 60 and 0 < min(starts) - end < 60, (starts, end))
+    expect("a toggle shows the label it was given", "Built label")
+    check("a hidden label isn't shown", not {"Hidden toggle", "Hidden stepper"} & {node.get("text") for node in nodes()})
+    check("but it still names the control", None not in (find("Hidden toggle", seconds=2), find("Hidden stepper", seconds=2)))
+
+    show("several", "Toggle more")
+    tap("Toggle more")
+    expect("several views in a window are all shown", "second view")
+    check("and are stacked", bounds(find("second view"))[1] >= bounds(find("Toggle more"))[3])
+    tap("Open sheet")
+    expect("a sheet shows its first view", "sheet one")
+    expect("and its second", "sheet two")
+    back()
+    tap("Toggle more")
+    check("one of them goes away again", find("second view", seconds=1) is None and find("Toggle more") is not None)
+
+    show("search", r"query \[\]")
+    check("suggestions wait for the search field", find("try pear", seconds=1) is None)
+    tap("Find fruit")
+    expect("a search field in use shows its suggestions", "try apple")
+    tap("try pear")
+    expect("a suggestion completes the search", r"query \[pear\]")
+    check("and the suggestions go away", find("try apple", seconds=1) is None)
+
+    show("rows", "line 3")
+    picture = Picture({node.get("text"): bounds(node) for node in nodes()})
+    # Beside the texts.
+    cells, lines = ([picture.color(f"{what} {row}", 1.2, 0.5) for row in range(4)] for what in ("cell", "line"))
+    check("every other row of a table has a tint", cells[0] == cells[2] != cells[1] == cells[3], cells)
+    check("every other row of a list has a tint", lines[0] == lines[2] != lines[1] == lines[3], lines)
+
+    show("files", "folder none")
+    if int(shell("getprop ro.build.version.sdk")) >= 30:
+        # The dialog says other things before. The scorecard can't name this check: it wants its
+        # checks from every version that CI runs.
+        folder = "/sdcard/Download/tepui-folder"
+        shell(f"rm -rf {folder}; mkdir -p {folder}/inner; echo a > {folder}/a.txt; echo b > {folder}/inner/b.txt")
+        tap("Pick folder")
+        if find("tepui-folder", seconds=5) is None:
+            if find("Downloads?", seconds=2) is None:
+                tap("(?i)show roots")
+            tap("Downloads?")
+        tap("tepui-folder")
+        tap("(?i)use this folder")
+        tap("(?i)allow")
+        expect("fileImporter reads a folder", "folder tepui-folder: a.txt inner inner/b.txt")
+        shell(f"rm -rf {folder}")
+
+    show("layers", "typed ")
+    touch(find("Layered"))
+    time.sleep(1)
+    for letter in "abc":
+        shell(f"input text {letter}")
+        time.sleep(0.4)
+    expect("a ZStack gets a view under the others", "below")
+    expect("and the field over it keeps the focus", "typed abc")
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
+
+    show("places", "line -1")
+    expect("a scroll position starts as the app's", "place -1 by app at 0")
+    for row in ("a3", "b3"):
+        left, top, right, bottom = bounds(find(row))
+        shell(f"input swipe {(left + right) // 2} {bottom} {(left + right) // 2} {max(bottom - 500, 60)} 900")
+        time.sleep(1)
+    expect("scrollPosition(id:) follows the finger", "line [1-9][0-9]*")
+    expect("ScrollPosition follows the finger", "place [1-9][0-9]* by user at [1-9][0-9]*")
+    time.sleep(1)
+    tap("Line 60")
+    tap("Point 500")
+    time.sleep(2)
+    expect("scrollPosition(id:) goes to a view", "a60")
+    expect("and stays what the app set", "line 60")
+    expect("ScrollPosition goes to a point", "place -1 by app at (499|500|501)")
+
+    show("drawing", "tenths .*")
+    time.sleep(1)
+    picture = Picture()
+    picture.shows("colors and foreground styles fill", "color", (0.5, 0.5, "red"))
+    picture.shows("a shape has its foreground style", "style", (0.5, 0.5, "blue"))
+    picture.shows("tint colors what is inside", "tint", (0.5, 0.5, "blue"))
+    picture.shows("opacity lets the background through", "opacity", (0.5, 0.5, "gray"))
+    picture.shows("a linear gradient runs across", "linear", (0.02, 0.5, "red"), (0.98, 0.5, "blue"))
+    picture.shows("a radial gradient runs outward", "radial", (0.5, 0.5, "red"), (0.03, 0.05, "blue"))
+    picture.shows("an angular gradient goes around", "angular", (0.95, 0.56, "red"), (0.95, 0.44, "blue"))
+    picture.shows("a mesh gradient has its corners' colors", "mesh", (0.03, 0.5, "red"), (0.97, 0.5, "blue"))
+    picture.shows("a canvas draws", "canvas", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
+    picture.shows("clipShape cuts to a circle", "clip", (0.5, 0.5, "red"), (0.1, 0.5, "white"), (0.2, 0.05, "white"))
+    picture.shows("clipShape cuts to an app's own shape", "cut", (0.5, 0.6, "red"), (0.1, 0.2, "white"), (0.9, 0.2, "white"))
+    picture.shows("a mask cuts a view", "mask", (0.25, 0.5, "red"), (0.75, 0.5, "white"))
+    picture.shows("colorInvert turns red into cyan", "inverted", (0.5, 0.5, "cyan"))
+    picture.shows("blendMode multiplies colors", "blended", (0.5, 0.5, "blue"))
+    picture.shows("grayscale takes the color", "gray", (0.5, 0.5, "gray"))
+    picture.shows("a redacted text is a bar", "redacted", (0.5, 0.5, "gray"))
+    picture.shows("a grid's columns are as wide as their widest cell", "grid", (0.75, 0.17, "red"), (0.5, 0.5, "white"))
+    picture.shows("grid cells are aligned and span columns", "grid", (0.95, 0.5, "blue"), (0.85, 0.5, "white"), (0.9, 0.83, "blue"))
+    picture.shows("alignmentGuide moves a view", "guided", (0.83, 0.5, "red"), (0.2, 0.5, "white"))
+    picture.shows("rotation3DEffect turns a view edge on", "spun", (0.5, 0.5, "red"), (0.12, 0.5, "white"), (0.88, 0.5, "white"))
+    picture.shows("a border lies at the edge", "border", (0.04, 0.5, "blue"), (0.5, 0.5, "white"))
+    picture.shows("an overlay is on top, where it is aligned", "overlay", (0.9, 0.5, "blue"), (0.3, 0.5, "white"))
+    (_, top, _, bottom), (_, moved, _, _) = picture.places["shadow"], picture.places["transform"]
+    check("transformEffect moves", abs(moved - top - (bottom - top) * 15 / 40) < 4, (top, bottom, moved))
+    picture.shows("an app's own shape is drawn", "custom", (0.5, 0.6, "red"), (0.1, 0.2, "white"), (0.9, 0.2, "white"))
+    picture.shows("a shape inherits the foreground style", "inherited", (0.5, 0.6, "blue"), (0.1, 0.2, "white"))
+    picture.shows("a trimmed ring is part of a circle", "ring", (0.5, 0.92, "blue"), (0.5, 0.08, "white"), (0.5, 0.5, "white"))
+    picture.shows("a pie slice is the right one", "slice", (0.6, 0.7, "red"), (0.4, 0.3, "white"))
+    # Turned around its top left corner, it hangs from there, to the left of where it was.
+    picture.shows("rotation keeps its anchor", "turned", (-0.15, 1.5, "red"), (0.5, 0.5, "white"))
+    picture.shows("a shadow is outside of its view, where it was moved to", "shadow", (0.5, 0.5, "white"), (0.5, -0.12, "white"), (0.5, 1.1, "gray"))
+    first = find("tenths .*").get("text")
+    time.sleep(1.5)
+    latest.clear()
+    check("a timeline goes on", find("tenths .*").get("text") != first)
+
+    show("motion", "motion waiting")
+    places = Picture().places
+    left, top, right, bottom = bounds(find("Go"))
+    pulse, kick = find("Pulse"), find("Kick")
+    shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+    time.sleep(1.2)
+    picture = Picture(places)
+    picture.shows("withAnimation resizes little by little", "grows", (0.05, 0.5, "red"), (0.9, 0.5, "white"))
+    picture.shows("withAnimation moves little by little", "moves", (0.02, 0.5, "white"), (0.97, 0.5, "white"))
+    check("withAnimation changes colors little by little", picture.at("colors", 0.5, 0.5) not in ("red", "blue"), picture.at("colors", 0.5, 0.5))
+    picture.shows("a shape's animatableData changes little by little", "draws", (0.05, 0.5, "red"), (0.9, 0.5, "white"))
+    expect("the completion of withAnimation runs", "motion frames .*")
+    frames = int(find("motion frames .*").get("text").split()[-1])
+    # 30 a second on a phone. An emulator without a graphics card draws as fast as its computer can.
+    is_emulator = shell("getprop ro.kernel.qemu").strip() == "1" or shell("getprop ro.boot.qemu").strip() == "1"
+    check("an animation is shown in many frames", frames > (40 if is_emulator else 120), f"{frames} in 4 s")
+    print(f"      {frames} frames in 4 s", flush=True)
+    picture = Picture(places)
+    picture.shows("animations end where they should", "grows", (0.95, 0.5, "red"))
+    picture.shows("animations end where they should", "moves", (0.02, 0.5, "white"), (0.95, 0.5, "red"))
+    picture.shows("animations end where they should", "colors", (0.5, 0.5, "blue"))
+    touch(kick)
+    time.sleep(1)
+    Picture(places).shows("keyframes move", "kicks", (0.02, 0.5, "white"), (0.5, 0.5, "red"))
+    time.sleep(4)
+    Picture(places).shows("keyframes stay at the last one", "kicks", (0.5, 0.5, "white"), (0.95, 0.5, "red"))
+    touch(pulse)
+    colors = {Picture(places).at("pulses", 0.5, 0.5) for _ in range(12)}
+    check("repeatForever goes back and forth", colors == {"red", "white"}, colors)
+
+    show("layout", "first")
+    (_, y1, _, _), (_, y2, _, _) = bounds(find("first")), bounds(find("second"))
+    tap("Turn")
+    time.sleep(1)
+    (_, y3, _, _), (_, y4, _, _) = bounds(find("first")), bounds(find("second"))
+    check("AnyLayout changes from a row to a column", y1 == y2 and y4 > y3, (y1, y2, y3, y4))
+    left, top, right, bottom = bounds(find("aspect"))
+    check("aspectRatio sets the height", abs((right - left) / max(bottom - top, 1) - 3) < 0.05, (left, top, right, bottom))
+    expect("ViewThatFits takes the first that fits", "fits")
+    width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])
+    step = bounds(find("column 1"))[0] - bounds(find("column 0"))[0]
+    check("containerRelativeFrame divides the container", abs(step - width / 2) < width * 0.03, step)
+    check("a lazy row builds what is near", find("column 49", seconds=1) is None)
+    above, below = bounds(find("above")), bounds(find("below"))
+    check("a divider lies between", below[1] > above[3], (above, below))
+    cells = [bounds(find(f"cell {i}")) for i in range(4)]
+    check("a lazy grid fills its rows first", cells[0][0] == cells[1][0] < cells[2][0] and cells[0][1] == cells[2][1] < cells[1][1], cells)
+    check("part of an app can go from right to left", bounds(find("starts"))[0] > width * 0.7 > bounds(find("ends"))[2])
+    left, _, right, _ = bounds(find("fixed"))
+    check("fixedSize text keeps its width, in the middle", right - left > width / 2 and abs(left + right - width) < 12, (left, right))
+
+
 if "mDreamingLockscreen=true" in shell("wm dismiss-keyguard; sleep 1; dumpsys window"):
     sys.exit("The device is locked. Unlock it and keep it awake, then run this again.")
 rotation = shell("settings get system accelerometer_rotation; settings get system user_rotation").split()
@@ -202,7 +725,11 @@ adb("uninstall", PACKAGE, check=False)
 adb("install", "-r", options.apk)
 adb("logcat", "-c", check=False)
 try:
-    run()
+    if options.screens:
+        start()
+        screens()
+    else:
+        run()
 except Exception as error:
     print(f"FAIL  {error}", flush=True)
     failures.append(str(error))

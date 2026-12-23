@@ -213,11 +213,42 @@ struct OutsideAppGapTests {
             VStack {
                 ScrollView { ScrollView(.horizontal) { Text("Inner") } }
                 ScrollView { Text("Own") }.defaultScrollAnchor(nil)
+                List { ScrollView { Text("Row") } }
             }
             .defaultScrollAnchor(.bottom))
         defer { reconciler.unmount() }
         let anchors = backend.findWidgets { $0.descriptor.kind == .scrollView }.map(\.descriptor.properties.scrollAnchor)
-        #expect(anchors == [.bottom, nil, nil])
+        #expect(anchors == [.bottom, nil, nil, nil])
+        #expect(backend.findWidgets { $0.descriptor.kind == .list }.map(\.descriptor.properties.scrollAnchor) == [.bottom])
+    }
+
+    @Test("visualEffect gets the size and place of its view")
+    func visualEffectSize() throws {
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Text("moves").visualEffect { content, proxy in content.offset(x: proxy.size.width * 2) })
+        let host = try #require(backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }.first)
+        backend.layOut(host.handle, size: CGSize(width: 30, height: 10))
+        let text = try #require(backend.findFirst(kind: .text))
+        #expect(text.descriptor.properties.offsetX == 60)
+        let after = backend.findWidgets { $0.descriptor.properties.gestureKind == "geometry" }.first
+        #expect(after?.descriptor.properties.offsetX == nil, "what is measured stays where it is")
+    }
+
+    @Test("Any view can be focused, not only a text field")
+    func focusOnAnyView() throws {
+        struct Page: View {
+            @FocusState private var hasFocus: Bool
+            var body: some View { Text(hasFocus ? "focused" : "not focused").focusable().focused($hasFocus) }
+        }
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Page())
+        let text = try #require(backend.findFirst(kind: .text)).handle
+        backend.setFocused(text, isFocused: true)
+        #expect(backend.findFirst(kind: .text)?.descriptor.properties.text == "focused")
+        backend.setFocused(text, isFocused: false)
+        #expect(backend.findFirst(kind: .text)?.descriptor.properties.text == "not focused")
     }
 
     @Test("A focused binding can be handed on")
@@ -262,4 +293,19 @@ private extension PreviewTrait where T == Preview.ViewTraits {
 }
 
 #Preview(traits: .sampleGarden) { Text("Plants") }
+
+@MainActor private var previewsMade = 0
+@MainActor private func countPreview() -> some View {
+    previewsMade += 1
+    return Text("Counted")
+}
+
+#Preview("Named", traits: .sizeThatFitsLayout, .landscapeLeft) { countPreview() }
+
+@Suite("Previews")
+@MainActor
+struct PreviewTests {
+    @Test("Previews type-check, and nothing of them runs in the app")
+    func previewsDoNotRun() { #expect(previewsMade == 0) }
+}
 #endif

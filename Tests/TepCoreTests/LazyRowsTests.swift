@@ -119,6 +119,62 @@ struct LazyRowsTests {
         #expect(rows(backend).isEmpty && placeholders(backend).isEmpty)
     }
 
+    private final class Visits: TepCombine.ObservableObject {
+        @TepCombine.Published var count = 0
+    }
+
+    private struct Counter: View {
+        let row: Int
+        @State private var taps = 0
+        @StateObject private var visits = Visits()
+        var body: some View {
+            Button("tap \(row): \(taps)") { taps += 1 }
+            Button("visit \(row): \(visits.count)") { visits.count += 1 }
+        }
+    }
+
+    private struct Counters: View {
+        @State private var ids = Array(0..<200)
+        var body: some View {
+            VStack {
+                Button("Remove 3") { ids.removeAll { $0 == 3 } }
+                Button("Add 3") { ids.insert(3, at: 3) }
+                List { ForEach(ids, id: \.self) { Counter(row: $0) } }
+            }
+        }
+    }
+
+    @Test("A row that scrolls far away and back has its state, until it leaves the data")
+    func keepsState() throws {
+        let (backend, reconciler) = mount(Counters())
+        defer { reconciler.unmount() }
+        func shows(_ title: String) -> Bool { backend.widgets.values.contains { $0.descriptor.properties.title == title } }
+        func press(_ title: String) throws {
+            backend.tap(try #require(backend.widgets.values.first { $0.descriptor.properties.title == title }).handle)
+        }
+        func scroll(to rows: Range<Int>) throws { backend.needRows(try #require(placeholders(backend).first).handle, rows) }
+        try press("tap 3: 0")
+        try press("visit 3: 0")
+        for _ in 0..<2 {
+            try scroll(to: 100..<140)
+            #expect(!shows("tap 3: 1") && shows("tap 120: 0"))
+            try scroll(to: 0..<40)
+            #expect(shows("tap 3: 1") && shows("visit 3: 1") && shows("tap 4: 0"))
+        }
+        // It still updates what is shown.
+        try press("tap 3: 1")
+        try press("visit 3: 1")
+        #expect(shows("tap 3: 2"))
+        reconciler.flushIfNeeded()
+        #expect(shows("visit 3: 2"))
+        // Taken out of the data while it is away, it starts over.
+        try scroll(to: 100..<140)
+        try press("Remove 3")
+        try press("Add 3")
+        try scroll(to: 0..<40)
+        #expect(shows("tap 3: 0") && shows("visit 3: 0"))
+    }
+
     @Test("Clamping keeps the number of rows where it can")
     func clamps() {
         #expect(_LazyRows.clamped(10..<50, to: 100) == 10..<50)

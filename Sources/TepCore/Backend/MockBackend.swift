@@ -136,6 +136,7 @@ public final class MockBackend: DesktopBackend {
     }
 
     public var reportsPositions = false
+    public var showsTransitionFrames = true
 
     private var accessibilityHandlers: [WidgetHandle: @MainActor (Int, Bool) -> Void] = [:]
 

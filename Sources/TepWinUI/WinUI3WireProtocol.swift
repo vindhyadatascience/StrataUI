@@ -25,6 +25,40 @@ public struct WinUIInsetsPayload: Codable, Equatable, Sendable {
     }
 }
 
+/// A part of a text with a style of its own; what is absent is as in the rest of the widget.
+/// A press on a `link` is sent back as `textChanged` with the link.
+public struct WinUITextRunPayload: Codable, Equatable, Sendable {
+    public let text: String
+    public let fontSize: Double?
+    public let fluentFontWeight: String?
+    public let isItalic: Bool?
+    public let isMonospaced: Bool?
+    public let foregroundHex: String?
+    public let backgroundHex: String?
+    public let isUnderlined: Bool?
+    public let isStruckThrough: Bool?
+    public let tracking: Double?
+    public let baselineOffset: Double?
+    public let link: String?
+
+    public init(_ run: TextRun) {
+        text = run.text
+        fontSize = run.pointSize.map {
+            WinUI3StyleRenderer.fluentFontSize(for: Font(style: run.textStyle, pointSize: $0))
+        }
+        fluentFontWeight = run.weight.map { WinUI3StyleRenderer.fluentFontWeight(for: $0) }
+        isItalic = run.isItalic
+        isMonospaced = run.isMonospaced
+        foregroundHex = run.foregroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        backgroundHex = run.backgroundColor.map { WinUI3StyleRenderer.fluentColorSpec($0) }
+        isUnderlined = run.isUnderlined
+        isStruckThrough = run.isStruckThrough
+        tracking = run.tracking
+        baselineOffset = run.baselineOffset
+        link = run.link
+    }
+}
+
 public struct WinUIGradientStopPayload: Codable, Equatable, Sendable {
     public let colorHex: String
     public let location: Double
@@ -39,6 +73,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let kind: String
     public let nativeControl: String
     public let text: String?
+    public var textRuns: [WinUITextRunPayload]?
     public let title: String?
     public let placeholder: String?
     public let subtitle: String?
@@ -112,6 +147,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let rotationDegrees: Double?
     public let scaleX: Double?
     public let scaleY: Double?
+    public let anchorX: Double?
+    public let anchorY: Double?
     public let offsetX: Double?
     public let offsetY: Double?
     public let webHTML: String?
@@ -179,6 +216,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
     public let controlSize: String?
     public let isTextSelectable: Bool?
     public let isHeading: Bool?
+    public let headingLevel: Int?
+    public let layoutDirection: String?
     public let readsOnlyItsLabel: Bool?
     public let isFocused: Bool?
     public let isSelected: Bool?
@@ -233,6 +272,7 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.kind = descriptor.kind.rawValue
         self.nativeControl = WinUI3Backend.nativeControlName(for: descriptor.kind)
         self.text = p.text
+        self.textRuns = p.textRuns?.map(WinUITextRunPayload.init)
         self.title = p.title
         self.placeholder = p.placeholder
         self.subtitle = p.subtitle
@@ -347,6 +387,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.isTextSelectable = p.isTextSelectable
         self.controlSize = p.controlSize?.rawValue
         self.isHeading = p.accessibilityTraits.map { $0.contains(.isHeader) }
+        self.headingLevel = p.headingLevel
+        self.layoutDirection = p.layoutDirection?.rawValue
         self.readsOnlyItsLabel = p.readsOnlyItsLabel ? true : nil
         self.isFocused = p.isFocused
         self.isSelected = p.isSelected
@@ -399,6 +441,8 @@ public struct WinUIWidgetPayload: Codable, Equatable, Sendable {
         self.rotationDegrees = p.rotationDegrees
         self.scaleX = p.scaleX
         self.scaleY = p.scaleY
+        self.anchorX = p.transformAnchor.map { Double($0.x) }
+        self.anchorY = p.transformAnchor.map { Double($0.y) }
         self.offsetX = p.offsetX
         self.offsetY = p.offsetY
         self.webHTML = p.webHTML

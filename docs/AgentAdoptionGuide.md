@@ -77,6 +77,10 @@ Much of the migration work is separating non-UI Apple frameworks from SwiftUI vi
    | `UIKit` / `AppKit` high-value helpers (`UIImage`/`NSImage`, `UIColor`/`NSColor`, `UIFont`/`NSFont`, `UIBezierPath`/`NSBezierPath`, `UIPasteboard`/`NSPasteboard`, haptics, `UIApplication.open`/`NSWorkspace.open`, `UIAccessibility`) | Built directly into `TepCore` (wired to real `Image`, `Color`, `Font`, `Path`, `InMemoryClipboard`, `TepPlatformHaptics`, and `TepPlatformURLOpener`) **without** breaking `#if canImport(UIKit)` / `#if canImport(AppKit)` guards. Legacy single-platform targets that literally `import UIKit` / `import AppKit` for this subset can also depend on `TepUIKit` / `TepAppKit` with per-target `-module-alias UIKit=TepUIKit` / `-module-alias AppKit=TepAppKit`. For full controllers/windows (`UIViewController`, `NSOpenPanel`, `UIActivityViewController`), replace with SwiftUI `.fileImporter`/`.fileExporter`, `ShareLink`, `@Environment(\.openURL)`/`\.openWindow`, or an `@Environment` service protocol. |
    | `Firebase*` / Analytics / Crash reporting | `TelemetryService` protocol via `@Entry` with no-op default for headless tests & desktop |
 
+   If the code uses names that Xcode generates from catalogs (`Color.searchBox`, `Image(.truck)`,
+   `String(localized: .welcomeTitle)`), don't rewrite them: add the `TepResourceSymbols` plugin to the target, as
+   [GettingStarted.md](GettingStarted.md#colorsearchbox-imagetruck-and-stringlocalized-welcometitle) shows.
+
 3. **Establish an Android ARM64 compile gate immediately.**
    Before touching Android Gradle or WinUI host glue, get your shared UI SwiftPM target compiling with:
 

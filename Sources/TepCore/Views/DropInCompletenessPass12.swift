@@ -288,23 +288,46 @@ public extension Gesture {
 
 // MARK: - ListSectionSpacing
 
+private struct ListSectionSpacingKey: EnvironmentKey {
+    static var defaultValue: Double? { nil }
+}
+
+extension EnvironmentValues {
+    /// Between the sections of lists and forms, if not the platform's.
+    var listSectionSpacing: Double? {
+        get { self[ListSectionSpacingKey.self] }
+        set { self[ListSectionSpacingKey.self] = newValue }
+    }
+}
+
 public enum ListSectionSpacing: Equatable, Hashable, Sendable {
     case `default`
     case compact
     case custom(Double)
+
+    var points: Double? {
+        switch self {
+        case .default: nil
+        case .compact: 8
+        case .custom(let spacing): max(0, spacing)
+        }
+    }
 }
 
 public extension View {
-    func listSectionSpacing(_ spacing: ListSectionSpacing) -> Self {
-        _ = spacing
-        _hasNoEffectYet()
-        return self
+    func listSectionSpacing(_ spacing: ListSectionSpacing) -> some View {
+        sectionSpacing(spacing.points)
     }
 
-    func listSectionSpacing(_ spacing: CGFloat) -> Self {
-        _ = spacing
-        _hasNoEffectYet()
-        return self
+    func listSectionSpacing(_ spacing: CGFloat) -> some View {
+        sectionSpacing(max(0, Double(spacing)))
+    }
+
+    private func sectionSpacing(_ spacing: Double?) -> some View {
+        #if os(Windows)
+        _hasNoEffectYet("listSectionSpacing")
+        #endif
+        return transformEnvironment(\.listSectionSpacing) { $0 = spacing }
     }
 }
 
@@ -391,6 +414,30 @@ public enum HoverEffect: Equatable, Hashable, Sendable {
     case lift
 }
 
+public enum HorizontalDirection: Int8, CaseIterable, Codable, Sendable {
+    case leading, trailing
+
+    public struct Set: OptionSet, Sendable {
+        public let rawValue: Int8
+        nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }
+        nonisolated public init(_ direction: HorizontalDirection) { rawValue = 1 << direction.rawValue }
+        public static let leading = Set(.leading), trailing = Set(.trailing)
+        public static let all: Set = [.leading, .trailing]
+    }
+}
+
+public enum VerticalDirection: Int8, CaseIterable, Codable, Sendable {
+    case up, down
+
+    public struct Set: OptionSet, Sendable {
+        public let rawValue: Int8
+        nonisolated public init(rawValue: Int8) { self.rawValue = rawValue }
+        nonisolated public init(_ direction: VerticalDirection) { rawValue = 1 << direction.rawValue }
+        public static let up = Set(.up), down = Set(.down)
+        public static let all: Set = [.up, .down]
+    }
+}
+
 public struct PointerStyle: Equatable, Hashable, Sendable {
     public let rawValue: String
     nonisolated public init(_ rawValue: String) { self.rawValue = rawValue }
@@ -406,6 +453,10 @@ public struct PointerStyle: Equatable, Hashable, Sendable {
     public static let frameResize = PointerStyle("frameResize")
     public static let zoomIn = PointerStyle("zoomIn")
     public static let zoomOut = PointerStyle("zoomOut")
+    public static let rectSelection = PointerStyle("rectSelection")
+    /// The arrows say where the column can go; hosts show the ones for both sides.
+    public static func columnResize(directions: HorizontalDirection.Set) -> PointerStyle { .columnResize }
+    public static func rowResize(directions: VerticalDirection.Set) -> PointerStyle { .rowResize }
 }
 
 public enum ScrollBounceBehavior: Equatable, Hashable, Sendable {
@@ -499,27 +550,16 @@ public extension View {
         return self
     }
 
-    func navigationSubtitle<S: StringProtocol>(_ subtitle: S) -> Self {
-        _ = subtitle
-        _hasNoEffectYet()
-        return self
-    }
-
-    func navigationSubtitle(_ subtitle: Text) -> Self {
-        _ = subtitle
-        _hasNoEffectYet()
-        return self
-    }
-
-    /// Where scroll views start, and stay while they grow: `.bottom` for a chat. Not for a `List` yet.
+    /// Where scroll views and lists start, and stay while they grow: `.bottom` for a chat.
     func defaultScrollAnchor(_ anchor: UnitPoint?) -> ModifierView<Self> {
         ModifierView(content: self) { $0.scrollAnchor = .some(anchor) }
     }
 
-    func pointerStyle(_ style: PointerStyle?) -> Self {
-        _ = style
+    func pointerStyle(_ style: PointerStyle?) -> ModifierView<Self> {
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.pointerStyle = $0.pointerStyle ?? style?.rawValue }
     }
 
     func scrollBounceBehavior(_ behavior: ScrollBounceBehavior, axes: Axis.Set = .vertical) -> Self {
@@ -816,59 +856,3 @@ public extension View {
         )
     }
 }
-
-// MARK: - App Delegate Adaptors (Drop-In Source Compatibility)
-
-public protocol TepApplicationDelegateInitializable: AnyObject {
-    init()
-}
-
-#if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
-@propertyWrapper
-@MainActor @preconcurrency
-public struct UIApplicationDelegateAdaptor<DelegateType: NSObject>: Sendable where DelegateType: Sendable {
-    public let wrappedValue: DelegateType
-
-    public init(_ delegateType: DelegateType.Type = DelegateType.self) {
-        self.wrappedValue = delegateType.init()
-    }
-}
-
-@propertyWrapper
-@MainActor @preconcurrency
-public struct NSApplicationDelegateAdaptor<DelegateType: NSObject>: Sendable where DelegateType: Sendable {
-    public let wrappedValue: DelegateType
-
-    public init(_ delegateType: DelegateType.Type = DelegateType.self) {
-        self.wrappedValue = delegateType.init()
-    }
-}
-#else
-@propertyWrapper
-@MainActor @preconcurrency
-public struct UIApplicationDelegateAdaptor<DelegateType: AnyObject>: @unchecked Sendable {
-    public let wrappedValue: DelegateType
-
-    public init(_ delegateType: DelegateType.Type = DelegateType.self) where DelegateType: TepApplicationDelegateInitializable {
-        self.wrappedValue = delegateType.init()
-    }
-
-    public init(wrappedValue: DelegateType) {
-        self.wrappedValue = wrappedValue
-    }
-}
-
-@propertyWrapper
-@MainActor @preconcurrency
-public struct NSApplicationDelegateAdaptor<DelegateType: AnyObject>: @unchecked Sendable {
-    public let wrappedValue: DelegateType
-
-    public init(_ delegateType: DelegateType.Type = DelegateType.self) where DelegateType: TepApplicationDelegateInitializable {
-        self.wrappedValue = delegateType.init()
-    }
-
-    public init(wrappedValue: DelegateType) {
-        self.wrappedValue = wrappedValue
-    }
-}
-#endif

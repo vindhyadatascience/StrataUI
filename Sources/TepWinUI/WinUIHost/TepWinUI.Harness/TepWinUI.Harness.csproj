@@ -31,6 +31,7 @@
     <TepWindowsSdkBuildToolsVersion Condition="'$(TepWindowsSdkBuildToolsVersion)' == ''">10.0.26100.4654</TepWindowsSdkBuildToolsVersion>
     <WindowsPackageType>None</WindowsPackageType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\..\..\Assets\TepUI.ico</ApplicationIcon>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>

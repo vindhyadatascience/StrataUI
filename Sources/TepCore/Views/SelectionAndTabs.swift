@@ -153,6 +153,24 @@ public struct TaggedView<Content: View, TagValue: Hashable>: _BuiltinView, _Sele
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        // One of the rows that can be selected together: the host's list handles its clicks.
+        if let index = environment.listTagIndex?(AnyHashable(tagValue)) {
+            var rowModifiers = modifiers
+            rowModifiers.listRowIndex = index
+            rowModifiers.listRowIsSelected = environment.listIsSelected?(AnyHashable(tagValue)) ?? false
+            var rowEnvironment = environment
+            rowEnvironment.listTagIndex = nil
+            rowEnvironment.listRowIndex = nil
+            rowEnvironment.listSelectValue = nil
+            rowEnvironment.listIsSelected = nil
+            let childID = node.identity.appending(.slot(0))
+            let childNode = reconciler.reconcile(
+                view: content, existing: node.childrenByIdentity[childID], identity: childID,
+                environment: rowEnvironment, modifiers: rowModifiers, parent: node
+            )
+            reconciler.replaceChildren(of: node, with: [childNode])
+            return
+        }
         // A tagged row of a List(selection:) selects its tag when clicked and shows whether it is
         // selected, as in SwiftUI: it becomes a selectable row (the same widget as a
         // NavigationLink(value:) row), so hosts draw and handle both alike.

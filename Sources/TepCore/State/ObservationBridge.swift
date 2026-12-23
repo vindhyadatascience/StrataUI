@@ -9,15 +9,16 @@ import Observation
 /// `@MainActor` reconciler flush to run after the setter finishes.
 final class ObservationDirtyQueue: @unchecked Sendable {
     private let lock = NSLock()
-    private var dirtyNodeIDs: Set<UInt64> = []
+    /// With the transactions of the changes, if they had one.
+    private var dirtyNodeIDs: [UInt64: Transaction?] = [:]
 
-    func markDirty(_ nodeID: UInt64) {
+    func markDirty(_ nodeID: UInt64, transaction: Transaction?) {
         lock.lock()
-        dirtyNodeIDs.insert(nodeID)
+        dirtyNodeIDs[nodeID] = .some(transaction ?? dirtyNodeIDs[nodeID] ?? nil)
         lock.unlock()
     }
 
-    func drain() -> Set<UInt64> {
+    func drain() -> [UInt64: Transaction?] {
         lock.lock()
         let result = dirtyNodeIDs
         dirtyNodeIDs.removeAll()

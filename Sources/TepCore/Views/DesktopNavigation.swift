@@ -23,6 +23,42 @@ public struct NavigationSplitViewStyleDescriptor: Equatable, Hashable, Sendable 
     public static let prominentDetail = NavigationSplitViewStyleDescriptor(name: "prominentDetail")
 }
 
+/// What a leading column of a `NavigationSplitView` tells the columns after it.
+@MainActor
+struct _LeadingColumn {
+    let column: NavigationSplitViewColumn
+    weak var controller: TepSidebarController?
+    weak var detail: NavigationCoordinator?
+
+    /// The next column is the one to see in a narrow window.
+    func advance() {
+        guard let controller else { return }
+        controller.compactColumn = column == .sidebar && controller.hasMiddleColumn ? .content : .detail
+    }
+
+    /// The `List` was made, or its selection changed. `clear` gives the selection up.
+    func select(_ count: Int, isNew: Bool, clear: @escaping @MainActor () -> Void) {
+        controller?.clearSelection[column] = clear
+        if isNew {
+            // What is selected at the start shows at the start, unless the app names a column.
+            guard let controller, !controller.hasMounted, controller.compactBinding == nil,
+                  controller.compactColumn == column else { return }
+            if count == 1 { advance() }
+            return
+        }
+        detail?.popToRoot()
+        if count == 1 { advance() } else if count == 0 { controller?.compactColumn = column }
+    }
+
+    /// A link pushes onto the detail, in place of what it showed.
+    func link(_ push: @MainActor () -> Void) {
+        detail?.popToRoot()
+        push()
+        controller?.compactColumn = .detail
+        detail?.onLastPop = { [weak controller, column] in controller?.compactColumn = column }
+    }
+}
+
 /// Live sidebar controller bridging `NavigationSplitView`, `SidebarCommands`,
 /// and `UISplitViewController` / `NSSplitViewController` compatibility shims.
 @MainActor
@@ -30,6 +66,29 @@ public final class TepSidebarController {
     weak var reconciler: Reconciler?
     weak var node: ViewNode?
     var visibilityBinding: Binding<NavigationSplitViewVisibility>?
+    var hasMiddleColumn = false
+    var hasMounted = false
+    var compactBinding: Binding<NavigationSplitViewColumn>?
+    private var compactState = NavigationSplitViewColumn.sidebar
+    var clearSelection: [NavigationSplitViewColumn: @MainActor () -> Void] = [:]
+    /// The column that shows where there is room for one.
+    var compactColumn: NavigationSplitViewColumn {
+        get { compactBinding?.wrappedValue ?? compactState }
+        set {
+            guard newValue != compactColumn else { return }
+            compactState = newValue
+            compactBinding?.wrappedValue = newValue
+            if hasMounted { node?.markDirty() }
+        }
+    }
+
+    /// Back, in a narrow window. What was selected there no longer is, so that it can be again.
+    func goBack() {
+        let column: NavigationSplitViewColumn = compactColumn == .detail && hasMiddleColumn ? .content : .sidebar
+        compactColumn = column
+        clearSelection[column]?()
+    }
+
     public private(set) var overrideVisibility: NavigationSplitViewVisibility?
     public var sidebarWidth: Double? {
         didSet { scheduleReconcile() }
@@ -125,6 +184,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
 
     private let columnVisibility: Binding<NavigationSplitViewVisibility>?
     private let hasMiddleColumn: Bool
+    private var compactColumn: Binding<NavigationSplitViewColumn>?
     nonisolated(unsafe) public let sidebar: Sidebar
     nonisolated(unsafe) public let content: Content
     nonisolated(unsafe) public let detail: Detail
@@ -183,7 +243,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         @ViewBuilder sidebar: () -> Sidebar,
         @ViewBuilder detail: () -> Detail
     ) where Content == EmptyView {
-        _ = preferredCompactColumn
+        self.compactColumn = preferredCompactColumn
         self.columnVisibility = columnVisibility
         self.hasMiddleColumn = false
         self.sidebar = sidebar()
@@ -198,7 +258,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         @ViewBuilder content: () -> Content,
         @ViewBuilder detail: () -> Detail
     ) {
-        _ = preferredCompactColumn
+        self.compactColumn = preferredCompactColumn
         self.columnVisibility = columnVisibility
         self.hasMiddleColumn = true
         self.sidebar = sidebar()
@@ -211,7 +271,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         @ViewBuilder sidebar: () -> Sidebar,
         @ViewBuilder detail: () -> Detail
     ) where Content == EmptyView {
-        _ = preferredCompactColumn
+        self.compactColumn = preferredCompactColumn
         self.columnVisibility = nil
         self.hasMiddleColumn = false
         self.sidebar = sidebar()
@@ -225,7 +285,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         @ViewBuilder content: () -> Content,
         @ViewBuilder detail: () -> Detail
     ) {
-        _ = preferredCompactColumn
+        self.compactColumn = preferredCompactColumn
         self.columnVisibility = nil
         self.hasMiddleColumn = true
         self.sidebar = sidebar()
@@ -255,6 +315,10 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         controller.reconciler = reconciler
         controller.node = node
         controller.visibilityBinding = columnVisibility
+        controller.compactBinding = compactColumn
+        controller.hasMiddleColumn = hasMiddleColumn
+        defer { controller.hasMounted = true }
+        let goBack: @MainActor () -> Void = { [weak controller] in controller?.goBack() }
         TepSidebarRegistry.shared.register(controller)
 
         let visibility = controller.currentVisibility
@@ -266,7 +330,8 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
         modifiers.applying(to: &props, environment: environment)
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props)
+            descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props),
+            action: goBack
         )
 
         var children: [ViewNode] = []
@@ -285,12 +350,17 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
             showContent = hasMiddleColumn
         }
 
-        // Links in any column push onto the detail; a new selection in a leading one starts it over.
+        // Links in the detail push onto it; a link or a new selection in a leading column starts it over.
         let coordinator = node.stateBackings[91] as? NavigationCoordinator ?? NavigationCoordinator()
         node.stateBackings[91] = coordinator
         var leadingEnvironment = environment
         leadingEnvironment.navigationCoordinator = coordinator
-        leadingEnvironment.columnSelectionChanged = { [weak coordinator] in coordinator?.popToRoot() }
+        func leading(_ column: NavigationSplitViewColumn) -> EnvironmentValues {
+            var environment = leadingEnvironment
+            environment.leadingColumn = _LeadingColumn(column: column, controller: controller, detail: coordinator)
+            environment.selectingColumn = environment.leadingColumn
+            return environment
+        }
 
         if showSidebar {
             let sidebarID = node.identity.appending(.slot(0))
@@ -298,7 +368,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
                 view: sidebar,
                 existing: node.childrenByIdentity[sidebarID],
                 identity: sidebarID,
-                environment: leadingEnvironment,
+                environment: leading(.sidebar),
                 modifiers: ModifierContext(),
                 parent: node
             )
@@ -307,7 +377,8 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
                 props.sidebarWidth = childWidth
                 _ = reconciler.upsertWidget(
                     on: node,
-                    descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props)
+                    descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props),
+                    action: goBack
                 )
             }
         }
@@ -318,7 +389,7 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
                 view: content,
                 existing: node.childrenByIdentity[contentID],
                 identity: contentID,
-                environment: leadingEnvironment,
+                environment: leading(.content),
                 modifiers: ModifierContext(),
                 parent: node
             )
@@ -326,12 +397,15 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: _
             props.contentColumnWidth = Self.firstSidebarWidth(in: contentNode)
         }
 
+        let shown = (showSidebar ? [NavigationSplitViewColumn.sidebar] : []) + (showContent ? [.content] : []) + [.detail]
+        props.compactColumn = shown.firstIndex(of: controller.compactColumn) ?? 0
         // Hosts can't tell two children apart (sidebar + detail, or content + detail) without this.
         props.splitColumns = ((showSidebar ? ["sidebar"] : []) + (showContent ? ["content"] : []) + ["detail"])
             .joined(separator: "+")
         _ = reconciler.upsertWidget(
             on: node,
-            descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props)
+            descriptor: WidgetDescriptor(kind: .navigationSplitView, properties: props),
+            action: goBack
         )
 
         let detailID = node.identity.appending(.slot(2))
@@ -527,12 +601,27 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         modifiers.applying(to: &barProps, environment: environment)
 
         let binding = text
+        let suggestions = environment.searchSuggestions
+        let suggesting = node.stateBackings[90] as? StateBacking<_SearchSuggesting> ?? StateBacking(initialValue: _SearchSuggesting())
+        node.stateBackings[90] = suggesting
+        let shown = suggesting.value
+        shown.changed = { [weak node] in node?.markDirty() }
+        var focusChanged = modifiers.focusChanged
+        if suggestions != nil {
+            let own = focusChanged
+            focusChanged = { isFocused in
+                if isFocused { shown.set(true) } else { shown.fieldLostFocus() }
+                own?(isFocused)
+            }
+        }
         _ = reconciler.upsertWidget(
             on: node,
             descriptor: WidgetDescriptor(kind: .searchBar, properties: barProps),
             textChanged: { newQuery in
+                if suggestions != nil, newQuery != binding.wrappedValue { shown.set(true) }
                 binding.wrappedValue = newQuery
-            }
+            },
+            focusChanged: focusChanged
         )
 
         var childMods = ModifierContext()
@@ -544,6 +633,26 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
         childEnv.dismissSearch = DismissSearchAction {
             binding.wrappedValue = ""
         }
+        childEnv.searchSuggestions = nil
+
+        var children: [ViewNode] = []
+        if let suggestions, shown.isShown {
+            var suggestionsEnvironment = childEnv
+            suggestionsEnvironment.completeSearch = { completion in
+                binding.wrappedValue = completion
+                shown.set(false)
+            }
+            let id = node.identity.appending(.slot(1))
+            let list = VStack(alignment: .leading, spacing: 12) { suggestions }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(BackgroundStyle(level: 2))
+            let suggestionsNode = reconciler.reconcile(
+                view: list, existing: node.childrenByIdentity[id], identity: id,
+                environment: suggestionsEnvironment, modifiers: ModifierContext(), parent: node
+            )
+            children.append(suggestionsNode)
+        }
 
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
@@ -554,7 +663,12 @@ public struct SearchableModifierView<Content: View>: _BuiltinView {
             modifiers: childMods,
             parent: node
         )
-        reconciler.attachChildren([childNode], to: node)
+        #if os(Windows)
+        children.insert(childNode, at: 0) // the last is drawn over the others there
+        #else
+        children.append(childNode)
+        #endif
+        reconciler.attachChildren(children, to: node)
     }
 }
 

@@ -38,6 +38,20 @@ public struct ListStyleDescriptor: Equatable, Hashable, Sendable {
     public static let insetGrouped = ListStyleDescriptor(name: "insetGrouped")
     public static let grouped = ListStyleDescriptor(name: "grouped")
     public static let sidebar = ListStyleDescriptor(name: "sidebar")
+    public static let bordered = ListStyleDescriptor(name: "bordered")
+    public static func inset(alternatesRowBackgrounds: Bool) -> ListStyleDescriptor {
+        ListStyleDescriptor(name: "inset", alternatesRows: alternatesRowBackgrounds)
+    }
+    public static func bordered(alternatesRowBackgrounds: Bool) -> ListStyleDescriptor {
+        ListStyleDescriptor(name: "bordered", alternatesRows: alternatesRowBackgrounds)
+    }
+
+    var alternatesRows: Bool?
+
+    init(name: String, alternatesRows: Bool? = nil) {
+        self.name = name
+        self.alternatesRows = alternatesRows
+    }
 }
 
 /// Legacy SwiftUI `ListStyle` constructor helpers (`.listStyle(PlainListStyle())`, etc.).
@@ -47,6 +61,7 @@ nonisolated public func InsetListStyle() -> ListStyleDescriptor { .inset }
 nonisolated public func InsetGroupedListStyle() -> ListStyleDescriptor { .insetGrouped }
 nonisolated public func GroupedListStyle() -> ListStyleDescriptor { .grouped }
 nonisolated public func SidebarListStyle() -> ListStyleDescriptor { .sidebar }
+nonisolated public func BorderedListStyle() -> ListStyleDescriptor { .bordered }
 
 // MARK: - TabViewStyle (SwiftUI Drop-In + Adaptive Presentation)
 
@@ -105,59 +120,6 @@ public extension TabViewStyle where Self == PageTabViewStyle {
 
 // MARK: - Animation & Transition Descriptors
 
-public struct Animation: Equatable, Hashable, Sendable {
-    public let name: String
-    public static let `default` = Animation(name: "default")
-    public static let easeInOut = Animation(name: "easeInOut")
-    public static let easeIn = Animation(name: "easeIn")
-    public static let easeOut = Animation(name: "easeOut")
-    public static let linear = Animation(name: "linear")
-    public static let spring = Animation(name: "spring")
-    public static let snappy = Animation(name: "snappy")
-    public static let smooth = Animation(name: "smooth")
-    public static let bouncy = Animation(name: "bouncy")
-
-    public static func easeInOut(duration: Double) -> Animation { Animation(name: "easeInOut(\(duration))") }
-    public static func easeIn(duration: Double) -> Animation { Animation(name: "easeIn(\(duration))") }
-    public static func easeOut(duration: Double) -> Animation { Animation(name: "easeOut(\(duration))") }
-    public static func linear(duration: Double) -> Animation { Animation(name: "linear(\(duration))") }
-    public static func spring(response: Double = 0.5, dampingFraction: Double = 0.825, blendDuration: Double = 0) -> Animation {
-        Animation(name: "spring(\(response),\(dampingFraction),\(blendDuration))")
-    }
-    public static func spring(duration: Double, bounce: Double = 0) -> Animation {
-        Animation(name: "spring(\(duration),\(bounce))")
-    }
-    public static func snappy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {
-        Animation(name: "snappy(\(duration),\(extraBounce))")
-    }
-    public static func smooth(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {
-        Animation(name: "smooth(\(duration),\(extraBounce))")
-    }
-    public static func bouncy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {
-        Animation(name: "bouncy(\(duration),\(extraBounce))")
-    }
-
-    nonisolated public func delay(_ delay: Double) -> Animation {
-        _ = delay
-        return self
-    }
-
-    nonisolated public func speed(_ speed: Double) -> Animation {
-        _ = speed
-        return self
-    }
-
-    nonisolated public func repeatCount(_ repeatCount: Int, autoreverses: Bool = true) -> Animation {
-        _ = (repeatCount, autoreverses)
-        return self
-    }
-
-    nonisolated public func repeatForever(autoreverses: Bool = true) -> Animation {
-        _ = autoreverses
-        return self
-    }
-}
-
 public struct AnyTransition: Equatable, Hashable, Sendable {
     public let name: String
     public static let opacity = AnyTransition(name: "opacity")
@@ -165,52 +127,17 @@ public struct AnyTransition: Equatable, Hashable, Sendable {
     public static let scale = AnyTransition(name: "scale")
     public static let identity = AnyTransition(name: "identity")
 
+    var timing: _TransitionTiming?
+
+    nonisolated init(name: String, timing: _TransitionTiming? = nil) {
+        self.name = name
+        self.timing = timing
+    }
+
+    /// Animates the transition with this and not with the animation of the update.
     nonisolated public func animation(_ animation: Animation?) -> AnyTransition {
-        _ = animation
-        return self
+        AnyTransition(name: name, timing: animation.map { _TransitionTiming(insertion: $0, removal: $0) })
     }
-}
-
-public protocol TransactionKey {
-    associatedtype Value
-    static var defaultValue: Value { get }
-}
-
-public struct Transaction: Equatable, Hashable, @unchecked Sendable {
-    public var animation: Animation?
-    public var disablesAnimations: Bool
-    private var customValues: [ObjectIdentifier: Any] = [:]
-
-    nonisolated public init(animation: Animation? = nil) {
-        self.animation = animation
-        self.disablesAnimations = false
-    }
-
-    public subscript<K: TransactionKey>(key: K.Type) -> K.Value {
-        get {
-            (customValues[ObjectIdentifier(key)] as? K.Value) ?? K.defaultValue
-        }
-        set {
-            customValues[ObjectIdentifier(key)] = newValue
-        }
-    }
-
-    public static func == (lhs: Transaction, rhs: Transaction) -> Bool {
-        lhs.animation == rhs.animation && lhs.disablesAnimations == rhs.disablesAnimations
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(animation)
-        hasher.combine(disablesAnimations)
-    }
-}
-
-public func withTransaction<Result>(
-    _ transaction: Transaction,
-    _ body: () throws -> Result
-) rethrows -> Result {
-    _ = transaction
-    return try body()
 }
 
 // MARK: - ToolbarItem & ToolbarPlacement
@@ -342,6 +269,7 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
 
     let content: Content
     let taskID: ID
+    var priority: TaskPriority?
     let action: @MainActor () async -> Void
 
     func _reconcile(
@@ -360,7 +288,7 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
             parent: node
         )
         reconciler.replaceChildren(of: node, with: [childNode])
-        guard !reconciler.isMeasurementProbe else { return }
+        guard !reconciler.isMeasurementProbe, !environment.isPageCovered else { return }
 
         let sameAsPrevious = node.lastTaskIDEquals?(taskID) ?? false
         if !sameAsPrevious {
@@ -372,8 +300,9 @@ public struct TaskModifierView<Content: View, ID: Equatable>: _BuiltinView {
                 return typed == capturedID
             }
             let taskAction = action
-            node.activeTask = Task { @MainActor in
+            node.activeTask = Task(priority: priority) { @MainActor in
                 await taskAction()
+                PreferencesChangeHub.shared.noticeDirectWrites()
             }
         }
     }
@@ -410,7 +339,10 @@ public extension View {
     }
 
     func listStyle(_ style: ListStyleDescriptor) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.listStyleName = style.name }
+        ModifierView(content: self) {
+            $0.listStyleName = style.name
+            if let alternatesRows = style.alternatesRows { $0.alternatesRows = alternatesRows }
+        }
     }
 
     func tabViewStyle<S: TabViewStyle>(_ style: S) -> ModifierView<Self> {
@@ -451,8 +383,8 @@ public extension View {
         ModifierView(content: self) { $0.cornerRadius = Double(radius) }
     }
 
-    func clipShape<S: Shape>(_ shape: S) -> ModifierView<Self> {
-        ModifierView(content: self) { $0.cornerRadius = shape.shapeCornerRadius }
+    func clipShape<S: Shape>(_ shape: S) -> _ClipShapeView<Self, S> {
+        _ClipShapeView(content: self, shape: shape)
     }
 
     func overlay<Overlay: View>(
@@ -470,6 +402,18 @@ public extension View {
 
     func task(_ action: @escaping @MainActor () async -> Void) -> TaskModifierView<Self, Int> {
         TaskModifierView(content: self, taskID: 0, action: action)
+    }
+
+    func task(priority: TaskPriority, _ action: @escaping @MainActor () async -> Void) -> TaskModifierView<Self, Int> {
+        TaskModifierView(content: self, taskID: 0, priority: priority, action: action)
+    }
+
+    func task<ID: Equatable>(
+        id value: ID,
+        priority: TaskPriority,
+        _ action: @escaping @MainActor () async -> Void
+    ) -> TaskModifierView<Self, ID> {
+        TaskModifierView(content: self, taskID: value, priority: priority, action: action)
     }
 
     func task<ID: Equatable>(

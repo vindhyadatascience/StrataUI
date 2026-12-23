@@ -42,7 +42,8 @@ public struct NavigationPath: Equatable {
 final class NavigationCoordinator {
     enum StackEntry {
         case value(typeID: ObjectIdentifier, hashable: AnyHashable)
-        case destination(id: Int, title: String?, build: @MainActor () -> AnyView)
+        /// `source`: the link it came from.
+        case destination(id: Int, source: UInt64, build: @MainActor () -> AnyView)
     }
 
     private var internalEntries: [StackEntry] = []
@@ -58,6 +59,12 @@ final class NavigationCoordinator {
     /// The pushed pages that are mounted, and the pages (by node) that others cover.
     var pageDepths: [ViewIdentity: Int] = [:]
     var coveredPages: Set<UInt64> = []
+
+    /// While the stack updates its own pages, what they register needs no update of the stack.
+    var isUpdatingPages = false
+
+    /// The first page came from a link in another column, which shows again when the page goes.
+    var onLastPop: (@MainActor () -> Void)?
 
     /// Invalidates the owning `NavigationStack` node when internal stack state changes.
     var onStackChanged: (@MainActor () -> Void)?
@@ -81,6 +88,21 @@ final class NavigationCoordinator {
             }
             return factory(typed)
         }
+        pagesMayHaveChanged()
+    }
+
+    /// A view under the page on top was updated, and with it the closure that builds the page.
+    private func pagesMayHaveChanged() {
+        if !isUpdatingPages, depth > 0 { onStackChanged?() }
+    }
+
+    /// The link was updated: a page that came from it is now built with its new closure.
+    func updateDestination(from source: UInt64, build: @escaping @MainActor () -> AnyView) {
+        for (index, entry) in internalEntries.enumerated() {
+            guard case .destination(let id, source, _) = entry else { continue }
+            internalEntries[index] = .destination(id: id, source: source, build: build)
+            pagesMayHaveChanged()
+        }
     }
 
     func push<V: Hashable>(value: V) {
@@ -96,10 +118,10 @@ final class NavigationCoordinator {
         onStackChanged?()
     }
 
-    func pushDestination(title: String?, build: @escaping @MainActor () -> AnyView) {
+    func pushDestination(from source: UInt64, build: @escaping @MainActor () -> AnyView) {
         let id = nextDestinationID
         nextDestinationID += 1
-        internalEntries.append(.destination(id: id, title: title, build: build))
+        internalEntries.append(.destination(id: id, source: source, build: build))
         onStackChanged?()
     }
 
@@ -112,6 +134,10 @@ final class NavigationCoordinator {
         guard !internalEntries.isEmpty else { return }
         internalEntries.removeLast()
         onStackChanged?()
+        if internalEntries.isEmpty {
+            onLastPop?()
+            onLastPop = nil
+        }
     }
 
     func popToRoot() {
@@ -123,6 +149,7 @@ final class NavigationCoordinator {
             onStackChanged?()
             return
         }
+        onLastPop = nil
         guard !internalEntries.isEmpty else { return }
         internalEntries.removeAll()
         onStackChanged?()
@@ -293,10 +320,23 @@ public struct NavigationStack<Root: View>: _BuiltinView {
     }
 }
 
-/// The pages of a navigation stack: its root and what was pushed. Only the top one is shown and
-/// updated; the ones under it stay mounted, so their state is there when they show again. As in
+private struct IsPageCoveredKey: EnvironmentKey {
+    static var defaultValue: Bool { false }
+}
+
+extension EnvironmentValues {
+    /// Whether another page covers the one this is in: nothing in it appears, disappears or starts tasks.
+    var isPageCovered: Bool {
+        get { self[IsPageCoveredKey.self] }
+        set { self[IsPageCoveredKey.self] = newValue }
+    }
+}
+
+/// The pages of a navigation stack: its root and what was pushed. Only the top one is shown;
+/// the ones under it stay mounted, so their state is there when they show again. As in
 /// SwiftUI they disappear and appear: `.onDisappear` runs and `.task` is cancelled when a page is
-/// covered, and `.onAppear` and `.task` run again when it is not.
+/// covered, and `.onAppear` and `.task` run again when it is not. Only the root is updated while it is
+/// covered, since what it presents may have changed with it.
 @MainActor
 enum _NavigationPages {
     static func reconcile<Root: View>(
@@ -328,11 +368,18 @@ enum _NavigationPages {
         }
 
         // The root registers its `.navigationDestination(for:)` factories, also when the path
-        // starts with pages on it.
-        if node.childrenByIdentity[rootID] == nil || !coordinator.canResolveTop() {
-            let rootNode = page(root, rootID, environment)
-            if node.childrenByIdentity[rootID] == nil { reconciler.replaceChildren(of: node, with: node.children + [rootNode]) }
-        }
+        // starts with pages on it, and again whenever it changes: the page on top is built with them.
+        coordinator.isUpdatingPages = true
+        var rootEnvironment = environment
+        rootEnvironment.isPageCovered = true
+        let covered = node.childrenByIdentity[rootID]
+        if let covered, coordinator.coveredPages.insert(covered.nodeID).inserted { cover(covered) }
+        let rootNode = reconciler.reconcile(
+            view: root, existing: covered, identity: rootID,
+            environment: rootEnvironment, modifiers: ModifierContext(), parent: node
+        )
+        if covered == nil { reconciler.replaceChildren(of: node, with: node.children + [rootNode]) }
+        coordinator.isUpdatingPages = false
         var pages = node.children.filter { $0.identity == rootID || coordinator.pageDepths[$0.identity].map { $0 < depth } == true }
         for covered in pages where coordinator.coveredPages.insert(covered.nodeID).inserted { cover(covered) }
 
@@ -392,7 +439,8 @@ struct _ColumnNavigation<Content: View>: _BuiltinView {
         coordinator.onStackChanged = { [weak node] in node?.markDirty() }
         var columnEnvironment = environment
         columnEnvironment.navigationCoordinator = coordinator
-        columnEnvironment.columnSelectionChanged = nil
+        columnEnvironment.leadingColumn = nil
+        columnEnvironment.selectingColumn = nil
         _NavigationPages.reconcile(
             root: content, coordinator: coordinator, into: node, reconciler: reconciler, environment: columnEnvironment
         ) { [coordinator] page in
@@ -539,9 +587,11 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
 
         let isDisabled = props.isDisabled ?? false
         let coordinator = environment.navigationCoordinator
+        let column = environment.leadingColumn.flatMap { $0.detail === coordinator ? $0 : nil }
         let selectInList = environment.listSelectValue
         let linkTarget = target
-        let linkTitle = title
+        let source = node.nodeID
+        if case .destination(let build) = target { coordinator?.updateDestination(from: source, build: build) }
 
         let action: (@MainActor () -> Void)? = if isDisabled {
             nil
@@ -549,12 +599,14 @@ public struct NavigationLink<LabelView: View, Destination: View>: _BuiltinView {
             {
                 switch linkTarget {
                 case .destination(let build):
-                    coordinator?.pushDestination(title: linkTitle, build: build)
+                    let push = { @MainActor in coordinator?.pushDestination(from: source, build: build) ?? () }
+                    if let column { column.link(push) } else { push() }
                 case .value(let value, let pushValue):
                     // In a List(selection:) (e.g. a NavigationSplitView sidebar) the value is the
                     // row's selection, as in SwiftUI; elsewhere it is pushed onto the stack.
                     if let value, let selectInList, selectInList(value) { return }
-                    if let coordinator { pushValue(coordinator) }
+                    guard let coordinator else { return }
+                    if let column { column.link { pushValue(coordinator) } } else { pushValue(coordinator) }
                 }
             }
         }

@@ -1,0 +1,29 @@
+{
+  "sourceLanguage": "en",
+  "version": "1.0",
+  "strings": {
+    "peaks.count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld peak"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld peaks"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

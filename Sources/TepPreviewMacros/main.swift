@@ -7,6 +7,7 @@
 // Supported macros:
 // - `#Preview` / `@Previewable`: type-checked by the compiler, expand to nothing outside Xcode.
 // - `@Model`, `@Query`, `@ModelActor`: see ModelMacros.swift.
+// - `#Predicate`, with text functions that Foundation's macro lacks: see PredicateMacro.swift.
 // - `@Entry`: attached `accessor` + `peer` macro generating `get`/`set` subscripting a synthesized
 //   `private struct __Key_<name>: EnvironmentKey` (or `TransactionKey` / `FocusedValueKey` /
 //   `ContainerValueKey` based on the enclosing extension's lexical context).
@@ -338,9 +339,14 @@ while let header = readExactly(8) {
                 ],
             ],
         ])
-    } else if root["expandFreestandingMacro"] != nil {
+    } else if let req = root["expandFreestandingMacro"] as? [String: Any] {
         let key = hostVersion >= 5 ? "expandMacroResult" : "expandFreestandingMacroResult"
-        sendJSON([key: ["expandedSource": "", "diagnostics": []]])
+        var expansion = ""
+        if (req["macro"] as? [String: Any])?["typeName"] as? String == "TextPredicateMacro" {
+            let source = (req["syntax"] as? [String: Any])?["source"] as? String ?? ""
+            expansion = expandTextPredicateMacro(source: source.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        sendJSON([key: ["expandedSource": expansion, "diagnostics": []]])
     } else if let req = root["expandAttachedMacro"] as? [String: Any] {
         let macroInfo = req["macro"] as? [String: Any]
         let typeName = macroInfo?["typeName"] as? String ?? ""
@@ -356,11 +362,7 @@ while let header = readExactly(8) {
             let extSyntax = req["extendedTypeSyntax"] as? [String: Any]
             let extendedType = (extSyntax?["source"] as? String ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            if !extendedType.isEmpty {
-                expansions = ["extension \(extendedType): Animatable {}"]
-            } else {
-                expansions = []
-            }
+            expansions = extendedType.isEmpty ? [] : [expandAnimatableMacro(declaration: declSource, extendedType: extendedType)]
         } else {
             let extendedType = ((req["extendedTypeSyntax"] as? [String: Any])?["source"] as? String)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)

@@ -20,7 +20,7 @@
 
 The host renders the views below; [COMPATIBILITY_MATRIX.md](../../docs/conformance/COMPATIBILITY_MATRIX.md) says which of them are tested, and lists known gaps. `TepWinUI.Harness` checks each area in a real WinUI 3 window (in CI on every push), against the platform-neutral cases in [docs/conformance](../../docs/conformance/README.md).
 
-Downstream Windows apps can either subclass `TepWinUIApplication` (overriding `NativeLibraryName` for a custom Swift DLL) or launch directly with the prebuilt `TepWinUI.Launcher.exe --dll <YourApp>.dll --entry <cdecl_factory>`. `TepWinUIApplication` automatically wires live window resize (`viewportSize` & size classes), theme sync (`colorScheme`), native multi-window (`Window` / `Settings` / `openWindow`), `openURL` (`Windows.System.Launcher`), Windows Clipboard, and `NativeViewFactories` (`TepNativeViewRepresentable`).
+Downstream Windows apps can either subclass `TepWinUIApplication` (overriding `NativeLibraryName` for a custom Swift DLL) or launch directly with the prebuilt `TepWinUI.Launcher.exe --dll <YourApp>.dll --entry <cdecl_factory>`. `TepWinUIApplication` automatically wires live window resize (`viewportSize` & size classes), theme sync (`colorScheme`), native multi-window (`Window` / `Settings` / `openWindow`), `openURL` (`Windows.System.Launcher`), Windows Clipboard, and `NativeViewFactories` (`TepNativeViewRepresentable`). Start it with `RunSingleInstance` (or list `linkSchemes` in `tepui-app.json`) to keep one running copy and deliver links from other programs to `.onOpenURL`.
 
 | SwiftUI | WinUI 3 | Cases |
 | --- | --- | --- |

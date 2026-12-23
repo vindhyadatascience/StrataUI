@@ -314,6 +314,29 @@ final class CoreSemanticsTests {
         #expect(log.entries == ["tapped"])
     }
 
+    @Test("A custom ButtonStyle knows when the button is pressed")
+    func pressedButton() throws {
+        struct Pressing: TepCore.ButtonStyle {
+            func makeBody(configuration: Configuration) -> some View {
+                configuration.label.opacity(configuration.isPressed ? 0.5 : 1)
+            }
+        }
+        let (backend, _) = mount(TepCore.VStack {
+            TepCore.Button("go") {}.buttonStyle(Pressing())
+            TepCore.Button("native") {}
+        })
+        let button = try #require(backend.findWidgets { $0.descriptor.kind == .button }.first)
+        #expect(button.descriptor.properties.tracksPresses == true)
+        func opacity() -> Double? { backend.findFirst(kind: .text)?.descriptor.properties.opacity }
+        backend.setToggle(button.handle, isOn: true)
+        backend.drainFlushes()
+        #expect(opacity() == 0.5)
+        backend.setToggle(button.handle, isOn: false)
+        backend.drainFlushes()
+        #expect(opacity() == 1)
+        #expect(backend.findWidgets { $0.descriptor.properties.title == "native" }.first?.descriptor.properties.tracksPresses == nil)
+    }
+
     @Test("A custom ToggleStyle draws the toggle")
     func customToggleStyle() throws {
         struct Check: TepCore.ToggleStyle {

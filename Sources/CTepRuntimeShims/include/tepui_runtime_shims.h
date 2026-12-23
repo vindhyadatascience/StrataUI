@@ -36,6 +36,10 @@ void tepui_runtime_set_wakeup_callback(tepui_wakeup_callback_t callback, void *u
 /// bootstrapper was linked and invoked, 0 otherwise.
 int32_t tepui_runtime_bootstrap_default_launcher(void);
 
+/// Calls a class's allocating `init()`, taken from its method table, for the class `type`.
+/// Returns the new object, which the caller owns.
+const void *tepui_runtime_call_class_init(const void *initializer, const void *type);
+
 #ifdef __cplusplus
 }
 #endif

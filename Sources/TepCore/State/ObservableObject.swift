@@ -63,13 +63,16 @@ private final class ObjectSubscriptionBox {
 // MARK: - @StateObject
 
 @MainActor
-private final class StateObjectStorage<ObjectType: AnyObject> {
+private final class StateObjectStorage<ObjectType: AnyObject>: LastingState {
     let object: ObjectType
     let subscription = ObjectSubscriptionBox()
 
     init(_ object: ObjectType) {
         self.object = object
     }
+
+    /// `installState` subscribes for the new node.
+    func attach(to node: ViewNode) { subscription.subscribedObjectID = nil }
 }
 
 @MainActor

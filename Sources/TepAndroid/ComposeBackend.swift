@@ -14,6 +14,9 @@ public enum ComposeMutation: Equatable, Sendable {
     case scrollIntoView(handle: WidgetHandle, anchor: UnitPoint?)
     case openURL(String)
     case copyText(String)
+    case shareText(String)
+    /// The key press that was just sent goes no further.
+    case keyHandled
     case sceneState(String)
     case requestFiles(WireFileRequest)
 }
@@ -128,6 +131,7 @@ public final class ComposeBackend: TepBackend {
     public init() {}
 
     public func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle {
+        let descriptor = descriptor.hidingLabel
         let handle = WidgetHandle(rawValue: nextID)
         nextID += 1
         liveWidgets[handle] = descriptor
@@ -137,6 +141,7 @@ public final class ComposeBackend: TepBackend {
     }
 
     public func updateWidget(_ handle: WidgetHandle, descriptor: WidgetDescriptor) {
+        let descriptor = descriptor.hidingLabel
         liveWidgets[handle] = descriptor
         pendingMutations.append(.update(handle: handle, descriptor: descriptor))
     }
@@ -183,6 +188,11 @@ public final class ComposeBackend: TepBackend {
     /// Has the host put text on the system's clipboard.
     func copyText(_ text: String) {
         pendingMutations.append(.copyText(text))
+    }
+
+    /// Has the host show the system's share sheet.
+    func shareText(_ text: String) {
+        pendingMutations.append(.shareText(text))
     }
 
     /// What `copyText` was given and the host doesn't have yet.
@@ -246,6 +256,7 @@ public final class ComposeBackend: TepBackend {
     }
 
     public var reportsPositions: Bool { true }
+    public var showsTransitionFrames: Bool { true }
     public internal(set) var eventLocation: CGPoint?
 
     public func setPositionChanged(_ handler: (@MainActor (CGPoint) -> Void)?, for handle: WidgetHandle) {
@@ -352,7 +363,9 @@ public final class ComposeBackend: TepBackend {
 
     @discardableResult
     public func dispatchKeyPress(handle: WidgetHandle, event: KeyPressEvent) -> KeyPressResult {
-        keyPressHandlers[handle]?(event) ?? .ignored
+        let result = keyPressHandlers[handle]?(event) ?? .ignored
+        if result == .handled { pendingMutations.append(.keyHandled) }
+        return result
     }
 
     public func dispatchGestureEvent(handle: WidgetHandle, event: GestureEvent) {

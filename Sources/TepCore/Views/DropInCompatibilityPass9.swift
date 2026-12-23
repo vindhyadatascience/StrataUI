@@ -83,10 +83,8 @@ public extension View {
     }
 
     /// Classic 1-argument SwiftUI `.animation(_:)` modifier.
-    nonisolated func animation(_ animation: Animation?) -> ModifierView<Self> {
-        ModifierView(content: self) {
-            $0.animationName = animation?.name
-        }
+    nonisolated func animation(_ animation: Animation?) -> _TransactionView<Self> {
+        _TransactionView(content: self) { if !$0.disablesAnimations { $0.animation = animation } }
     }
 
     /// Classic SwiftUI `.accessibility(identifier:)` alias.
@@ -224,8 +222,9 @@ extension Ellipse: InsettableShape {
 
 extension ContainerRelativeShape: InsettableShape {
     nonisolated public func inset(by amount: CGFloat) -> ContainerRelativeShape {
-        _ = amount
-        return self
+        var shape = self
+        shape.insetAmount += Double(amount)
+        return shape
     }
 }
 
@@ -971,22 +970,6 @@ public extension View {
         return self
     }
 
-    nonisolated func accessibilityRepresentation<V: View>(
-        @ViewBuilder representation: () -> V
-    ) -> Self {
-        _ = representation
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func accessibilityChildren<V: View>(
-        @ViewBuilder children: () -> V
-    ) -> Self {
-        _ = children
-        _hasNoEffectYet()
-        return self
-    }
-
     nonisolated func accessibilityLinkedGroup<ID: Hashable>(
         id: ID,
         in namespace: Namespace.ID
@@ -1041,19 +1024,22 @@ public extension View {
         return self
     }
 
-    func accessibilityFocused(_ condition: AccessibilityFocusState<Bool>.Binding) -> Self {
-        _ = condition
-        _hasNoEffectYet()
-        return self
+    /// Without a screen reader the state goes back to false.
+    func accessibilityFocused(_ condition: AccessibilityFocusState<Bool>.Binding) -> ModifierView<Self> {
+        _accessibilityAction(.focus, name: "\(condition.wrappedValue)") { condition.wrappedValue = $0 }
     }
 
     func accessibilityFocused<Value: Hashable>(
         _ binding: AccessibilityFocusState<Value>.Binding,
         equals value: Value
-    ) -> Self {
-        _ = (binding, value)
-        _hasNoEffectYet()
-        return self
+    ) -> ModifierView<Self> {
+        _accessibilityAction(.focus, name: "\(binding.wrappedValue == value)") { isFocused in
+            if isFocused {
+                binding.wrappedValue = value
+            } else if binding.wrappedValue == value, let none = (Value.self as? any ExpressibleByNilLiteral.Type)?.init(nilLiteral: ()) as? Value {
+                binding.wrappedValue = none
+            }
+        }
     }
 
     @_disfavoredOverload
@@ -1114,10 +1100,12 @@ public extension View {
         return self
     }
 
-    nonisolated func accessibilityHeading(_ level: AccessibilityHeadingLevel) -> Self {
-        _ = level
-        _hasNoEffectYet()
-        return self
+    /// Android's screen reader has headings, but no levels of them.
+    nonisolated func accessibilityHeading(_ level: AccessibilityHeadingLevel) -> ModifierView<Self> {
+        ModifierView(content: self) {
+            $0.accessibilityTraits = ($0.accessibilityTraits ?? []).union(.isHeader)
+            $0.headingLevel = level == .unspecified ? nil : Int(level.rawValue)
+        }
     }
 }
 
@@ -1143,12 +1131,6 @@ public struct AccessibilityTextContentType: Equatable, Hashable, Sendable {
     nonisolated public static let sourceCode = AccessibilityTextContentType("sourceCode")
     nonisolated public static let spreadsheet = AccessibilityTextContentType("spreadsheet")
     nonisolated public static let wordProcessing = AccessibilityTextContentType("wordProcessing")
-}
-
-public extension Text {
-    nonisolated init(_ attributedContent: AttributedString) {
-        self.init(String(attributedContent.characters))
-    }
 }
 
 // MARK: - Modern iOS 17-26 Mobile & Multiplatform Modifiers
@@ -1291,9 +1273,8 @@ public extension View {
     func animation<V: View>(
         _ animation: Animation?,
         @ViewBuilder body: (PlaceholderContentView<Self>) -> V
-    ) -> ModifierView<V> {
-        let content = body(PlaceholderContentView(self))
-        return ModifierView(content: content) { $0.animationName = animation?.name }
+    ) -> _TransactionView<V> {
+        _TransactionView(content: body(PlaceholderContentView(self))) { if !$0.disablesAnimations { $0.animation = animation } }
     }
 
     nonisolated func fontWidth(_ width: Font.Width?) -> Self {
@@ -1338,6 +1319,11 @@ public struct _CustomShapeView<S: Shape>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        if shape.isDrawn(in: modifiers.frame) {
+            _ShapeDrawing(path: { shape.path(in: $0) }, fill: modifiers.foregroundColor ?? environment.foregroundColor ?? .primary)
+                .reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            return
+        }
         var props = WidgetProperties()
         props.shapeKind = shape.shapeKind
         props.cornerRadius = shape.shapeCornerRadius
@@ -1346,23 +1332,6 @@ public struct _CustomShapeView<S: Shape>: _BuiltinView {
             on: node,
             descriptor: WidgetDescriptor(kind: .shape, properties: props)
         )
-    }
-}
-
-public struct EmptyAnimatableData: Equatable, Hashable, Sendable {
-    nonisolated public init() {}
-    nonisolated public static var zero: EmptyAnimatableData { EmptyAnimatableData() }
-}
-
-public protocol Animatable {
-    associatedtype AnimatableData = EmptyAnimatableData
-    var animatableData: AnimatableData { get set }
-}
-
-public extension Animatable where AnimatableData == EmptyAnimatableData {
-    var animatableData: EmptyAnimatableData {
-        get { EmptyAnimatableData() }
-        set {}
     }
 }
 
@@ -1495,21 +1464,25 @@ public extension Text {
 public struct SharePreview<PreviewImage, PreviewIcon> {
     public let title: String
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, image: PreviewImage, icon: PreviewIcon) {
         _ = (image, icon)
         self.title = title
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, image: PreviewImage) where PreviewIcon == Never {
         _ = image
         self.title = title
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String, icon: PreviewIcon) where PreviewImage == Never {
         _ = icon
         self.title = title
     }
 
+    @_disfavoredOverload
     nonisolated public init(_ title: String) where PreviewImage == Never, PreviewIcon == Never {
         self.title = title
     }
@@ -1678,6 +1651,9 @@ public protocol VisualEffect: Sendable {
     var _recordedOffsetY: Double? { get }
     var _recordedBlurRadius: Double? { get }
     var _recordedRotationDegrees: Double? { get }
+    var _recordedRotationX: Double? { get }
+    var _recordedRotationY: Double? { get }
+    var _recordedColorEffects: [_ColorEffect] { get }
 }
 
 public extension VisualEffect {
@@ -1688,6 +1664,9 @@ public extension VisualEffect {
     var _recordedOffsetY: Double? { nil }
     var _recordedBlurRadius: Double? { nil }
     var _recordedRotationDegrees: Double? { nil }
+    var _recordedRotationX: Double? { nil }
+    var _recordedRotationY: Double? { nil }
+    var _recordedColorEffects: [_ColorEffect] { [] }
 }
 
 public struct EmptyVisualEffect: VisualEffect, Sendable {
@@ -1698,8 +1677,33 @@ public struct EmptyVisualEffect: VisualEffect, Sendable {
     public var _recordedOffsetY: Double?
     public var _recordedBlurRadius: Double?
     public var _recordedRotationDegrees: Double?
+    public var _recordedRotationX: Double?
+    public var _recordedRotationY: Double?
+    public var _recordedColorEffects: [_ColorEffect] = []
 
     nonisolated public init() {}
+
+    /// Part of the way from one effect to another.
+    init(from: any VisualEffect, to: any VisualEffect, part: Double) {
+        func mixed(_ a: Double?, _ b: Double?, _ usual: Double) -> Double? {
+            a == nil && b == nil ? nil : (a ?? usual) + ((b ?? usual) - (a ?? usual)) * part
+        }
+        _recordedOpacity = mixed(from._recordedOpacity, to._recordedOpacity, 1)
+        _recordedScaleX = mixed(from._recordedScaleX, to._recordedScaleX, 1)
+        _recordedScaleY = mixed(from._recordedScaleY, to._recordedScaleY, 1)
+        _recordedOffsetX = mixed(from._recordedOffsetX, to._recordedOffsetX, 0)
+        _recordedOffsetY = mixed(from._recordedOffsetY, to._recordedOffsetY, 0)
+        _recordedBlurRadius = mixed(from._recordedBlurRadius, to._recordedBlurRadius, 0)
+        _recordedRotationDegrees = mixed(from._recordedRotationDegrees, to._recordedRotationDegrees, 0)
+        _recordedRotationX = mixed(from._recordedRotationX, to._recordedRotationX, 0)
+        _recordedRotationY = mixed(from._recordedRotationY, to._recordedRotationY, 0)
+        let a = from._recordedColorEffects, b = to._recordedColorEffects
+        if a.map(\.kind) == b.map(\.kind) {
+            _recordedColorEffects = zip(a, b).map { _ColorEffect(kind: $0.kind, amount: $0.amount + ($1.amount - $0.amount) * part) }
+        } else {
+            _recordedColorEffects = part < 0.5 ? a : b
+        }
+    }
 
     nonisolated public func opacity(_ opacity: Double) -> EmptyVisualEffect {
         var copy = self
@@ -1763,35 +1767,29 @@ public struct EmptyVisualEffect: VisualEffect, Sendable {
         anchorZ: CGFloat = 0,
         perspective: CGFloat = 1
     ) -> EmptyVisualEffect {
-        _ = (axis, anchor, anchorZ, perspective)
+        let length = (axis.x * axis.x + axis.y * axis.y + axis.z * axis.z).squareRoot()
+        let degrees = length == 0 ? 0 : angle.degrees / Double(length)
         var copy = self
-        copy._recordedRotationDegrees = angle.degrees
+        copy._recordedRotationX = degrees * Double(axis.x)
+        copy._recordedRotationY = degrees * Double(axis.y)
+        if axis.z != 0 { copy._recordedRotationDegrees = degrees * Double(axis.z) }
         return copy
     }
 
-    nonisolated public func saturation(_ amount: Double) -> EmptyVisualEffect {
-        _ = amount
-        return self
-    }
+    nonisolated public func saturation(_ amount: Double) -> EmptyVisualEffect { adding(.saturation, amount) }
 
-    nonisolated public func brightness(_ amount: Double) -> EmptyVisualEffect {
-        _ = amount
-        return self
-    }
+    nonisolated public func brightness(_ amount: Double) -> EmptyVisualEffect { adding(.brightness, amount) }
 
-    nonisolated public func contrast(_ amount: Double) -> EmptyVisualEffect {
-        _ = amount
-        return self
-    }
+    nonisolated public func contrast(_ amount: Double) -> EmptyVisualEffect { adding(.contrast, amount) }
 
-    nonisolated public func grayscale(_ amount: Double) -> EmptyVisualEffect {
-        _ = amount
-        return self
-    }
+    nonisolated public func grayscale(_ amount: Double) -> EmptyVisualEffect { adding(.saturation, 1 - amount) }
 
-    nonisolated public func hueRotation(_ angle: Angle) -> EmptyVisualEffect {
-        _ = angle
-        return self
+    nonisolated public func hueRotation(_ angle: Angle) -> EmptyVisualEffect { adding(.hueRotation, angle.degrees) }
+
+    nonisolated private func adding(_ kind: _ColorEffect.Kind, _ amount: Double) -> EmptyVisualEffect {
+        var copy = self
+        copy._recordedColorEffects.append(_ColorEffect(kind: kind, amount: amount))
+        return copy
     }
 }
 
@@ -1855,14 +1853,6 @@ public struct ScrollTransitionConfiguration: Sendable {
     }
 }
 
-public struct UnitCurve: Sendable {
-    nonisolated public static let linear = UnitCurve()
-    nonisolated public static let easeInOut = UnitCurve()
-    nonisolated public static let easeIn = UnitCurve()
-    nonisolated public static let easeOut = UnitCurve()
-    nonisolated public static let circularEaseInOut = UnitCurve()
-}
-
 public protocol ScrollTargetBehavior: Sendable {}
 
 public struct PagingScrollTargetBehavior: ScrollTargetBehavior, Sendable {
@@ -1905,6 +1895,21 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
 
     nonisolated(unsafe) let content: Content
     let evaluate: @Sendable (GeometryProxy) -> any VisualEffect
+    /// For `.scrollTransition`: the effect at a phase, and the axis if it isn't the scroll view's.
+    var scrollEffect: (@Sendable (ScrollTransitionPhase) -> any VisualEffect)?
+    var scrollAxis: Axis?
+
+    /// Fades between the effects with how much of the view is hidden.
+    private func effect(in container: _ScrollContainer?, _ proxy: GeometryProxy) -> any VisualEffect {
+        guard let scrollEffect else { return evaluate(proxy) }
+        container?.use()
+        let frame = proxy.frame(in: .named(_ScrollContainer.space))
+        guard let container, let size = container.size, proxy.source?.isComplete == true else { return scrollEffect(.identity) }
+        let isHorizontal = scrollAxis.map { $0 == .horizontal } ?? container.isHorizontal
+        let hidden = _ScrollContainer.hiddenPart(of: frame, in: size, isHorizontal: isHorizontal)
+        guard hidden != 0 else { return scrollEffect(.identity) }
+        return EmptyVisualEffect(from: scrollEffect(.identity), to: scrollEffect(hidden < 0 ? .topLeading : .bottomTrailing), part: abs(hidden))
+    }
 
     func _reconcile(
         into node: ViewNode,
@@ -1912,16 +1917,41 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let proxy = GeometryProxy(size: environment.viewportSize)
-        let resolved = evaluate(proxy)
-        var nextModifiers = modifiers
-        if let op = resolved._recordedOpacity { nextModifiers.opacity = op }
-        if let sx = resolved._recordedScaleX { nextModifiers.scaleX = sx }
-        if let sy = resolved._recordedScaleY { nextModifiers.scaleY = sy }
-        if let ox = resolved._recordedOffsetX { nextModifiers.offsetX = (nextModifiers.offsetX ?? 0) + ox }
-        if let oy = resolved._recordedOffsetY { nextModifiers.offsetY = (nextModifiers.offsetY ?? 0) + oy }
-        if let blur = resolved._recordedBlurRadius { nextModifiers.blurRadius = blur }
-        if let rot = resolved._recordedRotationDegrees { nextModifiers.rotationDegrees = rot }
+        // A host around the view reports its size and place, which the effect doesn't change.
+        let source = node.positionSource ?? PositionSource()
+        node.positionSource = source
+        source.spaces = environment.coordinateSpaces
+        source.onChange = { [weak node] in node?.markDirty() }
+        source.onFirstUse = { [weak node] in node?.markDirty() }
+        source.isBuilding = true
+        let resolved = effect(in: environment.scrollContainer, GeometryProxy(size: node.laidOutSize ?? environment.viewportSize, source: source))
+        source.isBuilding = false
+
+        var props = WidgetProperties()
+        props.gestureKind = "geometry"
+        modifiers.applying(to: &props, environment: environment)
+        if source.isUsed { props.positionSources = (props.positionSources ?? []) + [source] }
+        _ = reconciler.upsertWidget(
+            on: node,
+            descriptor: WidgetDescriptor(kind: .group, properties: props),
+            geometryChanged: { [weak node] size in
+                guard let node, node.laidOutSize != size else { return }
+                node.laidOutSize = size
+                node.markDirty()
+            }
+        )
+
+        var effects = ModifierContext()
+        effects.opacity = resolved._recordedOpacity
+        effects.scaleX = resolved._recordedScaleX
+        effects.scaleY = resolved._recordedScaleY
+        effects.offsetX = resolved._recordedOffsetX
+        effects.offsetY = resolved._recordedOffsetY
+        effects.blurRadius = resolved._recordedBlurRadius
+        effects.rotationDegrees = resolved._recordedRotationDegrees
+        effects.rotationX = resolved._recordedRotationX
+        effects.rotationY = resolved._recordedRotationY
+        if !resolved._recordedColorEffects.isEmpty { effects.colorEffects = resolved._recordedColorEffects }
 
         let childID = node.identity.appending(.slot(0))
         let child = reconciler.reconcile(
@@ -1929,29 +1959,37 @@ public struct _VisualEffectModifierView<Content: View>: _BuiltinView {
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: environment,
-            modifiers: nextModifiers,
+            modifiers: effects,
             parent: node
         )
-        reconciler.replaceChildren(of: node, with: [child])
+        reconciler.attachChildren([child], to: node)
+
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
+            reconciler.propagateChildAttachmentUpward(from: node)
+        }
     }
 }
 
 public extension View {
-    nonisolated func mask<Mask: View>(
-        alignment: Alignment = .center,
-        @ViewBuilder _ mask: () -> Mask
-    ) -> Self {
-        _ = (alignment, mask)
-        _hasNoEffectYet()
-        return self
-    }
-
-    @_disfavoredOverload
-    nonisolated func mask<Mask: View>(_ mask: Mask) -> Self {
+    /// Shows this view where `mask` is opaque.
+    nonisolated func mask<Mask: View>(alignment: Alignment = .center, @ViewBuilder _ mask: () -> Mask) -> some View {
+        #if os(Windows)
         _ = mask
         _hasNoEffectYet()
         return self
+        #else
+        let layer = ZStack(alignment: alignment, content: mask).foregroundStyle(Color.black)
+        return ZStack(alignment: .center, sizedBy: "first", isMask: true) {
+            self
+            layer.allowsHitTesting(false).accessibilityHidden(true)
+        }
+        #endif
     }
+
+    @_disfavoredOverload
+    nonisolated func mask<Mask: View>(_ mask: Mask) -> some View { self.mask { mask } }
 
     nonisolated func visualEffect(
         _ effect: @escaping @Sendable (EmptyVisualEffect, GeometryProxy) -> some VisualEffect
@@ -1961,43 +1999,43 @@ public extension View {
         }
     }
 
+    /// The effect grows as the view leaves the visible part of the `ScrollView` around it, whatever
+    /// the configuration, except `.identity`.
     nonisolated func scrollTransition(
         _ configuration: ScrollTransitionConfiguration = .interactive,
         axis: Axis? = nil,
         transition: @escaping @Sendable (EmptyVisualEffect, ScrollTransitionPhase) -> some VisualEffect
     ) -> _VisualEffectModifierView<Self> {
-        _ = (configuration, axis)
-        return _VisualEffectModifierView(content: self) { _ in
-            transition(EmptyVisualEffect(), .identity)
+        #if os(Windows)
+        _hasNoEffectYet()
+        #endif
+        var view = _VisualEffectModifierView(content: self) { _ in transition(EmptyVisualEffect(), .identity) }
+        if configuration.name != "identity" { view.scrollEffect = { transition(EmptyVisualEffect(), $0) } }
+        view.scrollAxis = axis
+        return view
+    }
+
+    /// The views directly in this stack are where a `.viewAligned` scroll view stops.
+    /// They are also what `.scrollPosition` tells of.
+    nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> some View {
+        ModifierView(content: transformEnvironment(\.scrollTargets) { $0.forRows = isEnabled ? $0.forLayout : nil }) {
+            $0.isScrollTargetLayout = isEnabled
         }
     }
 
-    nonisolated func scrollTargetLayout(isEnabled: Bool = true) -> Self {
-        _ = isEnabled
+    /// Where scroll views stop. Of behaviors of an app's own, nothing shows.
+    nonisolated func scrollTargetBehavior(_ behavior: some ScrollTargetBehavior) -> ModifierView<Self> {
+        let snap: String? = if behavior is PagingScrollTargetBehavior { "paging" } else if behavior is ViewAlignedScrollTargetBehavior { "aligned" } else { nil }
+        #if os(Windows)
         _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func scrollTargetBehavior(_ behavior: some ScrollTargetBehavior) -> Self {
-        _ = behavior
-        _hasNoEffectYet()
-        return self
+        #else
+        if snap == nil { _hasNoEffectYet() }
+        #endif
+        return ModifierView(content: self) { $0.scrollSnap = .some(snap) }
     }
 
     nonisolated func scrollClipDisabled(_ disabled: Bool = true) -> Self {
         _ = disabled
-        _hasNoEffectYet()
-        return self
-    }
-
-    nonisolated func rotation3DEffect(
-        _ angle: Angle,
-        axis: (x: CGFloat, y: CGFloat, z: CGFloat),
-        anchor: UnitPoint = .center,
-        anchorZ: CGFloat = 0,
-        perspective: CGFloat = 1
-    ) -> Self {
-        _ = (angle, axis, anchor, anchorZ, perspective)
         _hasNoEffectYet()
         return self
     }
@@ -2209,49 +2247,6 @@ public extension EnvironmentValues {
 
 // MARK: - Spring, PhaseAnimator & KeyframeAnimator (SwiftUI iOS 17+)
 
-public struct Spring: Equatable, Hashable, Sendable {
-    public let duration: Double
-    public let bounce: Double
-    public let response: Double
-    public let dampingRatio: Double
-
-    nonisolated public init(duration: TimeInterval = 0.5, bounce: Double = 0.0) {
-        self.duration = duration
-        self.bounce = bounce
-        self.response = duration
-        self.dampingRatio = max(0.0, 1.0 - bounce)
-    }
-
-    nonisolated public init(response: Double, dampingRatio: Double = 0.825) {
-        self.duration = response
-        self.bounce = max(-1.0, 1.0 - dampingRatio)
-        self.response = response
-        self.dampingRatio = dampingRatio
-    }
-
-    nonisolated public static var smooth: Spring { Spring(duration: 0.5, bounce: 0.0) }
-    nonisolated public static var snappy: Spring { Spring(duration: 0.5, bounce: 0.15) }
-    nonisolated public static var bouncy: Spring { Spring(duration: 0.5, bounce: 0.3) }
-
-    nonisolated public static func smooth(duration: TimeInterval = 0.5, extraBounce: Double = 0.0) -> Spring {
-        Spring(duration: duration, bounce: extraBounce)
-    }
-
-    nonisolated public static func snappy(duration: TimeInterval = 0.5, extraBounce: Double = 0.0) -> Spring {
-        Spring(duration: duration, bounce: 0.15 + extraBounce)
-    }
-
-    nonisolated public static func bouncy(duration: TimeInterval = 0.5, extraBounce: Double = 0.0) -> Spring {
-        Spring(duration: duration, bounce: 0.3 + extraBounce)
-    }
-}
-
-public extension Animation {
-    nonisolated static func spring(_ spring: Spring, blendDuration: TimeInterval = 0.0) -> Animation {
-        Animation(name: "spring(\(spring.duration),\(spring.bounce),\(blendDuration))")
-    }
-}
-
 @MainActor
 private final class _PhaseAnimatorState {
     var phaseIndex: Int = 0
@@ -2309,6 +2304,10 @@ public struct PhaseAnimator<Phase: Equatable, Content: View>: _BuiltinView {
 
         let phaseCount = phases.count
         if phaseCount > 1 {
+            /// How long the animation into each phase takes.
+            let waits = phases.map { phase -> UInt64 in
+                UInt64(min(max(animationBuilder(phase)?.logicalDuration ?? 0, 0.016), 86_400) * 1_000_000_000)
+            }
             if let triggerKey {
                 if state.lastTriggerKey != triggerKey {
                     state.lastTriggerKey = triggerKey
@@ -2316,7 +2315,7 @@ public struct PhaseAnimator<Phase: Equatable, Content: View>: _BuiltinView {
                     node.activeTask?.cancel()
                     node.activeTask = Task { @MainActor [weak node, weak reconciler, weak state] in
                         for step in 2...phaseCount {
-                            try? await Task.sleep(nanoseconds: 120_000_000)
+                            try? await Task.sleep(nanoseconds: waits[step - 1])
                             guard !Task.isCancelled, let node, let reconciler, let state else { return }
                             state.phaseIndex = step % phaseCount
                             node.markDirty()
@@ -2328,9 +2327,12 @@ public struct PhaseAnimator<Phase: Equatable, Content: View>: _BuiltinView {
                 state.hasScheduledCycle = true
                 node.activeTask?.cancel()
                 node.activeTask = Task { @MainActor [weak node, weak reconciler, weak state] in
+                    // The first phase is only where it starts.
+                    var wait: UInt64 = 16_000_000
                     while !Task.isCancelled {
-                        try? await Task.sleep(nanoseconds: 350_000_000)
+                        try? await Task.sleep(nanoseconds: wait)
                         guard !Task.isCancelled, let node, let reconciler, let state else { return }
+                        wait = waits[(state.phaseIndex + 1) % phaseCount]
                         state.phaseIndex = (state.phaseIndex + 1) % phaseCount
                         node.markDirty()
                         reconciler.flushIfNeeded()
@@ -2373,6 +2375,7 @@ public struct PhaseAnimator<Phase: Equatable, Content: View>: _BuiltinView {
 
 public protocol KeyframeTrackContent<Value> {
     associatedtype Value
+    nonisolated func _add(to segments: inout [_KeyframeSegment<Value>])
 }
 
 public struct LinearKeyframe<Value>: KeyframeTrackContent {
@@ -2388,6 +2391,10 @@ public struct LinearKeyframe<Value>: KeyframeTrackContent {
         self.to = to
         self.duration = duration
         self.timingCurve = timingCurve
+    }
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) {
+        segments.append(.init(to: to, duration: duration, motion: .curve(timingCurve)))
     }
 }
 
@@ -2408,6 +2415,10 @@ public struct SpringKeyframe<Value>: KeyframeTrackContent {
         self.spring = spring
         self.startVelocity = startVelocity
     }
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) {
+        segments.append(.init(to: to, duration: duration ?? spring.settlingDuration, motion: .spring(spring)))
+    }
 }
 
 public struct CubicKeyframe<Value>: KeyframeTrackContent {
@@ -2427,6 +2438,10 @@ public struct CubicKeyframe<Value>: KeyframeTrackContent {
         self.startVelocity = startVelocity
         self.endVelocity = endVelocity
     }
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) {
+        segments.append(.init(to: to, duration: duration, motion: .cubic(startVelocity, endVelocity)))
+    }
 }
 
 public struct MoveKeyframe<Value>: KeyframeTrackContent {
@@ -2434,6 +2449,10 @@ public struct MoveKeyframe<Value>: KeyframeTrackContent {
 
     nonisolated public init(_ to: Value) {
         self.to = to
+    }
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) {
+        segments.append(.init(to: to, duration: 0, motion: .curve(.linear)))
     }
 }
 
@@ -2446,6 +2465,11 @@ public struct _CombinedKeyframeTrackContent<First: KeyframeTrackContent, Second:
         self.first = first
         self.second = second
     }
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) {
+        first._add(to: &segments)
+        second._add(to: &segments)
+    }
 }
 
 public struct _OptionalKeyframeTrackContent<Wrapped: KeyframeTrackContent, Value>: KeyframeTrackContent where Wrapped.Value == Value {
@@ -2454,12 +2478,21 @@ public struct _OptionalKeyframeTrackContent<Wrapped: KeyframeTrackContent, Value
     nonisolated public init(_ wrapped: Wrapped?) {
         self.wrapped = wrapped
     }
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) { wrapped?._add(to: &segments) }
 }
 
 public enum _ConditionalKeyframeTrackContent<First: KeyframeTrackContent, Second: KeyframeTrackContent>: KeyframeTrackContent where First.Value == Second.Value {
     public typealias Value = First.Value
     case first(First)
     case second(Second)
+
+    nonisolated public func _add(to segments: inout [_KeyframeSegment<Value>]) {
+        switch self {
+        case .first(let content): content._add(to: &segments)
+        case .second(let content): content._add(to: &segments)
+        }
+    }
 }
 
 @resultBuilder
@@ -2504,6 +2537,9 @@ public struct KeyframeTrackContentBuilder<Value> {
 
 public protocol Keyframes {
     associatedtype Value
+    nonisolated var _duration: Double { get }
+    /// Changes `value` from what it is at the start to what it is at `time`.
+    nonisolated func _apply(at time: Double, to value: inout Value)
 }
 
 public struct KeyframeTrack<Root, TrackValue, Content: KeyframeTrackContent>: Keyframes where Content.Value == TrackValue {
@@ -2526,6 +2562,23 @@ public struct KeyframeTrack<Root, TrackValue, Content: KeyframeTrackContent>: Ke
         self.keyPath = nil
         self.content = content()
     }
+
+    nonisolated private var segments: [_KeyframeSegment<TrackValue>] {
+        var result: [_KeyframeSegment<TrackValue>] = []
+        content._add(to: &result)
+        return result
+    }
+
+    nonisolated public var _duration: Double { segments.reduce(0) { $0 + $1.duration } }
+
+    nonisolated public func _apply(at time: Double, to value: inout Root) {
+        if let keyPath {
+            value[keyPath: keyPath] = _KeyframeSegment.value(of: segments, from: value[keyPath: keyPath], at: time)
+        } else if let whole = value as? TrackValue,
+                  let result = _KeyframeSegment.value(of: segments, from: whole, at: time) as? Root {
+            value = result
+        }
+    }
 }
 
 public struct _CombinedKeyframes<First: Keyframes, Second: Keyframes>: Keyframes where First.Value == Second.Value {
@@ -2537,10 +2590,47 @@ public struct _CombinedKeyframes<First: Keyframes, Second: Keyframes>: Keyframes
         self.first = first
         self.second = second
     }
+
+    nonisolated public var _duration: Double { max(first._duration, second._duration) }
+
+    nonisolated public func _apply(at time: Double, to value: inout Value) {
+        first._apply(at: time, to: &value)
+        second._apply(at: time, to: &value)
+    }
 }
 
 @resultBuilder
 public struct KeyframesBuilder<Value> {
+    /// Keyframes without a track are for the whole value.
+    nonisolated public static func buildExpression<K: KeyframeTrackContent>(
+        _ expression: K
+    ) -> K where K.Value == Value {
+        expression
+    }
+
+    nonisolated public static func buildPartialBlock<K: KeyframeTrackContent>(
+        first: K
+    ) -> K where K.Value == Value {
+        first
+    }
+
+    nonisolated public static func buildPartialBlock<K0: KeyframeTrackContent, K1: KeyframeTrackContent>(
+        accumulated: K0,
+        next: K1
+    ) -> _CombinedKeyframeTrackContent<K0, K1> where K0.Value == Value, K1.Value == Value {
+        _CombinedKeyframeTrackContent(accumulated, next)
+    }
+
+    nonisolated public static func buildFinalResult<K: KeyframeTrackContent>(
+        _ component: K
+    ) -> KeyframeTrack<Value, Value, K> where K.Value == Value {
+        KeyframeTrack { component }
+    }
+
+    nonisolated public static func buildFinalResult<K: Keyframes>(_ component: K) -> K where K.Value == Value {
+        component
+    }
+
     nonisolated public static func buildExpression<K: Keyframes>(
         _ expression: K
     ) -> K where K.Value == Value {
@@ -2563,9 +2653,10 @@ public struct KeyframesBuilder<Value> {
 
 @MainActor
 private final class _KeyframeAnimatorState {
-    var step: Int = 0
     var lastTriggerKey: String?
-    var started: Bool = false
+    /// When this round started. Nil while nothing moves.
+    var start: Double?
+    var isDone = false
 }
 
 public struct KeyframeAnimator<Value, KeyframePath: Keyframes, Content: View>: _BuiltinView where KeyframePath.Value == Value {
@@ -2620,38 +2711,35 @@ public struct KeyframeAnimator<Value, KeyframePath: Keyframes, Content: View>: _
             state = created
         }
 
-        _ = keyframesBuilder(initialValue)
-
+        let animator = reconciler.animator
         if let triggerKey {
             if state.lastTriggerKey != triggerKey {
                 state.lastTriggerKey = triggerKey
-                state.step += 1
-                node.activeTask?.cancel()
-                node.activeTask = Task { @MainActor [weak node, weak reconciler, weak state] in
-                    try? await Task.sleep(nanoseconds: 120_000_000)
-                    guard !Task.isCancelled, let node, let reconciler, let state else { return }
-                    state.step += 1
-                    node.markDirty()
-                    reconciler.flushIfNeeded()
-                }
+                state.start = animator.time
             }
-        } else if repeating && !state.started {
-            state.started = true
-            node.activeTask?.cancel()
-            node.activeTask = Task { @MainActor [weak node, weak reconciler, weak state] in
-                while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 350_000_000)
-                    guard !Task.isCancelled, let node, let reconciler, let state else { return }
-                    state.step += 1
-                    node.markDirty()
-                    reconciler.flushIfNeeded()
-                }
+        } else if state.start == nil, !state.isDone {
+            state.start = animator.time
+        }
+
+        var value = initialValue
+        if let start = state.start {
+            let keyframes = keyframesBuilder(initialValue)
+            let duration = keyframes._duration
+            var time = animator.time - start
+            if triggerKey == nil, repeating, duration > 0 {
+                time = time.truncatingRemainder(dividingBy: duration)
+            } else if time >= duration {
+                // It stays at its last keyframes.
+                time = duration
+                if triggerKey == nil { state.isDone = true }
             }
+            keyframes._apply(at: time, to: &value)
+            if time < duration { animator.requestFrame(for: node) }
         }
 
         let childID = node.identity.appending(.slot(0))
         let child = reconciler.reconcile(
-            view: contentBuilder(initialValue),
+            view: contentBuilder(value),
             existing: node.childrenByIdentity[childID],
             identity: childID,
             environment: environment,
@@ -2876,20 +2964,33 @@ public struct UnevenRoundedRectangle: Shape, InsettableShape, _BuiltinView, Equa
         )
     }
 
+    nonisolated public func path(in rect: CGRect) -> Path {
+        let limit = min(rect.width, rect.height) / 2
+        func radius(_ value: CGFloat) -> CGFloat { min(max(value, 0), limit) }
+        let corners: [(x: CGFloat, y: CGFloat, radius: CGFloat)] = [
+            (rect.maxX, rect.minY, radius(cornerRadii.topTrailing)), (rect.maxX, rect.maxY, radius(cornerRadii.bottomTrailing)),
+            (rect.minX, rect.maxY, radius(cornerRadii.bottomLeading)), (rect.minX, rect.minY, radius(cornerRadii.topLeading)),
+        ]
+        var path = Path()
+        for (i, corner) in corners.enumerated() {
+            let center = CGPoint(
+                x: corner.x + (corner.x == rect.minX ? corner.radius : -corner.radius),
+                y: corner.y + (corner.y == rect.minY ? corner.radius : -corner.radius)
+            )
+            let start = Angle(degrees: Double(i - 1) * 90)
+            path.addArc(center: center, radius: corner.radius, startAngle: start, endAngle: start + .degrees(90), clockwise: false)
+        }
+        path.closeSubpath()
+        return path
+    }
+
     func _reconcile(
         into node: ViewNode,
         reconciler: Reconciler,
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        var props = WidgetProperties()
-        props.shapeKind = shapeKind
-        props.cornerRadius = shapeCornerRadius
-        modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .shape, properties: props)
-        )
+        _CustomShapeView(shape: self)._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
     }
 }
 
@@ -3215,69 +3316,14 @@ public enum ColorRenderingMode: String, Equatable, Hashable, Sendable {
 }
 
 public extension View {
-    nonisolated func blendMode(_ blendMode: BlendMode) -> Self {
-        _ = blendMode
+    /// Mixes the view's colors with what is behind it. On Android; version 9 only knows multiply, screen,
+    /// overlay, darken, lighten and plusLighter.
+    nonisolated func blendMode(_ blendMode: BlendMode) -> ModifierView<Self> {
+        #if !os(Android)
         _hasNoEffectYet()
-        return self
+        #endif
+        return ModifierView(content: self) { $0.blendMode = blendMode == .normal ? nil : blendMode.rawValue }
     }
-}
-
-/// SwiftUI `ImageRenderer` compatibility class for rendering a `View` into raster bytes / `CGImage`.
-@MainActor
-public final class ImageRenderer<Content: View>: ObservableObject {
-    public var content: Content
-    public var proposedSize: ProposedViewSize = .unspecified
-    public var scale: CGFloat = 1.0
-    public var isOpaque: Bool = false
-    public var colorMode: ColorRenderingMode = .nonLinear
-
-    public init(content: Content) {
-        self.content = content
-    }
-
-    /// Renders a placeholder raster buffer matching `proposedSize` (or 1x1 when unspecified)
-    /// and returns standard PNG bytes suitable for `Image(data:)` or export pipelines.
-    public var pngData: Data? {
-        let w = max(1, Int((proposedSize.width ?? 1).rounded(.up)))
-        let h = max(1, Int((proposedSize.height ?? 1).rounded(.up)))
-        let alpha: UInt8 = isOpaque ? 255 : 0
-        var rgba = [UInt8](repeating: 0, count: w * h * 4)
-        if alpha != 0 {
-            var i = 3
-            while i < rgba.count {
-                rgba[i] = alpha
-                i += 4
-            }
-        }
-        return TepRasterImageEncoder.encodePNG(rgba: Data(rgba), width: w, height: h)
-    }
-
-    #if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
-    public var cgImage: CGImage? {
-        let w = max(1, Int((proposedSize.width ?? 1).rounded(.up)))
-        let h = max(1, Int((proposedSize.height ?? 1).rounded(.up)))
-        let alpha: UInt8 = isOpaque ? 255 : 0
-        var rgba = [UInt8](repeating: 0, count: w * h * 4)
-        if alpha != 0 {
-            var i = 3
-            while i < rgba.count {
-                rgba[i] = alpha
-                i += 4
-            }
-        }
-        guard let provider = CGDataProvider(data: Data(rgba)) else { return nil }
-        return CGImage(
-            width: w,
-            height: h,
-            bitsPerComponent: 8,
-            bitsPerPixel: 32,
-            bytesPerRow: w * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
-            provider: provider
-        )
-    }
-    #endif
 }
 
 // MARK: - Pass 10 Drop-In Parity: Accessibility Env Keys, AccessibilityActionKind, SymbolEffect, fontDesign, Transferable & UndoManager
@@ -3473,209 +3519,3 @@ public extension View {
         }
     }
 }
-
-// MARK: - CoreTransferable Compatibility (Transferable, DataRepresentation, CodableRepresentation, FileRepresentation)
-
-#if !(os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS))
-public protocol TransferRepresentation<Item> {
-    associatedtype Item
-}
-
-public protocol Transferable {
-    associatedtype Representation: TransferRepresentation
-    @TransferRepresentationBuilder<Self>
-    static var transferRepresentation: Representation { get }
-}
-
-public struct SentTransferredFile: Equatable, Hashable, Sendable {
-    public let file: URL
-    public let allowAccessingOriginalFile: Bool
-
-    nonisolated public init(_ file: URL, allowAccessingOriginalFile: Bool = false) {
-        self.file = file
-        self.allowAccessingOriginalFile = allowAccessingOriginalFile
-    }
-}
-
-public struct ReceivedTransferredFile: Equatable, Hashable, Sendable {
-    public let file: URL
-    public let isOriginalFile: Bool
-
-    nonisolated public init(_ file: URL, isOriginalFile: Bool = false) {
-        self.file = file
-        self.isOriginalFile = isOriginalFile
-    }
-}
-
-public struct DataRepresentation<Item>: TransferRepresentation {
-    public let contentType: UTType
-    private let exporter: (@Sendable (Item) async throws -> Data)?
-    private let importer: (@Sendable (Data) async throws -> Item)?
-
-    nonisolated public init(
-        contentType: UTType,
-        exporting: @escaping @Sendable (Item) async throws -> Data,
-        importing: @escaping @Sendable (Data) async throws -> Item
-    ) {
-        self.contentType = contentType
-        self.exporter = exporting
-        self.importer = importing
-    }
-
-    nonisolated public init(
-        exportedContentType contentType: UTType,
-        exporting: @escaping @Sendable (Item) async throws -> Data
-    ) {
-        self.contentType = contentType
-        self.exporter = exporting
-        self.importer = nil
-    }
-
-    nonisolated public init(
-        importedContentType contentType: UTType,
-        importing: @escaping @Sendable (Data) async throws -> Item
-    ) {
-        self.contentType = contentType
-        self.exporter = nil
-        self.importer = importing
-    }
-
-    public func exportedData(for item: Item) async throws -> Data? {
-        try await exporter?(item)
-    }
-
-    public func importedItem(from data: Data) async throws -> Item? {
-        try await importer?(data)
-    }
-}
-
-public struct CodableRepresentation<Item: Codable, Encoder, Decoder>: TransferRepresentation {
-    public let contentType: UTType
-
-    nonisolated public init(for itemType: Item.Type = Item.self, contentType: UTType) where Encoder == JSONEncoder, Decoder == JSONDecoder {
-        _ = itemType
-        self.contentType = contentType
-    }
-
-    nonisolated public init(
-        for itemType: Item.Type = Item.self,
-        contentType: UTType,
-        encoder: Encoder,
-        decoder: Decoder
-    ) {
-        _ = (itemType, encoder, decoder)
-        self.contentType = contentType
-    }
-}
-
-public struct FileRepresentation<Item>: TransferRepresentation {
-    public let contentType: UTType
-
-    nonisolated public init(
-        contentType: UTType,
-        shouldAttemptToOpenInPlace: Bool = false,
-        exporting: @escaping @Sendable (Item) async throws -> SentTransferredFile,
-        importing: @escaping @Sendable (ReceivedTransferredFile) async throws -> Item
-    ) {
-        _ = (shouldAttemptToOpenInPlace, exporting, importing)
-        self.contentType = contentType
-    }
-
-    nonisolated public init(
-        exportedContentType contentType: UTType,
-        shouldAllowToOpenInPlace: Bool = false,
-        exporting: @escaping @Sendable (Item) async throws -> SentTransferredFile
-    ) {
-        _ = (shouldAllowToOpenInPlace, exporting)
-        self.contentType = contentType
-    }
-
-    nonisolated public init(
-        importedContentType contentType: UTType,
-        shouldAttemptToOpenInPlace: Bool = false,
-        importing: @escaping @Sendable (ReceivedTransferredFile) async throws -> Item
-    ) {
-        _ = (shouldAttemptToOpenInPlace, importing)
-        self.contentType = contentType
-    }
-}
-
-public struct ProxyRepresentation<Item, Proxy: Transferable>: TransferRepresentation {
-    nonisolated public init(
-        exporting: @escaping @Sendable (Item) async throws -> Proxy,
-        importing: @escaping @Sendable (Proxy) async throws -> Item
-    ) {
-        _ = (exporting, importing)
-    }
-
-    nonisolated public init(exporting: @escaping @Sendable (Item) async throws -> Proxy) {
-        _ = exporting
-    }
-
-    nonisolated public init(importing: @escaping @Sendable (Proxy) async throws -> Item) {
-        _ = importing
-    }
-}
-
-public struct _CombinedTransferRepresentation<First: TransferRepresentation, Second: TransferRepresentation>: TransferRepresentation where First.Item == Second.Item {
-    public typealias Item = First.Item
-    public let first: First
-    public let second: Second
-
-    nonisolated public init(_ first: First, _ second: Second) {
-        self.first = first
-        self.second = second
-    }
-}
-
-@resultBuilder
-public struct TransferRepresentationBuilder<Item> {
-    nonisolated public static func buildExpression<R: TransferRepresentation>(
-        _ expression: R
-    ) -> R where R.Item == Item {
-        expression
-    }
-
-    nonisolated public static func buildPartialBlock<R: TransferRepresentation>(
-        first: R
-    ) -> R where R.Item == Item {
-        first
-    }
-
-    nonisolated public static func buildPartialBlock<R0: TransferRepresentation, R1: TransferRepresentation>(
-        accumulated: R0,
-        next: R1
-    ) -> _CombinedTransferRepresentation<R0, R1> where R0.Item == Item, R1.Item == Item {
-        _CombinedTransferRepresentation(accumulated, next)
-    }
-}
-
-extension Data: Transferable {
-    public static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(contentType: .data) { $0 } importing: { $0 }
-    }
-}
-
-/// Can be received, not sent, as an `Image` may be a symbol or a name.
-extension Image: Transferable {
-    public static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(importedContentType: .image) { Image(data: $0) }
-    }
-}
-
-extension String: Transferable {
-    public static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(contentType: .utf8PlainText) { Data($0.utf8) } importing: {
-            String(decoding: $0, as: UTF8.self)
-        }
-    }
-}
-
-extension URL: Transferable {
-    public static var transferRepresentation: DataRepresentation<URL> {
-        DataRepresentation(contentType: .url) { Data($0.absoluteString.utf8) } importing: {
-            URL(string: String(decoding: $0, as: UTF8.self)) ?? URL(fileURLWithPath: "/")
-        }
-    }
-}
-#endif

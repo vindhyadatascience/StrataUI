@@ -670,7 +670,7 @@ struct TepAndroidBridgeTests {
         #expect(card.paddingInsideFrame == true)
         #expect(card.frameHorizontalAlignment == "trailing")
         #expect(card.frameVerticalAlignment == "bottom")
-        #expect(card.animationName == "easeInOut(0.4)")
+        #expect(card.animationName == nil, "nothing is animated as it appears for the first time")
         #expect(card.transitionName == "scale")
         #expect(card.dragPayload == "payload-1")
 
@@ -899,10 +899,11 @@ struct TepAndroidBridgeTests {
 
         let rotated = try #require(widgets.first { $0.text == "Rotated Badge" })
         #expect(abs((rotated.rotationDegrees ?? 0) - 15) < 0.001)
-        #expect(rotated.scaleX == 1.2)
-        #expect(rotated.scaleY == 0.9)
-        #expect(rotated.offsetX == 8)
-        #expect(rotated.offsetY == -4)
+        // Scaled and moved after it was turned, so by another widget: one widget scales first.
+        let scaled = try #require(widgets.first { $0.scaleX == 1.2 })
+        #expect(scaled.scaleY == 0.9)
+        #expect(scaled.offsetX == 8)
+        #expect(scaled.offsetY == -4)
 
         #expect(widgets.contains { $0.kind == "sheet" })
 

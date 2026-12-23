@@ -21,6 +21,9 @@ extension Reconciler {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) -> Bool {
+        guard view is any NSViewRepresentable || view is any NSViewControllerRepresentable
+            || view is any UIViewRepresentable || view is any UIViewControllerRepresentable else { return false }
+        installDynamicProperties(of: view, into: node, environment: environment)
         if let nsViewRep = view as? any NSViewRepresentable {
             nsViewRep._reconcileNSViewRepresentable(
                 into: node,
@@ -60,6 +63,9 @@ extension Reconciler {
         return false
     }
 }
+
+/// Where a representable's node keeps its native view; those from 0 are for its `@State` and the like.
+private let _representableSlot = -1
 
 @MainActor
 public struct NSViewRepresentableContext<Representable: NSViewRepresentable> {
@@ -137,7 +143,7 @@ extension NSViewRepresentable {
         )
 
         let storage: NSViewRepresentableStorage<Self>
-        if let existing = node.stateBackings[0] as? NSViewRepresentableStorage<Self> {
+        if let existing = node.stateBackings[_representableSlot] as? NSViewRepresentableStorage<Self> {
             storage = existing
         } else {
             let coordinator = makeCoordinator()
@@ -152,7 +158,7 @@ extension NSViewRepresentable {
             }
             #endif
             storage = NSViewRepresentableStorage(coordinator: coordinator, nsView: nsView)
-            node.stateBackings[0] = storage
+            node.stateBackings[_representableSlot] = storage
             node.cleanupActions.append { [storage] in
                 Self.dismantleNSView(storage.nsView, coordinator: storage.coordinator)
             }
@@ -250,7 +256,7 @@ extension NSViewControllerRepresentable {
         )
 
         let storage: NSViewControllerRepresentableStorage<Self>
-        if let existing = node.stateBackings[0] as? NSViewControllerRepresentableStorage<Self> {
+        if let existing = node.stateBackings[_representableSlot] as? NSViewControllerRepresentableStorage<Self> {
             storage = existing
         } else {
             let coordinator = makeCoordinator()
@@ -265,7 +271,7 @@ extension NSViewControllerRepresentable {
             }
             #endif
             storage = NSViewControllerRepresentableStorage(coordinator: coordinator, controller: controller)
-            node.stateBackings[0] = storage
+            node.stateBackings[_representableSlot] = storage
             node.cleanupActions.append { [storage] in
                 Self.dismantleNSViewController(storage.controller, coordinator: storage.coordinator)
             }
@@ -401,7 +407,7 @@ extension UIViewRepresentable {
         )
 
         let storage: UIViewRepresentableStorage<Self>
-        if let existing = node.stateBackings[0] as? UIViewRepresentableStorage<Self> {
+        if let existing = node.stateBackings[_representableSlot] as? UIViewRepresentableStorage<Self> {
             storage = existing
         } else {
             let coordinator = makeCoordinator()
@@ -416,7 +422,7 @@ extension UIViewRepresentable {
             }
             #endif
             storage = UIViewRepresentableStorage(coordinator: coordinator, uiView: uiView)
-            node.stateBackings[0] = storage
+            node.stateBackings[_representableSlot] = storage
             node.cleanupActions.append { [storage] in
                 Self.dismantleUIView(storage.uiView, coordinator: storage.coordinator)
             }
@@ -426,7 +432,13 @@ extension UIViewRepresentable {
             coordinator: storage.coordinator,
             environment: environment
         )
+        #if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
+        TepHostingUIView.all(in: storage.uiView).forEach { $0.contentChanged = nil }
+        #endif
         updateUIView(storage.uiView, context: context)
+        #if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
+        _showHostedViews(in: storage.uiView, on: node, reconciler: reconciler, environment: environment)
+        #endif
     }
 }
 
@@ -514,7 +526,7 @@ extension UIViewControllerRepresentable {
         )
 
         let storage: UIViewControllerRepresentableStorage<Self>
-        if let existing = node.stateBackings[0] as? UIViewControllerRepresentableStorage<Self> {
+        if let existing = node.stateBackings[_representableSlot] as? UIViewControllerRepresentableStorage<Self> {
             storage = existing
         } else {
             let coordinator = makeCoordinator()
@@ -529,7 +541,7 @@ extension UIViewControllerRepresentable {
             }
             #endif
             storage = UIViewControllerRepresentableStorage(coordinator: coordinator, controller: controller)
-            node.stateBackings[0] = storage
+            node.stateBackings[_representableSlot] = storage
             node.cleanupActions.append { [storage] in
                 Self.dismantleUIViewController(storage.controller, coordinator: storage.coordinator)
             }
@@ -539,9 +551,34 @@ extension UIViewControllerRepresentable {
             coordinator: storage.coordinator,
             environment: environment
         )
+        #if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
+        TepHostingUIView.all(in: storage.controller.view).forEach { $0.contentChanged = nil }
+        #endif
         updateUIViewController(storage.controller, context: context)
+        #if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
+        _showHostedViews(in: storage.controller.view, on: node, reconciler: reconciler, environment: environment)
+        #endif
     }
 }
+
+#if !((os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit))
+/// Shows the SwiftUI content of each `UIHostingController` whose view is `view` or inside it.
+@MainActor
+private func _showHostedViews(in view: UIView, on node: ViewNode, reconciler: Reconciler, environment: EnvironmentValues) {
+    let hosts = TepHostingUIView.all(in: view)
+    let nodeID = node.nodeID
+    let children = hosts.enumerated().map { index, host in
+        // Set after the representable's own update, so that one doesn't cause another.
+        host.contentChanged = { [weak reconciler] in reconciler?.enqueueDirtyNodeFromAnyThread(nodeID) }
+        let id = node.identity.appending(.slot(index))
+        return reconciler.reconcile(
+            view: host.content, existing: node.childrenByIdentity[id], identity: id,
+            environment: environment, modifiers: ModifierContext(), parent: node
+        )
+    }
+    reconciler.attachChildren(children, to: node)
+}
+#endif
 
 #if (os(iOS) || os(tvOS) || os(visionOS) || os(watchOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
 public extension Image {

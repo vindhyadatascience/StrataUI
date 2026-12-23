@@ -99,7 +99,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         case closeSubpath
     }
 
-    public private(set) var elements: [Element] = []
+    public internal(set) var elements: [Element] = []
 
     nonisolated public var isEmpty: Bool { elements.isEmpty }
 
@@ -206,17 +206,219 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
         endAngle: Angle,
         clockwise: Bool
     ) {
+        // The y axis points down, so SwiftUI's "clockwise" is counterclockwise on screen.
+        appendArc(center: center, radius: radius, start: startAngle.radians, end: endAngle.radians, turnsRight: !clockwise)
+    }
+
+    /// An arc that is clockwise on screen, with increasing angles, if `turnsRight`.
+    nonisolated mutating func appendArc(center: LayoutPoint, radius: Double, start: Double, end: Double, turnsRight: Bool) {
+        // Backends take equal angles for a full circle.
+        guard abs(end - start) > 1e-9, radius > 0 else {
+            let point = LayoutPoint(x: center.x + radius * cos(start), y: center.y + radius * sin(start))
+            elements.append(currentPoint == nil ? .move(to: point) : .line(to: point))
+            return
+        }
+        let isFull = abs(end - start) >= 2 * .pi - 1e-9
         elements.append(.arc(
             center: center,
             radius: radius,
-            startAngleRadians: startAngle.radians,
-            endAngleRadians: endAngle.radians,
-            clockwise: clockwise
+            startAngleRadians: start,
+            endAngleRadians: isFull ? start + (turnsRight ? 2 : -2) * .pi : end,
+            clockwise: turnsRight
         ))
     }
 
     nonisolated public mutating func closeSubpath() {
         elements.append(.closeSubpath)
+    }
+
+    // MARK: - Transforms and measures
+
+    /// The path as lines and curves only.
+    nonisolated private var outline: [Element] {
+        var result: [Element] = []
+        var hasPoint = false
+        func closed(_ corners: [LayoutPoint]) {
+            result.append(.move(to: corners[0]))
+            result += corners.dropFirst().map { .line(to: $0) }
+            result.append(.closeSubpath)
+        }
+        func addArc(_ center: LayoutPoint, _ rx: Double, _ ry: Double, from start: Double, sweep: Double) {
+            let count = max(1, Int((abs(sweep) / (.pi / 2)).rounded(.up)))
+            let step = sweep / Double(count), k = 4.0 / 3.0 * tan(step / 4)
+            func at(_ angle: Double, _ tangent: Double) -> LayoutPoint {
+                LayoutPoint(x: center.x + rx * (cos(angle) - tangent * sin(angle)), y: center.y + ry * (sin(angle) + tangent * cos(angle)))
+            }
+            result.append(hasPoint ? .line(to: at(start, 0)) : .move(to: at(start, 0)))
+            for i in 0..<count {
+                let a = start + Double(i) * step, b = a + step
+                result.append(.curve(to: at(b, 0), control1: at(a, k), control2: at(b, -k)))
+            }
+        }
+        for element in elements {
+            switch element {
+            case .move, .line, .quadCurve, .curve, .closeSubpath:
+                result.append(element)
+            case .rect(let r):
+                let x = r.origin.x, y = r.origin.y, w = r.size.width, h = r.size.height
+                closed([LayoutPoint(x: x, y: y), LayoutPoint(x: x + w, y: y), LayoutPoint(x: x + w, y: y + h), LayoutPoint(x: x, y: y + h)])
+            case .roundedRect(let r, let cornerRadius):
+                let c = min(cornerRadius, r.size.width / 2, r.size.height / 2)
+                let left = r.origin.x + c, right = r.origin.x + r.size.width - c
+                let top = r.origin.y + c, bottom = r.origin.y + r.size.height - c
+                hasPoint = false
+                for (i, center) in [(right, top), (right, bottom), (left, bottom), (left, top)].enumerated() {
+                    addArc(LayoutPoint(x: center.0, y: center.1), c, c, from: Double(i - 1) * .pi / 2, sweep: .pi / 2)
+                    hasPoint = true
+                }
+                result.append(.closeSubpath)
+            case .ellipse(let r):
+                hasPoint = false
+                let center = LayoutPoint(x: r.origin.x + r.size.width / 2, y: r.origin.y + r.size.height / 2)
+                addArc(center, r.size.width / 2, r.size.height / 2, from: 0, sweep: 2 * .pi)
+                result.append(.closeSubpath)
+            case .arc(let center, let radius, let start, let end, let turnsRight):
+                var sweep = end - start
+                while turnsRight, sweep <= 0 { sweep += 2 * .pi }
+                while !turnsRight, sweep >= 0 { sweep -= 2 * .pi }
+                addArc(center, radius, radius, from: start, sweep: sweep)
+            }
+            hasPoint = true
+        }
+        return result
+    }
+
+    /// The outline as straight pieces, one list of points for each subpath.
+    nonisolated private var polylines: [[LayoutPoint]] {
+        var result: [[LayoutPoint]] = []
+        func add(_ steps: Int, _ point: (Double) -> LayoutPoint) {
+            for i in 1...steps { result[result.count - 1].append(point(Double(i) / Double(steps))) }
+        }
+        for element in outline {
+            if case .move(let p) = element { result.append([p]); continue }
+            guard let from = result.last?.last else { continue }
+            switch element {
+            case .line(let p):
+                result[result.count - 1].append(p)
+            case .quadCurve(let p, let c):
+                add(24) { t in
+                    let u = 1 - t
+                    return LayoutPoint(x: u * u * from.x + 2 * u * t * c.x + t * t * p.x, y: u * u * from.y + 2 * u * t * c.y + t * t * p.y)
+                }
+            case .curve(let p, let c, let d):
+                add(24) { t in
+                    let u = 1 - t, a = u * u * u, b = 3 * u * u * t, e = 3 * u * t * t, f = t * t * t
+                    return LayoutPoint(x: a * from.x + b * c.x + e * d.x + f * p.x, y: a * from.y + b * c.y + e * d.y + f * p.y)
+                }
+            case .closeSubpath:
+                let first = result[result.count - 1][0]
+                if from != first { result[result.count - 1].append(first) }
+                // What follows without a move starts there.
+                result.append([first])
+            default:
+                break
+            }
+        }
+        return result.filter { $0.count > 1 }
+    }
+
+    nonisolated public var currentPoint: CGPoint? {
+        var start: LayoutPoint?, point: LayoutPoint?
+        for element in outline {
+            switch element {
+            case .move(let p): (start, point) = (p, p)
+            case .line(let p), .quadCurve(let p, _), .curve(let p, _, _): point = p
+            default: point = start
+            }
+        }
+        return point.map { CGPoint(x: $0.x, y: $0.y) }
+    }
+
+    nonisolated public func applying(_ transform: CGAffineTransform) -> Path {
+        func moved(_ p: LayoutPoint) -> LayoutPoint {
+            LayoutPoint(
+                x: Double(transform.a) * p.x + Double(transform.c) * p.y + Double(transform.tx),
+                y: Double(transform.b) * p.x + Double(transform.d) * p.y + Double(transform.ty)
+            )
+        }
+        var result = Path()
+        result.elements = outline.map {
+            switch $0 {
+            case .move(let p): .move(to: moved(p))
+            case .line(let p): .line(to: moved(p))
+            case .quadCurve(let p, let c): .quadCurve(to: moved(p), control: moved(c))
+            case .curve(let p, let c, let d): .curve(to: moved(p), control1: moved(c), control2: moved(d))
+            default: $0
+            }
+        }
+        return result
+    }
+
+    nonisolated public func offsetBy(dx: CGFloat, dy: CGFloat) -> Path {
+        applying(CGAffineTransform(translationX: dx, y: dy))
+    }
+
+    nonisolated public mutating func addPath(_ path: Path, transform: CGAffineTransform = .identity) {
+        elements += transform == .identity ? path.elements : path.applying(transform).elements
+    }
+
+    nonisolated public mutating func addRects(_ rects: [CGRect], transform: CGAffineTransform = .identity) {
+        for rect in rects { addPath(Path(rect), transform: transform) }
+    }
+
+    nonisolated public mutating func addRelativeArc(
+        center: CGPoint, radius: CGFloat, startAngle: Angle, delta: Angle, transform: CGAffineTransform = .identity
+    ) {
+        var arc = Path()
+        if transform == .identity, let point = currentPoint { arc.move(to: point) }
+        arc.appendArc(
+            center: LayoutPoint(x: Double(center.x), y: Double(center.y)), radius: Double(radius),
+            start: startAngle.radians, end: startAngle.radians + delta.radians, turnsRight: delta.radians >= 0
+        )
+        if transform == .identity, currentPoint != nil {
+            elements += arc.elements.dropFirst()
+        } else {
+            addPath(arc, transform: transform)
+        }
+    }
+
+    nonisolated public func contains(_ point: CGPoint, eoFill: Bool = false) -> Bool {
+        let x = Double(point.x), y = Double(point.y)
+        var winding = 0, crossings = 0
+        for line in polylines {
+            // An open subpath is filled as if closed.
+            for (a, b) in zip(line, line.dropFirst() + [line[0]]) where (a.y <= y) != (b.y <= y) {
+                guard a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x) > x else { continue }
+                winding += a.y <= y ? 1 : -1
+                crossings += 1
+            }
+        }
+        return eoFill ? crossings % 2 == 1 : winding != 0
+    }
+
+    /// The part between two fractions of the path's length.
+    nonisolated public func trimmedPath(from: CGFloat, to: CGFloat) -> Path {
+        let lines = polylines
+        func length(_ a: LayoutPoint, _ b: LayoutPoint) -> Double { ((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)).squareRoot() }
+        let total = lines.reduce(0) { sum, line in zip(line, line.dropFirst()).reduce(sum) { $0 + length($1.0, $1.1) } }
+        let start = max(0, Double(from)) * total, end = min(1, Double(to)) * total
+        var result = Path(), passed = 0.0
+        for line in lines {
+            var draws = false
+            for (a, b) in zip(line, line.dropFirst()) {
+                let piece = length(a, b)
+                defer { passed += piece }
+                guard piece > 0, passed < end, passed + piece > start else { continue }
+                func at(_ distance: Double) -> LayoutPoint {
+                    let t = min(max((distance - passed) / piece, 0), 1)
+                    return LayoutPoint(x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y))
+                }
+                if !draws { result.move(to: at(start)) }
+                draws = true
+                result.addLine(to: at(end))
+            }
+        }
+        return result
     }
 
     // MARK: - CoreGraphics Geometry Overloads
@@ -731,33 +933,22 @@ public struct Canvas: _BuiltinView {
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
-        let resolvedWidth: Double = {
-            if let w = modifiers.frame?.width ?? modifiers.frame?.idealWidth { return w }
-            if modifiers.frame?.maxWidth == .infinity { return max(1, Double(environment.viewportSize.width)) }
-            if let maxW = modifiers.frame?.maxWidth, maxW.isFinite { return maxW }
-            if let minW = modifiers.frame?.minWidth { return minW }
-            let vpW = Double(environment.viewportSize.width)
-            if vpW >= 700 { return min(680, max(320, vpW * 0.62)) }
-            if vpW > 0 { return max(260, min(360, vpW - 48)) }
-            return 300
-        }()
-        let resolvedHeight: Double = {
-            if let h = modifiers.frame?.height ?? modifiers.frame?.idealHeight { return h }
-            if let maxH = modifiers.frame?.maxHeight, maxH.isFinite { return maxH }
-            if let minH = modifiers.frame?.minHeight { return minH }
-            return 200
-        }()
-        let size = CGSize(width: resolvedWidth, height: resolvedHeight)
+        guard let width = modifiers.frame?.width, let height = modifiers.frame?.height else {
+            // Drawn at the size it gets.
+            GeometryReader { proxy in
+                _CommandsView(commands: commands(in: proxy.size), opaque: opaque)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+            }
+            ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+            return
+        }
+        _CommandsView(commands: commands(in: CGSize(width: width, height: height)), opaque: opaque)
+            ._reconcile(into: node, reconciler: reconciler, environment: environment, modifiers: modifiers)
+    }
+
+    private func commands(in size: CGSize) -> [CanvasDrawCommand] {
         var context = GraphicsContext()
         renderer(&context, size)
-
-        var props = WidgetProperties()
-        props.isOn = opaque
-        props.canvasCommands = context.commands
-        modifiers.applying(to: &props, environment: environment)
-        _ = reconciler.upsertWidget(
-            on: node,
-            descriptor: WidgetDescriptor(kind: .canvas, properties: props)
-        )
+        return context.commands
     }
 }

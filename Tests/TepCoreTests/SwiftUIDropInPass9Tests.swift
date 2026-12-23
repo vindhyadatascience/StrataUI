@@ -550,7 +550,7 @@ struct SwiftUIDropInPass9Tests {
             completed = true
         }
         #expect(bodyAnimation == .bouncy(duration: 0.4, extraBounce: 0.1))
-        #expect(completed == true)
+        #expect(!completed, "it runs when the animation is over (AnimationEngineTests)")
 
         let springAnim = Animation.spring(.bouncy(duration: 0.6, extraBounce: 0.1), blendDuration: 0.05)
         #expect(springAnim.name.hasPrefix("spring("))
@@ -646,8 +646,8 @@ struct SwiftUIDropInPass9Tests {
             .controlGroupStyle(.navigation)
         })
 
-        let shapeWidget = backend.widgets.values.first { $0.descriptor.kind == .shape }
-        #expect(shapeWidget?.descriptor.properties.cornerRadius == 16)
+        // Corners that differ are drawn: no native box has them.
+        #expect(!backend.widgets.values.contains { $0.descriptor.kind == .shape })
         #expect(backend.widgets.values.contains { $0.descriptor.kind == .canvas && !($0.descriptor.properties.canvasCommands ?? []).isEmpty })
 
         let buttonTitles = Set(backend.widgets.values.compactMap {

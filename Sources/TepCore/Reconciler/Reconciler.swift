@@ -15,9 +15,18 @@ public final class Reconciler {
     private var nextNodeID: UInt64 = 1
     private var nodesByID: [UInt64: ViewNode] = [:]
     private var dirtyNodes: [UInt64: ViewNode] = [:]
+    /// The transactions of the changes that made nodes dirty.
+    private var dirtyTransactions: [UInt64: Transaction] = [:]
+    /// The one of what is being updated now.
+    private(set) var transaction = Transaction()
+    private(set) lazy var animator = Animator(reconciler: self)
     private var flushScheduled: Bool = false
     private var batchDepth = 0
     private var scrollRequests: [ScrollRequest] = []
+    /// The states of rows that are too far away to be built.
+    private var waitingStates: [ViewIdentity: (viewTypeID: ObjectIdentifier, states: [Int: AnyObject])] = [:]
+    /// While such rows are unmounted: the views whose state was kept.
+    private(set) var keptIdentities: [ViewIdentity]?
     private var flushAfterBatch = false
     private var isFlushing: Bool = false
     private var lastRootHandle: WidgetHandle?
@@ -52,9 +61,10 @@ public final class Reconciler {
     public func setScenePhase(_ phase: ScenePhase) {
         TepAppLifecycle.shared.windowChanged(ObjectIdentifier(self), to: phase)
         // With what the views do about it.
-        defer { if phase != .active { TepDefaultsPersistence.save(.standard) } }
+        defer { if phase != .active { TepDefaultsPersistence.saveAll() } }
         guard rootEnvironment.scenePhase != phase else { return }
         rootEnvironment.scenePhase = phase
+        animator.isPaused = phase == .background
         if let rootNode {
             rootNode.environment = rootEnvironment
             rootNode.markDirty()
@@ -131,6 +141,7 @@ public final class Reconciler {
         renderPassCount += 1
         let prevFlushing = isFlushing
         isFlushing = true
+        animator.beginUpdate()
         let node = reconcile(
             view: rootView,
             existing: nil,
@@ -153,6 +164,7 @@ public final class Reconciler {
         renderPassCount += 1
         let prevFlushing = isFlushing
         isFlushing = true
+        animator.beginUpdate()
         let node = reconcile(
             view: rootView,
             existing: rootNode,
@@ -187,8 +199,26 @@ public final class Reconciler {
     /// Flushes any dirty nodes invalidated by `@State` mutations or `@Observable` property changes.
     public func flushIfNeeded() {
         guard !isFlushing else { return }
-        updateDirtyNodes()
-        performScrollRequests()
+        isFlushing = true
+        PreferencesChangeHub.shared.noticeDirectWrites()
+        isFlushing = false
+        AnimationContext.shared.outsideTransaction {
+            updateDirtyNodes()
+            performScrollRequests()
+        }
+    }
+
+    /// Updates these at once, for the next frame of what they animate.
+    func update(_ nodes: [ViewNode]) {
+        for node in nodes where nodesByID[node.nodeID] != nil { dirtyNodes[node.nodeID] = node }
+        flushIfNeeded()
+    }
+
+    func updating(with transaction: Transaction, _ body: () -> Void) {
+        let outer = self.transaction
+        self.transaction = transaction
+        defer { self.transaction = outer }
+        body()
     }
 
     private func updateDirtyNodes() {
@@ -199,15 +229,17 @@ public final class Reconciler {
         defer { isFlushing = false }
 
         renderPassCount += 1
+        animator.beginUpdate()
         // Drain in creation/top-down order so parent updates run before child updates.
         while !dirtyNodes.isEmpty {
             let sortedIDs = dirtyNodes.keys.sorted()
             var readers: [UInt64: ViewNode] = [:]
             for id in sortedIDs {
+                let transaction = dirtyTransactions.removeValue(forKey: id) ?? Transaction()
                 guard let node = dirtyNodes.removeValue(forKey: id) else { continue }
                 guard nodesByID[id] != nil else { continue } // Already unmounted
                 node.isDirty = false
-                node.reevaluateSelf?()
+                updating(with: transaction) { node.reevaluateSelf?() }
                 var ancestor = node.parent
                 while let current = ancestor {
                     if current.preferencesMayHaveChanged != nil { readers[current.nodeID] = current }
@@ -262,6 +294,9 @@ public final class Reconciler {
                 case .trailing: .trailing
                 }
                 backend.scrollIntoView(content, anchor: anchor)
+            case .point:
+                guard let content = node.scrollContentHandle(atEnd: false) else { continue }
+                backend.scrollIntoView(content, anchor: request.anchor)
             }
         }
     }
@@ -270,6 +305,7 @@ public final class Reconciler {
 
     func scheduleDirtyNode(_ node: ViewNode) {
         dirtyNodes[node.nodeID] = node
+        if let transaction = AnimationContext.shared.currentTransaction { dirtyTransactions[node.nodeID] = transaction }
         if !isFlushing {
             scheduleFlushIfNeeded()
         }
@@ -279,7 +315,7 @@ public final class Reconciler {
     /// Enqueues `nodeID` synchronously so both immediate `flushIfNeeded()` calls and async runloops
     /// observe the dirty node reliably on macOS, Linux, Windows, and Android.
     nonisolated func enqueueDirtyNodeFromAnyThread(_ nodeID: UInt64) {
-        observationQueue.markDirty(nodeID)
+        observationQueue.markDirty(nodeID, transaction: AnimationContext.transactionHere)
         Task { @MainActor [weak self] in
             self?.scheduleFlushIfNeeded()
         }
@@ -290,6 +326,7 @@ public final class Reconciler {
     func batched<T>(_ handler: @MainActor () -> T) -> T {
         batchDepth += 1
         defer {
+            if batchDepth == 1 { PreferencesChangeHub.shared.noticeDirectWrites() }
             batchDepth -= 1
             if batchDepth == 0, flushAfterBatch {
                 flushAfterBatch = false
@@ -332,17 +369,17 @@ public final class Reconciler {
     }
 
     private func drainObservationQueue() {
-        let ids = observationQueue.drain()
-        for id in ids {
+        for (id, transaction) in observationQueue.drain() {
             if let node = nodesByID[id] {
                 node.isDirty = true
                 dirtyNodes[id] = node
+                if let transaction { dirtyTransactions[id] = transaction }
             }
         }
     }
 
     private func syncRootWidget() {
-        let nextRoot = rootNode?.collectWidgetHandles().first
+        let nextRoot = rootNode.flatMap { handlesAsOne(of: $0).first }
         if nextRoot != lastRootHandle {
             lastRootHandle = nextRoot
             backend.setRoot(nextRoot)
@@ -363,8 +400,12 @@ public final class Reconciler {
         defer { Self.bindingReader = outer }
         let nodeID = node.nodeID
         let queue = observationQueue
-        return ObservationBridge.track(read, onChange: { [weak self] in
-            queue.markDirty(nodeID)
+        let locale = node.environment.locale == Localization.locale ? nil : node.environment.locale
+        let localized = { @MainActor in
+            locale == Localization.viewLocale ? read() : Localization.$viewLocale.withValue(locale) { read() }
+        }
+        return ObservationBridge.track(localized, onChange: { [weak self] in
+            queue.markDirty(nodeID, transaction: AnimationContext.transactionHere)
             Task { @MainActor [weak self] in
                 self?.scheduleFlushIfNeeded()
             }
@@ -377,6 +418,10 @@ public final class Reconciler {
         let outer = Self.bindingReader
         Self.bindingReader = node
         defer { Self.bindingReader = outer }
+        if environment.isFormRow, let row = view as? any (_FormRow & View) {
+            row.formRow(modifiers)._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
+            return
+        }
         view._reconcile(into: node, reconciler: self, environment: environment, modifiers: modifiers)
     }
 
@@ -414,7 +459,12 @@ public final class Reconciler {
 
         node.parent = parent
         node.environment = environment
+        render(view, on: node, environment: environment, modifiers: modifiers)
+        return node
+    }
 
+    private func render<V: View>(_ target: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
+        let view = animator.shown(target, on: node)
         if let builtin = view as? any _BuiltinView {
             reconcileBuiltin(builtin, into: node, environment: environment, modifiers: modifiers)
             // Keep reevaluation closure up to date in case a modifier/parent triggers refresh.
@@ -447,8 +497,14 @@ public final class Reconciler {
                 modifiers: modifiers
             )
         }
-
-        return node
+        if node.dataMotion != nil {
+            // From what it should be, not from what is shown of it now.
+            node.reevaluateSelf = { [weak self, weak node] in
+                guard let self, let node else { return }
+                self.render(target, on: node, environment: node.environment, modifiers: modifiers)
+                self.propagateChildAttachmentUpward(from: node)
+            }
+        }
     }
 
     private func reconcileComposite<V: View>(
@@ -495,11 +551,12 @@ public final class Reconciler {
     /// (and so the wrapped content) in place, as in SwiftUI.
     func reconcileModifier<Content: View, Modifier: ViewModifier>(
         content: Content,
-        modifier: Modifier,
+        modifier target: Modifier,
         node: ViewNode,
         environment: EnvironmentValues,
         modifiers: ModifierContext
     ) {
+        let modifier = animator.shown(target, on: node)
         installDynamicProperties(of: modifier, into: node, environment: environment)
 
         let placeholder = _ViewModifier_Content<Modifier> { holderNode, rec, env, mods in
@@ -531,7 +588,7 @@ public final class Reconciler {
             guard let self, let node else { return }
             self.reconcileModifier(
                 content: content,
-                modifier: modifier,
+                modifier: target,
                 node: node,
                 environment: node.environment,
                 modifiers: modifiers
@@ -586,19 +643,51 @@ public final class Reconciler {
     ) -> WidgetHandle {
         var descriptor = descriptor
         node.environment.inheritedStyles.apply(to: &descriptor)
+        if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
+        if descriptor.kind == .shape {
+            let own = descriptor.properties
+            if own.color == nil, own.gradientStops == nil, own.strokeColor == nil {
+                descriptor.properties.color = own.foregroundColor ?? .primary
+            }
+        }
+        if descriptor.kind == .list || descriptor.kind == .form, let spacing = node.environment.listSectionSpacing {
+            descriptor.properties.listSectionSpacing = spacing
+        }
+        if descriptor.kind == .list || descriptor.kind == .table {
+            let style = node.environment.rowStyle
+            if let alternates = style.alternates { descriptor.properties.alternatesRows = alternates }
+            if descriptor.kind == .table, style.isBordered { descriptor.properties.isBordered = true }
+        }
+        if let style = node.environment.backgroundStyleColor {
+            // `.background` as a style means the one that was set.
+            func styled(_ color: ColorValue?) -> ColorValue? {
+                guard let color, color.semantic == .background else { return color }
+                var style = style
+                style.opacity *= color.opacity
+                return style
+            }
+            descriptor.properties.backgroundColor = styled(descriptor.properties.backgroundColor)
+            if descriptor.kind == .shape { descriptor.properties.color = styled(descriptor.properties.color) }
+        }
         let hadActions = node.lastDescriptor?.properties.accessibilityActions != nil
         let hadPosition = node.lastDescriptor?.properties.positionSources != nil
         let handle: WidgetHandle
         if let existingHandle = node.widgetHandle {
             handle = existingHandle
-            if node.lastDescriptor != descriptor {
-                backend.updateWidget(handle, descriptor: descriptor)
+            if let last = node.lastDescriptor, last != descriptor {
+                backend.updateWidget(handle, descriptor: animator.shown(on: node, from: last, to: descriptor))
                 let isMoved = node.lastDescriptor?.properties.zIndex != descriptor.properties.zIndex
                 node.lastDescriptor = descriptor
                 if isMoved { propagateChildAttachmentUpward(from: node) }
             }
         } else {
-            handle = backend.createWidget(descriptor)
+            if backend.showsTransitionFrames {
+                if let entrance = entrance(of: node, descriptor) { animator.start(entrance, of: node) }
+            } else if descriptor.properties.transitionName != nil, descriptor.properties.animationName == nil,
+                      !transaction.disablesAnimations {
+                descriptor.properties.animationName = transaction.animation?.name
+            }
+            handle = backend.createWidget(animator.passing(node, descriptor))
             node.widgetHandle = handle
             node.lastDescriptor = descriptor
         }
@@ -607,6 +696,21 @@ public final class Reconciler {
         backend.setBoolChanged(batching(boolChanged), for: handle)
         backend.setTextChanged(batching(textChanged), for: handle)
         backend.setDoubleChanged(batching(doubleChanged), for: handle)
+        var focusChanged = focusChanged
+        if focusChanged == nil, descriptor.properties.isFocused != nil {
+            // Any view can be `.focused`, not only a text field.
+            focusChanged = sequence(first: node, next: \.parent).lazy.compactMap(\.focusHandler).first
+        }
+        let isTextInput = [.textField, .secureField, .textEditor].contains(descriptor.kind)
+        if isTextInput || focusChanged != nil, FocusedValuesStore.shared.hasOffers {
+            let own = focusChanged
+            focusChanged = { [weak node] isFocused in
+                own?(isFocused)
+                guard isFocused, let node else { return }
+                let offering = sequence(first: node, next: \.parent).filter(\.offersFocusedValue)
+                if !offering.isEmpty { FocusedValuesStore.shared.gainedFocus(in: offering) }
+            }
+        }
         backend.setFocusChanged(batching(focusChanged), for: handle)
         backend.setSelectionChanged(batching(selectionChanged), for: handle)
         backend.setHoverChanged(batching(hoverChanged), for: handle)
@@ -637,10 +741,58 @@ public final class Reconciler {
         syncNativeChildren(of: containerNode)
     }
 
+    /// The widget of what goes in a place for one view, such as a window, a sheet or a column. As in
+    /// SwiftUI, several views there are stacked.
+    private func handlesAsOne(of node: ViewNode) -> [WidgetHandle] {
+        let handles = node.collectWidgetHandles()
+        guard handles.count > 1 else {
+            if let stack = node.stackHandle {
+                backend.setChildren([], of: stack)
+                backend.destroyWidget(stack)
+                node.stackHandle = nil
+                node.lastStackedHandles = []
+            }
+            return handles
+        }
+        let stack: WidgetHandle
+        if let existing = node.stackHandle {
+            stack = existing
+        } else {
+            var props = WidgetProperties()
+            props.horizontalAlignment = .center
+            props.spacing = 8
+            stack = backend.createWidget(WidgetDescriptor(kind: .vStack, properties: props))
+            node.stackHandle = stack
+        }
+        if node.lastStackedHandles != handles {
+            backend.setChildren(handles, of: stack)
+            node.lastStackedHandles = handles
+        }
+        return [stack]
+    }
+
+    /// How many of the children, from the first, may be several widgets. Hosts tell the others
+    /// apart by their places.
+    private func childrenWithSeveralWidgets(in container: ViewNode) -> Int {
+        switch container.lastDescriptor?.kind {
+        case .navigationStack, .navigationSplitView, .inspector, .searchBar: 0
+        case .tabView: container.presentedChildren == nil ? .max : 0 // without tabs, each view is a page
+        case .sheet, .popover: 1
+        default: .max
+        }
+    }
+
     func syncNativeChildren(of containerNode: ViewNode) {
         guard let handle = containerNode.widgetHandle else { return }
-        let childNodes = containerNode.presentedChildren ?? containerNode.children
-        var childHandles = childNodes.flatMap { $0.collectWidgetHandles() }
+        containerNode.hasShownChildren = true
+        let childNodes = containerNode.shownChildren
+        let several = childrenWithSeveralWidgets(in: containerNode)
+        var childHandles = childNodes.enumerated().flatMap { index, child in
+            if index >= several { return handlesAsOne(of: child) }
+            let handles = child.collectWidgetHandles()
+            // Only the first view is inside it; the others are beside it (ViewNode).
+            return index == 0 && containerNode.isAttachedPresentation ? Array(handles.prefix(1)) : handles
+        }
         // An overlay or background stack is sized by a child's place in it.
         if let stack = containerNode.lastDescriptor, stack.kind == .zStack, stack.properties.stackSizedBy == nil {
             let order = childNodes.flatMap { $0.collectWidgetNodes() }.map { $0.lastDescriptor?.properties.zIndex ?? 0 }
@@ -660,7 +812,8 @@ public final class Reconciler {
         while let current = cursor {
             if current.widgetHandle != nil {
                 syncNativeChildren(of: current)
-                return
+                // A view added beside an attached one belongs to the container further up.
+                if !current.isAttachedPresentation { return }
             }
             cursor = current.parent
         }
@@ -670,7 +823,7 @@ public final class Reconciler {
     func replaceChildren(of node: ViewNode, with newChildren: [ViewNode]) {
         let newIdentitySet = Set(newChildren.map(\.identity))
         for oldChild in node.children where !newIdentitySet.contains(oldChild.identity) {
-            unmountNode(oldChild)
+            if !letLeave(oldChild, from: node) { unmountNode(oldChild) }
         }
         node.children = newChildren
         var map: [ViewIdentity: ViewNode] = [:]
@@ -687,16 +840,36 @@ public final class Reconciler {
         let node = ViewNode(nodeID: id, identity: identity, viewTypeID: viewTypeID, reconciler: self)
         node.parent = parent
         nodesByID[id] = node
+        if let parent, let same = parent.leaving.first(where: { $0.node.identity == identity }) {
+            node.entersFrom = takeOver(from: same, of: parent)
+        }
+        if !waitingStates.isEmpty, let waiting = waitingStates.removeValue(forKey: identity), waiting.viewTypeID == viewTypeID {
+            node.stateBackings = waiting.states
+            for case let state as any LastingState in waiting.states.values { state.attach(to: node) }
+        }
         return node
+    }
+
+    /// Unmounts a view that will be back, and returns the ones in it whose state waits for that.
+    func unmountKeepingState(_ node: ViewNode) -> [ViewIdentity] {
+        keptIdentities = []
+        unmountNode(node)
+        defer { keptIdentities = nil }
+        return keptIdentities ?? []
+    }
+
+    func forgetStates(of views: [ViewIdentity]) {
+        for view in views { waitingStates[view] = nil }
     }
 
     func unmountNode(_ node: ViewNode) {
         node.activeTask?.cancel()
         node.activeTask = nil
         node.lastTaskID = nil
-        for child in node.children {
+        for child in node.children + node.leaving.map(\.node) {
             unmountNode(child)
         }
+        node.leaving.removeAll()
         if let onDisappear = node.onDisappear {
             node.onDisappear = nil
             onDisappear()
@@ -709,235 +882,351 @@ public final class Reconciler {
         node.children.removeAll()
         node.presentedChildren = nil
         node.childrenByIdentity.removeAll()
+        if let stack = node.stackHandle {
+            backend.destroyWidget(stack)
+            node.stackHandle = nil
+            node.lastStackedHandles = []
+        }
         if let handle = node.widgetHandle {
             backend.destroyWidget(handle)
             node.widgetHandle = nil
             node.lastDescriptor = nil
             node.lastAttachedChildHandles.removeAll()
         }
+        if keptIdentities != nil {
+            let states = node.stateBackings.filter { $0.value is any LastingState }
+            if !states.isEmpty {
+                waitingStates[node.identity] = (node.viewTypeID, states)
+                keptIdentities?.append(node.identity)
+            }
+        }
         node.stateBackings.removeAll()
         node.reevaluateSelf = nil
+        animator.forget(node)
         dirtyNodes.removeValue(forKey: node.nodeID)
+        dirtyTransactions.removeValue(forKey: node.nodeID)
         nodesByID.removeValue(forKey: node.nodeID)
     }
 }
 
 /// Accumulated modifier properties passed down to the next concrete widget node.
+///
+/// Like `WidgetProperties`, it keeps its `Values` in a shared, copy-on-write box: every view on the way
+/// down has one or two of these on the stack, and a Windows thread has 1 MB of that.
+@dynamicMemberLookup
 public struct ModifierContext {
-    public var padding: EdgeInsets?
-    public var paddingInsideBackground: Bool?
-    public var paddingInsideFrame: Bool?
-    public var toolbarPlacement: String?
-    public var frame: FrameConstraints?
-    public var font: Font?
-    public var foregroundColor: ColorValue?
-    public var backgroundColor: ColorValue?
-    public var tintColor: ColorValue?
-    public var borderColor: ColorValue?
-    public var borderWidth: Double?
-    public var shadowColor: ColorValue?
-    public var shadowRadius: Double?
-    public var shadowX: Double?
-    public var shadowY: Double?
-    public var animationName: String?
-    public var transitionName: String?
-    public var opacity: Double?
-    public var isDisabled: Bool?
-    public var isFocused: Bool?
-    public var focusChanged: (@MainActor (Bool) -> Void)?
-    public var onSubmit: (@MainActor () -> Void)?
-    public var isBold: Bool?
-    public var isItalic: Bool?
-    public var isMonospacedDigit: Bool?
-    public var lineLimit: Int?
-    public var truncationMode: Text.TruncationMode?
-    public var minimumScaleFactor: Double?
-    public var presentationDetents: Set<PresentationDetent>?
-    public var lineSpacing: Double?
-    public var tracking: Double?
-    public var labelsHidden: Bool?
-    /// `.textCase`: `.some(nil)` shows text as written whatever a container sets.
-    public var textCase: Text.Case??
-    public var textAlignment: TextAlignment?
-    public var cornerRadius: Double?
-    public var buttonStyleName: String?
-    public var controlSize: ControlSize?
-    public var positionSources: [PositionSource]?
-    public var submitLabel: SubmitLabel?
-    public var isTextSelectable: Bool?
-    public var interactiveDismissDisabled: Bool?
-    public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
-    public var textContentType: String?
-    public var listRowBackground: ColorValue?
-    public var navigationBarHidden: Bool?
-    public var sensoryFeedback: SensoryFeedbackRequest?
-    var customButtonStyle: _CustomButtonStyle?
-    var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
-    var customToggleStyle: _CustomToggleStyle?
-    public var menuIndicatorHidden: Bool?
-    public var scrollIndicatorsHidden: Bool?
-    var scrollAnchor: UnitPoint??
-    public var toggleStyleName: String?
-    public var textFieldStyleName: String?
-    public var pickerStyleName: String?
-    public var listStyleName: String?
-    public var tabViewStyleName: String?
-    public var searchText: String?
-    public var searchPrompt: String?
-    public var badgeText: String?
-    public var navigationTitle: String?
-    public var keyboardShortcut: KeyboardShortcutDescriptor?
-    public var accessibilityLabel: String?
-    public var accessibilityHint: String?
-    public var accessibilityValue: String?
-    public var accessibilityHidden: Bool?
-    public var allowsHitTesting: Bool?
-    public var accessibilityIdentifier: String?
-    public var helpText: String?
-    public var dragPayload: String?
-    public var keyboardType: String?
-    public var autocapitalization: String?
-    public var rotationDegrees: Double?
-    public var scaleX: Double?
-    public var scaleY: Double?
-    public var isClipped: Bool?
-    public var zIndex: Double?
-    public var autocorrectionDisabled: Bool?
-    public var offsetX: Double?
-    public var offsetY: Double?
-    public var aspectRatio: Double?
-    public var aspectRatioContentMode: String?
-    public var fixedSizeHorizontal: Bool?
-    public var fixedSizeVertical: Bool?
-    public var layoutPriority: Double?
-    public var ignoresSafeArea: Bool?
-    public var ignoresTopSafeArea: Bool?
-    public var hidesWindowToolbar: Bool?
-    public var progressViewStyleName: String?
-    public var blurRadius: Double?
-    public var glassEffect: Bool?
-    public var sidebarWidth: Double?
-    public var listRowInsets: EdgeInsets?
-    public var hidesSeparatorAbove: Bool?
-    public var hidesSeparatorBelow: Bool?
-    public var accessibilityTraits: AccessibilityTraits?
-    public var accessibilityChildren: AccessibilityChildBehavior?
-    public var accessibilityActions: [AccessibilityActionEntry]?
-    public var matchedGeometryID: String?
+    public struct Values {
+        public var padding: EdgeInsets?
+        public var paddingInsideBackground: Bool?
+        public var paddingInsideFrame: Bool?
+        public var toolbarPlacement: String?
+        public var frame: FrameConstraints?
+        public var font: Font?
+        public var foregroundColor: ColorValue?
+        public var backgroundColor: ColorValue?
+        public var tintColor: ColorValue?
+        public var borderColor: ColorValue?
+        public var borderWidth: Double?
+        public var shadowColor: ColorValue?
+        public var shadowRadius: Double?
+        public var shadowX: Double?
+        public var shadowY: Double?
+        public var animationName: String?
+        public var transitionName: String?
+        public var colorEffects: [_ColorEffect]?
+        /// For a view in a `gridRow`: how many columns it covers, its column's alignment and its own.
+        public var gridCellColumns: Int?
+        public var gridColumnAlignment: HorizontalAlignment?
+        public var gridCellAnchor: UnitPoint?
+        /// The directions in which it asks a grid for no room of its own.
+        public var gridCellUnsizedAxes: Axis.Set?
+        public var transitionTiming: _TransitionTiming?
+        public var opacity: Double?
+        public var isDisabled: Bool?
+        public var isFocused: Bool?
+        public var focusChanged: (@MainActor (Bool) -> Void)?
+        public var onSubmit: (@MainActor () -> Void)?
+        public var isBold: Bool?
+        public var isItalic: Bool?
+        public var isMonospacedDigit: Bool?
+        public var isUnderlined: Bool?
+        public var isStruckThrough: Bool?
+        public var lineLimit: Int?
+        public var truncationMode: Text.TruncationMode?
+        public var minimumScaleFactor: Double?
+        public var presentationDetents: Set<PresentationDetent>?
+        var presentationSizing: PresentationSizing?
+        var hidesFocusEffect: Bool?
+        public var lineSpacing: Double?
+        public var tracking: Double?
+        public var labelsHidden: Bool?
+        /// `.textCase`: `.some(nil)` shows text as written whatever a container sets.
+        public var textCase: Text.Case??
+        public var textAlignment: TextAlignment?
+        public var cornerRadius: Double?
+        public var buttonStyleName: String?
+        public var controlSize: ControlSize?
+        public var positionSources: [PositionSource]?
+        public var submitLabel: SubmitLabel?
+        public var isTextSelectable: Bool?
+        public var interactiveDismissDisabled: Bool?
+        public var scrollDismissesKeyboard: ScrollDismissesKeyboardMode?
+        public var textContentType: String?
+        public var listRowBackground: ColorValue?
+        public var navigationSubtitle: String?
+        public var barBackground: ColorValue?
+        public var sheetBackground: ColorValue?
+        public var sheetCornerRadius: Double?
+        public var hidesScrollBackground: Bool?
+        public var rotationX: Double?
+        public var rotationY: Double?
+        var listRowIndex: Int?
+        var listRowIsSelected: Bool?
+        public var navigationBarHidden: Bool?
+        var hidesBackButton: Bool?
+        var hasLargeTitle: Bool?
+        var menuStyleName: String?
+        public var sensoryFeedback: SensoryFeedbackRequest?
+        var customButtonStyle: _CustomButtonStyle?
+        var customPrimitiveButtonStyle: _CustomPrimitiveButtonStyle?
+        var customToggleStyle: _CustomToggleStyle?
+        public var menuIndicatorHidden: Bool?
+        public var scrollIndicatorsHidden: Bool?
+        var scrollAnchor: UnitPoint??
+        var scrollSnap: String??
+        var blendMode: String?
+        var isScrollTargetLayout: Bool?
+        public var toggleStyleName: String?
+        public var textFieldStyleName: String?
+        public var pickerStyleName: String?
+        public var listStyleName: String?
+        var alternatesRows: Bool?
+        public var tabViewStyleName: String?
+        public var searchText: String?
+        public var searchPrompt: String?
+        public var badgeText: String?
+        public var navigationTitle: String?
+        public var keyboardShortcut: KeyboardShortcutDescriptor?
+        public var accessibilityLabel: String?
+        public var accessibilityHint: String?
+        public var accessibilityValue: String?
+        public var accessibilityHidden: Bool?
+        public var allowsHitTesting: Bool?
+        public var accessibilityIdentifier: String?
+        public var helpText: String?
+        var pointerStyle: String?
+        public var dragPayload: String?
+        public var keyboardType: String?
+        public var autocapitalization: String?
+        public var rotationDegrees: Double?
+        public var scaleX: Double?
+        public var scaleY: Double?
+        public var transformAnchor: UnitPoint?
+        /// Set to clip to a circle or ellipse, which no corner radius describes.
+        public var clipShapeKind: String?
+        public var isClipped: Bool?
+        public var zIndex: Double?
+        public var autocorrectionDisabled: Bool?
+        public var offsetX: Double?
+        public var offsetY: Double?
+        public var aspectRatio: Double?
+        public var aspectRatioContentMode: String?
+        public var fixedSizeHorizontal: Bool?
+        public var fixedSizeVertical: Bool?
+        public var layoutPriority: Double?
+        public var ignoresSafeArea: Bool?
+        public var ignoresTopSafeArea: Bool?
+        public var hidesWindowToolbar: Bool?
+        public var progressViewStyleName: String?
+        public var blurRadius: Double?
+        public var glassEffect: Bool?
+        public var sidebarWidth: Double?
+        public var listRowInsets: EdgeInsets?
+        public var hidesSeparatorAbove: Bool?
+        public var hidesSeparatorBelow: Bool?
+        public var accessibilityTraits: AccessibilityTraits?
+        var removedAccessibilityTraits: AccessibilityTraits = []
+        var headingLevel: Int?
+        var accessibilitySortPriority: Double?
+        public var accessibilityChildren: AccessibilityChildBehavior?
+        public var accessibilityActions: [AccessibilityActionEntry]?
+        public var matchedGeometryID: String?
+
+        public init() {}
+
+        @MainActor
+        public func applying(to properties: inout WidgetProperties, environment: EnvironmentValues) {
+            if let padding { properties.padding = padding }
+            if let paddingInsideBackground { properties.paddingInsideBackground = paddingInsideBackground }
+            if let paddingInsideFrame { properties.paddingInsideFrame = paddingInsideFrame }
+            if let toolbarPlacement { properties.toolbarPlacement = toolbarPlacement }
+            if let frame { properties.frame = frame }
+            let resolvedFont = font ?? environment.font
+            if let resolvedFont { properties.font = resolvedFont }
+            let resolvedTint = tintColor ?? environment.tintColor
+            func applyActiveTint(_ color: ColorValue) -> ColorValue {
+                guard color.semantic == .accent, let active = resolvedTint, active.semantic != .accent else {
+                    return color
+                }
+                var next = active
+                next.opacity = active.opacity * color.opacity
+                return next
+            }
+            let resolvedFG = foregroundColor ?? environment.foregroundColor
+            if let resolvedFG {
+                properties.foregroundColor = applyActiveTint(resolvedFG)
+            }
+            if let backgroundColor { properties.backgroundColor = applyActiveTint(backgroundColor) }
+            if let resolvedTint { properties.tintColor = resolvedTint }
+            if let borderColor { properties.borderColor = applyActiveTint(borderColor) }
+            if let stroke = properties.strokeColor { properties.strokeColor = applyActiveTint(stroke) }
+            if let color = properties.color { properties.color = applyActiveTint(color) }
+            if let borderWidth { properties.borderWidth = borderWidth }
+            if let shadowColor { properties.shadowColor = shadowColor }
+            if let shadowRadius { properties.shadowRadius = shadowRadius }
+            if let shadowX { properties.shadowX = shadowX }
+            if let shadowY { properties.shadowY = shadowY }
+            if let animationName { properties.animationName = animationName }
+            if let transitionName { properties.transitionName = transitionName }
+            if let transitionTiming { properties.transitionTiming = transitionTiming }
+            if let opacity { properties.opacity = opacity }
+            let disabled = isDisabled ?? (!environment.isEnabled)
+            if disabled {
+                properties.isDisabled = true
+            }
+            if let isFocused { properties.isFocused = isFocused }
+            if let isBold { properties.isBold = isBold }
+            if let isItalic { properties.isItalic = isItalic }
+            if let isMonospacedDigit { properties.isMonospacedDigit = isMonospacedDigit }
+            if let lineLimit { properties.lineLimit = lineLimit }
+            if let minimumScaleFactor { properties.minimumScaleFactor = minimumScaleFactor }
+            if let truncationMode { properties.truncationMode = truncationMode }
+            if let presentationDetents { properties.presentationDetents = presentationDetents }
+            if let presentationSizing { properties.presentationSizing = presentationSizing }
+            if let hidesFocusEffect { properties.hidesFocusEffect = hidesFocusEffect }
+            if let lineSpacing { properties.lineSpacing = lineSpacing }
+            if let tracking { properties.tracking = tracking }
+            if let labelsHidden { properties.labelsHidden = labelsHidden }
+            if let textAlignment { properties.textAlignment = textAlignment }
+            if let cornerRadius { properties.cornerRadius = cornerRadius }
+            if let submitLabel { properties.submitLabel = submitLabel }
+            if let isTextSelectable { properties.isTextSelectable = isTextSelectable }
+            if let interactiveDismissDisabled { properties.interactiveDismissDisabled = interactiveDismissDisabled }
+            if let scrollDismissesKeyboard { properties.scrollDismissesKeyboard = scrollDismissesKeyboard }
+            if let textContentType { properties.textContentType = textContentType }
+            if let listRowBackground { properties.listRowBackground = listRowBackground }
+            if let blendMode { properties.blendMode = blendMode }
+            if let isScrollTargetLayout { properties.isScrollTargetLayout = isScrollTargetLayout }
+            if let navigationSubtitle { properties.navigationSubtitle = navigationSubtitle }
+            if let barBackground { properties.barBackground = barBackground }
+            if let sheetBackground { properties.sheetBackground = sheetBackground }
+            if let sheetCornerRadius { properties.sheetCornerRadius = sheetCornerRadius }
+            if let hidesScrollBackground { properties.hidesScrollBackground = hidesScrollBackground }
+            if let rotationX { properties.rotationX = rotationX }
+            if let rotationY { properties.rotationY = rotationY }
+            if let listRowIndex { properties.listRowIndex = listRowIndex }
+            if let listRowIsSelected { properties.listRowIsSelected = listRowIsSelected }
+            if let navigationBarHidden { properties.navigationBarHidden = navigationBarHidden }
+            if let hidesBackButton { properties.hidesBackButton = hidesBackButton }
+            if let hasLargeTitle { properties.hasLargeTitle = hasLargeTitle }
+            if let sensoryFeedback { properties.sensoryFeedback = sensoryFeedback }
+            if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }
+            if let controlSize { properties.controlSize = controlSize }
+            if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
+            if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
+            if let scrollIndicatorsHidden { properties.scrollIndicatorsHidden = scrollIndicatorsHidden }
+            if let toggleStyleName { properties.toggleStyleName = toggleStyleName }
+            if let textFieldStyleName { properties.textFieldStyleName = textFieldStyleName }
+            if let pickerStyleName { properties.pickerStyleName = pickerStyleName }
+            if let listStyleName { properties.listStyleName = listStyleName }
+            if let alternatesRows { properties.alternatesRows = alternatesRows }
+            if let tabViewStyleName { properties.tabViewStyleName = tabViewStyleName }
+            if let searchText { properties.searchText = searchText }
+            if let searchPrompt { properties.searchPrompt = searchPrompt }
+            if let badgeText { properties.badgeText = badgeText }
+            if let navigationTitle { properties.navigationTitle = navigationTitle }
+            if let keyboardShortcut { properties.keyboardShortcut = keyboardShortcut }
+            if let accessibilityLabel { properties.accessibilityLabel = accessibilityLabel }
+            if let accessibilityHint { properties.accessibilityHint = accessibilityHint }
+            if let accessibilityValue { properties.accessibilityValue = accessibilityValue }
+            if let accessibilityHidden { properties.accessibilityHidden = accessibilityHidden }
+            if let allowsHitTesting { properties.allowsHitTesting = allowsHitTesting }
+            if let accessibilityIdentifier { properties.accessibilityIdentifier = accessibilityIdentifier }
+            if let helpText { properties.helpText = helpText }
+            if let pointerStyle { properties.pointerStyle = pointerStyle }
+            if let dragPayload { properties.dragPayload = dragPayload }
+            if let keyboardType { properties.keyboardType = keyboardType }
+            if let autocapitalization { properties.autocapitalization = autocapitalization }
+            if let rotationDegrees { properties.rotationDegrees = rotationDegrees }
+            if let scaleX { properties.scaleX = scaleX }
+            if let scaleY { properties.scaleY = scaleY }
+            if let clipShapeKind { properties.shapeKind = clipShapeKind }
+            if let transformAnchor { properties.transformAnchor = transformAnchor }
+            if let isClipped { properties.isClipped = isClipped }
+            if let zIndex { properties.zIndex = zIndex }
+            if let autocorrectionDisabled { properties.autocorrectionDisabled = autocorrectionDisabled }
+            if let offsetX { properties.offsetX = offsetX }
+            if let offsetY { properties.offsetY = offsetY }
+            if let aspectRatio { properties.aspectRatio = aspectRatio }
+            if let aspectRatioContentMode { properties.aspectRatioContentMode = aspectRatioContentMode }
+            if let fixedSizeHorizontal { properties.fixedSizeHorizontal = fixedSizeHorizontal }
+            if let fixedSizeVertical { properties.fixedSizeVertical = fixedSizeVertical }
+            if let layoutPriority { properties.layoutPriority = layoutPriority }
+            if let ignoresSafeArea { properties.ignoresSafeArea = ignoresSafeArea }
+            if let ignoresTopSafeArea { properties.ignoresTopSafeArea = ignoresTopSafeArea }
+            if let hidesWindowToolbar { properties.hidesWindowToolbar = hidesWindowToolbar }
+            if let progressViewStyleName { properties.progressViewStyleName = progressViewStyleName }
+            if let blurRadius { properties.blurRadius = blurRadius }
+            if let colorEffects { properties.colorEffects = colorEffects }
+            if let gridCellColumns { properties.gridCellColumns = gridCellColumns }
+            if let gridColumnAlignment { properties.gridColumnAlignment = gridColumnAlignment }
+            if let gridCellAnchor { properties.gridCellAnchor = gridCellAnchor }
+            if let gridCellUnsizedAxes { properties.gridCellUnsizedAxes = gridCellUnsizedAxes }
+            if let glassEffect { properties.glassEffect = glassEffect }
+            if let sidebarWidth { properties.sidebarWidth = sidebarWidth }
+            if let listRowInsets { properties.listRowInsets = listRowInsets }
+            if let hidesSeparatorAbove { properties.hidesSeparatorAbove = hidesSeparatorAbove }
+            if let hidesSeparatorBelow { properties.hidesSeparatorBelow = hidesSeparatorBelow }
+            if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
+            if let headingLevel { properties.headingLevel = headingLevel }
+            if let accessibilitySortPriority { properties.accessibilitySortPriority = accessibilitySortPriority }
+            if let accessibilityActions { properties.accessibilityActions = accessibilityActions }
+            if let accessibilityChildren { properties.accessibilityChildren = accessibilityChildren }
+            if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
+        }
+    }
+
+    private final class Storage {
+        var values: Values
+        init(_ values: Values) { self.values = values }
+    }
+
+    private var storage: Storage?
+    nonisolated(unsafe) private static let empty = Values()
 
     public init() {}
+    init(_ values: Values) { storage = Storage(values) }
+
+    var values: Values { storage?.values ?? Self.empty }
+
+    public subscript<T>(dynamicMember keyPath: WritableKeyPath<Values, T>) -> T {
+        get { storage?.values[keyPath: keyPath] ?? Self.empty[keyPath: keyPath] }
+        set {
+            if storage == nil {
+                storage = Storage(Self.empty)
+            } else if !isKnownUniquelyReferenced(&storage) {
+                storage = storage.map { Storage($0.values) }
+            }
+            storage?.values[keyPath: keyPath] = newValue
+        }
+    }
 
     @MainActor
     public func applying(to properties: inout WidgetProperties, environment: EnvironmentValues) {
-        if let padding { properties.padding = padding }
-        if let paddingInsideBackground { properties.paddingInsideBackground = paddingInsideBackground }
-        if let paddingInsideFrame { properties.paddingInsideFrame = paddingInsideFrame }
-        if let toolbarPlacement { properties.toolbarPlacement = toolbarPlacement }
-        if let frame { properties.frame = frame }
-        let resolvedFont = font ?? environment.font
-        if let resolvedFont { properties.font = resolvedFont }
-        let resolvedTint = tintColor ?? environment.tintColor
-        func applyActiveTint(_ color: ColorValue) -> ColorValue {
-            guard color.semantic == .accent, let active = resolvedTint, active.semantic != .accent else {
-                return color
-            }
-            var next = active
-            next.opacity = active.opacity * color.opacity
-            return next
+        if let storage {
+            storage.values.applying(to: &properties, environment: environment)
+        } else {
+            Self.empty.applying(to: &properties, environment: environment)
         }
-        let resolvedFG = foregroundColor ?? environment.foregroundColor
-        if let resolvedFG {
-            properties.foregroundColor = applyActiveTint(resolvedFG)
-        }
-        if let backgroundColor { properties.backgroundColor = applyActiveTint(backgroundColor) }
-        if let resolvedTint { properties.tintColor = resolvedTint }
-        if let borderColor { properties.borderColor = applyActiveTint(borderColor) }
-        if let stroke = properties.strokeColor { properties.strokeColor = applyActiveTint(stroke) }
-        if let color = properties.color { properties.color = applyActiveTint(color) }
-        if let borderWidth { properties.borderWidth = borderWidth }
-        if let shadowColor { properties.shadowColor = shadowColor }
-        if let shadowRadius { properties.shadowRadius = shadowRadius }
-        if let shadowX { properties.shadowX = shadowX }
-        if let shadowY { properties.shadowY = shadowY }
-        if let animationName { properties.animationName = animationName }
-        if let transitionName { properties.transitionName = transitionName }
-        if let opacity { properties.opacity = opacity }
-        let disabled = isDisabled ?? (!environment.isEnabled)
-        if disabled {
-            properties.isDisabled = true
-        }
-        if let isFocused { properties.isFocused = isFocused }
-        if let isBold { properties.isBold = isBold }
-        if let isItalic { properties.isItalic = isItalic }
-        if let isMonospacedDigit { properties.isMonospacedDigit = isMonospacedDigit }
-        if let lineLimit { properties.lineLimit = lineLimit }
-        if let minimumScaleFactor { properties.minimumScaleFactor = minimumScaleFactor }
-        if let truncationMode { properties.truncationMode = truncationMode }
-        if let presentationDetents { properties.presentationDetents = presentationDetents }
-        if let lineSpacing { properties.lineSpacing = lineSpacing }
-        if let tracking { properties.tracking = tracking }
-        if let labelsHidden { properties.labelsHidden = labelsHidden }
-        if let textAlignment { properties.textAlignment = textAlignment }
-        if let cornerRadius { properties.cornerRadius = cornerRadius }
-        if let submitLabel { properties.submitLabel = submitLabel }
-        if let isTextSelectable { properties.isTextSelectable = isTextSelectable }
-        if let interactiveDismissDisabled { properties.interactiveDismissDisabled = interactiveDismissDisabled }
-        if let scrollDismissesKeyboard { properties.scrollDismissesKeyboard = scrollDismissesKeyboard }
-        if let textContentType { properties.textContentType = textContentType }
-        if let listRowBackground { properties.listRowBackground = listRowBackground }
-        if let navigationBarHidden { properties.navigationBarHidden = navigationBarHidden }
-        if let sensoryFeedback { properties.sensoryFeedback = sensoryFeedback }
-        if let positionSources { properties.positionSources = (properties.positionSources ?? []) + positionSources }
-        if let controlSize { properties.controlSize = controlSize }
-        if let buttonStyleName { properties.buttonStyleName = buttonStyleName }
-        if let menuIndicatorHidden { properties.menuIndicatorHidden = menuIndicatorHidden }
-        if let scrollIndicatorsHidden { properties.scrollIndicatorsHidden = scrollIndicatorsHidden }
-        if let toggleStyleName { properties.toggleStyleName = toggleStyleName }
-        if let textFieldStyleName { properties.textFieldStyleName = textFieldStyleName }
-        if let pickerStyleName { properties.pickerStyleName = pickerStyleName }
-        if let listStyleName { properties.listStyleName = listStyleName }
-        if let tabViewStyleName { properties.tabViewStyleName = tabViewStyleName }
-        if let searchText { properties.searchText = searchText }
-        if let searchPrompt { properties.searchPrompt = searchPrompt }
-        if let badgeText { properties.badgeText = badgeText }
-        if let navigationTitle { properties.navigationTitle = navigationTitle }
-        if let keyboardShortcut { properties.keyboardShortcut = keyboardShortcut }
-        if let accessibilityLabel { properties.accessibilityLabel = accessibilityLabel }
-        if let accessibilityHint { properties.accessibilityHint = accessibilityHint }
-        if let accessibilityValue { properties.accessibilityValue = accessibilityValue }
-        if let accessibilityHidden { properties.accessibilityHidden = accessibilityHidden }
-        if let allowsHitTesting { properties.allowsHitTesting = allowsHitTesting }
-        if let accessibilityIdentifier { properties.accessibilityIdentifier = accessibilityIdentifier }
-        if let helpText { properties.helpText = helpText }
-        if let dragPayload { properties.dragPayload = dragPayload }
-        if let keyboardType { properties.keyboardType = keyboardType }
-        if let autocapitalization { properties.autocapitalization = autocapitalization }
-        if let rotationDegrees { properties.rotationDegrees = rotationDegrees }
-        if let scaleX { properties.scaleX = scaleX }
-        if let scaleY { properties.scaleY = scaleY }
-        if let isClipped { properties.isClipped = isClipped }
-        if let zIndex { properties.zIndex = zIndex }
-        if let autocorrectionDisabled { properties.autocorrectionDisabled = autocorrectionDisabled }
-        if let offsetX { properties.offsetX = offsetX }
-        if let offsetY { properties.offsetY = offsetY }
-        if let aspectRatio { properties.aspectRatio = aspectRatio }
-        if let aspectRatioContentMode { properties.aspectRatioContentMode = aspectRatioContentMode }
-        if let fixedSizeHorizontal { properties.fixedSizeHorizontal = fixedSizeHorizontal }
-        if let fixedSizeVertical { properties.fixedSizeVertical = fixedSizeVertical }
-        if let layoutPriority { properties.layoutPriority = layoutPriority }
-        if let ignoresSafeArea { properties.ignoresSafeArea = ignoresSafeArea }
-        if let ignoresTopSafeArea { properties.ignoresTopSafeArea = ignoresTopSafeArea }
-        if let hidesWindowToolbar { properties.hidesWindowToolbar = hidesWindowToolbar }
-        if let progressViewStyleName { properties.progressViewStyleName = progressViewStyleName }
-        if let blurRadius { properties.blurRadius = blurRadius }
-        if let glassEffect { properties.glassEffect = glassEffect }
-        if let sidebarWidth { properties.sidebarWidth = sidebarWidth }
-        if let listRowInsets { properties.listRowInsets = listRowInsets }
-        if let hidesSeparatorAbove { properties.hidesSeparatorAbove = hidesSeparatorAbove }
-        if let hidesSeparatorBelow { properties.hidesSeparatorBelow = hidesSeparatorBelow }
-        if let accessibilityTraits { properties.accessibilityTraits = accessibilityTraits }
-        if let accessibilityActions { properties.accessibilityActions = accessibilityActions }
-        if let accessibilityChildren { properties.accessibilityChildren = accessibilityChildren }
-        if let matchedGeometryID { properties.matchedGeometryID = matchedGeometryID }
     }
 }

@@ -40,8 +40,11 @@ struct VisualLayoutParityTests {
         #expect(textProps.offsetX == 12)
         #expect(textProps.offsetY == -4)
         #expect(abs((textProps.rotationDegrees ?? 0) - 15) < 0.0001)
-        #expect(textProps.scaleX == 1.25)
-        #expect(textProps.scaleY == 0.75)
+        // Scaled after it was turned, so by another widget: one widget scales first.
+        let text = try #require(backend.widgets.values.first { $0.descriptor.kind == .text })
+        let scaled = try #require(backend.widgets.values.first { $0.children.contains(text.handle) }?.descriptor.properties)
+        #expect(scaled.scaleX == 1.25)
+        #expect(scaled.scaleY == 0.75)
 
         let colorProps = try #require(
             backend.widgets.values.first { $0.descriptor.kind == .color }?.descriptor.properties
