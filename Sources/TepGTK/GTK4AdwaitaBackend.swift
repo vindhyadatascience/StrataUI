@@ -1102,6 +1102,7 @@ public final class GTK4AdwaitaBackend: TepBackend {
                 // By the language the app is shown in, which need not be the desktop's.
                 let isRightToLeft = EnvironmentValues().layoutDirection == .rightToLeft
                 gtk_widget_set_default_direction(isRightToLeft ? GTK_TEXT_DIR_RTL : GTK_TEXT_DIR_LTR)
+                _ViewPictures.draw = { Self.picture(of: $0, proposedSize: $1, scale: $2) }
                 self.sharedCSSProvider = tepui_shared_css_provider_new()
                 if let provider = self.sharedCSSProvider {
                     let isDark = tepui_is_dark_mode() != 0
@@ -1121,6 +1122,41 @@ public final class GTK4AdwaitaBackend: TepBackend {
         }
         #endif
     }
+
+    #if os(Linux) && canImport(CGTK4Adwaita)
+    /// Draws a view off screen, with a backend of its own.
+    private static func picture(of view: AnyView, proposedSize: ProposedViewSize, scale: Double) -> _ViewPicture? {
+        let backend = GTK4AdwaitaBackend()
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(view)
+        defer { reconciler.unmount() }
+        reconciler.flushIfNeeded()
+        guard let root = backend.currentRoot, let content = backend.nativePointers[root] else { return nil }
+
+        var isOwnWindow: gboolean = 0
+        guard let window = tepui_picture_attach(content, &isOwnWindow) else { return nil }
+        defer { tepui_picture_detach(content, window, isOwnWindow) }
+        var width: Int32 = 0, height: Int32 = 0
+        // Views that depend on their size are built again with it.
+        for _ in 0..<4 {
+            tepui_picture_lay_out(
+                content, Double(proposedSize.width ?? -1), Double(proposedSize.height ?? -1),
+                backend.expandsHorizontally(root) ? 1 : 0, backend.expandsVertically(root) ? 1 : 0, &width, &height
+            )
+            reconciler.flushIfNeeded()
+        }
+        // Whole pixels, and no more memory than a display would need many times over.
+        let pixelWidth = (Double(width) * scale).rounded(.up), pixelHeight = (Double(height) * scale).rounded(.up)
+        guard width > 0, height > 0, pixelWidth <= 32767, pixelHeight <= 32767, pixelWidth * pixelHeight <= 268_435_456 else { return nil }
+        var rgba = Data(count: Int(pixelWidth) * Int(pixelHeight) * 4)
+        let isDrawn = rgba.withUnsafeMutableBytes { buffer in
+            tepui_picture_draw(
+                content, window, scale, Int32(pixelWidth), Int32(pixelHeight), buffer.bindMemory(to: UInt8.self).baseAddress
+            ) != 0
+        }
+        return isDrawn ? _ViewPicture(rgba: rgba, width: Int(pixelWidth), height: Int(pixelHeight)) : nil
+    }
+    #endif
 
     public func createWidget(_ descriptor: WidgetDescriptor) -> WidgetHandle {
         let handle = WidgetHandle(rawValue: nextID)

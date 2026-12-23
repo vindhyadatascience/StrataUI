@@ -6210,6 +6210,97 @@ static inline guint tepui_widget_add_position_observer(GtkWidget *w, tepui_size_
     return tepui_frame_observer_add(w, 2, fn, ctx);
 }
 
+// Drawing a view off screen, for ImageRenderer. Only mapped widgets are drawn, so the view becomes a
+// child of a window for a moment; the window has no time to show it before it is taken out again.
+static inline GtkWidget *tepui_picture_attach(GtkWidget *content, gboolean *is_own) {
+    GtkWidget *window = NULL;
+    GList *windows = gtk_window_list_toplevels();
+    for (GList *l = windows; l && !window; l = l->next) {
+        if (gtk_widget_get_mapped(GTK_WIDGET(l->data))) window = GTK_WIDGET(l->data);
+    }
+    g_list_free(windows);
+    *is_own = window == NULL;
+    if (!window) {
+        window = gtk_window_new();
+        gtk_window_set_decorated(GTK_WINDOW(window), FALSE);
+        gtk_window_set_default_size(GTK_WINDOW(window), 1, 1);
+        gtk_widget_set_opacity(window, 0);
+        gtk_window_present(GTK_WINDOW(window));
+    }
+    gtk_widget_set_parent(content, window);
+    if (!gtk_widget_get_mapped(content)) gtk_widget_map(content);
+    return window;
+}
+
+static inline void tepui_picture_detach(GtkWidget *content, GtkWidget *window, gboolean is_own) {
+    gtk_widget_unparent(content);
+    if (is_own) gtk_window_destroy(GTK_WINDOW(window));
+}
+
+static inline void tepui_picture_report_frames(GtkWidget *w) {
+    for (guint id = 1; id <= 2; id++) {
+        gpointer o = g_object_get_data(G_OBJECT(w), tepui_frame_observer_key(id));
+        if (o) tepui_on_frame_drawn(NULL, o);
+    }
+    for (GtkWidget *child = gtk_widget_get_first_child(w); child; child = gtk_widget_get_next_sibling(child)) {
+        tepui_picture_report_frames(child);
+    }
+}
+
+static inline int tepui_picture_length(GtkWidget *content, GtkOrientation axis, int other, double proposed, gboolean fills) {
+    int least = 0, wanted = 0;
+    gtk_widget_measure(content, axis, other, &least, &wanted, NULL, NULL);
+    fills = fills || gtk_widget_compute_expand(content, axis);
+    // A view that fills any room is 10 points long if it is offered none, as Apple's.
+    if (proposed < 0) return fills ? MAX(wanted, 10) : wanted;
+    int room = (int)ceil(MIN(proposed, 16384.0));
+    return MAX(fills ? room : MIN(wanted, room), least);
+}
+
+/// Gives the view its size, negative for what isn't proposed, and tells the views that want to know theirs.
+static inline void tepui_picture_lay_out(
+    GtkWidget *content, double proposed_width, double proposed_height, gboolean fills_width, gboolean fills_height, int *width, int *height
+) {
+    *width = tepui_picture_length(content, GTK_ORIENTATION_HORIZONTAL, -1, proposed_width, fills_width);
+    *height = tepui_picture_length(content, GTK_ORIENTATION_VERTICAL, *width, proposed_height, fills_height);
+    if (*width <= 0 || *height <= 0) return;
+    gtk_widget_allocate(content, *width, *height, -1, NULL);
+    tepui_picture_report_frames(content);
+}
+
+/// Draws the view into `rgba`, which has 4 bytes for each pixel.
+static inline gboolean tepui_picture_draw(GtkWidget *content, GtkWidget *window, double scale, int width, int height, unsigned char *rgba) {
+    GtkSnapshot *snapshot = gtk_snapshot_new();
+    gtk_widget_snapshot_child(window, content, snapshot);
+    GskRenderNode *node = gtk_snapshot_free_to_node(snapshot);
+    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+    cairo_t *cr = cairo_create(surface);
+    cairo_scale(cr, scale, scale);
+    if (node) {
+        gsk_render_node_draw(node, cr);
+        gsk_render_node_unref(node);
+    }
+    gboolean is_drawn = cairo_status(cr) == CAIRO_STATUS_SUCCESS;
+    cairo_destroy(cr);
+    cairo_surface_flush(surface);
+    const unsigned char *data = cairo_image_surface_get_data(surface);
+    if (is_drawn && data) {
+        int stride = cairo_image_surface_get_stride(surface);
+        for (int y = 0; y < height; y++) {
+            const guint32 *row = (const guint32 *)(const void *)(data + y * stride);
+            for (int x = 0; x < width; x++, rgba += 4) {
+                guint32 p = row[x], a = p >> 24;
+                rgba[0] = a ? (unsigned char)MIN(255, (((p >> 16) & 0xFF) * 255 + a / 2) / a) : 0;
+                rgba[1] = a ? (unsigned char)MIN(255, (((p >> 8) & 0xFF) * 255 + a / 2) / a) : 0;
+                rgba[2] = a ? (unsigned char)MIN(255, ((p & 0xFF) * 255 + a / 2) / a) : 0;
+                rgba[3] = (unsigned char)a;
+            }
+        }
+    }
+    cairo_surface_destroy(surface);
+    return is_drawn && data != NULL;
+}
+
 static inline void tepui_widget_set_layout_position(GtkWidget *w, int x, int y) {
     if (!w) return;
     gtk_widget_set_margin_start(w, x > 0 ? x : 0);

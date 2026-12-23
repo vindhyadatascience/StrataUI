@@ -659,7 +659,9 @@ shared works visualEffect gets the size and place
 gap all .scrollTransition does nothing (strata-auz)
 [ImageRenderer]
 shared works BlendMode modifier and ImageRenderer
-gap all the image is blank (strata-q94)
+gtk works test: ImageRenderer draws the view
+gap android the image is nil (strata-q94)
+gap winui the image is nil (strata-q94)
 [.font / Font]
 shared works Text styles on a container reach its children
 gtk shown test: GTK4StyleRenderer emits scoped CSS

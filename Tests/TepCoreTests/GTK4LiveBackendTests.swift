@@ -4506,5 +4506,52 @@ struct GTK4LiveBackendTests {
         })
         #expect(backdrops?["background"] == backdrops?["text"] && backdrops?["overlay"] == backdrops?["text"])
     }
+
+    @Test("ImageRenderer draws the view, at its size and scale")
+    func drawsOffScreen() async throws {
+        let backend = GTK4AdwaitaBackend()
+        guard backend.isLiveDisplayActive else { return }
+        func pixel(_ image: CGImage, _ x: Int, _ y: Int) -> [UInt8] {
+            Array(image.rgbaData[((y * image.width + x) * 4)..<((y * image.width + x) * 4 + 4)])
+        }
+        let red = Color(red: 1, green: 0, blue: 0), blue = Color(red: 0, green: 0, blue: 1)
+        func check() throws {
+            let renderer = ImageRenderer(content: HStack(spacing: 0) {
+                red.frame(width: 20, height: 10)
+                Circle().fill(blue).frame(width: 30, height: 10)
+            })
+            renderer.scale = 2
+            let image = try #require(renderer.cgImage)
+            #expect(image.width == 100 && image.height == 20)
+            #expect(pixel(image, 10, 10) == [255, 0, 0, 255])
+            #expect(pixel(image, 70, 10) == [0, 0, 255, 255], "a shape that is drawn at its size")
+            #expect(pixel(image, 45, 10)[3] == 0, "nothing is transparent")
+            renderer.isOpaque = true
+            #expect(try pixel(#require(renderer.cgImage), 45, 10) == [0, 0, 0, 255])
+
+            let filling = ImageRenderer(content: red)
+            #expect(try #require(filling.cgImage).width == 10)
+            filling.proposedSize = ProposedViewSize(width: 40, height: 30)
+            let filled = try #require(filling.cgImage)
+            #expect(filled.width == 40 && filled.height == 30 && pixel(filled, 39, 29) == [255, 0, 0, 255])
+
+            let text = try #require(ImageRenderer(content: Text("Hello").foregroundStyle(red)).cgImage)
+            #expect(text.width > 20 && text.width < 100 && text.height > 10 && text.height < 40)
+            #expect((0..<text.width * text.height).contains { text.rgbaData[$0 * 4 + 3] == 255 && text.rgbaData[$0 * 4] == 255 })
+            #expect(ImageRenderer(content: EmptyView()).cgImage == nil)
+        }
+        try check() // without a window
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(Text("window"))
+        var failure: (any Error)?
+        await backend.withLiveTestWindow(width: 200, height: 100) {
+            do { try check() } catch { failure = error }
+            for _ in 0..<5 {
+                GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                try? await Task.sleep(for: .milliseconds(17))
+            }
+        }
+        if let failure { throw failure }
+    }
     #endif
 }
