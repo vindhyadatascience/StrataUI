@@ -2440,6 +2440,42 @@ public func tepui_demo_create_winui_styledtext_session() -> UInt64 {
     } ?? 0
 }
 
+/// Views that follow the size of their window, quickly or slowly (`resize.quick`, `resize.slow`).
+public struct TepResizeDemoView: View {
+    @Environment(\.viewportSize) private var window
+    @State private var isSlow = false
+    @State private var evaluations = Evaluations()
+
+    @MainActor
+    private final class Evaluations {
+        var count = 0
+        func add(slowly: Bool) -> Int {
+            if slowly { Thread.sleep(forTimeInterval: 0.08) }
+            count += 1
+            return count
+        }
+    }
+
+    public init() {}
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: "Window \(Int(window.width))")
+            Button("Slow") { isSlow = true }
+            GeometryReader { geometry in
+                Text(verbatim: "Reader \(Int(geometry.size.width)) count \(evaluations.add(slowly: isSlow))")
+            }
+        }
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_resize_session")
+public func tepui_demo_create_winui_resize_session() -> UInt64 {
+    TepUIThread.withUIThread {
+        TepWinUISessionRegistry.shared.createSession { TepResizeDemoView() }
+    } ?? 0
+}
+
 /// A form taller than its window, with a field, a labelled row and a button in it.
 public struct TepFormDemoView: View {
     @State private var name = "Draft"

@@ -167,7 +167,10 @@ open class NSWindow: NSResponder {
     open var subtitle: String = ""
 
     open var frame: CGRect {
-        get { TepPlatformWindowBridge.shared.frame }
+        get {
+            WindowSize.wasRead = true
+            return TepPlatformWindowBridge.shared.frame
+        }
         set { TepPlatformWindowBridge.shared.frame = newValue }
     }
 

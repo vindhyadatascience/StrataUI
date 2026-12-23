@@ -1442,9 +1442,8 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         // The reader fills the space offered to it and its host reports the size it was laid out
         // at; until then (and on hosts that never report) the viewport stands in.
         let laidOut = node.lastGeometryValue as? CGSize
-        let viewport = environment.viewportSize
-        let width: Double = modifiers.frame?.width ?? laidOut.map { Double($0.width) } ?? Double(viewport.width)
-        let height: Double = modifiers.frame?.height ?? laidOut.map { Double($0.height) } ?? Double(viewport.height)
+        let width: Double = modifiers.frame?.width ?? laidOut.map { Double($0.width) } ?? Double(environment.viewportWidth)
+        let height: Double = modifiers.frame?.height ?? laidOut.map { Double($0.height) } ?? Double(environment.viewportHeight)
         let source = node.positionSource ?? PositionSource()
         node.positionSource = source
         source.spaces = environment.coordinateSpaces
@@ -1483,10 +1482,10 @@ public struct GeometryReader<Content: View>: _BuiltinView {
         showWidget()
         var childEnv = environment
         if width > 1 && (laidOut != nil || modifiers.frame?.width != nil) {
-            childEnv.viewportSize.width = CGFloat(width)
+            childEnv.viewportWidth = CGFloat(width)
         }
         if height > 1 && (laidOut != nil || modifiers.frame?.height != nil) {
-            childEnv.viewportSize.height = CGFloat(height)
+            childEnv.viewportHeight = CGFloat(height)
         }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(
@@ -1506,18 +1505,6 @@ public struct GeometryReader<Content: View>: _BuiltinView {
             self._reconcile(into: node, reconciler: reconciler, environment: node.environment, modifiers: modifiers)
             reconciler.propagateChildAttachmentUpward(from: node)
         }
-    }
-}
-
-private struct ViewportSizeKey: EnvironmentKey {
-    static let defaultValue: CGSize = CGSize(width: 1024, height: 768)
-}
-
-public extension EnvironmentValues {
-    /// Current viewport size used by size-aware containers (`ViewThatFits`, custom `Layout`).
-    var viewportSize: CGSize {
-        get { self[ViewportSizeKey.self] }
-        set { self[ViewportSizeKey.self] = newValue }
     }
 }
 
@@ -1622,12 +1609,12 @@ public struct ViewThatFits<Content: View>: _BuiltinView {
             if let w = modifiers.frame?.width, w.isFinite { return w }
             if let mw = modifiers.frame?.maxWidth, mw.isFinite { return mw }
             if let proposed = state.proposedWidth { return proposed }
-            return Double(environment.viewportSize.width)
+            return Double(environment.viewportWidth)
         }()
         let availH: Double = {
             if let h = modifiers.frame?.height, h.isFinite { return h }
             if let mh = modifiers.frame?.maxHeight, mh.isFinite { return mh }
-            return Double(environment.viewportSize.height)
+            return Double(environment.viewportHeight)
         }()
 
         var chosenIndex = candidates.count - 1

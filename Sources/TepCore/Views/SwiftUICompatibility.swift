@@ -605,12 +605,12 @@ public struct AnyLayoutContainer<Content: View>: _BuiltinView {
             if let w = modifiers.frame?.width, w.isFinite { return w }
             if let mw = modifiers.frame?.maxWidth, mw.isFinite { return mw }
             if let reported = state.containerWidth { return reported }
-            return Double(environment.viewportSize.width)
+            return Double(environment.viewportWidth)
         }()
         let availH: Double? = {
             if let h = modifiers.frame?.height, h.isFinite { return h }
             if let mh = modifiers.frame?.maxHeight, mh.isFinite { return mh }
-            return Double(environment.viewportSize.height)
+            return Double(environment.viewportHeight)
         }()
         let proposalW: CGFloat? = availW.map { CGFloat($0) }
         let proposalH: CGFloat? = availH.map { CGFloat($0) }
@@ -872,7 +872,7 @@ struct _LayoutMeasureSlot<Content: View>: _BuiltinView {
         )
         var childEnvironment = environment
         if let width, width.isFinite, width > 0 {
-            childEnvironment.viewportSize.width = CGFloat(width)
+            childEnvironment.viewportWidth = CGFloat(width)
         }
         let childID = node.identity.appending(.slot(0))
         let childNode = reconciler.reconcile(

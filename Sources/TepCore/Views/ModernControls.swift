@@ -245,10 +245,10 @@ public struct LazyVGrid<Content: View>: _BuiltinView {
         var childEnv = environment
         if columns.count > 1 {
             let colSpacing = spacing ?? 8
-            let availW = Double(modifiers.frame?.width ?? modifiers.frame?.maxWidth ?? environment.viewportSize.width)
+            let availW = Double(modifiers.frame?.width ?? modifiers.frame?.maxWidth ?? environment.viewportWidth)
             if availW.isFinite && availW > 0 {
                 let perCol = max(1, (availW - colSpacing * Double(columns.count - 1)) / Double(columns.count))
-                childEnv.viewportSize.width = CGFloat(perCol)
+                childEnv.viewportWidth = CGFloat(perCol)
             }
         }
         let childID = node.identity.appending(.slot(0))

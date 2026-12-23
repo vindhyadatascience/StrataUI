@@ -31,6 +31,13 @@ public final class Reconciler {
     private var isFlushing: Bool = false
     private var lastRootHandle: WidgetHandle?
     private let observationQueue = ObservationDirtyQueue()
+    private let windowSize: WindowSize
+    /// The views that read the window's size when they were last evaluated, or before that.
+    private var windowSizeReaders: Set<UInt64> = []
+    /// The ones to evaluate again only because it changed.
+    private var resizedNodes: Set<UInt64> = []
+    private var evaluationCount: UInt64 = 0
+    private var evaluationCountAtResize: UInt64 = 0
 
     /// Root environment values inherited by the entire view tree.
     public var rootEnvironment: EnvironmentValues
@@ -41,6 +48,8 @@ public final class Reconciler {
         if !env.hasCustomSceneStorageStore {
             env.sceneStorageStore = InMemoryPreferencesStore()
         }
+        windowSize = WindowSize(env.viewportSize)
+        env.follow(windowSize)
         self.rootEnvironment = env
     }
 
@@ -118,18 +127,32 @@ public final class Reconciler {
             || rootEnvironment.verticalSizeClass != vertical
         guard sizeChanged || classChanged else { return }
 
-        rootEnvironment.viewportSize = size
+        // A host or an app can have given the root a size of its own.
+        let followsWindow = rootEnvironment.follows(windowSize)
+        windowSize.size = size
+        rootEnvironment.follow(windowSize)
         rootEnvironment.horizontalSizeClass = horizontal
         rootEnvironment.verticalSizeClass = vertical
         var frame = TepPlatformWindowBridge.shared.frame
         frame.size = size
         TepPlatformWindowBridge.shared.frame = frame
 
-        if let rootNode {
-            rootNode.environment = rootEnvironment
+        guard let rootNode else { return }
+        rootNode.environment = rootEnvironment
+        if classChanged || !followsWindow {
             rootNode.markDirty()
-            flushIfNeeded()
+        } else {
+            // A window sends a size for every step of a drag: evaluate only what reads it.
+            evaluationCountAtResize = evaluationCount
+            for id in windowSizeReaders {
+                guard let node = nodesByID[id], dirtyNodes[id] == nil else { continue }
+                resizedNodes.insert(id)
+                // Not markDirty(), which can update each one at once.
+                node.isDirty = true
+                dirtyNodes[id] = node
+            }
         }
+        flushIfNeeded()
     }
 
     /// Mounts a root SwiftUI view onto the backend, creating its live native widget tree.
@@ -239,7 +262,11 @@ public final class Reconciler {
                 guard let node = dirtyNodes.removeValue(forKey: id) else { continue }
                 guard nodesByID[id] != nil else { continue } // Already unmounted
                 node.isDirty = false
+                // One around it that also reads the window's size has just evaluated it.
+                if resizedNodes.remove(id) != nil, node.lastEvaluation > evaluationCountAtResize { continue }
+                let outerWasRead = beginReadingWindowSize()
                 updating(with: transaction) { node.reevaluateSelf?() }
+                endReadingWindowSize(node, outerWasRead)
                 var ancestor = node.parent
                 while let current = ancestor {
                     if current.preferencesMayHaveChanged != nil { readers[current.nodeID] = current }
@@ -397,7 +424,11 @@ public final class Reconciler {
     func tracked<T>(_ node: ViewNode, _ read: @MainActor () -> T) -> T {
         let outer = Self.bindingReader
         Self.bindingReader = nil
-        defer { Self.bindingReader = outer }
+        let outerWasRead = beginReadingWindowSize()
+        defer {
+            Self.bindingReader = outer
+            endReadingWindowSize(node, outerWasRead)
+        }
         let nodeID = node.nodeID
         let queue = observationQueue
         let locale = node.environment.locale == Localization.locale ? nil : node.environment.locale
@@ -463,7 +494,26 @@ public final class Reconciler {
         return node
     }
 
+    /// These two go around whatever evaluates `node`. (Not a function taking a closure: that
+    /// would add to the stack for every level of the tree.)
+    private func beginReadingWindowSize() -> Bool {
+        let outer = WindowSize.wasRead
+        WindowSize.wasRead = false
+        return outer
+    }
+
+    private func endReadingWindowSize(_ node: ViewNode, _ outer: Bool) {
+        let wasRead = WindowSize.wasRead
+        if wasRead { windowSizeReaders.insert(node.nodeID) }
+        // What a probe measures decides about the view that is measuring.
+        WindowSize.wasRead = outer || (wasRead && isMeasurementProbe)
+    }
+
     private func render<V: View>(_ target: V, on node: ViewNode, environment: EnvironmentValues, modifiers: ModifierContext) {
+        evaluationCount += 1
+        node.lastEvaluation = evaluationCount
+        let outerWasRead = beginReadingWindowSize()
+        defer { endReadingWindowSize(node, outerWasRead) }
         let view = animator.shown(target, on: node)
         if let builtin = view as? any _BuiltinView {
             reconcileBuiltin(builtin, into: node, environment: environment, modifiers: modifiers)
@@ -871,6 +921,8 @@ public final class Reconciler {
         for cleanup in cleanups {
             cleanup()
         }
+        windowSizeReaders.remove(node.nodeID)
+        resizedNodes.remove(node.nodeID)
         node.children.removeAll()
         node.presentedChildren = nil
         node.childrenByIdentity.removeAll()

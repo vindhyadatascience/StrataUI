@@ -1617,12 +1617,11 @@ public struct _ContainerRelativeFrameView<Content: View>: _BuiltinView {
     ) {
         var nextModifiers = modifiers
         var frame = nextModifiers.frame ?? FrameConstraints(alignment: alignment)
-        let vp = environment.viewportSize
         if axes.contains(.horizontal) {
-            frame.width = Double(max(0, sizer(vp.width, .horizontal)))
+            frame.width = Double(max(0, sizer(environment.viewportWidth, .horizontal)))
         }
         if axes.contains(.vertical) {
-            frame.height = Double(max(0, sizer(vp.height, .vertical)))
+            frame.height = Double(max(0, sizer(environment.viewportHeight, .vertical)))
         }
         frame.alignment = alignment
         nextModifiers.frame = frame
